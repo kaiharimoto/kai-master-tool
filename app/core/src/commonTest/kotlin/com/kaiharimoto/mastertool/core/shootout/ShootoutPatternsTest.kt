@@ -19,7 +19,13 @@ import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWriteUp
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.shootout.math.Logistic
+import com.kaiharimoto.mastertool.core.shootout.model.Hand
 import com.kaiharimoto.mastertool.core.shootout.model.HandRates
+import com.kaiharimoto.mastertool.core.shootout.model.Layout
+import com.kaiharimoto.mastertool.core.shootout.model.ModelSpec
+import com.kaiharimoto.mastertool.core.shootout.model.OldPlan
+import com.kaiharimoto.mastertool.core.shootout.model.Pool
+import com.kaiharimoto.mastertool.core.shootout.model.Prior
 import com.kaiharimoto.mastertool.core.shootout.model.Stratum
 import com.kaiharimoto.mastertool.core.shootout.select.Proposal
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutLog
@@ -115,6 +121,21 @@ class ShootoutPatternsTest {
         val rest = r.minus(part)
         assertEquals(2, rest.hands)
         assertEquals(60.0, rest.value, 1e-9)
+    }
+
+    /** B36: a hand is one hand of a pattern and a card one card of an older plan, however often either is named. */
+    @Test
+    fun whatIsNamedTwiceIsCountedOnce() {
+        val spec = ModelSpec(3, listOf(Stratum.SIDED_FIRST), plans = listOf(OldPlan(Stratum.SIDED_FIRST, intArrayOf(2, 0, 2))))
+        val once = ModelSpec(3, listOf(Stratum.SIDED_FIRST), plans = listOf(OldPlan(Stratum.SIDED_FIRST, intArrayOf(2, 0))))
+        assertEquals(once.layout.size, spec.layout.size)
+        fun Layout.places() = (0 until 3).map { planCard(0, it) }
+        assertEquals(once.layout.places(), spec.layout.places())
+        assertEquals(Prior(once).precision.data.toList(), Prior(spec).precision.data.toList())
+        val pool = Pool(Stratum.SIDED_FIRST, listOf(Hand(intArrayOf(2, 2, 1)), Hand(intArrayOf(1, 1, 3))), listOf(null, null))
+        val rates = HandRates(spec).sorted(DoubleArray(spec.layout.size), Stratum.SIDED_FIRST, pool) { _, _ -> listOf("starter", "starter") }
+        assertEquals(2, rates.getValue("starter").hands)
+        assertEquals(rates.getValue(HandRates.ALL).sum, rates.getValue("starter").sum)
     }
 
     @Test

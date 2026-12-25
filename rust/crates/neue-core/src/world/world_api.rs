@@ -699,9 +699,9 @@ impl<'h> WorldApi<'h> {
         let all = d.deck.main.iter().chain(&d.deck.extra).chain(&d.deck.side);
         let cards: Vec<&Card> =
             crate::ai::distinct(all).into_iter().filter_map(|id| self.host.card_by_id(id.0)).collect();
-        // A card is found by its own passcode: a deck's copy by an alternate artwork's reads as its number. Kotlin's.
+        // A copy held by an alternate artwork's number is that card by name too (B139).
         let name = |code: i32| {
-            let known = cards.iter().rfind(|c| c.id.0 == code).map(|c| c.name.clone());
+            let known = self.host.card_by_id(code).map(|c| c.name.clone());
             Element::string(known.unwrap_or_else(|| format!("#{code}")))
         };
         let names = |ids: &[CardId]| Element::Array(ids.iter().map(|id| name(id.0)).collect());

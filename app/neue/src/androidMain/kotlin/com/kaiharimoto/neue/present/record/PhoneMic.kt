@@ -6,7 +6,10 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +34,8 @@ internal class PhoneMic(override val name: String, private val record: AudioReco
     override val level: State<Float> get() = levelState
     private val errorState = mutableStateOf<String?>(null)
     override val error: State<String?> get() = errorState
+    private val silencedState = mutableStateOf(false)
+    override val silenced: State<Boolean> get() = silencedState
 
     @Volatile private var running = true
     private var writer: WavWriter? = null
@@ -64,6 +69,7 @@ internal class PhoneMic(override val name: String, private val record: AudioReco
         }
         val buffer = ByteArray(rate / 25 * 2)
         record.startRecording()
+        if (Build.VERSION.SDK_INT >= 29) watch(record)
         while (running) {
             val n = record.read(buffer, 0, buffer.size)
             if (n < 0) {
@@ -75,6 +81,28 @@ internal class PhoneMic(override val name: String, private val record: AudioReco
             keep { it.write(buffer, n) }
         }
         runCatching { record.stop() }
+    }
+
+    /** What Android tells of who has the microphone, until it is taken back: a recorder released does not take it back by itself. */
+    @Volatile private var watching: AudioManager.AudioRecordingCallback? = null
+
+    @RequiresApi(29)
+    private fun unwatch(record: AudioRecord) {
+        watching?.let { runCatching { record.unregisterAudioRecordingCallback(it) } }
+        watching = null
+    }
+
+    /** Android gives an app silence while another has the microphone, and says so (Android 10 on); before, it cannot be known. */
+    @RequiresApi(29)
+    private fun watch(record: AudioRecord) {
+        val own = object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+                configs.firstOrNull { it.clientAudioSessionId == record.audioSessionId }?.let { silencedState.value = it.isClientSilenced }
+            }
+        }
+        record.registerAudioRecordingCallback({ it.run() }, own)
+        watching = own
+        record.activeRecordingConfiguration?.let { silencedState.value = it.isClientSilenced }
     }
 
     /** [write] into the take's file while it records and is not paused; a write that fails ends the take's sound. */
@@ -124,6 +152,7 @@ internal class PhoneMic(override val name: String, private val record: AudioReco
         // The read returns once the recorder stops; it is released only after the thread has let go of it.
         runCatching { record?.stop() }
         thread.join(1_000)
+        if (record != null && Build.VERSION.SDK_INT >= 29) unwatch(record)
         runCatching { record?.release() }
     }
 

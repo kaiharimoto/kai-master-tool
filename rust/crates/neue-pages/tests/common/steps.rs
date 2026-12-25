@@ -11,6 +11,7 @@ use neue_core::siding::deck_siding::{self, DeckSiding};
 use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
 use neue_kit::layout::Property;
 use neue_kit::reader::Does;
+use neue_kit::tokens::tokens;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Ask, Input};
 use neue_pages::library;
@@ -77,6 +78,16 @@ impl Asked {
     }
 }
 
+/// A phone's index along the bottom.
+const TABS: [&str; 13] =
+    ["01", "Builder", "02", "Decks", "03", "Siding", "04", "Format", "05", "Prep", "09", "Shootout", "Settings"];
+
+/// The same beside the page of a phone lying down.
+const STRIP: [&str; 8] = ["01", "02", "03", "04", "05", "09", "Settings", "Search"];
+
+/// The ways of bringing a deck in that only a device has.
+const SCANS: [&str; 2] = ["Scan a QR code", "A picture of a QR code"];
+
 /// Whether the app made `id` itself.
 pub fn minted(id: &str) -> bool {
     match id.split_once('-') {
@@ -85,6 +96,27 @@ pub fn minted(id: &str) -> bool {
         Some(("ev" | "g" | "r", rest)) => rest.split_once('-').is_some_and(|(at, _)| at.len() >= 6),
         _ => id.len() == 36 && id.split('-').map(str::len).eq([8, 4, 4, 4, 12]),
     }
+}
+
+/// The keys in `words` by their names, as Kotlin's page was read, where a Mac writes them in signs run together.
+pub fn named_keys(words: &str) -> String {
+    let (mut said, mut held) = (String::new(), [false; 3]);
+    for letter in words.chars() {
+        if let Some(at) = ['\u{2318}', '\u{2325}', '\u{21e7}'].iter().position(|sign| *sign == letter) {
+            held[at] = true;
+            continue;
+        }
+        for (held, name) in std::mem::take(&mut held).into_iter().zip(["Ctrl ", "Alt ", "Shift "]) {
+            said += if held { name } else { "" };
+        }
+        match letter {
+            '\u{21a9}' => said += "Enter",
+            '\u{2326}' => said += "Del",
+            '\u{232b}' => said += "Backspace",
+            _ => said.push(letter),
+        }
+    }
+    said
 }
 
 /// The app a script is played on, and what is kept between its steps.
@@ -101,11 +133,22 @@ pub struct Steps {
 }
 
 impl Steps {
-    /// The app on the made-up decks and their web, the deck `on` on the builder; `sets` before anything is read.
-    pub fn of(asked: &Asked, on: &Value, tall: i32, bar: [&'static str; 2], sets: impl FnOnce(&mut App)) -> Self {
+    /// The app on the made-up decks and their web, `script`'s own deck on the builder, on a phone where it is one's; `sets` before
+    /// anything is read.
+    pub fn of(asked: &Asked, script: &Value, tall: i32, bar: [&'static str; 2], sets: impl FnOnce(&mut App)) -> Self {
+        let on = &script["on"];
+        let phone = script["phone"] == true;
+        // A phone lies down for Present, its index beside the page.
+        let (form, wide) = match phone {
+            true if bar[1] == "Present" => (Form::Phone { tall: false }, 860 + tokens().grid.strip),
+            true => (Form::Phone { tall: true }, 412),
+            false => (Form::Desk, 1920),
+        };
+        // A phone's page is one column, all of it in sight.
+        let tall = if phone { tall.max(6104) } else { tall };
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-        let mut window = Window { hands: Hands::new(Form::Desk, 1920, tall, 1.0), dir };
+        let mut window = Window { hands: Hands::new(form, wide, tall, 1.0), dir };
         let app = &mut window.hands.app;
         app.library = Some(neue_store::open(&root).expect("the database"));
         app.folder = Some(root);
@@ -132,13 +175,22 @@ impl Steps {
         app.builder.renew_pool(CardIndex::build(asked.cards.clone()));
         app.builder.new_deck();
         app.builder.dirty = false;
-        app.update_settings(|s| s.auto_save_on = false);
+        app.update_settings(|s| {
+            s.auto_save_on = false;
+            // What a finger does, said once as the window opens.
+            s.touch_intro_seen = true;
+        });
         if let Some(on) = on.as_i64() {
             assert!(library::load(app, &format!("deck-{on}")));
         }
         app.builder.toast = None;
         let places = asked.cards.iter().enumerate().map(|(n, c)| (c.name.clone(), n)).collect();
         Steps { window, notes: Vec::new(), made: Vec::new(), places, bar }
+    }
+
+    /// Whether it is a phone.
+    pub fn phone(&self) -> bool {
+        self.window.hands.app.builder.form.phone()
     }
 
     pub fn met(&mut self, id: &str) -> String {
@@ -206,8 +258,19 @@ impl Steps {
         let said = self.said_in(self.window.hands.page.readings());
         // The window's own bar is round it: the page's number and name, a subject the page gave it, and the way to another.
         assert_eq!(said[..2], self.bar);
-        let bar = said.iter().position(|words| words == "\u{2197}").expect("the bar");
-        let mut said = [&said[2..bar], &said[bar + 1..]].concat();
+        let mut said = if self.phone() {
+            // And a phone's index along the bottom, which is not there over a keyboard.
+            assert_eq!(said[2], "More");
+            let lies = self.window.hands.app.builder.form == Form::Phone { tall: false };
+            let index: &[&str] = if lies { &STRIP } else { &TABS };
+            match said.windows(index.len()).position(|run| run == index) {
+                Some(tabs) => [&said[3..tabs], &said[tabs + index.len()..]].concat(),
+                None => said[3..].to_vec(),
+            }
+        } else {
+            let bar = said.iter().position(|words| words == "\u{2197}").expect("the bar");
+            [&said[2..bar], &said[bar + 1..]].concat()
+        };
         // Those moved against one share stand in no order in Kotlin (`side_coverage.rs`).
         for run in said
             .chunk_by_mut(|a, b| a.contains(" \u{2014} a candidate for ") && b.contains(" \u{2014} a candidate for "))
@@ -223,11 +286,16 @@ impl Steps {
             let near = (0..4).all(|i| (a.exact[i] - b.exact[i]).abs() < 9.0);
             (a.property, &a.value) == (b.property, &b.value) && near
         });
+        if self.phone() {
+            // Kotlin's grid of a deck's cards makes only those in sight, and a phone's has most of them below.
+            all.retain(|r| r.property != Property::ContentDescription || r.bounds.width > 0);
+        }
         let said = all.into_iter().filter_map(|r| match r.property {
             Property::EditableText => Some(format!("={}", r.value)),
             Property::ContentDescription => self.places.get(&r.value).map(|at| format!("[{at}]")),
             // Kotlin's names three decks that are played; there it is `a name` as well.
             Property::Text if r.value == "The deck\u{2019}s name" => Some("a name".into()),
+            Property::Text if cfg!(target_os = "macos") => Some(named_keys(&r.value)),
             Property::Text => Some(r.value),
         });
         let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();
@@ -257,11 +325,28 @@ impl Steps {
 
     /// The words of what is called `name`, one after another, as they stand in it.
     pub fn words_of(&self, name: &str) -> Vec<String> {
-        let at = self.window.hands.page.press_at(name).expect("a press");
+        let page = &self.window.hands.page;
+        let at = page.press_at(name).expect("a press");
+        if self.phone() && page.whole(name) != Some(at) {
+            // Cut off, as a row of tags runs on past a phone's edge: all it holds.
+            return self.words_in(name);
+        }
+        self.words_at(at)
+    }
+
+    /// Everything the first called `name` holds, cut off or not, and nothing that lies under it.
+    pub fn words_in(&self, name: &str) -> Vec<String> {
+        self.said_in(self.window.hands.page.part(name).expect("a press").readings())
+    }
+
+    /// The words that stand in `at`.
+    pub fn words_at(&self, at: [f32; 4]) -> Vec<String> {
         // By where the middle of each is: a mark on a card may stand out of it a little.
         let within = |r: &neue_kit::layout::Reading| {
             let (x, y) = (f32::midpoint(r.exact[0], r.exact[2]), f32::midpoint(r.exact[1], r.exact[3]));
-            x >= at[0] && y >= at[1] && x <= at[2] && y <= at[3]
+            // What a phone's edge cuts off whole stands nowhere.
+            let there = !self.phone() || r.bounds.width > 0;
+            there && x >= at[0] && y >= at[1] && x <= at[2] && y <= at[3]
         };
         self.said_in(self.window.hands.page.readings().into_iter().filter(within).collect())
     }
@@ -307,6 +392,18 @@ impl Steps {
         self.window.settled();
     }
 
+    /// On a phone a press may open a menu, and a row of it another: the `at`th of each chosen, of the second the first two alone.
+    /// What only a device has, its camera and its pictures, is not on Kotlin's desktop, where its page is asked.
+    pub fn menus(&mut self, at: usize) -> Vec<Value> {
+        let mut told = Vec::new();
+        for at in [at, at % 2] {
+            let Some(menu) = &mut self.window.hands.app.menu else { break };
+            menu.rows.retain(|row| !SCANS.contains(&&*row.entry.label));
+            told.push(self.menu(at));
+        }
+        told
+    }
+
     /// The menu a press opened: its rows, the chosen one starred, and the `at`th chosen.
     pub fn menu(&mut self, at: usize) -> Value {
         let menu = self.window.hands.app.menu.as_ref().expect("a menu");
@@ -336,12 +433,25 @@ pub fn spliced(was: &Value, change: &Value) -> Value {
 
 /// Where `ours` and `theirs` differ, with what stands round it.
 pub fn apart(ours: &Value, theirs: &Value) -> String {
+    // Down to where two trees part.
+    if let (Some(a), Some(b)) = (ours.as_object(), theirs.as_object()) {
+        let key = a.keys().chain(b.keys()).find(|key| a.get(*key) != b.get(*key)).expect("a difference");
+        return format!(".{key} {}", apart(&ours[key.as_str()], &theirs[key.as_str()]));
+    }
+    if let (Some(a), Some(b)) = (ours.as_array(), theirs.as_array())
+        && a.len() == b.len()
+        && let Some(at) = a.iter().zip(b).position(|(a, b)| a != b)
+        && a[at].is_object()
+    {
+        return format!("[{at}]{}", apart(&a[at], &b[at]));
+    }
     let (Some(a), Some(b)) = (ours.as_array(), theirs.as_array()) else {
         return format!("here {ours}\n   there {theirs}");
     };
     let front = a.iter().zip(b).take_while(|(a, b)| a == b).count();
     let back = a[front..].iter().rev().zip(b[front..].iter().rev()).take_while(|(a, b)| a == b).count();
-    let cut = |all: &[Value]| Value::from(all[front.saturating_sub(2)..(all.len() - back + 1).min(all.len())].to_vec());
+    let from = front.saturating_sub(2);
+    let cut = |all: &[Value]| Value::from(all[from..(all.len() - back + 1).min(all.len()).min(from + 24)].to_vec());
     format!("here {}\n   there {}", cut(a), cut(b))
 }
 
@@ -349,6 +459,10 @@ pub fn apart(ours: &Value, theirs: &Value) -> String {
 pub trait Plays {
     /// A step done, and what it answers.
     fn play(&mut self, step: &Value) -> Value;
+    /// The same where what is done is in Kotlin's answer to it.
+    fn played(&mut self, step: &Value, _answer: &Value) -> Value {
+        self.play(step)
+    }
     /// Everything the step left, by name.
     fn left(&mut self) -> Map<String, Value>;
     fn steps(&mut self) -> &mut Steps;
@@ -363,7 +477,7 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
     for (n, line) in script["steps"].as_array().expect("steps").iter().enumerate() {
         let step = if n == 0 { &Value::Null } else { &line[0] };
         if n > 0 {
-            let answer = played.play(step);
+            let answer = played.played(step, &line[1]);
             if answer != line[1] {
                 return tell(n, step, "answers", apart(&answer, &line[1]));
             }
@@ -379,7 +493,9 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
             played.steps().window.hands.lay_out();
         }
         let ours = played.left();
-        for (key, value) in &theirs {
+        // What it says tells the most of what went another way.
+        let words = theirs.get_key_value("words").into_iter();
+        for (key, value) in words.chain(&theirs) {
             let own = ours.get(key).unwrap_or(&Value::Null);
             if own != value {
                 return tell(n, step, key, apart(own, value));

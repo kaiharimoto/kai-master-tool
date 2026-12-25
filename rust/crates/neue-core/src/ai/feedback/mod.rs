@@ -86,6 +86,14 @@ pub fn read(text: Option<&str>) -> Vec<Tap> {
         .collect()
 }
 
+/// `Feedback.passedBy(text)`: the lines [`read`] passes by, as they stand: a newer app's, or one cut off. Whoever writes the file
+/// again keeps them.
+#[must_use]
+pub fn passed_by(text: Option<&str>) -> Vec<String> {
+    let lines = kotlin::lines(text.unwrap_or_default()).into_iter();
+    lines.filter(|l| !kotlin::is_blank(l) && read(Some(l)).is_empty()).map(ToString::to_string).collect()
+}
+
 /// `Feedback.merge(mine, theirs)`: both sides' taps, each once by id, oldest first.
 #[must_use]
 pub fn merge(mine: &[Tap], theirs: &[Tap]) -> Vec<Tap> {

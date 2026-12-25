@@ -34,8 +34,8 @@ class TriedAgainTest {
     private fun made(): NeueHolders {
         KeepTrying.everyMs = 300
         val h = TestHolders.make(scope, opened = { disk = it })
-        // That no card database answers here is said once, whenever it is known: over what a test waits for, unless it is waited for first.
-        until("told that it is offline") { h.builder.toast?.message.orEmpty().startsWith("Couldn't reach the card database.") }
+        // Offline, the pool's own words come by themselves a moment after the start, and would take the place of a save's.
+        until("the pool's words") { h.builder.toast?.message.orEmpty().startsWith("Couldn't reach the card database") }
         h.builder.consumeToast()
         return h
     }
@@ -57,8 +57,7 @@ class TriedAgainTest {
         h.neue.update(persist = false) { it.copy(autoSave = true) }
         h.builder.savesByItself = { h.neue.prefs.autoSave }
         runBlocking { h.deps.deckRepository.save("a", "First", cards(3), null) }
-        h.builder.load("a")
-        until("opened") { h.builder.deckId == "a" }
+        runBlocking { h.builder.opened("a") }
         h.builder.setCards(cards(2))
         full()
         var told = 0

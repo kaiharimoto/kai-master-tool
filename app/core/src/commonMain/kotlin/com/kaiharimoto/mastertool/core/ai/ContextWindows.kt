@@ -140,12 +140,25 @@ object Recall {
                     val at = words.map { wordAt(lower, it) }
                     val found = at.count { it >= 0 }
                     if (found == 0 || found < (words.size + 1) / 2) return@mapNotNull null
-                    val first = at.filter { it >= 0 }.minOrNull() ?: 0
+                    val first = placeIn(text, at.filter { it >= 0 }.minOrNull() ?: 0)
                     val excerpt = text.substring((first - 100).coerceAtLeast(0), (first + 260).coerceAtMost(text.length)).replace('\n', ' ').trim()
                     Hit(s.id, s.title, t.at, if (text in mine) Role.USER else who, excerpt, found)
                 }
             }
         }.sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.at }).take(limit)
+    }
+
+    /**
+     * Where the place [at] of [text] in lower case is in [text] itself (B51): a letter may be longer in lower case (`İ` is two
+     * characters there), and all after it stands further on.
+     */
+    fun placeIn(text: String, at: Int): Int {
+        var lower = 0
+        for (i in text.indices) {
+            lower += text[i].lowercase().length
+            if (lower > at) return i
+        }
+        return text.length
     }
 
     /** Where [word] first stands in [lower] as a word of its own (no letter or digit either side); -1 when it does not. */

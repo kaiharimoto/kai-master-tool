@@ -151,6 +151,12 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     ] {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
     }
+    // The walk hears of it from a debug build's log, in these words; a release names no file there (B1040).
+    let walk = include_str!("../walk.sh");
+    assert!(
+        asks.contains(r#"format!("done: {} ({})", given(&at, "a file"), given(&text, "written"))"#)
+            && walk.contains("'export: done: walk-export.ydkx'")
+    );
 }
 
 /// The log begins with the app's version, which the crash journal reads there: without it a crash was put down to version "\u{b7}"
@@ -160,6 +166,17 @@ fn the_logs_first_line_says_the_version() {
     let java = include_str!("../apk/src/main/java/rs/neue/preview/PreviewApplication.java");
     let (asked, line) = ("numbered = \" \" + version(this);", "return called + numbered + \" \\u00b7 Android \"");
     assert!(java.contains(asked) && java.contains(line), "{java}");
+}
+
+/// B999: the whole page stood 7 % darker for as long as the app ran, by the mark Android lays over the view that has the keys.
+#[test]
+fn android_lays_no_mark_of_its_own_over_the_page() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let made = java
+        .split("super.onCreate(savedInstanceState);\n        // The page is one view")
+        .nth(1)
+        .expect("once it is made");
+    assert!(made.contains("mSurfaceView.setDefaultFocusHighlightEnabled(false);"));
 }
 
 /// Whether an activity is offered for a file at `path`, of the kind `kind`, that another app opens by a `content:` address: Android's

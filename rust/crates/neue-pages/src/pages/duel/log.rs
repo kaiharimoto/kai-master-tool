@@ -90,6 +90,8 @@ pub(super) struct Kept {
     talk: Option<Talked>,
     /// How many lines it had when it was last laid out to its end, and how far down that was; none where it stood higher.
     end: Option<(i32, i32)>,
+    /// The duel whose lines were last laid out: another's, or a log just opened, stands at its end (B121).
+    duel: Option<String>,
 }
 
 /// Ai's lines as they were read: of which conversation, on which table, by which seat's eyes, and whether with its thinking.
@@ -444,7 +446,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let heights = v.log.borrow_mut().heights.of(v, &lines, width);
     // A reader at the end goes on to the end of what has come since, at once: laid out where it was, all of the page would be
     // laid out again to take it there ([`follow`]).
+    let fresh = v.log.borrow().duel.as_ref() != v.duels.shown().map(|g| &g.header.id);
     let by = match (v.log.borrow().end, v.app.scrolled(LIST)) {
+        _ if fresh => heights.iter().sum(),
         (Some((was, most)), by) if by >= most && count > was && count - was <= FOLLOWS => heights.iter().sum(),
         (_, by) => by,
     };
@@ -680,10 +684,10 @@ pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
 }
 
 /// `submit`: what was typed in the log's box is a command where it starts with a slash, else words across the table.
-pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
+pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) -> bool {
     let text = kotlin::trim(writing.field.text()).to_string();
     if text.is_empty() {
-        return;
+        return false;
     }
     let Some(line) = text.strip_prefix('/') else {
         if duels.asks_ai_of_room(&text) || duels.says_to_room(&text) {
@@ -695,7 +699,7 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
             duels.say(app, &text);
         }
         *writing = Writing::new(SAY, &duels.chat, false);
-        return;
+        return false;
     };
     let ran = duels.run_line(app, line);
     if let Ran::Partial { rest, .. } = &ran {
@@ -703,24 +707,31 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
         duels.problem = ran.words();
     } else if ran.ok() {
         duels.chat = String::new();
+        // A Shortcut that asks has the keys: typed on, they would land in this box.
+        if duels.choosing().is_some() {
+            return true;
+        }
     }
     *writing = Writing::new(SAY, &duels.chat, false);
+    false
 }
 
 /// After the log is laid out again: where lines have come since, a reader who still sees one of its last few goes on to its
-/// end. More of them at once than that, or a log opened with more than it shows, stay where they are. Whether the list moved.
+/// end. More of them at once than that stay where they are. Whether the list moved.
 pub(super) fn follow(
     app: &mut App,
     drawn: &Drawn<'_>,
     (read, kept): (&mut Option<(i32, usize)>, &RefCell<Kept>),
 ) -> bool {
-    let end = &mut kept.borrow_mut().end;
+    let kept = &mut *kept.borrow_mut();
+    let end = &mut kept.end;
     let Some((at, most)) = drawn.placed.scroll(LIST) else {
-        (*read, *end) = (None, None);
+        (*read, *end, kept.duel) = (None, None, None);
         app.scrolls.remove(LIST);
         return false;
     };
     let lines = app.held::<Duels>().map_or(0, |d| d.log_lines.get());
+    kept.duel = app.held::<Duels>().and_then(Duels::shown).map(|g| g.header.id.clone());
     *end = (at >= most).then_some((lines, most));
     // Laid out at its end already, its scroll is said to be there.
     if at >= most && app.scrolled(LIST) < most {

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,17 +31,12 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.builder.BuilderScripts
 import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import com.kaiharimoto.neue.kit.LocalOverlays
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.prep.PrepPage
 import com.kaiharimoto.neue.prep.PrepTab
 import com.kaiharimoto.neue.shell.BarSlot
-import com.kaiharimoto.neue.shell.LocalBarSlot
-import com.kaiharimoto.neue.theme.NuLook
-import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.tools.card
 import com.kaiharimoto.neue.tools.inDays
 import com.kaiharimoto.neue.tools.near
@@ -54,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -66,7 +61,7 @@ import kotlinx.serialization.json.longOrNull
  * all five tabs, and everything it says read after each step, with the document as it is kept.
  */
 @OptIn(ExperimentalTestApi::class)
-internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test) {
+internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test, n) {
     private val d = Draw("PrepScript".hashCode() * 1_000_003L + n)
     private var shown by mutableStateOf(true)
 
@@ -185,8 +180,18 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
         is JsonObject -> JsonObject(e.mapValues { same(it.value) })
     }
 
-    private fun left(): Map<String, Any?> {
+    private var first = true
+
+    /** The event's odds are read off the frame thread, and till then stand as if the field had no shares: as long as it has some, they are waited for a moment. */
+    private fun read() {
         settled()
+        val until = System.currentTimeMillis() + 1_500
+        while (System.currentTimeMillis() < until && words(page).any { it.startsWith("Give the field's decks their shares") } && h.webs.library.webs.any { w -> (first || w.id == h.prep.active?.webId) && w.entries.any { (it.share ?: 0) > 0 } }) settled()
+        first = false
+    }
+
+    private fun left(): Map<String, Any?> {
+        read()
         val doc = Json { encodeDefaults = true }.encodeToJsonElement(PrepDoc.serializer(), h.prep.doc) as JsonObject
         return mapOf("words" to words(page).filterNot { it.startsWith("Checked against ") }.map { if (it.matches(CLOCK)) "<clock>" else near(it) }, "presses" to others().joinToString("") { if (off(it)) "0" else "1" }) + doc.mapValues { same(it.value) }
     }
@@ -202,16 +207,14 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
         val slot = BarSlot()
         test.setContent {
             LaunchedEffect(h.webs.sidingAsked) { if (h.webs.sidingAsked > 0) h.neue.go(Page.SIDING) }
-            NuTheme(NuLook.LIGHT) {
-                CompositionLocalProvider(LocalEffectsHolders provides h, LocalBarSlot provides slot, LocalOverlays provides h.overlays) {
-                    Box(Modifier.requiredSize(1920.dp, TALL.dp)) {
-                        // What the window's bar holds of the page, before it.
-                        Column {
-                            slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
-                            if (shown) PrepPage(h.prep, h.webs, h.builder, h.neue, h.decksReload)
-                        }
-                        OverlayLayer(h.overlays)
+            Held(slot) {
+                Box(Modifier.requiredSize(wide.dp, TALL.dp)) {
+                    // What the window's bar holds of the page, before it.
+                    Column {
+                        slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
+                        if (shown) PrepPage(h.prep, h.webs, h.builder, h.neue, h.decksReload)
                     }
+                    OverlayLayer(h.overlays)
                 }
             }
         }
@@ -226,7 +229,7 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
             lines += BuilderScripts.json(listOf(step, answer, said, changed(was, now))).toString()
             was = now
         }
-        return "{\"script\":$n,\"on\":$on,\"kept\":${PrepScripts.which(n)},\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
+        return "{\"script\":$n${if (phone) ",\"phone\":true" else ""},\"on\":$on,\"kept\":${PrepScripts.which(n)},\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
     }
 
     private companion object {
@@ -290,7 +293,7 @@ internal object PrepScripts {
             h.prep.load()
             BuilderScripts.waited { h.prep.loaded && h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
             lateinit var out: String
-            runDesktopComposeUiTest(width = 1920, height = TALL, testTimeout = 10.minutes) { out = PrepScript(n, h, this).played() }
+            runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = TALL, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = PrepScript(n, h, this).played() }
             return out
         } finally {
             scope.cancel()

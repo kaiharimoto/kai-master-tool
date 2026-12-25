@@ -12,10 +12,8 @@ import kotlin.test.fail
  * source the number begins, and holds nothing: the port is asked them with the same folder in `NEUE_BUILDER_ASKED`.
  */
 internal class Asked(private val of: String) {
-    /** The scripts of a part that are committed, beside [held]'s `more` that are there for one thing they ask. */
-    private val few = (0..23).toList()
-
-    fun held(name: String, vararg more: Int, scripts: (List<Int>) -> String) {
+    /** [few] are the scripts of a part that are committed, beside the `more` that are there for one thing they ask. */
+    fun held(name: String, vararg more: Int, few: IntRange = 0..23, scripts: (List<Int>) -> String) {
         System.getenv("NEUE_BUILDER_STIR")?.let { asked ->
             val (first, last) = asked.split('-').map(String::toInt)
             File(System.getenv("NEUE_BUILDER_OUT")).also { it.mkdirs() }.resolve("$name.json").writeText(scripts((first..last).toList()))

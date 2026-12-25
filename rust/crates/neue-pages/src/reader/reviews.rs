@@ -815,7 +815,7 @@ impl Dialog for Reviews {
             IMPORT => app.asked.push(Ask::ChooseFindings),
             EXPORT => {
                 let bytes = guide_review::csv(self.all(), &self.notes).into_bytes();
-                app.asked.push(Ask::KeepDocument { name: "Private guide review.csv".into(), bytes });
+                app.asked.push(Ask::KeepDocument { name: "Private guide review.csv".into(), bytes, missing: 0 });
             }
             EDIT => {
                 let View::Passage(on) = &self.view else { return After::Stays };

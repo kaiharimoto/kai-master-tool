@@ -222,6 +222,8 @@ internal fun GuideContents(
     val search = remember(book, flow?.main, flow?.extra, flow?.side) { GuideSearch(book, flow?.main, flow?.extra, flow?.side) }
     val entries = remember(book, glossary, chapter, query, search) { guideTitles(book, glossary, chapter, query, search) }
     val focus = LocalFocusManager.current
+    // As wide as two figures need, however large the letters are.
+    val number = 32.dp * wordScale().coerceAtLeast(1f)
     val scroll = rememberScrollState()
     val active = book.chapters.getOrNull(chapter)?.id
     val here = section ?: active
@@ -281,7 +283,7 @@ internal fun GuideContents(
                         ) {
                             val medium = isCurrent || focused
                             val quiet = !medium && (entry.section || !entry.match)
-                            Words(entry.number?.toString()?.padStart(2, '0').orEmpty(), Modifier.width(32.dp), medium = medium, quiet = quiet)
+                            Words(entry.number?.toString()?.padStart(2, '0').orEmpty(), Modifier.width(number), medium = medium, quiet = quiet)
                             Column(Modifier.weight(1f)) {
                                 Words(entry.text, medium = medium, quiet = quiet && entry.excerpt.isEmpty())
                                 if (entry.excerpt.isNotEmpty()) Words(entry.excerpt, quiet = true, maxLines = 2)

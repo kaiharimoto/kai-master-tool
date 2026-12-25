@@ -9,6 +9,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::decks::shots_of;
+use common::frame::Framed;
 use common::hands::Hands;
 use common::table::Table;
 use common::window::Window;
@@ -20,8 +21,9 @@ use neue_pages::builder::Form;
 use neue_pages::chessy::pictures::Pictures;
 use neue_pages::chessy::stage;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::ground::WindowGround;
-use neue_pages::shell::{App, Drawn, PageId, Shell};
+use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
 use neue_pages::showcase;
 use skia_safe::{Canvas, Color, Image, Paint, PaintStyle, Rect, Surface, surfaces};
 
@@ -139,12 +141,16 @@ fn art((w, h): (i32, i32), id: i32) -> Image {
 
 /// The pictures of a deck and its pool, and the foil a new profile has.
 fn arted(hands: &mut Hands) {
-    let ids: Vec<i32> = hands.app.builder.cards.cards().iter().map(|card| card.id.0).collect();
-    for id in ids {
-        hands.app.faces.put(id, art((168, 246), id % 251));
-    }
-    hands.app.update_settings(|s| s.foil = "holo".into());
+    dressed(&mut hands.app);
     hands.lay_out();
+}
+
+fn dressed(app: &mut App) {
+    let ids: Vec<i32> = app.builder.cards.cards().iter().map(|card| card.id.0).collect();
+    for id in ids {
+        app.faces.put(id, art((168, 246), id % 251));
+    }
+    app.update_settings(|s| s.foil = "holo".into());
 }
 
 /// `turns` of what `does` does, each laid out and painted as the window would.
@@ -249,5 +255,140 @@ fn what_a_hand_does() {
         window.settled();
         window.hands.wait(1_500);
         frames(&named("Chessy's room"), &mut window.hands, 90, |_, _| {});
+    }
+}
+
+/// A state of a page, and what a hand does to it as the window answers: heard, laid out until nothing more is asked, painted.
+struct Tried {
+    framed: Framed,
+    kit: Kit,
+    placed: Placed,
+    ground: WindowGround,
+    surface: Surface,
+    time: i64,
+}
+
+impl Tried {
+    /// How long `input` took, and whether anything was drawn for it.
+    fn does(&mut self, input: Input<'_>) -> Option<f64> {
+        let size = self.framed.size;
+        self.time += 17;
+        let begun = Instant::now();
+        let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
+        let outcome = self.framed.shell.input(&mut self.framed.app, &drawn, input, self.time);
+        for _ in 0..SETTLES {
+            if !outcome.redraw {
+                break;
+            }
+            self.placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
+            let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
+            if !self.framed.shell.settle(&mut self.framed.app, &drawn) {
+                break;
+            }
+        }
+        let shone = self.framed.app.faces.lights().take_repaint();
+        (outcome.redraw || outcome.repaint || shone).then(|| {
+            self.paints();
+            ms(begun.elapsed())
+        })
+    }
+
+    fn paints(&mut self) {
+        let app = &self.framed.app;
+        let material = (app.look().0 == Look::Material).then(|| &app.settings().material);
+        app.faces.lights().paints(self.surface.canvas());
+        self.ground.paint(self.surface.canvas(), &self.kit, material, self.framed.size, &mut self.placed);
+        app.faces.lights().settle();
+    }
+}
+
+/// Everything a hand does most, on every state of every page, at 3840 by 2160 or (`PHONE`) on a phone's 1080 by 2400: the page
+/// opened, the pointer moved over it, and the wheel turned or a finger drawn along it. A line for each, for a table to be made of.
+#[test]
+#[ignore = "a measurement"]
+fn what_is_slowest_on_each_page() {
+    let phone = std::env::var("PHONE").is_ok();
+    let pages = [
+        "ai", "building", "decks", "duel", "effects", "foil", "format", "frame", "mapper", "prep", "present", "reader",
+        "rules", "settings", "setup", "shootout", "siding", "takes", "ways", "world", "zen",
+    ];
+    for page in pages {
+        for mut shot in shots_of(page) {
+            let name = format!("{page}/{}", shot.name);
+            let own = shot.number("width", 0.0) as i32;
+            if !only(&name) || (if phone { own != 1080 } else { ![0, 1920].contains(&own) }) {
+                continue;
+            }
+            if !phone {
+                shot.args.retain(|arg| !["--width", "--height", "--density"].iter().any(|own| arg.starts_with(own)));
+                shot.args.extend(["--width=3840", "--height=2160", "--density=2"].map(String::from));
+            }
+            let mut framed = shot.scene().framed;
+            // Beside Kotlin's studio, which has no pictures: `PLAIN`.
+            if std::env::var("PLAIN").is_ok() {
+                framed.app.update_settings(|s| s.foil = "holo".into());
+            } else {
+                dressed(&mut framed.app);
+            }
+            let size = framed.size;
+            let kit = framed.kit();
+            let surface = surfaces::raster_n32_premul(size).expect("a surface");
+            let begun = Instant::now();
+            let placed = framed.shell.lay_out(&kit, &framed.app, size.0, size.1);
+            let laid = ms(begun.elapsed());
+            let mut tried = Tried { framed, kit, placed, ground: WindowGround::default(), surface, time: 1_000_000 };
+            tried.paints();
+            let first = ms(begun.elapsed());
+            let begun = Instant::now();
+            tried.paints();
+            let again = ms(begun.elapsed());
+            let at = |x: f32, y: f32| (size.0 as f32 * x, size.1 as f32 * y);
+            let turns = [0.1, 0.3, 0.5, 0.7, 0.9].map(|x| at(x, 0.55));
+            let mut moves = Vec::new();
+            let mut lists: Vec<f64> = Vec::new();
+            if phone {
+                for (id, x) in [0.2, 0.5, 0.8].into_iter().enumerate() {
+                    let id = id as i32;
+                    let mut took = Vec::new();
+                    let finger = |tried: &mut Tried, phase, y: f32| {
+                        let (x, y) = at(x, y);
+                        let time = tried.time + 17;
+                        tried.does(Input::Finger(Finger { id, phase, x, y, time }))
+                    };
+                    finger(&mut tried, FingerPhase::Down, 0.75);
+                    for i in 1..14 {
+                        took.extend(finger(&mut tried, FingerPhase::Moved, 0.75 - i as f32 * 0.02).filter(|_| i > 2));
+                    }
+                    finger(&mut tried, FingerPhase::Cancelled, 0.5);
+                    if took.len() > 6 {
+                        lists.push(middle(took));
+                    }
+                }
+            } else {
+                for i in 0..40 {
+                    let (x, y) = at(0.05 + 0.0225 * i as f32, 0.25 + 0.012 * i as f32);
+                    moves.extend(tried.does(Input::Moved(x, y)));
+                }
+                for (x, y) in turns {
+                    tried.does(Input::Moved(x, y));
+                    let mut took = Vec::new();
+                    for i in 0..8 {
+                        let notches = if i % 4 < 2 { 1.0 } else { -1.0 };
+                        let turned = Wheel { notches, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+                        took.extend(tried.does(Input::Wheel(turned)));
+                    }
+                    if took.len() > 3 {
+                        lists.push(middle(took));
+                    }
+                }
+            }
+            moves.sort_by(f64::total_cmp);
+            let slow = moves.get(moves.len() * 9 / 10).copied().unwrap_or_default();
+            let list = lists.into_iter().fold(0.0, f64::max);
+            println!(
+                "TRIED {name} first {first:.1} laid {laid:.1} again {again:.1} moves {slow:.1} middle {:.1} lists {list:.1}",
+                middle(moves)
+            );
+        }
     }
 }

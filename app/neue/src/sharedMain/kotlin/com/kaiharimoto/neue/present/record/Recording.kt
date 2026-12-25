@@ -159,6 +159,18 @@ private fun TakeLibrary.begin(h: NeueHolders, pl: Playing) {
         launch {
             snapshotFlow { pl.view() }.collect { v -> rec.log.observe(rec.clock.elapsed, v) }
         }
+        // Another app that takes the microphone (a call) leaves the take silent: it is said while it lasts, and kept in it.
+        if (rec.hasSound && mic != null) launch {
+            var said: Note? = null
+            try {
+                snapshotFlow { mic.silenced.value }.collect { silenced ->
+                    rec.log.silenced(rec.clock.elapsed, silenced)
+                    if (silenced) said = Note(TakeNames.TAKEN, lastsMs = Long.MAX_VALUE).also { h.neue.note = it } else said?.let { if (h.neue.note?.id == it.id) h.neue.note = null }
+                }
+            } finally {
+                said?.let { if (h.neue.note?.id == it.id) h.neue.note = null }
+            }
+        }
         var ticks = 0
         // not ambient: a take's clock while it records, real content, and its five-second save
         while (true) {

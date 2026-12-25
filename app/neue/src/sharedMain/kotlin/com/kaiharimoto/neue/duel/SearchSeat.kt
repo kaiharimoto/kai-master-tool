@@ -44,8 +44,8 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
     private val scope = Background.scope("the search seat", Dispatchers.Main)
     private var job: Job? = null
 
-    /** Where a cue made no move (the duel, its cursor, the cue): not cued again until the table moves. */
-    private var still: Triple<String, Int, CueKind>? = null
+    /** Where a cue made no move: not cued again until the table is another. */
+    private var still: TableCue.Looked? = null
 
     /** The search is thinking on Ai's seat. */
     var thinking by mutableStateOf(false)
@@ -95,7 +95,7 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
         val seat = prefs.aiSeat
         val t = FxTable(g.state, FxFold.fold(g.header, g.played, kit.book, kit.facts, g.state), kit.book, kit.facts, g.header.seed).current()
         val kind = TableCue.of(t, seat) ?: return
-        val at = Triple(g.header.id, g.cursor, kind)
+        val at = TableCue.looked(g, kind)
         if (at == still && !force) return
         val knows = if (prefs.aiKnowledge == DuelBrief.FULL) DuelBrief.FULL else DuelBrief.SELF
         // Its guess at the person's hand: their list where it may see everything, else the deck Ai named, else the field's.
@@ -113,7 +113,7 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
                 withContext(Dispatchers.Default) { player.cue(TableDoor(h, seat, kind, kit, knows, player.engine, lines.orEmpty())) }
             } finally {
                 // Nothing made: the same table is not cued again until it moves (the person's move, or undo).
-                still = if (d.game?.cursor == g.cursor && d.game?.header?.id == g.header.id) at else null
+                still = at.takeIf { d.game?.let { now -> TableCue.looked(now, kind) } == at }
                 thinking = false
             }
         }

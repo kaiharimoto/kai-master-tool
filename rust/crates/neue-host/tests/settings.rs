@@ -225,7 +225,7 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     made(&mut host.app, 6);
     host.dispatch(Input::Tick);
     assert!(host.tick().is_some(), "it is owed");
-    backups::restore(&mut host.app, bytes);
+    backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
     over.recv_timeout(Duration::from_mins(1)).expect("its thread ended");
     made(&mut host.app, 8);
     let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };

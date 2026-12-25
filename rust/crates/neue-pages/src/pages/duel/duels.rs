@@ -39,6 +39,7 @@ use neue_core::kotlinx;
 use neue_core::layout::duel_focus::{Eyes, FocusSlot};
 use neue_core::layout::duel_frames;
 use neue_core::layout::duel_layout::DuelLayout;
+use neue_core::layout::duel_layout::LogPlace;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
@@ -223,6 +224,8 @@ pub struct Duels {
     pub chat: String,
     /// The rail shown as a drawer.
     pub drawer: Option<Drawer>,
+    /// Where the log is a tab of the card's rail, whether it is the one shown.
+    pub log_tab: bool,
     /// The verbs beside the card read are shown.
     verb_strip: bool,
     /// The verb the arrows have in them, once Enter gave them the keys.
@@ -307,6 +310,11 @@ const HELD: &str = "The house rulings are there but could not be read just now, 
 const REFUSED: &str =
     "The house rulings could not be written just now, so they are as they were. Try again in a moment.";
 
+/// `Duels.SET_ASIDE`.
+const SET_ASIDE: &str = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is \
+                                    kept in backups/unread in the data folder. If a newer version wrote it, update Neue and put it back as \
+                                    duel/current.json.";
+
 impl Held for Duels {
     /// The duel left in play and the rulings, read from their files (`Duels.load`).
     fn make(app: &App) -> Self {
@@ -327,7 +335,11 @@ impl Held for Duels {
             let record = DuelCodec::decode(text)?;
             Some((DuelGame::of(&record).ok()?, record))
         };
-        match duels.store.read(CURRENT, read) {
+        let (left, aside) = duels.store.read_or_aside(CURRENT, read);
+        if aside {
+            duels.unsaid.push(SET_ASIDE.into());
+        }
+        match left {
             Kept::Read((game, record)) => {
                 duels.origin = record.parent.map(|id| (id, record.parent_at.unwrap_or(0)));
                 duels.game = Some(game);
@@ -337,6 +349,39 @@ impl Held for Duels {
             Kept::Unread => duels.leave(CURRENT, "The duel left in play"),
         }
         duels
+    }
+}
+
+/// The log and the card's words, wherever the table has them.
+impl Duels {
+    /// `logPlace`: where the table as last drawn has its log; none before it was.
+    pub(super) fn log_place(&self) -> Option<LogPlace> {
+        self.layout.borrow().as_ref().map(|l| l.log_place())
+    }
+
+    /// `logOpen`: whether the log is on screen because it was asked for.
+    pub(super) fn log_open(&self) -> bool {
+        if self.log_place() == Some(LogPlace::Tab) { self.log_tab } else { self.drawer == Some(Drawer::Log) }
+    }
+
+    /// `read(log)`: the card's words or the log brought up; beside the table they are there already.
+    pub(super) fn read(&mut self, what: Drawer) {
+        match self.log_place() {
+            Some(LogPlace::Tab) => self.log_tab = what == Drawer::Log,
+            Some(LogPlace::Rail) => {}
+            Some(LogPlace::Drawer) | None => self.drawer = Some(what),
+        }
+    }
+
+    /// `toggleLog()`: the bar's Log on a phone: up, or away again.
+    pub(super) fn toggle_log(&mut self) {
+        if !self.log_open() {
+            self.read(Drawer::Log);
+        } else if self.log_place() == Some(LogPlace::Tab) {
+            self.log_tab = false;
+        } else {
+            self.drawer = None;
+        }
     }
 }
 
@@ -355,13 +400,17 @@ impl Duels {
     }
 
     /// The folder is one another computer played in meanwhile: the duel it left in play is kept as a replay before the one on this
-    /// table is written over it, and one that cannot be read is left as it is. Whether there is a duel here that stays.
+    /// table is written over it, and one that cannot be read is set aside. Whether there is a duel here that stays.
     pub(crate) fn beside_anothers(&mut self) -> bool {
         let Some(own) = &self.game else { return false };
         // A move not written yet is not to land on the other's duel before that is kept.
         let owed = self.saves.hold();
         let (id, played) = (own.header.id.clone(), own.entries.len());
-        match self.store.read(CURRENT, DuelCodec::decode) {
+        let (left, aside) = self.store.read_or_aside(CURRENT, DuelCodec::decode);
+        if aside {
+            self.unsaid.push(SET_ASIDE.into());
+        }
+        match left {
             Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
                 let now = self.now();
                 let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
@@ -414,6 +463,7 @@ impl Duels {
             lp_typed: String::new(),
             chat: String::new(),
             drawer: None,
+            log_tab: false,
             verb_strip: false,
             verb_cursor: None,
             focus: None,
@@ -562,6 +612,7 @@ impl Duels {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
         };
+        self.keep_left(app);
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
         self.replay = None;

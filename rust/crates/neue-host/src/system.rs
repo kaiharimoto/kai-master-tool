@@ -86,8 +86,8 @@ pub enum Saves {
     Deck,
     /// The deck's picture, so many of whose cards had none to put in it.
     Picture(usize),
-    /// A document made from a deck: the sheet handed in at an event.
-    Document,
+    /// A document made from a deck: the sheet handed in at an event, a guide with so many cards that had no picture.
+    Document(usize),
 }
 
 impl Saves {
@@ -96,7 +96,7 @@ impl Saves {
         match self {
             Saves::Deck => "Export deck".to_string(),
             Saves::Picture(_) => "Save a picture of the deck".to_string(),
-            Saves::Document => format!("Save {name}"),
+            Saves::Document(_) => format!("Save {name}"),
         }
     }
 
@@ -107,7 +107,7 @@ impl Saves {
         let kind = match self {
             Saves::Deck => return chosen.to_string(),
             Saves::Picture(_) => "png",
-            Saves::Document => offered.rsplit_once('.').map_or("", |(_, kind)| kind),
+            Saves::Document(_) => offered.rsplit_once('.').map_or("", |(_, kind)| kind),
         };
         let has = chosen.rsplit_once('.').is_some_and(|(_, own)| own.eq_ignore_ascii_case(kind));
         if has || kind.is_empty() {
@@ -256,7 +256,7 @@ impl Host {
                 };
                 self.app.note(match opened {
                     Ok(()) => "The installer is open. Close Neue, then go on in it.".to_string(),
-                    Err(why) => format!("The installer could not be opened: {why}"),
+                    Err(why) => format!("Could not start the installer: {why}"),
                 });
             }
             Ask::Browse(url) => {
@@ -273,7 +273,7 @@ impl Host {
                 self.dialog = true;
                 system.save(Saves::Picture(missing), &name, png);
             }
-            Ask::KeepDocument { name, bytes } => self.keeps(system, &name, bytes),
+            Ask::KeepDocument { name, bytes, missing } => self.keeps(system, &name, bytes, missing),
             Ask::KeepFile { name, from } => {
                 self.dialog = true;
                 system.keep(&name, from);
@@ -312,9 +312,9 @@ impl Host {
         }
     }
 
-    fn keeps(&mut self, system: &mut (dyn System + 'static), name: &str, bytes: Vec<u8>) {
+    fn keeps(&mut self, system: &mut (dyn System + 'static), name: &str, bytes: Vec<u8>, missing: usize) {
         (self.dialog, self.copying) = (true, study::copies(&self.app, name));
-        system.save(Saves::Document, name, bytes);
+        system.save(Saves::Document(missing), name, bytes);
     }
 
     /// A dialog that does not open because another stands: a course's copy says it was kept nowhere.
@@ -330,7 +330,7 @@ impl Host {
     fn unanswered(&mut self, asked: Ask) {
         match asked {
             Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
-            Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
+            Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes, .. } => {
                 self.export(&name, &bytes);
                 if study::copies(&self.app, &name) {
                     // The note says where, or why not.
@@ -439,7 +439,7 @@ impl Host {
                 webs::file(&mut self.app, into.as_deref(), &name, &deck_file::text(&bytes));
             }
             Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
-            Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
+            Answer::Opened(Opens::Backup, name, Ok(bytes)) => backups::restore(&mut self.app, name, bytes),
             Answer::Folder(folder) => match folder.to_str() {
                 Some(folder) => sync::folder_chosen(&mut self.app, folder),
                 None => self.app.note("That folder's name cannot be kept. Choose another."),
@@ -448,12 +448,14 @@ impl Host {
                 self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
             }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
-            Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),
-            Answer::Saved(Saves::Picture(missing), name, Ok(())) => {
+            Answer::Saved(Saves::Picture(0) | Saves::Document(0), name, Ok(())) => {
+                self.app.note(format!("Saved {name}"));
+            }
+            Answer::Saved(Saves::Picture(missing) | Saves::Document(missing), name, Ok(())) => {
                 self.app.note(format!("Saved {name} \u{b7} {missing} without a picture"));
             }
             Answer::Saved(Saves::Deck, name, Err(why)) => self.app.note(format!("{name} could not be saved: {why}")),
-            Answer::Saved(Saves::Document, name, Err(_)) => {
+            Answer::Saved(Saves::Document(_), name, Err(_)) => {
                 self.app.note(format!("{name} could not be saved there"));
             }
             Answer::Saved(Saves::Picture(_), _, Err(why)) => {

@@ -237,8 +237,9 @@ pub fn admit(
         return g.kept;
     }
     // 5. A number it answers is checked a second way.
-    let numeric = answered(answer.data.as_ref())
-        .is_some_and(|a| a.content().is_some_and(|c| kotlin::to_double_or_null(c).is_some()));
+    // One in quotes is a word, "NaN" too: no test holds it to a number.
+    let number = |a: &Element| matches!(a, Element::Primitive { content, is_string: false } if kotlin::to_double_or_null(content).is_some());
+    let numeric = answered(answer.data.as_ref()).is_some_and(number);
     let referred = |a: &String| a.contains("main(") && REFERENCES.iter().any(|r| a.contains(r));
     let second_way = !numeric || assertions(&p.tests).iter().any(referred);
     let words = if !numeric {

@@ -17,11 +17,13 @@ use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::{sync_engine, synced_deck};
 use neue_profile::DataRoot;
+use neue_profile::names::Names;
 
 use super::art::{self, Art};
 use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
+use super::stores::Stores;
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
 
 /// What the sync's thread asks of the window. Each waits for its answer.
@@ -37,10 +39,17 @@ pub(super) trait Window {
     fn windows(&self) -> bool {
         cfg!(windows)
     }
+    /// The names the disk has: as they are, but in a test.
+    fn names(&self) -> Names {
+        Names::default()
+    }
 }
 
+/// Where the older of two versions of a file is put when both were changed and it can be only one of them: on this device alone.
+pub(crate) const ASIDE: &str = "sync/kept";
+
 /// The folders that travel: each one's own, and the name its files go by.
-const FOLDERS: [(&str, &str); 8] = [
+pub(super) const FOLDERS: [(&str, &str); 8] = [
     ("ai", "ai/"),
     ("custom-art", "art/"),
     ("present", "present/"),
@@ -52,7 +61,7 @@ const FOLDERS: [(&str, &str); 8] = [
 ];
 
 /// Whether `rel`, below `folder`, travels at all, by its name (`snapshot`'s filters).
-fn travels(folder: &str, rel: &str) -> bool {
+pub(super) fn travels(folder: &str, rel: &str) -> bool {
     match folder {
         "ai" => !paths::ai_private(rel) && !rel.starts_with("courses/"),
         "present" => paths::take_syncs(rel),
@@ -91,6 +100,9 @@ pub(super) struct Items<'a> {
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<String>>,
+    /// The folders as the sync began with them.
+    pub stores: RefCell<Option<Stores>>,
+    names: Names,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -109,6 +121,8 @@ impl<'a> Items<'a> {
             waiting: Cell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
+            stores: RefCell::default(),
+            names: window.names(),
             found: RefCell::default(),
             clock,
         })
@@ -171,6 +185,9 @@ impl<'a> Items<'a> {
                 out.insert(path, item);
             }
         }
+        if self.stores.borrow().as_ref().is_some_and(|stores| !stores.stand(&self.root)) {
+            return Err(SyncError::said("A folder on this device changed while it was read. Sync again."));
+        }
         Ok(out)
     }
 
@@ -186,7 +203,10 @@ impl<'a> Items<'a> {
     /// anything else stands and goes out.
     fn unshelve(&self, here: &HashMap<String, LocalItem>) -> Result<(), SyncError> {
         let waiting: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
-        for (path, item) in waiting.into_iter().filter(|(_, item)| item.unread && item.by != self.version) {
+        for (path, item) in waiting {
+            if !self.may_now(&path, &item)? {
+                continue;
+            }
             let bytes = self.shelf.borrow().bytes(&item)?;
             let mine = here.get(&path).filter(|mine| mine.hash != item.held);
             let mine = mine.map(|mine| (mine.bytes)()).transpose()?;
@@ -297,9 +317,26 @@ impl<'a> Items<'a> {
             return Ok(out);
         }
         match place(path, self.window.windows()) {
+            // One whose name differs only in capitals from a file here, on a disk that has one file for both, is kept aside: that file
+            // is neither written over nor taken away.
+            Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
         }
+    }
+
+    fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
+        self.names.other(&self.root, at, clear).map_err(|why| SyncError::Fault(why.to_string()))
+    }
+
+    /// Whether `item`, which could not be put at `path`, may be now: another version of the app may read it, and what had its name
+    /// but for capitals may be gone.
+    fn may_now(&self, path: &str, item: &Shelved) -> Result<bool, SyncError> {
+        if !item.unread || item.by != self.version {
+            return Ok(item.unread);
+        }
+        let at = place(path, self.window.windows());
+        at.map_or(Ok(false), |at| Ok(!self.other(&at, false)?))
     }
 
     /// The file at `at` written or taken away, over what the sync found there and nothing newer.
@@ -315,6 +352,10 @@ impl<'a> Items<'a> {
         let there = self.root.size(at).is_ok();
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
         if now.as_deref() != was {
+            // One rewritten with the length and the time it had is read again by the next, or it would stop each.
+            let mut seen = self.seen.borrow_mut();
+            seen.forget(path);
+            seen.save();
             return Err(SyncError::said(moved));
         }
         if let Some(bytes) = bytes {
@@ -322,8 +363,10 @@ impl<'a> Items<'a> {
                 self.root.create_dir(folder).map_err(unwritten)?;
             }
             self.root.write(at, bytes).map_err(unwritten)?;
+            self.names.made(at);
         } else if there {
             self.root.remove_file(at).map_err(unwritten)?;
+            self.names.gone(at);
         }
         self.seen.borrow_mut().forget(path);
         self.change(path.split('/').next().unwrap_or(path));
@@ -352,7 +395,14 @@ impl SyncLocal for Items<'_> {
         let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
         let mut all = self.everything()?;
         *self.found.borrow_mut() = hashes(&all);
-        if self.shelf.borrow().items().iter().any(|(_, item)| item.unread && item.by != self.version) {
+        let ready = self
+            .shelf
+            .borrow()
+            .items()
+            .iter()
+            .map(|(path, item)| self.may_now(path, item))
+            .collect::<Result<Vec<_>, _>>()?;
+        if ready.contains(&true) {
             self.unshelve(&all)?;
             all = self.everything()?;
             *self.found.borrow_mut() = hashes(&all);
@@ -399,6 +449,14 @@ impl SyncLocal for Items<'_> {
         Ok(())
     }
 
+    fn publishes(&self, at: i64) -> Result<(), SyncError> {
+        memory::publishes(&self.root, at)
+    }
+
+    fn published(&self, at: i64) -> bool {
+        memory::published(&self.root, at)
+    }
+
     fn took(&self, path: &str, version: &Version) {
         // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
         let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
@@ -414,6 +472,24 @@ impl SyncLocal for Items<'_> {
         let Some(deck) = window::deck_of(bytes) else { return Ok(false) };
         self.window.copy(deck, from)?;
         self.change("decks");
+        Ok(true)
+    }
+
+    fn keep_aside(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
+        // A letter to one device, a picture or a sound is nothing to read beside another.
+        let text = std::str::from_utf8(bytes).is_ok_and(|text| !text.contains('\0'));
+        if !text || path.starts_with("ai/mail/") || paths::safe(path).is_none() {
+            return Ok(false);
+        }
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let (stem, end) = name.rsplit_once('.').unwrap_or((name, "txt"));
+        let from: String =
+            from.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).collect();
+        let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
+        let folder = format!("{ASIDE}/{folder}");
+        self.root.create_dir(&folder).map_err(unwritten)?;
+        let at = format!("{folder}/{stem} (from {from}) {}.{end}", &sha256::hex(bytes)[..8]);
+        self.root.write(&at, bytes).map_err(unwritten)?;
         Ok(true)
     }
 }

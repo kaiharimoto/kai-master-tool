@@ -130,6 +130,19 @@ pub struct OldPlan {
     pub label: String,
 }
 
+impl OldPlan {
+    /// `changed`: the cards it changed, each once however often it is named (B36).
+    pub(crate) fn changed(&self) -> Vec<i32> {
+        let mut once: Vec<i32> = Vec::with_capacity(self.cards.len());
+        for card in &self.cards {
+            if !once.contains(card) {
+                once.push(*card);
+            }
+        }
+        once
+    }
+}
+
 /// `ModelSpec`: what one model instance holds: the deck's cards and their roles, the opponent's cards, the pairs in
 /// play, the strata, and how many judges.
 #[derive(Debug, Clone, PartialEq)]
@@ -365,27 +378,16 @@ impl Layout {
         let judge_base = intercept_base + s;
         let cut_base = judge_base + 2 * judges;
         let judge_card_base = cut_base + 4 * (judges - 1);
+        let changed: Vec<Vec<i32>> = plans.iter().map(OldPlan::changed).collect();
         let mut plan_starts = Vec::with_capacity(plans.len());
         let mut at = judge_card_base + k * (judges - 1);
-        for plan in plans {
+        for cards in &changed {
             plan_starts.push(at);
-            at += 1 + plan.cards.len();
+            at += 1 + cards.len();
         }
-        let size = judge_card_base + k * (judges - 1) + plans.iter().map(|p| 1 + p.cards.len()).sum::<usize>();
-        // `associate`: a card the plan names twice keeps its last place.
-        let plan_cards = plans
-            .iter()
-            .map(|plan| {
-                let mut places: Vec<(i32, usize)> = Vec::new();
-                for (index, card) in plan.cards.iter().enumerate() {
-                    match places.iter_mut().find(|(c, _)| c == card) {
-                        Some(place) => place.1 = index,
-                        None => places.push((*card, index)),
-                    }
-                }
-                places
-            })
-            .collect();
+        let size = judge_card_base + k * (judges - 1) + changed.iter().map(|cards| 1 + cards.len()).sum::<usize>();
+        let places = |cards: &Vec<i32>| cards.iter().enumerate().map(|(index, card)| (*card, index)).collect();
+        let plan_cards = changed.iter().map(places).collect();
         Self {
             k,
             deviations_per_card,

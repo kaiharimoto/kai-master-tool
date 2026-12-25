@@ -377,7 +377,8 @@ internal object ParityAiSleep {
         for (r in runs) a.ask("read as pairs", "pairs", "marks" to r) { SleepAnswers.read(asked(r)).let { listOf(plain.encodeToString(SleepAnswers.Reading.serializer(), it), SleepAnswers.words(it)) } }
         val price = Prices.Price(3.0, 15.0)
         a.ask("estimated", "estimates", "price" to listOf(price.input, price.output, price.cacheRead, price.cacheWrite), "questions" to listOf(0, 1, 40)) { listOf(0, 1, 40).map { listOf(SleepAnswers.estimate(it, price, false), SleepAnswers.estimate(it, price, true), SleepAnswers.estimate(it, null, true), SleepAnswers.calls(it)) } }
-        val readings = listOf(SleepAnswers.Reading(25, 3, 20.25, 19.35, 4.96, "PASSED"), SleepAnswers.Reading(25, 0, 20.0, 19.0, null, "PASSED"), SleepAnswers.Reading(25, 3, 20.0, 12.5, 40.0, "WORSE"), SleepAnswers.Reading(25, 0, 20.0, 12.5, 40.0, "WORSE"))
+        val readings = listOf(SleepAnswers.Reading(25, 3, 20.25, 19.35, 4.96, "PASSED"), SleepAnswers.Reading(25, 0, 20.0, 19.0, null, "PASSED"), SleepAnswers.Reading(25, 3, 20.0, 12.5, 40.0, "WORSE"), SleepAnswers.Reading(25, 0, 20.0, 12.5, 40.0, "WORSE"),
+            SleepAnswers.Reading(12, 3, 9.0, 8.5, null, "UNDERPOWERED"), SleepAnswers.Reading(12, 1, 9.0, 8.5, null, "UNDERPOWERED"), SleepAnswers.Reading(12, 0, 9.0, 8.5, null, "UNDERPOWERED"), SleepAnswers.Reading(25, 1, 20.0, 12.5, 40.0, "WORSE"))
         a.ask("readings in words", "readings", "readings" to texts(SleepAnswers.Reading.serializer(), readings)) { readings.map(SleepAnswers::words) }
     }
 

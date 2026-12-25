@@ -148,6 +148,14 @@ pub fn numbered(versions: &[DeckVersion]) -> Vec<(usize, &DeckVersion)> {
     all.into_iter().enumerate().map(|(i, v)| (i + 1, v)).collect()
 }
 
+/// `changedFrom(v, versions)`: the version of the same deck that `version` was changed from, with its number. A duplicate's
+/// first came from another deck's, whose print is its own too, and so from none of this deck's (B74).
+#[must_use]
+pub fn changed_from<'a>(version: &DeckVersion, versions: &'a [DeckVersion]) -> Option<(usize, &'a DeckVersion)> {
+    let parent = version.parent.as_ref().filter(|_| version.parent_deck.is_none())?;
+    numbered(versions).into_iter().find(|(_, v)| v.print == *parent)
+}
+
 /// `nameOf(print, versions)`: `v3`, or that it is unknown.
 #[must_use]
 pub fn name_of(print: Option<&str>, versions: &[DeckVersion]) -> String {

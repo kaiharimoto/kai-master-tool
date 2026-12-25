@@ -39,7 +39,7 @@ impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let doc = said::today(&asked.all["docs"][place(&script["kept"])].to_string());
         let doc: PrepDoc = said::stored(&doc);
-        let mut on = Steps::of(asked, &script["on"], 4048, ["05", "Prep"], |app| {
+        let mut on = Steps::of(asked, script, 4048, ["05", "Prep"], |app| {
             prefs::save_prep(app.library.as_ref().expect("a library"), &doc).expect("kept");
         });
         on.window.go(PageId::Prep);

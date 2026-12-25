@@ -3,6 +3,10 @@
 //! conversations and the crews' logs can be added up against it. The app is ended by force in the middle and opened again.
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
+#[cfg(target_os = "linux")]
+mod plans;
+mod talking;
+
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -45,6 +49,9 @@ const FOLDER: &str = "NEUE_EVENING_FOLDER";
 const MODELS: &str = "NEUE_EVENING_MODELS";
 /// What it does meanwhile.
 const SCENE: &str = "NEUE_EVENING_SCENE";
+/// Where a plan's app is installed, and the connection of the two that is in use.
+const PLANS: &str = "NEUE_EVENING_PLANS";
+const PLAN_USED: &str = "NEUE_EVENING_PLAN_USED";
 
 /// What a model says to a request, told by how many answers of tools it holds and what else is in it.
 type Mind = Arc<dyn Fn(&str, usize) -> Vec<Value> + Send + Sync>;
@@ -368,7 +375,25 @@ impl App {
         }
         let runs = talk::answers(&mut host.app, root.clone(), secrets, &Place::desk());
         runs.launch(host.app.settings().ai.heavy_swarm);
-        App { host, runs, root: root.clone() }
+        let mut app = App { host, runs, root: root.clone() };
+        if let (Ok(base), Ok(on)) = (std::env::var(PLANS), std::env::var(PLAN_USED)) {
+            app.on_plan(Path::new(&base), &on);
+        }
+        app
+    }
+
+    /// The panel put on the plan's app `which`, of those installed in `base`, and the other beside it.
+    fn on_plan(&mut self, base: &Path, which: &str) {
+        let of = |id: &str, program: &str| -> AiConnection {
+            let program = base.join(program).display().to_string();
+            kotlinx::constant(
+                &json!({ "id": id, "provider": id, "label": id, "model": "lamp", "program": program }).to_string(),
+            )
+        };
+        self.host.app.update_settings(|s| {
+            s.ai.connections.extend([of("claude-code", "claude"), of("codex", "codex")]);
+        });
+        hands::use_connection(&mut self.host.app, which);
     }
 
     fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
@@ -521,6 +546,8 @@ fn an_evening_adds_up_on_each_kind_of_connection() {
 /// A folder of an app's, that outlives the apps that are opened over it.
 struct Home {
     at: PathBuf,
+    /// A plan's app for the process that is ended: where it is, and which.
+    plan: Option<(PathBuf, String)>,
     _base: tempfile::TempDir,
 }
 
@@ -529,11 +556,16 @@ impl Home {
         let base = tempfile::tempdir().expect("a folder");
         let at = base.path().join("data");
         std::fs::create_dir(&at).expect("made");
-        Self { at, _base: base }
+        Self { at, plan: None, _base: base }
     }
 
     fn root(&self) -> DataRoot {
         DataRoot::open_at(&self.at).expect("its folder")
+    }
+
+    /// The plan's app, told to a process of its own.
+    fn planned(&self) -> impl Iterator<Item = (&'static str, String)> {
+        self.plan.iter().flat_map(|(at, on)| [(PLANS, at.display().to_string()), (PLAN_USED, on.clone())])
     }
 
     /// The app opened here in a process of its own, set to do `scene`, and ended by force `after` it is open.
@@ -543,6 +575,7 @@ impl Home {
             .env(FOLDER, &self.at)
             .env(MODELS, &models.at)
             .env(SCENE, scene)
+            .envs(self.planned())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -623,11 +656,12 @@ fn the_app_that_is_ended() {
         app.host.dispatch(Input::Tick);
         app.host.closing();
         let swarm = crews::swarm(&app.host.app).expect("it runs here");
-        let steps = || vec![RouteStep::new("like", "")];
+        let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
+        let steps = move || vec![RouteStep::new(&on, "")];
         spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
-    // Its time runs from here, with what the scene set on the disk: a slow Mac was ended before that.
+    // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
     println!("open");
     if scene == "swarm" {
         let runs = app.runs.clone();
@@ -852,10 +886,17 @@ fn campaign() -> Mind {
 #[test]
 fn a_campaign_the_app_was_ended_under_goes_on_to_a_keep() {
     let models = Models::serve(campaign());
-    for round in 0..8u64 {
-        let home = Home::new();
-        home.ended(&models, "campaign", Duration::from_millis(150 + round * 260));
+    ended_campaigns(&models, 8, &Home::new);
+}
+
+fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
+    for round in 0..rounds {
+        let home = homes();
+        home.ended(models, "campaign", Duration::from_millis(150 + round * 260));
         let mut app = App::opens(&home.root(), &models.at);
+        if let Some((at, on)) = &home.plan {
+            app.on_plan(at, on);
+        }
         assert!(app.host.app.settings().ai.heavy_swarm);
         app.says("How many lanterns?");
         app.answered();
@@ -904,16 +945,21 @@ fn a_campaign_the_app_was_ended_under_goes_on_to_a_keep() {
 /// Campaigns begun on `decks` in the app, as the person does: what an agent may read outside makes its drafts wait for a second
 /// advisor, of another maker, so nothing is.
 fn campaigns_on(app: &mut App, decks: &[String]) {
+    campaigns_by(app, decks, "like");
+}
+
+/// Its units and its advisor on the connection `on`.
+fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
     app.host.app.update_settings(|s| {
         s.ai.heavy_swarm = true;
         s.ai.tiers.outward = "off".into();
     });
     app.host.dispatch(Input::Tick);
     let swarm = crews::swarm(&app.host.app).expect("it runs here");
-    let decks = decks.to_vec();
+    let (decks, on) = (decks.to_vec(), on.to_string());
     let begun = spawned(move || {
         for deck in decks {
-            let steps = || vec![RouteStep::new("like", "")];
+            let steps = || vec![RouteStep::new(&on, "")];
             swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun");
             // A campaign is named by the moment it was made.
             thread::sleep(Duration::from_millis(5));
@@ -1207,6 +1253,7 @@ fn opened(home: &Home, models: &Models, warp: &Path, at: i64, does: &str) {
         .env(FOLDER, &home.at)
         .env(MODELS, &models.at)
         .env(SCENE, does)
+        .envs(home.planned())
         .env("LD_PRELOAD", warp)
         .env("WALK_CLOCK_FASTER", "1")
         .env("WALK_CLOCK_WALL", now.to_string())
@@ -1224,9 +1271,14 @@ fn opened(home: &Home, models: &Models, warp: &Path, at: i64, does: &str) {
 /// summary half-way, a schedule paused, a deck learned of and slept on, and the app ended by force on two of the days. Each day is
 /// told as itself, the schedule runs once a day it can and once for the days it could not, what came twice stands once after a
 /// sleep, and what the week cost adds up over its days' traces.
-#[cfg(target_os = "linux")]
+#[cfg_attr(not(target_os = "linux"), ignore = "its clock is laid over Linux's own")]
 #[test]
 fn a_week_goes_by() {
+    let models = Models::serve(week());
+    a_week(&models, &Home::new());
+}
+
+fn a_week(models: &Models, home: &Home) {
     // 29 March 2027, 09:00 UTC: the week crosses into April.
     const MONDAY: i64 = 1_806_310_800;
     const DAYS: [&str; 7] = [
@@ -1260,14 +1312,14 @@ fn a_week_goes_by() {
         eprintln!("no C compiler: the week is not played");
         return;
     }
-    let models = Models::serve(week());
-    let home = Home::new();
     for (n, (day, hour, does, ran)) in WEEK.into_iter().enumerate() {
         let before = models.asked.lock().expect("asked").len();
+        // A plan's app shortens its conversation by itself.
+        let does = if home.plan.is_some() { does.replace("compact", "look") } else { does.to_string() };
         if does.contains("sleep") {
             doubled(&home.root(), n);
         }
-        opened(&home, &models, &warp, MONDAY + i64::try_from(day).expect("a day") * 86_400 + hour * 3_600, does);
+        opened(home, models, &warp, MONDAY + i64::try_from(day).expect("a day") * 86_400 + hour * 3_600, &does);
         let mut runs = home.root().list("ai/sessions").expect("listed");
         runs.retain(|f| f.starts_with("sched-"));
         assert_eq!(runs.len(), ran, "opening {n}, {does}: {runs:?}");

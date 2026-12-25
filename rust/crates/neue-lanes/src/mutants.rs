@@ -1678,6 +1678,20 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "kotlinx-typed",
+        file: "crates/neue-core/src/kotlinx.rs",
+        from: "Element::Object(object) if object.is_broken() => Err",
+        to: "Element::Object(object) if object.is_broken() && false => Err",
+        what: "an object that is no JSON read as one with nothing in it",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: "crates/neue-core/src/json.rs",
+        from: "if self.skip().is_ok() {",
+        to: "if false {",
+        what: "a document refused for a part no class knows that is no JSON",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
         file: "crates/neue-core/src/json.rs",
         from: "Some(c) if self.stream && !matches!(c, ']' | ':') => object.loose = true,",
         to: "Some(_) if false => object.loose = true,",
@@ -1700,8 +1714,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-typed",
         file: KOTLINX,
-        from: "json::parse_stream_quoted(text) };",
-        to: "json::parse_stream(text) };",
+        from: "json::parse_skipping(text, !config.is_lenient);",
+        to: "json::parse_skipping(text, false);",
         what: "an unquoted key read when not lenient",
     },
     Mutant {
@@ -2582,6 +2596,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "backup-paths",
+        file: "crates/neue-core/src/backup/mod.rs",
+        from: "let free = |name: &String| !taken.contains(name);",
+        to: "let free = |name: &String| taken.first() != Some(name);",
+        what: "a backup written over one of the same minute",
+    },
+    Mutant {
+        lane: "backup-paths",
         file: PATHS,
         from: "    \"lab\",\n",
         to: "",
@@ -2621,6 +2642,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "            || part.ends_with(['.', ' '])\n",
         to: "",
         what: "a name that ends in a dot written on Windows, which leaves the dot out",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "    \"lpt\\u{b3}\",\n",
+        to: "    \"lpt0\",\n",
+        what: "a device of Windows' with a raised digit taken for a file",
     },
     Mutant {
         lane: "backup-paths",

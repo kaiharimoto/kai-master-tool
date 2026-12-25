@@ -115,7 +115,7 @@ internal class SwarmMeasures(private val swarms: Swarms, private val ai: AiState
                 append(c, e)
                 swarms.campaigns.append(c.id) { n -> CampaignEntry(n, at, CampaignKinds.GATE_VERDICT, target = d.key, why = (if (v.pass) "passed: " else "did not pass: ") + v.words.take(300)) }
             },
-            { err -> DiagnosticLog.note("heavy-swarm", "the gate ${d.key} answers nothing: ${err.message}") },
+            { err -> DiagnosticLog.note("heavy-swarm", "the gate ${d.key} answers nothing: ${DiagnosticLog.fault(err)}") },
         )
     }
 

@@ -148,9 +148,15 @@ fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             } else {
                 match fs::read(entry.path()) {
                     Ok(bytes) => drop(out.insert(entry.path(), bytes)),
-                    // Windows shows nobody the memory SQLite shares beside an open log. SQLite makes it anew where it is not there.
+                    // Windows shows nobody the memory SQLite shares beside an open log, nor a file held as a lock. SQLite makes
+                    // the first anew where it is not there, and the second holds nothing.
                     Err(why) if cfg!(windows) && why.raw_os_error() == Some(33) => {
-                        assert!(entry.path().to_string_lossy().ends_with("-shm"), "{}: {why}", entry.path().display());
+                        let name = entry.path().to_string_lossy().into_owned();
+                        assert!(name.ends_with("-shm") || name.ends_with("neue.lock"), "{name}: {why}");
+                        if name.ends_with("neue.lock") {
+                            assert_eq!(fs::metadata(entry.path()).expect("there").len(), 0, "a lock holds nothing");
+                            out.insert(entry.path(), Vec::new());
+                        }
                     }
                     Err(why) => panic!("{}: {why}", entry.path().display()),
                 }

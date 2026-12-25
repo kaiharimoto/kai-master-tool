@@ -595,9 +595,8 @@ fn sweep_answer(
     keep: bool,
 ) -> Result<Answer, String> {
     let steps = &sweep.steps;
-    // Kotlin looks for the group's token in the first step alone, and a sweep that begins at none of the group has
-    // none there: every step then reads the group's own cards, and counts none.
-    let token = steps.first().and_then(|(_, d)| d.iter().find(|c| c.starts_with('\u{27e8}')).cloned());
+    // The group's token, looked for in every step: a sweep that begins at none of the group has none in its first (B137).
+    let token = steps.iter().find_map(|(_, d)| d.iter().find(|c| c.starts_with('\u{27e8}')).cloned());
     let mut standing = match &token {
         None => read.grouped(read.groups.clone()),
         Some(token) => {

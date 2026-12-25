@@ -1,0 +1,700 @@
+#!/usr/bin/env python3
+"""A year of use on several devices, over a synced folder as people's folders are (docs/rust/R8.md). What fortnight.py leaves out:
+
+    two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
+                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>]
+
+The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
+Rust's after its first sync, and o for a Kotlin app of the release before (--older, its class path), which is brought up to the others'
+in the middle of the time. The first holds a made-up year (year.py, and here 40 decks' playbooks, proofs, marks, suggestions,
+brains and seminars, 12 webs and 400 games), and each of the others begins with nothing. Then, round after round until the time is out:
+
+  - each writes, changes, takes back and deletes things of every kind, at the same things more often than chance would have it
+  - now and then a deck goes with everything kept for it, while another device writes in what is kept
+  - some or all of them sync at the same moment, and something is written while a sync runs
+  - with --late each has a copy of the synced folder of its own, as a cloud's program keeps one: what changed reaches the others in
+    any order, some of it later, some of it cut short at first
+
+After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
+thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
+that two changed is gone; and that whatever nobody touched is as it was. With --before the Kotlin app
+is one of before B900 was mended, and what it loses is counted apart, as it is while a device is an o. How long the syncs took is said at the end.
+tools/rewrite/two-years.sh builds what this needs and runs it."""
+import argparse
+import hashlib
+import json
+import os
+import random
+import re
+import shutil
+import sqlite3
+import statistics
+import subprocess
+import sys
+import time
+
+import fortnight
+from fortnight import CARD, DAY, MINUTE, T0, Device, Entries, Fault, Notes, leaf, rewritten
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LIKE = "example-lanterns"  # The deck of which Kotlin wrote one of everything.
+LEARNED = 40
+TOKEN = re.compile(r"tok-(\d+)")
+FIRST = "as it was"
+# What a deck takes with it that this touches (DeckLearning, and its versions).
+OF_A_DECK = ["ai/playbooks/{}.json", "ai/evidence/{}.json", "ai/guides/{}.book.json", "ai/guides/{}.notes.json", "ai/guides/{}.suggestions.json",
+             "ai/guides/{}.md", "ai/decks/{}.md", "ai/brain/{}/archive.json", "ai/brain/{}/items.json", "ai/seminars/{}/0.json",
+             "ai/seminars/{}/1.json", "ai/seminars/{}/2.json", "deckversions/{}/one.json"]
+# Whether one of the devices is on an app of before B900 and B143 were mended (docs/rust/BUGS.md).
+BEFORE = False
+# Written by the engine for itself.
+OWN = ("ai/guide-recovery/", "ai/mail/")
+
+
+def deck_id(n):
+    return f"deck-{n:03}"
+
+
+def kinds_of(deck):
+    """The documents of entries that are one deck's."""
+    kinds = []
+    for kind in fortnight.ENTRIES:
+        if LIKE in kind.path:
+            kinds.append(Entries(kind.path.replace(LIKE, deck), kind.at, kind.key, kind.words, kind.stamp, kind.whole, kind.removes))
+    return kinds + [Notes(f"ai/decks/{deck}.md"), Notes(f"ai/guides/{deck}.md")]
+
+
+SHARED = [kind for kind in fortnight.ENTRIES + fortnight.NOTES if LIKE not in kind.path]
+KINDS = {kind.path: kind for n in range(LEARNED) for kind in kinds_of(deck_id(n))} | {kind.path: kind for kind in SHARED}
+
+
+def filled(home, year, out):
+    """The year put over one of everything, and as much of what year.py leaves out."""
+    shutil.copytree(home, out)
+    shutil.copytree(year, out, dirs_exist_ok=True)
+    # year.py keeps nothing of the documents in the library but its own settings: what else Kotlin wrote there comes back.
+    with sqlite3.connect(f"{home}/kai_master_tool.db") as one:
+        documents = one.execute("SELECT * FROM preferenceEntity").fetchall()
+    library = sqlite3.connect(f"{out}/kai_master_tool.db")
+    with library:
+        library.executemany(f"INSERT OR IGNORE INTO preferenceEntity VALUES ({','.join('?' * len(documents[0]))})", documents)
+    library.close()
+    like = {}
+    for path in OF_A_DECK[:1] + OF_A_DECK[1:2] + OF_A_DECK[3:5] + OF_A_DECK[7:9] + ["ai/seminars/{}/one.json", "deckversions/{}/one.json"]:
+        with open(f"{out}/{path.format(LIKE)}", encoding="utf-8") as file:
+            like[path] = file.read()
+
+    def put(path, text):
+        os.makedirs(os.path.dirname(f"{out}/{path}"), exist_ok=True)
+        with open(f"{out}/{path}", "w", encoding="utf-8") as file:
+            file.write(text)
+
+    for n in range(LEARNED):
+        deck = deck_id(n)
+        for path, text in like.items():
+            text = text.replace(LIKE, deck)
+            if path.startswith("ai/seminars"):
+                for k in range(3):
+                    doc = json.loads(text)
+                    doc.update(id=str(k), speech=[dict(doc["speech"][0], text=f"Made up line {i}") for i in range(300)])
+                    put(f"ai/seminars/{deck}/{k}.json", json.dumps(doc))
+                continue
+            kind = KINDS.get(path.format(deck))
+            if isinstance(kind, Entries):
+                doc = kind.load(text.encode())
+                all_ = kind.of(doc)
+                one = all_[0]
+                all_[:] = [kind.worded(kind.named(one, f"made-up-{i}", T0 - 90 * DAY + i), f"Made up {i}", T0 - 90 * DAY + i) for i in range(60)]
+                text = kind.save(doc).decode()
+            put(path.format(deck), text)
+
+
+class Copy(Device):
+    """A device, which may have a copy of the synced folder of its own, and can be told to sync without being waited for."""
+
+    def __init__(self, args, base, n):
+        super().__init__(args, base, ["Desk", "Tablet", "Phone", "Laptop"][n], "d" + "abcd"[n] * 12)
+        if args.late:
+            self.place = f"{base}/{self.name}/place"
+        self.had, self.book, self.began = {}, {}, 0.0
+        self.args = argparse.Namespace(**vars(args))
+        # What it wrote last, which it may take back: the way to write it, what was there before, and what stands now.
+        self.last = None
+
+    def tells(self, now, what):
+        self.began = time.monotonic()
+        self.proc.stdin.write(json.dumps({"do": what, "now": now + self.offset}) + "\n")
+        self.proc.stdin.flush()
+
+    def write(self, path, held, now):
+        """At once, as the apps write: a sync that reads it meanwhile reads the old or the new."""
+        if held is None:
+            os.remove(self.file(path))
+            return
+        beside = f"{self.base}/tmp/{self.name}"
+        with open(beside, "wb") as file:
+            file.write(held)
+        self.stamp(beside, now)
+        os.makedirs(os.path.dirname(self.file(path)), exist_ok=True)
+        os.replace(beside, self.file(path))
+
+
+class Cloud:
+    """What stands between the devices' own copies of the synced folder: every file, and what each device has of it."""
+
+    def __init__(self, r):
+        self.files, self.r, self.short = {}, r, 0
+
+    def passes(self, d, whole):
+        """What `d` changed goes up and what others changed comes down: all of it, or some."""
+        there = {}
+        for here, _, names in os.walk(d.place):
+            for name in names:
+                at = os.path.relpath(f"{here}/{name}", d.place)
+                with open(f"{here}/{name}", "rb") as file:
+                    there[at] = file.read()
+        paths = list(set(there) | set(self.files) | set(d.had))
+        self.r.shuffle(paths)
+        for path in paths:
+            mine, was, theirs = there.get(path), d.had.get(path), self.files.get(path)
+            here = None if mine is None else hashlib.sha256(mine).hexdigest()
+            up = None if theirs is None else hashlib.sha256(theirs).hexdigest()
+            if here == up and here == was or not whole and self.r.random() < 0.4:
+                continue
+            if here != was:
+                # A device's list is its own to write, and a file of the store has its content's name.
+                if mine is None:
+                    self.files.pop(path, None)
+                else:
+                    self.files[path] = mine
+                self.has(d, path, here)
+            elif up != was:
+                at = f"{d.place}/{path}"
+                if theirs is None:
+                    os.remove(at)
+                    self.has(d, path, None)
+                    continue
+                os.makedirs(os.path.dirname(at), exist_ok=True)
+                if not whole and len(theirs) > 2 and self.r.random() < 0.03:
+                    # Cut short: the rest comes with a later pass.
+                    self.short += 1
+                    theirs = theirs[:len(theirs) // 2]
+                with open(at, "wb") as file:
+                    file.write(theirs)
+                self.has(d, path, hashlib.sha256(theirs).hexdigest())
+
+    @staticmethod
+    def has(d, path, what):
+        if what is None:
+            d.had.pop(path, None)
+        else:
+            d.had[path] = what
+
+
+def state(path, held):
+    """What is in a thing, told so that two apps' writings of it are the same: the last that was written in it."""
+    if held is None:
+        return None
+    if path.startswith("decks/"):
+        main = json.loads(held).get("main", [])
+        return main[-1] if main else 0
+    said = [int(n) for n in TOKEN.findall(held if isinstance(held, str) else held.decode("utf-8", "replace"))]
+    return max(said) if said else FIRST
+
+
+def parts(path, held):
+    """The states of what is in a file by the names it is merged by; the whole of it where it is merged whole."""
+    if held is None:
+        return {}
+    kind = KINDS.get(path)
+    if isinstance(kind, Notes):
+        return {line: FIRST for line in kind.entries(held)}
+    if kind:
+        way = kind.words[-1]
+        out = {}
+        for ident, one in kind.entries(held).items():
+            for name in kind.words[:-1]:
+                one = one[name]
+            out[ident] = state("", one.get(way) or "")
+        return out
+    if path == "prefs/prep.json":
+        games = [game["id"] for game in json.loads(held).get("games", [])]
+        # Before B143 was mended the newer device's list stood whole where both changed it.
+        return {"games": hash(tuple(games))} if BEFORE else {game: FIRST for game in games}
+    if path == "prefs/neue.json":
+        return {"genesysCap": json.loads(held).get("genesysCap")}
+    return {None: state(path, held)}
+
+
+class Years:
+    def __init__(self, args, home, letters, seed):
+        self.args, self.letters, self.r = args, letters, random.Random(seed)
+        # Kotlin's device opens nothing that is not under this name.
+        self.base = f"{args.folder}/fortnight/year-{letters}-{seed}{'-late' if args.late else ''}"
+        self.now, self.tokens, self.wrong, self.rounds = T0, 0, [], 0
+        self.wrote, self.over, self.files = {}, {}, set()
+        self.gone, self.kept, self.by, self.crossed, self.unseen, self.back = set(), set(), {}, False, [], set()
+        self.times = {"k": [], "r": []}
+        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0}
+        os.makedirs(f"{self.base}/place")
+        os.makedirs(f"{self.base}/tmp")
+        self.cloud = Cloud(self.r) if args.late else None
+        self.updated = 0
+        # Every card's script touched in any round.
+        self.scripts = set()
+        self.devices = [Copy(args, self.base, n) for n in range(len(letters))]
+        for n, d in enumerate(self.devices):
+            if letters[n] == "o":
+                d.args.classpath = args.older
+            if n == 0:
+                shutil.copytree(home, d.data)
+                for own in ("backups/unread", "sync", "ai/remote"):
+                    shutil.rmtree(f"{d.data}/{own}", ignore_errors=True)
+                with open(f"{d.data}/ai/feedback.jsonl", "w") as taps:
+                    taps.write(json.dumps({"id": "tap-0", "at": T0 - DAY, "target": "crew:made-up/t1/1", "kind": "good", "via": "chat"}) + "\n")
+            for folder in (d.place, f"{d.data}/backups", f"{d.data}/sync"):
+                os.makedirs(folder, exist_ok=True)
+            with open(f"{d.data}/sync/state.json", "w") as kept:
+                json.dump({"device": d.ident, "items": {}, "lastSync": 0}, kept)
+            for here, _, names in os.walk(d.data):
+                for name in names:
+                    os.utime(f"{here}/{name}", ns=((T0 - DAY) * 1_000_000,) * 2)
+
+    def say(self, what):
+        with open(f"{self.base}/log.txt", "a") as log:
+            log.write(what + "\n")
+
+    def fault(self, what):
+        self.wrong.append(f"round {self.rounds}: {what}")
+        self.say("  WRONG " + what)
+
+    def token(self):
+        self.tokens += 1
+        return f"tok-{self.tokens}"
+
+    # ---- what is written, and by whom it was known
+
+    def lost(self, path, what):
+        """Something that was written is not there. Where two devices wrote in one file and each had sent its own before it saw the
+        other's, an app of before B900 was mended takes the later file whole, a guide's book and marks apart: said, and counted by
+        itself."""
+        guide = path.endswith((".book.json", ".notes.json"))
+        if BEFORE and self.crossed and len(self.by.get(path, ())) > 1 and not guide:
+            self.unseen.append(f"round {self.rounds}: {what}")
+            return self.say("  UNSEEN " + what)
+        return self.fault(what)
+
+    def notes(self, d, path, before, after):
+        """That `d`, which had `before`, has written `after`: whatever it knew of is written over."""
+        self.files.add(path)
+        self.by.setdefault(path, set()).add(d.name)
+        self.told["edits"] += 1
+        was, now = parts(path, before), parts(path, after)
+        for ident in set(was) | set(now):
+            if was.get(ident) == now.get(ident):
+                continue
+            item = (path, ident)
+            self.wrote.setdefault(item, {was.get(ident)}).add(now.get(ident))
+            # A line taken out and written again has no other name: the last word on it is the last one said.
+            self.over.setdefault(item, set()).add(was.get(ident))
+            self.over[item].discard(now.get(ident))
+
+    def file(self, d, path, held):
+        before = d.read(path)
+        d.write(path, held, self.now)
+        d.book[path] = held
+        self.notes(d, path, before, held)
+        d.last = (path, None, before, held)
+
+    def tell(self, d, path, what, after, **more):
+        before = d.book.get(path)
+        d.do(self.now, what, **more)
+        d.book[path] = after
+        self.notes(d, path, before, after)
+        d.last = (path, what, before, after)
+
+    def undoes(self, d):
+        """What `d` did last taken back, where nothing has come to it since: exactly what stood before stands again."""
+        if d.last is None:
+            return
+        (path, what, before, after), d.last = d.last, None
+        if before is None or after is None:
+            return
+        if what is None:
+            if d.read(path) != after:
+                return
+            self.file(d, path, before)
+        elif d.book.get(path) != after:
+            return
+        elif what == "deck":
+            deck = json.loads(before)
+            self.tell(d, path, what, before, id=path[6:-5], name=deck["name"], cards=deck.get("main", []))
+        else:
+            self.tell(d, path, what, before, text=before)
+        d.last = None
+        self.told["taken back"] += 1
+        self.back.add(path)
+        self.say(f"  {d.name} takes back what it did to {path}")
+
+    # ---- what people do
+
+    def any(self):
+        kind = self.r.choices(["learned", "shared", "whole", "new", "gone", "deck", "web", "settings", "prep"], [9, 3, 4, 3, 2, 6, 2, 1, 2])[0]
+        return kind, self.r.randrange(10_000)
+
+    def edit(self, d, about, files=False):
+        kind, which = about
+        r, now, token = self.r, self.now, self.token()
+        if files and kind in ("deck", "web", "settings", "prep"):
+            kind = "learned"
+        if kind in ("learned", "shared"):
+            among = [KINDS[k] for k in sorted(KINDS) if not any(deck in k for deck in self.gone)] if kind == "learned" else SHARED
+            k = among[which % len(among)]
+            held = d.read(k.path)
+            if held is None:
+                return
+            if isinstance(k, Notes):
+                every = held.decode().split("\n")
+                at = [i for i, line in enumerate(every) if line.startswith("- ")]
+                if at and r.random() < 0.3:
+                    every.pop(r.choice(at))
+                    self.file(d, k.path, "\n".join(every).encode())
+                else:
+                    self.file(d, k.path, held.rstrip(b"\n") + f"\n- [2027-12-29] Made up {token}.\n".encode())
+            else:
+                doc = k.load(held)
+                every = k.of(doc)
+                how = r.choice(["add", "change", "change", "remove"]) if k.removes and every else "add"
+                pick = which % len(every) if every else 0
+                if how == "add":
+                    # What there is one of after everything else was taken out is made after the first of all.
+                    like = every[0] if every else k.of(k.load(self.like[k.path]))[0]
+                    every.append(k.worded(k.named(like, token, now + self.tokens), f"Made up {token}", now))
+                elif how == "change":
+                    every[pick] = k.worded(every[pick], f"Made up {token}", now)
+                else:
+                    every.pop(pick)
+                self.file(d, k.path, k.save(doc))
+            self.say(f"  {d.name} {k.path} {token}")
+        elif kind == "whole":
+            path = self.whole[which % len(self.whole)]
+            if d.read(path) is not None:
+                self.file(d, path, rewritten(path, d.read(path), token))
+                self.say(f"  {d.name} writes {path} {token}")
+        elif kind == "new":
+            like, path = fortnight.NEW[which % len(fortnight.NEW)]
+            path = path.format(self.tokens + 900_100_000 if "effects" in path else token)
+            self.file(d, path, rewritten(path, self.like[like], token))
+            self.say(f"  {d.name} makes {path}")
+        elif kind == "gone":
+            made = [p for p in sorted(d.book) if p in self.whole or "tok-" in p and not p.startswith(("decks/", "webs/"))]
+            path = made[which % len(made)]
+            if d.read(path) is not None:
+                self.file(d, path, None)
+                self.say(f"  {d.name} deletes {path}")
+        elif kind == "deck":
+            decks = sorted(p for p, held in d.book.items() if p.startswith("decks/") and held is not None)
+            how = r.choice(["new", "cards", "cards", "cards", "gone"])
+            path = f"decks/{token}.json" if how == "new" else decks[which % len(decks)]
+            ident = path[6:-5]
+            if ident in self.gone:
+                return
+            # What is learned goes only with a deck that goes whole (`goes`).
+            if how == "gone" and ident not in {deck_id(n) for n in range(LEARNED)}:
+                self.tell(d, path, "dropdeck", None, id=ident)
+            else:
+                deck = {"name": f"Deck {token}", "main": []} if how == "new" else json.loads(d.book[path])
+                deck["main"] = deck.get("main", [])[:59] + [CARD + 50_000 + self.tokens]
+                self.tell(d, path, "deck", json.dumps(deck), id=ident, name=deck["name"], cards=deck["main"])
+            self.say(f"  {d.name} deck {how} {ident} {CARD + 50_000 + self.tokens}")
+        elif kind == "web":
+            webs = sorted(p for p, held in d.book.items() if p.startswith("webs/") and held is not None)
+            how = r.choice(["new", "name", "name", "gone"]) if webs else "new"
+            path = f"webs/{token}.json" if how == "new" else webs[which % len(webs)]
+            if how == "gone":
+                self.tell(d, path, "dropweb", None, id=path[5:-5])
+            else:
+                web = {"id": token} if how == "new" else json.loads(d.book[path])
+                web.update(name=f"Web {token}", updatedAtEpochMs=now)
+                self.tell(d, path, "web", json.dumps(web), text=json.dumps(web))
+            self.say(f"  {d.name} web {how} {path} {token}")
+        elif kind == "settings":
+            doc = json.loads(d.book["prefs/neue.json"])
+            doc["genesysCap"] = 100 + self.tokens % 900
+            self.tell(d, "prefs/neue.json", "settings", json.dumps(doc), text=json.dumps(doc))
+            self.say(f"  {d.name} settings {100 + self.tokens % 900}")
+        else:
+            doc = json.loads(d.book["prefs/prep.json"])
+            games = doc["games"]
+            if len(games) > 100 and r.random() < 0.3:
+                games.pop(which % len(games))
+            else:
+                games.append(dict(games[0], id=token, note="Made up"))
+            self.tell(d, "prefs/prep.json", "prep", json.dumps(doc), text=json.dumps(doc))
+            self.say(f"  {d.name} prep {token}")
+
+    def goes(self, d, other):
+        """A deck deleted with everything kept for it, while `other`, who does not know, may write in some of it."""
+        left = [n for n in range(LEARNED) if deck_id(n) not in self.gone]
+        if len(left) < 5:
+            return
+        deck = deck_id(self.r.choice(left))
+        path = f"decks/{deck}.json"
+        self.tell(d, path, "dropdeck", None, id=deck)
+        for each in OF_A_DECK:
+            if d.read(each.format(deck)) is not None:
+                self.file(d, each.format(deck), None)
+        self.gone.add(deck)
+        self.told["decks gone whole"] += 1
+        self.say(f"  {d.name} deletes {deck} and what is kept for it")
+        if self.r.random() < 0.6:
+            written = self.r.choice([k for k in kinds_of(deck) if other.read(k.path)])
+            held, token = other.read(written.path), self.token()
+            if isinstance(written, Notes):
+                held = held.rstrip(b"\n") + f"\n- [2027-12-29] Made up {token}.\n".encode()
+            else:
+                doc = written.load(held)
+                every = written.of(doc)
+                every.append(written.worded(written.named(every[0], token, self.now + self.tokens), f"Made up {token}", self.now))
+                held = written.save(doc)
+            other.write(written.path, held, self.now)
+            other.book[written.path] = held
+            self.files.add(written.path)
+            self.by.setdefault(written.path, set()).add(other.name)
+            # It is there as this one left it, whole: nothing of it is asked after but that.
+            self.kept.add((written.path, int(token[4:])))
+            self.say(f"  {other.name} writes in it: {written.path} {token}")
+
+    # ---- syncs
+
+    def syncs(self, some, settling, during=False):
+        """`some` of the devices at the same moment. What each came to, by the counts it says."""
+        self.now += 1000
+        for d in some:
+            if self.cloud:
+                self.cloud.passes(d, settling)
+        for d in some:
+            d.tells(self.now, "sync")
+        if len(some) > 1 or self.cloud and not settling:
+            self.crossed = True
+        if len(some) > 1:
+            self.told["at once"] += 1
+        if during:
+            for d in some:
+                time.sleep(self.r.random() * 0.4)
+                self.edit(d, self.any(), files=True)
+                self.told["during a sync"] += 1
+        out = []
+        for d in some:
+            said = d.answer("sync")
+            if said is None:
+                raise Fault(f"{d.name} ({d.engine}) ended in a sync")
+            self.times[d.engine[0]].append(time.monotonic() - d.began)
+            d.restamped(self.now)
+            self.say(f"  {d.name} syncs {said.get('counts')} {said.get('problem') or ''}")
+            if said.get("problem"):
+                # What another device said is there has not come yet, or not whole; or another was writing just then.
+                if settling:
+                    self.fault(f"{d.name} ({d.engine}) could not sync: {said['problem']}")
+                self.told["refused for a while"] += 1
+            out.append(said.get("counts") or [0] * 5)
+            if self.cloud:
+                self.cloud.passes(d, settling)
+        if not settling:
+            for d in some:
+                self.looks(d)
+        return out
+
+    def looks(self, d):
+        """What this device's app holds, for what is changed through the app."""
+        d.book = d.holds(self.now)
+        for path, held in d.book.items():
+            if path.startswith(("decks/", "webs/", "prefs/")):
+                d.book[path] = held.decode()
+
+    def settle(self):
+        self.now += MINUTE
+        # Everything arrives: what each has yet to send, and then what each has yet to get.
+        for d in self.devices * 2 if self.cloud else []:
+            self.cloud.passes(d, True)
+        for _ in range(8):
+            told = [self.syncs([d], True)[0] for d in self.devices]
+            if not any(sum(counts[:4]) for counts in told):
+                break
+        else:
+            self.fault(f"after eight syncs each there is more to say: {told}")
+        for d in self.devices:
+            self.looks(d)
+        first = self.devices[0]
+        for d in self.devices[1:]:
+            differ = [p for p in sorted(set(first.book) | set(d.book)) if first.book.get(p) != d.book.get(p)]
+            if differ:
+                self.fault(f"not the same on {first.name} and {d.name}: {len(differ)}, {differ[:4]}")
+
+    # ---- what may have become of each thing
+
+    def judged(self, base):
+        self.scripts |= {path for path in self.files if path.endswith(".js")}
+        now = self.devices[0].book
+        kept = {path for path, _ in self.kept}
+        for path in sorted((set(base) | set(now)) - self.files):
+            if base.get(path) != now.get(path) and not path.startswith(OWN):
+                if path.startswith("decks/") and path not in base:
+                    continue  # The other version of a deck that two changed.
+                if path.startswith("effects/") and path[:-2] in self.scripts:
+                    continue  # What the app makes of a card's script, whose words were changed: at once, or as it next looks.
+                self.fault(f"{path}, which nobody touched, is {'gone' if path not in now else 'there' if path not in base else 'another'}")
+        for path, token in sorted(self.kept):
+            if now.get(path) is None or state("", now[path]) != token:
+                self.lost(path, f"{path} went with its deck, though another device wrote in it (tok-{token})")
+        decks = {state(path, held) for path, held in now.items() if path.startswith("decks/")}
+        for path in sorted(self.files - kept):
+            there = parts(path, now.get(path))
+            for ident in {i for p, i in self.wrote if p == path} | (set(there) if path in KINDS else set()):
+                item, holds = (path, ident), there.get(ident)
+                name = f"{path}{'' if ident is None else ' ' + str(ident)[:60]}"
+                if item not in self.wrote:
+                    if parts(path, base.get(path)).get(ident) != holds:
+                        self.fault(f"{name}, which nobody touched, is another")
+                    continue
+                last = self.wrote[item] - self.over.get(item, set())
+                if holds not in last:
+                    what = "gone" if holds is None else "back" if holds in self.over.get(item, set()) else "from nowhere"
+                    # What was gone back to is no change to one who never saw what came after, and went on from it.
+                    if path not in self.back:
+                        self.lost(path, f"{name} is {what}: {holds}, and what was last said of it {sorted(map(str, last))}")
+                elif holds is None and last != {None} and ident is None:
+                    self.lost(path, f"{name} is gone, and {sorted(map(str, last - {None}))} was written by one who did not know")
+                if path.startswith("decks/"):
+                    lost = [each for each in last if each is not None and each not in decks]
+                    if lost and path not in self.back:
+                        self.lost(path, f"{name}: the version that ends in {lost} is gone")
+            if path in KINDS and now.get(path) is not None:
+                lost = [i for i in parts(path, base.get(path)) if i not in there and (path, i) not in self.wrote]
+                if lost:
+                    self.fault(f"{path} has lost {len(lost)} that nobody touched: {lost[:3]}")
+
+    # ---- the whole of it
+
+    def updates(self):
+        """The devices on the release before are brought up to the others'. From here on nothing may be lost, whoever wrote it."""
+        global BEFORE
+        for d, letter in zip(self.devices, self.letters):
+            if letter == "o":
+                d.close(self.now)
+                d.args.classpath = self.args.classpath
+                d.start("kotlin", self.now)
+        BEFORE, self.updated = False, self.rounds
+        self.say("the older app is updated")
+        self.settle()
+
+    def play(self, until):
+        first = self.devices[0]
+        for d in self.devices:
+            d.start("kotlin", self.now)
+            d.restamped(self.now)
+        self.looks(first)
+        for n in range(12):
+            first.do(self.now, "web", text=json.dumps({"id": f"web-{n}", "name": f"Web {n}", "updatedAtEpochMs": T0 - DAY, "deckIds": [deck_id(n)]}))
+        prep = json.loads(first.book["prefs/prep.json"])
+        prep["games"] = [dict(prep["games"][0], id=f"game-{n}", note="Made up") for n in range(400)]
+        first.do(self.now, "prep", text=json.dumps(prep))
+        began = time.monotonic()
+        self.settle()
+        self.first = time.monotonic() - began
+        self.like = {p: v for p, v in first.book.items()}
+        self.whole = sorted(p for p, v in self.like.items() if p not in KINDS and not p.startswith(("decks/", "webs/", "prefs/", "ai/brain/", *OWN))
+                            and not any(f"/{deck_id(n)}" in p for n in range(LEARNED))
+                            and (p.endswith((".md", ".js")) or p.endswith(".json") and leaf(json.loads(v))))
+        for d, letter in zip(self.devices, self.letters):
+            if letter == "r":
+                d.close(self.now)
+                d.restamped(self.now)
+                d.start("rust", self.now)
+                d.restamped(self.now)
+        self.settle()
+        self.times = {"k": [], "r": []}
+        middle = (time.monotonic() + until) / 2
+        while time.monotonic() < until:
+            if "o" in self.letters and not self.updated and time.monotonic() > middle:
+                self.updates()
+            self.rounds += 1
+            self.round()
+        for d in self.devices:
+            unread = d.do(self.now, "reads")
+            if unread:
+                self.fault(f"{d.name} ({d.engine}) does not read {sorted(unread)}")
+            d.close(self.now)
+
+    def round(self):
+        r = self.r
+        self.say(f"round {self.rounds}")
+        base = dict(self.devices[0].book)
+        self.wrote, self.over, self.files, self.kept, self.by, self.crossed, self.back = {}, {}, set(), set(), {}, False, set()
+        about = [self.any() for _ in range(3)]
+        if r.random() < 0.3:
+            self.now += MINUTE
+            self.goes(*r.sample(self.devices, 2))
+        for _ in range(r.randint(3, 25)):
+            self.now += r.randint(1, 90) * MINUTE
+            what = r.random()
+            if what < 0.08:
+                self.undoes(r.choice(self.devices))
+            elif what < 0.85:
+                self.edit(r.choice(self.devices), r.choice(about) if r.random() < 0.6 else self.any())
+            else:
+                some = self.devices if what < 0.95 else [r.choice(self.devices)]
+                self.syncs(some, False, during=r.random() < 0.4)
+        self.settle()
+        self.judged(base)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("folder")
+    for name in ("--home", "--classpath", "--rust", "--cut"):
+        p.add_argument(name, required=True)
+    p.add_argument("--devices", default="rk,kk,rkr")
+    p.add_argument("--minutes", type=float, default=60)
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--late", action="store_true")
+    p.add_argument("--before", action="store_true", help="the Kotlin app of --classpath is one of before B900 was mended")
+    p.add_argument("--older", help="the class path of a Kotlin app of before B900 was mended, for a device that is an o")
+    args = p.parse_args()
+    if "o" in args.devices and not args.older:
+        p.error("an o wants --older")
+    args.folder = os.path.realpath(args.folder)
+    home = f"{args.folder}/a-year"
+    if not os.path.exists(home):
+        subprocess.run([sys.executable, f"{HERE}/year.py", args.home, f"{home}-alone"], check=True)
+        filled(args.home, f"{home}-alone", home)
+    size = sum(os.path.getsize(f"{here}/{name}") for here, _, names in os.walk(home) for name in names)
+    print(f"a year is {sum(len(names) for _, _, names in os.walk(home))} files and {size >> 20} MB", flush=True)
+    every = args.devices.split(",")
+    wrong = 0
+    for letters in every:
+        global BEFORE
+        BEFORE = args.before and "k" in letters or "o" in letters
+        play = Years(args, home, letters, args.seed)
+        try:
+            play.play(time.monotonic() + args.minutes * 60 / len(every))
+        except Fault as why:
+            play.fault(str(why))
+        finally:
+            for d in play.devices:
+                if d.proc and d.proc.poll() is None:
+                    d.proc.kill()
+        # Two of Kotlin's are the measure: what goes wrong there too is Kotlin's.
+        wrong += len(play.wrong) if "r" in letters or "o" in letters else 0
+        told = ", ".join(f"{n} {what}" for what, n in play.told.items())
+        print(f"{letters}: {play.rounds} rounds{f' (updated after {play.updated})' if play.updated else ''}, {len(play.wrong)} wrong, {len(play.unseen)} lost unseen; {told}" + (f", {play.cloud.short} cut short" if play.cloud else ""))
+        for engine, took in play.times.items():
+            if took:
+                print(f"    {'Kotlin' if engine == 'k' else 'Rust'}: {len(took)} syncs, {statistics.median(took):.2f} s each and {max(took):.2f} at the most")
+        for what in play.wrong[:20] + play.unseen[:5]:
+            print("   ", what[:400], flush=True)
+    sys.exit(1 if wrong else 0)
+
+
+if __name__ == "__main__":
+    main()

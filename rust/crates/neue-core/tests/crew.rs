@@ -3,10 +3,13 @@
 
 use neue_core::ai::chat::Usage;
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_budget::CrewBudget;
+use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_engine::{CrewEngine, Effect, End, Gate, Made, Outcome, Spawn};
 use neue_core::ai::crew::crew_fold::TaskState;
-use neue_core::ai::crew::crew_log::{ROOT, STARTED};
+use neue_core::ai::crew::crew_log::{ASKED, BUDGET, ROOT, STARTED};
 use neue_core::ai::crew::crew_rules::CrewBounds;
+use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, RunBudget};
 use neue_core::ai::crew::{claim_scope, scope_targets};
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::ai::{ai_tools, crew_tools};
@@ -139,4 +142,64 @@ fn a_late_host_and_a_word_too_many_change_nothing() {
     let written = e.take_written();
     assert_eq!((written.len(), e.take_written().len()), (len, 0));
     assert_eq!(written.iter().filter(|w| w.kind == STARTED).count(), 1);
+}
+
+/// B417: a finished item that only held a part's words ended the crew with the part never begun.
+#[test]
+fn a_part_is_done_only_by_its_own_item() {
+    let open = |part: &str, item: &str| !crew_carry_on::open(&[part.into()], &[item.into()]).is_empty();
+    for item in ["[x] Read the siding notes", "[x] Siding notes read", "[x] Siding: read the notes", "[x] Sidings"] {
+        assert!(open("Siding", item), "{item}");
+    }
+    let own =
+        ["[x] Siding", "[X]  siding.", "[x] Siding \u{2014} three plans", "[x] Siding (three)", "[x] 2. **Siding**"];
+    for item in own {
+        assert!(!open("Siding", item), "{item}");
+    }
+    assert!(open("Siding - going second", "[x] Siding"));
+}
+
+/// An answer given once the run is over says nothing in its log (B93).
+#[test]
+fn an_answer_after_the_run_is_over_is_not_written_down() {
+    for yes in [true, false] {
+        let budget = RunBudget { kind: DOLLARS.to_string(), dollars: 1.0, ..RunBudget::default() };
+        let budget = Some(CrewBudget { budget, started: 0, plan_at_start: None });
+        let mut e = CrewEngine::new(Made { budget, ..Made::new("c1") }, 0).expect("a crew");
+        e.root_spent(&Usage { cost_usd: Some(0.85), ..Usage::default() }, 10);
+        let said = |e: &CrewEngine| {
+            let told = e.entries().iter().filter(|x| x.kind == BUDGET);
+            told.map(|x| x.state.clone().unwrap_or_default()).collect::<Vec<_>>()
+        };
+        while said(&e).is_empty() {
+            assert!(e.pump(20).is_some(), "it asks at four fifths");
+        }
+        e.close();
+        e.answer(yes, 30);
+        while e.pump(40).is_some() {}
+        assert_eq!(said(&e), [ASKED]);
+    }
+}
+
+/// The budget's question that the clock itself asked is taken off the person's screen as the crew is closed. No lane sees it: an
+/// answer that comes all the same says nothing by then.
+#[test]
+fn the_clocks_own_question_goes_with_its_crew() {
+    let budget = RunBudget { kind: CLOCK.to_string(), minutes: 2, ..RunBudget::default() };
+    let budget = Some(CrewBudget { budget, started: 0, plan_at_start: None });
+    let mut e = CrewEngine::new(Made { budget, ..Made::new("c1") }, 0).expect("a crew");
+    e.root_busy(0);
+    spawn(&mut e, 0);
+    let mut now = 0;
+    let mut told = Vec::new();
+    while !told.iter().any(|x| matches!(x, Effect::Ask(_))) {
+        assert!(now < 120_000, "it asks at four fifths: {told:?}");
+        while let Some(effect) = e.pump(now) {
+            told.push(effect);
+        }
+        now = e.next_due().expect("the clock").max(now);
+    }
+    e.close();
+    let after: Vec<Effect> = std::iter::from_fn(|| e.pump(now)).collect();
+    assert!(after.iter().any(|x| matches!(x, Effect::Unasked)), "{after:?}");
 }

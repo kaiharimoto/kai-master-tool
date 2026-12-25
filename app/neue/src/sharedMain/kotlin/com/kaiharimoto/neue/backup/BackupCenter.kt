@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
 import com.kaiharimoto.neue.platform.deliverFile
@@ -71,6 +72,12 @@ class BackupCenter(private val h: NeueHolders) {
 
     /** Whether files are named by Windows' rules here (`InboundPath.named`). */
     internal var windows = Platform.os == DesktopOs.WINDOWS
+
+    /** The names the disk has, for one restore. */
+    internal var names: () -> FolderNames = { FolderNames() }
+
+    /** The backup last put back, by its name: the next one made does not let go of it (B1000). */
+    private var cameFrom: String? = null
     private val scope = Background.scope("backups", Dispatchers.Default)
 
     var working by mutableStateOf<String?>(null)
@@ -165,12 +172,12 @@ class BackupCenter(private val h: NeueHolders) {
         scope.launch {
             if (atATable()) return@launch
             val picked = withContext(Dispatchers.Main) { Platform.pick("Choose a backup to restore", setOf(Backups.EXTENSION, "zip")) } ?: return@launch
-            restore(picked.bytes)
+            restore(picked.name, picked.bytes)
         }
     }
 
     fun restore(entry: Entry) {
-        scope.launch { restore(entry.file.readBytes()) }
+        scope.launch { restore(entry.file.name, entry.file.readBytes()) }
     }
 
     /**
@@ -186,9 +193,10 @@ class BackupCenter(private val h: NeueHolders) {
     /**
      * Puts a backup's work back: every deck in it as it was there, its settings, webs, prep, Ai's notes
      * and pictures. Nothing made since is deleted — a deck made after the backup stays — and a backup of
-     * how things are now is made first, so a restore can itself be undone.
+     * how things are now is made first, so a restore can itself be undone; that one lets go of none, so whoever
+     * looks for the good one, one restore after another, still has them all (B1000). [named] is the file's name.
      */
-    private suspend fun restore(bytes: ByteArray) = lock.withLock {
+    private suspend fun restore(named: String, bytes: ByteArray) = lock.withLock {
         if (atATable()) return@withLock
         working = "Restoring"
         try {
@@ -197,20 +205,28 @@ class BackupCenter(private val h: NeueHolders) {
                 h.neue.note = Note("That file is not a Neue Master Tool backup")
                 return@withLock
             }
-            write("Before restoring")
+            cameFrom = named
+            write("Before restoring", trims = false)
             // The backup just made said it was done: the restore is not (I.4, the round trip found Settings saying nothing
             // was happening while the files went back).
             working = "Restoring"
             var decks = 0
+            var unread = 0
             val restoredCampaigns = LinkedHashSet<String>()
             var unnamed = 0
+            val folded = mutableListOf<String>()
+            val names = names()
             entries.forEach { (name, data) ->
+                val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
+                val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name
                 when {
                     // A file this system has none of the name of is left out, and the rest comes back (B572).
-                    '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null && !InboundPath.named(name, windows) -> unnamed++
+                    file && !InboundPath.named(name, windows) -> unnamed++
+                    // So is one whose name differs only in capitals from a file's, on a disk that has one file for both (B1064).
+                    file && names.other(root, rel, clear = true) -> folded += name
                     // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                     name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull()?.let { d ->
+                    name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
                         val stored = h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
                         withContext(Dispatchers.Main) { h.webs.came(stored) }
                         decks++
@@ -228,6 +244,7 @@ class BackupCenter(private val h: NeueHolders) {
                     name.startsWith("${ShootoutPaths.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("${FxPaths.FOLDER}/") && safe(name) && FxPaths.syncs(name.removePrefix("${FxPaths.FOLDER}/")) -> put(File(Platform.dataDir, name), data)
                 }
+                if (file) names.made(root, rel)
             }
             // A campaign restored from a backup never runs from a file: it waits, paused, for the person's Go on (the X.2 review).
             // Through the campaigns' own lock when they are running here, so no two lines share a number.
@@ -275,7 +292,12 @@ class BackupCenter(private val h: NeueHolders) {
                     1 -> ". One file was left out: Windows has no files of its name"
                     else -> ". $unnamed files were left out: Windows has no files of their names"
                 }
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}$out$stays$connect")
+                val same = when (folded.size) {
+                    0 -> ""
+                    1 -> ". “${folded[0]}” was left out: a file here differs from it only in capitals"
+                    else -> ". ${folded.size} files were left out, each differing from one here only in capitals: ${folded.take(3).joinToString()}" + if (folded.size > 3) " and ${folded.size - 3} more" else ""
+                }
+                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$stays$connect")
             }
         } catch (e: Exception) {
             h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")
@@ -285,13 +307,14 @@ class BackupCenter(private val h: NeueHolders) {
         }
     }
 
-    /** One backup written into [dir], the oldest let go past ten; the file. */
-    private suspend fun write(reason: String): File {
+    /** One backup written into [dir], and where it [trims] the oldest let go past ten; the file. */
+    private suspend fun write(reason: String, trims: Boolean = true): File {
         working = "Backing up"
         try {
             val now = h.deps.now()
             dir.mkdirs()
-            val target = File(dir, Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason))
+            val named = Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason)
+            val target = File(dir, Backups.freeName(named, dir.listFiles { f -> f.isFile }.orEmpty().map { it.name }))
             val temp = File(dir, ".${target.name}.tmp")
             var decks = 0
             var files = 0
@@ -362,7 +385,11 @@ class BackupCenter(private val h: NeueHolders) {
                     temp.delete()
                     throw e
                 }
-                Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).forEach { File(dir, it).delete() }
+                if (trims) {
+                    // Neither the one just made, which goes by a name before the others' where a clock was ahead, nor the last put back.
+                    val (stay, others) = dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }.partition { it == target.name || it == cameFrom }
+                    Backups.toDelete(others, Backups.KEEP - stay.size).forEach { File(dir, it).delete() }
+                }
                 revision++
                 target
             }

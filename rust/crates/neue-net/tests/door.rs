@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Secured, Secures, Serves, Speaks};
+use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Secured, Secures, Serves, Speaks, There};
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -25,11 +25,18 @@ impl Serves for Echo {
         (head.header("x-key") != Some("made-up")).then(|| Answer::only(401))
     }
 
-    fn answer(&self, head: &Head, body: Vec<u8>) -> Answer {
+    fn answer(&self, head: &Head, body: Vec<u8>, there: &There) -> Answer {
         let _ = self.asked.send((head.clone(), body.clone()));
         assert!(head.path != "/breaks", "an answer's own fault");
         if head.path == "/waits" {
             let _ = self.go.lock().expect("one waits").recv_timeout(SOON);
+        }
+        if head.path == "/while-there" {
+            let until = Instant::now() + SOON;
+            while !there.gone() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let _ = self.asked.send((Head { method: format!("gone {}", there.gone()), ..head.clone() }, body.clone()));
         }
         let headers = vec![("X-Said".into(), "yes".into()), ("X-Bad".into(), "a\r\nX-Worse: b".into())];
         Answer { status: 200, headers, body }
@@ -381,4 +388,17 @@ fn a_connection_is_spoken_over_as_it_is_secured() {
     let _ = Turn(connect(&door)).read_to_end(&mut said);
     assert_eq!(status(&String::from_utf8(said).expect("words")), "408");
     assert!(began.elapsed() < Duration::from_secs(5));
+}
+
+/// Whoever asked and went is known to have gone while their answer is made; one who waits is there.
+#[test]
+fn one_who_goes_while_their_answer_is_made_is_known_to_be_gone() {
+    let opened = open(small());
+    let mut socket = connect(&opened.door);
+    socket.write_all(b"GET /while-there HTTP/1.1\r\nX-Key: made-up\r\n\r\n").expect("asked");
+    opened.asked.recv_timeout(SOON).expect("asked");
+    assert!(opened.asked.recv_timeout(Duration::from_millis(300)).is_err(), "still there");
+    drop(socket);
+    let (said, _) = opened.asked.recv_timeout(Duration::from_secs(5)).expect("known");
+    assert_eq!(said.method, "gone true");
 }

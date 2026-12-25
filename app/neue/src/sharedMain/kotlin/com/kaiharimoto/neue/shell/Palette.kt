@@ -257,7 +257,7 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                                         .fillMaxWidth()
                                         .heightIn(min = line)
                                         .onPointer(PointerEventType.Enter) { highlighted = i }
-                                        .cursorPointer(caption = if (row.group == "Cards") "Add" else "Run", showsWords = true)
+                                        .cursorPointer(caption = if (row.alt != null) "Add" else "Run", showsWords = true)
                                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run(row, false) },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
@@ -359,7 +359,7 @@ private fun HelpHeading(words: String) =
 @Composable
 private fun KeyTable() {
     HelpColumns(DeskScope.entries, most = 2, between = 24.dp) { scope, half ->
-        Label(scope.heading, Modifier.padding(bottom = NuGrid.unit * 2))
+        Label(scope.heading, Modifier.padding(bottom = NuGrid.unit * 2), maxLines = Int.MAX_VALUE)
         DeskShortcuts.all.filter { it.scope == scope && (it.action !in DeskAction.AI || DeskMenuBar.aiShown) }.distinctBy { it.action to it.description }.forEach { row ->
             HelpRow(
                 if (row.action == DeskAction.AI_PANEL) "${DeskMenuBar.aiName}: open or close" else Words.named(row.description, DeskMenuBar.aiName),
@@ -375,7 +375,7 @@ private fun KeyTable() {
 private fun DuelGestureTable(touch: Boolean) {
     val rows = if (touch) DuelTouch.all else DuelMouse.all
     Column {
-        Label("Duel: the table", Modifier.padding(bottom = NuGrid.unit * 2))
+        Label("Duel: the table", Modifier.padding(bottom = NuGrid.unit * 2), maxLines = Int.MAX_VALUE)
         HelpColumns(DuelTarget.entries, most = (DuelTarget.entries.size + 2) / 3) { target, half ->
             val mine = rows.filter { it.target == target }
             HelpHeading(target.heading)
@@ -407,7 +407,7 @@ private fun CommandModeTable() {
         }
     }
     Column {
-        Label("Duel: command mode", Modifier.padding(bottom = NuGrid.unit * 2))
+        Label("Duel: command mode", Modifier.padding(bottom = NuGrid.unit * 2), maxLines = Int.MAX_VALUE)
         Words("Type a move, or hold M and say it: the Spotlight shows what it will do, and Enter makes it. Places are coordinates from your side of the table, as a chessboard's squares are.", quiet = true)
         HelpColumns(listOf(true, false), most = 2) { written, half ->
             if (written) {
@@ -428,7 +428,7 @@ private fun CommandModeTable() {
 private fun ShootoutGestureTable(touch: Boolean) {
     val rows = if (touch) ShootoutTouch.all else ShootoutMouse.all
     Column {
-        Label("Shootout: judging hands", Modifier.padding(bottom = NuGrid.unit * 2))
+        Label("Shootout: judging hands", Modifier.padding(bottom = NuGrid.unit * 2), maxLines = Int.MAX_VALUE)
         HelpColumns(ShootoutTarget.entries, most = (ShootoutTarget.entries.size + 2) / 3) { target, half ->
             val mine = rows.filter { it.target == target }
             if (mine.isNotEmpty()) HelpHeading(target.heading)
@@ -442,7 +442,7 @@ private fun ShootoutGestureTable(touch: Boolean) {
 private fun MapperGestureTable(touch: Boolean) {
     val rows = if (touch) MapperTouch.all else MapperMouse.all
     Column {
-        Label("Gameplay Mapper: the board library", Modifier.padding(bottom = NuGrid.unit * 2))
+        Label("Gameplay Mapper: the board library", Modifier.padding(bottom = NuGrid.unit * 2), maxLines = Int.MAX_VALUE)
         HelpColumns(MapperTarget.entries, most = (MapperTarget.entries.size + 2) / 3) { target, half ->
             val mine = rows.filter { it.target == target }
             if (mine.isNotEmpty()) HelpHeading(target.heading)
@@ -456,7 +456,7 @@ private fun MapperGestureTable(touch: Boolean) {
 private fun PresentGestureTable(touch: Boolean) {
     val rows = if (touch) PresentTouch.all else PresentMouse.all
     Column {
-        Label("Present: making and showing slides", Modifier.padding(bottom = NuGrid.unit * 2))
+        Label("Present: making and showing slides", Modifier.padding(bottom = NuGrid.unit * 2), maxLines = Int.MAX_VALUE)
         HelpColumns(PresentTarget.entries, most = (PresentTarget.entries.size + 2) / 3) { target, half ->
             val mine = rows.filter { it.target == target }
             HelpHeading(target.heading)
@@ -484,7 +484,7 @@ private fun GestureTable(touch: Boolean) {
     val window = if (touch) listOf("Anywhere" to DeskTouch.window.map { it.description to it.gesture.label }) else emptyList()
     val all = places + window
     HelpColumns(all, most = all.size, between = 24.dp) { (heading, rows), half ->
-        Label(heading, Modifier.padding(bottom = NuGrid.unit * 2))
+        Label(heading, Modifier.padding(bottom = NuGrid.unit * 2), maxLines = Int.MAX_VALUE)
         rows.forEach { (words, gesture) -> HelpRow(Words.named(words, DeskMenuBar.aiName), gesture, half, always = true) }
     }
 }

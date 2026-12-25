@@ -322,6 +322,8 @@ object Review {
         val r = Regret.decide(
             Seen.of(before, decider, kit, DuelBrief.SELF), prior, kit, strength.worlds, strength.moves, TurnValue(version.weights), cancelled,
             chance = version.chance, hold = version.hold, order = MovePrior.NONE, canonical = version.ties == SearchVersions.CANONICAL,
+            // The search Sets all it can before it ends a turn; who ended theirs with a card still to Set is weighed at that.
+            bare = DecisionRoots.matches(d, Root.End(emptyList()), s),
         )
         val choice = r.choice ?: return Judged(d.at, decider, d.by?.by, why = "the search could value no way here")
         val matching = r.all.filter { DecisionRoots.matches(d, it.root, s) }

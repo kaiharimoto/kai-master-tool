@@ -70,6 +70,7 @@ internal object ParityBackup {
         // Names Windows has no files of, and some that only look so.
         "world/w1/files/con.js", "world/w1/files/CON", "world/w1/files/lpt1/x.js", "ai/nul.a.md", "ai/com0.md", "ai/com10.md", "ai/console.md",
         "ai/what?.md", "ai/a*b.md", "ai/a|b.md", "ai/a<b>.md", "ai/a\"b.md", "ai/a.", "ai/a /b.md", "ai/a b.md", "ai/con .md",
+        "ai/COM\u00b9.md", "ai/lpt\u00b3", "ai/com\u2074.md", "ai/conin$", "ai/CONOUT$.md", "ai/conin.md",
     )
 
     private val manifests = listOf(
@@ -85,7 +86,7 @@ internal object ParityBackup {
 
     fun lane(): ParityLane = ParityLane(
         "backup-paths",
-        "core.sync.InboundPath (safe, restorable), TakePaths.syncs, FxPaths.syncs, SwarmPaths.backedUp; BackupCenter.restore's routes; BackupManifest and BackupDeck through Backups.json; Backups.fileName, toDelete, due; WebLibrary.put as Webs.restore folds it",
+        "core.sync.InboundPath (safe, restorable), TakePaths.syncs, FxPaths.syncs, SwarmPaths.backedUp; BackupCenter.restore's routes; BackupManifest and BackupDeck through Backups.json; Backups.fileName, freeName, toDelete, due; WebLibrary.put as Webs.restore folds it",
         buildList {
             (names + ParityStir.texts("backup entries", names, listOf("/", "..", "../", "./", "\\", "ai/", "decks/", ".json", "secrets/", "C:", "\u0000", "neue", "~"))).forEachIndexed { i, name ->
                 add(ParityCase(
@@ -121,6 +122,18 @@ internal object ParityBackup {
                 add(ParityCase(
                     "kept $keep", buildJsonObject { put("op", "toDelete"); put("names", buildJsonArray { names.forEach { add(JsonPrimitive(it)) } }); put("keep", keep) },
                     buildJsonObject { put("delete", buildJsonArray { Backups.toDelete(names, keep).forEach { add(JsonPrimitive(it)) } }) },
+                ))
+            }
+            val weekly = "2026-10-01 0900 Weekly.nmtbackup"
+            val second = "2026-10-01 0900 Weekly_2.nmtbackup"
+            val third = "2026-10-01 0900 Weekly_3.nmtbackup"
+            listOf(
+                weekly to emptyList(), weekly to listOf(second), weekly to listOf(weekly), weekly to listOf(third, weekly), weekly to listOf(third, second, weekly),
+                second to listOf(second), "Z" to listOf("Z"), weekly to listOf(weekly.uppercase()),
+            ).forEachIndexed { i, (name, taken) ->
+                add(ParityCase(
+                    "a name not taken ${i + 1}", buildJsonObject { put("op", "freeName"); put("name", name); put("taken", buildJsonArray { taken.forEach { add(JsonPrimitive(it)) } }) },
+                    buildJsonObject { put("name", Backups.freeName(name, taken)) },
                 ))
             }
             data class Due(val last: String?, val current: String, val at: Long?, val now: Long, val data: Boolean)

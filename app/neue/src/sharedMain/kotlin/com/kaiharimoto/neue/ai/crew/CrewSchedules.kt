@@ -73,7 +73,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         scope.launch {
             // not ambient: off the frame thread: the schedules' minute tick, writing only when a schedule is due
             while (true) {
-                runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", it.message) }
+                runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", "the minute's look failed: ${DiagnosticLog.fault(it)}") }
                 delay(TICK_MS)
             }
         }
@@ -137,12 +137,12 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
      * A yes to [id] from a paired phone (O.3e), already checked as its owner's signed approval: kept here like the desk's
      * own, and said in the diagnostics log as the phone's.
      */
-    suspend fun confirmFromRemote(id: String, print: String, device: String): String? = lock.withLock {
+    suspend fun confirmFromRemote(id: String, print: String): String? = lock.withLock {
         val s = read().firstOrNull { it.id == id && it.desk == desk } ?: return@withLock "That schedule is not this desk's."
         // The yes is to the schedule the phone was shown (the review of 4759b373): one changed since is not confirmed by it.
         if (Schedules.print(s) != print) return@withLock "That schedule is not as your phone showed it: it changed since, or your phone and desk are on different versions (update both). Look at it again, then confirm."
         keepYes(s)
-        DiagnosticLog.event("Schedule ${s.id} confirmed by the person, via remote: $device.")
+        DiagnosticLog.event("Schedule ${s.id} confirmed by the person, from a paired phone.")
         null
     }
 
@@ -158,14 +158,22 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         write(next)
     }
 
+    /** The schedules that stand ahead of the clock, by how many ticks in a row (B418): counted here alone, never by the clock. */
+    private var ahead = emptyMap<String, Int>()
+
     /** What is due here at [now] runs; what is due while its last crew still works is skipped, and said. */
     internal suspend fun tick(now: Long) = lock.withLock {
         // Ai turned off: nothing of it runs, schedules included (1.0.43's "every trace gone").
         if (!ai.prefs.enabled) return@withLock
-        val all = read()
+        val was = read()
+        ahead = Schedules.ahead(was, now, desk, ahead)
+        val all = was.map { if (it.desk == desk && (ahead[it.id] ?: 0) >= Schedules.AHEAD_TICKS) Schedules.righted(it, now) else it }
         val due = Schedules.due(all, now, desk, readConfirmed()) { s -> s.lastConversation.isNotBlank() && crews.working(s.lastConversation) }
         due.skipped.forEach { DiagnosticLog.event("Schedule ${it.id} skipped: its last crew (${it.lastConversation}) still works.") }
-        if (due.run.isEmpty()) return@withLock
+        if (due.run.isEmpty()) {
+            if (all != was) write(all)
+            return@withLock
+        }
         // Kept as run before any of them begins: one that could not be would begin again every minute, each a paid crew.
         val going = due.run.map { it to "sched-${it.id}-$now" }
         write(going.fold(all) { list, (s, conversation) -> list.map { if (it.id == s.id) Schedules.ran(it, now, conversation) else it } })
@@ -175,7 +183,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
-                DiagnosticLog.event("Schedule ${s.id} could not start: ${Background.kind(e)}")
+                DiagnosticLog.event("Schedule ${s.id} could not start: ${DiagnosticLog.fault(e)}")
             }
         }
     }

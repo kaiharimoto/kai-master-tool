@@ -23,7 +23,8 @@ class SharedPortabilityTest {
     private val forbidden = Regex(
         """^\s*import\s+(java\.awt|javax\.swing|javax\.imageio|java\.net\.http|org\.jetbrains\.skia|org\.jetbrains\.skiko|androidx\.compose\.ui\.window\.(Window|application|FrameWindowScope|WindowState|rememberWindowState|WindowPlacement|WindowPosition|DialogWindow|MenuBar)|androidx\.compose\.ui\.ImageComposeScene|androidx\.compose\.foundation\.(TooltipArea|VerticalScrollbar|rememberScrollbarAdapter|ContextMenu|LocalContextMenuRepresentation)|android\.|kotlinx\.coroutines\.swing)""",
     )
-    private val forbiddenCalls = Regex("""\bProcessBuilder\(|\bRuntime\.getRuntime\(|java\.awt\.|org\.jetbrains\.skia\.|\bonPointerEvent\(""")
+    // The desktop's modifier of that name; a pointer node's own method, which it overrides, is every platform's.
+    private val forbiddenCalls = Regex("""\bProcessBuilder\(|\bRuntime\.getRuntime\(|java\.awt\.|org\.jetbrains\.skia\.|(?<!override fun )\bonPointerEvent\(""")
 
     @Test
     fun theSharedSourcesAreThere() {

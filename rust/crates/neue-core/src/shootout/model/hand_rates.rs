@@ -92,7 +92,7 @@ impl<'a> HandRates<'a> {
     }
 
     /// `sorted`: the hands of `pool` read in `stratum` under `theta`, each counted in the rate of every pattern
-    /// `classify` names for it (as often as it names it), and in [`HandRates::ALL`]. The rates come in the order of
+    /// `classify` names for it (once, however often it names it: B36), and in [`HandRates::ALL`]. The rates come in the order of
     /// Kotlin's `HashMap` of their names. Kotlin throws reading a hand in a stratum the model does not hold.
     pub fn sorted(
         &self,
@@ -129,9 +129,10 @@ impl<'a> HandRates<'a> {
             let w = POINTS * Logistic::of(eta);
             let slope = POINTS * Logistic::slope(eta);
             add(Self::ALL, w, slope, hand, opp, s);
-            for key in classify(hand, opp) {
-                if key != Self::ALL {
-                    add(&key, w, slope, hand, opp, s);
+            let named = classify(hand, opp);
+            for (i, key) in named.iter().enumerate() {
+                if key != Self::ALL && !named[..i].contains(key) {
+                    add(key, w, slope, hand, opp, s);
                 }
             }
         }

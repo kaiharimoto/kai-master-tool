@@ -939,6 +939,26 @@ word on why, never deleted.
 - **Size**: S. `neue-pages/tests/duel_hot_seat.rs` already plays each duel twice with other hidden cards; the cover joins it.
 - **Release**: after the switch (Rust).
 
+### 113. A backup with one damaged entry gives back the rest
+
+- **What happened** (2026-12): one damaged entry in a backup's file refuses the whole of it, in both apps ("invalid checksum"), and
+  nothing is put back. That is safe, and it is hardest on whoever has only that file left.
+- **Change**: say which entry is damaged and offer to put back everything else, named: "One deck in it is damaged: Lanterns. Put back the
+  other 41 decks and everything else?" Nothing is put back before the yes, and a backup of what is here is made first, as always.
+- **Size**: S. `neue-store/src/backup.rs` reads every entry before it writes one, so it knows which do not read.
+- **Release**: after the switch (Rust).
+
+### 115. A model of the provider's own family is recommended when no known name is there
+
+- **What happened** (2026-12): Ai's setup recommends the first name of the provider's list when none of the names it knows is there,
+  whatever that first name is. A stranger with a new key was given a model that only talks (B987, mended by its name). Tried on made-up
+  lists, the next new kind of model would be recommended just so.
+- **Change**: with no known name there, the first that begins with the provider's own family (gemini-, gpt-, claude-) comes before the
+  first of all, and a name with another kind of work in it after both. Where nothing is left, nothing is recommended, and the box for a
+  name says so.
+- **Size**: S, in `Providers.recommended` and `neue-core/src/ai/providers`, with the lane `ai-providers`.
+- **Release**: after the switch (Rust), with the setup in three steps.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so

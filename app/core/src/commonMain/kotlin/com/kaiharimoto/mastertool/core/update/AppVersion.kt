@@ -4,8 +4,9 @@ package com.kaiharimoto.mastertool.core.update
  * A released version, as it appears in a git tag or in `versionName`.
  *
  * Deliberately lenient: release tags get typed by hand and turn up as `v1.2.3`,
- * `1.2.3`, `1.2` or `1.2.3-beta.1`. Anything unparseable compares as "older than
- * everything" so a malformed tag can never masquerade as an update.
+ * `1.2.3`, `1.2` or `1.2.3-beta.1`. Anything unparseable compares as version `0`:
+ * older than every release (though not than `0.0.0-dev`), so a malformed tag can
+ * never masquerade as an update.
  */
 data class AppVersion(
     val numbers: List<Int>,

@@ -123,7 +123,7 @@ const PINS: &[(&str, &[&str])] = &[
             r#"not restarted: ${busy.ifEmpty { listOf("in use") }.joinToString(", ")}"#,
             r#""Neue's memory has grown to $gb. Restart it when convenient: it opens again on the deck you saved last, in the same place on the screen. The page you are on is not kept.""#,
             "Act.RESTART -> withContext(Dispatchers.Main) { restartForMemory(data, gb) }",
-            "val copy = if (builder.dirty && (builder.deckId != null || builder.deck.totalCards > 0)) recoveryCopy(data) else null",
+            "val copy = if (builder.unkept()) recoveryCopy(data) else null",
             r#""Neue restarted itself at $at because its memory had grown to $gb, and opened again on the deck you saved last. ""#,
             r#"" Your unsaved deck was kept as ${it.name} in the recovered folder.""#,
             r#"builder.deckName.replace(Regex("[^A-Za-z0-9 _.-]"), "").ifBlank { "deck" }"#,

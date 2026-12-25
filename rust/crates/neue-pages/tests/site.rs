@@ -128,7 +128,7 @@ fn guide(title: &str, at: i64, more: &str) -> String {
         r#"{{"title":"{title}","updatedAt":{at},"writingStyle":"a private style","chapters":[
         {{"id":"c1","title":"The first turn","sections":[{{"id":"c1/a","title":"Opening","blocks":[
             {{"type":"text","id":"c1/0","text":"Keep [[Made-up Lantern]] and pass. {more}"}}]}}]}},
-        {{"id":"swarm-1","title":"What the swarm found","sections":[{{"id":"swarm-1/a","title":"Found","blocks":[
+        {{"id":"swarm-progress","title":"What the swarm found","sections":[{{"id":"swarm-progress/a","title":"Found","blocks":[
             {{"type":"text","id":"s/0","text":"A line of the swarm's own."}}]}}]}}]}}"#
     )
 }
@@ -620,6 +620,12 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.typed(TOKEN);
     let dots = "\u{2022}".repeat(TOKEN.len());
     assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));
+    // One that cannot be kept stays in its box (B1012).
+    let at = desk.window.dir.path().join("data/secrets");
+    std::fs::write(&at, b"in the way").expect("written");
+    desk.window.key("enter");
+    assert!(desk.window.says(&dots) && desk.window.mentions("The keys file could not be"), "{:?}", desk.window.said());
+    std::fs::remove_file(&at).expect("removed");
     desk.window.key("enter");
     assert!(desk.window.says("Saved \u{b7} type to change") && desk.window.has("settings:site:remove"));
     // A deck with no guide has nothing to put up.

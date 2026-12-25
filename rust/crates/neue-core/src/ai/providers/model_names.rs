@@ -48,17 +48,15 @@ pub fn short(id: &str) -> String {
     }
 }
 
-/// `replaceFirstChar { it.uppercase() }`: the first UTF-16 unit in upper case by the full mapping (`Char.uppercase()`
-/// is a one-character string's), so a leading `ß` is `SS`. Half of a pair is a string `uppercase` keeps.
+/// `replaceFirstChar { it.uppercaseChar() }`: the first UTF-16 unit in upper case, one for one, so a leading `ß` stays (B50) and
+/// so does half of a pair.
 fn capitalised(w: &str) -> String {
-    let units = crate::ai::units(w);
-    match units.first() {
-        None => return String::new(),
-        Some(u) if (0xD800..=0xDFFF).contains(u) => return w.to_string(),
-        Some(_) => {}
+    let mut units = crate::ai::units(w);
+    match units.first_mut() {
+        Some(u) if !(0xD800..=0xDFFF).contains(u) => *u = kotlin::uppercase_char(*u),
+        _ => return w.to_string(),
     }
-    let head = crate::ai::text_of(&units[..1]);
-    format!("{}{}", kotlin::uppercase(&head), crate::ai::text_of(&units[1..]))
+    crate::ai::text_of(&units)
 }
 
 fn claude(id: &str) -> String {

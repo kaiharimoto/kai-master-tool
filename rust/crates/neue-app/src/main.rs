@@ -289,7 +289,8 @@ impl App {
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
-        shown.present(size, |canvas| host.paint(canvas));
+        // Laid out, and at this size: it begins with a ground over all of it.
+        shown.present_whole(size, |canvas| host.paint(canvas));
         crashes::drew();
         if let Some(times) = &mut self.times {
             times.drawn(began, laid_out, self.host.shell.on().title());
@@ -992,11 +993,11 @@ fn reaching_out(
         }),
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
-    updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| neue_net::releases::said(&why))));
     updates::installers_by(
         app,
         Arc::new(|url, from, on_piece| {
-            neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+            neue_net::releases::installer(url, from, on_piece).map_err(|why| neue_net::releases::said(&why))
         }),
     );
     backups::opened(app);
@@ -1349,20 +1350,13 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
 
 /// What a check on a folder said, its lines printed, passing or not.
 fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
-    match verdict {
-        Ok(said) => {
-            for line in said {
-                println!("{line}");
-            }
-            std::process::ExitCode::SUCCESS
-        }
-        Err(said) => {
-            for line in said {
-                eprintln!("{line}");
-            }
-            std::process::ExitCode::FAILURE
-        }
+    let ended = if verdict.is_ok() { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
+    // All of it where a pipe reads it, a loss too: on Windows a released app has no window of words of its own, and what it said of
+    // a loss went nowhere (`docs/rust/R8.md`, "Trying it on kai's own computer").
+    for line in verdict.unwrap_or_else(|said| said) {
+        println!("{line}");
     }
+    ended
 }
 
 /// Something done for the pool on a thread of its own, each step told to the window.

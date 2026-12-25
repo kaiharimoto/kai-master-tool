@@ -140,12 +140,14 @@ internal object ParityLibrary {
         )
         add(ParityCase("files read", ask("files") { put("files", strings(texts)) }, strings(texts.map { t -> DeckVersionCodec.decode(t)?.let(DeckVersionCodec::encode) })))
         fun v(print: String, at: Long, parent: String? = null, parentDeck: String? = null) = DeckVersion("d", print, "n", at, parent = parent, parentDeck = parentDeck)
-        val sets = listOf(emptyList(), listOf(v("b", 5), v("a", 5), v("c", 1)), listOf(v("z", 9), v("y", 2), v("x", 9)))
+        val sets = listOf(emptyList(), listOf(v("b", 5), v("a", 5), v("c", 1)), listOf(v("z", 9), v("y", 2), v("x", 9)),
+            listOf(v("p", 1, "p", "d0"), v("q", 2, "p"), v("r", 3, "gone"), v("s", 4, "s")))
         for ((i, set) in sets.withIndex()) {
             val docs = strings(set.map(DeckVersionCodec::encode))
             val prints = listOf(null, "a", "b", "z", "gone")
             add(ParityCase("numbered, ${i + 1}", ask("numbered") { put("versions", docs); put("prints", strings(prints)) }, buildJsonObject {
                 put("order", strings(DeckVersions.numbered(set).map { "${it.first} ${it.second.print}" })); put("names", strings(prints.map { DeckVersions.nameOf(it, set) }))
+                put("from", strings(set.map { v -> DeckVersions.changedFrom(v, set)?.let { "${it.first} ${it.second.print}" } }))
             }))
             for ((name, d) in listOf(decks[1], decks[15], decks[0])) for (known in listOf(true, false)) for (from in listOf(null, "d0")) {
                 val cards = if (known) find else null

@@ -207,7 +207,8 @@ object GroupBands {
             if (solves.byWidth.containsKey(w)) return solves.byWidth[w]
             return Solver(groups, w, memory, packs).solve().also { solves.byWidth[w] = it }
         }
-        val range = widths ?: (min(MIN_WIDTH, n)..min(MAX_WIDTH, max(n, 1)))
+        // No deck is laid out no cards wide: that never ended (B44).
+        val range = widths?.let { it.first.coerceAtLeast(1)..it.last } ?: (min(MIN_WIDTH, n)..min(MAX_WIDTH, max(n, 1)))
         // The card each shape leaves room for: across, the cards and the gaps between stacks;
         // down, the rows, the gaps between bands, and the other sections' rows at this width.
         fun card(w: Int, rows: Float, spanX: Int, spanY: Int): Float = min(

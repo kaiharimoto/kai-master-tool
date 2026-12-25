@@ -80,7 +80,9 @@ impl Microphone for Open {
     fn hear(&mut self) -> Option<Vec<i16>> {
         match (self.ear)() {
             microphone::Heard::Samples(some) => Some(some),
-            microphone::Heard::Waiting | microphone::Heard::Open(_) => Some(Vec::new()),
+            microphone::Heard::Waiting | microphone::Heard::Open(_) | microphone::Heard::Silenced(_) => {
+                Some(Vec::new())
+            }
             microphone::Heard::Gone(_) => None,
         }
     }
@@ -99,7 +101,7 @@ impl Ways for Here {
                     (self.event)(&format!("A seminar's microphone would not open: {why}"));
                     return None;
                 }
-                microphone::Heard::Waiting | microphone::Heard::Samples(_) => {}
+                microphone::Heard::Waiting | microphone::Heard::Samples(_) | microphone::Heard::Silenced(_) => {}
             }
         }
         None

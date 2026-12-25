@@ -491,7 +491,7 @@ impl Webs {
             }
         });
         let file = WebFile { name: web.name.clone(), notes: web.notes.clone(), decks: decks.collect() };
-        web_codec::write(&file).map_err(|why| format!("{why:?}"))
+        web_codec::write(&file).map_err(|why| format!("{why}"))
     }
 
     /// `open`: a `.ydkw`'s web made anew, each of its decks a new deck, so the same file opened twice is two webs, and a

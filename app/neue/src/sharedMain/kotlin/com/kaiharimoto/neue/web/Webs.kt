@@ -108,10 +108,20 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     fun webOf(deckId: String?): DeckWeb? = library.webOf(deckId)
 
+    /** Whether the stored webs are being read, and what was made meanwhile: put with them, never in their place (B573). */
+    private var reading = false
+    private var early: WebLibrary? = null
+
     fun load() {
+        reading = true
         scope.launch {
-            library = deps.preferencesRepository.loadWebs()
+            val stored = deps.preferencesRepository.loadWebs()
+            val made = early
+            early = null
+            reading = false
+            library = stored
             loaded = true
+            if (made != null) commit(made.webs.fold(stored) { all, web -> all.put(web) })
         }
     }
 
@@ -144,6 +154,10 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     private fun commit(next: WebLibrary) {
         library = next
+        if (reading) {
+            early = next
+            return
+        }
         pending = next
         // One write, of the newest: an older one tried again never lands on it.
         saveJob?.cancel()
@@ -153,6 +167,16 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     private suspend fun write(next: WebLibrary) {
         deps.preferencesRepository.saveWebs(next)
         if (pending === next) pending = null
+    }
+
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (pending == null) return
+        // Changed meanwhile, they are written again: these may have landed on the newer.
+        do {
+            val last = library
+            write(last)
+        } while (library !== last)
     }
 
     /** What is not written yet written now: the window closing. That write, for whoever waits on it. */

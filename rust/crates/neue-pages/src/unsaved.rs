@@ -38,7 +38,7 @@ pub fn replace_from_file(app: &mut App, by: &'static str, then: impl FnOnce(&mut
 
 fn put(app: &mut App, by: &'static str, file: bool, then: Then) -> Took {
     let state = &app.builder;
-    let never = state.dirty && state.deck_id.is_none() && state.deck.total_cards() > 0;
+    let never = state.deck_id.is_none() && state.unkept();
     if never && !state.prefs.auto_save && app.library.is_some() {
         let stood = app.builder.arrived;
         if let Some(asked) = app.dialog_of::<Unsaved>().filter(|asked| file && asked.file && asked.stood == stood) {
