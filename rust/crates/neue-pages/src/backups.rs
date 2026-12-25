@@ -95,6 +95,8 @@ pub struct Backups {
     told: (Sender<Told>, Receiver<Told>),
     /// One at a time.
     turn: Arc<Mutex<()>>,
+    /// `cameFrom`: the backup last put back, by its name, which the next one made does not let go of (B1000).
+    came_from: Arc<Mutex<Option<String>>>,
     clock: fn() -> i64,
     /// Whether what is asked for is done before it returns: a test's.
     at_once: bool,
@@ -108,6 +110,7 @@ impl Held for Backups {
             working: None,
             told: channel(),
             turn: Arc::default(),
+            came_from: Arc::default(),
             clock: library::now,
             at_once: false,
         };
@@ -123,6 +126,7 @@ struct Work {
     device: String,
     zone: fn(i64) -> i64,
     clock: fn() -> i64,
+    came_from: Arc<Mutex<Option<String>>>,
     tell: Sender<Told>,
     waker: Waker,
 }
@@ -167,6 +171,7 @@ impl Backups {
             device: app.device.clone(),
             zone: app.zone,
             clock: self.clock,
+            came_from: Arc::clone(&self.came_from),
             tell: self.told.0.clone(),
             waker: app.waker.clone(),
         };
@@ -244,19 +249,19 @@ impl Work {
 
     /// `write(reason)`: one made and put in the folder, the oldest let go past ten. Its name.
     fn write(&self, reason: &str) -> Result<String, String> {
-        self.write_sparing(reason, None)
+        self.write_and(reason, true)
     }
 
-    /// [`Work::write`] that never lets go of `spare`, the one being put back (B1000).
-    fn write_sparing(&self, reason: &str, spare: Option<&str>) -> Result<String, String> {
+    /// `write(reason, trims)`: one made and put in the folder, and where it `trims` the oldest let go past ten. Its name.
+    fn write_and(&self, reason: &str, trims: bool) -> Result<String, String> {
         self.say(Told::Working(Some(BACKING_UP)));
-        let made = self.made(reason, spare);
+        let made = self.made(reason, trims);
         self.say(Told::Working(None));
         self.say(Told::Changed);
         made
     }
 
-    fn made(&self, reason: &str, spare: Option<&str>) -> Result<String, String> {
+    fn made(&self, reason: &str, trims: bool) -> Result<String, String> {
         let at = (self.clock)();
         let connection = neue_store::open(&self.root).map_err(|why| why.to_string())?;
         let made = Made { version: &self.version, reason, device: &self.device, at };
@@ -272,9 +277,14 @@ impl Work {
             Refusal::Io { error, .. } => error,
             other => other.to_string(),
         })?;
-        let all: Vec<String> = files(&self.root);
-        for old in rules::to_delete(&all, KEPT).into_iter().filter(|old| Some(old.as_str()) != spare) {
-            let _ = self.root.remove_file(&format!("{DIR}/{old}"));
+        if trims {
+            let came_from = self.came_from.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            // Neither the one just made, which goes by a name before the others' where a clock was ahead, nor the last put back.
+            let (stay, others): (Vec<String>, Vec<String>) =
+                files(&self.root).into_iter().partition(|file| *file == name || Some(file) == came_from.as_ref());
+            for old in rules::to_delete(&others, KEPT - stay.len()) {
+                let _ = self.root.remove_file(&format!("{DIR}/{old}"));
+            }
         }
         Ok(name)
     }
@@ -326,9 +336,9 @@ impl Work {
         }
     }
 
-    /// `restore(bytes, name)`: everything `bytes` hold put back, after a backup of how things are now, which never lets go of
-    /// the one of this `name`. The settings documents are
-    /// left to the window, which holds them and may change them meanwhile (Kotlin's `withContext(Dispatchers.Main)`).
+    /// `restore(name, bytes)`: everything `bytes` hold put back, after a backup of how things are now, which lets go of none, so
+    /// that whoever looks for the good one still has them all. The settings documents are left to the window, which holds them
+    /// and may change them meanwhile (Kotlin's `withContext(Dispatchers.Main)`).
     fn restore(&self, name: &str, bytes: &[u8]) {
         self.say(Told::Working(Some(RESTORING)));
         let done = self.put_back(name, bytes);
@@ -346,7 +356,8 @@ impl Work {
             store::ReadError::Zip(why) => failed(why),
         })?;
         // Without one of how things are, nothing is put over them.
-        self.write_sparing("Before restoring", Some(name)).map_err(failed)?;
+        *self.came_from.lock().unwrap_or_else(PoisonError::into_inner) = Some(name.to_string());
+        self.write_and("Before restoring", false).map_err(failed)?;
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|why| failed(why.to_string()))?;
         let now = (self.clock)();
