@@ -920,6 +920,13 @@ pub const MUTANTS: &[Mutant] = &[
         to: "history[..history.len()]",
         what: "the message carried twice",
     },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "Role::User if turn.by.is_empty() =>",
+        to: "Role::User if true =>",
+        what: "the supervisor's words said to be the person's",
+    },
     Mutant { lane: "ai-cli", file: CLI, from: "    said.pop();\n", to: "", what: "the message itself unheard" },
     Mutant {
         lane: "ai-cli",

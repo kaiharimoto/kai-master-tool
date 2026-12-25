@@ -95,7 +95,12 @@ pub fn carried(history: &[ChatTurn], message: &str, cap: usize) -> String {
         if turn.is_tool_results() || kotlin::is_blank(&words) {
             continue;
         }
-        let who = if turn.role == Role::User { "Person" } else { "Ai" };
+        // What the supervisor, a schedule or Claude said is by their name, never the person's.
+        let who = match turn.role {
+            Role::User if turn.by.is_empty() => "Person",
+            Role::User => turn.by.as_str(),
+            Role::Assistant => "Ai",
+        };
         let line = format!("{who}: {}", kotlin::trim(&words));
         let long = kotlin::length(&line);
         if size + long > cap {

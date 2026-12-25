@@ -448,9 +448,11 @@ fn turn(w: &[&str]) -> ChatTurn {
         "A" => (Role::Assistant, vec![Part::Reasoning(Reasoning { text: "hm".to_string() }), said()]),
         "AA" => (Role::Assistant, vec![said(), said()]),
         "T" => (Role::User, vec![Part::ToolResult(ToolResult::new("t", "look", w[1]))]),
+        "S" => (Role::User, vec![said()]),
         _ => (Role::User, vec![seen(w[1])]),
     };
-    ChatTurn::new(role, parts, 0)
+    let by = if w[0] == "S" { "app:crew" } else { "" }.to_string();
+    ChatTurn { by, ..ChatTurn::new(role, parts, 0) }
 }
 
 fn web(w: CliWeb) -> String {
