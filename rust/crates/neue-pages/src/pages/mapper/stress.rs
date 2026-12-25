@@ -389,7 +389,7 @@ impl Sheet<'_> {
             let words = format!("kept by {} board{s}", same.len());
             self.column(0.0, vec![self.title(&same[0].to_string(), 1), self.words(&words)])
         });
-        let cells = Node::row(self.px(if self.phone { 16.0 } else { 24.0 }), Bias::START, cells.collect());
+        let cells = self.flow((if self.phone { 16.0 } else { 24.0 }, 8.0), cells.collect());
         let dropped = tested.iter().filter(|(keeps, had)| keeps < had).count();
         let words = format!(
             "{} of {} boards tested. {dropped} lose interruptions to it when their line is answered at its worst \
