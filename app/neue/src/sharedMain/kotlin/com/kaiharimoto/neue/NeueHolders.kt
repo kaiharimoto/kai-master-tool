@@ -435,15 +435,15 @@ class NeueHolders(
             "the duel" to ::flushDuel, "the World's editor" to ::flushWorld, "the slides" to ::flushPresent,
             "the seminar" to ::flushSeminar, "the words typed to Ai" to ::keepUnsent,
         ).map { (what, flush) -> what to closingScope.launch { flush() } }
-        // Ai's last words, which its answer may have said a moment ago (B478), and its swarms' logs, beside it too.
-        val words = if (aiHolder.isInitialized()) listOf(ai.flushSaves(closingScope), ai.crews.written()) else emptyList()
+        // Ai's last words, which its answer may have said a moment ago (B478), beside it too.
+        val words = if (aiHolder.isInitialized()) ai.flushSaves(closingScope) else null
         deck?.let { (owed, written) ->
             // A quarter of the time is left for a copy.
             if (waited(listOf(written), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
         val copy = copyUnsaved(limitMs / 2)
-        // A quarter of the time is left for the settings.
-        val said = waited(words, limitMs / 4)
+        // A quarter of the time is left for the settings. Its swarms' agents write their logs from threads of their own: asked for now, so that a line of a moment ago is in them.
+        val said = waited(listOfNotNull(words, words?.let { ai.crews.written() }), limitMs / 4)
         // After the deck: a deck saved for the first time keeps its covers in the settings.
         return buildList {
             if (!said) add("what Ai did last")
