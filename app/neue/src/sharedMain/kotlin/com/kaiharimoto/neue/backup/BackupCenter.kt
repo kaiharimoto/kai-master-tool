@@ -75,6 +75,9 @@ class BackupCenter(private val h: NeueHolders) {
 
     /** The names the disk has, for one restore. */
     internal var names: () -> FolderNames = { FolderNames() }
+
+    /** The backup last put back, by its name: the next one made does not let go of it (B1000). */
+    private var cameFrom: String? = null
     private val scope = Background.scope("backups", Dispatchers.Default)
 
     var working by mutableStateOf<String?>(null)
@@ -190,8 +193,8 @@ class BackupCenter(private val h: NeueHolders) {
     /**
      * Puts a backup's work back: every deck in it as it was there, its settings, webs, prep, Ai's notes
      * and pictures. Nothing made since is deleted — a deck made after the backup stays — and a backup of
-     * how things are now is made first, so a restore can itself be undone; that one never lets go of the one
-     * called [named] in [dir], which is being put back (B1000).
+     * how things are now is made first, so a restore can itself be undone; that one lets go of none, so whoever
+     * looks for the good one, one restore after another, still has them all (B1000). [named] is the file's name.
      */
     private suspend fun restore(named: String, bytes: ByteArray) = lock.withLock {
         if (atATable()) return@withLock
@@ -202,7 +205,8 @@ class BackupCenter(private val h: NeueHolders) {
                 h.neue.note = Note("That file is not a Neue Master Tool backup")
                 return@withLock
             }
-            write("Before restoring", spare = named)
+            cameFrom = named
+            write("Before restoring", trims = false)
             // The backup just made said it was done: the restore is not (I.4, the round trip found Settings saying nothing
             // was happening while the files went back).
             working = "Restoring"
@@ -303,8 +307,8 @@ class BackupCenter(private val h: NeueHolders) {
         }
     }
 
-    /** One backup written into [dir], the oldest let go past ten but never the one called [spare]; the file. */
-    private suspend fun write(reason: String, spare: String? = null): File {
+    /** One backup written into [dir], and where it [trims] the oldest let go past ten; the file. */
+    private suspend fun write(reason: String, trims: Boolean = true): File {
         working = "Backing up"
         try {
             val now = h.deps.now()
@@ -381,7 +385,11 @@ class BackupCenter(private val h: NeueHolders) {
                     temp.delete()
                     throw e
                 }
-                Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).filter { it != spare }.forEach { File(dir, it).delete() }
+                if (trims) {
+                    // Neither the one just made, which goes by a name before the others' where a clock was ahead, nor the last put back.
+                    val (stay, others) = dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }.partition { it == target.name || it == cameFrom }
+                    Backups.toDelete(others, Backups.KEEP - stay.size).forEach { File(dir, it).delete() }
+                }
                 revision++
                 target
             }
