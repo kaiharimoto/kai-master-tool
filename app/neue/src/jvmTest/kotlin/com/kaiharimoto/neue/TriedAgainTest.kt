@@ -33,7 +33,11 @@ class TriedAgainTest {
 
     private fun made(): NeueHolders {
         KeepTrying.everyMs = 300
-        return TestHolders.make(scope, opened = { disk = it })
+        val h = TestHolders.make(scope, opened = { disk = it })
+        // That no card database answers here is said once, whenever it is known: over what a test waits for, unless it is waited for first.
+        until("told that it is offline") { h.builder.toast?.message.orEmpty().startsWith("Couldn't reach the card database.") }
+        h.builder.consumeToast()
+        return h
     }
 
     /** No write is taken, as of a full disk; [room] takes them again. */
