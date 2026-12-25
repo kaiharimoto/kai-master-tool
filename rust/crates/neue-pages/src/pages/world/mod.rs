@@ -55,7 +55,6 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-pub use desktop::{cell_under, default_cells};
 pub use editor::{language_of, summary as editor_summary};
 pub use files::{TreeRow, rows as files_rows, tree};
 pub use launcher::{Found, Opens, delete as ask_delete, found, new_file as ask_new_file, rename as ask_rename};

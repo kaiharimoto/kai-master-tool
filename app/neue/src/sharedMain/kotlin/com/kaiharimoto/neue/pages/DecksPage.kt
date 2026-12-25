@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
@@ -500,19 +501,43 @@ private fun DeckRow(
                 Box(Modifier.align(Alignment.TopEnd).onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
                     Action("More", { onMenu(moreAt) }, opens = true)
                 }
-            } else if (hovered) Row(Modifier.align(Alignment.TopEnd).hold()) {
-                Action("Open", onOpen, goes = true)
-                Action("Duplicate", onDuplicate)
-                var exportAt by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.onGloballyPositioned { exportAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    Action("Export", { onExport(exportAt) }, opens = true)
-                }
-                Action(if (default) "Not default" else "Make default", onDefault)
-                Action("Versions", onVersions, opens = true)
-                Action("Delete", onDelete, opens = true)
+            } else if (hovered) {
+                // In a window with no room for all of them, More holds them, or the last had no width (B312).
+                WholeOrElse(
+                    Modifier.align(Alignment.TopEnd),
+                    whole = {
+                        Row(Modifier.hold()) {
+                            Action("Open", onOpen, goes = true)
+                            Action("Duplicate", onDuplicate)
+                            var exportAt by remember { mutableStateOf(Offset.Zero) }
+                            Box(Modifier.onGloballyPositioned { exportAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                                Action("Export", { onExport(exportAt) }, opens = true)
+                            }
+                            Action(if (default) "Not default" else "Make default", onDefault)
+                            Action("Versions", onVersions, opens = true)
+                            Action("Delete", onDelete, opens = true)
+                        }
+                    },
+                    otherwise = {
+                        var moreAt by remember { mutableStateOf(Offset.Zero) }
+                        Box(Modifier.hold().onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                            Action("More", { onMenu(moreAt) }, opens = true)
+                        }
+                    },
+                )
             }
         }
         if (!phone) Words(ago(stored.entry.updatedAtEpochMs, now), Modifier.width(DECK_CHANGED), maxLines = 1, align = TextAlign.End)
+    }
+}
+
+/** [whole] where all of it has room, else [otherwise]: only one of them stands, to be seen and pressed. */
+@Composable
+private fun WholeOrElse(modifier: Modifier, whole: @Composable () -> Unit, otherwise: @Composable () -> Unit) {
+    Layout(contents = listOf(whole, otherwise), modifier = modifier) { (all, less), room ->
+        val fits = all.first().maxIntrinsicWidth(room.maxHeight) <= room.maxWidth
+        val placed = (if (fits) all else less).first().measure(room.copy(minWidth = 0, minHeight = 0))
+        layout(placed.width, placed.height) { placed.place(0, 0) }
     }
 }
 

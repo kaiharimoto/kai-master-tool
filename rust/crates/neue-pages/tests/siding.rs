@@ -67,10 +67,11 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
     cards[at]
 }
 
-/// What is wrong with the board on a tablet `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
+/// What is wrong with the board in a window `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
 /// over the cards.
-fn board_faults(wide: i32, tall: i32) -> Vec<String> {
-    let window = over(Form::Tablet, (wide * 2, tall * 2), 2.0, 1);
+fn board_faults(form: Form, (wide, tall): (i32, i32)) -> Vec<String> {
+    let least = if form.touch() { 27.5 } else { 19.5 };
+    let window = over(form, (wide * 2, tall * 2), 2.0, 1);
     let at = |name: &str| window.hands.page.press_at(name).unwrap_or_default().map(|v| v / 2.0);
     let first = at("siding:card:main:0");
     let mut out = Vec::new();
@@ -84,7 +85,7 @@ fn board_faults(wide: i32, tall: i32) -> Vec<String> {
     }
     for name in ["groups", "arranged:0", "arranged:1", "arranged:2", "extra"] {
         let switch = at(&format!("siding:{name}"));
-        if switch[3] - switch[1] < 27.5 || switch[2] > wide as f32 || switch[3] > first[1] + 0.5 {
+        if switch[3] - switch[1] < least || switch[2] > wide as f32 || switch[3] > first[1] + 0.5 {
             out.push(format!("{wide} x {tall}: {name} at {switch:?}, the first card at {first:?}"));
         }
     }
@@ -94,7 +95,14 @@ fn board_faults(wide: i32, tall: i32) -> Vec<String> {
 #[test]
 fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_cards_at_every_width() {
     let sizes = (760..=1_320).step_by(20).flat_map(|wide| [(wide, 800), (wide, 1_280)]);
-    let out: Vec<String> = sizes.flat_map(|(wide, tall)| board_faults(wide, tall)).collect();
+    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Tablet, size)).collect();
+    assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
+}
+
+#[test]
+fn a_desktop_s_board_shows_them_too_down_to_the_least_window() {
+    let sizes = (1_024..=1_600).step_by(24).flat_map(|wide| [(wide, 680), (wide, 900)]);
+    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Desk, size)).collect();
     assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
 }
 
