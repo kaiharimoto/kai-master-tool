@@ -173,6 +173,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         }
     }
 
+    /** Whether a press of Back began here ([dispatchKeyEvent]). */
+    private var backDown = false
+
     /** Neue's state, once it is composed: for the instrumented smoke test, which reads it. */
     internal val neue: NeueHolders? get() = holders
 
@@ -588,12 +591,13 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         // Back, while Neue has something open, is Neue's chain's (touch swarm, rec 2). With a
         // keyboard attached a control can hold focus, and Compose spends a Back on clearing
         // that focus: the help, a menu or the viewer stayed open under a pressed Back.
-        // Android 16 sends no key for Back but the end of a press that put the keyboard away: [backCallback] hears the rest, and
-        // that press is spent (the walk of 25 December: it put away the keyboard, and the page under it too).
-        // An app built for an older Android than 16 is sent its keys there still, so both are asked.
-        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && android.os.Build.VERSION.SDK_INT >= 36 &&
-            applicationInfo.targetSdkVersion >= 36
-        ) return true
+        // Android 16 sends no key for Back but the end of a press that put the keyboard away: [backCallback] hears the rest. An end
+        // whose beginning went elsewhere is no press of the app's (the walk of 25 December: it closed the page under the keyboard too).
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+            val whole = backDown
+            backDown = event.action == android.view.KeyEvent.ACTION_DOWN
+            if (event.action == android.view.KeyEvent.ACTION_UP && !whole) return true
+        }
         if (h != null && event.keyCode == android.view.KeyEvent.KEYCODE_BACK && h.canGoBack()) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) h.back()
             return true
