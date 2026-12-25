@@ -24,7 +24,7 @@ use neue_pages::{installers, study, sync, webs};
 use neue_profile::DataRoot;
 
 use crate::limits;
-use crate::log::{ASK, say};
+use crate::log::{ASK, given, say};
 use crate::platform;
 use crate::remote;
 use crate::whose::Whose;
@@ -332,7 +332,7 @@ impl Asks {
 
     /// A file the person chose, or the picture on the clipboard, to whoever its kind is for.
     fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
-        say(ASK, &format!("{}: {name}, {} bytes", source(from), bytes.len()));
+        say(ASK, &format!("{}: {}, {} bytes", source(from), given(&name, "a file"), bytes.len()));
         self.or_words = false;
         host.answered(neue_host::system::Answer::Opened(opens(from), name, Ok(bytes)));
     }
@@ -384,6 +384,7 @@ impl Asks {
                 return;
             }
             let said = imports::scanned(&mut host.app, &whole);
+            let said = given(&said, "read");
             say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
             host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
         } else {
@@ -413,8 +414,11 @@ impl Asks {
             } => {
                 let name = Some(std::mem::take(&mut self.exporting)).filter(|name| !name.is_empty());
                 let name = name.unwrap_or_else(|| "The deck".to_string());
-                let how =
-                    if ended == outcome::DONE { format!("done: {at} ({text})") } else { format!("failed: {text}") };
+                let how = if ended == outcome::DONE {
+                    format!("done: {} ({})", given(&at, "a file"), given(&text, "written"))
+                } else {
+                    format!("failed: {text}")
+                };
                 say(ASK, &format!("{}: {how}", source(what::CREATE_DOCUMENT)));
                 let wrote = if ended == outcome::DONE { Ok(()) } else { Err(text) };
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
@@ -429,7 +433,8 @@ impl Asks {
                     Whose::Web(id) => Some(id),
                     Whose::Builder | Whose::WebFile | Whose::Remote => None,
                 };
-                say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
+                let what = given(&name, "a file");
+                say(ASK, &format!("document: {what} read for a web, {} characters", text.chars().count()));
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
             }
             Answer::Ended { ask: from @ (what::OPEN_DOCUMENT | what::HANDED), outcome: outcome::DONE, name, text } => {
@@ -437,9 +442,11 @@ impl Asks {
                 say(
                     ASK,
                     &format!(
-                        "{}: {name} read, {} characters: {said} {}",
+                        "{}: {} read, {} characters: {} {}",
                         source(from),
+                        given(&name, "a file"),
                         text.chars().count(),
+                        given(&said, "done"),
                         counts(host)
                     ),
                 );
@@ -538,7 +545,7 @@ fn guide(app: &AndroidApp, host: &mut Host, html: &str, finish: Option<&str>, tu
 
 /// How a guide's page or the calendar was shown, and the day chosen in it.
 fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
-    say(ASK, &format!("{}: {ended} {name}{why}", source(from)));
+    say(ASK, &format!("{}: {ended} {}{why}", source(from), given(name, "")));
     match (from, ended) {
         (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
         (what::GUIDE, outcome::FAILED) => host.app.note(format!("The guide could not be opened: {why}")),
@@ -656,7 +663,13 @@ fn source(what: i32) -> &'static str {
 /// The builder's deck, by its sections, for the log.
 fn counts(host: &Host) -> String {
     let s = &host.app.builder;
-    format!("deck {:?} main {} extra {} side {}", s.name, s.deck.main.len(), s.deck.extra.len(), s.deck.side.len())
+    format!(
+        "deck {:?} main {} extra {} side {}",
+        given(&s.name, ""),
+        s.deck.main.len(),
+        s.deck.extra.len(),
+        s.deck.side.len()
+    )
 }
 
 /// `what` asked of Java, said in the log.
@@ -670,7 +683,7 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
 /// `bytes` handed to the share sheet as a file called `name` (`deliverFile`), said in the log.
 fn give(app: &AndroidApp, name: &str, mime: &str, bytes: &[u8]) {
     match platform::give(app, what::GIVE, (&file_names::safe(name), mime), bytes) {
-        Ok(()) => say(ASK, &format!("give: {name}, {} bytes", bytes.len())),
+        Ok(()) => say(ASK, &format!("give: {}, {} bytes", given(name, "a file"), bytes.len())),
         Err(why) => answered(what::GIVE, outcome::FAILED, name.to_string(), why),
     }
 }

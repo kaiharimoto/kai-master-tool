@@ -966,7 +966,7 @@ impl Shell {
     /// What a finger pressed on the companion or the window, said; a field pressed asks for the keyboard again.
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
-            say(TOUCH, &format!("pressed {name}"));
+            say_walk(TOUCH, || format!("pressed {name}"));
             if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
                 self.typing = None;
             }

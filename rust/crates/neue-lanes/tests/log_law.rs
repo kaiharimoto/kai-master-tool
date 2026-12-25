@@ -5,10 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// What a call that writes to the log begins with, up to its bracket.
-const WRITES: &[&str] = &[".event(", "crashes::event(", ".says(", ".desk.log(", "(self.log)(", "(self.say)("];
+const WRITES: &[&str] = &[".event(", "crashes::event(", ".says(", ".desk.log(", "(self.log)(", "(self.say)(", " say("];
 
 /// What is put into the words of one, by its name alone.
-const PUT: &[&str] = &["{name}", "{title}", "{deck}", "{peer}", "{phone}", "{hostname}", "{device}", "{who}"];
+const PUT: &[&str] =
+    &["{name}", "{title}", "{deck}", "{peer}", "{phone}", "{hostname}", "{device}", "{who}", "{nick}", "{file}"];
 
 /// What a person gives the name or the title of.
 const THEIRS: &[&str] = &[
@@ -29,6 +30,12 @@ const THEIRS: &[&str] = &[
     "presentation",
     "world",
     "request",
+    "entry",
+    "builder",
+    "opponent",
+    "campaign",
+    "stored",
+    "skill",
 ];
 
 /// The files where the name in the words is the app's own.
@@ -72,7 +79,7 @@ fn named(call: &str) -> Option<String> {
     put.or_else(|| {
         let given = |of: &&&str| {
             let of = format!("{of}.");
-            ["name", "title"].iter().any(|what| call.contains(&format!("{of}{what}")))
+            ["name", "title", "nick"].iter().any(|what| call.contains(&format!("{of}{what}")))
         };
         THEIRS.iter().find(given).map(ToString::to_string)
     })
