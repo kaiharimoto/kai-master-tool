@@ -352,5 +352,5 @@ Every other stop of a sync (`SyncException`) was read: each looks at the files o
   Ai's tools and the person's presses are on one thread, and what is made holds nothing of the open talk while it is made.
 - **Found beside it, the app's, in both**: a reading of the folder that ends after a save put the older copy in the list. `Presentations.since`
   and Rust's `written` keep what was saved meanwhile; a file from elsewhere that is newer stands.
-- **Read, not mended**: `present_edit`'s `add_module` and `refresh_module` ask the database between taking the open talk and putting it
-  back (`AiPresent.edit`, Kotlin). What the person does to it in those milliseconds is lost. Undo has it.
+- **B1063 beside it**, Kotlin alone: `present_edit`'s `add_module` and `refresh_module` and the slide's own *Refresh* ask the database before they take
+  the open talk. `PresentOpsTest` holds the database's answer back until the person has done something.
