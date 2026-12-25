@@ -104,8 +104,14 @@ class BackupCenter(private val h: NeueHolders) {
                 fun said(file: File) = runCatching { file.readText().trim() }.getOrNull()
                 val from = (said(owed) ?: said(marker))?.takeIf { it.isNotBlank() }
                 dir.mkdirs()
-                if (from != Platform.version) runCatching { owed.writeText(from.orEmpty()) }
-                runCatching { marker.writeText(Platform.version) }
+                fun owes() { if (from != Platform.version) runCatching { owed.writeText(from.orEmpty()) } }
+                owes()
+                runCatching { marker.writeText(Platform.version) }.onFailure {
+                    // The last room there was went to what is owed, and who is here matters more.
+                    owed.delete()
+                    runCatching { marker.writeText(Platform.version) }
+                    owes()
+                }
                 runCatching {
                     val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
                     // Only the newest is read: the others' manifests are not needed to decide.
