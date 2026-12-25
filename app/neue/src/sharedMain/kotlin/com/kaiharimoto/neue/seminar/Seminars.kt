@@ -510,8 +510,11 @@ class Seminars(private val h: NeueHolders) {
         running?.cancel()
         scope.launch {
             running?.join()
-            withContext(Dispatchers.IO) { deleteFiles(s, soundOnly) }
-            synchronized(gone) { leaving -= "${s.deck}/${s.id}" }
+            try {
+                withContext(Dispatchers.IO) { deleteFiles(s, soundOnly) }
+            } finally {
+                synchronized(gone) { leaving -= "${s.deck}/${s.id}" }
+            }
             if (!soundOnly && reading?.id == s.id) reading = null
             h.neue.note = Note(if (soundOnly) "The seminar's sound is deleted; its text is kept" else "Seminar deleted")
             refresh()

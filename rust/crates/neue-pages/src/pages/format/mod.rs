@@ -61,8 +61,6 @@ const GRID: &str = "scroll:format";
 
 /// The shares offered for a deck, in percent of the field.
 const SHARES: [i32; 9] = [5, 10, 15, 20, 25, 30, 35, 40, 50];
-/// How many of the library's decks the menu offers.
-const OFFERED: usize = 30;
 
 /// Sizes in dp: the list of webs, a row of it, a cover, and the least a tile is wide.
 const LIST: f32 = 248.0;
@@ -305,7 +303,7 @@ fn import_menu(web: &str, at: (f32, f32)) -> Menu {
 /// The library's decks, a copy of each a press away.
 fn library_menu(app: &App, web: &str, at: (f32, f32)) -> Menu {
     let line = |key: &str, words: &str| Row::new(key, words, |_: &mut App| {}).unless(true, "");
-    let decks: Vec<&StoredDeck> = app.held::<Webs>().map(|w| w.loose().take(OFFERED).collect()).unwrap_or_default();
+    let decks: Vec<&StoredDeck> = app.held::<Webs>().map(|w| w.loose().collect()).unwrap_or_default();
     if decks.is_empty() {
         return Menu::new("weblibrary", at, vec![line("none", "Your library has no decks yet")]);
     }

@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -141,46 +142,53 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
     }
     val web = webs.library.byId(event.webId)
     val mine = library.firstOrNull { it.entry.id == event.deckId }
-    // Board `08-prep`: on the desk the event's name is the bar's subject, its tabs stand after it and New event on the
-    // right; the page starts with the event in one line.
-    val inBar = !phone && barClaim(
-        subject = event.name.ifBlank { "Untitled event" },
-        actions = { Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out") },
-        after = { Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab) },
-    )
-    Row(Modifier.fillMaxSize()) {
-        if (!phone) {
-            EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())
-        }
-        val scroll = rememberScrollState()
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (phone) {
-                    FlowRow(Modifier.flushStart()) {
-                        doc.events.forEach { e -> Action(e.name.ifBlank { "Untitled event" }, { prep.select(e.id) }, toggled = e.id == event.id, caption = "Open") }
-                        Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out")
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Board `08-prep`: on the desk the event's name is the bar's subject, its tabs stand after it and New event on the
+        // right; the page starts with the event in one line.
+        val room = maxWidth
+        val tabsInBar = !phone && room >= TABS_IN_BAR * LocalDensity.current.fontScale
+        val inBar = !phone && barClaim(
+            subject = event.name.ifBlank { "Untitled event" },
+            actions = { Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out") },
+            after = if (tabsInBar) ({ Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab) }) else null,
+        )
+        Row(Modifier.fillMaxSize()) {
+            if (!phone) {
+                EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())
+            }
+            val scroll = rememberScrollState()
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (phone) {
+                        FlowRow(Modifier.flushStart()) {
+                            doc.events.forEach { e -> Action(e.name.ifBlank { "Untitled event" }, { prep.select(e.id) }, toggled = e.id == event.id, caption = "Open") }
+                            Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out")
+                        }
+                    }
+                    EventHead(event, prep.today(), web, mine, inBar)
+                    // Five tabs run off a 360 dp phone, and off a small window's bar (B301): they stand here, and scroll sideways.
+                    if (!inBar || !tabsInBar) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
+                    }
+                    when (prep.tab) {
+                        PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
+                        PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
+                        PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
+                        PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue)
+                        PrepTab.DAY -> DayTab(prep, event, webs, web, library, state, neue)
                     }
                 }
-                EventHead(event, prep.today(), web, mine, inBar)
-                // Five tabs run off a 360 dp phone: they scroll sideways (the red team, 2026-10).
-                if (!inBar) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
-                }
-                when (prep.tab) {
-                    PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
-                    PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
-                    PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
-                    PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue)
-                    PrepTab.DAY -> DayTab(prep, event, webs, web, library, state, neue)
-                }
+                ScrollbarFor(scroll)
             }
-            ScrollbarFor(scroll)
         }
     }
 }
+
+/** The least a page is wide, in dp at letters of their own size, for the bar to hold Prep's five tabs beside its name and actions. */
+private val TABS_IN_BAR = 1120.dp
 
 /** A new event, a fortnight out, on the web and deck in view: the likeliest start. */
 private fun newEvent(prep: Prep, webs: Webs, state: DeckBuilderState) {

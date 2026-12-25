@@ -1,0 +1,1785 @@
+# What the Kotlin app names and no Rust file does, and why: `tools/rewrite/unnamed.py` reads this and fails for a name that is not here.
+#
+# A file of `app/` at the margin; under it, names, a colon and why. `*` is every name of a file nothing of which is wanted.
+#
+# How it was made, on 25 December 2026. A name's reason was first given by what its declaration is: a constant, a holder's state, a
+# Compose function, a platform's half, a step private to its file. It says what kind of thing the name is and is no proof that Rust
+# does the same. Beside it the declarations were read by eye (all of `:core`'s, `:builder`'s, `:table`'s and the platforms', and the
+# functions of `:neue`'s shared half, whose values and state were not), a script looked for the words the app says in Rust's files,
+# and what seemed a person would miss was looked up there. That found B362 to B367. Look a new name up before writing it here.
+
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/Chat.kt
+  MATCH_MODE: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/ShootoutTools.kt
+  heldOutRefusal: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/avatar/AiMood.kt
+  passingUntil, chosenUntil: a holder's own state, under another name or worked out when asked
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/avatar/AvatarPlay.kt
+  strokeStart: a holder's own state, under another name or worked out when asked
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/brain/insight/Hypotheses.kt
+  ser: how kotlinx reads or writes a document; Rust's stored shapes do
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/brain/sleep/SleepFind.kt
+  COOLABLE: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/brain/sleep/SleepOps.kt
+  unsuperseded: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/brain/sleep/SleepProbes.kt
+  SHOWN_AT_TABLE: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/brain/sleep/SleepProfile.kt
+  dollarsText: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/calc/Calc.kt
+  CalcError: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/check/FactCheck.kt
+  rulingsWords, coachWords: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/chessy/gifts/GiftCatalog.kt
+  NOTE_ROWS: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/chessy/gifts/GiftMeshes.kt
+  clamp01: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/chessy/toys/PetToys.kt
+  PI_F: a number or a word that stands in Rust where it is used
+  toyFocus: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/code/CodeTools.kt
+  mapSer: how kotlinx reads or writes a document; Rust's stored shapes do
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/code/Mutants.kt
+  codeMask: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/Claims.kt
+  withLockSuspend: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/CrewEngine.kt
+  endSaid, graceDue: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/Routes.kt
+  SEEN_JSON: how kotlinx reads or writes a document; Rust's stored shapes do
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/eval/AdvisorTrial.kt
+  passAdvised, passAlone, rangeAdvised, rangeAlone, onlyAdvised, onlyAlone, perPassAdvised, perPassAlone: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/eval/CrewTrial.kt
+  passCrew, passLoop, rangeCrew, rangeLoop, onlyCrew, onlyLoop, perPassCrew, perPassLoop, overCrew, overLoop: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/eval/Eval.kt
+  aNumber: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/eval/EvalSets.kt
+  yn: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/eval/PuzzleTable.kt
+  SpellPlay, playOne: a step inside its own file, folded into what calls it there
+  searchedCount: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/lab/LabBook.kt
+  partialKind: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/library/LibrarySearch.kt
+  walkOne: a step inside its own file, folded into what calls it there
+  subSequence: what a Kotlin or platform interface asks of whoever implements it
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/mcp/McpServerCore.kt
+  LOOPBACK_ORIGIN: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/meta/FieldBuilder.kt
+  AS_PRINTED: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/playbook/LineRead.kt
+  hardBefore, softBefore: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/predict/Predictions.kt
+  settleOne: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/providers/Prices.kt
+  claudeDate: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/remote/RemoteMail.kt
+  SEEN_SER: how kotlinx reads or writes a document; Rust's stored shapes do
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/ReaderGuideSample.kt
+  ReaderGuideSample: a type of the way Kotlin does it; Rust has another shape for the same
+  CHANDRA, DARUMA, DOMINUS, JACK: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/ReportMeasures.kt
+  aiSeatDeck, againstPerson: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/ReportPdf.kt
+  SidingNames: a step inside its own file, folded into what calls it there
+  wrap2: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookFlow.kt
+  wideFlow, marginFlow, roleCards: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookHtml.kt
+  DESK_COLUMN: a value worked out in Rust where it is used
+  chapterTitle: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookMarks.kt
+  marksTerms: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookPdf.kt
+  fontsBy: a value worked out in Rust where it is used
+  fallbackOf, artFn, heroFn, TrueTypeKey: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookSample.kt
+  BookSample: a type of the way Kotlin does it; Rust has another shape for the same
+  textbookMain, cannonsExtra, cannonsStats: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookSlides.kt
+  fontsBy: a value worked out in Rust where it is used
+  fallbackOf, artFn, heroFn: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookSuggestions.kt
+  blockText: how kotlinx reads or writes a document; Rust's stored shapes do
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/GuideCardArt.kt
+  backId, pictureId: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/GuideCardIndex.kt
+  buildIndex, displayedRows: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/GuideReadingHtml.kt
+  remainingImageBytes: a holder's own state, under another name or worked out when asked
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/Ink.kt
+  appendCodePoint: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/Lookups.kt
+  XYZ_RANKS, FUSION_LEVELS: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/Pen.kt
+  REGULAR_FILE, MEDIUM_FILE: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/style/WritingStyle.kt
+  BOOK_MODES: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/swarm/keep/KeepApply.kt
+  asWrite: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/swarm/measure/SealedExam.kt
+  Math2: a step inside its own file, folded into what calls it there
+  pow2: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/text/ChatMarkdown.kt
+  RULE_CELL: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/web/HtmlText.kt
+  LINE_BREAK: a number or a word that stands in Rust where it is used
+  snapBack, snapForward, removeBetween: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/web/SearchResults.kt
+  anchorsWithClass: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/wire/OpenAiChat.kt
+  idCounter: a holder's own state, under another name or worked out when asked
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/audio/PetSounds.kt
+  NYA_LENGTH: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/backup/Restores.kt
+  AI_KEPT: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/BoardCard.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/CarryHeight.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/DropCommit.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/DropIntent.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/PlayField.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/SetPosition.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/cards/Banlists.kt
+  statusOn, readOrThrow: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/CardMapper.kt
+  toBanStatus: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/CardRepository.kt
+  CardPoolStatus: a type of the way Kotlin does it; Rust has another shape for the same
+  cachedCardCount: what its class is made with; Rust hands it where it is used, under another name
+  ioDispatcher: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/DatabaseFactory.kt
+  DatabaseDriverFactory: drawn by Compose; the page lays the same part out where it stands
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/DeckRepository.kt
+  toDocument, saveImported, exportText: folded into what calls it, or under a name that says what Rust's does
+  toStored, ioDispatcher: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/Patience.kt
+  databaseHeld: folded into what calls it, or under a name that says what Rust's does
+  databaseWaits: a value worked out in Rust where it is used
+  FIRST_MS, TOLD_AFTER: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/PreferencesRepository.kt
+  ioDispatcher: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/deck/DeckLens.kt
+  isEditable: a value worked out in Rust where it is used
+  KeyTone, KeyPaint: a type of the way Kotlin does it; Rust has another shape for the same
+  keyAt: folded into what calls it, or under a name that says what Rust's does
+  MAX_ARCHETYPES: a number or a word that stands in Rust where it is used
+  ARCHETYPE_HUES, COPY_KEYS, TYPE_KEYS, LEGALITY_KEYS, copyKeyOf: a step inside its own file, folded into what calls it there
+  prismIndex, keyOfCell: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/deck/DeckSorter.kt
+  comparator: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/deck/GenesysRules.kt
+  isBarred: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/deck/GroupDraft.kt
+  GroupPresets: a type of the way Kotlin does it; Rust has another shape for the same
+  colorFor: folded into what calls it, or under a name that says what Rust's does
+  editingId: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/CardMap.kt
+  byUid: folded into what calls it, or under a name that says what Rust's does
+  containsValue, hasNext: what a Kotlin or platform interface asks of whoever implements it
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/DuelDrop.kt
+  pendulumIn: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/DuelFork.kt
+  UNKNOWN_INFO: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/DuelLog.kt
+  refusedSoFar: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/IntTable.kt
+  valueAt: folded into what calls it, or under a name that says what Rust's does
+  IntMemo: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/Shortcuts.kt
+  ShortcutEngine: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/ai/DuelMoves.kt
+  PHASE_WORDS: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/dice/DiceMath.kt
+  conjugate: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/CardScript.kt
+  alsoLower, alsoTrimmed: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/EngineWarmup.kt
+  EngineWarmup, BUDGET_MS: warms the JVM's compiler up, which Rust has none of
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/FxCodec.kt
+  encodeKnown: folded into what calls it, or under a name that says what Rust's does
+  LenientFilter, LenientCond, LenientProc, LenientOpt, LenientNum: how kotlinx reads or writes a document; Rust's stored shapes do
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/FxFilters.kt
+  namedKey: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/FxFold.kt
+  SUMMON_WORDS: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/FxRef.kt
+  fromSpellOrHand: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/FxRules.kt
+  inForceNow: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/FxSamples.kt
+  spellFrom: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/FxWords.kt
+  placesPhrase: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/ScriptBook.kt
+  unreadOf, unreadProcOf: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/EndBoard.kt
+  MONSTER_FRAMES: a step inside its own file, folded into what calls it there
+  anyIn: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/Goldfish.kt
+  runBlocking, handNow: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishPlan.kt
+  PlanTape: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishPlatform.kt
+  goldfishCores, goldfishBlocking: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishTable.kt
+  sortPairs: a step inside its own file, folded into what calls it there
+  freeSpellZones: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishWords.kt
+  skeletonCards: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt
+  withMember, withRoom: folded into what calls it, or under a name that says what Rust's does
+  LoungeResult: a type of the way Kotlin does it; Rust has another shape for the same
+  settleMatches: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LoungePrefs.kt
+  DEFAULT_AI_TOKENS: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/Mapper.kt
+  MapperProgress: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/TrainingExport.kt
+  MoveKind: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/compare/VersionCompare.kt
+  stressedEntries: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/train/HardwarePlan.kt
+  torchVersion: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/train/NetPrior.kt
+  TOKEN_FIELDS, MOVE_FIELDS: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/train/TrainLoop.kt
+  closeInUse, ROUND_FILE: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/match/MatchLaw.kt
+  refusal1: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/match/MatchTable.kt
+  cueSeat, cueTalk, cueRolls: a holder's own state, under another name or worked out when asked
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/match/series/SeriesCompare.kt
+  MAX_ID: a number or a word that stands in Rust where it is used
+  round1: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/record/DuelResults.kt
+  SELF_PLAY: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/replay/DbConvert.kt
+  tokenNext: a holder's own state, under another name or worked out when asked
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/search/PlaybookOrder.kt
+  UNRANKED: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/text/CommandHelp.kt
+  EXAMPLE_WORDS: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/text/DuelCommand.kt
+  LETTER_WORDS: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/text/DuelComplete.kt
+  KEY_LETTERS: a value worked out in Rust where it is used
+  ownList: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/text/DuelLetters.kt
+  KEY_ONLY: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/text/DuelWords.kt
+  pileProse: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/text/ShortcutLine.kt
+  queueFor: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/text/ShortcutWindow.kt
+  zoneWord: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/voice/DuelSpeech.kt
+  COMMAND_HEADS: a value worked out in Rust where it is used
+  visibleNames: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/egg/Sprites.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/files/KeyScrub.kt
+  SAYS_NOTHING: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/hand/HandGoal.kt
+  constrains: a value worked out in Rust where it is used
+  GoalOdds: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/hand/LensOdds.kt
+  sizesOf: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/hand/OpeningHand.kt
+  drawOne, mulligan: folded into what calls it, or under a name that says what Rust's does
+  mulligans: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/haptics/Haptics.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/DuelInput.kt
+  CTRL_CLICK, ALT_CLICK, DRAG_HOME: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/MatGuide.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/ShortcutTable.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/WorldInput.kt
+  WorldTarget, WorldAction, WorldBinding, WorldMouse, WorldTouch: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/BoardLayout.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/BreakdownLayout.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/CardPlacement.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/HandFan.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/MatControls.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/PileFan.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/Posture.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/StageCamera.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/StagePlane.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/look/material/FdMath.kt
+  FdMath: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/look/material/MaterialCadence.kt
+  restedNs, wokeWall: a holder's own state, under another name or worked out when asked
+  periodNs: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/look/material/MaterialField.kt
+  copyFrom: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/look/material/MaterialShaderInputs.kt
+  MaterialShaderInputs: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/look/material/MaterialTile.kt
+  nodeCount, mI, cS, dS, thrN, leanN, chold, inkFor, vel: a step inside its own file, folded into what calls it there
+  copyFrom, stepField, stepForShader: folded into what calls it, or under a name that says what Rust's does
+  TrailPoint: a type of the way Kotlin does it; Rust has another shape for the same
+  snx, sny, groundL, dotA, farF, uLo, uHi, dMax, nxOff, nyOff, lastParams: a holder's own state, under another name or worked out when asked
+  dotStrength, luty: a value worked out in Rust where it is used
+  BAND_LOW, BAND_HIGH: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/mat/MatDesk.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/mat/MatGesture.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/mat/MatGestureMachine.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/mat/TwoFinger.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/motion/CardDynamics.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/motion/DeskLean.kt
+  followHalfLife, fadeInHalfLife, fadeOutHalfLife: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/motion/HeadSway.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/motion/Pose3.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/motion/Settle.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/motion/Spring.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorKeep.kt
+  proofsOf, checkOf: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorLock.kt
+  turnHolds: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorPrefs.kt
+  MIN_PORT: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorReach.kt
+  WIDEN_WORDS: drawn by Compose; the page lays the same part out where it stands
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorTools.kt
+  operateNames: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/Unattended.kt
+  waitLines: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/pdf/PdfDocument.kt
+  toUnicodeMap: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/perf/FrameProbe.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/perf/RestSettle.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/prefs/NeuePreferences.kt
+  NO_LIMIT, ASK_FIRST, NO_WEB, PERSONA_AI, TAKEOVER_SEEN, SPEAK_IN_TALK, REASONING_FOLDED, REASONING_OPEN, REASONING_HIDDEN, DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH, SIDING_ART, SIDING_LIST, DEFAULT_POOL_WIDTH, MIN_POOL_WIDTH, MAX_POOL_WIDTH, DEFAULT_INSPECTOR_WIDTH, MIN_INSPECTOR_WIDTH, MAX_INSPECTOR_WIDTH, MIN_POOL_COLUMNS, MAX_POOL_COLUMNS, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, DEFAULT_FOIL, DEFAULT_FOIL_NAMES, CONTRAST_STANDARD, CONTRAST_HIGH, LOOK_LIGHT, LOOK_DARK, LOGO_AI, LOGO_BASIC, DEFAULT_PALETTE, SHOT_PICTURE, SHOT_LIST: a number or a word that stands in Rust where it is used
+  sidingArranged, DOCK_STOPS: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/prefs/Renderer.kt
+  DIRECT3D, OPENGL: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/prefs/UiPreferences.kt
+  MIN_WEIGHT, MIN_COLUMNS, DEFAULT_SEARCH_WEIGHT, MIN_SEARCH_WEIGHT, MAX_SEARCH_WEIGHT: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/prep/MatchupLedger.kt
+  SourceCount: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/PresentModel.kt
+  OLD_GUIDES: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakeLog.kt
+  strokeFrom: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/Yuv420.kt
+  YR, YG, YB, UR, UG, VR, VG: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/stage/DeckStage.kt
+  inSections: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/CardDto.kt
+  CardInfoResponse, DbVersionDto, CardImageDto, BanlistDto, MiscDto: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/HttpClientFactory.kt
+  REQUEST_TIMEOUT_MS: a number or a word that stands in Rust where it is used
+  applyDefaults: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/JsonArrayElements.kt
+  JsonArrayElements, keyBuf, onElement: a step inside its own file, folded into what calls it there
+  inString, keyLen, keyTooLong, lastKey, inArray, capturing: a holder's own state, under another name or worked out when asked
+  SHRINK_ABOVE, KEY_MOST, OPEN_OBJECT, CLOSE_OBJECT, OPEN_ARRAY, CLOSE_ARRAY: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/YgoProDeckApi.kt
+  lastHeld: a holder's own state, under another name or worked out when asked
+  streamAllCards: folded into what calls it, or under a name that says what Rust's does
+  CARDS_HINT: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/YgoProDeckDecks.kt
+  floorDiv: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/YgoProDeckPlayers.kt
+  anyRow, alsoTitle: a step inside its own file, folded into what calls it there
+  numberOf: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/AgX.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/CardMaterial.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/CardShadow.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/CardSolid.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/Defocus.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/Homography.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/Outset.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/Rot3.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/Shading.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/StageLighting.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/StageRig.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/Tone.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/render/Turned.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/scene/RoomShadow.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/scene/SceneBox.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/scene/ScenePainter.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/scene/StageScene.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/search/CardIndex.kt
+  ScoredCard: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/search/EffectKinds.kt
+  summonConditions, cannotBeDestroyed, handSummon: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/settings/SettingsCatalog.kt
+  scopedTerms: a value worked out in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/shootout/model/Posterior.kt
+  component1, component2: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/shootout/select/Targets.kt
+  sigmaG: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/shootout/sim/Study.kt
+  PairCall: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/shootout/teach/CalibrationSet.kt
+  sameAs: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/siding/DeckSiding.kt
+  copiesNode: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/siding/SidingGuide.kt
+  labelHeight, coverW, textX, boxWidth, boxHeight: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/CloudClients.kt
+  GOOGLE_ID, GOOGLE_SECRET: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/CloudSignIn.kt
+  base64Url, decodeQuery: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/CloudStores.kt
+  CloudStore: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/SyncMerges.kt
+  scheduleJson, entryJson, ledgerJson: how kotlinx reads or writes a document; Rust's stored shapes do
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/WebDavStore.kt
+  NOT_ENCRYPTED, PROPFIND_BODY: a number or a word that stands in Rust where it is used
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/text/Words.kt
+  isProse: folded into what calls it, or under a name that says what Rust's does
+  AI_WORD: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/tune/StageTuning.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/tune/TuningCodec.kt
+  *: the classic play stage's, which Neue does not draw
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/update/GitHubReleaseApi.kt
+  latestRelease: folded into what calls it, or under a name that says what Rust's does
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/update/NeueReleaseTrack.kt
+  TAG_PREFIX: a number or a word that stands in Rust where it is used
+  NeueUpdateStatus, NeueUpdateChecker: a type of the way Kotlin does it; Rust has another shape for the same
+  currentVersionName, onReleases: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/update/NewBuild.kt
+  NewBuild, isIt, belowMac11, osVersion, has64Bit: asks whether a release is the Rust app, which this is
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/update/UpdateChecker.kt
+  currentVersionName: the classic app's own look for a release; Neue's is in neue-pages/src/updates.rs
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/world/HandInstruments.kt
+  readWithToken: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/world/MatchMath.kt
+  betaWeights: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/world/WorldApi.kt
+  regionOf: a step inside its own file, folded into what calls it there
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/world/desk/FocusPolicy.kt
+  FocusArrival: a type of the way Kotlin does it; Rust has another shape for the same
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ydk/DeckExports.kt
+  toClipboard: what its class is made with; Rust hands it where it is used, under another name
+core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ydk/YdkCodec.kt
+  parseJson: how kotlinx reads or writes a document; Rust's stored shapes do
+  decodeExtended: a step inside its own file, folded into what calls it there
+core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishPlatform.jvm.kt
+  goldfishCores, goldfishBlocking: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/look/material/FdMath.jvm.kt
+  FdMath: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/present/record/CameraFrames.kt
+  raf: a step inside its own file, folded into what calls it there
+core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/world/JsRuntime.kt
+  heapAtStart, heapCap: a value worked out in Rust where it is used
+  collectedAt, lastKept: a holder's own state, under another name or worked out when asked
+  Factory: a type of the way Kotlin does it; Rust has another shape for the same
+  makeContext, observeInstructionCount: what a Kotlin or platform interface asks of whoever implements it
+core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/world/apps/JsApp.kt
+  removeEldestEntry: what a Kotlin or platform interface asks of whoever implements it
+  AppError, sharedScope, readResolve, NO_REVIVER: a step inside its own file, folded into what calls it there
+core/src/wasmJsMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishPlatform.wasmJs.kt
+  goldfishCores, goldfishBlocking: the Lounge's page in a browser, which stays Kotlin's
+core/src/wasmJsMain/kotlin/com/kaiharimoto/mastertool/core/look/material/FdMath.wasmJs.kt
+  FdMath: the Lounge's page in a browser, which stays Kotlin's
+builder/src/androidMain/kotlin/com/kaiharimoto/mastertool/ui/gpu/StageShader.android.kt
+  StageShader, compileStageShader, runtimeShadersAvailable, StageEffect, compileStageEffect: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  AndroidUniforms: a step inside its own file, folded into what calls it there
+  float2, float3, float4, matrix3: what a Kotlin or platform interface asks of whoever implements it
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/AppDependencies.kt
+  ImportedFile, DeckFileAccess, AppDependencies: a type of the way Kotlin does it; Rust has another shape for the same
+  fileAccess, newDeckId, computeDispatcher, imageCacheDir, webClient: what its class is made with; Rust hands it where it is used, under another name
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/ImageLoading.kt
+  configureImageLoader: folded into what calls it, or under a name that says what Rust's does
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt
+  UndoToken, KeepFirst, Inspection, RevealRequest, HistoryView: a type of the way Kotlin does it; Rust has another shape for the same
+  indexState, isSyncing, syncMessage, inspection, groupsState, groupManagerVisible, editingGoal, heldCard, filtersVisible, statsVisible, issuesVisible, helpVisible, eggVisible, focusedTextFields, statsSection, revealRequest, searchJob, toastCounter, rulesState, savesByItself, afterEverySave, onWebFile, afterFirstSave: a holder's own state, under another name or worked out when asked
+  canonicalOf, KeyingMemo, undoStack, redoStack, currentIdentity, applyIdentity, applyStoredGroups, mintGroupId, extendedForWrite: a step inside its own file, folded into what calls it there
+  useLens, nextLens, previousLens, clearTextFieldFocus, onTextFieldFocusChanged, adoptIndex, onQueryChange, clearFilters, removeOne, sortSection, sectionsHolding, peekHistory, moveGroupSet, setGoalName, setGoalHandSize, setGoalAsk, clearGoalAsks, setGoalCondition, saveGoal, deleteGoal, cancelGoal, setDraftName, setDraftColor, cancelGroupDraft, extendedNow, onFormatChange, adoptDeck, exportToFile, pageInspection, onInspectionPageChanged, consumeToast: folded into what calls it, or under a name that says what Rust's does
+  mainStatistics: a value worked out in Rust where it is used
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckLayoutState.kt
+  DeckLayoutState: a type of the way Kotlin does it; Rust has another shape for the same
+  deckColumnHeightPx, builderWidthPx, saveJob: a holder's own state, under another name or worked out when asked
+  flushScope, scheduleSave: a step inside its own file, folded into what calls it there
+  updateSection, toggleCollapsed, focusSection, columnsFor, setColumns, setFitAll, toggleSearchPane, setSortMode, resizePanes, resizeSearchPane: folded into what calls it, or under a name that says what Rust's does
+  SAVE_DEBOUNCE_MS: a number or a word that stands in Rust where it is used
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/dnd/DragController.kt
+  DragSession, DragController: a type of the way Kotlin does it; Rust has another shape for the same
+  PaneRegistration: a step inside its own file, folded into what calls it there
+  rowTolerancePx, hysteresisPx, searchBounds: a holder's own state, under another name or worked out when asked
+  registerPane, registerSearchPane: folded into what calls it, or under a name that says what Rust's does
+  gridState, gridOrigin: what its class is made with; Rust hands it where it is used, under another name
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/gpu/StageShader.kt
+  StageShader, compileStageShader, StageEffect, compileStageEffect, runtimeShadersAvailable: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  BrushMemo, ShaderUniforms: a type of the way Kotlin does it; Rust has another shape for the same
+  UniformRecord: a step inside its own file, folded into what calls it there
+  hasImages: a value worked out in Rust where it is used
+  float2, float3, float4, matrix3: what a Kotlin or platform interface asks of whoever implements it
+  sameAs: folded into what calls it, or under a name that says what Rust's does
+  FLOAT2, FLOAT3, FLOAT4, MATRIX3: a number or a word that stands in Rust where it is used
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/theme/PrismaticFoil.kt
+  FOIL_PINK, FOIL_CYAN: a step inside its own file, folded into what calls it there
+  foilAngleFor: folded into what calls it, or under a name that says what Rust's does
+  FOIL_REST, FOIL_INSET: a number or a word that stands in Rust where it is used
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/update/AppUpdater.kt
+  InstallOutcome, HandedToInstaller, NeedsInstallPermission, AppUpdater: a type of the way Kotlin does it; Rust has another shape for the same
+  currentVersionName, canInstallInPlace: a value worked out in Rust where it is used
+  downloadAndInstall, openReleasePage: folded into what calls it, or under a name that says what Rust's does
+builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/update/UpdateState.kt
+  UpdateState: a type of the way Kotlin does it; Rust has another shape for the same
+  pendingUpdate, pendingUpdateIsManual, downloadProgress, isDownloading: a holder's own state, under another name or worked out when asked
+  currentVersionName, canInstallInPlace: a value worked out in Rust where it is used
+  openInBrowser, consumeMessage: folded into what calls it, or under a name that says what Rust's does
+builder/src/skikoMain/kotlin/com/kaiharimoto/mastertool/ui/gpu/StageShader.skiko.kt
+  StageShader, compileStageShader, runtimeShadersAvailable, StageEffect, compileStageEffect: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  DesktopUniforms: a step inside its own file, folded into what calls it there
+  float2, float3, float4, matrix3: what a Kotlin or platform interface asks of whoever implements it
+table/src/androidMain/kotlin/com/kaiharimoto/neue/cards/ArtFiles.android.kt
+  fileArt: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/androidMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.android.kt
+  blankPointerIcon: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Keyboard.android.kt
+  softKeyboardVisible, softKeyboardState: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Overlays.android.kt
+  PlatformTip, ProvideTextMenus: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  ClearOfTheFinger: a step inside its own file, folded into what calls it there
+  calculatePosition: what a Kotlin or platform interface asks of whoever implements it
+table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Portable.android.kt
+  twoPlaces: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Scrollbars.android.kt
+  ScrollbarFor: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/androidMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.android.kt
+  GroundPixels, groundPixelsWork: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/commonMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyInk.kt
+  MarkFoils: a type of the way Kotlin does it; Rust has another shape for the same
+table/src/commonMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyMark.kt
+  ChessyMark: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/builder/Filters.kt
+  ArrowCompass, ArrowSquare: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtSources.kt
+  ArtSource, CustomPictures: a type of the way Kotlin does it; Rust has another shape for the same
+  LocalArtSource, LocalCustomPictures: Compose's way of handing a value down; Rust hands it to who asks
+table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtWaits.kt
+  ArtWaits: a type of the way Kotlin does it; Rust has another shape for the same
+  LocalArtWaits: Compose's way of handing a value down; Rust hands it to who asks
+table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/Foil.kt
+  FoilStyle: a type of the way Kotlin does it; Rust has another shape for the same
+  drawClassic: a step of Compose's drawing; Rust paints it with Skia where it is used
+  FoilGlyph: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/Holo.kt
+  regionOf: folded into what calls it, or under a name that says what Rust's does
+  pathSize, pathFrame: a holder's own state, under another name or worked out when asked
+table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/NameMasks.kt
+  NameMask: a type of the way Kotlin does it; Rust has another shape for the same
+  LocalLimitMarks: Compose's way of handing a value down; Rust hands it to who asks
+  SizedLru: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/NeueCard.kt
+  ArtState, DecodeKeys, decodeRequest, luminanceApprox: a step inside its own file, folded into what calls it there
+  LocalArtStep: Compose's way of handing a value down; Rust hands it to who asks
+  ArtChip: a type of the way Kotlin does it; Rust has another shape for the same
+  artData: folded into what calls it, or under a name that says what Rust's does
+  fileArt: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  CornerText: drawn by Compose; the page lays the same part out where it stands
+  onStep: what its class is made with; Rust hands it where it is used, under another name
+table/src/commonMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.kt
+  drawsTriangle, placedHook, placedMode, placedWords, placedBounds, placedAt, keysLed, holdOnPress, specDensity, specFontScale, hasFocus: a holder's own state, under another name or worked out when asked
+  clearBusy, focusChanged, focusMoved, iconFor: folded into what calls it, or under a name that says what Rust's does
+  debugResolve, debugTarget: for the studio's pictures; Rust's tests and scenes set the same up themselves
+  showFocus, NO_BOX, CursorWords, CursorElement, CursorNode, respec, TipElement, TipNode, trianglePath: a step inside its own file, folded into what calls it there
+  CursorHook, TipHook: a type of the way Kotlin does it; Rust has another shape for the same
+  LocalCursor: Compose's way of handing a value down; Rust hands it to who asks
+  inspectableProperties, shouldAutoInvalidate, onAttach, applySemantics, onGloballyPositioned, onFocusEvent, onReset, onDetach: what a Kotlin or platform interface asks of whoever implements it
+  drawPointer: a step of Compose's drawing; Rust paints it with Skia where it is used
+  blankPointerIcon: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelAiWatch.kt
+  nextWatch, aiAnswering, queuedCue, endAnswer, watchSeat, aiTookBack: a holder's own state, under another name or worked out when asked
+  nextWatchId: folded into what calls it, or under a name that says what Rust's does
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelCards.kt
+  GLINT_SIZE, OVER_DECK_SCALE, OVER_DECK_ALPHA, SET_BACK_ALPHA: a number or a word that stands in Rust where it is used
+  cardSize: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  TableStats: a type of the way Kotlin does it; Rust has another shape for the same
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelChrome.kt
+  PHASE_SHORT: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelCombos.kt
+  combosOpen, aiAskedTurn: a holder's own state, under another name or worked out when asked
+  combosNow: folded into what calls it, or under a name that says what Rust's does
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelLog.kt
+  LogRow: drawn by Compose; the page lays the same part out where it stands
+  AiThought, AiDid, AiChecked: what a Kotlin or platform interface asks of whoever implements it
+  lineKeys: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelOpening.kt
+  aiOpeningSeat: a holder's own state, under another name or worked out when asked
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelPicks.kt
+  ORDER_HINT: a value worked out in Rust where it is used
+  linkItemsFor: folded into what calls it, or under a name that says what Rust's does
+  linkKey: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelPlayArea.kt
+  SpotlightWhenOpen: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelRails.kt
+  VERB_KEYS: a value worked out in Rust where it is used
+  INSPECTOR_ART: a number or a word that stands in Rust where it is used
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelReplays.kt
+  libraryOpen, timelineOf, refusedOf: a holder's own state, under another name or worked out when asked
+  timelineFor: folded into what calls it, or under a name that says what Rust's does
+  replayDir: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelRulings.kt
+  rulingsRead: a holder's own state, under another name or worked out when asked
+  loadRulings: folded into what calls it, or under a name that says what Rust's does
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelShortcuts.kt
+  askingForAnother: a value worked out in Rust where it is used
+  onPlayed: a holder's own state, under another name or worked out when asked
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelSpotlightState.kt
+  lineHistories, spotlightTyping, spotlightFocus, spotlightMarks, spotlightLevels, spotlightSeed: a holder's own state, under another name or worked out when asked
+  typeIntoSpotlight: folded into what calls it, or under a name that says what Rust's does
+  linesLock: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelStore.kt
+  readNow: folded into what calls it, or under a name that says what Rust's does
+  StoredFile, MemoryDuelStore: a type of the way Kotlin does it; Rust has another shape for the same
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelTable.kt
+  attackCaption, carriedFrame, captionOf, grabX, grabY, defaultOf: a step inside its own file, folded into what calls it there
+  PickBox: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelWiring.kt
+  answerAi, chatKey: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt
+  replayer, aiWatch, focusPart, resultId, combosPart: a value worked out in Rust where it is used
+  tableMenuAt, chatFocus, setupOpen, verbsOpen, verbStripShown, aiRead, aiFresh, aiResponding, writtenEffects, autoPlays, aiAnswering, queuedCue, watchSeat, aiTookBack, spotlightTyping, spotlightFocus, spotlightMarks, spotlightLevels, spotlightSeed, aiOpeningSeat, loggedDuel, libraryOpen, saveJob, netStatus, netCode, remoteLines, takeBackAsked, myWindows, combosOpen, aiAskedTurn, tallyOf: a holder's own state, under another name or worked out when asked
+  nextWatchId, typeIntoSpotlight, keepOpenReplay, combosNow, loadRulings, rulingsSettled: folded into what calls it, or under a name that says what Rust's does
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/LiveMatch.kt
+  NoMatch: a type of the way Kotlin does it; Rust has another shape for the same
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/ShortcutWindow.kt
+  DeclareRow: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Spotlight.kt
+  SPOT_Z, SEED_MS: a number or a word that stands in Rust where it is used
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/TableHost.kt
+  updateDuelPrefs: folded into what calls it, or under a name that says what Rust's does
+  keysHere, cardExtra, roomChat, aiHint: a value worked out in Rust where it is used
+  RoomLine, TableAi, TableVoice: a type of the way Kotlin does it; Rust has another shape for the same
+  onListen, onHeard: a holder's own state, under another name or worked out when asked
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/TableNet.kt
+  TableNet: a type of the way Kotlin does it; Rust has another shape for the same
+  netStatus, netCode, remoteLines, takeBackAsked, myWindows: a holder's own state, under another name or worked out when asked
+  OfflineNet: a step inside its own file, folded into what calls it there
+table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/dice/OpeningDice.kt
+  DieShot: a type of the way Kotlin does it; Rust has another shape for the same
+  CAPTION_W, CAPTION_H: a number or a word that stands in Rust where it is used
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt
+  alwaysAwake: a holder's own state, under another name or worked out when asked
+  restNow, awaitAwake, restUntilAwake: folded into what calls it, or under a name that says what Rust's does
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Controls.kt
+  animatedColor: drawn by Compose; the page lays the same part out where it stands
+  TRIPLE_MS, TRIPLE_SLOP: a number or a word that stands in Rust where it is used
+  focusSink: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Fitted.kt
+  WithLetters: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Keyboard.kt
+  softKeyboardVisible, softKeyboardState: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/KeysShown.kt
+  LocalKeysShown: Compose's way of handing a value down; Rust hands it to who asks
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/NameAndHint.kt
+  NameAndHint: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Overlays.kt
+  PlatformTip, ProvideTextMenus: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  dismissDialog: folded into what calls it, or under a name that says what Rust's does
+  LocalOverlays: Compose's way of handing a value down; Rust hands it to who asks
+  OverlayLayer: drawn by Compose; the page lays the same part out where it stands
+  blockClicks: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  onDismiss: what its class is made with; Rust hands it where it is used, under another name
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Parts.kt
+  SectionTitle: drawn by Compose; the page lays the same part out where it stands
+  ScrollbarFor: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Pointer.kt
+  OnPointerElement, OnPointerNode: a step inside its own file, folded into what calls it there
+  inspectableProperties, shouldAutoInvalidate: what a Kotlin or platform interface asks of whoever implements it
+  byFinger, isPrimaryPress: a value worked out in Rust where it is used
+  TextFocus: a type of the way Kotlin does it; Rust has another shape for the same
+  LocalTextFocus, LocalReasonNote: Compose's way of handing a value down; Rust hands it to who asks
+  reportsTextFocus, releasesTyping: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Portable.kt
+  twoPlaces: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/PressEcho.kt
+  collectIsHotAsState: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Tilt.kt
+  LocalTilt, LocalDeviceTilt: Compose's way of handing a value down; Rust hands it to who asks
+table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeClient.kt
+  tableAi, tableNet, roomLines, aiHint: the Lounge's page in a browser, which stays Kotlin's
+table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt
+  RoomPanel, ChatStrip, watchersLine: the Lounge's page in a browser, which stays Kotlin's
+table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt
+  netStatus, netCode, remoteLines, takeBackAsked, myWindows, askedToLeave, roomChanged: the Lounge's page in a browser, which stays Kotlin's
+table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/RoomTableArea.kt
+  RoomTableArea: the Lounge's page in a browser, which stays Kotlin's
+table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/TableKeys.kt
+  onKey: the Lounge's page in a browser, which stays Kotlin's
+table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.kt
+  GroundPixels, groundPixelsWork: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/GroundRest.kt
+  awaitMoving: folded into what calls it, or under a name that says what Rust's does
+  HoldGround, HoldGroundWhile: drawn by Compose; the page lays the same part out where it stands
+table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/MaterialGround.kt
+  ShaderStep, HoldSlot: a type of the way Kotlin does it; Rust has another shape for the same
+  shaderStep, brushFor, shaderBroke, bitmapsMade, recedeOn, lastPath, lastFailure: a holder's own state, under another name or worked out when asked
+  pnx, pny, pwall, runShader, costScale, ladderHoldNs: a step inside its own file, folded into what calls it there
+  rememberMaterialGround, materialRecede: drawn by Compose; the page lays the same part out where it stands
+  materialPointer: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  LocalMaterialGround: Compose's way of handing a value down; Rust hands it to who asks
+table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/MaterialSksl.kt
+  MaterialSksl: a type of the way Kotlin does it; Rust has another shape for the same
+table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/Nu.kt
+  isDark: a value worked out in Rust where it is used
+  QUIET_HIGH: a number or a word that stands in Rust where it is used
+  LocalNu, LocalNuText: Compose's way of handing a value down; Rust hands it to who asks
+  Nu: a type of the way Kotlin does it; Rust has another shape for the same
+  NuTheme: drawn by Compose; the page lays the same part out where it stands
+  bandLow, bandHigh, isDarkish: what its class is made with; Rust hands it where it is used, under another name
+table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/NuType.kt
+  NuFonts, NoIndication: a type of the way Kotlin does it; Rust has another shape for the same
+  LocalNuFonts: Compose's way of handing a value down; Rust hands it to who asks
+  rememberFamilies: drawn by Compose; the page lays the same part out where it stands
+  sansName: what its class is made with; Rust hands it where it is used, under another name
+table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/NuWidths.kt
+  LocalNuWidths: Compose's way of handing a value down; Rust hands it to who asks
+table/src/jvmMain/kotlin/com/kaiharimoto/neue/cards/ArtFiles.jvm.kt
+  fileArt: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/jvmMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.jvm.kt
+  blankPointerIcon: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  oneBit, dither: a step inside its own file, folded into what calls it there
+table/src/jvmMain/kotlin/com/kaiharimoto/neue/kit/Overlays.jvm.kt
+  PlatformTip, ProvideTextMenus: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  Representation: what a Kotlin or platform interface asks of whoever implements it
+table/src/jvmMain/kotlin/com/kaiharimoto/neue/kit/Portable.jvm.kt
+  twoPlaces: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/jvmMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.jvm.kt
+  GroundPixels, groundPixelsWork: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/skikoMain/kotlin/com/kaiharimoto/neue/kit/Keyboard.skiko.kt
+  softKeyboardVisible, softKeyboardState: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/skikoMain/kotlin/com/kaiharimoto/neue/kit/Scrollbars.skiko.kt
+  muScrollbarStyle: folded into what calls it, or under a name that says what Rust's does
+  ScrollbarFor: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/cards/ArtFiles.wasmJs.kt
+  fileArt: the Lounge's page in a browser, which stays Kotlin's
+table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.wasmJs.kt
+  blankPointerIcon: the Lounge's page in a browser, which stays Kotlin's
+table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/duel/DuelStamp.wasmJs.kt
+  localParts: the Lounge's page in a browser, which stays Kotlin's
+table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/kit/Overlays.wasmJs.kt
+  PlatformTip, DeskTipPlace, calculatePosition, ProvideTextMenus: the Lounge's page in a browser, which stays Kotlin's
+table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/kit/Portable.wasmJs.kt
+  twoPlaces: the Lounge's page in a browser, which stays Kotlin's
+table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.wasmJs.kt
+  GroundPixels, groundPixelsWork: the Lounge's page in a browser, which stays Kotlin's
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyMesh.android.kt
+  drawMesh: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  MeshPaint, MeshPaints: a step inside its own file, folded into what calls it there
+  setAlpha: what a Kotlin or platform interface asks of whoever implements it
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.android.kt
+  companionElapsedMillis: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.android.kt
+  cloudflaredFound, stopTunnel: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/operator/OperatorPlatform.android.kt
+  OperatorPlatform: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Capture.android.kt
+  openCamera: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/DiagnosticSystem.android.kt
+  guardReading: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Download.android.kt
+  httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Pictures.android.kt
+  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt
+  remoteNotice: a holder's own state, under another name or worked out when asked
+  scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Voice.android.kt
+  ttsReady: a holder's own state, under another name or worked out when asked
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/present/record/AndroidCameras.kt
+  PhoneCamera: what a Kotlin or platform interface asks of whoever implements it
+  pictureState, errorState: a holder's own state, under another name or worked out when asked
+  BitmapRing, bitmaps, CameraLife, facingOrder: a step inside its own file, folded into what calls it there
+  SyntheticPhoneCamera: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/present/record/PhoneEncoder.kt
+  audioTrack, audioEnded, samplesIn: a holder's own state, under another name or worked out when asked
+  writePacked, ptsUs: a step inside its own file, folded into what calls it there
+  AUDIO_MIME, PLANAR, STALL_NS: a number or a word that stands in Rust where it is used
+  encoderName: what its class is made with; Rust hands it where it is used, under another name
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/present/record/PhoneMic.kt
+  levelState, errorState: a holder's own state, under another name or worked out when asked
+  recordable: a step inside its own file, folded into what calls it there
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/present/record/PhoneRender.kt
+  RenderFrame, PhoneTakeRenderer: a type of the way Kotlin does it; Rust has another shape for the same
+  TakeRenderHost: drawn by Compose; the page lays the same part out where it stands
+  PER_SLIDE_MS, PREVIEW_W: a number or a word that stands in Rust where it is used
+  renderHere, cameraFile: a step inside its own file, folded into what calls it there
+  previewOf: for the studio's pictures; Rust's tests and scenes set the same up themselves
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/remote/ApprovalPrompt.kt
+  confirmThenSign: a step inside its own file, folded into what calls it there
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/remote/PhoneKeys.kt
+  approvalSpec: a step inside its own file, folded into what calls it there
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/remote/RemoteKeys.android.kt
+  AndroidRemoteKeys: a step inside its own file, folded into what calls it there
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/shot/DeckShots.android.kt
+  CARD_PX, MOST_PX, DRAW_MS: a number or a word that stands in Rust where it is used
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/sync/SyncPlatform.android.kt
+  docUri, rootId, childrenOf, folderId: a step inside its own file, folded into what calls it there
+neue/src/androidMain/kotlin/com/kaiharimoto/neue/zen/ZenShadows.android.kt
+  BlurPaints: a step inside its own file, folded into what calls it there
+  removeEldestEntry: what a Kotlin or platform interface asks of whoever implements it
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt
+  LibraryHeld, PlainButton: drawn by Compose; the page lays the same part out where it stands
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/MacChrome.kt
+  handleAppMenu: folded into what calls it, or under a name that says what Rust's does
+  MacMenuBar, MacTitleBar: drawn by Compose; the page lays the same part out where it stands
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt
+  MainWindow: drawn by Compose; the page lays the same part out where it stands
+  buildDependencies, ReleasePageUpdater, dockIcon: a step inside its own file, folded into what calls it there
+  currentVersionName, canInstallInPlace, downloadAndInstall, openReleasePage: what a Kotlin or platform interface asks of whoever implements it
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/NeueDatabaseDriverFactory.kt
+  NeueDatabaseDriverFactory: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Opening.kt
+  patiently, LIMIT_MS: care of the JVM's memory, classes or start, which Rust has none of
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/WindowHandover.kt
+  HANDOVER_MS: care of the JVM's memory, classes or start, which Rust has none of
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/WindowIcons.kt
+  BASIC_ICON: a number or a word that stands in Rust where it is used
+  windowIcon: folded into what calls it, or under a name that says what Rust's does
+  basicWindowIcon, logoWindowIcon: drawn by Compose; the page lays the same part out where it stands
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/AiPlatform.jvm.kt
+  putChecked: folded into what calls it, or under a name that says what Rust's does
+  SecretFileStore: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyMesh.jvm.kt
+  drawMesh: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  MeshFlat: a type of the way Kotlin does it; Rust has another shape for the same
+  MeshPaints: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideArt.jvm.kt
+  HEX_COLOR, relief: a step inside its own file, folded into what calls it there
+  GUIDE_RELIEF: a number or a word that stands in Rust where it is used
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/VideoListening.jvm.kt
+  PIECE_SECONDS: a number or a word that stands in Rust where it is used
+  VideoAudio: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/WebSurfaces.jvm.kt
+  onClose: what a Kotlin or platform interface asks of whoever implements it
+  WENT_ON: a number or a word that stands in Rust where it is used
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.jvm.kt
+  companionElapsedMillis: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LeftTunnel.kt
+  LeftTunnel: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt
+  cloudflaredFound, stopTunnel: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeServer.kt
+  poolBody, lastPasscode: a holder's own state, under another name or worked out when asked
+  remoteGate, sameOrigin, tagOf, passcodeHash, artCache: a step inside its own file, folded into what calls it there
+  RELAY_CHUNK: a number or a word that stands in Rust where it is used
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/mapper/MapperTrainer.jvm.kt
+  DeskHelper, atExit: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt
+  macBundle, handOff, keeperFiles, startupFolder, windowsKeep, macKeep: a step inside its own file, folded into what calls it there
+  beforeExit: a holder's own state, under another name or worked out when asked
+  quitPath, updateLog: folded into what calls it, or under a name that says what Rust's does
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorHost.kt
+  shotN: a holder's own state, under another name or worked out when asked
+  keepReader: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorPlatform.jvm.kt
+  OperatorPlatform: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorServer.kt
+  hereThrottle, tunnelThrottle, answerText: a step inside its own file, folded into what calls it there
+  flushRefusals: folded into what calls it, or under a name that says what Rust's does
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/WindowGrab.kt
+  WindowCapture: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/WindowSight.kt
+  CATCH_UP_MS: a number or a word that stands in Rust where it is used
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/perf/SoakCrews.kt
+  SoakCrews, LEGS_MOST, NMT_HOLD_MS: care of the JVM's memory, classes or start, which Rust has none of
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Capture.jvm.kt
+  openCamera: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/ClassArchiveCare.kt
+  ClassArchiveCare, triedFile, vmOption: care of the JVM's memory, classes or start, which Rust has none of
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/DiagnosticSystem.jvm.kt
+  afterLastCollection: a step inside its own file, folded into what calls it there
+  guardReading: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Download.jvm.kt
+  httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Files.kt
+  NeueFileAccess: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Pictures.jvm.kt
+  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  transferableOf, URI_LIST: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Platform.jvm.kt
+  scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/ProcessMemory.kt
+  committedMb, tasklistMb, psMb, procStatus: a step inside its own file, folded into what calls it there
+  WAIT_S: a number or a word that stands in Rust where it is used
+  residentMb: what its class is made with; Rust hands it where it is used, under another name
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Voice.jvm.kt
+  contextFor: a step inside its own file, folded into what calls it there
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/WindowFrames.kt
+  lastLayer: a holder's own state, under another name or worked out when asked
+  tookNs: a step inside its own file, folded into what calls it there
+  drawingSince, sinceStartMs: folded into what calls it, or under a name that says what Rust's does
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/present/record/DeskMedia.kt
+  FfmpegLog, SyntheticFrames: a type of the way Kotlin does it; Rust has another shape for the same
+  CameraWriter: a step inside its own file, folded into what calls it there
+  pictureState, errorState, levelState: a holder's own state, under another name or worked out when asked
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/present/record/TakeRenderer.kt
+  renderHere: a step inside its own file, folded into what calls it there
+  PER_SLIDE_MS: a number or a word that stands in Rust where it is used
+neue/src/jvmMain/kotlin/com/kaiharimoto/neue/zen/ZenShadows.jvm.kt
+  BlurPaints: a type of the way Kotlin does it; Rust has another shape for the same
+  removeEldestEntry: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt
+  NeueWindowContent, ShellIn: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt
+  CLOSING_MS: a number or a word that stands in Rust where it is used
+  phoneView, bornAt, presentStarted, seminarRecording, duelStarted, worldStarted, shootoutStarted, mapperStarted, trainingStarted, effectsStarted, siteStarted, labStarted, ladderStarted, reviewsStarted, puzzlesStarted, seriesStarted, playbookSeriesStarted, brainPairsStarted, textFocus: a value worked out in Rust where it is used
+  bookChanges, swarmBuilt, decksKnown, zenRequest, zenWaitsForLayout, zenHandled, zenAuto, deckChanges, decksReload: a holder's own state, under another name or worked out when asked
+  windowGone, flushSeminar, flushWorld, flushDuel, setFormat, setSearchEffects, canGoBack, makeHolders: folded into what calls it, or under a name that says what Rust's does
+  presentHolder, duelHolder, worldHolder, shootoutHolder, mapperHolder, swarmHolder, trainingHolder, effectsHolder, siteHolder, labHolder, closingScope, ladderHolder, reviewsHolder, puzzlesHolder, seriesHolder, playbookSeriesHolder, brainPairsHolder, amieOpen, takeoverBack, closesDialog, aiDirectoryBack, dismissAiDirectoryLayer: a step inside its own file, folded into what calls it there
+  rememberHolders: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt
+  onKey: folded into what calls it, or under a name that says what Rust's does
+  spotlightOn, WINDOW_KEY_HOLD: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt
+  showHistory: folded into what calls it, or under a name that says what Rust's does
+  playWords: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt
+  phoneState, actingBy, startLater, softlyOpened, noteAction, manyFingers, renameList, deleteList: folded into what calls it, or under a name that says what Rust's does
+  companionOpen, paletteOpen, showcaseCovers, renamingSet, confirmDelete, versionsOf, cropping, fingerActing, waitingForWifi, focusSearchTick, guideBack, suggestionShown, touchOverride, formOverride, settingsBack, viewJob, softOpened, softOpenedAt, viewTrace, loadedSettings, saveJob, coverPicking: a holder's own state, under another name or worked out when asked
+  phoneAiGroups, aiPanelVisible, touchFirst, hasTop: a value worked out in Rust where it is used
+  studioSettingsScroll: for the studio's pictures; Rust's tests and scenes set the same up themselves
+  LATE_SECOND_TAP, flushScope: a step inside its own file, folded into what calls it there
+  onAction, afterText, listId, onlyList: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ZenClockwork.kt
+  zenMayFloat: folded into what calls it, or under a name that says what Rust's does
+  ZEN_GAP_MIN, ZEN_GAP_MAX: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiBrainTools.kt
+  misplayDecisions, shootoutLifts, checkNow, decisionRecords: a step inside its own file, folded into what calls it there
+  MEASURED_KINDS: a value worked out in Rust where it is used
+  aiScriptsOf, measureMatchups: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt
+  PersonSays, SummaryMark, InlineWords, BlockBody, ConfirmCard, ProblemCard, WholeOrNothing: drawn by Compose; the page lays the same part out where it stands
+  LocalCardLink, LocalCardChips, LocalCardKnown: Compose's way of handing a value down; Rust hands it to who asks
+  chipId, crewShown, tapFeedback: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiCodeTools.kt
+  packageHost, runMillis, gateMillis: a step inside its own file, folded into what calls it there
+  libraryFor: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiConnections.kt
+  backendFor, closeBackend: folded into what calls it, or under a name that says what Rust's does
+  mcpServer: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiContext.kt
+  ownsContext, contextUsed, contextMeasured: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDeckTools.kt
+  keepOpenDeck, banTools: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDirectory.kt
+  DirectoryScope, AiDirectoryState, DirectoryRow, ConversationHit: a type of the way Kotlin does it; Rust has another shape for the same
+  previewId: for the studio's pictures; Rust's tests and scenes set the same up themselves
+  directoryWords: a step inside its own file, folded into what calls it there
+  DirectoryList, ConversationPreview: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiDocs.kt
+  guideBytes, bookBytes, deliverBookSlides, guidePoster, bookPage, deliverBookHtml, deliverBookJson, reportBytes: folded into what calls it, or under a name that says what Rust's does
+  backPicture: a holder's own state, under another name or worked out when asked
+  notesOf: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiEval.kt
+  EVAL_TOKENS_EACH, PICTURE_TOKENS_EACH, PUZZLE_TOKENS_EACH, OPTIMIZE_TOKENS_EACH: a number or a word that stands in Rust where it is used
+  PUZZLE_BOUNDS, PUZZLE_SEARCHED, PUZZLE_COUNT: a value worked out in Rust where it is used
+  puzzleSearched: a holder's own state, under another name or worked out when asked
+  puzzleSearchBound: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt
+  writeOver, addReport, deleteReports, deleteLearning, saveSkill, skillPaths, deleteSkill, loadSession, deleteSession: folded into what calls it, or under a name that says what Rust's does
+  removeEldestEntry: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHarness.kt
+  ygoIndex: a holder's own state, under another name or worked out when asked
+  ygoOrgRulings, yugipediaRulings: a step inside its own file, folded into what calls it there
+  CARD_READS, QA_READS, WIKITEXT_READS, SECTIONS_READS: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHelpers.kt
+  adviseHere: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHost.kt
+  rootRead, memoryTools, banTools, predictTools: a step inside its own file, folded into what calls it there
+  playsAcross: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt
+  libraryDecks, str2, coursesFor: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiMemoryTools.kt
+  aboutId, aboutName, memoryTarget, proveGuide, memoryOnce, BOOK_WRITES: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiMeta.kt
+  ygoProDeck, earlierWords, listNumbered, weightingWords: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiPanel.kt
+  NameInHead: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiPlatform.kt
+  errTail: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiPresent.kt
+  ModuleProblem, slidePicture: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiProposals.kt
+  allProposals: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiQueue.kt
+  takeQueued: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiShootout.kt
+  shootoutBegan, shootoutAsked, shootoutRequestNow: a step inside its own file, folded into what calls it there
+  DeckReading: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt
+  brainFiles, sleepConnectionOrError: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleepDeep.kt
+  deepNow, capOf: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiState.kt
+  amieDemo, writtenVersion, shownVersion, cutShort, demoOpen, demoStill, memoryOpen, forgetAsked, moreBack, sessionsRevision, focusTick, focusTaken, composerField, queuedIds, agentBackends, playLineUntil, lastReply, repliedAt, voiceLevel, voiceAsk, voiceJob, speakJob, voiceForDuel, voiceForTalk, trustOpen, remoteOpen, trustAsking, proposalsRevision, evalJob, rechecking, runToken, finishedToken, ranResults, runningCall, contextOpen, tuneAsk, tuneMode, bookChanges, profileAsk, quickOpen, docOpen: a holder's own state, under another name or worked out when asked
+  appendWritten, leaveDirectory, backFromDirectory, tickFace, startWorld: folded into what calls it, or under a name that says what Rust's does
+  backendLock, backgroundJobs, proposalsMade, voiceNow: a value worked out in Rust where it is used
+  pretendWorking, pretendQueued, pretendAsking, pretendMidway, previewSystem, previewAttached: for the studio's pictures; Rust's tests and scenes set the same up themselves
+  confirmQueue: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTraces.kt
+  turnTracedFor: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt
+  reviewSnapshot, openGuideNotes, keepReview, undoReview: folded into what calls it, or under a name that says what Rust's does
+  bothRead, sayFilled: a step inside its own file, folded into what calls it there
+  profiling: a value worked out in Rust where it is used
+  previewTuning: for the studio's pictures; Rust's tests and scenes set the same up themselves
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiVoice.kt
+  askForListening, downloadForDuel, shutVoice, cutTalk: folded into what calls it, or under a name that says what Rust's does
+  letGoOfMicrophone: a step inside its own file, folded into what calls it there
+  SHUTS_MS: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiWorld.kt
+  runIt: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicAdvisor.kt
+  usageOf: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicBackend.kt
+  plainTurn: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/ChatBlocks.kt
+  PendingBlock: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideArtwork.kt
+  GuideArtworkStore, importPack, validatePack, validateImage: a step inside its own file, folded into what calls it there
+  ROOT_FILES: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuidePreview.kt
+  GUIDE_POLICY: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/LivingDoc.kt
+  LivingDocDialog: drawn by Compose; the page lays the same part out where it stands
+  sessionsWords: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/MemoryDialog.kt
+  BrainRow: drawn by Compose; the page lays the same part out where it stands
+  byDeck: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/PictureViews.kt
+  rememberPicture, takesPictures: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/PlaybookSeries.kt
+  runDeck, swarmRun: a holder's own state, under another name or worked out when asked
+  launchRun: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/PublicDns.kt
+  PublicDns: a type of the way Kotlin does it; Rust has another shape for the same
+  PublicSockets, proxyNames, proxies: a step inside its own file, folded into what calls it there
+  createSocket: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/ScoreCharts.kt
+  PuzzleTrack: drawn by Compose; the page lays the same part out where it stands
+  historyFills: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/SealedKeys.kt
+  KeySeal, NeverOpened: a type of the way Kotlin does it; Rust has another shape for the same
+  SealedKeys: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/SetupWizard.kt
+  programTyped, toolsWork, preferModel: a holder's own state, under another name or worked out when asked
+  WizardStep, NameStep, ConnectStep, ProviderStep, InstallStep, SignInStep, KeyStep, CompatibleFields, ServerStep, ModelStep, PermissionsStep, CommandLine: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/TrustDialog.kt
+  PredictionsSection, BrainMeasureSection, SuggestionsSection: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/avatar/AiAvatar.kt
+  WAKE_EARLY_NANOS, MIN_GAP_NANOS, MAX_GAP_NANOS, STEP_SLACK: a number or a word that stands in Rust where it is used
+  EyePaths, eyePaths: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/avatar/FaceClock.kt
+  FaceClock: a type of the way Kotlin does it; Rust has another shape for the same
+  LocalFaceClock: Compose's way of handing a value down; Rust hands it to who asks
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyAmieLayer.kt
+  printAt: a step of Compose's drawing; Rust paints it with Skia where it is used
+  holdFace, auraClock, mindBeat: folded into what calls it, or under a name that says what Rust's does
+  AURA_CALM_MS: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyAvatar.kt
+  ChessyFoils, ChessyLook: a type of the way Kotlin does it; Rust has another shape for the same
+  lidMeshes: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyCrew.kt
+  ChessySpots: a type of the way Kotlin does it; Rust has another shape for the same
+  SpotNode, sizePx, gapPx: a holder's own state, under another name or worked out when asked
+  onGloballyPositioned, onDetach: what a Kotlin or platform interface asks of whoever implements it
+  SpotElement: a step inside its own file, folded into what calls it there
+  chessySpot: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyMesh.kt
+  drawMesh: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/GiftDrawer.kt
+  GiftTile, GiftDetail: drawn by Compose; the page lays the same part out where it stands
+  TURN_STEP_MS: a number or a word that stands in Rust where it is used
+  giftTurn: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/GiftInk.kt
+  turnEnv, lerpColour, PhotoSky: a step inside its own file, folded into what calls it there
+  drawModel: a step of Compose's drawing; Rust paints it with Skia where it is used
+  NoteCover, NoteInside: drawn by Compose; the page lays the same part out where it stands
+  glitchSlot: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/PetToysInk.kt
+  YARN_BANDS, shadeOf: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/TakeoverLayer.kt
+  AiQuestion: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/chessy/Takeovers.kt
+  soundOn: a value worked out in Rust where it is used
+  toggleSound: folded into what calls it, or under a name that says what Rust's does
+  stopSound: a step inside its own file, folded into what calls it there
+  startNanos: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/course/CourseExams.kt
+  lineCourse, sittingDeck, jobDeck: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/course/CourseStrip.kt
+  heldRead: a step inside its own file, folded into what calls it there
+  EXAM_GOING: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/course/CourseStudies.kt
+  parsedReplays, readReplays: a step inside its own file, folded into what calls it there
+  SHOT_SCALE: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/course/StudyMonitor.kt
+  pictureCaption: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/course/StudyPage.kt
+  OffCourse, StudyPage: a type of the way Kotlin does it; Rust has another shape for the same
+  playerAt, sendsReplay: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/course/VideoPlay.kt
+  VideoPlay: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewReviews.kt
+  taintJson, taintSer: how kotlinx reads or writes a document; Rust's stored shapes do
+  taintPath: a step inside its own file, folded into what calls it there
+  toJudge: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewStart.kt
+  CrewStartDialog: drawn by Compose; the page lays the same part out where it stands
+  budgetName: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/Crews.kt
+  shownLock, dirOf, transcriptOf, holderAlive, laneConnection: a step inside its own file, folded into what calls it there
+  listModelsFor, beforeTool: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/lab/LabHost.kt
+  memoryTools: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/lab/LabRun.kt
+  JudgeAnswer: a type of the way Kotlin does it; Rust has another shape for the same
+  stillAlone: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/lab/LabSettings.kt
+  LabSection: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/lab/Labs.kt
+  stoppedRecord, appendKept: a step inside its own file, folded into what calls it there
+  operatorVerdicts: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/BookReader.kt
+  sourcePieces, hiddenFrame: a step inside its own file, folded into what calls it there
+  LocalGuideEdit, LocalGuideRevision, LocalBookJump: Compose's way of handing a value down; Rust hands it to who asks
+  TextLinks, TypedOnOlderDeck: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/BookSuggestionsUi.kt
+  showRecord: a holder's own state, under another name or worked out when asked
+  rememberSuggestions, OrderedRows: drawn by Compose; the page lays the same part out where it stands
+  savesPass: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/ChapterWritingPass.kt
+  CompareWording: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/DrawingView.kt
+  textLayout: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/FittedGuideDeck.kt
+  fixedHeight: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideArt.kt
+  GUIDE_ART_DESCRIPTION: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideHomeCover.kt
+  artWidth, artHeight: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideInk.kt
+  rememberGuideFamily: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideReferences.kt
+  LocalGuideReferences: Compose's way of handing a value down; Rust hands it to who asks
+  GuidePreview: a type of the way Kotlin does it; Rust has another shape for the same
+  GuideTarget: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideTextEdit.kt
+  newGuideTitle: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/ReviewCenter.kt
+  ReviewSetup, ReviewDecision: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmCampaigns.kt
+  osCalls, fileLock, holdsDesk, awakeAsked, resumeCycle, launchThree: a step inside its own file, folded into what calls it there
+  pauseFor: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmFiles.kt
+  deskLocks: a step inside its own file, folded into what calls it there
+  supervisedChild: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmJournalDialog.kt
+  EntryRow: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmMeasures.kt
+  EXAM_HOLD: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmScheduler.kt
+  saveRatings, afterCheck: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmStartDialog.kt
+  ModelPick: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
+  fileLock, draftRev, draftCache, keeperSpent, judgeThreeNow, feedNow: a step inside its own file, folded into what calls it there
+  startDeck, journalOpen, handLoop: a holder's own state, under another name or worked out when asked
+  journalToJudge, judgeThree, crewHere: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/ArtCropDialog.kt
+  RENDER_WIDTH, RENDER_HEIGHT: a number or a word that stands in Rust where it is used
+  ArtCropping: a type of the way Kotlin does it; Rust has another shape for the same
+  CropEditor: drawn by Compose; the page lays the same part out where it stands
+  drawFitted, drawCardWithArt: a step of Compose's drawing; Rust paints it with Skia where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/ArtLibrary.kt
+  LocalArt: Compose's way of handing a value down; Rust hands it to who asks
+  queueLock, markPresent, markMissing, measureRate: a step inside its own file, folded into what calls it there
+  lastStart, sweepStarted, haveCount, missingCount: a holder's own state, under another name or worked out when asked
+  isAddress, diskIsFull: folded into what calls it, or under a name that says what Rust's does
+  LEAST_ROOM: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/CropMarks.kt
+  drawCropMarks: a step of Compose's drawing; Rust paints it with Skia where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/CustomArt.kt
+  pickAndAdd: folded into what calls it, or under a name that says what Rust's does
+  LocalCustomArt: Compose's way of handing a value down; Rust hands it to who asks
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt
+  restoreFromFile: folded into what calls it, or under a name that says what Rust's does
+  walkManifest: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/banlist/BanlistCenter.kt
+  runRefresh: a step inside its own file, folded into what calls it there
+  regionRead: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Bands.kt
+  bandsOn: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt
+  ZenShield, HistoryAction, FileActions, AutoSaveAction, ResizeRule: drawn by Compose; the page lays the same part out where it stands
+  HISTORY_SHOWN: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt
+  showQr: folded into what calls it, or under a name that says what Rust's does
+  artEntry, removeArtEntry: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardPointer.kt
+  rememberPress, rememberTapSurface: drawn by Compose; the page lays the same part out where it stands
+  LateTap: a type of the way Kotlin does it; Rust has another shape for the same
+  upAt: a holder's own state, under another name or worked out when asked
+  TouchEnd: a step inside its own file, folded into what calls it there
+  awaitAnyDown, awaitMoveOrUp: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckColumn.kt
+  GRID_PAD, SIDE_PAD, AUTOSCROLL_EDGE, AUTOSCROLL_STEP, ZoomGlide, ZIndexAsPlacedElement, copyNumbers, PaneLayout, bandCount: a step inside its own file, folded into what calls it there
+  ArrangementSwitch, FoilToggle, BoxToggle: drawn by Compose; the page lays the same part out where it stands
+  zIndexAsPlaced: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  ZIndexAsPlacedNode, restOrigin: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/DeckMotion.kt
+  dreaming: a holder's own state, under another name or worked out when asked
+  dreamAim: folded into what calls it, or under a name that says what Rust's does
+  rememberDeckMotion, rememberCarryMotion: drawn by Compose; the page lays the same part out where it stands
+  CarryMotion: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/GroupSlides.kt
+  BarRow: drawn by Compose; the page lays the same part out where it stands
+  hueOf: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Inspector.kt
+  rememberArtDrop: drawn by Compose; the page lays the same part out where it stands
+  standingOf: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/NeueDrag.kt
+  poolBounds: a holder's own state, under another name or worked out when asked
+  registerPool, drawnFor: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Pieces.kt
+  reservedX, reservedY, zenCells: a step inside its own file, folded into what calls it there
+  zenBase: folded into what calls it, or under a name that says what Rust's does
+  drawLabel: a step of Compose's drawing; Rust paints it with Skia where it is used
+  zenAbove: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/PoolPane.kt
+  filterRoom: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  calculateCrossAxisCellSizes: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Questions.kt
+  pctFull: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/SearchStudio.kt
+  StudioQuery: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/TallBuilder.kt
+  DOCK_TABS: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/TextFirstCard.kt
+  TEXT_FIRST_FLOOR: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionCards.kt
+  CompanionCardReader: a type of the way Kotlin does it; Rust has another shape for the same
+  minimize: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.kt
+  companionElapsedMillis: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionSession.kt
+  loadedMatch: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/MatchBoard.kt
+  QuickChange: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/AiVsAi.kt
+  MatchDeck, seatsWords, spendWords: a step inside its own file, folded into what calls it there
+  ReadButtons: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/BrainPairsRunner.kt
+  stoppedByPerson: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelAi.kt
+  duelContext, cueQueued: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelAiCues.kt
+  cueKey, answerByDigit: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelNet.kt
+  outbox, onMessage, onClosed, onGuest, onProblem: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelNetTable.kt
+  netStatus, netCode, remoteLines, takeBackAsked, myWindows: what a Kotlin or platform interface asks of whoever implements it
+  joinedSecret, linkFrom, hostAskedTakeBack: a holder's own state, under another name or worked out when asked
+  turnAway: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelPage.kt
+  LogHead: drawn by Compose; the page lays the same part out where it stands
+  AI_THROW_MS, AI_CHOOSE_MS: a number or a word that stands in Rust where it is used
+  COMMAND_HINT: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelVoice.kt
+  onHeard, onListen: what a Kotlin or platform interface asks of whoever implements it
+  speakJob: a holder's own state, under another name or worked out when asked
+  tableHints, tableNames, wireSpotlightVoice: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/FileDuelStore.kt
+  readNow: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/Ladders.kt
+  versionsDir, writeVersion, atomically: a step inside its own file, folded into what calls it there
+  versionsNow: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/NeueTable.kt
+  NeueTableHost, loungeAi: a step inside its own file, folded into what calls it there
+  updateDuelPrefs, keysHere, roomChat, aiHint, cardExtra: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/SearchSeat.kt
+  asSearch: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/Effects.kt
+  reloadNow: folded into what calls it, or under a name that says what Rust's does
+  askedShelf, playedShelf, helperChanged: a step inside its own file, folded into what calls it there
+  goldfishRevision: a holder's own state, under another name or worked out when asked
+  cacheDir: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/EffectsAsk.kt
+  modelKey: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/EffectsViews.kt
+  LocalEffectsHolders: Compose's way of handing a value down; Rust hands it to who asks
+  DuelCardEffects, ComboWriteButton: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/GoldfishPane.kt
+  openGoldfish, openGoldfishHand: folded into what calls it, or under a name that says what Rust's does
+  HAND_COUNTS, goldfishKitCanon, openCard: a step inside its own file, folded into what calls it there
+  CardThumb: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/GoldfishRuns.kt
+  forgetTarget: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeAiPlayers.kt
+  LoungeTalker: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeCenter.kt
+  aiPlayers, joinAsKai: a step inside its own file, folded into what calls it there
+  cloudflaredFound: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.kt
+  cloudflaredFound: a value worked out in Rust where it is used
+  stopTunnel: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeHost.kt
+  roomCount, membersHeld: a holder's own state, under another name or worked out when asked
+  rulesWords, forgetMatch, aiJobs, aiMemo, aiPlayers, aiStopped, streamSent, deckDir, KeptMember, membersFile, readMembers, writeMembers: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLegality.kt
+  LoungeLegality: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeMeter.kt
+  LoungeMeter: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/LoungeSpending.kt
+  LoungeSpending: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/lounge/NeueLoungeAi.kt
+  talkBackends: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperCharts.kt
+  PlotPoint: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperCompare.kt
+  DepthCell, CompareDialog: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperPage.kt
+  WeightRow: drawn by Compose; the page lays the same part out where it stands
+  shownPuzzle: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperPuzzles.kt
+  solveAndWait: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/MapperTraining.kt
+  effectsDir, trainDir, pendingNotes, inUseLock, forgetPrior: a step inside its own file, folded into what calls it there
+  lastPost: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/Mappers.kt
+  putAiSet, readSuite, storedLibrary, storedStarters: folded into what calls it, or under a name that says what Rust's does
+  suiteMade, presetsMade, searchingRatios, rankMemo, shareMemo, orderMemo: a holder's own state, under another name or worked out when asked
+  launchRun, effectsDir: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/RatioPanel.kt
+  RatioDialog: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/TrainingTab.kt
+  PlanChoice: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorCenter.kt
+  writeLock, notKnown, settingsLock, marksFile, marksLock, keepMarks, bornAt: a step inside its own file, folded into what calls it there
+  refusedCount, deliveredOwed, launchTold, launchAt, watchingCheckIns, tunnelKnock: a holder's own state, under another name or worked out when asked
+  lockRefusal, pendingTurn: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorDesk.kt
+  OperatorToken, OperatorHandle: a type of the way Kotlin does it; Rust has another shape for the same
+  OperatorPlatform: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  pixelsWidth, pixelsHeight: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorKeys.kt
+  OperatorKeys: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorLab.kt
+  labsOf: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorOperate.kt
+  requestsFile, crewDecide, beginsMs: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorSettings.kt
+  OperatorSection: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorUnattended.kt
+  POLL_MS: a number or a word that stands in Rust where it is used
+  updateLog: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/DecksPage.kt
+  DeckRow, TagWords, DeckHeads: drawn by Compose; the page lays the same part out where it stands
+  COVER_W, COVER_H: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/EventView.kt
+  EventTable: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/FormatPage.kt
+  WebList, WebBody, FieldTile, WebNameField: drawn by Compose; the page lays the same part out where it stands
+  COVER_W, COVER_H: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/Matchups.kt
+  SidingHost, MatchupTable: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/OpponentDialog.kt
+  CardChoices: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsNavigator.kt
+  RequestedRow: a step inside its own file, folded into what calls it there
+  LocalRequestedRow: Compose's way of handing a value down; Rust hands it to who asks
+  settingsRowAnchor, SettingsResults: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt
+  SettingsHost: a type of the way Kotlin does it; Rust has another shape for the same
+  hasRemoteSettings, policyWords, checkedClock: a step inside its own file, folded into what calls it there
+  StudioSettingsCapture, SettingsControls, OfflineSettings, DiagnosticsSettings, PermissionRow, WorldSettings: drawn by Compose; the page lays the same part out where it stands
+  onCheckUpdates, onReportIssue, onOpenDataDir, onSearchEffects, onSetupAgain: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SideChoice.kt
+  SideChoiceDialog: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SideCoveragePanel.kt
+  CoveragePanel: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingBoard.kt
+  BoardGroups: a type of the way Kotlin does it; Rust has another shape for the same
+  rememberMainLayout: drawn by Compose; the page lays the same part out where it stands
+  onToggle, onArrange, onTake, onBack: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt
+  SidingBar, MatchupList, MatchupRow, PlanNote: drawn by Compose; the page lays the same part out where it stands
+  OpponentActions: a step inside its own file, folded into what calls it there
+  onEdit, onLink, onUnlink, onRemove: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/LiveFaces.kt
+  LiveFaces: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/MemoryGuardRunner.kt
+  guardMemory: folded into what calls it, or under a name that says what Rust's does
+  restartForMemory, earlierRestarts: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Capture.kt
+  openCamera: folded into what calls it, or under a name that says what Rust's does
+  RenderProgress, RenderResult: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/DiagnosticLog.kt
+  begunNanos: a holder's own state, under another name or worked out when asked
+  sinceStartedMs, watchBackground, doingNow, guardReading: folded into what calls it, or under a name that says what Rust's does
+  GuardReading: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Download.kt
+  httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt
+  HandedFile: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/KeptExport.kt
+  KeptExport: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Pictures.kt
+  MAX_PICTURE_SIDE, MAX_FETCH: a number or a word that stands in Rust where it is used
+  encodedPictureSize, encodePng, pictureFonts, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  fetchPicture, imageSource: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Platform.kt
+  scanSources, canTakePhoto, picksDays, groundShader: a value worked out in Rust where it is used
+  PickedFile: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/SharedFiles.kt
+  sharedFile: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/EventOddsView.kt
+  rememberLedger, rememberEventOdds: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/Prep.kt
+  saveJob: a holder's own state, under another name or worked out when asked
+  flushScope: a step inside its own file, folded into what calls it there
+  TYPING_MS: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/prep/PrepPage.kt
+  EventList, EventHead, EventForm, CountdownBox, ReadyItems, RecentGames, SidingDrills, ScoredRows: drawn by Compose; the page lays the same part out where it stands
+  methodName, DrillPlan, drillPlans, DRILL_BOARD, dec3: a step inside its own file, folded into what calls it there
+  MAX_MATCHUPS: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/CardReasons.kt
+  CardReasonEditor: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/EditorActions.kt
+  insertBox: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/ModuleData.kt
+  resultWord: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/ModuleDialog.kt
+  canMake: a step inside its own file, folded into what calls it there
+  PickNotes: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentEditor.kt
+  BarTool, presentWidth, toolEnabled, MENU_WORDS, recordEntries, insertMenu, PressMods, edgeScroll, sorterKeys: a step inside its own file, folded into what calls it there
+  BarButton, ExportButton, PresentButton, FromGroupsDialog, SectionHeading: drawn by Compose; the page lays the same part out where it stands
+  mods: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentPage.kt
+  rememberSlideContext, StyleChoice: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentWiring.kt
+  dismissPresent, wantArt: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/Presentations.kt
+  slideStartedAt, transferError, cropping, composingProfile, slideIdState, slidesPicked, editingText, pickingCards, addingModule, viewWidth, viewHeight, moreTools, confirmFromGroups, confirmDelete, saveJob, pendingSeq, mediaRevision: a holder's own state, under another name or worked out when asked
+  mediaDir: a value worked out in Rust where it is used
+  launchTask, retryPictures, clearInk, toggleNotes: folded into what calls it, or under a name that says what Rust's does
+  bitmaps, fileLock, decodingSlots, onFailure: a step inside its own file, folded into what calls it there
+  PickTarget: a type of the way Kotlin does it; Rust has another shape for the same
+  forObs: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/ProfileCheck.kt
+  ProfileCheckDialog: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/ProfileService.kt
+  openNew: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/ProfileSlideDialog.kt
+  SwapPile: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PropsPanel.kt
+  commitSlide, commitElements: a step inside its own file, folded into what calls it there
+  PropPart, PropSwitch, PropAmount, SlideProps, SlideCameraField, CameraChoice, CameraProps, ElementProps, ShapeProps, BorderAndShadow, TextProps, AnimateProps, DeckProps, ThemeProps: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/SlideCanvas.kt
+  firstMove, drainUntilUp, twoFingers: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  CanvasHeader: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/SlideMarks.kt
+  safeMargin, selectionOutline, resizeHandles, turnHandle, snapGuides, marqueeBox: a step of Compose's drawing; Rust paints it with Skia where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/SlidePictures.kt
+  heldPixels: a value worked out in Rust where it is used
+  pixelBudget: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/paint/SlidePaint.kt
+  onCanvas, presentingGround: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  classicRoleLook, toArgbLong: a step inside its own file, folded into what calls it there
+  fixedWidth, editingText, editingStyle: folded into what calls it, or under a name that says what Rust's does
+  CameraZone, CameraElement, BlankedStage: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/paint/SlidePaper.kt
+  paperDensity: a value worked out in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/paint/SlideRender.kt
+  SlideShot: a type of the way Kotlin does it; Rust has another shape for the same
+  drawnFor, picturesReady: a holder's own state, under another name or worked out when asked
+  rememberSlideShot, SlideRender, SlidePreview: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/play/PresentOutput.kt
+  presentOutputEntries: folded into what calls it, or under a name that says what Rust's does
+  SlideRequest: a type of the way Kotlin does it; Rust has another shape for the same
+  SlideRenderHost: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/play/PresentStage.kt
+  linkAt: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/play/PresenterConsole.kt
+  PresentAudience: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/record/Recording.kt
+  cameraFile: a value worked out in Rust where it is used
+  hasSound, hasCamera: a holder's own state, under another name or worked out when asked
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/record/TakeLibrary.kt
+  confirmDelete, madeThisShow: a holder's own state, under another name or worked out when asked
+  showFolder: folded into what calls it, or under a name that says what Rust's does
+  cameraUsers, presentDir: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/record/TakesDialog.kt
+  TakeRow, MicLevel: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/QrDialog.kt
+  QrShown: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/PhoneLink.kt
+  whenOver: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/PhoneRemote.kt
+  readDesk: how kotlinx reads or writes a document; Rust's stored shapes do
+  syncedFeed: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/Pinning.kt
+  getAcceptedIssuers: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/RemoteDesk.kt
+  applyOn: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/RemoteServer.kt
+  lanSlots, doorSlots, deadlines, reaper: a step inside its own file, folded into what calls it there
+  reaping, givenWay, givenWaySaid: a holder's own state, under another name or worked out when asked
+  REAP_MS: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/SwarmPanel.kt
+  SwarmSection, DecisionRow: drawn by Compose; the page lays the same part out where it stands
+  steerWords: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/remote/TlsLine.kt
+  TlsLine: a step inside its own file, folded into what calls it there
+  GOODBYE_MS: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/seminar/SeminarViews.kt
+  ListeningBar, SeminarRow: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/seminar/Seminars.kt
+  listenJob, listOpen: a holder's own state, under another name or worked out when asked
+  soundLocks, soundLock, refreshSoon: a step inside its own file, folded into what calls it there
+  totalMs, soundBytes: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/BarSlot.kt
+  edgePx: a holder's own state, under another name or worked out when asked
+  LocalBarSlot: Compose's way of handing a value down; Rust hands it to who asks
+  barClaim: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/Palette.kt
+  HELP_COLUMN, HELP_APART: a step inside its own file, folded into what calls it there
+  HelpRow, HelpHeading, ShootoutGestureTable, MapperGestureTable, PresentGestureTable: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/Shell.kt
+  IndexStripIn, StripWord, StripCell: drawn by Compose; the page lays the same part out where it stands
+  LocalStripScale: Compose's way of handing a value down; Rust hands it to who asks
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutAblation.kt
+  studioRun: for the studio's pictures; Rust's tests and scenes set the same up themselves
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutAxis.kt
+  PlotColumns: a type of the way Kotlin does it; Rust has another shape for the same
+  NameCell: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutBar.kt
+  ShootoutBarItems: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutCharts.kt
+  zeroRule: a step of Compose's drawing; Rust paints it with Skia where it is used
+  RateBar: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPage.kt
+  TrialBody, HandCardFace, AnswerBox, AiTag: drawn by Compose; the page lays the same part out where it stands
+  DRAWN_SHORT, TOP_WORDS, TOP_SHORT: a number or a word that stands in Rust where it is used
+  ROLE_CHIP: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPatternsView.kt
+  PatternCellView: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutReading.kt
+  studioWrite: for the studio's pictures; Rust's tests and scenes set the same up themselves
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutReadingView.kt
+  ReadButton, WriteUpButton: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutResultsView.kt
+  ResultsView, ReasonsByStratum, StratumCell: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutTeachViews.kt
+  VERDICT_DESK, VERDICT_PHONE, ASKED_DESK, ASKED_PHONE: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutTeaching.kt
+  shownVerdict, fromSet, skipAsk, setSettings: folded into what calls it, or under a name that says what Rust's does
+  sinceState, setAt, setId, trustOpen, rubricOpen: a holder's own state, under another name or worked out when asked
+  setFinished: a value worked out in Rust where it is used
+  helpWith: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutTrustView.kt
+  NUMBER_COLUMN, BAR_WIDTH, STATE_COLUMN: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutVersus.kt
+  sessionAnswers, sessionStart: a holder's own state, under another name or worked out when asked
+  toSetup, myShown: folded into what calls it, or under a name that says what Rust's does
+  myHand, myRest: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutVersusView.kt
+  VersusView, TurnRow: drawn by Compose; the page lays the same part out where it stands
+  dismissVersus: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/Shootouts.kt
+  deckReading, handsJudged: a value worked out in Rust where it is used
+  rubricText, sessionAnswers, sinceAsked, fatigueSeen, sessionStart, shownId, rubricElsewhere: a holder's own state, under another name or worked out when asked
+  readRubric, myRest, readFatigue, writeRubric, heldAs: a step inside its own file, folded into what calls it there
+  OpponentChoice: a type of the way Kotlin does it; Rust has another shape for the same
+  myHand, myPair, myShown, sessionFor, addNote, removeRubricEntry, addRubricEntry, ratesKey: folded into what calls it, or under a name that says what Rust's does
+  studioScroll: for the studio's pictures; Rust's tests and scenes set the same up themselves
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/DeckShot.kt
+  ShotSection, ShotModel: a type of the way Kotlin does it; Rust has another shape for the same
+  ShotCard: drawn by Compose; the page lays the same part out where it stands
+  latestSet: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/ShotDesigns.kt
+  PCard, PFill, PArt, PMark: what a Kotlin or platform interface asks of whoever implements it
+  PText, PPieces: a type of the way Kotlin does it; Rust has another shape for the same
+  stacksOf: folded into what calls it, or under a name that says what Rust's does
+  labelInk: a step inside its own file, folded into what calls it there
+  labelSize: what its class is made with; Rust hands it where it is used, under another name
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/ShotGather.kt
+  shotModel: folded into what calls it, or under a name that says what Rust's does
+  shotBands: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/site/SitePublisher.kt
+  takeDownGone: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/StartScreen.kt
+  PasscodeStep, StudioStart: a type of the way Kotlin does it; Rust has another shape for the same
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/GuideSyncFiles.kt
+  bookHash: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt
+  seatSession, readWeb: a step inside its own file, folded into what calls it there
+  webPath, privateToDevice: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncCenter.kt
+  activeGuide, checkedVersion, checkedPlace, recoveryFiles, checkedPresent, toldNotEncrypted, manifestsAt: a holder's own state, under another name or worked out when asked
+  followChanges, keptIfSame: folded into what calls it, or under a name that says what Rust's does
+  newDevice: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt
+  placeFile, asideFile, readTextOrNull: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncQueue.kt
+  canProbe: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncSettings.kt
+  serviceLabel: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/update/NeueUpdates.kt
+  checkNow, openReleasePage, keepOwn: folded into what calls it, or under a name that says what Rust's does
+  NoWayBack: a type of the way Kotlin does it; Rust has another shape for the same
+  toldNoWayBack: a holder's own state, under another name or worked out when asked
+  sha256Of: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/VersionsDialog.kt
+  VersionsRead: a step inside its own file, folded into what calls it there
+  VersionList: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/VersionsWiring.kt
+  forgetVersions: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/web/Webs.kt
+  selectedId, showMatchups, showEvent, sidingAsked, onCopied, onDeckGone: a holder's own state, under another name or worked out when asked
+  sidingLock: a step inside its own file, folded into what calls it there
+  libraryDecks, plansOf: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/WorldPaint.kt
+  MarkdownPaint, ImagePaint, StatPaint, BarsPaint, GraphPaint, TablePaint: drawn by Compose; the page lays the same part out where it stands
+  groupColours: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/WorldSnapshot.kt
+  comboDir, filesDir: a step inside its own file, folded into what calls it there
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/Worlds.kt
+  WorldPane: a type of the way Kotlin does it; Rust has another shape for the same
+  comeForward, skipTyping, stopAsked: a holder's own state, under another name or worked out when asked
+  aiPane, openRoot: a value worked out in Rust where it is used
+  filesDir, refreshFiles, readRaw, runPython: a step inside its own file, folded into what calls it there
+  refreshListing, openHere: folded into what calls it, or under a name that says what Rust's does
+  MAX_OUTPUT: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/apps/AppTools.kt
+  backSoon, deleteSoon: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/apps/AppWindow.kt
+  AppButton, AppInput, AppSlider, CardStrip: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/apps/InstrumentsApp.kt
+  InstrumentList, DeckField: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/apps/WorldApps.kt
+  WorldWindows: a type of the way Kotlin does it; Rust has another shape for the same
+  DeskWindows, saveSoon, flushAll: a step inside its own file, folded into what calls it there
+  pumping, instrumentsPick, unopened, onAiApp: a holder's own state, under another name or worked out when asked
+  scopeForUi: a value worked out in Rust where it is used
+  isLive, pinFromApp: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/browser/BrowserPages.kt
+  PAGE_MAX, prettyJson: a step inside its own file, folded into what calls it there
+  pageGlyph: folded into what calls it, or under a name that says what Rust's does
+  HomeAppRow: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/browser/TabStripView.kt
+  LocalPagePreview: Compose's way of handing a value down; Rust hands it to who asks
+  CHAR_DP, PEEK_AFTER_MS: a number or a word that stands in Rust where it is used
+  AllTabs: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/browser/WorldBrowser.kt
+  tabX, addressTick: a value worked out in Rust where it is used
+  closeCurrent: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/DeskAvatar.kt
+  lastNow: a holder's own state, under another name or worked out when asked
+  BREATH_STEP_MS: a number or a word that stands in Rust where it is used
+  waitingBreath: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/DeskGestures.kt
+  DeskDrag: a type of the way Kotlin does it; Rust has another shape for the same
+  onAnyPress, deskTarget: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/IconPaint.kt
+  drawIcon: a step of Compose's drawing; Rust paints it with Skia where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/Launcher.kt
+  MadeRow, WorldRow, FoundRow, DeskDialogs: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/WorldDeskPage.kt
+  GRID_GAP: a step inside its own file, folded into what calls it there
+  DesktopIcons: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/WorldDeskState.kt
+  trayEdge, saveJob: a holder's own state, under another name or worked out when asked
+  writeNow: a step inside its own file, folded into what calls it there
+  noticesNow: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/WorldPhone.kt
+  DockCell: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/library/LibraryApp.kt
+  LibraryQueryReady, HitRow: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/library/WorldLibrary.kt
+  removeEldestEntry: what a Kotlin or platform interface asks of whoever implements it
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/system/EditorApp.kt
+  EditorTools: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/system/FilesApp.kt
+  FileRow: drawn by Compose; the page lays the same part out where it stands
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/system/TerminalApp.kt
+  runLineOn: folded into what calls it, or under a name that says what Rust's does
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/type/WorldType.kt
+  HEADING_DESK, HEADING_PHONE, BODY_DESK, BODY_PHONE, LABEL_DESK, LABEL_PHONE, MONO_DESK, MONO_PHONE, BODY_FLOOR_DESK, BODY_FLOOR_PHONE, MEASURE_CHARS: a number or a word that stands in Rust where it is used
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/zen/Zen.kt
+  pieceAmount, pieceBase, pieceShift, deckInZen: a value worked out in Rust where it is used
+  pieceGrowth, cornerRow: a holder's own state, under another name or worked out when asked
+  pickAt: folded into what calls it, or under a name that says what Rust's does
+  LocalZen: Compose's way of handing a value down; Rust hands it to who asks
+  unplacedWhile: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AiWorkService.kt
+  CHANNEL_WORKING, REMOTE_BASE: a number or a word that stands in Rust where it is used
+  remoteIds, remoteId: a step inside its own file, folded into what calls it there
+androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AndroidAppUpdater.kt
+  AndroidAppUpdater: a type of the way Kotlin does it; Rust has another shape for the same
+  currentVersionName, canInstallInPlace, downloadAndInstall, openReleasePage: what a Kotlin or platform interface asks of whoever implements it
+  launchInstaller, requestInstallPermission: a step inside its own file, folded into what calls it there
+  APK_MIME_TYPE, UPDATE_DIRECTORY: a number or a word that stands in Rust where it is used
+  appVersionName: folded into what calls it, or under a name that says what Rust's does
+androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AndroidDatabaseDriverFactory.kt
+  AndroidDatabaseDriverFactory: a type of the way Kotlin does it; Rust has another shape for the same
+  KeepsDamaged: a step inside its own file, folded into what calls it there
+  onCorruption: what a Kotlin or platform interface asks of whoever implements it
+androidApp/src/main/kotlin/com/kaiharimoto/mastertool/CurrentActivity.kt
+  CurrentFileAccess: a step inside its own file, folded into what calls it there
+androidApp/src/main/kotlin/com/kaiharimoto/mastertool/DataFolderProvider.kt
+  mimeOf: a step inside its own file, folded into what calls it there
+androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt
+  PlainScreen: drawn by Compose; the page lays the same part out where it stands
+  backCallback, pickDocument, showImmersive, askPermission, readPicked: a step inside its own file, folded into what calls it there
+  handleOnBackPressed: what a Kotlin or platform interface asks of whoever implements it
+  pendingImport, pendingExport, pendingExportContent, pendingPick, pickMost, pendingTree, pendingScan, pendingPermission, pendingPhoto, pendingDay: a holder's own state, under another name or worked out when asked
+  askNotificationsOnce: folded into what calls it, or under a name that says what Rust's does
+androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MasterToolApplication.kt
+  httpClient: a holder's own state, under another name or worked out when asked
+  appScope, aiWork, remoteNotice: a value worked out in Rust where it is used
+  dropHoldersForTest: folded into what calls it, or under a name that says what Rust's does

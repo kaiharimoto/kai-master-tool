@@ -10,6 +10,7 @@ import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.ai.code.CodeReading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.prep.EventOdds
@@ -115,29 +117,36 @@ private const val FEW = 5
  */
 @Composable
 internal fun RateDots(rows: List<TestStats.Row>, calls: Map<String, TestStats.TurnCall>, phone: Boolean) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label("Against", Modifier.weight(1f), quiet = true)
-            Label(if (phone) "First" else "Going first", Modifier.width(if (phone) 96.dp else 160.dp), quiet = true)
-            Label(if (phone) "Second" else "Going second", Modifier.width(if (phone) 96.dp else 160.dp), quiet = true)
-            if (!phone) Label("Win the roll", Modifier.width(200.dp), quiet = true)
-        }
-        rows.forEach { r ->
-            key(r.opponent) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Words(r.name, Modifier.weight(1f), maxLines = 1)
-                        Cell(r.first, Modifier.width(if (phone) 96.dp else 160.dp))
-                        Cell(r.second, Modifier.width(if (phone) 96.dp else 160.dp))
-                        if (!phone) Words(calls[r.opponent]?.let(EventOdds::callWords) ?: "", Modifier.width(200.dp), maxLines = 2)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The whole columns leave the names no room in a narrow page (B302): there it stands as on a phone.
+        val narrow = phone || maxWidth < RATES_WIDE * LocalDensity.current.fontScale
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Label("Against", Modifier.weight(1f), quiet = true)
+                Label(if (narrow) "First" else "Going first", Modifier.width(if (narrow) 96.dp else 160.dp), quiet = true)
+                Label(if (narrow) "Second" else "Going second", Modifier.width(if (narrow) 96.dp else 160.dp), quiet = true)
+                if (!narrow) Label("Win the roll", Modifier.width(200.dp), quiet = true)
+            }
+            rows.forEach { r ->
+                key(r.opponent) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Words(r.name, Modifier.weight(1f), maxLines = 1)
+                            Cell(r.first, Modifier.width(if (narrow) 96.dp else 160.dp))
+                            Cell(r.second, Modifier.width(if (narrow) 96.dp else 160.dp))
+                            if (!narrow) Words(calls[r.opponent]?.let(EventOdds::callWords) ?: "", Modifier.width(200.dp), maxLines = 2)
+                        }
+                        if (narrow) calls[r.opponent]?.let { Words("Win the roll: ${EventOdds.callWords(it)}", quiet = true) }
                     }
-                    if (phone) calls[r.opponent]?.let { Words("Win the roll: ${EventOdds.callWords(it)}", quiet = true) }
                 }
             }
+            Words("Each rate with its games, and its 95% range under it; quiet under $FEW games. Only Game 1's turn is yours to choose: after it the loser chooses.", quiet = true)
         }
-        Words("Each rate with its games, and its 95% range under it; quiet under $FEW games. Only Game 1's turn is yours to choose: after it the loser chooses.", quiet = true)
     }
 }
+
+/** The least the table of rates is wide with its columns whole, in dp at letters of their own size. */
+private val RATES_WIDE = 720.dp
 
 @Composable
 private fun Cell(r: TestStats.Rate, modifier: Modifier) {

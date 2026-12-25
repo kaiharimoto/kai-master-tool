@@ -28,7 +28,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val decks = deps.deckRepository.all().filter { it.entry.id !in owned }.sortedByDescending { it.entry.updatedAtEpochMs }",
             "listOf(MenuEntry(\"Your library has no decks yet\", enabled = false))",
             "listOf(MenuEntry(\"A copy comes into the web; the library keeps its own\", enabled = false)) +",
-            "decks.take(30).mapIndexed { i, stored ->",
+            "decks.mapIndexed { i, stored ->",
             "MenuEntry(stored.entry.name, hint = \"${stored.entry.deck.main.size}\", separatorBefore = i == 0) {",
             "webs.addFromLibrary(into.id, stored) { neue.note = Note(\"Copied “${stored.entry.name}” into ${into.name}\") }",
             "val name = \"${target.name.ifBlank { \"web\" }}.ydkw\"",
