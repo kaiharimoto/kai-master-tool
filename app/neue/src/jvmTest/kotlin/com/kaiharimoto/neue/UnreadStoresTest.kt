@@ -348,6 +348,33 @@ class UnreadStoresTest {
         assertEquals(emptyList(), onPage { present.library })
     }
 
+    /** What was written before a reading began is not put over what that reading saw: one another device has deleted since stays gone. */
+    @Test
+    fun aReadingBegunAfterAWriteSeesTheFolderAsItIs() = runBlocking {
+        val dir = File(root, "present")
+        val held = CopyOnWriteArrayList<Runnable>()
+        val present = Presentations(dir, reading = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { held += block }
+        })
+        onPage { present.reload() }
+        until("asked for") { held.size == 1 }
+        // Written while the first reading goes on, which may not see it.
+        onPage {
+            present.create(Presentation(id = "p-gone", name = "Written here"))
+            present.flushNow()
+            present.close()
+        }
+        val file = File(dir, "p-gone.json")
+        assertTrue(file.delete())
+        onPage { present.reload() }
+        until("asked for") { held.size == 2 }
+        held[1].run()
+        until("read") { present.library.isEmpty() }
+        held[0].run()
+        repeat(3) { onPage { } }
+        assertEquals(emptyList(), onPage { present.library })
+    }
+
     /** Deleted, the presentation that could not be saved leaves no word behind it, which stops every sync (B994); another's stays. */
     @Test
     fun aDeletedPresentationLeavesNoWordOfItsSave() = runBlocking {
