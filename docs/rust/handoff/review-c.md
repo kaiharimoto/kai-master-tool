@@ -56,7 +56,13 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   weekday in the crews' recording, so `fixtures/crews/played.json` is to be written again over `a4488218d`, never merged by hand.
 - **The soak** (`rust-work/r710a-sync` at `5a511f38a`, mended at `27fefe8e2`): read, yes. A leak that comes only from use is told from
   13 MB an hour, a steady one from 12; with no leak, rounds that differ by chance fail about one night in eight.
-- **Next**: `release-prep/security`'s Rust half (the doors against files made to hurt). At `14c500114` the reading was sound; the doors
-  left open and four red laws were sent to its builder, who mends them. Read it as one difference from the lead's base.
+- **`hunt/duel`'s duel over a bad line** (`1c4a151e5`, `65b0aa3cf`, `3cc32b97b`): read, mended (`6cb178b80`, `bcbff3318`), yes; and
+  `c5eee3c9c` with `07bbab1ae`. Joined.
+- **`usability/practice`'s `08c880ba7`, `b0fe91b27`, `aad5a262b`** (B870 to B873): read, yes.
+- **`release-prep/security`'s Rust half** at `65e82cf1b`, as one difference from `b44d8b3ed`: read, mended, yes. Its later `bbb185b0e`,
+  `9b8d41082` (a whole lane takes 1.2 s at most here, where one question may take 20) and the join with `bb350779e`: yes, at `bc348e9e2`.
+- **`improve/a`'s `0f598be35` with `17da28981`, and `453721d72` with `23fb8d5a6`** (a conversation that is deleted): read, mended, yes.
+- **Next**: `hunt/duel`'s `e54e09f79` and `bec204774` (a hidden card's name): right where they reach, with three small mends asked for in
+  both apps, to be read when they come.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
