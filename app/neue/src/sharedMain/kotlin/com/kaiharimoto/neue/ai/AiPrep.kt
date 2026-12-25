@@ -129,12 +129,13 @@ internal class AiPrep(private val h: NeueHolders) {
         return ok(nobodys(text.trim(), doc.games), "Read the Prep page")
     }
 
-    /** [text] with no number in a name anybody gave: an event's, a web's, a deck's or an opponent's proves none (B436). */
+    /** [text] with no number in a name anybody gave: an event's, a web's, a deck's, a siding matchup's or an opponent's proves none (B436, B475). */
     private suspend fun nobodys(text: String, games: List<TestGame>): String {
-        val decks = webs.library.deckIds + prep.doc.events.mapNotNull { it.deckId }
+        val decks = (webs.library.deckIds + prep.doc.events.mapNotNull { it.deckId }).mapNotNull { deck(it) }
         return Evidence.unproved(
             text,
-            prep.doc.events.map { it.name } + webs.library.webs.map { it.name } + decks.mapNotNull { deck(it)?.entry?.name } +
+            prep.doc.events.map { it.name } + webs.library.webs.map { it.name } + decks.map { it.entry.name } +
+                decks.flatMap { d -> webs.sidingOf(d, state).matchups.map { it.name } } +
                 games.flatMap { listOf(it.opponentName, it.opponent) },
         )
     }

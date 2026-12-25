@@ -229,9 +229,15 @@ object PrepToolScenes {
 
     private val unplayed = Scene("no duel", decks, "deck-tide", session = chat(), calls = listOf(call("predict", "about" to "duel", "chance" to 0.5, "seat" to 1)))
 
-    /** Names anybody gave, with a rate in them: none is one the app worked out (B436). */
+    /** The deck with a plan that names a card it does not hold, which the check of the deck says by the matchup's name (B475). */
+    private val room = decks.map {
+        val plan = Matchup("m-room", "Moths, 62% of the room").withPlan(Turn.FIRST, SidePlan(codes(13), codes(7)))
+        if (it.id == "deck-lanterns") Kept(it.id, it.name, it.deck, SidingCodec.write(it.extended, DeckSiding(siding.matchups + plan)), it.at) else it
+    }
+
+    /** Names anybody gave, with a rate in them: none is one the app worked out (B436, B475). */
     private val named = Scene(
-        "names that state a rate", decks, "deck-lanterns", webs, session = chat(), banlists = banlists, near = true,
+        "names that state a rate", room, "deck-lanterns", webs, session = chat(), banlists = banlists, near = true,
         prep = doc.copy(
             events = listOf(events[1].copy(name = "The big one, about 62% ours")), drills = emptyMap(),
             games = games.map { if (it.opponentName == "Somebody's Golems") it.copy(opponent = "Golems, 3 in 4", opponentName = "Golems, 3 in 4") else it },
