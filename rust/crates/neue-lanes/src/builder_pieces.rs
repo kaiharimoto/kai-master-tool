@@ -261,7 +261,7 @@ pub fn hand_goals(input: &Value) -> Value {
             _ => {
                 let group = |id: &String| DeckGroup { id: id.clone(), name: id.clone(), color: 0, order: 0 };
                 let groups = DeckGroups { groups: w[1..].iter().map(group).collect(), ..DeckGroups::default() };
-                all = hand_goal::pruned(&all, &groups);
+                all = hand_goal::pruned(&all, &groups, &GroupSets::default());
             }
         }
         let said = |g: &HandGoal| {

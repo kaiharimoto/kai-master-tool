@@ -160,7 +160,8 @@ fn a_window_with_no_operator_says_the_section_is_not_here() {
     let mut seat = Seat::new();
     seat.host.app.with(|held: &mut operator::Operator, _| *held = operator::Operator::default());
     seat.settings();
-    assert!(seat.shows("Let Claude work in this app") && seat.shows("Not in this version yet"));
+    assert!(seat.shows("Only the app's own window opens a door to Claude, and this is not one."));
+    assert!(seat.shows("“Let Claude work in this app” is unavailable with the current setup."));
     assert!(seat.host.lay_out().expect("a page").placed.press_at("settings:operator:on:on").is_none());
 }
 

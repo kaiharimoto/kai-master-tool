@@ -105,6 +105,12 @@ class CourseExams(private val ai: AiState) {
     /** Whether a sitting of [deck]'s exam runs now. */
     fun sitsOn(deck: String): Boolean = sittingDeck == deck
 
+    /** The deck [job] is a sitting of. */
+    private var jobDeck = ""
+
+    /** The deck [deckId] was deleted (B342): a sitting of its exam ends. The job to wait for, or null when none is going. */
+    internal fun deckGone(deckId: String): Job? = job?.takeIf { jobDeck == deckId && !it.isCompleted }?.also { it.cancel() }
+
     /** Sits [course]'s exam; [control]: the control, the same positions with nothing learned. */
     fun start(course: Course, control: Boolean = false) {
         if (running) return
@@ -116,6 +122,7 @@ class CourseExams(private val ai: AiState) {
         // On the crews' board (slice h): the exam reads the deck's playbook and guide, so it never sits while a study, a
         // sleep or a crew's worker writes them.
         val holder = "exam/${course.id}"
+        jobDeck = course.deckId
         job = ai.scope.launch {
             ai.crews.jobsAlive += holder
             ai.crews.board.take(holder, StudyClaims.exam(course.deckId), wait = false)?.let { why ->

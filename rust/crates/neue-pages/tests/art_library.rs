@@ -657,8 +657,10 @@ fn the_setting_starts_and_stops_it_and_its_row_says_how_far_it_is() {
 
     one.w.click("settings:art:folder");
     let asked: Vec<Ask> = std::mem::take(&mut one.w.hands.app.asked);
-    let folder = one.w.dir.path().join("data").join(FOLDER);
-    assert!(matches!(asked.as_slice(), [Ask::Show(path)] if *path == folder), "{asked:?}");
+    // The folder is held by its whole name, which a temporary folder's own is not on Windows and the Mac.
+    let folder = one.w.dir.path().join("data").join(FOLDER).canonicalize().expect("a folder");
+    let whole = |path: &Path| path.canonicalize().is_ok_and(|path| path == folder);
+    assert!(matches!(asked.as_slice(), [Ask::Show(path)] if whole(Path::new(path))), "{asked:?}");
 }
 
 #[test]

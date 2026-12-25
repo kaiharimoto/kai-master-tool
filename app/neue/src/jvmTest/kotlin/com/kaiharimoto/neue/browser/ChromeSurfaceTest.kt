@@ -108,4 +108,36 @@ class ChromeSurfaceTest {
             profile.deleteRecursively()
         }
     }
+
+    /** On a busy computer a page's picture was being received again as it was asked for, and was lost without a word. */
+    @Test
+    fun aPictureStillOnItsWayIsWaitedFor() = runBlocking {
+        val exe = chrome() ?: return@runBlocking println("No Chromium here: skipped.")
+        val picture = """<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200"/></svg>"""
+        val page = """<html><head><title>Late</title></head><body><p>A picture is on its way.</p><script>
+            addEventListener('load', () => setTimeout(() => { const i = new Image(200, 200); i.src = '/late.svg'; document.body.append(i) }, 100))
+            </script></body></html>"""
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = java.util.concurrent.Executors.newCachedThreadPool { Thread(it).apply { isDaemon = true } }
+        server.createContext("/") { ex ->
+            val late = ex.requestURI.path == "/late.svg"
+            if (late) Thread.sleep(4_000)
+            val bytes = (if (late) picture else page).toByteArray()
+            ex.responseHeaders.add("Content-Type", if (late) "image/svg+xml; charset=utf-8" else "text/html; charset=utf-8")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val base = "http://127.0.0.1:${server.address.port}"
+        val profile = Files.createTempDirectory("nmt-browser").toFile()
+        val surface = ChromeSurface.launch(exe, File(profile, "profile"), "about:blank", visible = false, extra = listOf("--no-sandbox"))
+        try {
+            surface.open("$base/late")
+            assertEquals(picture, surface.resource("$base/late.svg")?.decodeToString())
+        } finally {
+            surface.close()
+            server.stop(0)
+            profile.deleteRecursively()
+        }
+    }
 }

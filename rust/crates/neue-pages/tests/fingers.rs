@@ -346,3 +346,38 @@ fn a_finger_feels_what_it_did_to_the_deck_and_nothing_else_is_felt() {
     assert_eq!(hands.total(), before - 2, "a right click takes one out");
     assert_eq!(felt(), []);
 }
+
+/// Where a finger's add landed, and what closed the gap its removal left, is ringed for a moment (`rememberRing`); a mouse's is not.
+#[test]
+fn what_a_finger_did_to_the_deck_is_ringed_for_a_moment() {
+    let mut hands = tablet();
+    let row = (0..hands.app.builder.results().0.len())
+        .find(|&row| {
+            let card = hands.app.builder.results().0[row].clone();
+            hands.app.builder.copies_in_deck(&card) == 0
+                && !card.is_extra_deck()
+                && hands.page.targets(&format!("card:pool:{row}")).len() == 1
+        })
+        .expect("a card the deck does not hold, in view");
+    let at = hands.middle(&format!("card:pool:{row}"));
+    let main = hands.app.builder.deck.main.len();
+    hands.double_tap(at, at);
+    assert_eq!(hands.app.builder.ringed, Some((DeckSection::Main, main)), "at the end of the deck");
+    let due = hands.app.desk.wakes().expect("it is let go of by itself");
+    assert!(due <= hands.clock + desk_touch::REVEAL_MS);
+    hands.clock += desk_touch::REVEAL_MS;
+    hands.dispatch(Input::Tick);
+    assert_eq!(hands.app.builder.ringed, None);
+    // One taken out: the card that closed the gap.
+    hands.clock += 1_000;
+    let at = hands.middle("card:main:3");
+    hands.double_tap(at, at);
+    assert_eq!(hands.app.builder.ringed, Some((DeckSection::Main, 3)));
+    // And a mouse sees what it does.
+    hands.clock += desk_touch::REVEAL_MS;
+    hands.dispatch(Input::Tick);
+    let at = hands.middle("card:main:5");
+    hands.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+    hands.dispatch(Input::Released(at.0, at.1, Button::Secondary));
+    assert_eq!(hands.app.builder.ringed, None);
+}

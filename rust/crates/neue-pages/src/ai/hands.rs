@@ -185,7 +185,7 @@ pub fn say(app: &mut App, words: &str) {
 }
 
 /// `words` begun in the box, for the person to go on with.
-pub(crate) fn drafts(app: &mut App, words: &str) {
+pub fn drafts(app: &mut App, words: &str) {
     if open(app) {
         app.with(|ai: &mut AiState, _| {
             ai.draft = Field::new(words);
@@ -847,7 +847,10 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::DELETE => app.with(|ai: &mut AiState, _| ai.directory.confirming = true),
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
-        directory::REALLY => app.with(delete),
+        directory::REALLY => {
+            app.with(delete);
+            keep_unsent(app);
+        }
         _ => {
             _ = crews::block::chose(app, name)
                 || pictures::chose(app, name)
@@ -864,6 +867,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
         app.note("The conversation could not be deleted.");
         return;
     }
+    ai.unsent.forget(&id);
     if ai.session().is_some_and(|s| s.id == id) {
         ai.show(None);
     }
@@ -906,10 +910,26 @@ fn choose_row(app: &mut App, at: usize) {
             "Read the deck guide" => page::open(app, None),
             "Record a seminar" | "Stop seminar" => seminar::bar::toggle(app),
             "Read past seminars" => seminar::list::open(app),
-            _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
+            // Every tool the directory lists is above.
+            _ => {}
         },
         _ => {}
     }
+}
+
+/// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).
+pub fn keep_unsent(app: &mut App) {
+    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return };
+    app.with(|ai: &mut AiState, app| {
+        // One with nothing said in it is kept nowhere, and is not there to be opened again.
+        let id = ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone());
+        match ai.unsent.keep(&root, id.as_deref(), ai.draft.text()) {
+            Ok(all) => ai.unsent.kept(all),
+            Err(why) => {
+                app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
+            }
+        }
+    });
 }
 
 /// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more

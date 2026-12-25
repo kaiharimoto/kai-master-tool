@@ -10,7 +10,8 @@ import com.kaiharimoto.mastertool.core.ai.providers.Wire
  *  2. else another model family of the same maker;
  *  3. else the same model (D7, kai's): said in the journal as "judged by the model that wrote it", and drawn first in the
  *     spot check.
- * Two keepers for an outside-sourced draft when two makers are set up. Never Codex for blind work (`BlindWork`).
+ * Two keepers for an outside-sourced draft when two makers are set up; one alone never keeps it
+ * ([KeeperVerdict.combine]). Never Codex for blind work (`BlindWork`).
  */
 object KeeperPick {
     /** One of this desk's connections, as the pick weighs it, in the person's order of preference. */

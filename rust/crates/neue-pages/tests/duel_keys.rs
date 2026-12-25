@@ -12,8 +12,6 @@ use neue_core::input::desk_shortcuts::{ALL, DeskAction, DeskScope};
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_pages::desk::{Button, Input};
 
-const NOT_YET: &str = "not in this version yet";
-
 /// A table with a card of the near hand under the pointer, one of its monsters in the middle, and one of theirs across.
 struct Laid {
     t: Table,
@@ -278,6 +276,10 @@ fn does_it(action: DeskAction) -> bool {
             if action == DeskAction::DuelZone3 {
                 return placed && t.stands(0, held) && !t.note().is_empty();
             }
+            // The Field Zone takes no monster: it says so, and the card stays where it was.
+            if action == DeskAction::DuelZoneField {
+                return placed && t.stands(0, held) && t.note() == "A monster can't go in the Field Zone";
+            }
             placed && t.zone(0, kind, index) == Some(held) && t.entries() == had + 1
         }
         DeskAction::DuelFocusUp
@@ -347,10 +349,10 @@ fn does_it(action: DeskAction) -> bool {
             press(&mut t, action);
             t.window.says("Solve this turn")
         }
-        // What is not here yet says so.
+        // A scene has no microphone, and says so.
         DeskAction::DuelVoice => {
             press(&mut t, action);
-            t.note().contains(NOT_YET)
+            t.note() == "No microphone could be found"
         }
         _ => false,
     }

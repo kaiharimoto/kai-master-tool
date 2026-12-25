@@ -1,8 +1,8 @@
 //! The Effects app (`EffectsApp.kt`, `Alt 8`), a window of Ai World's: the library of written effects, what of the open deck to
 //! have written, and the goldfish on it. The desktop draws the window; what is in it and what a press on it does is here.
 //!
-//! Having an effect written is the person's own ask and Ai's work, which is not in this version (R7.8): every press that asks
-//! for it says that, and changes nothing.
+//! Having an effect written is the person's own ask and Ai's work (`crate::effects::asks`): every press that asks for it says what it
+//! will cost first.
 
 mod deck;
 mod goldfish;

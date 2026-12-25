@@ -14,17 +14,21 @@ use crate::old;
 
 /// `JsRuntime.STACK`: a script's thread. The engine keeps to half of it, so the app's own answer to a call made at the
 /// very bottom of a deep one has room.
-/// A call of the engine's takes a half more of it on a 64-bit ARM (a Mac, a phone), and over six times as much as Windows' own
-/// compiler makes it (4,600 bytes), so there is as much more: a script goes as deep everywhere. It is room set aside, and only what
-/// a script uses of it is memory.
+/// A call of the engine's takes a half more of it on a 64-bit ARM (a phone) and on any Mac, so there is a half more and a script
+/// goes as deep. As Windows' own compiler makes it, one takes over six times as much (4,600 bytes): there it has the most there may be,
+/// [`MOST_STACK`], and a script goes about 3,600 calls deep. It is room set aside, and only what a script uses of it is memory.
 pub(crate) const STACK: usize = if cfg!(target_env = "msvc") {
-    112 * MB
-} else if cfg!(target_arch = "aarch64") {
+    32 * MB
+} else if cfg!(any(target_arch = "aarch64", target_os = "macos")) {
     24 * MB
 } else {
     16 * MB
 };
 const SCRIPT_STACK: usize = STACK / 2;
+/// `rquickjs` takes a script's most past this for no bound at all (`RawRuntime::set_max_stack_size`): a script that calls itself
+/// for ever would then go through the floor of its thread, and take the app with it.
+const MOST_STACK: usize = 16 * MB;
+const _: () = assert!(SCRIPT_STACK <= MOST_STACK);
 const MB: usize = 1024 * 1024;
 /// How many of the engine's steps pass between two looks at the clock (`JS_INTERRUPT_COUNTER_INIT`).
 const STEPS_A_LOOK: u64 = 10_000;
@@ -283,8 +287,8 @@ mod tests {
         let most = Limits { steps: 4_000_000_000, millis: 30_000, output: 64_000, heap_mb: 256 };
         assert_eq!(Limits::default(), most);
         let here = if cfg!(target_env = "msvc") {
-            (117_440_512, 58_720_256)
-        } else if cfg!(target_arch = "aarch64") {
+            (33_554_432, 16_777_216)
+        } else if cfg!(any(target_arch = "aarch64", target_os = "macos")) {
             (25_165_824, 12_582_912)
         } else {
             (16_777_216, 8_388_608)

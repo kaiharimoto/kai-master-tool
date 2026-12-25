@@ -117,7 +117,7 @@ impl Browser {
             Asks::Open => self.told(Answer::Closed(0)),
             Asks::Send(text) => {
                 if let Some((id, _)) = &self.socket {
-                    self.door.house().heard(*id, text);
+                    self.door.house().heard(*id, &text);
                 }
             }
             Asks::Shut => self.socket = None,
@@ -277,7 +277,7 @@ fn seated(shape: (Form, (i32, i32), f32), games: i32) -> (Table, Door, Browser, 
     ash.says(&LoungeWire::Enter(Enter { room: Some(room.clone()) }));
     let set = RoomSet { room, ai: None, public_only: None, best_of: Some(games), legal_only: None, ai_strength: None };
     ash.says(&LoungeWire::RoomSet(set));
-    ash.says(&LoungeWire::Sit(Sit { seat: 0 }));
+    ash.says(&LoungeWire::Sit(Sit { seat: 0, room: None }));
     ash.deck(&monsters(&b).into_iter().cycle().take(40).collect::<Vec<_>>());
     b.runs(&mut t);
     let kept = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
@@ -357,6 +357,78 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     ash.says(&LoungeWire::End);
     b.runs(&mut t);
     assert_eq!(b.screen(), Screen::Lobby, "the room's table is put away");
+}
+
+/// The way back to the lobby asks first while a duel is on, and says it cannot be undone. Left and seen since, the seat
+/// says why it is not theirs.
+#[test]
+fn leaving_a_duel_is_asked_about_and_the_seat_then_says_why() {
+    for shape in [DESK, (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, _door, mut b, ash) = dealt(shape);
+        roll(&mut t, &mut b, &ash);
+        b.click("guest:screen:0");
+        b.click("lounge:back");
+        b.runs(&mut t);
+        assert!(b.says("it cannot be undone") && b.duels().my_seat() == 1, "{:?}", b.said());
+        // Anything else pressed is a no.
+        b.click("lounge:line");
+        assert!(!b.says("undone"), "{:?}", b.said());
+        b.click("lounge:back");
+        b.click("lounge:leave");
+        b.runs(&mut t);
+        assert!(!b.duels().in_room());
+        // Before going in it says what going in is, and offers the seat there; here it is watched.
+        assert!(b.says("A seat is empty: take it from here") && b.has("lounge:take:0"), "{:?}", b.said());
+        b.click("lounge:go:0");
+        b.runs(&mut t);
+        assert!(b.duels().watching());
+        b.click("guest:screen:0");
+        assert!(b.says("You have seen both hands, so you may not sit down"), "{:?}", b.said());
+        b.click("lounge:sit:1");
+        b.runs(&mut t);
+        assert!(b.duels().watching(), "{:?}", b.said());
+        assert!(b.client().room().unwrap().seats[1].empty());
+        b.click("lounge:back");
+        b.runs(&mut t);
+        assert!(!b.has("lounge:take:0") && !b.says("A seat is empty"), "{:?}", b.said());
+    }
+}
+
+/// Back in the lobby with nothing seen of the other hand, the seat is taken from there: in and down at once.
+#[test]
+fn an_empty_seat_is_taken_from_the_lobby() {
+    for shape in [DESK, (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, _door, mut b, ash) = dealt(shape);
+        roll(&mut t, &mut b, &ash);
+        b.click("guest:screen:0");
+        b.click("lounge:back");
+        b.click("lounge:leave");
+        b.runs(&mut t);
+        b.click("lounge:take:0");
+        b.runs(&mut t);
+        assert!(b.duels().in_room() && !b.duels().watching() && b.duels().my_seat() == 1, "{:?}", b.said());
+        let hands = b.duels().state().unwrap().seats.clone();
+        assert!(!hands[1].hand.is_empty());
+    }
+}
+
+/// A question nobody answered goes with the duel it was about: the next one does not begin with it.
+#[test]
+fn the_next_duel_does_not_ask_what_the_last_one_did() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    b.hands.app.with(|duels: &mut Duels, _| duels.leave_table());
+    b.click("guest:screen:0");
+    b.click("lounge:back");
+    assert!(b.client().leaving && b.duels().leaving().is_some());
+    ash.says(&LoungeWire::End);
+    b.runs(&mut t);
+    let theirs = b.client().room().unwrap().seats[0].deck.clone().expect("the deck Ash played");
+    ash.says(&LoungeWire::Ready(Ready { deck: theirs }));
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert!(b.client().room().unwrap().playing, "another duel is on");
+    assert!(!b.client().leaving && b.duels().leaving().is_none());
+    assert!(!b.says("Leave?"), "{:?}", b.said());
 }
 
 #[test]
@@ -971,7 +1043,7 @@ fn a_page_of_another_version_is_fetched_anew_by_joining_again() {
     let mut b = come_in(&mut t, &door, DESK);
     let hi = lounge_wire::encode(&LoungeWire::Hi(Hi { nick: "Mira".into(), token: None, proto: 1 })).unwrap();
     let Some((id, _)) = &b.socket else { panic!("no socket") };
-    door.house().heard(*id, hi);
+    door.house().heard(*id, &hi);
     b.runs(&mut t);
     assert!(b.says("another version of the Lounge") && b.says("Join again"), "{:?}", b.said());
     b.click("guest:again");

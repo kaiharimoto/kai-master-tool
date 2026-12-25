@@ -491,7 +491,15 @@ impl Studies {
             *review = None;
         }
         drop(review);
-        let course = engine.shown().current.filter(|c| c.deck_id == deck).map(|c| c.id);
+        // A course studied to its end is done yet, on screen or not.
+        let going = |c: &Course| c.deck_id == deck && (c.state != CourseState::Done || self.runs());
+        let course = engine.shown().current.filter(going).map(|c| c.id);
+        // What the others wrote went with the deck, and is no review either.
+        let others = |c: &Course| c.deck_id == deck && !c.reviewed && Some(&c.id) != course.as_ref();
+        for c in engine.courses().into_iter().filter(others) {
+            let _ = engine.overwrite(&wrote::path(&c.id), "[]");
+            let _ = engine.save(&Course { reviewed: true, guide_before: Some(String::new()), ..c });
+        }
         if course.is_some() {
             engine.show(|s| (s.awaiting_login, s.line) = (false, "Stopping\u{2026}".into()));
             closes(&engine);

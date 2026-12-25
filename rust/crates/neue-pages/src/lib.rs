@@ -62,6 +62,8 @@ pub mod backups;
 pub mod banlists;
 pub mod brain_work;
 pub mod builder;
+#[cfg(test)]
+mod builder_asked;
 mod card_back;
 mod card_menu;
 pub mod carry;
@@ -122,6 +124,7 @@ pub mod questions;
 pub mod reader;
 pub mod remote;
 pub(crate) mod rules;
+pub mod saved_keys;
 pub mod scene;
 pub mod seminars;
 pub mod sets;

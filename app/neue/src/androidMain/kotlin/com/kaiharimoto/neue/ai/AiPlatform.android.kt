@@ -3,16 +3,13 @@ package com.kaiharimoto.neue.ai
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.kaiharimoto.mastertool.core.ai.mcp.McpReply
+import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -24,15 +21,39 @@ import javax.crypto.spec.GCMParameterSpec
  * the device, is noise.
  */
 actual object SecretStore {
-    private const val ALIAS = "neue-ai-secrets"
     /** `<data>/secrets/credentials.bin` since 1.0.99, moved from `<data>/ai/` on first read ([SecretFiles]). */
-    private val file by lazy { SecretFiles.file(Platform.dataDir, "credentials.bin") }
-    private val json = Json { ignoreUnknownKeys = true }
+    private val store by lazy { SealedKeys(SecretFiles.file(Platform.dataDir, "credentials.bin"), Keystore) }
 
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    actual fun get(key: String): String? = store.get(key)
+
+    /** Kept, or written down and said ([Background.failure]) with nothing written over what could not be read, as on the desk. */
+    actual fun put(key: String, value: String) {
+        store.put(key, value).onFailure { Background.failure("Saving a key", it) }
+    }
+
+    actual fun remove(key: String) {
+        store.remove(key).onFailure { Background.failure("Removing a key", it) }
+    }
+
+    actual fun values(): Collection<String> = store.values()
+}
+
+/** AES-GCM under a key of the Android Keystore's: the twelve bytes each shutting begins with, then what was shut. */
+private object Keystore : KeySeal {
+    private const val STORE = "AndroidKeyStore"
+    private const val ALIAS = "neue-ai-secrets"
+    private const val CIPHER = "AES/GCM/NoPadding"
+    private const val IV_BYTES = 12
+    private const val TAG_BITS = 128
+
+    /**
+     * The key, or null when the Keystore has none. Asked with `getKey`, which throws for a Keystore that would not answer;
+     * `getEntry` says null then too, as if there were none.
+     */
+    private fun kept(): SecretKey? = KeyStore.getInstance(STORE).apply { load(null) }.getKey(ALIAS, null) as SecretKey?
+
+    private fun made(): SecretKey {
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE)
         generator.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -43,35 +64,22 @@ actual object SecretStore {
         return generator.generateKey()
     }
 
-    @Synchronized
-    private fun all(): Map<String, String> = runCatching {
-        val bytes = file.readBytes()
-        val iv = bytes.copyOfRange(0, 12)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
-        val text = cipher.doFinal(bytes.copyOfRange(12, bytes.size)).decodeToString()
-        json.parseToJsonElement(text).jsonObject.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
-    }.getOrDefault(emptyMap())
-
-    @Synchronized
-    private fun write(values: Map<String, String>) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val sealed = cipher.iv + cipher.doFinal(JsonObject(values.mapValues { JsonPrimitive(it.value) }).toString().toByteArray())
-        file.parentFile?.mkdirs()
-        val temp = File(file.parentFile, SecretFiles.TEMP)
-        temp.writeBytes(sealed)
-        if (!temp.renameTo(file)) {
-            file.delete()
-            temp.renameTo(file)
-        }
+    override fun shut(plain: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, kept() ?: made()) }
+        return cipher.iv + cipher.doFinal(plain)
     }
 
-    actual fun get(key: String): String? = all()[key]
-
-    actual fun put(key: String, value: String) = write(all() + (key to value))
-
-    actual fun remove(key: String) = write(all() - key)
-
-    actual fun values(): Collection<String> = all().values
+    /** No key is made here: one made now opens nothing that was shut before it. */
+    override fun open(kept: ByteArray): ByteArray {
+        val key = kept()
+        if (key == null || kept.size < IV_BYTES + TAG_BITS / 8) throw KeySeal.NeverOpened()
+        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, kept, 0, IV_BYTES)) }
+        return try {
+            cipher.doFinal(kept, IV_BYTES, kept.size - IV_BYTES)
+        } catch (_: AEADBadTagException) {
+            throw KeySeal.NeverOpened()
+        }
+    }
 }
 
 /** No CLIs on a phone or a tablet: every Ai connection there is an API. */

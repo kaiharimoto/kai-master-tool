@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::place::{meets, synced};
 use common::said::*;
 use common::window::Window;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, ToolRunner, TurnRequest};
@@ -35,6 +36,7 @@ use neue_pages::study::halt::Halt;
 use neue_pages::study::shelf::ReplayShelf;
 use neue_pages::study::ways::{Model, Wanted, Ways};
 use neue_pages::study::{self, Studies};
+use neue_pages::sync;
 use neue_pages::tools::{Ends, Host, Until};
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
@@ -1158,6 +1160,46 @@ fn a_deck_deleted_ends_its_study_and_leaves_nothing_of_it() {
     assert!(wrote, "no cut fell after something of the deck was written");
 }
 
+/// A study at its end, its review on screen, as the deck goes: the review goes too, and the course is done yet (improve-a's).
+#[test]
+fn a_finished_course_is_done_yet_when_its_deck_goes_and_its_review_is_not() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    let review = |w: &mut Window| w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().is_some());
+    settle(&mut w, &played, "its review", |w| !runs(w) && review(w));
+    library::delete(&mut w.hands.app, "lantern-deck").expect("deleted");
+    assert!(!review(&mut w), "its Undo would write the guide again");
+    w.settled();
+    assert_eq!((course(&mut w).state, course(&mut w).reviewed), (CourseState::Done, true));
+    assert_eq!(of_the_deck(&w), Vec::<String>::new());
+}
+
+/// Another device deletes the deck, and a sync brings that here: the study ends as it does for the person's own press (B342).
+#[test]
+fn a_deck_another_device_deletes_ends_its_study_too() {
+    let (cards, given, _) = short(&[]);
+    let place = tempfile::tempdir().expect("a folder");
+    let (played, mut w) = begun(&cards, &given, Some(29));
+    meets(&mut w.hands.app, "Desk", place.path());
+    let mut other = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let theirs = &mut other.hands.app;
+    meets(theirs, "Phone", place.path());
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+    assert!(!of_the_deck(&w).is_empty());
+    decks::delete(theirs.library.as_ref().unwrap(), "lantern-deck").expect("deleted");
+    sync::sync_now(theirs);
+    synced(theirs);
+    let app = &mut w.hands.app;
+    sync::sync_now(app);
+    synced(app);
+    assert_eq!(decks::by_id(app.library.as_ref().unwrap(), "lantern-deck").expect("read"), None);
+    settle(&mut w, &played, "its end", |w| !runs(w) && studies(w, |s, _| s.shown().line) == "Its deck was deleted.");
+    assert_eq!(of_the_deck(&w), Vec::<String>::new());
+    assert_eq!((course(&mut w).state, course(&mut w).reviewed), (CourseState::Blocked, true));
+}
+
 /// Deleted while the app was closed, by another device: the study is not begun for it as the app opens.
 #[test]
 fn a_study_is_not_gone_on_with_for_a_deck_that_is_gone() {
@@ -2034,5 +2076,16 @@ fn a_stop_before_the_browser_opens_leaves_none_open() {
             let of = |what: &str| seen.log.iter().filter(|l| l["did"] == what).count();
             of("opened the browser") == of("closed the browser")
         });
+    }
+}
+
+/// A step is offered no tool of a course's that its study cannot answer.
+#[test]
+fn every_tool_of_a_course_is_answered_by_the_study() {
+    let answers = include_str!("../src/study/tools.rs");
+    let names = neue_core::ai::course_tools::names();
+    assert!(names.len() > 12, "{names:?}");
+    for name in names {
+        assert!(answers.contains(&format!("\"{name}\" => ")), "{name}");
     }
 }
