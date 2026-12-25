@@ -345,8 +345,16 @@ class Evening:
             self.finished += 1
         if waits:
             self.waits(0.5)
-        self.friends("asks", two[0], {"t": "end"})
-        self.until(lambda: not (self.room(two[0]) or {}).get("playing"), "put the table away", 30)
+
+        def away():
+            # Asked again where the line was down as it was said.
+            if (self.room(two[0]) or {}).get("playing"):
+                self.friends("asks", two[0], {"t": "end"})
+                time.sleep(1)
+                return False
+            return True
+
+        self.until(away, "put the table away", 30)
 
     # ---- what a page may hold
 

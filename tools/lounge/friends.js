@@ -190,7 +190,7 @@ class Friend {
 
   // Said at the table as they would type it, into the page itself.
   async plays(line) {
-    await this.hasKeys();
+    this.kotlin = await this.page.evaluate(() => !window.Module);
     await this.page.keyboard.press('/');
     // Kotlin's box takes a moment to open, and what is typed before that is the table's keys.
     await wait(this.kotlin ? 500 : 60);
@@ -200,17 +200,7 @@ class Friend {
     if (!this.kotlin) await this.page.keyboard.press('Escape');
   }
 
-  // Kotlin's page has the keys only once it was pressed somewhere.
-  async hasKeys() {
-    this.kotlin = await this.page.evaluate(() => !window.Module);
-    if (!this.kotlin) return;
-    // Where the table has no zone: beside the banished cards, or a phone's own edge.
-    const { width, height } = this.page.viewportSize();
-    await (width > 1000 ? this.page.mouse.click(515, 424) : this.page.mouse.click(4, height / 2));
-  }
-
   async throws() {
-    await this.hasKeys();
     await this.page.keyboard.press('Shift+R');
   }
 
