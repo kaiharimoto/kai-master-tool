@@ -791,6 +791,21 @@ fn it_is_writing_once_there_are_words_and_the_last_problem_is_over_once_it_is_as
     assert!(w.mentions("  writing") && !w.mentions("thinking"), "{:?}", w.said());
 }
 
+/// A line that dropped leaves the question in the conversation: it is asked again from there, not typed again and not said twice.
+#[test]
+fn what_a_dropped_line_left_unanswered_is_asked_again_in_one_press() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Is my deck legal?");
+    let over = |auth| Told::Over { problem: Some(Problem { message: "Dropped.".into(), auth }), out_of_steps: false };
+    tell(&mut w, &made, [over(false)]);
+    w.click("ai:again");
+    assert!(!w.says("Dropped.") && w.mentions("thinking"), "{:?}", w.said());
+    assert_eq!(w.said().iter().filter(|words| words.contains("Is my deck legal?")).count(), 1);
+    // A key that was refused is mended first.
+    tell(&mut w, &made, [over(true)]);
+    assert!(w.says("Dropped.") && !w.has("ai:again"));
+}
+
 #[test]
 fn turned_back_a_long_conversation_has_no_gap_at_its_top() {
     let (mut w, _) = open(DESK);

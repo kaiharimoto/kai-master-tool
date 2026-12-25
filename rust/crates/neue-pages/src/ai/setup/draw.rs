@@ -69,7 +69,7 @@ pub(crate) fn whole(kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         vec![
             kit.label(&format!("Setting up {called}"), false),
             Node::space().weighted(1.0, true),
-            sheet.action("Not now", NOT_NOW, PLAIN),
+            sheet.action(if sheet.w.at() == SetupStep::Done { "Done" } else { "Not now" }, NOT_NOW, PLAIN),
         ],
     )
     .outside(vec![
@@ -484,6 +484,10 @@ impl Sheet<'_> {
             let words = if compatible { "Open the key page".to_string() } else { format!("Open {who}'s page") };
             lines.push(self.flush(self.action(&words, KEY_PAGE, style)));
         }
+        if let Some(page) = w.key_page.as_ref().filter(|_| w.opened) {
+            let page = page.trim_start_matches("https://");
+            lines.push(self.quiet(&format!("It opens in your browser. On another device, go to {page}.")));
+        }
         let none = w.key().is_empty();
         if let Some((name, _)) = in_environment(self.ai).filter(|_| none) {
             lines.push(self.flush(self.action(&format!("Use the key in {name}"), FROM_ENV, PLAIN)));
@@ -677,7 +681,10 @@ impl Sheet<'_> {
                 "What it may do",
                 "Change a deck when you ask: every change has an Undo. It asks you before it deletes anything.",
             ),
-            self.quiet(&press),
+            self.quiet(&format!(
+                "{}{press}",
+                if w.key().is_empty() { "" } else { "Your key is kept, and is not asked for again. " }
+            )),
             self.quiet("Its model, its name and what it may do are in Settings \u{203a} Assistant."),
             self.flush(self.action("Start chatting", START, ON)),
             self.actions(vec![

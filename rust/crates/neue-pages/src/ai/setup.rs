@@ -45,6 +45,8 @@ const CHECK: &str = "ai:setup:check";
 const TERMINAL: &str = "ai:setup:terminal";
 const GUIDE: &str = "ai:setup:guide";
 const KEY_PAGE: &str = "ai:setup:key-page";
+/// Why a key typed is not there when the setup is opened again.
+const LET_GO: &str = "The key was let go when you left: one is kept only once Ai is ready. Paste it again.";
 const FROM_ENV: &str = "ai:setup:env";
 const SHOW: &str = "ai:setup:show";
 const ANEW: &str = "ai:setup:anew";
@@ -177,6 +179,8 @@ pub(super) struct Wizard {
     /// rather than sent to another.
     key_for: Option<String>,
     key_page: Option<String>,
+    /// The page was opened from here: its address is said, for whoever has it open somewhere else or not at all.
+    opened: bool,
     models: Vec<String>,
     effort: String,
     message: Option<String>,
@@ -319,11 +323,13 @@ impl Wizard {
 
     /// The setup is put away: no key stays in it, and it is asked for again if it is needed.
     fn forget_key(&mut self) {
-        let had = self.held.take().is_some() || !self.key.text().is_empty();
+        let typed = !self.key.text().is_empty() || self.held.as_ref().is_some_and(|key| key.from.is_none());
+        let had = self.held.take().is_some() || typed;
         self.key = no_key();
         self.shown = false;
         if had && self.steps().contains(&SetupStep::Key) {
             self.go(SetupStep::Key);
+            self.message = typed.then(|| LET_GO.to_string());
         }
     }
 }
@@ -360,8 +366,19 @@ pub(super) fn open(app: &mut App, adding: bool) {
 }
 
 /// The setup put away in the panel, and no key left in it.
+///
+/// A first setup that has said Ai is ready is finished, not left: what was given is kept, and nothing is begun with it.
 pub(super) fn close(app: &mut App) {
     if first(app) {
+        let ready = app.with(|ai: &mut AiState, _| {
+            let ready = ai.wizard.at() == SetupStep::Done && ai.wizard.message.is_none();
+            ai.wizard.then_writes.take_if(|_| ready);
+            ready
+        });
+        if ready && !connect(app) {
+            // Why it could not be kept is said there, once: pressed again, it is left.
+            return;
+        }
         app.update_settings(|s| s.ai.panel_open = false);
     }
     put_away(app);
@@ -619,11 +636,15 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
         w.work = None;
     }
     match line {
-        Line::Key => (w.held, w.key_for) = (None, w.host()),
+        Line::Key => {
+            (w.held, w.key_for) = (None, w.host());
+            w.message.take_if(|message| *message == LET_GO);
+        }
         Line::Address => {
             let address = w.address.text().to_string();
             let known = providers::COMPATIBLE_PRESETS.iter().find(|p| p.base_url == address);
             w.key_page = known.and_then(|p| p.key_page).map(str::to_string);
+            w.opened = false;
             let let_go = w.moved();
             if w.at() == SetupStep::Key {
                 offer_key(ai, app);
@@ -724,7 +745,10 @@ fn press(app: &mut App, name: &str) {
             app.asked.extend(docs.map(|page| Ask::Browse(page.to_string())));
         }
         KEY_PAGE => {
-            let page = app.held::<AiState>().and_then(|ai| ai.wizard.key_page.clone());
+            let page = app.with(|ai: &mut AiState, _| {
+                ai.wizard.opened = ai.wizard.key_page.is_some();
+                ai.wizard.key_page.clone()
+            });
             app.asked.extend(page.map(Ask::Browse));
         }
         FROM_ENV => app.with(|ai: &mut AiState, _| {

@@ -132,7 +132,10 @@ pub(super) fn refused(who: &str, status: Option<u16>) -> String {
         Some(429) => "The key works, and its limit is used up for now. Try again in a minute, or tomorrow.".to_string(),
         Some(_) => format!("{who} answered, and could not say which models the key opens. Try again in a minute."),
         None => {
-            format!("{who} could not be reached. Check the internet connection, then try again. The key is still here.")
+            format!(
+                "{who} could not be reached, so the key is not checked yet. Check the internet connection, then check again. The \
+                 key stays here while this is open."
+            )
         }
     }
 }

@@ -266,6 +266,8 @@ fn someone_with_a_google_account_is_in_for_nothing_in_three_steps() {
     s.on("Get a free key from Google");
     assert!(s.w.says("Step 2 of 3") && s.w.mentions("A key is a long password that Google makes for you."));
     s.press("Open Google's page");
+    s.w.settled();
+    assert!(s.w.mentions("On another device, go to aistudio.google.com/apikey."), "{:?}", s.w.said());
     assert!(matches!(&s.w.asked()[..], [Ask::Browse(page)] if page == "https://aistudio.google.com/apikey"));
     // What Google sends for a key it does not know, said in words to act on, and what it sent under them.
     s.fake.has(|m| (m.models, m.status) = (Some(Err("HTTP 400: API key not valid.".into())), Some(400)));
@@ -277,7 +279,7 @@ fn someone_with_a_google_account_is_in_for_nothing_in_three_steps() {
         (Some(402), "there is no credit on the account yet"),
         (Some(429), "its limit is used up for now"),
         (Some(503), "could not say which models the key opens"),
-        (None, "Google could not be reached."),
+        (None, "Google could not be reached, so the key is not checked yet."),
     ] {
         s.fake.has(|m| (m.models, m.status) = (Some(Err("x".into())), status));
         s.press("Check the key");
@@ -442,17 +444,25 @@ fn a_setup_put_away_keeps_no_key_and_goes_on_from_where_it_asks_for_one() {
     s.w.settled();
     s.on("Get a key from Anthropic");
     assert!(!s.w.mentions("\u{2022}") && !s.w.mentions("in hand"));
+    // A person who left with a key in the box is told where it went, until they give another.
+    let gone = "The key was let go when you left";
+    assert!(s.w.mentions(gone), "{:?}", s.w.said());
     // Past that step, it is asked for again too.
     s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-1".into()])));
     s.write(2, KEY);
+    assert!(!s.w.mentions(gone));
     s.opens();
+    assert!(s.secrets.values().is_empty(), "nothing is kept before it is finished");
+    // Told that Ai is ready, a person who leaves has it: the key is kept, and nothing is begun.
+    assert!(s.w.mentions("Your key is kept, and is not asked for again.") && !s.w.says("Not now") && s.w.says("Done"));
     s.w.key("escape");
-    assert!(!hands::setting_up(&s.w.hands.app), "Esc puts it away");
+    let app = &s.w.hands.app;
+    assert!(!hands::setting_up(app) && !hands::open(app) && app.settings().ai.connection().is_some());
+    assert_eq!(s.secrets.values(), [KEY]);
     hands::set_open(&mut s.w.hands.app, true);
     s.w.settled();
-    s.on("Get a key from Anthropic");
+    assert!(!hands::setting_up(&s.w.hands.app) && hands::open(&s.w.hands.app));
     s.nowhere(KEY);
-    assert!(s.secrets.values().is_empty(), "nothing was kept");
 }
 
 #[test]

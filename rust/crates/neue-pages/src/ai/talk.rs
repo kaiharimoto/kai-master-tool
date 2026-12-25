@@ -39,6 +39,8 @@ pub(super) const OPTION: &str = "ai:option:";
 pub(super) const OWN: &str = "ai:own";
 pub(super) const ANSWER: &str = "ai:answer";
 pub(super) const FIX: &str = "ai:fix";
+/// Asks again what a dropped line left unanswered.
+pub(super) const AGAIN: &str = "ai:again";
 /// What something to ask first begins with, then its place.
 pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
@@ -367,6 +369,10 @@ impl Talk<'_> {
                 if problem.auth {
                     let style = ActionStyle { goes: true, ..ActionStyle::default() };
                     parts.push(self.action("Fix the connection", FIX.into(), style).outside(vec![kit.flush_start()]));
+                } else if ai.can_ask_again(self.app) {
+                    // Its words are in the conversation: once the line is back, they are not typed twice.
+                    let again = self.action("Ask again", AGAIN.into(), ActionStyle::default());
+                    parts.push(again.outside(vec![kit.flush_start()]));
                 }
                 self.apart(self.unit(2), parts)
             }),
