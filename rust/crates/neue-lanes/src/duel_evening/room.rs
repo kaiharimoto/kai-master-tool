@@ -2,7 +2,7 @@
 //! screen has them. Now and then a move is taken back and made again, and a player or a watcher joins again in the middle.
 //! The table comes to the same cards; nobody is sent a card they may not see; and whoever joins again reads the same log.
 
-use neue_core::duel::action::{Answer, DuelAction, Place};
+use neue_core::duel::action::{Answer, DuelAction, Note, Place};
 use neue_core::duel::log::{DuelGame, DuelRecord};
 use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
 use neue_core::duel::net::duel_mirror;
@@ -264,6 +264,11 @@ impl Room<'_> {
     }
 }
 
+/// A note by nobody.
+fn talk(text: &str) -> DuelAction {
+    DuelAction::Note(Note { text: text.to_string(), seat: None })
+}
+
 /// The duel at a room's table: how often a move was taken back and somebody joined again, and the table it came to.
 /// And, for the judge, whether its log holds the same moves in the same order: then what holds of one log holds of the other.
 pub fn again(record: &DuelRecord, catalog: &dyn DuelCatalog, n: u64, heard: &Heard) -> (String, Option<String>) {
@@ -302,8 +307,13 @@ pub fn again(record: &DuelRecord, catalog: &dyn DuelCatalog, n: u64, heard: &Hea
     for i in 0..room.screens.len() {
         room.send(i, true);
     }
-    let made = room.table.game.played().iter().skip(dealt.cursor).map(|e| (e.seat, &e.action));
-    let same = made.eq(record.entries.iter().skip(dealt.cursor).map(|e| (e.seat, &e.action)));
-    let other = (!same).then(|| "rule: a room's log holds other moves than were made there".to_string());
+    // A room signs a note with whoever sent it.
+    let made = |a: &DuelAction| if let DuelAction::Note(n) = a { talk(&n.text) } else { a.clone() };
+    let moves = |g: &DuelGame| g.played().iter().map(|e| (e.seat, made(&e.action))).collect::<Vec<_>>();
+    let (here, there) = (moves(&room.table.game), moves(&room.plain));
+    let other = (here != there).then(|| {
+        let k = here.iter().zip(&there).position(|(a, b)| a != b).unwrap_or(here.len().min(there.len()));
+        format!("rule: a room's log holds {:?} where {:?} was made", here.get(k), there.get(k))
+    });
     (format!("{} back {} again {}", room.backs, room.joins, room.table.game.cursor), other)
 }
