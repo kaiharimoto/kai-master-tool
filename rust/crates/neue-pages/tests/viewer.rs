@@ -264,8 +264,8 @@ fn an_edit_says_how_far_it_moved_a_question_and_a_card_what_a_copy_more_would() 
     w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, 0));
     w.key("delete");
     w.settled();
-    // As Kotlin has it: a question first counted after it is written says nothing of the edit that follows.
-    assert!(!w.said().iter().any(|said| said.starts_with('\u{2212}') && said.contains('.')));
+    // What it came to as it was written is what the first edit after it is measured from (B602).
+    assert!(w.said().iter().any(|said| said.starts_with('\u{2212}') && said.contains('.')));
     w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, 3));
     w.key("delete");
     w.settled();

@@ -272,7 +272,7 @@ fn closing_says_goodbye_and_keeps_the_duel() {
     roll(&mut t, &mira);
     mira.told();
     t.click("duel:bar:table");
-    t.choose("The Lounge\u{2026}");
+    t.choose("The Lounge's lobby\u{2026}");
     t.click("loungedesk:close");
     let (told, gone) = mira.told();
     assert!(gone && matches!(told.last(), Some(LoungeWire::Rejected(r)) if r.reason == "kai closed the Lounge"));
@@ -686,4 +686,19 @@ fn the_log_of_a_room_talks_to_ai() {
     until(&mut t, "its answer", |t| part(t, "(to you) Heard: kai asks: And my hand?"));
     assert!(t.window.says("kai (just Ai): And my hand?"));
     assert!(talk(&mira).iter().all(|text| !text.contains("my hand")), "nobody else hears of it");
+}
+
+/// Ai is let in and kept out from the table itself, where the room's page is not on show (B367).
+#[test]
+fn the_table_menu_lets_ai_into_the_room_and_keeps_it_out() {
+    let (mut t, _door, mira, _kim) = dealt();
+    let _script = connected(&mut t.window.hands.app);
+    roll(&mut t, &mira);
+    for (label, there) in [("Let Ai into this room", true), ("Keep Ai out of this room", false)] {
+        t.click("duel:bar:table");
+        assert!(t.window.menu().iter().any(|row| row.contains("lobby")), "{:?}", t.window.menu());
+        t.choose(label);
+        tick(&mut t);
+        assert_eq!(client(&t).room().expect("still in it").ai, there, "{label}: {:?}", client(&t).problem);
+    }
 }

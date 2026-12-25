@@ -672,7 +672,7 @@ word on why, never deleted.
 
 - **Seen** on 2026-12-15, porting the deck's editing to Rust (lanes `deck-editor`, `deck-history`, `deck-marks`,
   which hold the port to these answers on purpose):
-  - A group's mark never settles when more than 37 groups share an initial (`GroupMarks.kt:36,66`): the search for a
+  - (Mended, B8.) A group's mark never settles when more than 37 groups share an initial (`GroupMarks.kt:36,66`): the search for a
     free mark has 36 suffixes and `first { it !in taken }` then never returns, so the app would hang.
   - A group named with an emoji first gets half of it as its mark (`GroupMarks.kt:80,82` cut by UTF-16 unit).
   - What uses a card is matched by substring and ignoring case (`DeckDependents.kt:33-34`): "Made-up Twin" also
@@ -785,7 +785,7 @@ word on why, never deleted.
 
 - **Seen** on 2026-12-22, in the code, porting Present to Rust (R7.7a), which copies both on purpose. Neither has been
   seen in the app.
-  - `PresentWriter` takes any number for a text's size (`PresentWriter.kt:380`, read at `:215`), and `"NaN"` or `1e39`
+  - (Mended, B7.) `PresentWriter` takes any number for a text's size (`PresentWriter.kt:380`, read at `:215`), and `"NaN"` or `1e39`
     reads as one. The JSON writer refuses such a number, so every later save of that presentation fails
     (`Presentations.kt:449`), and what the person does to it after that is lost when the app closes.
   - A colour or a group's name given as a list or an object, or a fill that does not read, throws past `apply`, which
@@ -808,7 +808,7 @@ word on why, never deleted.
   the fixture and the Rust port in the same commit.
 - **Size** S. **Release** Desktop.
 
-### 101. Folding a playbook entry into itself deletes it, found porting the playbook to Rust
+### 101. Folding a playbook entry into itself deletes it, found porting the playbook to Rust (mended, B6)
 
 - **Seen** on 2026-12-22, in the code, porting the playbook to Rust (R6.4a), which copies it on purpose. Not seen in the app.
   `PlaybookEdits.merge` leaves the kept entry out of the ones it folds by comparing ids exactly as they were typed

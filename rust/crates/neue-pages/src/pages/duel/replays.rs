@@ -48,7 +48,8 @@ pub struct ReplayInfo {
     pub entries: usize,
     /// Every step of its log, the deal's own included: what a review counts.
     pub steps: usize,
-
+    /// The print of those steps.
+    pub print: String,
     /// The decks that met, or who sat.
     pub decks: String,
     /// It was played on from another replay.
@@ -69,6 +70,8 @@ pub struct Replay {
     pub speed: f32,
     /// It is in the library.
     pub kept: bool,
+    /// The print of its steps, by which a review knows them.
+    pub print: String,
     /// Its turns, phases and notes.
     pub marks: Vec<Mark>,
     /// The entries that no longer fit the table after an edit.
@@ -106,6 +109,7 @@ impl Replay {
             playing: 0,
             speed: 1.0,
             kept,
+            print: DuelCodec::print(&record),
             marks: replays::marks(&record.entries),
             refused: replays::refused(&record)?,
             table: table(&record, &folds, at)?,
@@ -138,6 +142,7 @@ impl Replay {
         self.folds.sync(&record.entries)?;
         let at = at.min(record.entries.len());
         self.table = table(&record, &self.folds, at)?;
+        self.print = DuelCodec::print(&record);
         self.marks = replays::marks(&record.entries);
         self.refused = replays::refused(&record)?;
         self.record = Rc::new(record);
@@ -256,6 +261,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         saved: if r.saved > 0 { r.saved } else { modified },
         entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
         steps: r.entries.len(),
+        print: DuelCodec::print(r),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
     }

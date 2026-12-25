@@ -76,6 +76,24 @@ class BookUpgradeTest {
         assertEquals("Start here", BookUpgrade.find(old, old.chapters[1].id)!!.title)
     }
 
+    /** B22: such a title is no Latin word, and every name asked held those none. */
+    @Test
+    fun aChapterTitledInAnotherScriptIsFoundByItsOwnTitleAlone() {
+        val b = old.copy(chapters = listOf(GuideBook.Chapter("ja", "\u5148\u653b\u306e\u52d5\u304d", sections = old.chapters[0].sections)) + old.chapters)
+        assertEquals("The math", BookUpgrade.find(b, "the MATH")!!.title)
+        assertNull(BookUpgrade.find(b, "Side decking"))
+        assertEquals("ja", BookUpgrade.find(b, " \u5148\u653b\u306e\u52d5\u304d")!!.id)
+        assertNull(BookUpgrade.find(b, "\u5f8c\u653b"))
+        assertNull(BookUpgrade.find(b, " "))
+    }
+
+    /** B22: a chapter still planned has nowhere to put a block, whatever it is called. */
+    @Test
+    fun aPlannedChapterGainsNothingAndStopsNothing() {
+        val b = GuideBook("T", chapters = listOf(GuideBook.Chapter("p", "Simultaneous Equation Cannons")))
+        assertEquals(emptyList(), BookUpgrade.plan(b, listOf("Simultaneous Equation Cannons")).single().steps)
+    }
+
     @Test
     fun thePlanNamesBlocksByIdKeepsEveryWordAndWritesNothing() {
         val plans = BookUpgrade.plan(old)

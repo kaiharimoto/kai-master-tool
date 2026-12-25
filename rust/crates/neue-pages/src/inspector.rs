@@ -165,7 +165,8 @@ pub(crate) fn copies(kit: &Kit, state: &BuilderState, own: &str, card: &Card) ->
     if home == DeckSection::Main && in_main > 0 && size > 0 {
         children.push(kit.words(
             &format!(
-                "Opening hand in {size} cards \u{b7} {} going first \u{b7} {} going second",
+                "Opening hand in {size} {} \u{b7} {} going first \u{b7} {} going second",
+                if size == 1 { "card" } else { "cards" },
                 percent(opening_hand_odds(in_main, size, 5)),
                 percent(opening_hand_odds(in_main, size, 6)),
             ),

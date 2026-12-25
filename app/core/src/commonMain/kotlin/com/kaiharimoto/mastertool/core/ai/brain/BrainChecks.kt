@@ -50,9 +50,11 @@ object BrainChecks {
     private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = false }
 
     /** A bare array, for good; a record that cannot be read is passed over. */
-    fun read(text: String?): List<BrainCheck> = text?.let { t ->
-        runCatching { JSON.decodeFromString(ListSerializer(BrainCheck.serializer()), t) }.getOrNull()
-    }.orEmpty()
+    fun read(text: String?): List<BrainCheck> = readOrNull(text).orEmpty()
+
+    /** [read], telling a file that does not read (null) from an empty one: for whoever writes it back. */
+    fun readOrNull(text: String?): List<BrainCheck>? =
+        if (text.isNullOrBlank()) emptyList() else runCatching { JSON.decodeFromString(ListSerializer(BrainCheck.serializer()), text) }.getOrNull()
 
     fun write(list: List<BrainCheck>): String = JSON.encodeToString(ListSerializer(BrainCheck.serializer()), list)
 

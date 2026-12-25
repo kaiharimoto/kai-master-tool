@@ -128,7 +128,8 @@ class OperatorCrewStartTest {
             crew.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "Look", null, "api:x") { begun.complete(Unit); awaitCancellation() }
             withTimeout(5_000) { begun.await() }
         }
-        works("swarm-c1-u1-" + UUID.randomUUID())
+        val unit = "swarm-c1-u1-" + UUID.randomUUID()
+        works(unit)
         val start = """{"op":"start","brief":"Look at the deck.","preset":"look-only","minutes":25}"""
         val beside = op.run(OperatorTools.CREW, obj(start), "here 127.0.0.1")
         assertFalse(beside.error, beside.text)
@@ -141,6 +142,9 @@ class OperatorCrewStartTest {
         withTimeout(5_000) { while (other in h.ai.crews.working) delay(20) }
         val said = op.run(OperatorTools.AI_SAY, obj("""{"words":"What is the deck?","new":true}"""), "here 127.0.0.1")
         assertFalse("a crew is working" in said.text, said.text)
+        // Left at work, it wrote once a minute into the tests' folder, and what another test saw change was not its own.
+        h.ai.crews.stop(unit)
+        withTimeout(5_000) { while (unit in h.ai.crews.working) delay(20) }
     }
 
     @Test

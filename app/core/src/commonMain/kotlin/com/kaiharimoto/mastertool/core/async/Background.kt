@@ -57,6 +57,13 @@ object Background {
         return KeyScrub.line(own + cause, 300)
     }
 
+    /**
+     * What kind of error [e] is, and its cause's: all that is written down of one, since the log goes into a file somebody may
+     * send, and a message can quote what the person typed or a file's words (B626). [words] is for the person's own screen.
+     */
+    fun kind(e: Throwable): String =
+        (e::class.simpleName ?: "Error") + e.cause?.takeIf { it !== e }?.let { " (${it::class.simpleName ?: "Error"})" }.orEmpty()
+
     /** The time a failure is stamped with; the tests set it. */
     var clock: () -> Long = { 0L }
 }

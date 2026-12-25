@@ -12,6 +12,8 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use crate::set::Sets;
+
 use skia_safe::textlayout::{FontCollection, TypefaceFontProvider};
 use skia_safe::{FontMgr, Typeface};
 
@@ -67,6 +69,8 @@ struct Kept {
     /// The same files, and the system's own fonts for a letter none of them has: made when they are first asked for, since the
     /// system's fonts are looked through then.
     wide: OnceCell<FontCollection>,
+    /// Words set in them lately.
+    sets: Sets,
 }
 
 thread_local! {
@@ -74,13 +78,20 @@ thread_local! {
     static SYSTEM: FontMgr = FontMgr::new();
 }
 
+/// Skia chooses the fastest drawing this processor can do, and does it the slow way until it is asked to. It is the whole program's,
+/// and moves some pixels by a level: a test that holds two pictures to each other and makes no fonts asks for it before the first,
+/// or another test may between the two. A page in a browser has the one kind it was built with.
+pub fn draws_its_fastest() {
+    #[cfg(not(target_os = "emscripten"))]
+    skia_safe::graphics::init();
+}
+
 impl Fonts {
     /// Every file's typeface, made anew. Skia keeps the glyphs it has rasterised by typeface, and `SkParagraph` the text
     /// it has shaped by collection, so a caller that wants nothing carried over makes its own.
     pub fn new() -> Result<Self, String> {
-        // Skia chooses the fastest drawing this processor can do, and does it the slow way until it is asked to. Asked here, since
-        // nothing is drawn before there are fonts.
-        skia_safe::graphics::init();
+        // Asked here, since the app draws nothing before there are fonts.
+        draws_its_fastest();
         // Linux: Skia's FreeType manager with no system font in it, as the specimen's pictures were drawn. Windows and
         // the Mac, whose prebuilt Skia has none: the system's own (DirectWrite, Core Text), which is also what Compose
         // draws with there. Either way it only turns these files' bytes into faces; no system font reaches the page.
@@ -98,7 +109,10 @@ impl Fonts {
         let mut collection = FontCollection::new();
         collection.set_asset_font_manager(files.clone());
         collection.disable_font_fallback();
-        Ok(Fonts { kept: Rc::new(Kept { files, faces, collection, wide: OnceCell::new() }), widened: false })
+        Ok(Fonts {
+            kept: Rc::new(Kept { files, faces, collection, wide: OnceCell::new(), sets: Sets::default() }),
+            widened: false,
+        })
     }
 
     /// The same for words somebody else wrote, a person or a model: a letter the family lacks is drawn in the system's own
@@ -113,6 +127,16 @@ impl Fonts {
     /// person reads names in. Whatever the family has is drawn from it, as [`Fonts::new`]'s is.
     pub fn for_a_person() -> Result<Self, String> {
         Self::new().map(Fonts::widened)
+    }
+
+    /// The words set in them lately.
+    pub(crate) fn sets(&self) -> &Sets {
+        &self.kept.sets
+    }
+
+    /// Whether a letter the family lacks is drawn in the system's own.
+    pub(crate) fn is_widened(&self) -> bool {
+        self.widened
     }
 
     /// The collection, for a paragraph to be built in.

@@ -19,7 +19,7 @@ use crate::kotlin;
 /// `AnthropicBackend.PROVIDER`: whose blocks a turn's own are.
 pub(crate) const PROVIDER: &str = "anthropic";
 /// Where it is asked when a connection does not say.
-pub(crate) const HOME: &str = "https://api.anthropic.com";
+const HOME: &str = "https://api.anthropic.com";
 
 /// A request, apart from the key.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,9 +38,14 @@ pub fn model(request: &TurnRequest) -> &str {
     if kotlin::is_blank(&request.model) { anthropic_models::DEFAULT } else { &request.model }
 }
 
+/// Where a connection asks: `base`, or [`HOME`] when it is blank.
+pub(crate) fn home(base: Option<&str>) -> &str {
+    base.filter(|b| !kotlin::is_blank(b)).unwrap_or(HOME)
+}
+
 /// An address under `base`, or under [`HOME`] when it is blank.
 fn address(base: Option<&str>, path: &str) -> String {
-    let base = base.filter(|b| !kotlin::is_blank(b)).unwrap_or(HOME);
+    let base = home(base);
     format!("{base}{}{path}", if base.ends_with('/') { "" } else { "/" })
 }
 

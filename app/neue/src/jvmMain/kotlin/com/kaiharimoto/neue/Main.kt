@@ -34,6 +34,7 @@ import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.operator.Unattended
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.prefs.Renderer
+import com.kaiharimoto.mastertool.core.layout.WindowPlace
 import com.kaiharimoto.mastertool.core.prefs.WindowBounds
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
@@ -83,6 +84,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.TimeZone
 
 /**
  * Neue Master Tool.
@@ -213,6 +215,14 @@ private fun crashNote(trace: String): Note {
     )
 }
 
+/** The screens there are now, in the units a window is placed in; none where the system does not say. */
+private fun screensNow(): List<WindowPlace.Screen> = runCatching {
+    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { device ->
+        val at = device.defaultConfiguration.bounds
+        WindowPlace.Screen(at.x.toFloat(), at.y.toFloat(), at.width.toFloat(), at.height.toFloat())
+    }
+}.getOrDefault(emptyList())
+
 @Composable
 private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -> Unit) {
     val h = rememberHolders(deps) { scope ->
@@ -240,7 +250,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     var placed by remember { mutableStateOf(false) }
     LaunchedEffect(saved) {
         if (!placed && saved != null) {
-            windowState.position = WindowPosition(saved.x.dp, saved.y.dp)
+            // On a screen that is gone it would open where nobody can reach it (B107): the system's own place then.
+            if (WindowPlace.reachable(saved, screensNow())) windowState.position = WindowPosition(saved.x.dp, saved.y.dp)
             windowState.size = DpSize(saved.width.dp, saved.height.dp)
             if (saved.maximised) windowState.placement = WindowPlacement.Maximized
             placed = true
@@ -527,6 +538,7 @@ private fun buildDependencies(): AppDependencies {
         updater = ReleasePageUpdater,
         newDeckId = { UUID.randomUUID().toString() },
         now = System::currentTimeMillis,
+        offsetAt = { TimeZone.getDefault().getOffset(it).toLong() },
         imageCacheDir = File(Platform.dataDir, "card-art").absolutePath,
     )
 }

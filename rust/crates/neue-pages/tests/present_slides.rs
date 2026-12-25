@@ -3,6 +3,10 @@
 //! text.
 #![cfg(target_os = "linux")]
 
+#[allow(dead_code)] // The same file as the pages' tests', of which this takes a picture's half.
+#[path = "common/answers.rs"]
+mod answers;
+
 use std::path::{Path, PathBuf};
 
 use neue_core::present::play::builds::ElementState;
@@ -132,7 +136,7 @@ fn wrong(slides: &[&str]) -> Vec<String> {
     let faces = SlideFaces::new().expect("the faces");
     let mut wrong = Vec::new();
     for (slide, theme, file) in references().into_iter().filter(|(slide, ..)| slides.contains(&slide.as_str())) {
-        let theirs = Picture::decode(&std::fs::read(&file).expect("the reference")).expect("a PNG");
+        let theirs = Picture::decode(&std::fs::read(answers::kept(&file)).expect("the reference")).expect("a PNG");
         let mut ours = drawn(&slide, &theme, (1920, 1080), &faces);
         // `NEUE_SHOTS_OUT=<folder>`: each is kept there, to be laid beside Kotlin's.
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
@@ -146,6 +150,9 @@ fn wrong(slides: &[&str]) -> Vec<String> {
             }
         }
         let raster = page::compare_within(&theirs, &ours, [0, 0, 1920, 1080]).expect("compared");
+        if answers::alone(&file, raster.max > NEAR, &ours) {
+            continue;
+        }
         if raster.max > NEAR {
             wrong.push(format!("{slide} in {theme}: {raster:?}"));
         }

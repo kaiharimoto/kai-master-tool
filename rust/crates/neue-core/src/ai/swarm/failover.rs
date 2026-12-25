@@ -5,8 +5,8 @@
 //! Parity lane: `swarm-campaign`.
 
 use super::campaign::{Campaign, RUNNING, RouteStep};
-use super::campaign_log::{CampaignView, UNIT_RUNNING, UnitView};
-use super::keep::draft::{self, AWAITING_KEEPER, Draft, WAITING};
+use super::campaign_log::{CampaignEntry, CampaignView, UNIT_RUNNING, UnitView, kinds};
+use super::keep::draft::{self, AWAITING_KEEPER, Draft, HELD, WAITING};
 use crate::ai::blind_work;
 use crate::ai::web::untrusted;
 use crate::ai::{double_to_long, long_to_double, take};
@@ -189,6 +189,47 @@ pub fn writing_allowed(waiting: usize, campaign: &Campaign) -> bool {
 pub fn backlog_words(waiting: usize, connection: &str) -> String {
     let s = if waiting == 1 { "" } else { "s" };
     format!("the advisor is waiting on {connection}; {waiting} draft{s} wait")
+}
+
+/// `ForReview`: what a campaign waits for the person with (kai, 25 December 2026; `X.md` §5.4). Once [`MOST`](for_review::MOST)
+/// of its drafts are held for them, whatever held each, nothing that asks a model starts: no unit, planner, advisor or sitting.
+/// What is under way ends as ever, and the engine's own checks go on. It is read from the drafts each time and is no pause of the
+/// person's: the campaign goes on by itself once fewer wait. **Nothing is ever kept or thrown away to get there.**
+pub mod for_review {
+    use super::{CampaignEntry, Draft, HELD, RUNNING, kinds};
+
+    /// `ForReview.MOST`.
+    pub const MOST: usize = 20;
+    /// `ForReview.WAITS`: why a draft waits while its campaign does.
+    pub const WAITS: &str = "the advisor is asked again once fewer than 20 drafts wait for you";
+
+    /// `ForReview.held(drafts)`.
+    #[must_use]
+    pub fn held(drafts: &[Draft]) -> usize {
+        drafts.iter().filter(|d| d.state == HELD).count()
+    }
+
+    /// `ForReview.full(held)`.
+    #[must_use]
+    pub fn full(held: usize) -> bool {
+        held >= MOST
+    }
+
+    /// `ForReview.words(state, held)`: what a campaign in `state` says beside it; empty while it waits for nobody, or is paused
+    /// or stopped.
+    #[must_use]
+    pub fn words(state: &str, held: usize) -> String {
+        if state == RUNNING && full(held) { format!("Waiting for you: {held} drafts to review") } else { String::new() }
+    }
+
+    /// `ForReview.turn(log, held)`: the line its log takes now, as it begins to wait or goes on; none when that is said already,
+    /// so that it is told once a spell.
+    #[must_use]
+    pub fn turn(log: &[CampaignEntry], held: usize) -> Option<&'static str> {
+        let said = log.iter().rev().find(|e| e.kind == kinds::REVIEW_WAITS || e.kind == kinds::REVIEW_OVER);
+        let waits = said.is_some_and(|e| e.kind == kinds::REVIEW_WAITS);
+        (full(held) != waits).then_some(if waits { kinds::REVIEW_OVER } else { kinds::REVIEW_WAITS })
+    }
 }
 
 /// `WarnLine.Reading`: a day's spend against the line.

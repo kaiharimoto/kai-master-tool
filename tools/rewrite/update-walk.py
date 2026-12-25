@@ -189,8 +189,9 @@ class Mac:
 
     def there(self):
         bundles = [one for one in Path("/Applications").glob("Neue Rust Preview*")]
-        about = str(self.bundle / "Contents/Info.plist")
-        held = run("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", about, fails=True).stdout.split()
+        about = self.bundle / "Contents/Info.plist"
+        # Asked of a file that is not there, it answers with a sentence.
+        held = run("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", str(about)).stdout.split() if about.is_file() else []
         return held, [str(one) for one in bundles]
 
     def beside(self):

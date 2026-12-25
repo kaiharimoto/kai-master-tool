@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 
+use crate::sums::hex_text;
 use neue_core::ai::course::browse_guard::{self, PageElement};
 use neue_core::ai::course::course::{self, Course};
 use neue_core::ai::course::course_brief::{self, CourseSkill};
@@ -17,7 +18,6 @@ use neue_core::ai::course::study_queue::{self, Step};
 use neue_core::ai::course::transcript::{self, Line, Transcript};
 use neue_core::ai::course::{chapters, course_orphans, human_pace};
 use neue_core::kotlinx::{self, Config, Typed};
-use neue_core::sync::sha256::hex_text;
 use neue_parity::double_bits;
 use serde_json::{Value, json};
 
@@ -115,7 +115,11 @@ pub fn course_guard(input: &Value) -> Value {
         "inGuide" => json!(browse_guard::in_guide(text(input, "href"), &course_at(input))),
         "absolute" => json!(chapters::absolute(text(input, "href"), text(input, "page"))),
         "click" => {
-            json!(browse_guard::click_refusal(&read::<PageElement>(text(input, "element")), &course_at(input)))
+            json!(browse_guard::click_refusal(
+                &read::<PageElement>(text(input, "element")),
+                &course_at(input),
+                input.get("heard").is_some()
+            ))
         }
         "links" => chapters::from_links(&pairs(input, "links"), text(input, "start"))
             .iter()

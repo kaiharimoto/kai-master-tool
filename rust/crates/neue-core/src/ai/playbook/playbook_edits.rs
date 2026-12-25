@@ -218,14 +218,15 @@ fn by_ref(list: impl IntoIterator<Item = Source>) -> Vec<Source> {
 /// `PlaybookEdits.merge(book, keep, fold, now)`: `fold` folded into `keep`: a field `keep` lacks is taken from them, and
 /// whatever else they said is kept in its body under "Also (was id)". Entries of different kinds are never folded.
 ///
-/// An id in `fold` that is `keep` with space round it is not read as `keep` (Kotlin compares the two untrimmed), so the
-/// entry is folded into itself and goes, as it does in the shipping app.
+/// They are compared by the entries they are, not as they were typed: `" line-1"` is `line-1`, which is never folded into
+/// itself.
 #[must_use]
 pub fn merge(book: &Playbook, keep: &str, fold: &[String], now: i64) -> Outcome {
     let Some(k) = book.entry(keep) else { return Outcome::refused(book, format!("No entry {keep}.")) };
     let mut others: Vec<&Play> = Vec::new();
-    for id in fold.iter().filter(|id| !kotlin::equals_ignore_case(id, keep)) {
+    for id in fold {
         match book.entry(id) {
+            Some(play) if play.id == k.id => {}
             Some(play) => others.push(play),
             None => return Outcome::refused(book, format!("No entry {id}.")),
         }

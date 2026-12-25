@@ -27,6 +27,8 @@ pub struct MadeUp {
     pub none: bool,
     pub cameras: Arc<AtomicUsize>,
     pub microphones: Arc<AtomicUsize>,
+    /// How many times a microphone was asked what it hears.
+    pub listened: Arc<AtomicUsize>,
     /// Why the camera would not open.
     pub refuses: Mutex<Option<String>>,
     /// The person is still being asked whether the camera may be used.
@@ -72,9 +74,11 @@ impl MadeUp {
             return Err(why);
         }
         let (held, mut open, mut loud) = (Held::new(&self.microphones), false, 0);
+        let listened = Arc::clone(&self.listened);
         Ok(Box::new(move || {
             let _ = &held;
             std::thread::sleep(Duration::from_millis(5));
+            listened.fetch_add(1, Ordering::SeqCst);
             // Never quite as loud as before, as a voice is.
             loud = 1 - loud;
             if std::mem::replace(&mut open, true) { Heard::Samples(vec![900 - loud; 40]) } else { Heard::Open(8_000) }

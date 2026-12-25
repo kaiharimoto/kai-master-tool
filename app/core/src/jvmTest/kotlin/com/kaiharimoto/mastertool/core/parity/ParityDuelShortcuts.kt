@@ -904,17 +904,24 @@ internal object ParityDuelShortcuts {
             val anchors = (0 until 5).mapNotNull { x.zone(Place.Zone(x.bottom, ZoneKind.MONSTER, it)) } + listOfNotNull(x.pile(x.bottom, PileKind.GY), x.pile(1 - x.bottom, PileKind.DECK), x.pile(x.bottom, PileKind.HAND))
             anchors.flatMapIndexed { k, a -> listOf(Beside(x, a, 280f, 160f, k == anchors.size - 1, null), Beside(x, a, if (k % 2 == 0) 120f else 700f, if (k % 3 == 0) 5_000f else 90f, (k + i) % 4 == 0, 12.5f)) }
         } + listOf(Beside(l, Slot(l.width - 4f - 100f - 6f - 50f, 20f, 50f, 70f), 100f, 40f, false, null), Beside(l, Slot(l.width - 4f - 100f - 5f - 50f, 20f, 50f, 70f), 100f, 40f, false, null), Beside(l, Slot(106f, 20f, l.width - 200f, 70f), 100f, 40f, false, null), Beside(l, Slot(105f, 20f, l.width - 200f, 70f), 100f, 40f, false, null))
+        // A card's menu on a phone upright and lying down, a desk, and a table with no room: with room at a side, at neither, over it and under it.
+        val menus = listOf(Slot(0f, 0f, 360f, 640f), Slot(0f, 0f, 800f, 320f), Slot(0f, 0f, 1400f, 900f), Slot(0f, 0f, 90f, 90f)).flatMap { t ->
+            listOf(0f, 60f, 154f, 170f, 178f, 182f, 300f, 700f, 1300f).flatMap { x -> listOf(0f, 60f, 200f, 320f, 560f, 820f).map { y -> Slot(x, y, 52f, 76f) } }.filter { it.left < t.width && it.top < t.height }
+                .flatMap { card -> listOf(120f, 252f, 640f).map { h -> Triple(t, card, Slot(0f, 0f, 168f, h)) } }
+        }
         val tables = (lines.map { it.l } + beside.map { it.l }).distinct()
         return ParityCase(
             "where the window stands",
             buildJsonObject {
                 put("op", "stand"); put("tables", JsonArray(tables.map { layoutJson(it) }))
                 put("place", JsonArray(lines.map { x -> buildJsonObject { put("t", tables.indexOf(x.l)); put("lit", JsonArray(x.lit.map { slot(it) })); put("height", bits(x.height)); if (x.table) put("table", true); if (x.phone) put("phone", true) } }))
+                put("menus", JsonArray(menus.map { (table, card, menu) -> buildJsonObject { put("table", slot(table)); put("card", slot(card)); put("menu", slot(menu)) } }))
                 put("beside", JsonArray(beside.map { x -> buildJsonObject { put("t", tables.indexOf(x.l)); put("at", slot(x.at)); put("width", bits(x.w)); put("height", bits(x.h)); if (x.inHand) put("hand", true); put("gap", bits(x.gap ?: 6f)) } }))
                 put("pairs", JsonArray(pairs.map { (a, b) -> JsonArray(listOf(slot(a), slot(b))) }))
             },
             buildJsonObject {
                 put("place", JsonArray(lines.map { x -> val p = ShortcutWindow.place(x.l, x.lit, x.height, x.table, x.phone); JsonPrimitive("${p.band.name} ${slot(p.slot).content}") }))
+                put("menus", JsonArray(menus.map { (t, card, m) -> JsonArray(listOf(false, true).flatMap { hand -> listOf(1f, 2.625f).map { unit -> slot(ShortcutWindow.menu(t.width, t.height, card, m.width, m.height, hand, unit)) } }) }))
                 put("beside", JsonArray(beside.map { x -> slot(if (x.gap == null) ShortcutWindow.beside(x.l, x.at, x.w, x.h, x.inHand) else ShortcutWindow.beside(x.l, x.at, x.w, x.h, x.inHand, x.gap)) }))
                 put("pairs", JsonArray(pairs.map { (a, b) -> bits(ShortcutWindow.overlap(a, b)) }))
             },
@@ -984,7 +991,7 @@ internal object ParityDuelShortcuts {
 
     private fun window(): ParityLane = ParityLane(
         "duel-shortcut-window",
-        "ShortcutWindow body, onTable, who, verb, sentence, howMany, from, destWords, places, or, step, crumbs, count, ready, waiting, enter, back, lastWords, zoneLabel, zoneKey, zoneFor, groups, coord, chips, needs, keys, place, overlap, beside; Slot right, bottom, centerX",
+        "ShortcutWindow body, onTable, who, verb, sentence, howMany, from, destWords, places, or, step, crumbs, count, ready, waiting, enter, back, lastWords, zoneLabel, zoneKey, zoneFor, groups, coord, chips, needs, keys, place, overlap, beside, menu; Slot right, bottom, centerX",
         buildList {
             add(theWords()); add(standing())
             val all = madeUp()

@@ -12,6 +12,9 @@ package com.kaiharimoto.mastertool.core.duel
  * as the fold gave it — before anything is put into it or taken out of it.
  */
 object DuelIds {
+    /** The highest number a file may write in: the rules refuse one past it, so there is always room for the next. */
+    const val LAST = 1_000_000_000
+
     /** The first token uid and lock id used nowhere in a log. */
     data class Next(val uid: Int, val lock: Int)
 
@@ -21,8 +24,8 @@ object DuelIds {
         var lock = maxOf(end.lastLock, end.locks.maxOfOrNull { it.id } ?: 0) + 1
         entries.forEach { e ->
             when (val a = e.action) {
-                is DuelAction.Token -> a.uid?.let { uid = maxOf(uid, it + 1) }
-                is DuelAction.Lock -> a.id?.let { lock = maxOf(lock, it + 1) }
+                is DuelAction.Token -> a.uid?.takeIf { it <= LAST }?.let { uid = maxOf(uid, it + 1) }
+                is DuelAction.Lock -> a.id?.takeIf { it <= LAST }?.let { lock = maxOf(lock, it + 1) }
                 else -> Unit
             }
         }
