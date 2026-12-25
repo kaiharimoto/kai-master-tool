@@ -1123,3 +1123,12 @@ decisions are at the top of each section, each with its date (UTC).
 - **Restoring a backup is mended in both apps** (B1000 to B1004), the two that lose something with the sync release if they are read by 17:00 UTC. One damaged
   entry goes on refusing the whole backup until after the switch (IMPROVEMENTS, 113).
 - **The grey page on a phone is not the app's drawing**: the whole screen is darkened, Android's own clock with it (B999). It is looked for in Android's layers.
+- **The Shortcut window's question stands beside the table on a phone lying down** (B998): r712 put it whole in the card's column, where the lead had asked
+  for a sheet folded to one line. It covers nothing, and its buttons are always in sight.
+- **The sync release's notes name what sync can still lose**, a clock that is a day wrong among it, though two of the cases are rare: whoever loses a game
+  should not have been told that nothing is lost.
+- **A session that compares two cards on Shootout is a session like any other** (B1041): opening another deck in the builder ended it in Rust alone. Kotlin's
+  recording of a longer script showed it an hour after the script was made longer.
+- **What is written down for a bug report holds no name a person gave** (B1040), a deck's among them, in both apps and before the public release.
+- **The phone's scripts press as a screen reader does**, on both sides. That proves what a page says and does, and not that a finger reaches it; the second is
+  asked in Rust alone, at a phone's real height.
