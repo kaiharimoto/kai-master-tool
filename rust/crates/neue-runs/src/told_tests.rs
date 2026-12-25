@@ -28,12 +28,12 @@ fn learned() -> (Room, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     (room, asked)
 }
 
-fn put(room: &Room, path: &str, text: &str) {
+pub fn put(room: &Room, path: &str, text: &str) {
     room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
     room.root.write(path, text.as_bytes()).expect("kept");
 }
 
-fn open(room: &mut Room, id: &str) {
+pub fn open(room: &mut Room, id: &str) {
     room.host.app.builder.deck_id = Some(id.into());
     room.host.app.builder.name = format!("Paper {id}");
 }
