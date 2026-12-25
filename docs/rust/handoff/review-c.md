@@ -94,6 +94,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r68a`'s `81abaa9b7` and `5fe86c2da`** (B172, B649, B661, B655, B628, B9): read, their tests run in both apps, yes. Asked for after
   it: deleting the presentation that could not be saved leaves `saveProblem` standing, and a sync stops at it until another save.
 - B682 to B684 were read by the lead and are joined.
-- **Next**: what the lead gives; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
+- **`rust-work/r712`'s `87a31d8b2`** (B9, B24): read, B24's tests run, yes. B9 was taken out again at `137dec171`, and is to be joined from
+  `87a31d8b2`. **Its `02d6c5943`, `9d1c36dab`, `1257d97aa` and `e9e906a03`**: the code reads right, not yet: `coverage` fails (nine functions no
+  lane asks), and `duel_shots` (eleven pictures to be drawn again, after `rust-work/r64b-studying`'s).
+- **Next**: r712's answer to that; what the lead gives; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
