@@ -60,6 +60,14 @@ fn every_shape_an_older_build_wrote_reads_and_what_it_held_comes_back() {
     assert!(shapes.len() >= 55 && kinds.len() >= 25, "{} shapes of {} kinds", shapes.len(), kinds.len());
 }
 
+#[test]
+fn a_file_of_a_kind_is_written_again_by_the_reader_of_that_kind() {
+    let taps = r#"{"id":"d-1","at":1,"target":"crew:c/1","kind":"good"}"#;
+    assert_eq!(files::again("ai/feedback.jsonl", taps).as_deref().map(json::parse), Some(json::parse(taps)));
+    assert_eq!(files::again("duel/replays/*.json", "{"), None, "one that does not read");
+    assert_eq!(files::again("ai/feedback.jsonl.old", taps), None, "no such kind");
+}
+
 /// What a disk leaves of a file: cut short, emptied, filled with nothing after a power cut, or with a letter changed.
 fn damaged(text: &str) -> Vec<(&'static str, Vec<u8>)> {
     let bytes = text.trim_ascii().as_bytes();

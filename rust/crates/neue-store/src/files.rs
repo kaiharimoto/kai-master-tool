@@ -187,6 +187,12 @@ pub fn kinds() -> impl Iterator<Item = &'static str> {
     KINDS.iter().map(|(pattern, ..)| *pattern)
 }
 
+/// `text` read by the core as a file of the kind `pattern` is, and written again: none when it does not read, or when there is
+/// no such kind.
+pub fn again(pattern: &str, text: &str) -> Option<String> {
+    KINDS.iter().find(|(kind, ..)| *kind == pattern).and_then(|(_, _, again)| again(text))
+}
+
 /// Whether `path` is `pattern`'s: the same number of parts, each as the pattern's says.
 fn fits(pattern: &str, path: &str) -> bool {
     let part = |pattern: &str, name: &str| match pattern.split_once('*') {
