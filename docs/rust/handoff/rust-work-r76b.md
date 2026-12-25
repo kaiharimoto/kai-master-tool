@@ -569,8 +569,22 @@ the disk through Rust's own library; what a flush costs there is not known. Nor 
 process (`neue-store/tests/first_start.rs`, two tests nobody runs unasked). *A night of the Rust app* runs it instead of a night when
 started by hand with `first_start` ticked. One file in nine is a picture; 6,000 come to 261 MB. How large a real folder is nobody has said.
 
-- Run here on Linux: 0.2, 1.4 and 4.7 seconds. **The Windows and Mac halves were never run**, `forget.ps1` among them. Where the system does not
-  forget, the script says so and goes on, and the column of a small file read shows it: near 0.1 ms is memory or a very fast disk.
+- Run on 25 December on GitHub's machines (51802106894, at aadb03d2e), in seconds, the wait being what follows the copy less the sums:
+
+  | | Files | Copied | Waited for | In all |
+  | --- | --- | --- | --- | --- |
+  | Windows, the system's disk | 1,000 | 4.7 | 2.0 | 7.0 |
+  | | 6,000 | 16.2 | 6.9 | 24.6 |
+  | | 20,000 | 38.4 | 14.4 | 57.8 |
+  | Windows, the other disk | 6,000 | 5.8 | 8.1 | 14.9 |
+  | A Mac, Apple silicon | 1,000 | 0.7 | 0.1 | 0.8 |
+  | | 6,000 | 2.5 | 0.1 | 3.0 |
+  | | 20,000 | 12.5 | 0.3 | 13.9 |
+
+  Neither script failed, and Windows raised no error at being told to forget. Those are fast disks of a data centre, and once each: a PC's own disk was
+  not measured. The Mac's waits are short enough to doubt that its disk, a made-up one, waits for anything.
+- Where the system does not forget, the script says so and goes on, and the column of a small file read shows it: near 0.1 ms is memory or a
+  very fast disk.
 - The two columns after the last file copied tell the wait: what is left of the first once the second, the sums, is taken from it.
 - A push to a `claude/**` branch that carries the changed workflow also starts its half hour of the soak, as any change to that file does.
 
