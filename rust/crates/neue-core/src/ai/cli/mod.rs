@@ -6,6 +6,7 @@ pub mod codex;
 
 use crate::ai::agent_loop::TurnRequest;
 use crate::ai::chat::{ChatTurn, Role};
+use crate::ai::providers::providers::{self, Wire};
 use crate::ai::take;
 use crate::ai::tool_spec::content_or_null;
 use crate::json::{self, Element, Object};
@@ -41,6 +42,24 @@ impl CliWeb {
             return Self::default();
         }
         Self::offered(&request.tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>())
+    }
+
+    /// `CliWeb.inHands(provider, tools, open)`: whether the provider's own web is in the hands of a turn on `provider` offered
+    /// `tools`, where the person's word and the run's profile leave it `open`: an OpenAI-compatible endpoint has none. What an
+    /// agent's request is given and what marks it as reading outside from its start are both this answer. A provider this build
+    /// does not know is taken to have one.
+    #[must_use]
+    pub fn in_hands(provider: &str, tools: &[&str], open: bool) -> bool {
+        let none = providers::by_id(Some(provider)).is_some_and(|p| p.wire == Wire::OpenaiCompat);
+        open && !none && Self::offered(tools) != Self::default()
+    }
+
+    /// `CliWeb.byItself(model)`: whether it reads the web by itself, asked or not and with no tool of the app's. Read off its
+    /// name, the only thing that says so; what it writes is marked as read outside.
+    #[must_use]
+    pub fn by_itself(model: &str) -> bool {
+        let model = kotlin::lowercase(model);
+        [":online", "perplexity/", "sonar", "-search", "deep-research"].iter().any(|word| model.contains(word))
     }
 }
 

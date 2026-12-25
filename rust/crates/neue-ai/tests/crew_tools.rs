@@ -215,6 +215,45 @@ fn what_a_provider_is_asked_is_held_to_the_mode_and_the_profile() {
     assert!(room.crews.of("free").snapshot().spent.cost_usd.is_some_and(|cost| cost > 0.0));
 }
 
+/// A task is marked as reading outside from its start only where the provider's own web is in its hands: on a connection that has
+/// one, and offered a web tool; and its request is given just that.
+#[test]
+fn a_task_is_marked_only_where_the_providers_web_is_in_its_hands() {
+    let scout = agent_role::scout();
+    let blind = agent_role::AgentRole {
+        tools: scout.tools.iter().filter(|t| !t.starts_with("web_")).cloned().collect(),
+        ..scout.clone()
+    };
+    let scripted = "scripted";
+    for (provider, model, role, web, marked) in [
+        ("anthropic", scripted, &scout, true, true),
+        ("claude-code", scripted, &scout, true, true),
+        ("custom", scripted, &scout, false, false),
+        ("anthropic", scripted, &blind, false, false),
+        // One that searches by itself is given nothing, and marked all the same.
+        ("custom", "made-up/lamp:online", &blind, false, true),
+    ] {
+        let room = Room::new();
+        held(&room.desk.prefs).tiers = TierPrefs { outward: ALLOW.into(), ..plain("{}") };
+        held(&room.desk.prefs).connections[0].provider = provider.into();
+        held(&room.desk.prefs).connections[0].model = model.into();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let a = asked.clone();
+        room.mind(move |_, request, _| {
+            held(&a).push(request.server_web);
+            vec![answers("Done")]
+        });
+        assert_eq!(room.crews.spawn(&Ask::new("c1", Some(role), chat::MODE_CHAT)).refused, None);
+        ended(&room, "c1");
+        let marks = room.crews.reviews().outside().of("c1", "t1");
+        assert_eq!(
+            (marks.len(), held(&asked).clone()),
+            (usize::from(marked), vec![web]),
+            "{provider} {model}: {marks:?}"
+        );
+    }
+}
+
 /// A transcript past its cap is kept no more, and its task is said to be one that cannot be taken up again.
 #[test]
 fn a_transcript_past_its_cap_is_let_go_of() {

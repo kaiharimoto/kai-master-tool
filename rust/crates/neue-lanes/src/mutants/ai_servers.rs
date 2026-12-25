@@ -874,6 +874,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLI,
+        from: "open && !none && Self::offered(tools) != Self::default()",
+        to: "open && Self::offered(tools) != Self::default()",
+        what: "a web in the hands of a provider that has none",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "open && !none && Self::offered(tools) != Self::default()",
+        to: "open && !none",
+        what: "a web in the hands of a turn offered no web tool",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "let model = kotlin::lowercase(model);",
+        to: "let model = model.to_string();",
+        what: "a model that searches by itself in one spelling",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
         from: "kotlin::lowercase(t).contains(\"no conversation",
         to: "t.contains(\"No conversation",
         what: "a lost session in one spelling",
