@@ -90,6 +90,10 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
         }
 
+        // The sample guide: for the tests and the studio, and in nothing that is shipped.
+        commonTest {
+            kotlin.srcDir("src/samples/kotlin")
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
