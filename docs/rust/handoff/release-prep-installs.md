@@ -195,7 +195,7 @@ ports of `store-rows`. What came after is being checked whole.
   Neue" seen on Windows; a deck *changed* and one *deleted* over the Kotlin app's own data; Windows shut down with Neue open.
 - **Day 1's steps walked on Windows**, switch trial 51829048264 (f1cfa0e10), green: both checks from the program taken out of the installer, the
   installer alone, Neue opened from its icon with every deck and closed by its window, by `taskkill`, and by an installer run over it. Nobody waits
-  for winit's second window ([the table](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows)), so B996 is none.
+  for winit's second window ([the table](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows)), so that fear was none, and B996 is another.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
