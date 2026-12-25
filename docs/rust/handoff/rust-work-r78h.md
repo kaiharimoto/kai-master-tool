@@ -221,3 +221,11 @@ It says of the app only that it drew nothing in a minute at rest, and held 164 M
 **The long day on 64793eba6** (51769543948) ended at its second step, by the script again: More's list was still gliding after the finger
 that drew it, and the press meant for Rotate met Full screen, the row below. The script waits until a row stays where it is now, asks the
 app which row it pressed and says so where it is another, and keeps the app's log of a day that ends early, which that one lost.
+
+**The preview's walk on 64793eba6** (51769543967). Neither device showed the grey page (20l): it is not seen again, and its cause is not known.
+Two reds, neither the app's fault to a person:
+
+- *The deck exported to a document*, on both: the export was written, and the app had its answer 16 ms after and told the page. B513's mend had
+  changed the log's own line, which the walk waits for. The line is as it was, and `tests/wiring.rs` holds the two together.
+- *More's Rotate asks for portrait*, on the phone: the walk read where More stood while the phone still lay down, and drew its finger there once
+  it stood up, off the screen. It waits for the turn, reads the place as it draws, waits for the row to rest and asks which row it met.
