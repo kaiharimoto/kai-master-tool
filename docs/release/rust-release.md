@@ -52,6 +52,7 @@ licences, which `rust.yml` holds. With `publish` the first job refuses where one
   address; the script waits and asks again five times.
 - `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version. Its Windows, Mac and Android halves have not run.
 - `network-watch.py`, here: it passes on the Rust app and on Kotlin 1.3.7, and refuses Kotlin 1.3.6. **Not run on GitHub yet**.
+  `network-watch-try.py` puts one fault at a time into a made-up app, thirty-three of them, and each has to be refused for its own reason. Run it after a change of the watch.
 - Steps 4 to 7 are the switch trial's own, FFmpeg in every desktop package with them. Run 51663019711 passed on all five systems on 24 December, at `b44d8b3ed`.
 - Nothing else of the draft has run. **Try it first**, as above.
 
