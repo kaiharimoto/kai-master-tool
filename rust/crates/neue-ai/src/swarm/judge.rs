@@ -4,7 +4,9 @@
 
 use std::collections::BTreeMap;
 
+use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::playbook::playbook::{Play, Playbook};
+use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::seminar::seminar::{self, Seminar};
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::campaign_decisions;
@@ -77,6 +79,17 @@ fn given_away(journal: &[JournalEntry], intent: &JournalEntry) -> bool {
     let later = journal.iter().filter(|e| e.n > intent.n && e.draft != intent.draft);
     later.into_iter().any(|e| intent.undo.iter().any(|c| c.before.is_none() && adds(e, &c.id)))
 }
+
+/// Whether what stands under the ids of a Keep that `landed` is the Keep's own, edited since or not. An id with a print of the
+/// entry's words in it is given to no other; one of before, a number alone, may have been given to somebody else's entry when the
+/// Keep never came to the playbook, so there the entry has to read as the Keep set it.
+fn its_own(stored: &Playbook, intent: &JournalEntry) -> bool {
+    let plain = |c: &EntryChange| c.before.is_none() && playbook_ids::shared(&c.id);
+    !intent.undo.iter().any(plain) || keep_apply::stands(stored, &intent.undo)
+}
+
+/// Why a draft is held whose Keep the app ended in, where what stands under its entry's id reads otherwise.
+const NOT_AS_KEPT: &str = "the app ended while this was being kept, and the playbook's entry under its id does not read as it was kept: it may be your own. Held for you";
 
 /// `d`'s Keep under way whose entries are in the playbook.
 fn landed<'a>(journal: &'a [JournalEntry], d: &Draft, stored: &Playbook) -> Option<&'a JournalEntry> {
@@ -194,10 +207,9 @@ impl Swarms {
             return Ok(true);
         }
         let Some(stored) = self.stored(&d.deck) else { return Ok(false) };
-        // Its campaign may have been stopped days ago: an entry that does not read as the Keep set it may be somebody else's, under
-        // an id the Keep never came to use.
-        let intent = landed(&journal, &d, &stored).filter(|intent| keep_apply::stands(&stored, &intent.undo));
-        let Some(intent) = intent else { return Ok(false) };
+        let Some(intent) = landed(&journal, &d, &stored).filter(|intent| its_own(&stored, intent)) else {
+            return Ok(false);
+        };
         self.finish_keep(&d, intent)?;
         Ok(true)
     }
@@ -219,7 +231,14 @@ impl Swarms {
         // A Keep the app was stopped in between its save and its journal: its entries are there, so it is checked as any Keep is
         // and settled, never applied twice and never journalled as kept without its check.
         if let Some(intent) = landed(&journal, d, &stored) {
-            return Ok(self.finish_keep(d, intent)?);
+            if its_own(&stored, intent) {
+                return Ok(self.finish_keep(d, intent)?);
+            }
+            // Edited since, or somebody else's under the same number: nobody can tell which, so it is not said to
+            // be the advisor's, nor kept a second time beside it.
+            let line = JournalEntry { reasons: vec![NOT_AS_KEPT.to_string()], ..entry_of(d, JournalOutcome::Held) };
+            self.settle(d, HELD, line)?;
+            return Ok("Held for you: its entry does not read as it was kept.".to_string());
         }
         // A campaign whose file cannot be read has no scope to check: held for the person, and said once in its log.
         if !d.campaign.starts_with(HAND) && self.campaign(&d.campaign).is_none() {
