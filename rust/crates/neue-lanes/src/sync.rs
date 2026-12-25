@@ -72,8 +72,8 @@ fn step(s: &Step) -> Value {
         Step::Tombstone { path } => json!(["tombstone", path]),
         Step::Take { path, version, republish } => json!(["take", path, said(version), republish]),
         Step::Agree { path, version } => json!(["agree", path, said(version)]),
-        Step::Conflict { path, local, remote, base, local_wins, apart: _ } => {
-            json!(["conflict", path, [local.hash, local.at], said(remote), base.as_ref().map(said), local_wins])
+        Step::Conflict { path, local, remote, base, local_wins, apart } => {
+            json!(["conflict", path, [local.hash, local.at], said(remote), base.as_ref().map(said), local_wins, apart])
         }
     }
 }
@@ -146,6 +146,15 @@ pub fn sync_plan(input: &Value) -> Value {
             let state = Map(versions(field(input, "state")));
             let out = guide_history::resume(&state, published.as_ref(), &here.into_iter().collect());
             json!(out.0.iter().map(|(k, v)| (k, said(v))).collect::<BTreeMap<_, _>>())
+        }
+        "of" => {
+            let of: Vec<Option<Version>> = field(input, "of").as_array().expect("a list").iter().map(version).collect();
+            let of: Vec<Option<&Version>> = of.iter().map(Option::as_ref).collect();
+            json!(said(&Version { guide: Some(guide_history::of(text(input, "path"), &of)), ..Version::default() }))
+        }
+        "common" => {
+            let of: Vec<Version> = field(input, "of").as_array().expect("a list").iter().filter_map(version).collect();
+            json!(guide_history::common(text(input, "path"), &of[0], &of[1]))
         }
         "peers" => {
             let state = Map(versions(field(input, "state")));

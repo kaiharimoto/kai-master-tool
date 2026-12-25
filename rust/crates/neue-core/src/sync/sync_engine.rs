@@ -75,7 +75,8 @@ impl SyncEngine<'_> {
         known: Option<&mut ManifestCache>,
     ) -> Result<(SyncState, SyncReport), SyncError> {
         let manifests = self.manifests(known)?;
-        let mine = manifests.iter().find(|m| m.device == self.device);
+        // A folder's own program may leave an older copy of a list beside it.
+        let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
         let metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();

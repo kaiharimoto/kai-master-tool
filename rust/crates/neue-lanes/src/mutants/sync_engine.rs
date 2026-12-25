@@ -120,8 +120,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "Some(b) if self.holds(&b.hash)? => self.fetch(b).ok(),",
-        to: "Some(b) if self.holds(&b.hash)? => Some(self.fetch(b)?),",
+        from: "return Ok(self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).ok());",
+        to: "return self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).map(Some);",
         what: "a spoilt content of long ago stops the merge of today",
     },
     Mutant {
@@ -158,5 +158,33 @@ pub const MUTANTS: &[Mutant] = &[
         from: "[0xED, 0xA0..=0xBF, 0x80..=0xBF, ..] => 3,\n                    [0xED, 0xA0..=0xBF, ..] => 2,",
         to: "",
         what: "half a surrogate read as Rust reads it",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "let turned = apart && !local_wins;",
+        to: "let turned = false;",
+        what: "two devices that settle the same two make something else of them each",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if apart { self.beginning(path, rule, remote)? } else { self.began(base)? }",
+        to: "self.began(base)?",
+        what: "only one of the versions two edits came from is asked what was taken out",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if made && self.engine.local.keep_aside",
+        to: "if self.engine.local.keep_aside",
+        what: "a device that meets the store for the first time puts its own beginnings aside",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "guide_history::of(path, &[previous, peer])",
+        to: "guide_history::of(path, &[previous])",
+        what: "an edit forgets the other's it was made over",
     },
 ];
