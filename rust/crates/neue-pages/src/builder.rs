@@ -347,6 +347,8 @@ pub struct BuilderState {
     pub(crate) chosen: Option<crate::shell::choosing::Choice>,
     /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
+    /// Whether the pool is being fetched (`isSyncing`), as the page was last made ready to be laid out.
+    pub(crate) fetching: bool,
     /// How many pools were read after the first.
     pub loads: u64,
     /// The deck.
@@ -569,6 +571,7 @@ impl BuilderState {
             like: None,
             judged: None,
             effect: None,
+            fetching: false,
             chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
@@ -1632,7 +1635,15 @@ fn pool(
         grid_width,
         height - header_height,
     );
-    let cards = if results.is_empty() && state.cards.size() > 0 {
+    let cards = if state.cards.size() == 0 {
+        let pad = px(16.0);
+        let said = if state.fetching {
+            kit.working("Fetching the card pool", None)
+        } else {
+            kit.words("No card pool yet", false, false)
+        };
+        Node::column(0, Bias::START, vec![said]).with(Modifier::Padding(pad, pad, pad, pad)).with(Modifier::FillMaxSize)
+    } else if results.is_empty() {
         nothing_found(kit, state, width - gutter)
     } else {
         pool_grid(kit, state, faces, &results, &grid)
