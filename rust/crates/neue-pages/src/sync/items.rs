@@ -329,14 +329,19 @@ impl<'a> Items<'a> {
         Ok(())
     }
 
-    /// `came` with the fields its sender does not know as this device has them.
-    fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+    /// The document at `path` as this device writes it.
+    fn ours(&self, path: &str) -> Result<Option<String>, SyncError> {
         let here = self.window.here()?;
-        let mut ours = match path {
+        Ok(match path {
             SETTINGS => Some(here.settings),
             PREP => Some(here.prep),
             _ => here.webs.into_iter().find(|(id, ..)| path == format!("{WEBS}{id}.json")).map(|(_, text, _)| text),
-        };
+        })
+    }
+
+    /// `came` with the fields its sender does not know as this device has them.
+    fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        let mut ours = self.ours(path)?;
         completed(path, came, &mut || Ok(ours.take().map(String::into_bytes)))
     }
 
@@ -578,6 +583,23 @@ impl SyncLocal for Items<'_> {
 
     fn has_fields(&self, path: &str) -> bool {
         [SETTINGS, PREP].contains(&path) || path.starts_with(WEBS)
+    }
+
+    fn sent(&self, path: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        let on = self.shelf.borrow().items().iter().any(|(at, item)| at == path && !item.unread);
+        let Some(ours) = self.ours(path)?.filter(|_| on) else { return Ok(()) };
+        let held = sha256::hex(ours.as_bytes());
+        if held == sha256::hex(bytes) {
+            self.shelf.borrow_mut().take_off(path);
+            return Ok(());
+        }
+        self.keep(path, bytes, Some(&ours), held, false)
+    }
+
+    fn own(&self, path: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        // What this app cannot read waits as it came: nothing is said over it.
+        let waits = self.shelf.borrow().items().iter().any(|(at, item)| at == path && item.unread);
+        if waits { Ok(None) } else { self.known(path, bytes) }
     }
 
     fn completed(&self, path: &str, bytes: &[u8], ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {

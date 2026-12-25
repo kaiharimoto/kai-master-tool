@@ -286,6 +286,19 @@ impl Pass<'_> {
         Ok(bytes)
     }
 
+    /// `bytes`, which stand here for `path`, with the rest this device has of it; none where that is nothing.
+    fn whole(&self, path: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        if self.engine.local.has_fields(path) { self.engine.local.own(path, bytes) } else { Ok(None) }
+    }
+
+    /// [`Self::current`] of what is about to go out, or be joined, as this device's word: held whole from here on.
+    fn own(&self, path: &str) -> Result<Vec<u8>, SyncError> {
+        let bytes = self.current(path)?;
+        let Some(whole) = self.whole(path, &bytes)? else { return Ok(bytes) };
+        self.install(path, Some(&whole))?;
+        Ok(whole)
+    }
+
     fn install(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         if guide_deck(path).is_some() {
             self.engine.local.apply_guide(path, bytes, self.snapshot.get(path).map(|i| i.hash.as_str()))
@@ -298,6 +311,9 @@ impl Pass<'_> {
     fn send(&mut self, path: &str, bytes: &[u8], at: i64) -> Result<(), SyncError> {
         let hash = sha256::hex(bytes);
         self.put_blob(&hash, bytes)?;
+        if self.engine.local.has_fields(path) {
+            self.engine.local.sent(path, bytes)?;
+        }
         self.report.sent += 1;
         let version = self.version(path, &hash, at, false)?;
         self.agreed.put(path.to_string(), version);
@@ -395,6 +411,9 @@ impl Pass<'_> {
         self.report.received += 1;
         match bytes {
             Some(bytes) if republish => {
+                if let Some(whole) = self.whole(path, &bytes)? {
+                    return self.say(path, &whole);
+                }
                 let now = self.now();
                 self.send(path, &bytes, now)
             }
@@ -503,7 +522,7 @@ impl Pass<'_> {
                     let base = self.base.get(&path).cloned();
                     return self.conflict(&path, &local, &remote, base.as_ref(), at >= remote.at, false);
                 }
-                let bytes = self.current(&path)?;
+                let bytes = self.own(&path)?;
                 let rule = self.engine.local.rule(&path);
                 if !sync_merges::reads(&path, rule, &bytes) {
                     self.waits(&path);
@@ -533,7 +552,7 @@ impl Pass<'_> {
         local_wins: bool,
         apart: bool,
     ) -> Result<(), SyncError> {
-        let mine = self.current(path)?;
+        let mine = self.own(path)?;
         let theirs = self.fetch(remote)?;
         let rule = self.engine.local.rule(path);
         let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));

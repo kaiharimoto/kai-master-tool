@@ -291,3 +291,12 @@ Release builds, 200 decks and 5,796 files (118 MB, made up), nothing changed, a 
 
 Joined with r62-book's `7f3f2128c` (B1088): what may be empty is filled before its neighbour is (`known_of`), from each ancestor in turn as from
 this device. `stripped` with `PLAYS=300` and the long play above pass on the two together.
+
+## Reviewer C on the join (`15a17478f`): a cleared look beside an app of before the looks
+
+- 40 of 300 plays brought it back. A device sent on, as its own word, what an older app had stripped and what only stood on its shelf: now
+  what goes out or is joined is whole (`SyncLocal::own`). And an edit sent and then taken back let what stood on the shelf before it stand
+  again: what was sent stands there from then on (`SyncLocal::sent`).
+- **Left**: 2 of 300 (seeds 60 and 278). The older app joins two edits key by key itself, and leaves `logo` without `look`, as one who
+  cleared it does. It takes an app of before the looks, still syncing.
+- Beside 1.3.6 and 1.3.7 a cleared look still comes back (22 of 300): they send their own where none came, as if it had been chosen there.

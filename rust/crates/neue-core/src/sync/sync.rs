@@ -259,6 +259,25 @@ pub trait SyncLocal {
         false
     }
 
+    /// `bytes`, which stand here for `path` as an app that knows less sent them, with what this device has of the rest; none where that
+    /// is nothing. What this device sends for its own says all it knows of the item.
+    ///
+    /// # Errors
+    ///
+    /// The item could not be read.
+    fn own(&self, _path: &str, _bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(None)
+    }
+
+    /// `bytes` were sent as this device's word for `path`: they stand for it now, and nothing that came before them.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down.
+    fn sent(&self, _path: &str, _bytes: &[u8]) -> Result<(), SyncError> {
+        Ok(())
+    }
+
     /// `bytes`, which came for `path`, with what its sender does not know of the item as the newest of its `ancestors` has it; none
     /// where there is no such thing. Not Kotlin's, which knows no more than what came (`docs/rust/BUGS.md`, B117).
     ///
