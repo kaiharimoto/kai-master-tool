@@ -562,4 +562,7 @@ B1080, reviewer B's `8432f05d4` and `761286b3d`: yes to both, and the row stays 
 25 December, evening. Yes: improve/a's B1014 (`e3213db25`, `5913b5e6e`); r64b's `2dbc2387b`, `e2820211c`, `4e72ac436`, `b97eafb5a`. Not yet: r712's Lounge
 (`120b19c32`, `5fa95bfa1`), right in what it does, but `neue-lanes --test coverage` is red with it. r64b's `79b14bed7` turns the same test red.
 
-Expected: r712's mend; reviewer B's of the road back to Shootout; usability's B1036 to B1039, with their hashes.
+25 December, night. Yes: reviewer B's `0953ad15c`, `a4ce05b65`, `f8bce6c3d` (B1080 may be closed); usability's `0ff8961f6`, `8b8ba365a`, `0785d5f5b` (B1036 to B1039);
+improve/a's `e53a5d50a` only with `2001c520f` and `ed73c50bc` (B1099, B1143), and `9e3e65c41`, `516a9655f` (B1142). r712's mend went to reviewer B.
+
+Expected: r64b's B1155, B641 and the seat's sentence; reviewer B's B1150.
