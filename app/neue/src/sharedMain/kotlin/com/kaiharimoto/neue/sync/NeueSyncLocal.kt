@@ -129,7 +129,7 @@ class NeueSyncLocal internal constructor(
             files(effects, "${FxPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             if (stores?.stand() == false) throw SyncException("A folder on this device changed while it was read. Sync again.")
         }
-        stood = out.mapValues { it.value.hash }
+        stood = out.mapValuesTo(HashMap()) { it.value.hash }
         return out
     }
 
@@ -150,7 +150,11 @@ class NeueSyncLocal internal constructor(
     }
 
     /** Each item as this sync first found it, or put it here since, by its hash: one changed since is not what the sync decided by. */
-    private var stood: Map<String, String>? = null
+    private var stood: MutableMap<String, String>? = null
+
+    private fun stands(path: String, hash: String?) {
+        stood?.let { if (hash == null) it -= path else it[path] = hash }
+    }
 
     /** What [path] holds now, by its hash; null where there is none. Not of a deck, which [put] looks at itself. */
     private fun standsNow(path: String): String? = when {
@@ -182,9 +186,13 @@ class NeueSyncLocal internal constructor(
      */
     private suspend fun replaced(path: String, change: suspend () -> Unit): Boolean {
         val found = stood
-        if (found != null && found[path] != standsNow(path)) return false
+        if (found != null && found[path] != standsNow(path)) {
+            // A file rewritten with the length and the time it had is read again by the next, or it would be refused for good.
+            seen.forget(path)
+            return false
+        }
         change()
-        stood = found?.let { all -> standsNow(path)?.let { all + (path to it) } ?: (all - path) }
+        if (found != null) stands(path, standsNow(path))
         return true
     }
 
@@ -207,13 +215,13 @@ class NeueSyncLocal internal constructor(
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
-            stood = stood?.minus(path)
+            stands(path, null)
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
             return true
         }
         val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
-        stood = stood?.plus(path to Sha256.hex(SyncedDeck.of(stored).bytes()))
+        stands(path, Sha256.hex(SyncedDeck.of(stored).bytes()))
         h.webs.came(stored)
         if (h.builder.arrived(stored, before)) return true
         // Edited while it was written: the person's stays here, and what came is kept beside it.

@@ -219,6 +219,35 @@ class SyncRefusalTest {
         }
     }
 
+    /** Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again. */
+    @Test
+    fun aFileRewrittenWithItsLengthAndTimeIsNotRefusedForGood() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val replay = "duel/replays/r-${System.nanoTime()}.json"
+        val file = File(Platform.dataDir, replay)
+        file.parentFile.mkdirs()
+        try {
+            file.writeText("""{"by":"one"}""")
+            here.sync()
+            newer.sync()
+            val time = file.lastModified()
+            file.writeText("""{"by":"two"}""")
+            assertTrue(file.setLastModified(time))
+            newer.put(replay, """{"by":"theirs"}""")
+            newer.sync()
+            here.sync()
+            assertEquals("""{"by":"two"}""", file.readText())
+            here.sync()
+            newer.sync()
+            assertEquals(file.readText(), newer.text(replay))
+            assertEquals(newer.state.items[replay]?.hash, here.state.items[replay]?.hash)
+        } finally {
+            file.delete()
+        }
+    }
+
     /** B147: nor does this device's older deck go out over one in a shape it cannot read. */
     @Test
     fun anOlderDeckIsNotSentOverOneThatDoesNotRead() = runBlocking {
