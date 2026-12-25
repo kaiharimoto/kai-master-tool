@@ -585,6 +585,7 @@ fn works(desk: &mut Desk, tasks: usize, units: usize) {
 const NEVER: &str = "nobody asks it";
 
 impl crews::Engine for Busy {
+    fn with_ai(&self, _: bool, _: bool) {}
     fn shown(&self, _: &str) -> Option<CrewSnapshot> {
         None
     }
@@ -834,7 +835,7 @@ const BEGUN: [(&str, Begins); 35] = [
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
     ("the microphone is open", |desk| speaks(desk, Speaks { says: None, lacks: false }, DeskAction::AiVoice)),
     // Asked whether the speech model may be fetched, before anything listens.
-    ("talk mode", |desk| speaks(desk, Speaks { says: None, lacks: true }, DeskAction::AiTalk)),
+    ("talk mode", |desk| speaks(desk, Speaks { says: None, lacks: false }, DeskAction::AiTalk)),
     ("Ai is speaking aloud", reads_aloud),
     ("the speech model is downloading", |desk| {
         speaks(desk, Speaks { says: None, lacks: true }, DeskAction::AiVoice);
@@ -908,11 +909,15 @@ fn nothing_that_goes_on_is_cut_short() {
         let mut desk = Desk::new();
         assert!(blockers(desk.app()).is_empty(), "{name}: nothing goes on");
         begins(&mut desk);
-        // An answer is read aloud in talk mode alone.
-        let with = usize::from(name == "Ai is speaking aloud");
+        // Talk mode listens, and an answer is read aloud in it alone.
+        let with: &[&str] = match name {
+            "talk mode" => &["the microphone is open"],
+            "Ai is speaking aloud" => &["talk mode"],
+            _ => &[],
+        };
         let now = blockers(desk.app());
-        assert!(now.len() == 1 + with && now[with].starts_with(name), "{name}: {now:?}");
-        assert!(with == 0 || now[0] == "talk mode", "{now:?}");
+        assert!(now.len() == 1 + with.len() && now[with.len()].starts_with(name), "{name}: {now:?}");
+        assert_eq!(&now[..with.len()], with, "{name}");
         assert!(!desk.left_alone(), "{name}: it would be lost");
         assert!(desk.log().contains(&format!("not restarted: {}", now.join(", "))), "{name}: {}", desk.log());
         tried.push(name);
