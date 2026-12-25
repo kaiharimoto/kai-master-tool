@@ -204,6 +204,14 @@ internal object ParityGuideWriter {
         val crowded = """{"title":"T","chapters":[{"id":"a","title":"A","sections":[{"id":"a/new","title":"One","blocks":[{"type":"text","text":"x","id":"a/new-2/1"}]}]}]}"""
         val at = GuidePages.stamp(GuideBook.read(crowded)!!.chapters[0])
         runs(cases, "a crowded chapter", crowded, listOf(action("add_section", "\"id\":\"a\",\"base\":\"$at\",\"section\":{\"title\":\"New\",\"blocks\":[{\"type\":\"text\",\"text\":\"y\"}]}")))
+        // One chapter given another's title (B893).
+        val two = """{"title":"T","chapters":[{"id":"a","title":"First","sections":[{"title":"S","blocks":[{"type":"text","text":"One.","id":"d"}]}]},{"id":"b","title":"Second","sections":[{"title":"S","blocks":[{"type":"text","text":"Two.","id":"e"}]}]}]}"""
+        val second = GuidePages.stamp(GuideBook.read(two)!!.chapters[1])
+        fun over(id: String, title: String, more: String) = action("write_chapter", """"chapter":{"id":"$id","title":"$title","sections":[{"title":"S","blocks":[{"type":"text","text":"New."}]}]}$more""")
+        runs(cases, "a title another chapter has", two, listOf(
+            over("b", "first", ",\"base\":\"$second\""), over("b", "First", ""), over("b", "Third", ",\"base\":\"$second\""), over("", "Second", ",\"base\":\"$second\""),
+            action("set_outline", """"chapters":[{"id":"b","title":"First"}]"""), action("set_outline", """"chapters":[{"id":"b","title":"First"},{"id":"a","title":"Second"}]"""), action("set_outline", """"chapters":[{"title":"second"}]"""),
+        ))
         // The prose pass.
         fun prose(chapter: String, more: String = ",\"base\":\"$stamp\"") = action("revise_prose", "\"chapter\":$chapter$more")
         val whole = GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), b.chapters[0])

@@ -72,6 +72,31 @@ class BookWriterTest {
         assertEquals("", clear.chapters.first().part)
     }
 
+    /** B893: one chapter given another's title was written over that other, and an outline that did it dropped the other. */
+    @Test
+    fun aChapterGivenAnothersTitleNeverTakesItsPlace() {
+        fun words(id: String, title: String, text: String) = obj("""{"id":"$id","title":"$title","sections":[{"title":"S","blocks":[{"type":"text","text":"$text"}]}]}""")
+        var book = GuideBook("Guide")
+        for ((id, title, text) in listOf(Triple("a", "First", "The first words."), Triple("b", "Second", "The second words."))) {
+            val r = BookWriter.writeChapter(book, words(id, title, text), ctx)
+            assertTrue(r.ok, r.message)
+            book = r.book
+        }
+        val taken = BookWriter.writeChapter(book, words("b", "first", "New words."), ctx)
+        assertFalse(taken.ok, taken.message)
+        assertTrue("First" in taken.message, taken.message)
+        assertEquals(book, taken.book)
+        // The base asked for is of the chapter it would replace, whose id it has.
+        assertTrue("\"Second\"" in BookWriter.baseRefusal(book, words("b", "First", "x"), null).orEmpty())
+        // A new title of its own is a new title.
+        val renamed = BookWriter.writeChapter(book, words("b", "Third", "New words."), ctx)
+        assertTrue(renamed.ok, renamed.message)
+        assertEquals(listOf("First", "Third"), renamed.book.chapters.map { it.title })
+        // An outline that gives one the other's title drops neither.
+        val outlined = BookWriter.setOutline(book, listOf(obj("""{"id":"b","title":"First"}"""))).book
+        assertEquals(listOf("The second words.", "The first words."), outlined.chapters.map { (it.sections.single().blocks.single() as Block.Text).text })
+    }
+
     @Test
     fun guideLabelsBelongToTheReaderAndNeverChangeTheStoredKinds() {
         val kinds = mapOf(
