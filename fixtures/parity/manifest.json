@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"aa7916cdbba47bbbb630b7a2a275855c396967e7","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"9ad39f08d13f9b8e698a4248584490227b67e107","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -242,7 +242,7 @@
 "material-ground":{"file":"material-ground.json","kotlin":"com.kaiharimoto.mastertool.core.look.material: MaterialTile, MaterialField, MaterialTables","cases":82,"sha256":"47eb3fc5e2cdb8af79fa93fa46201da77aa6c779a74327437081a82447487f01"},
 "material-time":{"file":"material-time.json","kotlin":"com.kaiharimoto.mastertool.core.look.material: MaterialCadence, MaterialLadder, MaterialTile.copyStateFrom","cases":41,"sha256":"b4f1dbb195967eccaeab0ef2a3efcb7520036b07b03517f9d33930024fac404a"},
 "misplay-drills":{"file":"misplay-drills.json","kotlin":"com.kaiharimoto.mastertool.core.duel.coach: MisplayDrills, ReviewCodec, ReviewBook.fits, Mark (sign, words)","cases":13,"sha256":"016cc0889bd6c43154a20f7c5ed483be18085a3a18c0b48c6e7c240a42f125bc"},
-"misplay-review":{"file":"misplay-review.json","kotlin":"Decisions.of; DecisionRoots.matches; WinChance.of; Mark.of; Review.judge; Regret.Weighed.expected; DecisionCheck.moments, choiceAt, outcome, run","cases":39,"sha256":"f72846708309a1c1f5e478a03dd38da3b130b848ddd01399175a8f7ae768fd9c"},
+"misplay-review":{"file":"misplay-review.json","kotlin":"Decisions.of; DecisionRoots.matches; WinChance.of; Mark.of; Review.judge; Regret.Weighed.expected; DecisionCheck.moments, choiceAt, outcome, run","cases":44,"sha256":"8cf97b4822ca18ae9d8681c498e4139f9cb17194c0cd67ead2bd8f4d45eef292"},
 "misplay-words":{"file":"misplay-words.json","kotlin":"MisplayRate.byMonth; Month.rate, label, range; MarkCount; ReviewWords.list, replay; PriorPrint; ReviewBook.under; AiBesideYou; MisplayLessons; ReportMeasures.of","cases":43,"sha256":"aad48176286db103825912808513b92e0d762d4bbfbf4d9eb6dd5440bc5133a6"},
 "name-ink":{"file":"name-ink.json","kotlin":"com.kaiharimoto.mastertool.core.layout.NameInk (lightText, mask, erode, the bar)","cases":44,"sha256":"186f15ffeba2bdf40458a1625ddafec413e3e44b9b0d4b7775d97385c0626357"},
 "offline-words":{"file":"offline-words.json","kotlin":"com.kaiharimoto.mastertool.core.offline: ArtCount, Offline (poolLine, artLine, eta, readiness, readout), data.PoolCheck","cases":467,"sha256":"dcf9554b3ff79d248ab039f0338aad2b8e6c87df6fbf5b265dcea981186e991b"},
@@ -311,9 +311,9 @@
 "sheet-pages":{"file":"sheet-pages.json","kotlin":"com.kaiharimoto.mastertool.core.prep.DecklistSheet","cases":6,"sha256":"b1c188183b3bd9b5194eedb9de97340060b2d8401aa0cdc1c2351650568f07a5"},
 "shootout-bench":{"file":"shootout-bench.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.Bench","cases":136,"sha256":"839ae7775b7bd6a43f6f505365d4548a2f05c5318ea99e6421ec67794fe86ee9"},
 "shootout-fit":{"file":"shootout-fit.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model.Fitter","cases":263,"sha256":"e3766cf998af61aa402dc54e5b04274922f1bbc25e1bc3ddfbfe23bdf6e91fc3"},
-"shootout-hands":{"file":"shootout-hands.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model","cases":143,"sha256":"28a57afd845b6fbc1bb3b61196cd3bcbc2d13a58077841f87de14b5fc0e6b7be"},
-"shootout-math":{"file":"shootout-math.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.math","cases":127,"sha256":"0be1007acc991bed56ac7fabd9e973ea088dc68bb24ad14faf1523ffa7a9319b"},
-"shootout-report":{"file":"shootout-report.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model.Reporter","cases":81,"sha256":"6bcba9238dfef97d328d645081d1d50cf1a3098012d3bed1e2a2593dcad838af"},
+"shootout-hands":{"file":"shootout-hands.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model","cases":143,"sha256":"d7104b3a60f1ee4d0b0f78415f9cf5d17150776cd15a1a8c33264c493bcc9de5"},
+"shootout-math":{"file":"shootout-math.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.math","cases":130,"sha256":"92b88480cc7dba35235019a6b322efdf8291eca9fba5525c942bc11e3dd4d5d8"},
+"shootout-report":{"file":"shootout-report.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model.Reporter","cases":81,"sha256":"65c919d49c5ee05ea3eb126a308ab970989e26d51fa5e33f01bfcc4990a22b69"},
 "shootout-results":{"file":"shootout-results.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults","cases":10,"sha256":"0e4a05e7aef9f9eb5bafb86999219786fc341febb3c11418ebb2e9ba44389cbc"},
 "shootout-run":{"file":"shootout-run.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutRun","cases":60,"sha256":"6c2952e336a40497fb27d19645c061d6e442e43a526cdc973ad40b4e20861485"},
 "shootout-sim":{"file":"shootout-sim.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.sim","cases":19,"sha256":"207d7118bb40c54e268631c99b57b9431ed5788a8b1ffee84051edc2d91ed5b1"},
