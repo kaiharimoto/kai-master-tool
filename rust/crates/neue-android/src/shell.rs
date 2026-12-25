@@ -208,7 +208,7 @@ pub fn run(app: &AndroidApp) {
         say(START, said);
     }
     if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
-        return stopped(app, why);
+        return stopped(app, &format!("Your library could not be opened. It says: {why}."));
     }
     let state = &loaded.app.builder;
     say(
