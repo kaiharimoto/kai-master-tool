@@ -308,7 +308,7 @@ fn talked<'a>(v: &View<'_>, ai: &AiState, kept: &'a mut Option<Talked>) -> Optio
     let seat = if game.state.solo { 0 } else { prefs.ai_seat };
     let of = (ai.version(), v.duels.turn(), seat, prefs.ai_thinking);
     if kept.as_ref().is_none_or(|kept| kept.of != of) {
-        let redactor = Redactor::new(secrets::names(&game.state, 1 - seat, seat, &v.duels.pool(v.app)));
+        let redactor = secrets::redactor(&game.state, 1 - seat, seat, &v.duels.pool(v.app));
         let said = ais::lines(ai, prefs.ai_thinking, &|words| redactor.redact(words));
         *kept = Some(Talked { of, redactor, said });
     }
