@@ -59,11 +59,16 @@ class Model(pretends.Model):
             kind = "verdict" if "swarm_verdict" in offered else "unit" if "playbook" in brief else "root" if "agent_spawn" in offered else "words"
             self.counts[kind] = self.counts.get(kind, 0) + 1
             if kind == "verdict" and not done:
-                draft = re.search(r"\b(?:draft|Draft)\W+([\w-]*\d[\w-]*)", brief)
+                draft = re.search(r"# Draft ([\w-]+)", brief)
                 return "swarm_verdict", {"draft": draft and draft[1], "verdict": "keep", "sure": 4, "reasons": ["It holds."]}
             if kind == "unit" and not done and "playbook_write" in offered:
                 self.lines += 1
                 one, two = self.cards[self.lines % len(self.cards)], self.cards[(self.lines * 7 + 1) % len(self.cards)]
+                if self.lines % 2:
+                    # What needs no run before it is judged, so that the advisor is asked.
+                    line = {"kind": "principle", "title": f"Lantern {self.lines} before {one}", "body": f"Hold {one} back until {two} has been answered, or the turn ends with "
+                            f"both of them lost and nothing left to follow them.", "cards": [one, two], "sources": [{"ref": "get_deck"}], "confidence": "inferred"}
+                    return "playbook_write", {"op": "add", "entries": [line]}
                 line = {"kind": "line", "title": f"Lantern line {self.lines}", "body": f"Made-up line {self.lines}: {one} first, and {two} after it, so that both stand.",
                         "cards": [one, two], "needs": [one], "steps": [{"card": one, "action": "Normal Summon", "result": f"{one} on the field"},
                                                                          {"card": two, "action": "Activate", "result": "It stands"}],
@@ -95,7 +100,7 @@ class Night:
     def hour(self):
         return f"{self.now() / 3600:5.2f} h"
 
-    def asks(self, tool, given=None, through=None):
+    def asks(self, tool, given=None, through=None, refused=False):
         began = time.monotonic()
         body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": given or {}}}
         status, _, text = self.app.knocks(body, through=through)
@@ -109,8 +114,8 @@ class Night:
         self.slowest[tool] = max(self.slowest.get(tool, 0), took)
         if took > SLOW:
             self.failed.append(f"{self.hour()}: {tool} took {took:.1f} s")
-        if came.get("isError"):
-            self.failed.append(f"{self.hour()}: {tool} {given} was refused: {said(came)[:300]}")
+        if bool(came.get("isError")) != refused:
+            self.failed.append(f"{self.hour()}: {tool} {given} was {'answered' if refused else 'refused'}: {said(came)[:300]}")
         return said(came)
 
     def client(self):
@@ -194,6 +199,50 @@ def lays_campaign(app):
                                                    "failover": {"worker": order, "keeper": order}, "ordersSet": True}))
 
 
+def morning(of):
+    """What the campaign came to, one decision of the advisor's taken back by Claude's hand once nothing holds it, and the digest."""
+    app = of.app
+    journal = [json.loads(line) for line in app.reads(f"ai/swarm/{CAMPAIGN}/journal.jsonl").splitlines()]
+    came = {}
+    for row in journal:
+        how = f"{row['kind']} {row['outcome']} by {row['by'].get('gate') or row['by'].get('model') or next(iter(row['by']), '?')}"
+        came[how] = came.get(how, 0) + 1
+    print("The campaign's drafts: " + "; ".join(f"{n} {how}" for how, n in sorted(came.items())))
+    if not any(row["outcome"] == "KEPT" for row in journal):
+        of.failed.append("the campaign kept nothing all night")
+        return
+    kept = [row for row in journal if row["outcome"] == "KEPT"][-1]
+    of_it = {"campaign": CAMPAIGN, "n": kept["n"], "why": "A made-up reason."}
+    print("  undone: " + of.asks("desk_crew", {"op": "undo"} | of_it).splitlines()[0][:200])
+    # A crew ends, and its answer waits unread: nothing is kept by Claude's hand until it is read. After, the app's own rules say.
+    of.asks("desk_inbox")
+    morning_crew = {"name": "desk_crew", "arguments": {"op": "start", "brief": "Count the lanterns, in the morning.", "preset": "look-only"}}
+    until = time.monotonic() + 60
+    while True:
+        before = app.reads("operator/channel.json").count('"ai_reply"')
+        begun = app.rpc("tools/call", morning_crew)
+        if not begun.get("isError"):
+            break
+        # The night's last one is still at it, or has just answered.
+        if time.monotonic() > until:
+            fail(f"no crew could be started in the morning: {said(begun)}")
+        of.asks("desk_inbox")
+        time.sleep(0.5)
+    app.opened("sent the crew's answer", lambda: app.reads("operator/channel.json").count('"ai_reply"') > before)
+    held = of.asks("desk_crew", {"op": "keep"} | of_it, refused=True)
+    print("  kept again, before Ai's answer is read: " + held.splitlines()[0][:300])
+    if pretends.SAID not in held:
+        of.failed.append("the refused Keep does not hand Ai's answer over")
+    print("  and before the campaign is: " + of.asks("desk_crew", {"op": "keep"} | of_it, refused=True).splitlines()[0][:300])
+    of.asks("desk_runs", {"id": CAMPAIGN})
+    after = app.rpc("tools/call", {"name": "desk_crew", "arguments": {"op": "keep"} | of_it})
+    print("  and after both: " + said(after).splitlines()[0][:300])
+    if "refused_lock" in said(after):
+        of.failed.append("a Keep is held though all of it was read")
+    print("  the decisions: " + of.asks("desk_decisions").splitlines()[1][:200])
+    print("The digest:\n    " + of.asks("desk_digest", {"hours": 12}).replace("\n", "\n    "))
+
+
 def night(app, hours, faster):
     app.process = app.start()
     app.pid = app.process.pid
@@ -266,6 +315,7 @@ def night(app, hours, faster):
     if most > HOLDS:
         of.failed.append(f"it held {most:.0f} MB")
     print(f"{of.asked} calls in {hours} hours; the model was asked {app.model.counts}")
+    morning(of)
     print("What the folder holds, largest first:")
     for name, (count, size) in sorted(of.files().items(), key=lambda one: -one[1][1])[:24]:
         print(f"  {size / 1024:8.1f} KB  {count:4}  {name}")
