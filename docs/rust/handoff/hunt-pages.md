@@ -107,3 +107,16 @@
   code as mended: 520 more of the microphones and 120 of a study with its deck deleted, nothing found. B342 to B348 are mended, and B347 once more on critic A's
   reading. Kotlin's `HeardWordsTest` and `hearing.rs` hold the same cases: a case goes in both.
 - **Not done**: a real microphone, a real voice, a speech model or Android on a device; all of `:neue`; the whole gate. The random runners are not kept.
+- **The third hunt: two weeks of a person** (the lead's, 24 and 25 December). One made-up person and a second device of theirs, the
+  app closed and opened between days, a sync each evening, and between them games, drills, siding, Shootout, the Mapper, duels, a guide
+  and its suggestions, seminars, a take, schedules, a crew's write, a chat, decks and webs made and deleted, backups put back.
+  The clock was moved (libfaketime), so that weekly backups and schedules came due. After each sync both devices held the same;
+  a second morning with nothing done wrote nothing, no note or question came back, and three weeks of only opening it added
+  the weekly backups and the schedules' own runs.
+- **Where the faults were**: not in the runs but beside them, in what Kotlin does by itself and Rust did not. `NeueEffects.kt`,
+  `SyncCenter.reload`, `BackupCenter.restore`, `NeueHolders`' hooks and `AiRun.finish` are read beside Rust: B350, B351, B353 to B356.
+  B352 is open in both. Not read so: what the tablet does by itself, and the pages' own `LaunchedEffect`s.
+- **As it should be in both**: the deck on the builder, deleted on another device, stays on show until the app is closed; webs come
+  in another order on another device.
+- **Tests that were red here and are mended**: `neue-runs`' `crews_played` read the day of the week, `crews_law` did not list it,
+  `neue-host`'s `waits` was of talk mode before B348, and `fixtures/tools/closers.json` of a deletion before B342.
