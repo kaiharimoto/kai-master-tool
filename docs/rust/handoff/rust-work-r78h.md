@@ -205,6 +205,15 @@ Read from it all the same: at rest 0 frames in a minute, and 148 MB from round 5
   names the line's start. A word's end is no word. The piece's overlap, and `LibraryQuery.longest` with it, are gone.
 - *B182 is left*: the phone's tabs, the duel's menu and Prep's Plan are not Ai's, and the tabs are kai's to choose.
 
-**The runs on 56fc9b34a.** The preview's walk and the trial's passed whole on the tablet and the phone. The long day (51736625833) has not
-the mend of its finger (4d411330b) and failed as the first did: Rotate was never reached. It says of the app only that it drew nothing in a
-minute at rest, and held 164 MB once warm and 134 MB at the end. `WAKES` and `TICKS` wait for a day that was used.
+**The runs on 56fc9b34a.** The preview's walk and the trial's passed whole on the tablet and the phone. The long day (51736625833) failed 148
+times, by one fault of the script's: without 4d411330b it missed Rotate, and the phone lay down for the hour. With a keyboard up, Send
+stands under it there, so nothing was asked of Ai; Ai's panel stayed open, and the script's way home did not see it, as the page's own
+names stay listed under a panel. Presses were heard to the end (07:05:09), and then the script itself put the app away with a finger drawn
+from the screen's foot. Mended in `day.py`: the way home knows Ai's panel and another app in front, and a tie of the dice is thrown again.
+It says of the app only that it drew nothing in a minute at rest, and held 164 MB once warm. `WAKES` and `TICKS` wait for a day that was used.
+
+- *Open: a grey page.* From the moment the app was opened again after Android ended it, with Landscape chosen, Android showed the whole
+  screen 7 % darker, its corners round, for 26 minutes, while the app's own look at its page said white. It reads as a turn of the screen
+  that Android never finished. No walk's picture has it. `walk-life.sh`, 20l, does the same and asks the screen for its paper, and keeps
+  what Android's layers were if it is not as before; the day asks it after each end too. Not known: whether a real phone does it.
+- *Send, lying down*: a phone's keyboard leaves no room for it, in Kotlin as here. The keyboard's own key sends here; Back shows Send.

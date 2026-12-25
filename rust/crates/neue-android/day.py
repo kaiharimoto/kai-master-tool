@@ -14,6 +14,7 @@ Writes into <out-folder>: summary.md, samples.csv (a line a round), pictures, an
 """
 
 import argparse
+import collections
 import json
 import os
 import re
@@ -217,6 +218,19 @@ class Emulator(Phone):
     def home(self):
         self.shell("input keyevent KEYCODE_HOME")
 
+    def in_front(self):
+        """Whether the app is what the person looks at: a finger drawn up from the screen's foot puts it away."""
+        top = [line for line in self.shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line]
+        return not top or self.pkg in top[0]
+
+    def paper(self):
+        """The commonest colour on the screen, as Android shows it, and not as the app drew it."""
+        raw = self.adb("exec-out", "screencap", text=False)
+        width, height = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+        head = len(raw) - width * height * 4
+        seen = collections.Counter(raw[at:at + 3] for at in range(head, len(raw) - 3, 4 * 97))
+        return "#" + seen.most_common(1)[0][0].hex() if seen else "nothing"
+
     def front(self):
         self.shell(f"am start -W -n {self.activity}")
 
@@ -384,6 +398,12 @@ class StandIn(Phone):
     def home(self):
         self.does("home")
 
+    def in_front(self):
+        return True
+
+    def paper(self):
+        return "#ffffff"
+
     def front(self):
         if self.app.poll() is None:
             self.does("front")
@@ -467,7 +487,12 @@ class Day:
     def comes_home(self):
         """The builder with nothing over it, its pool no higher than half the page."""
         for _ in range(6):
-            if self.phone.stands("shell:go:builder", 1) and self.phone.page()["boxes"].get("shell:veil") is None:
+            if not self.phone.in_front():
+                self.phone.front()
+                self.phone.wait(3)
+            # What lies over the page leaves the page's own names where they are: Ai's panel is known by its own.
+            covered = any(name in self.phone.page()["boxes"] for name in ("shell:veil", "ai:name"))
+            if self.phone.stands("shell:go:builder", 1) and not covered:
                 self.phone.tap("shell:go:builder")
                 if self.phone.stands("card:main:0", 3):
                     if self.phone.stands("dock:HALF", 1):
@@ -560,12 +585,15 @@ class Day:
         if not phone.stands("duel:table", 4):
             phone.tap("duel:bar:new")
             phone.tap("duel:setup:deal", 6)
-            for seat in (0, 1):
-                phone.tap(f"duel:dice:{seat}", 6)
-            if phone.stands("duel:opening:first", 3):
-                phone.tap("duel:opening:first")
+            # Both throw again where they tie.
+            for _ in range(6):
+                for seat in (0, 1):
+                    phone.tap(f"duel:dice:{seat}", 6)
+                if phone.stands("duel:opening:first", 3):
+                    break
             else:
                 raise Gone("the dice were not thrown")
+            phone.tap("duel:opening:first")
         phone.tap("duel:phase:next")
         phone.tap("duel:phase:next")
         phone.tap("duel:bar:command")
@@ -750,6 +778,8 @@ class Day:
         if ends:
             self.held(phone.stands("card:main:0", 30) and phone.page()["total"] == self.cards,
                       f"round {n}: opened again in a new process with {phone.page()['total']} cards")
+            paper = phone.paper()
+            self.held(paper == self.paper, f"round {n}: Android shows its paper as {paper}, {self.paper} as the day began")
             if not phone.stands("ai:box", 2):
                 phone.tap("ai:badge", 2)
             if ends == "kept":
@@ -775,6 +805,7 @@ class Day:
         phone.wait(3)
         self.held(phone.stands("card:main:0", 60), "opened on the made-up scene")
         phone.picture("begins")
+        self.paper = phone.paper()
         # Kept upright until More's Rotate says otherwise twice: Landscape, then Auto, which follows the phone.
         self.step("Rotate", self.rotates)
         if self.failed:
