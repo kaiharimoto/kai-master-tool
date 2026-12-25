@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.PrepProfile
 import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.ui.AppDependencies
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,8 +42,11 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     /** Whether the stored document is being read, and what was changed meanwhile: put with it, never in its place (B502). */
     private var reading = false
     private var early: PrepDoc? = null
+    private val first = CompletableDeferred<Unit>()
 
+    /** The stored document read, once: what is here from then on is the newer, and may still wait to be written (B1056). */
     fun load() {
+        if (loaded || reading) return
         reading = true
         scope.launch {
             val stored = KeepTrying.read("events and games") { deps.preferencesRepository.loadPrep() }
@@ -52,7 +56,14 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
             doc = stored
             loaded = true
             if (made != null) commit(PrepCodec.over(stored, made))
+            first.complete(Unit)
         }
+    }
+
+    /** The stored document read, and waited for: for whoever counts what is in it. */
+    suspend fun read() {
+        load()
+        first.await()
     }
 
     private var saveJob: Job? = null
