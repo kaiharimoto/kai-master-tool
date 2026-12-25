@@ -691,6 +691,29 @@ class Day:
         phone.wait(1)
         self.comes_home()
 
+    def waits_for(self, n):
+        """Ai asked for something long, and another app used for the five minutes it takes: the answer is whole all the same."""
+        phone = self.phone
+        phone.tap("ai:badge", 2)
+        phone.tap("ai:box")
+        words = f"Count the lanterns of day {n} and take your time"
+        phone.types(words)
+        phone.wait(1)
+        since = phone.mark()
+        phone.tap("ai:send", 2)
+        self.asked.append(words)
+        phone.home()
+        self.away += 1
+        phone.wait(240)
+        self.held(phone.pid() and not phone.says("NeueAi", "answered out of sight", since, 1), f"round {n}: four minutes out of sight, Ai is still at it")
+        self.held(phone.says("NeueAi", "answered out of sight", since, 120), f"round {n}: an answer of five minutes ends out of sight")
+        phone.front()
+        phone.wait(5)
+        self.held(phone.stands("ai:answer:28", 25), f"round {n}: and it is on the page, whole")
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
     def prepares(self, n):
         """An event's name written on, a word a round."""
         phone = self.phone
@@ -882,6 +905,8 @@ class Day:
             self.step("the guide", lambda n=n: self.reads(n))
             self.step("a duel", lambda n=n: self.duels(n))
             self.step("Ai", lambda n=n: self.asks(n))
+            if n == last + 1 and not self.here:
+                self.step("a long answer", lambda n=n: self.waits_for(n))
             self.step("Prep", lambda n=n: self.prepares(n))
             if n % 4 == 1:
                 self.step("the scanner", lambda n=n: self.reminded(n))
