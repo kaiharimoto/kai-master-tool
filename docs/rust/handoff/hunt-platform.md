@@ -74,6 +74,8 @@
 - **The window's walk** (`window-walk.py`, `.ps1`): whole here on Linux as an ordinary user (19 of 19). On Windows its first run typed into the
   console that a debug build opens, not into the app, so it said nothing of the app, its "ok" for the whole screen included. It now gives the
   program no console and presses no key unless the program is in front. **Not yet run so.**
+- **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
+  of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
 - **A study's lost picture** (B563): the browser was receiving it once more. Kotlin is mended the same way, in a commit of its own.
 - **A data folder that is away**: the start is `release-prep/installs`' (`Began::Gone`); its return while the app is open is here (`Host::library_again`,
   which calls `start::came_back` before it opens a library no start has kept; a way back asked for waits for the next start).
