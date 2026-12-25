@@ -53,6 +53,8 @@ kotlinx_class! {
         "print" => pub print: String = String::new(),
         /// What a mark may name.
         "targets" => pub targets: Vec<Target> = Vec::new(),
+        /// "Waiting for you: 20 drafts to review" (`ForReview.words`), or empty.
+        "review" => pub review: String = String::new(),
     }
 }
 

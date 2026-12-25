@@ -128,6 +128,7 @@ impl Tools {
             last_digest: last,
             measures: self.measures(false, Some(2), |input, me| paired_measures::latest(input, |at| me.day(at)))?,
             feedback: self.taps(),
+            reviews: Self::reviews(&files),
         };
         Ok(operator_digest::of(&digest, |at| self.day(at)))
     }

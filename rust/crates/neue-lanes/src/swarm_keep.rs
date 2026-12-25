@@ -182,7 +182,7 @@ fn swarm_keep_values() -> Value {
         conflicts::CORRECTION,
         conflicts::MOST,
         [draft::ADD, draft::EDIT],
-        [draft::ENGINE, draft::CLAIM, draft::SITTING, draft::READ, draft::DECK],
+        [draft::ENGINE, draft::CLAIM, draft::SITTING, draft::READ, draft::DECK, draft::REVIEW],
         draft::RETRY_MS,
         [draft::OPEN, draft::WAITING, draft::AWAITING_KEEPER, draft::KEPT, draft::UNDONE, draft::HELD, draft::REFUSED],
         draft::SETTLED,
@@ -243,7 +243,7 @@ pub fn swarm_keep(input: &Value) -> Value {
         "wait" => {
             let h: Vec<bool> = list(input, "held").iter().map(|b| *b == json!(true)).collect();
             let held = Held { engine: h[0], claim: h[1], sitting: h[2] };
-            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held))
+            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held, h[3]))
         }
         "jaccard" => double(conflicts::jaccard(&words(input, "a"), &words(input, "b"))),
         "values" => swarm_keep_values(),

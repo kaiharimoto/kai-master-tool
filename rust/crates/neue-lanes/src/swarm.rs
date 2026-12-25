@@ -8,9 +8,9 @@ use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::swarm::campaign::{self, Campaign, EffectsBudget, QuietHours, RouteStep};
 use neue_core::ai::swarm::campaign_decisions::{self as decisions, Ended};
-use neue_core::ai::swarm::campaign_log::{self, CampaignView, UnitView, kinds};
+use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, CampaignView, UnitView, kinds};
 use neue_core::ai::swarm::effects_plan::{self, Written};
-use neue_core::ai::swarm::failover::{self, Choice as Chosen, Conn, Out};
+use neue_core::ai::swarm::failover::{self, Choice as Chosen, Conn, Out, for_review};
 use neue_core::ai::swarm::gap_board::{self, GapBoard};
 use neue_core::ai::swarm::keep::draft::{self, Draft};
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
@@ -333,6 +333,18 @@ pub fn swarm_campaign(input: &Value) -> Value {
                 |most| failover::writing_allowed(n, &Campaign { keep_backlog: most, ..Campaign::new("c", "d") });
             json!([n, failover::backlog_words(n, "a"), within(2), within(1)])
         }
+        "review" => {
+            let held = usize::try_from(long(input, "held")).expect("a count");
+            let words = [campaign::RUNNING, campaign::PAUSED, campaign::STOPPED].map(|s| for_review::words(s, held));
+            let turns = list(input, "logs").iter().map(|spell| {
+                let kinds = spell.as_array().expect("a spell").iter().zip(1..);
+                let log: Vec<CampaignEntry> =
+                    kinds.map(|(kind, n)| campaign_log::entry(n, 1, kind.as_str().expect("a kind"), "")).collect();
+                for_review::turn(&log, held)
+            });
+            json!([for_review::full(held), words, turns.collect::<Vec<_>>(), for_review::WAITS])
+        }
+        "held" => json!(for_review::held(&drafts(input))),
         "orders" => {
             told_rows(&start_orders::default(&each::<AiConnection>(input, "connections"), maybe(input, "panel")))
         }
