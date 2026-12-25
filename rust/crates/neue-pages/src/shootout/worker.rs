@@ -5,6 +5,7 @@
 //! the window is woken. A deck or a target changed lets the thread go: what it was still doing is finished, so an answer given
 //! is kept, and what that came to is told to nobody.
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
@@ -212,8 +213,8 @@ pub(super) fn write(root: &DataRoot, path: &str, text: &str) -> Option<String> {
 pub(super) struct Line {
     jobs: Sender<Job>,
     then: Receiver<Then>,
-    /// How many jobs have not come back.
-    owed: usize,
+    /// The jobs that have not come back, and whether each is of Ai's exam.
+    owed: VecDeque<bool>,
 }
 
 impl Line {
@@ -251,30 +252,67 @@ impl Line {
             }
         };
         thread::Builder::new().name("shootout".to_string()).spawn(work).ok()?;
-        Some(Line { jobs, then, owed: 0 })
+        Some(Line { jobs, then, owed: VecDeque::new() })
     }
 
     /// Asks for `job`. Whether there is anyone to do it.
     pub fn ask(&mut self, job: Job) -> bool {
+        self.sends(job, false)
+    }
+
+    /// The same for a job of Ai's exam, which goes on when the page has left this thread.
+    pub fn ask_exam(&mut self, job: Job) -> bool {
+        self.sends(job, true)
+    }
+
+    fn sends(&mut self, job: Job, exam: bool) -> bool {
         let sent = self.jobs.send(job).is_ok();
-        self.owed += usize::from(sent);
+        if sent {
+            self.owed.push_back(exam);
+        }
         sent
+    }
+
+    /// What has come back of the exam once the page has left: what the page had asked is told to nobody.
+    pub fn take_exam(&mut self) -> Option<Then> {
+        loop {
+            let exam = self.owed.front().copied();
+            let then = self.take()?;
+            if exam == Some(true) {
+                return Some(then);
+            }
+        }
+    }
+
+    /// [`Self::take_exam`], waited for as [`Self::wait`] does.
+    pub fn wait_exam(&mut self) -> Option<Then> {
+        loop {
+            let exam = self.owed.front().copied();
+            let then = self.wait()?;
+            if exam == Some(true) {
+                return Some(then);
+            }
+        }
     }
 
     /// What has come back, oldest first.
     pub fn take(&mut self) -> Option<Then> {
         let then = self.then.try_recv().ok()?;
-        self.owed -= 1;
+        self.owed.pop_front();
         Some(then)
     }
 
     /// The next thing to come back, waited for; none when nothing is owed.
     pub fn wait(&mut self) -> Option<Then> {
-        if self.owed == 0 {
+        if self.owed.is_empty() {
             return None;
         }
         let then = self.then.recv().ok();
-        self.owed = if then.is_some() { self.owed - 1 } else { 0 };
+        if then.is_some() {
+            self.owed.pop_front();
+        } else {
+            self.owed.clear();
+        }
         then
     }
 }

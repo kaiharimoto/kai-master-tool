@@ -28,11 +28,11 @@ use neue_core::shootout::store::shootout_priors::{self, ShootoutPriors};
 use neue_core::shootout::teach::agreement::{CALIBRATION, EXAM};
 use neue_core::shootout::teach::example_bank::{self, Similarity};
 use neue_core::shootout::teach::judge_brief::{self, Answered, Handed, JudgeBrief, Prediction};
-use neue_core::shootout::teach::{priors_brief, rubric};
+use neue_core::shootout::teach::{priors_brief, rubric, teach_steps};
 
 use super::judging;
 use super::teach::{self, Exam, judge_problem, read_problem};
-use super::worker::{self, Table};
+use super::worker::{self, Job, Line, Table};
 use super::{Came as Reread, Shootouts, View, then, why};
 use crate::shell::{App, UNREACHED};
 use crate::tools::helpers::Ends;
@@ -83,6 +83,11 @@ struct Sitting {
     began: i64,
     /// The hand asked about now; none while its question is made.
     asked: Option<Asked<AiVerdict>>,
+    /// The deck and the opponent it is of, and what Ai is told of them.
+    of: (String, Option<String>),
+    known: Known,
+    /// Their thread, once the page is on another deck or opponent; till then it is the page's.
+    line: Option<Line>,
 }
 
 /// What Shootout has asked of Ai.
@@ -223,6 +228,7 @@ fn known_before(t: &Table<'_, '_>, held: &[StoredTrial], start: i64) -> Result<V
 const BEFORE: i64 = 3;
 
 /// What a brief is made from beside the hands.
+#[derive(Clone)]
 pub(super) struct Known {
     deck_name: String,
     /// The rubric, and when it last changed.
@@ -391,12 +397,14 @@ impl Shootouts {
             self.teach.exam = Some(Exam { of: all, problem: Some(why), ..Exam::default() });
             return;
         }
+        let (Some(known), Some(matchup)) = (self.known(app), self.page_of()) else { return };
         self.teach.exam = Some(Exam { of: todo, running: true, ..Exam::default() });
         self.teach.trouble = None;
         let began = (self.clock)();
         let of = session.clone();
-        self.asks.sitting = Some(Sitting { session, hands: Vec::new(), at: 0, began, asked: None });
-        self.ask(Box::new(move |t| {
+        self.asks.sitting =
+            Some(Sitting { session, hands: Vec::new(), at: 0, began, asked: None, of: matchup, known, line: None });
+        self.ask_exam(Box::new(move |t| {
             let read = hands(t, &of);
             then(move |s, app| match read {
                 Ok(hands) => {
@@ -442,8 +450,8 @@ impl Shootouts {
         let Some(sitting) = &self.asks.sitting else { return };
         let Some(sat) = sitting.hands.get(sitting.at) else { return self.exam_done(app) };
         let sat = Sat { of: sat.of.clone(), p: sat.p.clone(), prediction: sat.prediction.clone() };
-        let Some(known) = self.known(app) else { return };
-        self.ask(Box::new(move |t| {
+        let known = Known { now: (self.clock)(), ..sitting.known.clone() };
+        self.ask_exam(Box::new(move |t| {
             let (p, exclude) = (&sat.p, Some(sat.of.id.as_str()));
             let made = brief(
                 t,
@@ -484,14 +492,17 @@ impl Shootouts {
         };
         let Some(sat) = sitting.hands.get(sitting.at) else { return true };
         let (of, p, now) = (sat.of.id.clone(), sat.p.clone(), (self.clock)());
-        self.ask(Box::new(move |t| {
+        self.ask_exam(Box::new(move |t| {
             let trial = t.bench.ai_answer(&p, verdict, (&format!("{of}~exam"), now), Some(&of), EXAM, None);
             // The hand may have been erased while Ai thought of it.
             let kept = t.kept().trials.iter().any(|t| t.id == of);
             let failed = if kept { t.keep(trial) } else { None };
             let log = t.kept().clone();
             then(move |s, app| {
-                s.log = Some(log);
+                // Another deck, or another opponent, may have been chosen meanwhile: its hands are its own.
+                if s.page_of() == Some((log.deck.clone(), log.opponent.clone())) {
+                    s.log = Some(log);
+                }
                 if let Some(why) = failed {
                     app.note(format!("The answer could not be written: {why}"));
                 }
@@ -523,14 +534,50 @@ impl Shootouts {
     }
 
     fn exam_done(&mut self, app: &App) {
-        let Some(sitting) = self.asks.sitting.take() else { return };
+        let Some(sitting) = &self.asks.sitting else { return };
+        let session = sitting.session.clone();
         let failed = self.teach.exam.as_ref().map_or(0, |exam| exam.failed);
-        self.ask(Box::new(move |t| {
-            let read = Exam { failed, ..teach::exam(t.bench, &t.kept().trials, &sitting.session) };
-            let state = judging::trust_now(t);
-            then(move |s, _| (s.teach.exam, s.teach.state) = (Some(read), Some(state)))
+        let name = app.assistant().to_string();
+        self.ask_exam(Box::new(move |t| {
+            let read = Exam { failed, ..teach::exam(t.bench, &t.kept().trials, &session) };
+            let (state, progress) = (judging::trust_now(t), teach_steps::of(t.bench, t.kept(), &name));
+            then(move |s, _| {
+                s.teach.exam = Some(read);
+                let Some(sat) = s.asks.sitting.take() else { return };
+                if s.page_of().as_ref() == Some(&sat.of) {
+                    (s.teach.state, s.teach.progress) = (Some(state), Some(progress));
+                    // The page came back to them, on a thread that has not heard the answers since it did.
+                    if sat.line.is_some() {
+                        s.came = Reread::Files;
+                    }
+                }
+            })
         }));
-        self.read_progress(app);
+    }
+
+    /// The deck and the opponent the page's hands are of.
+    fn page_of(&self) -> Option<(String, Option<String>)> {
+        self.log.as_ref().map(|log| (log.deck.clone(), log.opponent.clone()))
+    }
+
+    /// Asked of the thread of the exam's own deck, which the page may have left.
+    fn ask_exam(&mut self, job: Job) {
+        match self.asks.sitting.as_mut().and_then(|sitting| sitting.line.as_mut()) {
+            Some(line) => _ = line.ask_exam(job),
+            None => _ = self.line.as_mut().is_some_and(|line| line.ask_exam(job)),
+        }
+    }
+
+    /// The exam's thread, where the page has another.
+    pub(super) fn exam_line(&mut self) -> Option<&mut Line> {
+        self.asks.sitting.as_mut()?.line.as_mut()
+    }
+
+    /// The deck `id` is gone, and its hands: an exam on them would write the file again.
+    pub(super) fn forget_exam(&mut self, id: &str) {
+        if self.asks.sitting.as_ref().is_some_and(|sitting| sitting.of.0 == id) {
+            (self.asks.sitting, self.teach.exam) = (None, None);
+        }
     }
 
     /// Whether Ai is sitting its exam.
@@ -538,9 +585,13 @@ impl Shootouts {
         self.asks.sitting.is_some()
     }
 
-    /// The exam let go of: the page is on another deck or target.
-    pub(super) fn leave_exam(&mut self) {
-        self.asks.sitting = None;
+    /// The page goes to another deck or opponent: the exam goes on, on the thread it began on (B1150).
+    pub(super) fn exam_goes_on(&mut self) {
+        if let Some(sitting) = &mut self.asks.sitting
+            && sitting.line.is_none()
+        {
+            sitting.line = self.line.take();
+        }
     }
 
     /// When the rubric's file last changed, a little late rather than early.
