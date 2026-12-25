@@ -38,6 +38,7 @@ use super::trust::Trust;
 use super::tune;
 use super::video_key;
 use crate::menus::Ask;
+use crate::prep::Prep;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
 
@@ -259,6 +260,8 @@ pub fn open_settings(app: &mut App) {
 
 /// Its brain, opened on the file at `path` of its folder.
 pub fn open_brain(app: &mut App, path: &str) {
+    // The games logged are what its hypotheses are held to.
+    app.with(|_: &mut Prep, _| ());
     let brain = Memory::new(app, path);
     app.open_dialog(brain);
 }
