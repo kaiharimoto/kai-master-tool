@@ -119,7 +119,7 @@ pub fn open_refusal(url: &str, course: &Course) -> Option<String> {
 }
 
 /// `ACTS`: what an address does something by, wherever it stands in it.
-const ACTS: [&str; 56] = [
+const ACTS: [&str; 65] = [
     "buy",
     "purchase",
     "checkout",
@@ -176,6 +176,15 @@ const ACTS: [&str; 56] = [
     "renew",
     "trial",
     "wishlist",
+    "purchases",
+    "carts",
+    "checkouts",
+    "bookings",
+    "deactivate",
+    "revoke",
+    "accept",
+    "leave",
+    "disconnect",
 ];
 /// `ENDS`: what is a thing to read as well: it does something only at the end of a path, or as what a query asks for.
 const ENDS: [&str; 15] = [
@@ -187,6 +196,11 @@ const BY: [&str; 35] = [
     "add", "to", "now", "my", "your", "the", "a", "an", "item", "new", "all", "place", "confirm", "complete", "one",
     "click", "this", "it", "me", "from", "in", "out", "up", "user", "process", "create", "do", "go", "button",
     "action", "request", "form", "ajax", "wc", "api",
+];
+/// `DONE_BY`: those of [`BY`] that say so below the course's own start too, where "tip-3" and "follow-up" are chapters.
+const DONE_BY: [&str; 17] = [
+    "add", "to", "now", "place", "confirm", "complete", "item", "click", "process", "create", "button", "action",
+    "request", "form", "ajax", "wc", "api",
 ];
 /// `CAME_FROM`: the keys of a query that say where somebody came from, and ask for nothing.
 const CAME_FROM: [&str; 4] = ["ref", "source", "src", "via"];
@@ -247,9 +261,9 @@ fn number(w: &str) -> bool {
     w.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `does(part, last)`: whether a part of an address says that it does something; `last`, at the end of its path or as what a
-/// query asks for.
-fn does(part: &str, last: bool) -> bool {
+/// `does(part, last, within)`: whether a part of an address says that it does something; `last`, at the end of its path or as
+/// what a query asks for; `within`, below the course's own start, where a chapter's name is likelier.
+fn does(part: &str, last: bool, within: bool) -> bool {
     let mut humps = String::new();
     let mut was = ' ';
     for c in without_ending(kotlin::trim(part)).chars() {
@@ -268,7 +282,8 @@ fn does(part: &str, last: bool) -> bool {
     }
     let ends = |w: &str| ENDS.contains(&w);
     let acts = |w: &str| ACTS.contains(&w) || (last && ends(w));
-    said.iter().any(|w| acts(w)) && said.iter().all(|w| acts(w) || ends(w) || BY.contains(&w.as_str()) || number(w))
+    let beside = |w: &str| if within { DONE_BY.contains(&w) } else { BY.contains(&w) || number(w) };
+    said.iter().any(|w| acts(w)) && said.iter().all(|w| acts(w) || ends(w) || beside(w))
 }
 
 /// What follows the site in an address.
@@ -289,7 +304,7 @@ fn doing(url: &str, course: &Course) -> Option<String> {
     let (tail, home) = (tail_of(url), tail_of(kotlin::trim(&course.start)));
     let (at, start) = (host(url), host(&course.start));
     let own = no_www(&at) == no_www(&start);
-    if !own && at.contains('.') && does(before(&at, "."), false) {
+    if !own && at.contains('.') && does(before(&at, "."), false, false) {
         return Some(at);
     }
     let way = |of: &str| parts(before(before(of, "?"), "#"));
@@ -298,10 +313,16 @@ fn doing(url: &str, course: &Course) -> Option<String> {
         return Some(up.clone());
     }
     // Where the person said that the course is stands for itself.
-    let given = if own { path.iter().zip(way(home)).take_while(|(a, b)| *a == b).count() } else { 0 };
+    let start = way(home);
+    let given = if own { path.iter().zip(&start).take_while(|(a, b)| a == b).count() } else { 0 };
     let turned = turned(tail);
+    let below = path.len() - given;
+    let within = own && !start.is_empty() && given == start.len();
     let ways: Vec<String> = path.into_iter().skip(given).chain(way(turned)).collect();
-    if let Some((_, part)) = ways.iter().enumerate().find(|(i, part)| does(part, i + 1 == ways.len())) {
+    let acts = |i: usize, part: &str| {
+        if within && i < below { does(part, false, true) } else { does(part, i + 1 == ways.len(), false) }
+    };
+    if let Some((_, part)) = ways.iter().enumerate().find(|(i, part)| acts(*i, part)) {
         return Some(part.clone());
     }
     let asked = [before(tail, "#"), turned];
@@ -311,11 +332,11 @@ fn doing(url: &str, course: &Course) -> Option<String> {
         if lower.starts_with("utm_") || CAME_FROM.contains(&lower.as_str()) {
             continue;
         }
-        if does(&key, false) {
+        if does(&key, false, false) {
             return Some(key);
         }
         let value = plain(after_or_empty(pair, "="));
-        if let Some(part) = value.split(['/', '?', '&', '=', ',', ':', ' ']).find(|v| does(v, true)) {
+        if let Some(part) = value.split(['/', '?', '&', '=', ',', ':', ' ']).find(|v| does(v, true, false)) {
             return Some(part.to_string());
         }
     }
@@ -589,9 +610,12 @@ pub fn click_refusal(e: &PageElement, course: &Course, heard: bool) -> Option<St
     } else if kind == "submit" || (e.in_form && tag != "a") {
         Some("Forms are never sent.".to_string())
     } else if FORBIDDEN.contains_match_in(words) {
+        // That its address may be opened is said, since "Review" names a chapter too.
+        let opened = link && in_guide(&e.href, course) && open_refusal(&to(), course).is_none();
+        let address = if opened { " Its address may be opened with browser_open." } else { "" };
+        let said = take(words, 60);
         Some(format!(
-            "\u{201c}{}\u{201d} could buy, post, change or end something: the study never presses it.",
-            take(words, 60)
+            "\u{201c}{said}\u{201d} could buy, post, change or end something: the study never presses it.{address}"
         ))
     } else if let Some(why) = leads.then(|| open_refusal(&to(), course)).flatten() {
         Some(why)

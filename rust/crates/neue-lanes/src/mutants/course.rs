@@ -332,7 +332,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-guard",
         file: GUARD,
-        from: "does(before(&at, \".\"), false)",
+        from: "does(before(&at, \".\"), false, false)",
         to: "false",
         what: "a site that is for paying not known by its name",
     },
@@ -346,8 +346,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-guard",
         file: GUARD,
-        from: ".take_while(|(a, b)| *a == b).count() } else",
-        to: ".filter(|(a, b)| *a == b).count() } else",
+        from: ".take_while(|(a, b)| a == b).count() } else",
+        to: ".filter(|(a, b)| a == b).count() } else",
         what: "a part like the start's further on let stand for itself",
     },
     Mutant {
@@ -360,8 +360,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-guard",
         file: GUARD,
-        from: "does(part, i + 1 == ways.len())",
-        to: "does(part, true)",
+        from: "does(part, i + 1 == ways.len(), false)",
+        to: "does(part, true, false)",
         what: "what is a thing to read taken for a deed anywhere in a path",
     },
     Mutant {
@@ -388,8 +388,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-guard",
         file: GUARD,
-        from: "if does(&key, false) {",
-        to: "if does(&key, true) {",
+        from: "if does(&key, false, false) {",
+        to: "if does(&key, true, false) {",
         what: "a query's key taken for what it asks for",
     },
     Mutant {
@@ -430,9 +430,37 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-guard",
         file: GUARD,
-        from: "|| BY.contains(&w.as_str()) || number(w))\n}\n\n/// What follows",
-        to: "|| BY.contains(&w.as_str()))\n}\n\n/// What follows",
+        from: "BY.contains(&w) || number(w)",
+        to: "BY.contains(&w)",
         what: "a deed with a number beside it not known",
+    },
+    Mutant {
+        lane: "course-guard",
+        file: GUARD,
+        from: "does(part, false, true)",
+        to: "does(part, false, false)",
+        what: "a chapter whose name only begins like a deed left out",
+    },
+    Mutant {
+        lane: "course-guard",
+        file: GUARD,
+        from: "does(part, false, true)",
+        to: "false",
+        what: "a deed below the course's own start let be",
+    },
+    Mutant {
+        lane: "course-guard",
+        file: GUARD,
+        from: "!start.is_empty() && given == start.len()",
+        to: "given == start.len()",
+        what: "a whole site taken for the guide",
+    },
+    Mutant {
+        lane: "course-guard",
+        file: GUARD,
+        from: "link && in_guide(&e.href, course) && open_refusal(&to(), course).is_none()",
+        to: "link && in_guide(&e.href, course)",
+        what: "an address said to open that does not",
     },
     Mutant {
         lane: "course-guard",
