@@ -78,14 +78,20 @@ thread_local! {
     static SYSTEM: FontMgr = FontMgr::new();
 }
 
+/// Skia chooses the fastest drawing this processor can do, and does it the slow way until it is asked to. It is the whole program's,
+/// and moves some pixels by a level: a test that holds two pictures to each other and makes no fonts asks for it before the first,
+/// or another test may between the two. A page in a browser has the one kind it was built with.
+pub fn draws_its_fastest() {
+    #[cfg(not(target_os = "emscripten"))]
+    skia_safe::graphics::init();
+}
+
 impl Fonts {
     /// Every file's typeface, made anew. Skia keeps the glyphs it has rasterised by typeface, and `SkParagraph` the text
     /// it has shaped by collection, so a caller that wants nothing carried over makes its own.
     pub fn new() -> Result<Self, String> {
-        // Skia chooses the fastest drawing this processor can do, and does it the slow way until it is asked to. Asked here, since
-        // nothing is drawn before there are fonts. A page in a browser has the one kind it was built with.
-        #[cfg(not(target_os = "emscripten"))]
-        skia_safe::graphics::init();
+        // Asked here, since the app draws nothing before there are fonts.
+        draws_its_fastest();
         // Linux: Skia's FreeType manager with no system font in it, as the specimen's pictures were drawn. Windows and
         // the Mac, whose prebuilt Skia has none: the system's own (DirectWrite, Core Text), which is also what Compose
         // draws with there. Either way it only turns these files' bytes into faces; no system font reaches the page.

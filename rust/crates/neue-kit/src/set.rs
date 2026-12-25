@@ -113,7 +113,7 @@ mod tests {
     use super::*;
     use crate::fonts::Fonts;
     use crate::layout::{Node, measure};
-    use crate::text::Raster;
+    use crate::text::{Look, Raster, Span};
     use crate::tokens::tokens;
 
     fn words(fonts: &Fonts, text: &str) -> Words {
@@ -188,6 +188,38 @@ mod tests {
         let same = drawn(&caret, within[0]) == drawn(&anew, within[0]);
         assert!(same, "with a caret and some of them chosen");
         assert_eq!(fonts.sets().held(), changes.len() * within.len());
+    }
+
+    /// Two that differ in one thing alone, one after the other from the same fonts: the second is never the first again.
+    #[test]
+    fn words_that_differ_in_one_thing_alone_are_never_taken_for_each_other() {
+        let fonts = Fonts::new().expect("the fonts");
+        let plain = words(&fonts, "What a hand of five says, and what the sixth card adds to it.");
+        let three = Words { max_lines: Some(3), ..plain.clone() };
+        let right = Words { align: TextAlign::Right, ..words(&fonts, "Short") };
+        // A letter the family lacks.
+        let foreign = words(&fonts, "Lantern \u{30fb}\u{30fb}\u{30fb}");
+        let widened = Words { fonts: fonts.clone().widened(), ..foreign.clone() };
+        let look = Look { medium: true, ..Look::default() };
+        let run = Words { spans: vec![Span { of: 0..20, look, press: None }], ..plain.clone() };
+        let line = drawn(&words(&fonts, "What"), Constraints::up_to(400, 200)).1;
+        let narrow = |tall: i32| Constraints::up_to(150, tall);
+        let pairs = [
+            ("the most height", (&three, narrow(line * 3)), (&three, narrow(line))),
+            ("the least width", (&right, Constraints::up_to(300, 200)), (&right, Constraints::fixed(300, 200))),
+            ("the widened fonts", (&foreign, Constraints::up_to(400, 200)), (&widened, Constraints::up_to(400, 200))),
+            ("runs of their own", (&plain, Constraints::up_to(400, 200)), (&run, Constraints::up_to(400, 200))),
+        ];
+        for (what, one, other) in pairs {
+            let fresh = |words: &Words| {
+                let own = Fonts::new().expect("the fonts");
+                Words { fonts: if words.fonts.is_widened() { own.widened() } else { own }, ..words.clone() }
+            };
+            let (first, second) = (drawn(one.0, one.1), drawn(other.0, other.1));
+            assert!(first == drawn(&fresh(one.0), one.1), "{what}: the first");
+            assert!(second == drawn(&fresh(other.0), other.1), "{what}: the second");
+            assert!(first != second, "{what} is seen in them, or this asks nothing");
+        }
     }
 
     #[test]

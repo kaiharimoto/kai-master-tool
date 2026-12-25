@@ -164,6 +164,7 @@ mod tests {
 
     #[test]
     fn a_held_grounds_edge_faded_past_its_box_alone_is_as_faded_over_all_of_it() {
+        crate::fonts::draws_its_fastest();
         let ground = {
             let mut surface = surfaces::raster_n32_premul((200, 150)).expect("a surface");
             for i in 0..750_i32 {
