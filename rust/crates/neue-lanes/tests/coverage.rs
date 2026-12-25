@@ -1526,6 +1526,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ONE_MAKER",
         "`keeper_verdict::combine` holds a draft with it, which swarm-keep asks",
     ),
+    (
+        "ai/crew/crew_review.rs",
+        "left",
+        "`Reviews::gone` keeps by it what waits of a deleted conversation, as neue-ai's crew_reviews asks",
+    ),
     ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),

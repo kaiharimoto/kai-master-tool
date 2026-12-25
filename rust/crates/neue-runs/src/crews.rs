@@ -483,6 +483,16 @@ impl page::Engine for Runs {
         self.crews.reviews().of(conversation)
     }
 
+    fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.crews.reviews().left_behind()
+    }
+
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        self.crews.reviews().gone(conversation)?;
+        self.window.beat.changed();
+        Ok(())
+    }
+
     fn keep(&self, conversation: &str, n: i32) -> Result<(), String> {
         self.crews.reviews().keep(conversation, n, "")?;
         self.window.beat.changed();

@@ -983,6 +983,9 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
+            if ai.history_open && ai.directory.is_behind(app) {
+                super::hands::look(ai, app);
+            }
             heard | ai.hears_the_check(app) | ai.directory.hear() | setup::hear(ai, app)
         })
     }

@@ -21,7 +21,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 23] = [
+const LAW: [(&str, &[&str]); 24] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -30,6 +30,8 @@ const LAW: [(&str, &[&str]); 23] = [
     ("engine.confirm(", &[RUNS]),
     ("engine.pause(", &[RUNS]),
     ("engine.delete(", &[RUNS]),
+    // A conversation's own Delete, whose crew's files go with it.
+    ("engine.gone(", &["ai/hands.rs"]),
     ("sleeps.decide(", &[SLEEP]),
     ("sleeps.light(", &[SLEEP]),
     ("sleeps.with_ai(", &[SLEEP]),

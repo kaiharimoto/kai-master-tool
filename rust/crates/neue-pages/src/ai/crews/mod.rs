@@ -97,6 +97,19 @@ pub trait Engine: Send + Sync {
     fn resume(&self, conversation: &str, task: &str) -> Option<String>;
     /// `reviews.of(conversation)`: what its agents wrote.
     fn writes(&self, conversation: &str) -> Vec<CrewWrite>;
+    /// `leftBehind()`: the deleted conversations of which a write still waits for the person, and what waits of each.
+    fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        Vec::new()
+    }
+    /// The person deleted `conversation`: its crew's files go with it, but for the writes that wait.
+    ///
+    /// # Errors
+    ///
+    /// What waits could not be written down, in words.
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        let _ = conversation;
+        Ok(())
+    }
     /// The person keeps the write `n`.
     ///
     /// # Errors
@@ -381,6 +394,12 @@ pub(crate) fn told(app: &App) -> u64 {
 /// Whether crews run here (`crews.here`).
 pub fn here(app: &App) -> bool {
     app.held::<Crews>().is_some_and(|crews| crews.engine.is_some())
+}
+
+/// What reads, away from the window, what waits of deleted conversations ([`Engine::left_behind`]), and can do nothing else.
+pub(in crate::ai) fn left_behind(app: &App) -> Option<impl FnOnce() -> Vec<(String, Vec<CrewWrite>)> + Send + 'static> {
+    let engine = engine(app)?;
+    Some(move || engine.left_behind())
 }
 
 /// Whoever runs them, for a screen that asks it something away from the window.
