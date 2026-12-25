@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.pages
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,11 +41,8 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.builder.BuilderScripts
 import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import com.kaiharimoto.neue.run
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.neue.theme.NuLook
-import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.tools.DeckToolScenes
 import com.kaiharimoto.neue.tools.card
 import kotlinx.coroutines.CoroutineScope
@@ -62,13 +58,18 @@ import kotlinx.serialization.json.JsonPrimitive
  * controls pressed, and everything it says read after each step, with every deck's plans as they are kept.
  */
 @OptIn(ExperimentalTestApi::class)
-internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test) {
+internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test, n) {
     private val d = Draw("SidingScript".hashCode() * 1_000_003L + n)
     private var shown by mutableStateOf(true)
-    /** The matchups down the left, the coverage first. */
-    private fun rows() = presses.filter { it.boundsInRoot.left == 12f && it.boundsInRoot.right == 212f }
+    /** The matchups down the left, the coverage first; on a phone their tags, the coverage last. */
+    private fun rows() = presses.filter { if (phone) own(it).let { w -> w.firstOrNull() == "Coverage" || w.lastOrNull()?.matches(MARKS) == true } else it.boundsInRoot.left == 12f && it.boundsInRoot.right == 212f }
 
     private fun head(turn: Turn) = page.indexOfFirst { it.pressed() && own(it).let { w -> w.size == 2 && w[0] == turn.title } }
+
+    /** What turns the page to [turn]: its plan's head, or on a phone, which has one plan at a time, a choice over it. */
+    private fun turn(turn: Turn) = if (phone) named(turn.title)!! else page[head(turn)]
+
+    private fun making() = named("New opponent") ?: named("+ Opponent")
 
     private fun board() = page.indexOfFirst { words(listOf(it)) == listOf("Main Deck") }
 
@@ -77,7 +78,7 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
     /** What is pressed to take a copy of [turn]'s plan back: what goes out, and then what comes in. */
     private fun moved(turn: Turn): List<SemanticsNode> {
         val from = head(turn)
-        val to = if (turn == Turn.FIRST) head(Turn.SECOND) else board()
+        val to = if (turn == Turn.FIRST && !phone) head(Turn.SECOND) else board()
         return if (from < 0) emptyList() else page.subList(from + 1, to).filter { it.pressed() && !it.field() }
     }
 
@@ -127,7 +128,7 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
             return when {
                 d.below(3) == 0 -> outside()
                 rows > 0 && d.below(5) > 0 -> listOf("to", d.below(rows))
-                named("New opponent") != null -> opponent()
+                making() != null -> opponent()
                 else -> outside()
             }
         }
@@ -137,7 +138,7 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
             in 19..21 -> Turn.entries[d.below(2)].let { t -> moved(t).size.let { if (it == 0) listOf("turn", d.below(2)) else listOf("back", t.ordinal, d.below(it)) } }
             in 22..24 -> listOf("turn", d.below(2))
             in 25..29 -> listOf("to", d.below(rows))
-            in 30..32 -> listOf("write", d.below(3), d.of(listOf("", "Slow.", "Hold it for\ntheir second turn", "Why not")))
+            in 30..32 -> listOf("write", d.below(if (phone) 2 else 3), d.of(listOf("", "Slow.", "Hold it for\ntheir second turn", "Why not")))
             33 -> listOf("press", d.of(listOf("Art", "List")))
             34 -> listOf("press", d.of(listOf("Groups", "As is", "Fitted", "Separate").filter { named(it) != null }.ifEmpty { listOf("List") }))
             35 -> presses.map(::own).firstOrNull { it.firstOrNull()?.startsWith("Extra Deck ") == true }?.let { listOf("press", it[0]) } ?: listOf("press", "How they side")
@@ -197,16 +198,16 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
             "copy" -> press(copies()[int(1)])
             "right" -> rightPress(copies()[int(1)])
             "back" -> press(moved(Turn.entries[int(1)])[int(2)])
-            "turn" -> press(page[head(Turn.entries[int(1)])])
+            "turn" -> press(turn(Turn.entries[int(1)]))
             "to" -> press(rows()[int(1)])
             "write" -> write(fields()[int(1)], step[2] as String)
             "press" -> press(step[1] as String)
             "remove" -> press("Remove")
             "undo" -> test.runOnIdle { notes[int(1)].onAction() }
-            "opponent" -> { press("New opponent"); return dialog("New opponent", step[1] as String, step[2] as List<*>, step[3] as Boolean) }
+            "opponent" -> { press(making()!!); return dialog("New opponent", step[1] as String, step[2] as List<*>, step[3] as Boolean) }
             "edited" -> { press("Name and cards"); return dialog("Edit opponent", step[1] as String?, step[2] as List<*>, step[3] as Boolean) }
             "link" -> { press(named("Link a decklist") ?: named("Change decklist")!!); return menu(int(1)) }
-            "as" -> { press(presses.first { it.boundsInRoot.top < 40 && it.boundsInRoot.left > 100 }); return menu(int(1)) }
+            "as" -> { press(if (phone) page.drop(page.indexOfFirst { words(listOf(it)) == listOf("Siding as") }).first { it.pressed() } else presses.first { it.boundsInRoot.top < 40 && it.boundsInRoot.left > 100 }); return menu(int(1)) }
             "side as" -> press(presses.first { own(it).singleOrNull()?.startsWith("Side as ") == true })
             "web" -> { press(presses.first()); test.waitForIdle(); check(h.neue.page == Page.FORMAT); away {} }
             "save" -> press("Save the deck")
@@ -257,11 +258,11 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
             LaunchedEffect(h.webs.sidingAsked) { if (h.webs.sidingAsked > 0) h.neue.go(Page.SIDING) }
             LaunchedEffect(h.builder.deckId) { if (h.webs.sidingDeckId != null && h.webs.sidingDeckId != h.builder.deckId) h.webs.sidingDeckId = null }
             // As the window has them (`NeueApp`).
-            NuTheme(NuLook.LIGHT) { CompositionLocalProvider(LocalEffectsHolders provides h) {
-                Box(Modifier.requiredSize(1920.dp, 1400.dp)) {
+            Held(null) {
+                Box(Modifier.requiredSize(wide.dp, SidingScripts.tall(n).dp)) {
                     if (shown) SidingPage(h.webs, h.builder, h.neue, h.decksReload, onSave = { h.run(DeskAction.SAVE) }, holders = h)
                 }
-            } }
+            }
         }
         var was = left()
         val lines = mutableListOf(BuilderScripts.json(was).toString())
@@ -274,16 +275,22 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
             lines += BuilderScripts.json(listOf(step, answer, said, changed(was, now))).toString()
             was = now
         }
-        return "{\"script\":$n,\"on\":$on,\"theirs\":$theirs,\"view\":\"$view\",\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
+        return "{\"script\":$n${if (phone) ",\"phone\":true" else ""},\"on\":$on,\"theirs\":$theirs,\"view\":\"$view\",\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
     }
 
     private companion object {
         const val STEPS = 30
+
+        /** A matchup's two marks. */
+        val MARKS = Regex("[–·•] [–·•]")
     }
 }
 
 /** The decks sided, the web they stand in, and a file of scripts. */
 internal object SidingScripts {
+    /** How tall the page is: a phone's is one column, all of it in sight. */
+    fun tall(n: Int) = if (n >= PHONES) 6000 else 1400
+
     private fun of(vararg n: Int) = n.map { DeckToolScenes.id(it) }
 
     private fun plan(out: List<CardId> = emptyList(), into: List<CardId> = emptyList(), note: String = "", outs: Map<CardId, List<Int>> = emptyMap()) = SidePlan(out, into, note, outs)
@@ -334,7 +341,7 @@ internal object SidingScripts {
             }
             BuilderScripts.waited { h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
             lateinit var out: String
-            runDesktopComposeUiTest(width = 1920, height = 1400) { out = SidingScript(n, h, this).played() }
+            runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = tall(n)) { out = SidingScript(n, h, this).played() }
             return out
         } finally {
             scope.cancel()

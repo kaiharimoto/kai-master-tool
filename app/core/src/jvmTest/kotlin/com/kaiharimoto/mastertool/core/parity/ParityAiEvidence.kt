@@ -94,6 +94,13 @@ internal object ParityAiEvidence {
             Part.ToolResult("c5", "reader_guide", "queue 12%"), Part.ToolResult("c6", "reader_guide", "style 13%"),
             Part.ToolResult("c7", "reader_guide", "Private writing_style for this guide only. 14%\nchapter 15%\nquote: Private writing_style for this guide only. 17%"),
             Part.ToolResult("c8", "reader_guide", "  {\"review_queue\":true, 16%}")),
+        turn(Role.ASSISTANT, Part.ToolUse("d1", "prep_state", input("{}")), Part.ToolUse("d2", "mcp__neue__prep_state", input("{}")), Part.ToolUse("d3", "prep_state", input("{}"))),
+        turn(Role.USER,
+            Part.ToolResult("d1", "prep_state", "Events:\n- A cup of 31% (id e)\n\nField: none\nNotes: we win 32%\nCountdown:\n33% said\n\nCountdown:\n- Event: soon\nAt the event: R1 WIN vs the 34%\nPredictions scored: 35%"),
+            Part.ToolResult("d2", "mcp__neue__prep_state", "Notes: 36%\n\nCountdown:\nDrills: 37%"),
+            Part.ToolResult("d3", "prep_state", "No events yet, 38%. Make one with set_event.")),
+        turn(Role.ASSISTANT, Part.ToolUse("d4", "brain_check", input("{}"))),
+        turn(Role.USER, Part.ToolResult("d4", "brain_check", "matchup-1: contradicted \u2014 claims 41 %, but won 2 of 10 (42 %\u201343 %)\nline-2: claims 9 %; x claims 100 % claims 5% claims 1234 %")),
         turn(Role.USER, Part.Text("   ")),
         turn(Role.ASSISTANT, Part.Text("an answer of 20%")),
         turn(Role.USER, Part.Text("and the last word 21%")),
@@ -204,6 +211,9 @@ internal object ParityAiEvidence {
         // The sources a made-up conversation holds, newest first.
         cases += ParityCase("sources", buildJsonObject { put("op", "sources"); put("turns", ParityAiSession.turnsText(conversation)) },
             buildJsonArray { Evidence.sources(conversation).forEach { add(srcJson(it)) } })
+        val names = listOf("A cup, about 62% ours", "62% ours", "Round 2", "3 in 4 of them", "", "62%", "\u0661\u0662 0.25", "3 in 5, 62%")
+        val said = listOf("A cup, about 62% ours: Round 2, 62%; 62% ours", "3 in 4 of them and \u0661\u0662 0.25", "", "nothing of 61%", "3 in 5, 62% of us")
+        cases += ParityCase("names that state a rate", buildJsonObject { put("op", "unproved"); put("texts", strs(said)); put("names", strs(names)) }, strs(said.map { Evidence.unproved(it, names) }))
         judgeCases(cases)
         ledgerCases(cases)
         return ParityLane("ai-evidence", "com.kaiharimoto.mastertool.core.ai.evidence.Evidence, Numbers, Ledger", cases)

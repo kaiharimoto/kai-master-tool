@@ -528,4 +528,25 @@ pub const MUTANTS: &[Mutant] = &[
         to: "\"n\" => pub n: i32 = 0,\n        }\n    }\n    kotlinx_class! {\n        /// `BoardCond.AnyOf`.",
         what: "a count left out read as none",
     },
+    Mutant {
+        lane: "ai-code",
+        file: MUTATE,
+        from: "\"\" | \"null\")",
+        to: "\"\")",
+        what: "a return of null broken into the same return",
+    },
+    Mutant {
+        lane: "ai-code",
+        file: MUTATE,
+        from: "units(\"_$\").contains(&c)",
+        to: "false",
+        what: "a name that ends in return broken as one",
+    },
+    Mutant {
+        lane: "ai-code",
+        file: MUTATE,
+        from: ".any(|k| self.m[k] && !kotlin::is_blank(&self.text(k, k + 1)))",
+        to: ".any(|k| self.m[k])",
+        what: "an empty body emptied",
+    },
 ];

@@ -441,8 +441,8 @@ pub fn style_of(s: &str) -> Option<&'static str> {
 
 fn theme_of(name: &str) -> Tried<themes::Theme> {
     let Some(theme) = themes::named(name) else {
-        let rest: Vec<&str> = themes::all().iter().skip(2).map(|t| t.id.as_str()).collect();
-        return fail(format!("no theme {name}; they are master, master-dark, {}", rest.join(", ")));
+        let rest: Vec<&str> = themes::all().iter().skip(4).map(|t| t.id.as_str()).collect();
+        return fail(format!("no theme {name}; they are neue, neue-ink, master, master-dark, {}", rest.join(", ")));
     };
     Ok(theme)
 }

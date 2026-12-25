@@ -1791,7 +1791,7 @@ fn a_line_is_played_on_its_own_duel_alone() {
 fn a_blank_moment_is_now() {
     let mut u = dealt();
     let said = u.panel("duel_act", r#"{"ops":["say one"],"pace_ms":0,"at":" "}"#);
-    assert!(!said.is_error && said.content.contains("Played all 1 steps"), "{}", said.content);
+    assert!(!said.is_error && said.content.contains("Played all 1 step"), "{}", said.content);
 }
 
 /// A house ruling that could not be written is not said to be kept, one that could not be taken out is not said to be none, and

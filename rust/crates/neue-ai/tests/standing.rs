@@ -280,7 +280,7 @@ fn a_phone_reaches_the_desk_by_its_files() {
     let print = schedules::print(&ours);
     let confirm = format!(r#"{{"type":"schedule","id":"n1","op":"confirm","print":"{print}"}}"#);
     assert_eq!(says(&confirm), Ok("Confirmed to run on this desk.".into()));
-    assert_eq!(*logged.lock().expect("mine"), ["Schedule n1 confirmed by the person, via remote: A made-up phone."]);
+    assert_eq!(*logged.lock().expect("mine"), ["Schedule n1 confirmed by the person, from a paired phone."]);
     assert_eq!(says(r#"{"type":"schedule","id":"n1","op":"pause","print":"p"}"#), Ok("Paused.".into()));
     let feed = RemoteDesk::new(&desk, &*room.files).through(true).feed();
     assert_eq!((feed.schedules[0].runs_here, feed.schedules[0].paused), (true, true));

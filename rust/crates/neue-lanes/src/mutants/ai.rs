@@ -996,6 +996,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
+        from: "if own_loop && stop == StopReason::MaxTokens {",
+        to: "if false {",
+        what: "a command-line app out of its turns not said to be",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "!said && !own_loop && attempt",
+        to: "!said && attempt",
+        what: "a command-line app's run begun again by the loop",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "usage = usage.plus(&used);",
+        to: "",
+        what: "what a failed run used not counted",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
         from: "                        said = true;\n",
         to: "",
         what: "words gone out not noticed, so a stumble after them is tried again",
@@ -1164,8 +1185,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "out_of_steps: true",
-        to: "out_of_steps: false",
+        from: "StopReason::MaxTokens, usage, out_of_steps: true",
+        to: "StopReason::MaxTokens, usage, out_of_steps: false",
         what: "a run out of steps said to be finished",
     },
     Mutant {
@@ -1588,6 +1609,20 @@ pub const MUTANTS: &[Mutant] = &[
         from: "let major = kotlin::to_int_or_null(major).ok_or(TooLarge)?;",
         to: "let major = kotlin::to_int_or_null(major).unwrap_or(0);",
         what: "a major past an Int read as 0, where Kotlin's toInt throws",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
+        from: "Some(400 | 401 | 403)",
+        to: "Some(400..)",
+        what: "a key called wrong by a service that is down",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
+        from: "Some(400 | 401 | 403)",
+        to: "Some(401 | 403)",
+        what: "Google's word for a wrong key taken for a service out of reach",
     },
     Mutant {
         lane: "ai-wire",

@@ -347,6 +347,7 @@ if read:
     stop("these read files of the Kotlin app; say above what each is to hold instead\n  " + "\n  ".join(read))
 git("add", "-A")
 print("after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.")
+print("Still by hand: docs/rust/start/CLAUDE.md takes the place of CLAUDE.md, and its areas go to docs/areas/ (docs/rust/start/switch.md).")
 P
 (cd rust && cargo fmt --all)
 git add -A

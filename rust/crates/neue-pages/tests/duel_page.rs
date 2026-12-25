@@ -661,6 +661,10 @@ fn every_row_of_the_table_menu_does_what_it_says() {
     t.click("duel:bar:table");
     let rows = t.window.hands.app.menu.as_ref().expect("the menu").rows.len();
     assert!(rows > 14, "{:?}", t.window.menu());
+    let read = |t: &Table| {
+        t.window.menu().iter().filter(|row| row.starts_with("The card") || row.starts_with("Log and")).count()
+    };
+    assert_eq!(read(&t), 0, "both stand beside the table: {:?}", t.window.menu());
     for i in 0..rows {
         let mut t = Table::desk();
         t.click("duel:bar:table");
@@ -750,6 +754,31 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
     t.tap_at((20.0, 900.0));
     assert_eq!(t.duel().drawer, None);
     assert_eq!(t.log(), had);
+}
+
+/// Lying down there is no drawer: the log is a tab of the card's rail, which the bar's word turns to and back, or it
+/// stands beside the table and there is no word for it.
+#[test]
+fn a_phone_lying_down_turns_to_its_log_where_it_is() {
+    let mut t = Table::new(Form::Phone { tall: false }, (2100, 1024), 2.625);
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
+    assert!(!t.window.has("duel:say"), "{:?}", t.window.said());
+    t.tap("duel:bar:log");
+    assert_eq!((t.duel().log_tab, t.duel().drawer), (true, None));
+    assert!(t.window.has("duel:say"), "{:?}", t.window.said());
+    t.tap("duel:bar:log");
+    assert!(!t.duel().log_tab && !t.window.has("duel:say"));
+    for (row, log) in [("Log and chat", true), ("The card", false)] {
+        t.tap("duel:bar:table");
+        let menu = t.window.hands.app.menu.as_ref().expect("the menu");
+        let key = &menu.rows.iter().find(|r| r.entry.label == row).expect("a row").key;
+        let name = format!("menu:{}:{key}", menu.name);
+        t.reach(&name);
+        t.choose(row);
+        assert_eq!((t.duel().log_tab, t.duel().drawer), (log, None), "{row}");
+    }
+    let t = Table::new(Form::Phone { tall: false }, (2400, 1080), 2.625);
+    assert!(t.window.has("duel:say") && !t.window.has("duel:bar:log"), "{:?}", t.window.said());
 }
 
 /// What the table waits on lies under an open drawer, whose Close is always there to press, and is there again after it.

@@ -124,9 +124,15 @@ object BrainItems {
     fun sourceOf(p: Play): String = when {
         p.confidence == Play.Confidence.INFERRED || p.unchecked -> AI
         // The skills write the person's as "the person, <date>" (PLAYBOOK_STEP): a prefix, never a word inside ("YouTube: …").
-        p.sources.any { s -> s.ref.trim().startsWith("the person", ignoreCase = true) } -> PERSON
+        p.sources.any { saidByPerson(it.ref) } -> PERSON
         p.sources.isEmpty() -> AI
         else -> AUTHOR
+    }
+
+    /** Whether a source's [ref] says the person said it: "the person, 2026-11-01", never "The Personal Guide" (B33). */
+    fun saidByPerson(ref: String): Boolean {
+        val r = ref.trim()
+        return r.startsWith(Evidence.PERSON, ignoreCase = true) && r.getOrNull(Evidence.PERSON.length)?.isLetterOrDigit() != true
     }
 
     /**

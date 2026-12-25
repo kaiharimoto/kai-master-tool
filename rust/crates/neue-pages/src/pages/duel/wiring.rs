@@ -16,6 +16,7 @@ use super::at_table::Want;
 use super::chrome::{VerbMenu, verb_menu};
 use super::duels::{Aim, Duels};
 use super::hands::attack_of;
+use super::matches::ON_THE_TABLE;
 use super::picks::{open_items, run_link_item, selection_verbs};
 use super::scene::plays_both;
 use crate::shell::App;
@@ -138,6 +139,8 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         DeskAction::DuelEndTurn => {
             duels.go_phase(app, None, true);
         }
+        // A match of Ai's is watched: no press in the pad would be taken, so it does not open.
+        DeskAction::DuelLp if duels.spectating() => duels.refuse(ON_THE_TABLE),
         DeskAction::DuelLp => duels.lp_pad = if duels.lp_pad.is_none() { Some(bottom) } else { None },
         DeskAction::DuelThink => {
             let on = !s.thinking.0.contains(&bottom);

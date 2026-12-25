@@ -309,6 +309,13 @@ fn a_run_says_what_it_leaves() {
         r#"{"summary":"Held.","understanding":61,"playing":2,"mirror":3,"why":"So."}"#,
     );
     assert!(!filed.is_error, "{}", filed.content);
+    // Nothing sums it up with no connection, and Ai is told so.
+    let nobody = answered(&mut w, "compact", r#"{"focus":"the siding"}"#);
+    assert!(nobody.is_error && nobody.content.contains("no connection"), "{}", nobody.content);
+    prefs(&mut w, |ai| {
+        ai.connections = vec![stored(r#"{"id":"one","provider":"ollama","label":"Here","model":"small"}"#)];
+        ai.active = Some("one".into());
+    });
     answered(&mut w, "compact", r#"{"focus":"the siding"}"#);
     let book = answered(&mut w, "reader_guide", r#"{"action":"set_front","big_idea":"Hold."}"#);
     assert!(book.is_error && book.content.starts_with("Heavy Swarm is studying"), "{}", book.content);

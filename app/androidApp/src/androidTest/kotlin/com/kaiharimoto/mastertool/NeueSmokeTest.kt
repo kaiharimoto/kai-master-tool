@@ -233,6 +233,28 @@ class NeueSmokeTest {
         }
     }
 
+    /** The app is offered for a deck's file however another app names it, and for nothing that is plainly something else (B547). */
+    @Test
+    fun aDecksFileIsOfferedTheAppAndAPictureIsNot() {
+        val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
+        fun offered(address: String, kind: String): Boolean = app.packageManager.queryIntentActivities(
+            android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(address), kind)
+                .addCategory(android.content.Intent.CATEGORY_DEFAULT),
+            0,
+        ).any { it.activityInfo.packageName == app.packageName }
+        for ((address, kind) in listOf(
+            "content://made.up/document/12" to "application/octet-stream",
+            "content://made.up/document/12" to "text/plain",
+            "content://made.up/document/primary%3ADownload%2FMade%20up.ydk" to "chemical/x-made-up",
+            "content://made.up/files/v1.2/deck.ydkx" to "chemical/x-made-up",
+            "content://made.up/files/web.ydkw" to "chemical/x-made-up",
+        )) assertTrue("$address as $kind", offered(address, kind))
+        for (kind in listOf("image/png", "video/mp4", "application/pdf", "application/zip")) {
+            assertFalse(kind, offered("content://made.up/document/12", kind))
+            assertFalse(kind, offered("content://made.up/files/holiday.bin", kind))
+        }
+    }
+
     /**
      * A second screen is the same app (2026-12, the activity leak): Neue's state is made once a process and handed to every
      * activity after, so a new MainActivity gets the very same holders — and so the same Ai, whose one collector was made

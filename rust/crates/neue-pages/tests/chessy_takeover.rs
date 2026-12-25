@@ -92,10 +92,10 @@ fn painted(app: &mut App, kit: &Kit, size: (i32, i32), t: f32, steps: i64) -> Pi
     Picture::new(size.0 as u32, size.1 as u32, bytes).expect("a picture")
 }
 
-/// `NEUE_TAKEOVER=<folder>`: every one of Kotlin's moments in it beside ours, and how far apart they are.
 /// How long until her whole pictures are let go of: one tick is asked for it, and nothing is drawn.
 const WHOLE_MS: i64 = 61_000;
 
+/// `NEUE_TAKEOVER=<folder>`: every one of Kotlin's moments in it beside ours, and how far apart they are.
 #[test]
 fn every_moment_of_kotlins_for_whoever_asks() {
     let Ok(folder) = std::env::var("NEUE_TAKEOVER") else { return };

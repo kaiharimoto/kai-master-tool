@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use common::ai::{Made, called};
 use common::window::Window;
 use neue_core::ai::providers::providers::{Os, Provider};
+use neue_core::ai::wire::unreachable::NoList;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_kit::reader::{Does, What};
 use neue_pages::ai::setup::{Ran, Ways, secret_name};
@@ -32,6 +33,8 @@ struct Machine {
     program: Option<String>,
     signed_in: bool,
     models: Option<Result<Vec<String>, String>>,
+    /// The status of an answer that lists none; none where no answer came.
+    status: Option<u16>,
     tools: bool,
     env: Option<(String, String)>,
     no_terminal: bool,
@@ -97,10 +100,11 @@ impl Ways for Fake {
             !m.no_terminal
         })
     }
-    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
+    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, NoList> {
         self.answers(|m| {
             m.asked.push(format!("models {} {key} {}", provider.id, base.unwrap_or("-")));
-            m.models.clone().unwrap_or_else(|| Err("nobody there".into()))
+            let listed = m.models.clone().unwrap_or_else(|| Err("nobody there".into()));
+            listed.map_err(|message| NoList { status: m.status, message, kind: None })
         })
     }
     fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, model: &str) -> bool {
@@ -303,10 +307,22 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     assert_eq!(keys(&s), [KEY]);
     s.press("Hide");
     // Refused, in words that say the key back: they are said without it.
-    s.fake.has(|m| m.models = Some(Err(format!("Incorrect key provided: {KEY}."))));
+    s.fake.has(|m| (m.models, m.status) = (Some(Err(format!("Incorrect key provided: {KEY}."))), Some(401)));
     s.press("Try the key");
     s.until("That key did not work: ");
     s.nowhere(KEY);
+    // The service is down, or the network is away: the key was not tried, is not called wrong, and stays (B1013).
+    for (status, message, said) in [
+        (Some(503), "HTTP 503: Overloaded", "Could not reach api.openai.com: HTTP 503: Overloaded"),
+        (None, "api.openai.com: Name or service not known", "This device could not look up api.openai.com, so"),
+        (None, "api.openai.com timed out", "Could not connect to api.openai.com: the network did not answer."),
+    ] {
+        s.fake.has(|m| (m.models, m.status) = (Some(Err(message.into())), status));
+        s.press("Try the key");
+        s.until(said);
+        assert!(!s.w.mentions("did not work"), "{:?}", s.w.said());
+        assert_eq!(keys(&s), [KEY]);
+    }
     let models = ["paper-lamp-2", "gpt-5", "text-embedding-3-small"].map(String::from).to_vec();
     s.fake.has(|m| m.models = Some(Ok(models)));
     s.press("Try the key");
@@ -714,6 +730,29 @@ fn what_it_can_do_is_shown_once_it_is_connected_and_not_when_its_key_cannot_be_k
     let mut s = ready();
     s.press("What can you do?");
     assert!(s.w.has("ai:demo:skip") && s.w.hands.app.settings().ai.connection().is_some(), "{:?}", s.w.said());
+    // One that works is not lost by a second whose key cannot be kept (B1012).
+    let mut s = ready();
+    s.press("Start chatting");
+    let first = s.w.hands.app.settings().ai.clone();
+    hands::set_up(&mut s.w.hands.app, true);
+    s.w.settled();
+    s.press(BY_KEY);
+    s.press("OpenAI");
+    s.write(2, "sk-made-up-another");
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Next");
+    s.press("Next");
+    // A folder with something in it stands where the keys go.
+    let at = s.w.dir.path().join("data/secrets");
+    std::fs::rename(&at, s.w.dir.path().join("aside")).expect("moved");
+    std::fs::write(&at, b"in the way").expect("written");
+    s.press("Start chatting");
+    s.until("The key could not be kept: ");
+    assert_eq!(s.w.hands.app.settings().ai, first);
+    std::fs::remove_file(&at).expect("removed");
+    std::fs::rename(s.w.dir.path().join("aside"), &at).expect("moved back");
+    assert_eq!(s.secrets.get(&secret_name(&first.connection().expect("one").id)).as_deref(), Some(KEY));
     let mut s = ready();
     s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(Fake::default()), None));
     s.press("What can you do?");
@@ -1182,7 +1221,7 @@ fn a_key_given_for_one_host_is_let_go_and_said_when_the_address_is_another_s() {
     // Sent there, it is that one's; and so it is once another is pressed.
     s.fake.has(|m| m.models = Some(Err("not now".into())));
     s.press("Try the key");
-    s.until("That key did not work");
+    s.until("Could not reach lamps.example.com: not now");
     by_hand(&mut s, "https://heron.example.com/v1");
     assert!(s.w.mentions("was for lamps.example.com") && s.w.why_not("ai:setup:check").is_some());
     by_hand(&mut s, "");

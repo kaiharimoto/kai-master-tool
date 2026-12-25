@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CursorMode
@@ -516,13 +518,35 @@ fun Amount(count: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier, m
  */
 @Composable
 fun Notice(message: String, action: String?, onAction: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
+    val line = NuType.text(LocalNuFonts.current).lineHeight
+    Layout(
+        {
+            Words(message, maxLines = 10)
+            if (action != null) Action(action, onAction, primary = true)
+        },
         modifier.widthIn(max = 480.dp).holdOver().padding(horizontal = NuGrid.gutter, vertical = NuGrid.unit * 2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
-    ) {
-        Words(message, Modifier.weight(1f, fill = false), maxLines = 3)
-        if (action != null) Action(action, onAction, primary = true)
+    ) { parts, room ->
+        // Its words are said whole: where they would take more than three lines beside the action, as with large letters on
+        // a phone, the action stands under them.
+        val gap = NuGrid.gutter.roundToPx()
+        val pressed = parts.getOrNull(1)?.measure(Constraints(maxWidth = room.maxWidth))
+        val left = if (pressed == null) room.maxWidth else (room.maxWidth - pressed.width - gap).coerceAtLeast(0)
+        val under = pressed != null && parts[0].minIntrinsicHeight(left) > line.toPx() * 3.5f
+        val words = parts[0].measure(Constraints(maxWidth = if (under) room.maxWidth else left))
+        if (pressed == null) return@Layout layout(words.width, words.height) { words.place(0, 0) }
+        if (under) {
+            val wide = maxOf(words.width, pressed.width)
+            return@Layout layout(wide, words.height + pressed.height) {
+                words.place(0, 0)
+                pressed.place(wide - pressed.width, words.height)
+            }
+        }
+        val tall = maxOf(words.height, pressed.height)
+        layout(words.width + gap + pressed.width, tall) {
+            // Half a pixel goes down, as a row's middle puts it.
+            words.place(0, Alignment.CenterVertically.align(words.height, tall))
+            pressed.place(words.width + gap, Alignment.CenterVertically.align(pressed.height, tall))
+        }
     }
 }
 

@@ -23,7 +23,7 @@ struct Played<'a> {
 
 impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
-        let mut on = Steps::of(asked, &script["on"], 1448, ["03", "Siding"], |_| ());
+        let mut on = Steps::of(asked, script, 1448, ["03", "Siding"], |_| ());
         on.window.hands.app.update_settings(|s| {
             s.siding_theirs = script["theirs"] == true;
             s.siding_view = script["view"].as_str().expect("a view").to_string();
@@ -129,7 +129,9 @@ impl Plays for Played<'_> {
             "turn" => self.on.press(&format!("siding:turn:{}", step[1])),
             "to" => self.on.nth("siding:to:", place(&step[1])),
             "write" => {
-                let name = ["siding:note", "siding:why:0", "siding:why:1"][place(&step[1])];
+                // A phone has one turn's plan at a time.
+                let whys = self.on.presses("siding:why:");
+                let name = if step[1] == 0 { "siding:note" } else { &whys[place(&step[1]) - 1] };
                 self.on.write(name, step[2].as_str().expect("words"));
                 self.on.window.key("escape");
             }

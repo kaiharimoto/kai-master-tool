@@ -160,12 +160,19 @@ devices have to hold the same, with everything in it that anybody wrote and nobo
 | A Kotlin app from before this sync, beside Rust | 35 | 666 | 7 |
 | The same, three devices | 24 | 494 | 6 |
 
-**So every device is updated before two are used at once.** Each of the 13 is one of two changes made to the same thing before either device had seen the
+And with one device on the Kotlin release before until the middle of the time, then updated, over the sync that ships (`233f49192`'s):
+
+| Devices | Rounds before, and lost | Rounds after the update, and lost |
+| --- | --- | --- |
+| Kotlin, and Kotlin a release behind | 57, 19 | 80, 0 |
+| Rust, and Kotlin a release behind | 49, 8 | 66, 0 |
+
+**So every device is updated before two are used at once.** Each of the 13, and of these 27, is one of two changes made to the same thing before either device had seen the
 other's: a file of a deck another device deleted, a line of Ai's memory, a list of Prep's games. An app from before says nothing of what
 its change was made from, so the newer stands alone, as it did between two of those apps (`docs/rust/BUGS.md`, B900).
 
 The Kotlin, Rust play counted one file as changed by nobody. It was a card's effect, which the app makes again when its script
-is changed; the play had changed the script.
+is changed; the play had changed the script. So did the Rust, Kotlin play above, once.
 
 ### What was only opened over
 

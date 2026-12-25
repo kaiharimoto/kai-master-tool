@@ -34,7 +34,7 @@ impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let doc = said::today(&asked.all["docs"][place(&script["kept"])].to_string());
         let doc: PrepDoc = said::stored(&doc);
-        let mut on = Steps::of(asked, &script["on"], 4048, ["04", "Format"], |app| {
+        let mut on = Steps::of(asked, script, 4048, ["04", "Format"], |app| {
             let library = app.library.as_ref().expect("a library");
             // One after another, as they were saved there.
             for (at, (name, deck, extended)) in (1_000..).zip(&asked.decks) {
@@ -102,12 +102,14 @@ impl<'a> Played<'a> {
         to
     }
 
-    fn press(&mut self, at: usize) -> Value {
+    fn press(&mut self, step: &Value) -> Value {
+        let at = place(&step[1]);
         let name = self.others()[at].0.clone();
         let words = self.on.words_of(&name);
         self.on.press(&name);
+        let menus = if self.on.phone() { self.on.menus(place(&step[2])) } else { Vec::new() };
         let system = self.system();
-        [vec![words.into()], system, self.went()].concat().into()
+        [vec![words.into()], menus, system, self.went()].concat().into()
     }
 
     /// A deck's menu, and the one its share opens.
@@ -179,7 +181,7 @@ impl Plays for Played<'_> {
     fn play(&mut self, step: &Value) -> Value {
         let deck = |at: usize| format!("deck-{}", step[at]);
         match step[0].as_str().expect("a step") {
-            "press" => return self.press(place(&step[1])),
+            "press" => return self.press(step),
             "write" => {
                 let name = ["format:name", "format:notes"][place(&step[1])];
                 self.on.write(name, step[2].as_str().expect("words"));

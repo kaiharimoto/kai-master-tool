@@ -27,6 +27,10 @@ import java.io.File
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -48,6 +52,10 @@ actual object SecretStore {
         store.put(key, value).onFailure { Background.failure("Saving a key", it) }
     }
 
+    actual fun keep(key: String, value: String): String? = store.put(key, value).exceptionOrNull()?.let(::unkept)
+
+    actual fun drop(key: String): String? = store.remove(key).exceptionOrNull()?.let(::unkept)
+
     actual fun remove(key: String) {
         store.remove(key).onFailure { Background.failure("Removing a key", it) }
     }
@@ -63,13 +71,30 @@ actual object SecretStore {
 }
 
 /**
+ * [from] put where [to] is in one step, or refused with [to] as it was (B1012). Another program that holds the file on Windows
+ * refuses the step: it is tried again for a moment, as a virus scanner lets go of it, and [to] is never deleted to make room. The
+ * step is the atomic one alone, since Java's other move deletes what is there first.
+ */
+internal fun inItsPlace(from: File, to: File) {
+    repeat(3) {
+        try {
+            Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            return
+        } catch (e: IOException) {
+            Thread.sleep(40)
+        }
+    }
+    Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+}
+
+/**
  * The desk's keys: one plain JSON object of names to values in [file], readable by its owner alone (as Hermes
  * keeps `~/.hermes/.env`), every write whole and atomic.
  *
  * A file that is there and cannot be read whole (locked by another program on Windows, cut short) is a failure, never an
  * empty store, and nothing is written over it (Phase K's review): writing back what was read would wipe every key.
  */
-class SecretFileStore(private val file: File) {
+class SecretFileStore(private val file: File, private val replace: (File, File) -> Unit = ::inItsPlace) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Every key, or why the file could not be read. A missing or blank file is an empty store. */
@@ -85,10 +110,14 @@ class SecretFileStore(private val file: File) {
     private fun write(values: Map<String, String>) {
         file.parentFile.mkdirs()
         val temp = File(file.parentFile, SecretFiles.TEMP)
-        OwnerOnly.writeText(temp, JsonObject(values.mapValues { JsonPrimitive(it.value) }).toString())
-        if (!temp.renameTo(file)) {
-            file.delete()
-            temp.renameTo(file)
+        try {
+            OwnerOnly.writeText(temp, JsonObject(values.mapValues { JsonPrimitive(it.value) }).toString())
+            // On the disk before it takes the other's place, so that a power cut leaves one of the two.
+            FileChannel.open(temp.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+            replace(temp, file)
+        } finally {
+            // Refused, no copy of the keys is left beside them.
+            temp.delete()
         }
         OwnerOnly.apply(file)
     }

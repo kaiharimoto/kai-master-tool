@@ -57,8 +57,7 @@ class TriedAgainTest {
         h.neue.update(persist = false) { it.copy(autoSave = true) }
         h.builder.savesByItself = { h.neue.prefs.autoSave }
         runBlocking { h.deps.deckRepository.save("a", "First", cards(3), null) }
-        h.builder.load("a")
-        until("opened") { h.builder.deckId == "a" }
+        runBlocking { h.builder.opened("a") }
         h.builder.setCards(cards(2))
         full()
         var told = 0
