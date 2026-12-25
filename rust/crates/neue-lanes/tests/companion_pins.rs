@@ -192,10 +192,13 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "<action android:name=\"android.intent.action.VIEW\" />",
             "<data android:scheme=\"content\" />",
+            "<data android:host=\"*\" />",
             "<data android:mimeType=\"*/*\" />",
             "<data android:pathPattern=\".*\\\\.ydk\" />",
             "<data android:pathPattern=\".*\\\\.ydkx\" />",
             "<data android:pathPattern=\".*\\\\.ydkw\" />",
+            "<data android:mimeType=\"application/octet-stream\" />",
+            "<data android:mimeType=\"text/*\" />",
         ],
     ),
     (

@@ -161,3 +161,61 @@ fn the_logs_first_line_says_the_version() {
     let (asked, line) = ("numbered = \" \" + version(this);", "return called + numbered + \" \\u00b7 Android \"");
     assert!(java.contains(asked) && java.contains(line), "{java}");
 }
+
+/// Whether an activity is offered for a file at `path`, of the kind `kind`, that another app opens by a `content:` address: Android's
+/// own rules (`IntentFilter.match`) for the filters the manifests have. The paths are read only where a filter names a host.
+fn offered(manifest: &str, path: &str, kind: &str) -> bool {
+    let views = manifest.split("<intent-filter>").skip(1).filter_map(|rest| rest.split("</intent-filter>").next());
+    views.filter(|filter| filter.contains("action.VIEW\"") && filter.contains("scheme=\"content\"")).any(|filter| {
+        let every = |what: &str| -> Vec<&str> {
+            let before = format!("android:{what}=\"");
+            filter.split(&before).skip(1).filter_map(|rest| rest.split('"').next()).collect()
+        };
+        let kinds = every("mimeType");
+        let is = |k: &&str| **k == *"*/*" || **k == *kind || k.strip_suffix('*').is_some_and(|k| kind.starts_with(k));
+        let ends = every("pathPattern");
+        // `.*` goes on to the first of the letter after it, and no further back.
+        let named = |p: &&str| {
+            let mut left = path;
+            for part in p.split(".*").skip(1) {
+                let part = part.replace("\\\\", "");
+                let dot = left.find('.').filter(|_| part.starts_with('.'));
+                let Some(at) = dot else { return false };
+                left = &left[at..];
+                let Some(rest) = left.strip_prefix(part.as_str()) else { return false };
+                left = rest;
+            }
+            left.is_empty()
+        };
+        kinds.iter().any(is) && (every("host").is_empty() || ends.is_empty() || ends.iter().any(named))
+    })
+}
+
+/// A deck's file brings the app up however another app names it, and what is plainly something else does not (B547). Android itself
+/// is asked by `NeueSmokeTest.aDecksFileIsOfferedTheAppAndAPictureIsNot`.
+#[test]
+fn a_decks_file_is_offered_the_app_and_a_picture_is_not() {
+    let kotlin = include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml");
+    let ours = include_str!("../apk/src/main/AndroidManifest.xml");
+    for (whose, manifest) in [("Kotlin's", kotlin), ("ours", ours)] {
+        for (path, kind) in [
+            ("/document/12", "application/octet-stream"),
+            ("/document/12", "text/plain"),
+            ("/document/primary:Download/Made up.ydk", "chemical/x-made-up"),
+            ("/files/v1.2/deck.ydkx", "chemical/x-made-up"),
+            ("/files/web.ydkw", "chemical/x-made-up"),
+        ] {
+            assert!(offered(manifest, path, kind), "{whose}: {path} as {kind}");
+        }
+        for kind in ["image/png", "video/mp4", "application/pdf", "application/zip"] {
+            for path in ["/document/12", "/files/holiday.bin"] {
+                assert!(!offered(manifest, path, kind), "{whose}: {path} as {kind}");
+            }
+        }
+    }
+    let data = |manifest: &str| -> Vec<String> {
+        let lines = manifest.lines().map(neue_core::kotlin::trim).filter(|line| line.starts_with("<data android:"));
+        lines.filter(|line| !line.contains("signed-in")).map(str::to_string).collect()
+    };
+    assert_eq!(data(ours), data(kotlin));
+}
