@@ -205,4 +205,26 @@ mod tests {
         std::os::unix::fs::symlink(&outside, link).expect("linked");
         assert_eq!(Names::new(true).other(&root, "world/w/files/Notes/0.md", false).ok(), Some(false));
     }
+
+    /// A folder of nothing but empty folders gives way to a file of its name. One with a link in it does not: neither the link nor what
+    /// it points to is touched (B1081).
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_with_a_link_in_it_is_not_emptied_for_a_file() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.create_dir("world/w/files/notes/deep").expect("made");
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(outside.join("empty")).expect("made");
+        let link = root.file_path("world/w/files/notes").expect("inside").join("link");
+        std::os::unix::fs::symlink(&outside, &link).expect("linked");
+        for clear in [false, true] {
+            assert_eq!(root.no_place("world/w/files/notes", clear).ok(), Some(true));
+        }
+        assert!(fs::symlink_metadata(&link).expect("there").is_symlink() && outside.join("empty").is_dir());
+        assert!(link.with_file_name("deep").is_dir());
+        fs::remove_file(&link).expect("gone");
+        assert_eq!(root.no_place("world/w/files/notes", true).ok(), Some(false));
+        assert_eq!(root.list("world/w/files").expect("listed"), Vec::<String>::new());
+    }
 }
