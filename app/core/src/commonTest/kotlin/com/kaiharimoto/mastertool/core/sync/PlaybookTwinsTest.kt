@@ -5,7 +5,9 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits.Draft
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -116,5 +118,112 @@ class PlaybookTwinsTest {
         val merged = both(base, book(3, old, a), book(3, old, b))
         val without = merged.copy(entries = merged.entries.filter { it.title != "Compass first" })
         assertEquals(setOf("Old", "Lantern first"), both(merged, merged, without).titles())
+    }
+
+    /** One device took out its own entry, or merged it away, before it met the other's of the same id: the other's is not it. */
+    @Test
+    fun oneTakenOutBeforeItMetTheOtherTakesNothingWithIt() {
+        val (a, c) = play("principle-2", "Lantern first", 5) to play("principle-2", "Compass first", 6)
+        val had = book(3, old, a)
+        val there = both(base, had, book(3, old, c))
+        assertEquals("principle-2", there.named("Compass first").id)
+        assertEquals(setOf("Old", "Compass first"), both(had, book(3, old), there).titles())
+        // Sleep merged it into another here: neither the successor's words nor the other's are written over.
+        both(had, book(3, old, forwards = mapOf("principle-2" to "principle-1")), there).let {
+            assertEquals(setOf(old, c), it.entries.toSet())
+            assertEquals("principle-1", it.forward(there.named("Lantern first").id))
+        }
+        // Where the other had changed it since it was told apart, it is as gone.
+        val changed = there.copy(entries = there.entries.map { if (it.title == "Lantern first") it.copy(body = "new words", updatedAt = 9) else it })
+        assertEquals(setOf("Old", "Compass first"), both(had, book(3, old), changed).titles())
+        // An older build there dropped it when it took the other: the other stays all the same.
+        assertEquals(setOf("Old", "Compass first"), both(had, book(3, old), book(3, old, c)).titles())
+        // And the other taken out there: the one that moved is the one both had.
+        both(had, book(3, old, a.copy(body = "new words", updatedAt = 9)), there.copy(entries = there.entries.filter { it.title != "Compass first" })).let {
+            assertEquals(listOf("b", "new words"), it.entries.map { e -> e.body })
+        }
+    }
+
+    /** Edited before it was told apart and after: neither its words here nor those both had are what it is known by there. */
+    @Test
+    fun oneEditedBeforeAndAfterItWasToldApartIsKnownAgain() {
+        val had = play("principle-2", "Lantern first", 5, source = "ch. 1")
+        val c = play("principle-2", "Compass first", 9, source = "ch. 2")
+        val there = both(base, book(3, old, had.copy(body = "before", updatedAt = 6)), book(3, old, c))
+        val after = there.copy(entries = there.entries.map { if (it.title == "Lantern first") it.copy(body = "after", updatedAt = 10) else it })
+        both(book(3, old, had), book(3, old, had.copy(body = "here", updatedAt = 8)), after).let {
+            assertEquals(setOf("Old", "Lantern first", "Compass first"), it.titles())
+            assertEquals("after", it.named("Lantern first").body)
+        }
+        // With no sign of it left there, two that share neither a title nor a source are two.
+        assertEquals(setOf("Old", "Lantern first", "Compass first"), both(book(3, old, had), book(3, old, had.copy(body = "here", updatedAt = 8)), book(3, old, c)).titles())
+    }
+
+    @Test
+    fun aSourceAddedOnOneSideOutlivesNewWordsOnTheOther() {
+        val had = play("principle-2", "Lantern first", 5, source = "ch. 1")
+        val refs = { b: Playbook -> b.named("Lantern first").sources.map { it.ref }.toSet() }
+        val sourced = had.copy(sources = had.sources + Source("ch. 2"), updatedAt = 6)
+        val worded = had.copy(body = "new words", updatedAt = 7)
+        both(book(3, old, had), book(3, old, sourced), book(3, old, worded)).let {
+            assertEquals("new words", it.named("Lantern first").body)
+            assertEquals(setOf("ch. 1", "ch. 2"), refs(it))
+        }
+        // One taken away stays away.
+        assertEquals(setOf("ch. 1"), refs(both(book(3, old, sourced), book(3, old, had.copy(updatedAt = 8)), book(3, old, sourced.copy(body = "new words", updatedAt = 7)))))
+    }
+
+    /**
+     * Three devices on one store, their first entries of before numbered alike: whatever they add, edit and take away in
+     * whatever order, nothing is lost that nobody took away, nothing taken away comes back but what another device had changed
+     * since, and all of them agree.
+     */
+    @Test
+    fun threeDevicesLoseNothingAndBringNothingBack() {
+        for (seed in 1..1_500) {
+            val r = Random(seed)
+            val start = book(2, play("principle-1", "Old", 1, source = "ch. 0"))
+            val books = MutableList(3) { start }
+            val bases = MutableList<Playbook?>(3) { start }
+            var cloud = start
+            val met = MutableList(3) { false }
+            val (made, taken) = mutableSetOf("Old") to mutableSetOf<String>()
+            val changed = mutableSetOf<String>()
+            var clock = 2L
+            fun syncs(d: Int) {
+                val merged = merge(bases[d], books[d], cloud)
+                books[d] = merged
+                bases[d] = merged
+                cloud = merged
+                met[d] = true
+            }
+            repeat(18) {
+                val d = r.nextInt(3)
+                val own = books[d]
+                clock++
+                when (r.nextInt(if (own.entries.isEmpty()) 2 else 5)) {
+                    0 -> syncs(d)
+                    1 -> {
+                        val title = "Made ${made.size}"
+                        made += title
+                        val new = play("principle-${own.next}", title, clock, source = "ch. ${r.nextInt(3)}")
+                        books[d] = own.copy(entries = own.entries + if (met[d]) new.copy(id = PlaybookIds.of(new, own.next)) else new, next = own.next + 1)
+                    }
+                    2, 3 -> own.entries.random(r).let { p ->
+                        changed += p.title
+                        books[d] = own.copy(entries = own.entries.map { if (it.id == p.id) it.copy(body = "words $clock", updatedAt = clock) else it })
+                    }
+                    else -> own.entries.random(r).let { p ->
+                        taken += p.title
+                        books[d] = own.copy(entries = own.entries.filter { it.id != p.id })
+                    }
+                }
+            }
+            repeat(2) { (0..2).forEach(::syncs) }
+            for (b in books) {
+                assertEquals((made - taken).sorted(), b.entries.map { it.title }.filter { it !in taken || it !in changed }.sorted(), "seed $seed")
+                assertEquals(books[0].entries.toSet(), b.entries.toSet(), "seed $seed")
+            }
+        }
     }
 }
