@@ -778,6 +778,9 @@ fn what_a_guest_asks_is_numbered_and_only_asked() {
     assert_eq!(t.note(), "Asked Robin to let you take it back");
 }
 
+/// A table made one that no duel is.
+type Worse<'a> = Box<dyn Fn(&mut DuelView) + 'a>;
+
 #[test]
 fn a_table_that_cannot_be_drawn_is_said_and_one_that_turns_away_is_left() {
     let (mut t, host) = sits();
@@ -794,7 +797,7 @@ fn a_table_that_cannot_be_drawn_is_said_and_one_that_turns_away_is_left() {
     let many = vec![card.clone(); 2_300];
     let some: Vec<_> = many.iter().cloned().map(Some).collect();
     let counted = (0..2_300).map(|n| (n.to_string(), 1)).collect();
-    let worse: Vec<Box<dyn Fn(&mut DuelView)>> = vec![
+    let worse: Vec<Worse> = vec![
         Box::new(|v| v.seats[0].deck = -1),
         Box::new(|v| v.seats[0].deck = 2_201),
         Box::new(|v| v.seats[0].deck = i32::MAX),
