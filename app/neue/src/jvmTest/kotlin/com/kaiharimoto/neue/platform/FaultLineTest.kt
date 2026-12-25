@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,6 +14,17 @@ class FaultLineTest {
         readsANumber(text)
     } catch (e: NumberFormatException) {
         throw IllegalStateException("could not read '$text'", e)
+    }
+
+    /** Every line that tells the log of an error says it by [DiagnosticLog.fault]. */
+    @Test
+    fun noLineOfTheLogIsAnErrorsOwnWords() {
+        val roots = listOf("src", "../table/src", "../builder/src", "../androidApp/src").map(::File).filter { it.isDirectory }
+        val files = roots.flatMap { r -> r.walk().filter { it.extension == "kt" && "Test/" !in it.invariantSeparatorsPath && "/test/" !in it.invariantSeparatorsPath } }
+        assertTrue(files.size > 300, "${files.size} files")
+        val own = Regex("DiagnosticLog\\.(event|note)\\(.*\\b(it|e|t|why|cause|refused|failed|exception|error)\\.(message|localizedMessage|stackTraceToString)")
+        val said = files.flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> "${f.name}:${i + 1} ${l.trim()}".takeIf { own.containsMatchIn(l) } } }
+        assertEquals(emptyList(), said)
     }
 
     private fun thrown(text: String): Throwable = runCatching { readsAFile(text) }.exceptionOrNull()!!

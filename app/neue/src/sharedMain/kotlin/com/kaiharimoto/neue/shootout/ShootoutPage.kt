@@ -96,7 +96,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun ShootoutPage(h: NeueHolders) {
     val s = h.shootout
     // The deck read afresh — the builder's while the page follows it, a chosen one when it has changed.
-    LaunchedEffect(h.builder.deckId, h.webs.loaded, h.decksReload) {
+    LaunchedEffect(h.builder.deckId, h.webs.loaded, h.decksReload, h.builder.index) {
         s.follow()
     }
     val phone = LocalPhone.current
