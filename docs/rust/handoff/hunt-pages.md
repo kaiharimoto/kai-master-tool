@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B960 to B969.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B961 to B969.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -145,3 +145,5 @@
   test that names each line or control narrower than its words, and then by eye. B951 to B955, B957 and B958 are mended, and
   the duel table's (the replay's bar, a finished match's) are told to hunt/duel. Not looked at so: a tablet's scenes, Material, dark.
 - **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.
+- **B950** is mended in Rust alone, its list in `docs/rust/bugs/B950.md`. A sentence that sends to Settings names the family, the topic and
+  the row; `settings_places` (neue-lanes) reads them all. One that stands in a studio's picture is made by `places::to`.

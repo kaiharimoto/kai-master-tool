@@ -2,6 +2,8 @@ name: Rust window walk
 
 # The Rust app's real program walked through its real window (tools/rewrite/window-walk.py and .ps1). It only checks: no release,
 # no tag, no commit, no secret. Its folder holds made-up cards alone.
+# Its last job opens the Kotlin app, for as long as there is one, again and again: a window always comes, and where it should
+# (tools/rewrite/kotlin-window.py). It is built here as its installer has it, and nothing of it leaves this workflow but pictures.
 # A push to a `claude/**` branch that touches the walk starts it; any other time it is started by hand.
 on:
   push:
@@ -9,6 +11,7 @@ on:
     paths:
       - '.github/workflows/rust-window-walk.yml'
       - 'tools/rewrite/window-walk.*'
+      - 'tools/rewrite/kotlin-window.py'
       - 'rust/crates/neue-app/**'
   workflow_dispatch:
 
@@ -104,3 +107,58 @@ jobs:
           path: |
             ${{ runner.temp }}/walk/*.png
             ${{ runner.temp }}/walk/*.txt
+
+  kotlin:
+    name: Kotlin's window (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: linux, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build
+        working-directory: app
+        shell: bash
+        run: ./gradlew :neue:createDistributable -Pmastertool.android=true -Pmastertool.web=false --stacktrace
+      - name: What the walk needs
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends xvfb openbox xdotool imagemagick ;;
+            macOS) python -m pip install --quiet 'pyobjc-framework-Quartz==11.1' ;;
+          esac
+      - name: Walk
+        shell: bash
+        run: |
+          app=app/neue/build/compose/binaries/main/app
+          case "$RUNNER_OS" in
+            Windows) python tools/rewrite/kotlin-window.py --program "$app/NeueMasterTool/NeueMasterTool.exe" --out "$RUNNER_TEMP/walk" ;;
+            macOS) python tools/rewrite/kotlin-window.py --program "$app/NeueMasterTool.app/Contents/MacOS/NeueMasterTool" --out "$RUNNER_TEMP/walk" ;;
+            Linux)
+              # A small screen, where the window has the least room.
+              xvfb-run -a -s '-screen 0 1280x720x24' bash -c \
+                "openbox & sleep 1; python tools/rewrite/kotlin-window.py --program '$app/NeueMasterTool/bin/NeueMasterTool' --out '$RUNNER_TEMP/walk'" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kotlin-window-${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/walk/*.png
+            ${{ runner.temp }}/walk/*.txt
+            ${{ runner.temp }}/walk/*.log

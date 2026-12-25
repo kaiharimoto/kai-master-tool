@@ -17,14 +17,16 @@ use std::time::{Duration, Instant};
 use neue_core::ai::providers::providers::plain_http_allowed;
 use neue_core::ai::report::book::guide_book;
 use neue_core::kotlin;
+use neue_core::prep::dates;
 use neue_core::present::present_model::Presentation;
 use neue_core::present::profile_plan::picture_names;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::SyncPrefs;
 use neue_core::sync::cloud_sign_in::{self as sign_in, Cloud, CloudClient, CloudTokens, DRIVE};
 use neue_core::sync::cloud_stores::GoogleDriveStore;
 use neue_core::sync::http::Http;
 use neue_core::sync::own_place::OwnPlace;
-use neue_core::sync::sync::{self as rules, DEVICES, GUIDE_RECOVERY, SyncError, SyncReport, SyncStore};
+use neue_core::sync::sync::{self as rules, DEVICES, GUIDE_RECOVERY, Runs, SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::ManifestCache;
 use neue_core::sync::synced_deck::SyncedDeck;
 use neue_core::sync::web_dav_store::WebDavStore;
@@ -397,7 +399,12 @@ impl Job {
         let clock = self.clock();
         let access = || {
             let now = clock();
-            let asked = || SyncError::Said(format!("Sign in to {} in Settings \u{203a} Sync.", DRIVE.label));
+            let asked = || {
+                SyncError::Said(format!(
+                    "Sign in to {} in Settings \u{203a} Data & offline \u{203a} Device sync.",
+                    DRIVE.label
+                ))
+            };
             let mut held = held.borrow_mut();
             // One account's token never opens another's place.
             let current = held.as_ref().filter(|t| t.account == self.prefs.account).ok_or_else(asked)?;
@@ -1156,8 +1163,27 @@ pub(super) fn aside(first: &str, count: usize) -> String {
     format!("{what} changed on two devices. The newer is in use. {rest} {place}.")
 }
 
+/// The longest version another device's list is taken at its word for: what it says is shown as it came.
+const VERSION_MOST: usize = 24;
+
+/// Another device and what it runs: "Tablet (2.0.0)", or "Phone (the older app, last changed 3 Dec)" for one that does not say, which
+/// takes what only this app stores off every other device at its next sync (`docs/rust/R8.md`).
+fn runs(app: &App, one: &Runs, now: i64) -> String {
+    let plain = |v: &&str| {
+        v.len() <= VERSION_MOST
+            && v.starts_with(|c: char| c.is_ascii_digit())
+            && v.bytes().all(|b| b.is_ascii_graphic())
+    };
+    if let Some(version) = one.app.as_deref().filter(plain) {
+        return format!("{} ({version})", one.name);
+    }
+    let zone = i32::try_from((app.zone)(one.at) / 60_000).unwrap_or(0);
+    let at = dates::short(one.at, zone, Some(now));
+    format!("{} (the older app, last changed {})", one.name, at.split(',').next().unwrap_or_default())
+}
+
 /// `describe(r)`.
-fn describe(app: &App, r: &SyncReport) -> String {
+pub(super) fn describe(app: &App, r: &SyncReport) -> String {
     let counted = [(r.sent, "sent"), (r.received, "received"), (r.merged, "merged"), (r.copies, "kept as copies")];
     let mut parts: Vec<String> =
         counted.iter().filter(|(n, _)| *n > 0).map(|(n, word)| format!("{n} {word}")).collect();
@@ -1167,10 +1193,11 @@ fn describe(app: &App, r: &SyncReport) -> String {
     if let Some(first) = r.unread.first() {
         parts.push(format!("{} waiting, as they cannot be read ({first})", r.unread.len()));
     }
-    let with = if r.devices.is_empty() {
+    let with = if r.runs.is_empty() {
         " No other device has synced here yet.".to_string()
     } else {
-        format!(" With {}.", r.devices.join(", "))
+        let runs: Vec<String> = r.runs.iter().map(|one| runs(app, one, r.at)).collect();
+        format!(" With {}.", runs.join(", "))
     };
     let did = if parts.is_empty() { ", nothing changed.".to_string() } else { format!(": {}.", parts.join(", ")) };
     format!("Synced at {}{did}{with}", app.clock(r.at))
@@ -1224,8 +1251,8 @@ pub fn presentation_status(app: &App, p: &Presentation) -> String {
     }
     let prefs = SyncCenter::prefs(app);
     let Some(centre) = app.held::<SyncCenter>().filter(|centre| centre.on(app)) else {
-        let sync = "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy.";
-        return sync.to_string();
+        let sync = crate::places::to(SettingsTopic::Sync, None, "Sync");
+        return format!("On this device. Connect both devices in {sync} or export a travel copy.");
     };
     if centre.running {
         return "Checking presentations\u{2026}".to_string();
@@ -1260,7 +1287,8 @@ pub fn presentation_status(app: &App, p: &Presentation) -> String {
 pub fn guide_status(app: &App, deck: &str) -> String {
     let p = SyncCenter::prefs(app);
     let Some(centre) = app.held::<SyncCenter>().filter(|centre| centre.on(app)) else {
-        return "On this device. Connect both devices in Settings \u{203a} Sync.".to_string();
+        let sync = crate::places::to(SettingsTopic::Sync, None, "Sync");
+        return format!("On this device. Connect both devices in {sync}.");
     };
     if centre.running {
         return "Checking this guide\u{2026}".to_string();

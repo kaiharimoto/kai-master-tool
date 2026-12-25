@@ -30,7 +30,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "return TurnRequest(system, listOf(ChatTurn.user(payload.toString())), emptyList(), model, \"low\", maxTurns = 1)",
             "require(changes.map { it.line.number }.distinct().size == changes.size)",
             "require(lines.getOrNull(line.number - 1) == line)",
-            "private val percentage = Regex(\"\"\"\\d+(?:[.,]\\d+)*%\"\"\")",
+            "private val percentage = Regex(\"\"\"\\d+(?:[.,]\\d+)*+%\"\"\")",
             "val problem = BookProse.prose(\"Passage ${line.number}\", line.field.value, after)",
             "val invalid = \"The assistant returned an invalid draft. Try the pass again.\"",
             "val text = answer.trim().removePrefix(\"```json\").removePrefix(\"```\").removeSuffix(\"```\").trim()",

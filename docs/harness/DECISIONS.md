@@ -1163,3 +1163,26 @@ decisions are at the top of each section, each with its date (UTC).
 - **The operator's night is not held to a wider number on the arm64 Macs** (25 December, 16:45 UTC). r68a counted what is in use on Linux: 44 MB, level, at the end,
   with no cache that grows. What `ps` counts beyond it is let go of and not handed back. The next night prints the Mac's own count, and the bound may then be put on
   what is in use.
+- **B1081 went into the sync release after 17:00 UTC** (25 December). Where Windows would not let a file be replaced, an older one could go out over the newer: a loss,
+  and of the kind the release is for. The engine is untouched; the file waits for the next sync. Found by rel-security, read by r62-book, tried with a file held.
+- **The sync release was tried beside 1.3.6, over it and under it before it goes** (25 December, r76b): 202 decks and 2,800 files, a second device a release behind,
+  1.3.6 put back, a third device joining. Nothing was lost. Linux alone, with a folder; not Windows, a Mac, a phone, Drive or WebDAV.
+- **The operator's walk on the arm64 Macs never got a machine** (run 51814147697) and is asked again with the next base; Windows' night was whole for the first time.
+- **On an upright phone where a Shootout hand would lose a row, the reasons and the note fold behind one word** (B1054, both apps). Nothing changes where all fits.
+- **Kotlin's own update where a folder's name has accents (B730) waits for the release after this one**, and for its scripts to be green on Windows with such names.
+- **The next base is built from commits with a reader's yes alone** (25 December, 18:15 UTC). What is still being read waits, also where a later commit of the same
+  session is in: r76b's words for a damaged library go in only with the commit that keeps a full disk from being called one.
+- **The small faults nobody had taken are mended before the switch where a person meets them** (25 December), in both apps. What is taste, kai's to choose, or changes
+  what the search plays waits as before.
+- **A deck's file opened by a double click stays as it is in Kotlin** (B574, 25 December, 18:30 UTC). No installer offers the app for such files, so nobody meets it
+  there, and that app is at its end. The Rust app opens the deck. Whether installers offer Neue for `.ydk` files is kai's to choose.
+- **An Android update asked with Auto save off keeps the deck's last edits first** (B1092, both apps). Until both have it, R8.md's day 5 says to save the deck
+  before the tablet is updated. An answer of Ai's that was still coming is lost by an update in both apps, as it was.
+- **The switch trial was stopped before any system's job had begun and asked again with its writer's newest checks for Android** (run 51829048264).
+- **The lanes' own test may share its work over the machine's cores**, if its answers, its order and what it prints stay the same, and its memory is written down.
+- **What CI compiles is not optimised further**: r78a's try of a higher level made a cold run longer than it saved.
+- **The release of the sync mend waits for `rust.yml` too** (25 December, 18:50 UTC). The lead stopped run 51826351883 on `ead288a3a` at 18:28 to free its
+  machines, with fifteen jobs unanswered, and was about to move `main` on the app's build and the emulator's walks alone. The rule above says that nothing of
+  that code goes to `main` before its runs are green, so the one line that held a test of Android's log to an old form (already read) went on top of it, and
+  `rust.yml` and `rust-android.yml` are asked again whole. `app/` is the same to the byte, so the build and the walks of `ead288a3a` stand for it. 1.3.6 went out over a
+  red `rust.yml`; that is no precedent.
