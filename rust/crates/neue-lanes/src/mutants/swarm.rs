@@ -283,7 +283,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "swarm-campaign",
         file: FAILOVER,
         from: "d.state == HELD)",
-        to: "d.state == HELD || d.state == WAITING)",
+        to: "d.state == HELD || d.state == super::WAITING)",
         what: "the advisor's drafts counted as the person's",
     },
     Mutant {
