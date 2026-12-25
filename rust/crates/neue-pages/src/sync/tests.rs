@@ -1691,13 +1691,27 @@ fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
 }
 
 /// Writes and deletions in no order over names that differ in capitals alone, on a disk that has one file for both and one that
-/// has two: nothing that nobody deleted is gone from the phone, no sync stops, and it comes to rest.
+/// has two: nothing that nobody deleted is gone from the phone, no sync stops, and it comes to rest. Among them are
+/// files and folders that take each other's names (B1081).
 #[test]
 fn names_that_fold_shaken() {
     if cfg!(any(windows, target_os = "macos")) {
         return;
     }
-    let names = ["Notes.md", "notes.md", "NOTES.md", "Dir/a.md", "dir/a.md", "dir/B.md", "DIR/b.md", "k.md"];
+    let names = [
+        "Notes.md",
+        "notes.md",
+        "NOTES.md",
+        "Dir/a.md",
+        "dir/a.md",
+        "dir/B.md",
+        "DIR/b.md",
+        "k.md",
+        "dir",
+        "Dir/z",
+        "dir/B.md/q",
+        "k.md/x",
+    ];
     for seed in 0..150u64 {
         let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut dice = |n: usize| {
@@ -1723,12 +1737,14 @@ fn names_that_fold_shaken() {
                 }
                 2 if held.remove(name).is_some() => {
                     pair.phone.root.remove_file(&at).expect("removed");
-                    // An empty folder is no file's: taken away, so that a file may have its name.
-                    if let Some((folder, _)) = at.rsplit_once('/')
+                    // An empty folder is no file's: taken away with those it was alone in, so that a file may have its name.
+                    let mut inside = at.as_str();
+                    while let Some((folder, _)) = inside.rsplit_once('/')
                         && folder != "world/w/files"
                         && pair.phone.root.list(folder).expect("listed").is_empty()
                     {
                         std::fs::remove_dir(pair.phone.root.file_path(folder).expect("inside")).expect("empty");
+                        inside = folder;
                     }
                 }
                 _ => {}
