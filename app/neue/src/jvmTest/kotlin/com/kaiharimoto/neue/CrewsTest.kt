@@ -1124,10 +1124,10 @@ class CrewsTest {
         val changed = shown.copy(profile = RunProfile.preset(RunProfile.FREE_HAND))
         h.ai.files.write(Schedules.PATH, Schedules.write(listOf(changed)))
         h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(emptyMap()))
-        val refused = sched.confirmFromRemote("r1", Schedules.print(shown), "Kai's phone")
+        val refused = sched.confirmFromRemote("r1", Schedules.print(shown))
         assertTrue(refused != null && "changed since" in refused, "$refused")
         assertTrue(!sched.runsHere(sched.read().single()))
-        assertEquals(null, sched.confirmFromRemote("r1", Schedules.print(changed), "Kai's phone"))
+        assertEquals(null, sched.confirmFromRemote("r1", Schedules.print(changed)))
         assertTrue(sched.runsHere(sched.read().single()))
     }
 

@@ -988,7 +988,7 @@ fn a_call_that_acts_is_written_down_before_it_is_done() {
     }
     assert_eq!(h.theme(), NeueTheme::Paper);
     let said = h.says.lock().expect("the log").join("\n");
-    assert!(said.contains("desk_set_prefs begins (patch: {\"theme\":\"INK\"})"), "{said}");
+    assert!(said.contains("desk_set_prefs begins") && !said.contains("INK"), "{said}");
     while !asks.is_finished() {
         h.window.answer(&mut h.host, &About::default);
         std::thread::sleep(Duration::from_millis(1));

@@ -284,7 +284,7 @@ class MapperTraining(private val h: NeueHolders) {
         curves = TrainCurves()
         progress = null
         note(by, what)
-        DiagnosticLog.event("Mapper training: $what on ${deck.name.ifBlank { id }} by $by")
+        DiagnosticLog.event("Mapper training: $what on deck $id by $by")
         job = scope.launch {
             try {
                 val outcome = withContext(Dispatchers.Default) {

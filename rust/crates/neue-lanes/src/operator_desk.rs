@@ -270,7 +270,7 @@ pub fn operator_door(input: &Value) -> Value {
                 text(input, "host"),
                 47617,
             );
-            json!([p.verdict.name(), p.words])
+            json!([p.verdict.name(), p.words, operator_probe::unnamed(&p.words, text(input, "host"))])
         }
         "lockout" => {
             let mut l = whole(field(input, "limit")).map_or_else(TokenLockout::default, |limit| {
