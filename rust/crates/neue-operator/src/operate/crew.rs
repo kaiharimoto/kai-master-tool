@@ -37,7 +37,7 @@ fn runs(center: &Center) -> Result<Arc<dyn CrewRuns>, String> {
 }
 
 /// `Swarms.PREFIX`: a Heavy Swarm unit's conversation.
-const SWARM: &str = "swarm-";
+pub(super) const SWARM: &str = "swarm-";
 
 impl Center {
     pub(super) fn crew(&self, input: &Object) -> Operated {
