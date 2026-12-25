@@ -31,7 +31,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
       - name: What the walk needs
         run: |
           sudo apt-get update
@@ -65,7 +65,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
       - name: Where Windows keeps libclang
         shell: bash
         run: |

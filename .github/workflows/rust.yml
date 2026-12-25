@@ -161,7 +161,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       - name: Where Windows keeps libclang
         run: |
@@ -216,7 +216,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           cargo --version && rustc --version
 
       # Skia's prebuilt archive links the system's FreeType and fontconfig on Linux (docs/rust/R3.md), whose
@@ -452,7 +452,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       - name: The Mapper against Kotlin's at the app's own budgets
         working-directory: rust
@@ -519,7 +519,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
       - name: Every wrong port fails its lane
@@ -564,7 +564,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       # Kotlin against Kotlin is exact: the same pixels and the same measures, or the committed reference is no
       # longer what the app draws and has to be shot again on purpose (fixtures/README.md).
@@ -597,7 +597,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           rustup target add wasm32-unknown-emscripten
 
       # 356 MB from Google's storage, so it is kept between runs. The version is the one docs/rust/LOUNGE-PAGE.md was tried with.
