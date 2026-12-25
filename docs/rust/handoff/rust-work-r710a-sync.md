@@ -325,3 +325,8 @@ and B117's mend, which stops that, would be some 300 lines in an engine that shi
 - B1100: damaged marks alone do what whole ones do in all 42 cases of `handoff/tests/damaged_marks_alone.rs`; its tests pass in both apps.
 - B1141: a Sleep that cannot be read keeps its number and its file. Left: a folder that cannot be listed counts as having none, so the next is
   number 1 and goes over the first; and the brain's window offers Keep on the sleep before an unreadable one, which is refused.
+
+## B1056 (`0e89629de`) and B153 (`c04f1eeb6`), read on r72a-decks: yes to both
+
+- Nothing asked for Prep's second reading: a restored backup and a sync go in through `commit`. Their 25 tests pass, three of four planted
+  mistakes are caught. Not caught: a table opened here and left while it was still opening (`host`, `hosting !== h`).
