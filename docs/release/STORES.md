@@ -67,8 +67,8 @@ another thing's own id.
 | `ai/courses/pace.txt` | How fast the study reads pages | `neue-pages/src/study/engine.rs` |
 | `ai/replays/` | The person's own DuelingBook replays | `neue-pages/src/ai/course/replays.rs` |
 | `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/seminars/files.rs` |
-| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote | `neue-ai/src/crews/reviews.rs` |
-| `ai/crewhistory/*/*.json` | Crews that ended, for the other devices | `neue-ai/src/crews/running.rs` |
+| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
+| `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |

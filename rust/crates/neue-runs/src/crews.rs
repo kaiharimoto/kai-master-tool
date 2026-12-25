@@ -26,6 +26,7 @@ use neue_core::ai::agent_loop::{ModelBackend, Thrown};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::crew_carry_on;
+use neue_core::ai::crew::crew_clearing::EndedCrew;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
@@ -391,9 +392,13 @@ impl Runs {
     ///
     /// `heavy`: Heavy Swarm's switch is on, and the campaigns that ran are taken up too.
     pub fn launch(&self, heavy: bool) {
-        let (crews, standing) = (self.crews.clone(), self.standing.clone());
+        let (crews, standing, root) = (self.crews.clone(), self.standing.clone(), self.window.root.clone());
         away("ai-crews-launch", move || {
             crews.reopen();
+            // Once a day, and never in a preview, whose crews are not the person's own (B814).
+            if neue_core::edition::SWITCHED {
+                crews.start_clearing(move || neue_store::start::began(&root));
+            }
             if crews.schedules().any_here() {
                 crews.start_schedules();
             }
@@ -497,6 +502,10 @@ impl page::Engine for Runs {
 
     fn elsewhere(&self, conversation: &str) -> Vec<CrewHistory> {
         self.crews.elsewhere(conversation)
+    }
+
+    fn cleared(&self, conversation: &str) -> Vec<EndedCrew> {
+        self.crews.cleared(conversation)
     }
 
     fn routed(&self) -> Option<Routed> {

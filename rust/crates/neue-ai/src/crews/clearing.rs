@@ -9,7 +9,10 @@
 //!   it.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::thread;
+use std::time::Duration;
 
 use neue_core::ai::crew::crew_clearing::{self as core, Around, EndedCrew, LOOKS, Logged, Looks, Stays, Writes};
 use neue_core::ai::crew::{crew_history, crew_log, crew_review};
@@ -44,7 +47,31 @@ impl Cleared {
 /// Said where there is more to do with a file than can be done now.
 const UNREAD: &str = "a list of the crews cleared does not read";
 
+/// How long after a start the first look is, and how long after one it is asked again whether a day has gone.
+const SOON: Duration = Duration::from_mins(10);
+const AGAIN: Duration = Duration::from_hours(1);
+
 impl Crews {
+    /// Looks once a day from now on, while the app runs and Ai is on. `began` is as [`Self::clear_old`] is told it. The switched app
+    /// alone asks it.
+    pub fn start_clearing(&self, began: impl Fn() -> Option<i64> + Send + 'static) {
+        let shared = Arc::downgrade(&self.0);
+        let looks = thread::Builder::new().name("neue-crews-clearing".into()).spawn(move || {
+            thread::sleep(SOON);
+            while let Some(shared) = shared.upgrade() {
+                let crews = Self(shared);
+                if crews.0.app.prefs().enabled {
+                    crews.clear_old(began(), &Stop::new());
+                }
+                drop(crews);
+                thread::sleep(AGAIN);
+            }
+        });
+        if let Err(why) = looks {
+            self.0.app.event(&format!("crews: old ones are not cleared in this run: {why}"));
+        }
+    }
+
     /// The day's look: every crew that may be cleared is. None when it is not time for one. `began` is when this app first started
     /// over the Kotlin app's data, where it did. It reads and deletes files, so it is never asked on the window's thread.
     pub fn clear_old(&self, began: Option<i64>, stop: &Stop) -> Option<Cleared> {
@@ -157,6 +184,9 @@ impl Crews {
     }
 }
 
+/// A log's name, and what is judged of its crew.
+type Judged = (String, Result<EndedCrew, Stays>);
+
 /// The logs in a conversation's `folder`, and the judgment of each.
 fn judged(
     files: &dyn Files,
@@ -164,7 +194,7 @@ fn judged(
     open: bool,
     campaigns: &[(String, Option<String>)],
     now: i64,
-) -> (Vec<Logged>, Vec<(String, Result<EndedCrew, Stays>)>) {
+) -> (Vec<Logged>, Vec<Judged>) {
     let at = format!("{}/{folder}", crew_log::FOLDER);
     let names = files.list(&at);
     let log = |name: &String| {

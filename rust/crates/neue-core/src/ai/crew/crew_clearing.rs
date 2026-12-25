@@ -439,7 +439,7 @@ const ENDS: &str = ".jsonl";
 /// than those again.
 #[must_use]
 pub fn file(whose: &str, now: i64) -> String {
-    format!("{}/{BEGINS}{whose}-{}{ENDS}", crew_history::FOLDER, now.div_euclid(AFTER_MS))
+    format!("{FOLDER}/{BEGINS}{whose}-{}{ENDS}", now.div_euclid(AFTER_MS))
 }
 
 /// Whether a file in the folder of histories is one of lines.
@@ -447,6 +447,17 @@ pub fn file(whose: &str, now: i64) -> String {
 pub fn is_file(name: &str) -> bool {
     name.starts_with(BEGINS) && name.ends_with(ENDS)
 }
+
+/// Whether it is one that the device known here as `whose` wrote.
+#[must_use]
+pub fn is_of(name: &str, whose: &str) -> bool {
+    let month =
+        name.strip_prefix(BEGINS).and_then(|rest| rest.strip_prefix(whose)?.strip_prefix('-')?.strip_suffix(ENDS));
+    !whose.is_empty() && month.is_some_and(|month| month.parse::<i64>().is_ok())
+}
+
+/// The folder they are in, among the histories.
+pub const FOLDER: &str = crew_history::FOLDER;
 
 /// Its line, without the end of one.
 ///
@@ -484,7 +495,7 @@ pub fn words(crew: &EndedCrew, day: &str) -> String {
 }
 
 kotlinx_class! {
-    /// What this device keeps of its clearing: `ai/run/crew-clearing.json`, never sent.
+    /// What this device keeps of its clearing: `ai/crews/clearing.json`, which is never sent.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Looks {
         /// When it first looked.
@@ -499,7 +510,7 @@ kotlinx_class! {
 }
 
 /// Where those are.
-pub const LOOKS: &str = "run/crew-clearing.json";
+pub const LOOKS: &str = "crews/clearing.json";
 
 impl Looks {
     /// What is kept; none when it does not read.

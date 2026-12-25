@@ -11,6 +11,7 @@ use common::ai::{DESK, ai, called, long, send, show};
 use common::crews::{TALL, desk, until};
 use common::window::Window;
 use neue_core::ai::chat::{AiSession, Role, ToolUse, Usage};
+use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::{CrewHistory, Task};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, MEMORY, PENDING};
@@ -253,6 +254,26 @@ fn crews_of_another_device_are_history_and_nothing_to_press() {
     until(&mut w, "the history", |w| w.says("Agents on another device \u{b7} history, read-only"));
     assert!(w.says("t1 \u{b7} scout \u{b7} done") && w.says("Nine lanterns."));
     assert!(called(&w, "ai:crew:").is_empty());
+}
+
+/// B814: what was cleared is said in a line, the last five of them.
+#[test]
+fn crews_that_were_cleared_are_a_line_each() {
+    let (mut w, _, acts) = desk(TALL);
+    acts.at(|kept| {
+        let line = |n: i64| {
+            format!(
+                r#"{{"id":"long/log-{n}","conversation":"long","run":"log-{n}","began":{n},"ended":{n},"what":"Reeds {n}","tasks":[{{"id":"a1","role":"scout","state":"done","at":{n}}}]}}"#
+            )
+        };
+        kept.cleared = (1..=7).flat_map(|n| crew_clearing::read(&line(n))).collect();
+    });
+    show(&mut w, long(1));
+    until(&mut w, "the lines", |w| w.says("Earlier swarms \u{b7} cleared after 30 days"));
+    assert!(
+        w.mentions("finished \u{b7} tasks 1 done \u{b7} Reeds 7") && w.mentions("Reeds 3") && !w.mentions("Reeds 2")
+    );
+    assert!(!w.mentions("Agents on another device") && called(&w, "ai:crew:").is_empty());
 }
 
 #[test]

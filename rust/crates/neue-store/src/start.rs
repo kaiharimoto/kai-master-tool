@@ -279,6 +279,13 @@ pub fn kept(root: &DataRoot) -> Vec<String> {
     found.into_iter().map(|(_, place)| place).collect()
 }
 
+/// When this app last started over the Kotlin app's data for the first time, by the copy it kept of it; none where it never did.
+#[must_use]
+pub fn began(root: &DataRoot) -> Option<i64> {
+    let (_, at) = root.stamp(&format!("{}/{}", kept(root).pop()?, adopt::SUMS)).ok()?;
+    i64::try_from(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
 /// The version that wrote what is kept at `place`, as a person knows it.
 #[must_use]
 pub fn version_of(place: &str) -> &str {

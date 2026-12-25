@@ -163,6 +163,7 @@ impl Crews {
                 of: None,
                 writes: engine.writes(&conversation),
                 elsewhere: engine.elsewhere(&conversation),
+                cleared: engine.cleared(&conversation),
             });
         });
         match work {

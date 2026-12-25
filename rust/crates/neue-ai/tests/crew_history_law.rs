@@ -69,9 +69,12 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// The panel's own history is among them by name, and nothing that writes a prompt ever is.
 #[test]
 fn no_prompt_brief_recall_or_tool_reads_history() {
-    const ALLOWED: [&str; 12] = [
+    const ALLOWED: [&str; 14] = [
         "neue-ai/src/crews/asked.rs",
         "neue-ai/src/crews/running.rs",
+        // What clears it, and the lines kept in its place.
+        "neue-ai/src/crews/clearing.rs",
+        "neue-core/src/ai/crew/crew_clearing.rs",
         // What the panel shows of another device's, and who reads it for that.
         "neue-runs/src/crews.rs",
         "neue-pages/src/ai/crews/block.rs",

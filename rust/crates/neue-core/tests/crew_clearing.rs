@@ -1,14 +1,12 @@
 //! Which crews may be cleared (B814): each thing that keeps one, by itself, and the line kept of one.
 
-use neue_core::ai::crew::crew_clearing::{
-    self as crew_clearing, AFTER_MS, Around, DAY_MS, EndedCrew, FIRST_MS, LOOKS, Logged, Looks, Stays, Writes,
-};
+use neue_core::ai::crew::crew_clearing::{self as crew_clearing, Around, EndedCrew, Logged, Looks, Stays, Writes};
 use neue_core::ai::crew::crew_fold::{self, TaskState};
 use neue_core::ai::crew::crew_log;
 
 const NOW: i64 = 1_800_000_000_000;
 /// When the made-up crews began: forty days before.
-const THEN: i64 = NOW - 40 * DAY_MS;
+const THEN: i64 = NOW - 40 * crew_clearing::DAY_MS;
 
 fn entry(seq: i64, from: &str, kind: &str, rest: &str) -> String {
     format!(r#"{{"seq":{seq},"at":{},"from":"{from}","kind":"{kind}"{rest}}}"#, THEN + seq) + "\n"
@@ -63,7 +61,7 @@ fn a_crew_that_ended_long_ago_leaves_one_line_that_says_the_same_of_it() {
     assert_eq!((line.profile.as_str(), line.what.as_str()), ("Study", "Read the \"Moss\" pages"));
     let text = crew_clearing::line_of(&line).expect("words");
     assert!(!text.contains('\n') && !text.contains("All of it"), "{text}");
-    assert_eq!(crew_clearing::read(&format!("{text}\n")), [line.clone()]);
+    assert_eq!(crew_clearing::read(&format!("{text}\n")), std::slice::from_ref(&line));
     // What its readers count is what they counted of its log.
     let (was, is) = (crew_fold::fold(&crew_log::read(&whole()), false), line.snapshot());
     assert_eq!((was.spent, was.unpriced, was.over, was.limit), (is.spent, is.unpriced, is.over, is.limit));
@@ -106,7 +104,7 @@ fn a_log_that_does_not_read_whole_stays() {
     for (what, text) in [
         ("nothing in it", String::new()),
         ("its last line cut short", cut[..cut.len() - 9].to_string()),
-        ("its last line without its end", cut.trim_end().to_string()),
+        ("its last line without its end", cut[..cut.len() - 1].to_string()),
         ("a line cut in the middle of it", profile() + "{\"seq\":2,\"at\n" + &over()),
         ("a letter spoiled", cut.replace("Moss", "M\u{fffd}ss")),
         ("a day before any", cut.replace(&format!("\"at\":{}", THEN + 3), "\"at\":0")),
@@ -133,8 +131,8 @@ fn a_log_a_newer_app_wrote_stays() {
 fn a_crew_is_kept_thirty_days_from_the_last_word_of_its_log() {
     let at = |now| crew_clearing::judge("c", &[log(&whole())], &free(), now).remove(0).1;
     let last = THEN + 9;
-    assert!(at(last + AFTER_MS).is_ok());
-    assert_eq!(at(last + AFTER_MS - 1), Err(Stays::Recent));
+    assert!(at(last + crew_clearing::AFTER_MS).is_ok());
+    assert_eq!(at(last + crew_clearing::AFTER_MS - 1), Err(Stays::Recent));
     assert_eq!(at(last - 1), Err(Stays::Future));
     // One that began by its name after its last word began when its name says.
     let later = Logged { began: NOW + 1, ..log(&whole()) };
@@ -159,9 +157,9 @@ fn a_crew_stays_while_anything_its_conversation_wrote_waits() {
     assert_eq!(with(Writes::Read("[{".into(), Some(THEN))), Err(Stays::Waiting));
     assert_eq!(with(read("kept", THEN, None)), Err(Stays::Waiting), "nobody knows when it was decided");
     // The last Keep or Undo wrote the record.
-    assert_eq!(with(read("kept", THEN, Some(NOW - AFTER_MS + 1))), Err(Stays::Recent));
+    assert_eq!(with(read("kept", THEN, Some(NOW - crew_clearing::AFTER_MS + 1))), Err(Stays::Recent));
     assert_eq!(with(read("kept", THEN, Some(NOW + 1))), Err(Stays::Future));
-    assert_eq!(with(read("kept", NOW - DAY_MS, Some(THEN))), Err(Stays::Recent));
+    assert_eq!(with(read("kept", NOW - crew_clearing::DAY_MS, Some(THEN))), Err(Stays::Recent));
 }
 
 #[test]
@@ -204,30 +202,34 @@ fn every_devices_lines_are_one_list_by_id() {
     let other = EndedCrew { id: crew_clearing::id("e", "log-5"), ..line.clone() };
     let (a, b) = (format!("{}\n{{\"id\":\n", words(&line)), format!("{}\n{}\n", words(&other), words(&line)));
     assert_eq!(crew_clearing::all([a.as_str(), b.as_str()]), [line, other]);
-    let (now, later) = (crew_clearing::file("abc", NOW), crew_clearing::file("abc", NOW + AFTER_MS));
+    let (now, later) = (crew_clearing::file("abc", NOW), crew_clearing::file("abc", NOW + crew_clearing::AFTER_MS));
     assert!(now != later && now.starts_with("crewhistory/"));
     let name = now.rsplit_once('/').expect("a file").1;
     assert!(crew_clearing::is_file(name) && !crew_clearing::is_file("a-conversation"));
+    let of = |name: &str, whose: &str| crew_clearing::is_of(name, whose);
+    assert!(of(name, "abc") && !of(name, "ab") && !of(name, "") && !of("ended-abc-x.jsonl", "abc"));
+    assert_eq!(crew_clearing::FOLDER, "crewhistory");
     assert_eq!(crew_clearing::folder_of("a b/c"), "a_b_c");
 }
 
 #[test]
 fn a_look_clears_once_a_day_and_never_by_a_clock_that_jumped() {
     let looks = |since, looked| Looks { since, looked, whose: "abc".into(), told: false };
-    let (since, looked) = (NOW - 20 * DAY_MS, NOW - DAY_MS);
+    let (since, looked) = (NOW - 20 * crew_clearing::DAY_MS, NOW - crew_clearing::DAY_MS);
     let may = |l: Looks, began| l.next(NOW, began).map(|(_, may)| may);
     assert_eq!(may(looks(since, looked), None), Some(true));
     assert_eq!(may(looks(since, looked + 1), None), None, "a day is not over");
     // Fourteen days from the first look here, and from the first start over the Kotlin app's data.
-    assert_eq!(may(looks(NOW - FIRST_MS + 1, looked), None), Some(false));
-    assert_eq!(may(looks(since, looked), Some(NOW - FIRST_MS + 1)), Some(false));
-    assert_eq!(may(looks(since, looked), Some(NOW - FIRST_MS)), Some(true));
+    assert_eq!(may(looks(NOW - crew_clearing::FIRST_MS + 1, looked), None), Some(false));
+    assert_eq!(may(looks(since, looked), Some(NOW - crew_clearing::FIRST_MS + 1)), Some(false));
+    assert_eq!(may(looks(since, looked), Some(NOW - crew_clearing::FIRST_MS)), Some(true));
     // Years on, or back from a day that had not come: looked at, and nothing cleared until the next day.
-    let (jumped, no) = looks(since, NOW - FIRST_MS - 1).next(NOW, None).expect("a look");
-    assert!(!no && jumped.looked == NOW && jumped.next(NOW + DAY_MS, None).expect("a look").1);
-    let (back, no) = looks(NOW + 900 * DAY_MS, NOW + 900 * DAY_MS).next(NOW, None).expect("a look");
-    assert!(!no && back.since == NOW && !back.next(NOW + DAY_MS, None).expect("a look").1);
+    let (jumped, no) = looks(since, NOW - crew_clearing::FIRST_MS - 1).next(NOW, None).expect("a look");
+    assert!(!no && jumped.looked == NOW && jumped.next(NOW + crew_clearing::DAY_MS, None).expect("a look").1);
+    let (back, no) =
+        looks(NOW + 900 * crew_clearing::DAY_MS, NOW + 900 * crew_clearing::DAY_MS).next(NOW, None).expect("a look");
+    assert!(!no && back.since == NOW && !back.next(NOW + crew_clearing::DAY_MS, None).expect("a look").1);
     assert_eq!(Looks::read(&back.words()), Some(back));
-    assert_eq!((Looks::read("{"), LOOKS), (None, "run/crew-clearing.json"));
+    assert_eq!((Looks::read("{"), crew_clearing::LOOKS), (None, "crews/clearing.json"));
     assert_eq!(TaskState::Done.word(), "done");
 }
