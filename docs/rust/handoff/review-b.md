@@ -33,17 +33,23 @@
   `32df0f76e` and `292ccb0a5` (a Keystore that is away, on Android 8 to 11), by reading Android's own source and not on a device;
   the lead's joins from `b44d8b3ed` to `bb350779e`, with faults planted where two met. One of those is told by no test: what is half
   written to Ai, kept as the app closes on a desk (`Host::closing`).
-- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me), and `rust-work/r713` `97a05095c`. Its script
-  is good: with `app/` gone the workspace builds and passes on Linux. Two things in what writes the kept answers are to be mended:
-  `NEUE_ANSWERS_INTO` given the repository's own folder writes over them with Kotlin still there, and a picture the Rust app wrote is
-  held to the wide bounds made for Kotlin's. On `bb350779e` its script has also to learn of `neue-android/tests/wiring.rs`.
+- **Passed after that**: `rust-work/r713` `b841abe6d`, read whole and its script run, the tree it leaves not built by me; `hunt/pages`
+  `a79278098` (B364 to B367; its later `5eb1da4d4` not read); `rust-work/r710a-sync` `f369eedd5` (B900, B143, B145, B146, B551) in both
+  apps, Kotlin's `:neue` half by reading only.
+- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me), and `rust-work/r68a` `3d77434b9` (B400):
+  an entry one device deletes, or Sleep merges away, before it meets another of the same old id takes that other with it, and comes
+  back. Reviewer C reads B400 from there.
+- **Sync, still open and small**: two values of one setting, where a third device settled only the first, can settle as the first
+  (34 of 2,000 plays made to be hard; the old engine lost a setting in 762). `GuideHistory.of` puts a version's own old base before a
+  newer one it was joined with. A device not yet updated goes on losing what it lost before.
 - **On this branch, over `bb350779e`, for the lead to take**: `84c9983eb` (a closing window keeps what a phone out of sight keeps),
-  `733b7daff` (B757), `73464284d` (B758), and B759 after it.
+  `733b7daff` (B757), `73464284d` (B758), `847b7da53` (B759), and the row of B923.
 - **The merged app as a stranger to it** (`bb350779e`): about 180,000 made-up presses, keys, drags, drops and waits over all the pages, on
   a desk, a tablet and a phone either way up, and 74,000 more on Settings, Decks and the World alone and with Ai's panel open, no model
   behind it. Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
   the builder alone was cut off by its time and had found nothing. It looks for what breaks and not for what is unlike Kotlin.
-- **Next**: r713's mends.
+- **Next**: the join of `rust-work/r710a-sync` over the lead's batch: `SHOOTOUT` in its three places, and B183's and B809's halves of
+  `SyncEngine.kt`.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
