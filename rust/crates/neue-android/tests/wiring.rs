@@ -123,3 +123,12 @@ fn fingers_are_heard_before_the_clock() {
     assert!(heard < clock && !turn[heard..clock].contains("after_events"));
     assert!(clock < at("if heard { Duration::ZERO } else { next }"));
 }
+
+/// The log begins with the app's version, which the crash journal reads there: without it a crash was put down to version "\u{b7}"
+/// (B566).
+#[test]
+fn the_logs_first_line_says_the_version() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/PreviewApplication.java");
+    let (asked, line) = ("numbered = \" \" + version(this);", "return called + numbered + \" \\u00b7 Android \"");
+    assert!(java.contains(asked) && java.contains(line), "{java}");
+}
