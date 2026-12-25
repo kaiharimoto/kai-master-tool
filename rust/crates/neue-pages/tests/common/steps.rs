@@ -98,6 +98,27 @@ pub fn minted(id: &str) -> bool {
     }
 }
 
+/// The keys in `words` by their names, as Kotlin's page was read, where a Mac writes them in signs run together.
+pub fn named_keys(words: &str) -> String {
+    let (mut said, mut held) = (String::new(), [false; 3]);
+    for letter in words.chars() {
+        if let Some(at) = ['\u{2318}', '\u{2325}', '\u{21e7}'].iter().position(|sign| *sign == letter) {
+            held[at] = true;
+            continue;
+        }
+        for (held, name) in std::mem::take(&mut held).into_iter().zip(["Ctrl ", "Alt ", "Shift "]) {
+            said += if held { name } else { "" };
+        }
+        match letter {
+            '\u{21a9}' => said += "Enter",
+            '\u{2326}' => said += "Delete",
+            '\u{232b}' => said += "Backspace",
+            _ => said.push(letter),
+        }
+    }
+    said
+}
+
 /// The app a script is played on, and what is kept between its steps.
 pub struct Steps {
     pub window: Window,
@@ -274,6 +295,7 @@ impl Steps {
             Property::ContentDescription => self.places.get(&r.value).map(|at| format!("[{at}]")),
             // Kotlin's names three decks that are played; there it is `a name` as well.
             Property::Text if r.value == "The deck\u{2019}s name" => Some("a name".into()),
+            Property::Text if cfg!(target_os = "macos") => Some(named_keys(&r.value)),
             Property::Text => Some(r.value),
         });
         let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();

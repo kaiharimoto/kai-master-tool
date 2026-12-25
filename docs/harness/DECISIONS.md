@@ -1156,3 +1156,10 @@ decisions are at the top of each section, each with its date (UTC).
   throws the folder and the sign-in away, and a wrong folder chosen afterwards says nothing; "By itself" off stops every sync nobody pressed for.
 - **A desktop whose library is damaged shows no window** (B1087, r76b): its mend goes into the sync release only if it is read by 17:00 UTC, since a mistake there is an
   app that never opens.
+- **B1087 is in the sync release** (25 December, 16:20 UTC): hunt/platform read it, and its two changes before it was pushed. Settings changed before they are read
+  (B573) are in too, after the lead's mend of a change made twice was read by r62-book.
+- **A mistake no lane can catch any more is taken out of the list and held by a plain test** (25 December, 16:45 UTC). The budget's question that a crew's own clock
+  asked is taken off the screen as the crew ends; an answer after that says nothing since B93, so no kept answer tells the two apart.
+- **The operator's night is not held to a wider number on the arm64 Macs** (25 December, 16:45 UTC). r68a counted what is in use on Linux: 44 MB, level, at the end,
+  with no cache that grows. What `ps` counts beyond it is let go of and not handed back. The next night prints the Mac's own count, and the bound may then be put on
+  what is in use.
