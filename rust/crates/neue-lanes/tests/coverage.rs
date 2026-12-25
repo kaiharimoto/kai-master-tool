@@ -482,6 +482,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("update/release_track.rs", "DesktopOs"),
     ("update/release_track.rs", "CpuArch"),
     ("update/release_track.rs", "Track"),
+    ("edition.rs", "edition"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
     ("web/deck_web.rs", "WebLibrary"),
@@ -574,6 +575,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("web/web_codec.rs", "web_codec"),
     ("ydk/base45.rs", "b45"),
     ("ydk/deck_exports.rs", "deck_exports"),
+    ("ydk/deck_file.rs", "deck_file"),
     ("ydk/deck_qr.rs", "deck_qr"),
     ("ydk/ydk_codec.rs", "ydk_codec"),
     ("input/mod.rs", "DeskAction"),
@@ -758,6 +760,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/board_library.rs", "board_library"),
     ("duel/mapper/board_library.rs", "BoardLibrary"),
     ("duel/mapper/board_library.rs", "BoardEntry"),
+    ("duel/search/ladder/ladder.rs", "ladder"),
     ("duel/mapper/board_query.rs", "board_query"),
     ("duel/mapper/board_query.rs", "pareto"),
     ("duel/mapper/board_query.rs", "BoardPreset"),
@@ -781,6 +784,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/map_line.rs", "map_line"),
     ("duel/mapper/map_line.rs", "MapLine"),
     ("duel/mapper/map_line.rs", "MapStep"),
+    ("duel/mapper/map_replay.rs", "map_replay"),
+    ("duel/mapper/map_replay.rs", "Replay"),
     ("duel/mapper/map_work.rs", "map_work"),
     ("duel/mapper/map_work.rs", "MapPlan"),
     ("duel/mapper/mapper.rs", "mapper"),
@@ -789,6 +794,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/mapper_lines.rs", "mapper_lines"),
     ("duel/mapper/mapper_report.rs", "mapper_report"),
     ("duel/mapper/mapper_view.rs", "mapper_view"),
+    ("duel/mapper/mapper_view.rs", "Order"),
     ("duel/mapper/mapper_words.rs", "mapper_words"),
     ("duel/mapper/puzzle/board_goal.rs", "board_goal"),
     ("duel/mapper/puzzle/board_goal.rs", "BoardGoal"),
@@ -824,6 +830,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "ladder_of"),
     ("duel/search/ladder/ladder.rs", "LadderRoster"),
     ("duel/search/ladder/ladder_ratings.rs", "ratings"),
+    ("duel/search/ladder/ladder_run.rs", "ladder_run"),
+    ("duel/search/ladder/ladder_words.rs", "ladder_words"),
+    ("duel/search/value_proposal.rs", "value_proposal"),
     ("duel/search/play_around.rs", "play_around"),
     ("duel/search/play_around.rs", "Position"),
     ("duel/search/regret.rs", "regret"),
@@ -1343,6 +1352,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/report_measures.rs", "report_measures"),
     ("ai/report/report_pdf.rs", "report_pdf"),
     ("pdf/decklist_page.rs", "decklist_page"),
+    ("siding/siding_guide.rs", "siding_guide"),
     ("ai/report/book/book_refs.rs", "BookRefs"),
     ("ai/report/book/book_refs.rs", "book_refs"),
     ("ai/report/book/book_style.rs", "book_style"),
@@ -1505,6 +1515,21 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "ai/swarm/keep/keeper_verdict.rs",
+        "ONE_MAKER",
+        "`keeper_verdict::combine` holds a draft with it, which swarm-keep asks",
+    ),
+    ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
+    // What of the data folder Android lends to its Files app.
+    ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
+    // The Lounge's seats.
+    ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
+    ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
+    ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
+    // R6.7c, the numbers a round of training is asked for with.
+    ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
     ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
     ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
@@ -1534,6 +1559,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    (
+        "ai/eval/mod.rs",
+        "new",
+        "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
+    ),
+    ("ai/eval/mod.rs", "refusal", "Kotlin's startEval says it, whose words neue-ai's scores tests hold to its record"),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -1565,6 +1597,18 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ai/wire/anthropic_models.rs",
         "status",
         "anthropic_stream::failed says an error by it, which anthropic-stream asks",
+    ),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
     ),
     (
         "duel/ai/combos.rs",
@@ -1694,6 +1738,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     (
         "store/guide_art.rs",
         "export",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "export_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install_synced",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
     (
@@ -1933,6 +1987,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),
+    ("update/release_track.rs", "PHONE", "the APK's track by its word, held by neue-core's tests/edition.rs"),
+    (
+        "edition.rs",
+        "PREVIEW",
+        "which app a build is, which Kotlin has no word for: held by neue-core's tests/edition.rs",
+    ),
+    ("edition.rs", "NEUE", "as PREVIEW"),
+    ("edition.rs", "SWITCHED", "as PREVIEW"),
+    ("edition.rs", "THIS", "as PREVIEW"),
+    ("edition.rs", "NAME", "as PREVIEW"),
+    ("edition.rs", "track", "as PREVIEW"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),
@@ -2000,6 +2065,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_review.rs", "FILE", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "PENDING", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "KEPT", "a write's word, which crew-review's documents hold"),
+    (
+        "ai/crew/crew_rules.rs",
+        "left_behind",
+        "the crews and their rows in the panel ask it, whose Kotlin ai_panel_pins holds",
+    ),
     ("ai/crew/crew_rules.rs", "refusal", "spawn refuses by it, which crew-engine plays"),
     ("ai/crew/routes.rs", "SAME", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "BALANCED", "resolve, route_for, budgetable and the routes kept read it"),
@@ -2449,6 +2519,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("backup/paths.rs", "ai_private", "safe refuses Ai's private files through it"),
     ("backup/paths.rs", "brain_synced", "ai_private lets a brain's items and archive through it"),
     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
+    ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
+    ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
+    (
+        "ai/swarm/campaign_log.rs",
+        "entry",
+        "every line neue-ai's campaigns write begins as one, and a restored campaign's pause",
+    ),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
     (
         "backup/paths.rs",
@@ -2473,8 +2550,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),
+    ("store/lib.rs", "stands", "neue-store's tests of a library that is not down yet, or was cut off in a write"),
     ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
-    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
@@ -2794,6 +2872,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/fx_walk.rs", "unread_cond", "fx_walk::unread_effect walks every condition through it"),
     ("duel/effects/fx_walk.rs", "unread_pick", "fx_walk::unread_effect walks every pick through it"),
     ("duel/effects/fx_walk.rs", "unread_op", "fx_walk::unread_effect walks every step through it"),
+    (
+        "duel/turn_start.rs",
+        "FOR_AI",
+        "a cue at the duel's table tells Ai it, which neue-app's table_tests read and table_ai_pins hold",
+    ),
     ("duel/turn_start.rs", "next_for", "TurnStart::next answers through it"),
     ("duel/verbs.rs", "NEVER_SHOWN", "name_of names a card a converted replay never showed with it"),
     ("duel/verbs.rs", "name_of", "DuelTally::of and DuelBattle::words name cards through it"),
@@ -2842,6 +2925,23 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "untested",
         "BoardLibrary::rebased, mapper::run and version_compare::run read a board without its stress results through it",
     ),
+    (
+        "duel/effects/fx_facts.rs",
+        "over",
+        "FxFacts::of_cards is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    (
+        "duel/effects/goldfish/kit.rs",
+        "shared",
+        "GoldfishKit::over is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    ("duel/mapper/board_library.rs", "revalidated_telling", "BoardLibrary::revalidated is it, never stopped"),
+    ("duel/mapper/compare/ablation.rs", "engine_telling", "ablation::engine is it, telling nobody"),
+    ("duel/mapper/compare/ratio_search.rs", "run_telling", "ratio_search::run is it, telling nobody"),
+    ("duel/mapper/compare/version_compare.rs", "run_telling", "version_compare::run is it, telling nobody"),
+    ("duel/mapper/mapper.rs", "run_telling", "mapper::run is it, telling nobody"),
+    ("duel/mapper/starter_table.rs", "run_telling", "starter_table::run is it, telling nobody"),
+    ("duel/mapper/stress/stress_run.rs", "run_telling", "stress_run::run is it, telling nobody"),
     ("duel/mapper/compare/paired.rs", "newcombe", "Paired::interval is it"),
     ("duel/mapper/compare/paired.rs", "mcnemar", "Paired::p_value is it"),
     ("duel/mapper/compare/ratio_search.rs", "change", "ratio_search::run makes every swap's variant through it"),
@@ -2891,10 +2991,15 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/mapper/map_work.rs", "zones_matter", "MapPlan::new decides by it whether the zones matter"),
     (
         "duel/mapper/map_work.rs",
-        "here",
+        "all",
         "mapper::run, starter_table::run and version_compare::run map their deals through it",
     ),
     ("duel/mapper/map_work.rs", "each", "version_compare::run runs its stress tests through it"),
+    (
+        "duel/mapper/map_work.rs",
+        "ordered_by",
+        "GateRun's maps and a round's go by it to more workers than one, held in neue-core's tests/workers.rs",
+    ),
     ("duel/mapper/mapper_words.rs", "head", "mapper_report and stress_run::report name a head through it"),
     (
         "duel/mapper/mapper_words.rs",
@@ -2952,15 +3057,19 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "fast", "LadderRoster names each version's player through it"),
     ("duel/search/ladder/ladder.rs", "in_use_version", "LadderRoster::in_use reads it"),
     ("duel/search/ladder/ladder.rs", "candidates", "LadderRoster::questions and pairs read it"),
-    ("duel/search/ladder/ladder.rs", "PAIRING", "LadderBook::on keeps the games named by place by it"),
     ("duel/search/ladder/ladder.rs", "owed", "ratings::reading counts the games owed through it"),
+    (
+        "duel/search/ladder/ladder.rs",
+        "make_until",
+        "LadderRoster::make and ladder_run::play seat every player through it",
+    ),
+    ("duel/search/ladder/ladder.rs", "owed_of", "ladder_words::judge asks it of each candidate's pair"),
     ("duel/search/ladder/ladder_ratings.rs", "BASE", "ratings::fit anchors every rating at it"),
     ("duel/search/ladder/ladder_ratings.rs", "ALPHA", "ratings::judge's bar is it shared"),
     ("duel/search/ladder/ladder_ratings.rs", "MIN_SEEDS", "ratings::judge and a verdict's words read it"),
     ("duel/search/ladder/ladder_ratings.rs", "judge", "ratings::reading answers each question through it"),
     ("duel/search/play_around.rs", "bait", "play_around::all holds it"),
     ("duel/search/search_player.rs", "MOVES_A_CUE", "the search player's turn stops at it, which search-ladder holds"),
-    ("duel/search/search_version.rs", "FOLDER", "the folder a version's file is kept in, which no lane may name"),
     ("duel/search/search_version.rs", "BUILT_IN", "a version's default source is it, which search-versions writes"),
     ("duel/search/search_version.rs", "TUNED", "search_version::apply writes a tuned version's source as it"),
     ("duel/search/search_version.rs", "COORDINATES", "search_version::steps reads them"),
@@ -3391,6 +3500,11 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
+    ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
+    ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
+    ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
+    ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
     ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
@@ -3573,7 +3687,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, and a guide's artwork.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, and what the table says of a card nobody was shown.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -3583,6 +3697,11 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
+        ("neue-pages/src", "sync/art.rs"),
+        ("neue-pages/src", "ai/crews/block.rs"),
+        ("neue-pages/src", "tools/training.rs"),
+        ("neue-pages/src", "pages/duel/at_table.rs"),
+        ("neue-pages/src", "pages/duel/duels.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

@@ -21,10 +21,14 @@ use neue_net::door_relay;
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::phone_link::{self, PhoneLink};
 use neue_net::remote_server::{self, Desk, RemoteServer};
-use rustls::client::ResolvesClientCert;
+use rustls::client::{ResolvesClientCert, Resumption};
 use rustls::pki_types::ServerName;
+use rustls::server::ServerSessionMemoryCache;
 use rustls::sign::CertifiedKey;
-use rustls::{ClientConfig, ClientConnection, ServerConnection, SignatureScheme, StreamOwned, version};
+use rustls::{
+    ClientConfig, ClientConnection, HandshakeKind, ServerConfig, ServerConnection, SignatureScheme, StreamOwned,
+    version,
+};
 
 const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
@@ -195,6 +199,8 @@ struct Told {
     goes: AtomicBool,
     /// How far the desk's clock has gone on by itself.
     later: AtomicI64,
+    /// The desk stands still as it logs that a phone paired, before it answers it.
+    stands: AtomicBool,
 }
 
 struct TheDesk(Arc<Told>);
@@ -229,6 +235,9 @@ impl Desk for TheDesk {
 
     fn log(&self, line: &str) {
         self.0.logged.lock().expect("mine").push(line.to_string());
+        while line.ends_with(": paired") && self.0.stands.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     fn feed(&self) -> String {
@@ -825,6 +834,89 @@ fn a_phone_of_tls_1_2_is_heard_with_forward_secrecy_only() {
     assert_eq!(line.read().as_deref(), Some(r#"{"ok":"done"}"#));
 }
 
+/// Whether a second connection was carried on from the first, between a desk's end and a phone's.
+fn carried_on(desk: ServerConfig, phone: &Arc<ClientConfig>) -> bool {
+    let door = std::net::TcpListener::bind((HERE, 0)).expect("a port");
+    let at = door.local_addr().expect("its address");
+    let desk = Arc::new(desk);
+    let serving = thread::spawn(move || {
+        for _ in 0..2 {
+            let (socket, _) = door.accept().expect("one");
+            let mut tls = StreamOwned::new(ServerConnection::new(desk.clone()).expect("a desk"), socket);
+            tls.write_all(b"ok\n").expect("heard");
+            tls.conn.send_close_notify();
+            let _ = tls.flush();
+        }
+    });
+    let kinds = [(), ()].map(|()| {
+        let client = ClientConnection::new(phone.clone(), ServerName::from(HERE)).expect("a client");
+        let mut tls = StreamOwned::new(client, TcpStream::connect(at).expect("there"));
+        let mut said = String::new();
+        // Read to its end: a ticket comes after the handshake.
+        tls.read_to_string(&mut said).expect("heard");
+        assert_eq!(said, "ok\n");
+        tls.conn.handshake_kind().expect("done")
+    });
+    serving.join().expect("served");
+    assert_ne!(kinds[0], HandshakeKind::Resumed, "nothing to go on from");
+    kinds[1] == HandshakeKind::Resumed
+}
+
+/// No session is carried on, from either end alone and in either version: a phone let go would come back in by one.
+#[test]
+fn no_session_is_carried_on() {
+    let (desk, who) = (made("A desk"), made("A phone"));
+    let (seen, mine) = (print(&who), print(&desk));
+    let own = || {
+        let pinned = seen.clone();
+        identity::desk_end(desk.clone(), Box::new(move |p| p == pinned), Box::new(|| false)).expect("a desk")
+    };
+    let phone = Arc::new(identity::phone_end(who.clone(), &mine).expect("a phone"));
+    for version in [&version::TLS13, &version::TLS12] {
+        // Two that would: a desk that hands out sessions, and a phone that keeps them.
+        let hands_out = || {
+            let mut other = ServerConfig::builder_with_provider(own().crypto_provider().clone())
+                .with_protocol_versions(&[version])
+                .expect("a version")
+                .with_no_client_auth()
+                .with_cert_resolver(own().cert_resolver.clone());
+            other.session_storage = ServerSessionMemoryCache::new(8);
+            other
+        };
+        let mut keeps = ClientConfig::builder_with_provider(phone.crypto_provider().clone())
+            .with_protocol_versions(&[version])
+            .expect("a version")
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Any(mine.clone())))
+            .with_client_cert_resolver(phone.client_auth_cert_resolver.clone());
+        keeps.resumption = Resumption::in_memory_sessions(8);
+        let keeps = Arc::new(keeps);
+        assert!(carried_on(hands_out(), &keeps), "{version:?}: the two of them do, so this test would see it");
+        assert!(!carried_on(own(), &keeps), "{version:?}: the desk hands none out");
+        assert!(!carried_on(hands_out(), &phone), "{version:?}: the phone keeps none");
+    }
+}
+
+/// A phone just paired comes back at once, and never meets its own last connection: that one's place is let go of before it is
+/// told. Another of its address holds the second of the two there are.
+#[test]
+fn a_pairings_place_is_free_before_the_phone_is_told() {
+    let one = Open::new();
+    let (phone, code) = (Phone::new(&one.print()), one.window());
+    let silent = TcpStream::connect((HERE, one.port())).expect("there");
+    // The desk stands between the two: paired, and the phone not answered yet.
+    one.desk.stands.store(true, Ordering::SeqCst);
+    let (tls, print, key) = (phone.tls.clone(), print(&phone.who), phone.approval_public());
+    let pairing = thread::spawn(move || phone_link::pair(&code, &tls, "A made-up phone", &print, &key));
+    eventually("paired", || one.logged().ends_with(": paired"));
+    let back = Raw::over(TcpStream::connect((HERE, one.port())).expect("there"), &phone.tls);
+    let heard = back.map(|mut line| line.read().is_some());
+    one.desk.stands.store(false, Ordering::SeqCst);
+    pairing.join().expect("answered").expect("paired");
+    assert_eq!(heard, Ok(true), "{}", one.logged());
+    drop(silent);
+}
+
 /// `thePhonesOwnLinkPairsAndTalks`.
 #[test]
 fn the_phones_own_link_pairs_and_talks() {
@@ -1121,7 +1213,7 @@ fn a_door(end: u16, how: Answers) -> (String, Arc<Mutex<Vec<String>>>) {
                             door_relay::proof(key)
                         );
                         phone.write_all(said.as_bytes()).expect("answered");
-                        let _ = door_relay::carry(phone, Vec::new(), end);
+                        let _ = door_relay::carry(phone, Vec::new(), end, &Arc::default());
                     }
                 }
             });

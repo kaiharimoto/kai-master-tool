@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-kit = { workspace = true }
+# The foil, worked out where no graphics chip runs its shader.
+neue-foil = { workspace = true }
 # The library's own connection, which pages read and write through ([`shell::App::library`]).
 neue-store = { workspace = true }
 # The preview's own folder, where a deck's versions are kept ([`shell::App::folder`]): every path in it is checked.
@@ -33,6 +35,8 @@ zip = { workspace = true }
 tempfile = { workspace = true }
 sha2 = { workspace = true }
 neue-profile = { workspace = true, features = ["testing"] }
+# A duel on two devices is tried over neue-net's own socket.
+rustix = { version = "1.1", default-features = false, features = ["event", "std"] }
 # The page's pixels are judged by the specimen's comparison in the crate's own tests.
 neue-specimen = { workspace = true }
 # What the diagnostics file holds is read back out of it.

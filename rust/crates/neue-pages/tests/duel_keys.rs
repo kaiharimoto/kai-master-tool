@@ -12,8 +12,6 @@ use neue_core::input::desk_shortcuts::{ALL, DeskAction, DeskScope};
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_pages::desk::{Button, Input};
 
-const NOT_YET: &str = "not in this version yet";
-
 /// A table with a card of the near hand under the pointer, one of its monsters in the middle, and one of theirs across.
 struct Laid {
     t: Table,
@@ -102,8 +100,10 @@ fn does_it(action: DeskAction) -> bool {
             t.key("enter");
             t.window.mentions("good luck") && t.entries() == had + 1
         }
-        // No assistant sits at this table: Y is No response, and Shift Y nothing yet.
+        // With no assistant at this table Y is No response, and Shift Y nothing. What they are where one sits is a test of its
+        // own, over a model.
         DeskAction::DuelAiAnswer | DeskAction::DuelPass => {
+            t.window.hands.app.update_settings(|s| s.ai.enabled = false);
             press(&mut t, action);
             let nothing = t.note().contains("no chain stands");
             t.played("activate m3");
@@ -111,6 +111,7 @@ fn does_it(action: DeskAction) -> bool {
             nothing && t.window.mentions("Robin passes") && t.state().chain.len() == 1
         }
         DeskAction::DuelAiCatchUp => {
+            t.window.hands.app.update_settings(|s| s.ai.enabled = false);
             press(&mut t, action);
             t.entries() == had
         }
@@ -275,6 +276,10 @@ fn does_it(action: DeskAction) -> bool {
             if action == DeskAction::DuelZone3 {
                 return placed && t.stands(0, held) && !t.note().is_empty();
             }
+            // The Field Zone takes no monster: it says so, and the card stays where it was.
+            if action == DeskAction::DuelZoneField {
+                return placed && t.stands(0, held) && t.note() == "A monster can't go in the Field Zone";
+            }
             placed && t.zone(0, kind, index) == Some(held) && t.entries() == had + 1
         }
         DeskAction::DuelFocusUp
@@ -344,10 +349,10 @@ fn does_it(action: DeskAction) -> bool {
             press(&mut t, action);
             t.window.says("Solve this turn")
         }
-        // What is not here yet says so.
+        // A scene has no microphone, and says so.
         DeskAction::DuelVoice => {
             press(&mut t, action);
-            t.note().contains(NOT_YET)
+            t.note() == "No microphone could be found"
         }
         _ => false,
     }

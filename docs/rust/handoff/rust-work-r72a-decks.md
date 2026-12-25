@@ -15,7 +15,7 @@ All that the lead and reviewer A sent is mended, each with a test; the last word
 - Files and pages are made on a thread (`exports.rs`, `work.rs`) from `Goods`, a copy of what they need. What is under way is let
   go of when the reader closes, as Kotlin's scope is. The copy holds the frame 13 to 24 ms with a pool of 13,500 cards (reviewer A).
 - A file or page first waits for the pictures it draws (`faces.need`, asked for by `Host::ask_pictures`), and a card nobody has a
-  picture of is drawn without. They are the small renders: Kotlin's full originals come with the art library's slice.
+  picture of is drawn without.
 - Pictures: 71 shots in `fixtures/ui/reader/shots.json`. The lead drew Kotlin's 68 (`68404a71e`), and `tests/reader_shots.rs`
   lays each beside ours, every word and the whole window. Three stay undrawn (`at-lookup`, `at-term`, `at-checklist`), for
   Kotlin's refusal of a lookup names a printed card there. Set aside: the ground under the note in `cover-material`, by a few
@@ -34,3 +34,60 @@ A card set face down shows its front in the reader, for Kotlin measures its back
 **Reviewed: R7.8a, Chessy's logic** (024b462cc, read again to 13a10ad6e). No fault found. Of 9,272 mistakes planted 8,592 were
 noticed, 661 were not and 19 were never reached; the ten gaps worth a case went to its builder. Not looked at: the drawing, and
 what came after 13a10ad6e.
+
+# R7.2c, every card's full-size picture
+
+**Done.** The library itself (`neue-pages/src/art_library.rs`: which first, the pace, what is kept, failures, resuming), cards
+drawn from it (`faces.rs`, `sharp`), "High-resolution art" and "Ready for offline" in Settings, the setup's Offline art, how far it is in
+the bar and the index, the deck's picture and a guide's files made from the originals, and *Full screen* from the card viewer.
+
+**What to know before touching it**
+
+- The app hands over its ways (`Ways`: may this address be asked, the picture, is the network free); a test hands over a made-up
+  server. `Host::opens_art` opens it, for the preview's own window alone: a scene has none, so no reference picture changes.
+- It is kept in the preview's own folder, `card-art-hd/<passcode>.jpg`, the names Kotlin gives them. Nothing opens Kotlin's.
+- A face asks for a decode as it is drawn (`Faces::sharp`); `settle` hands what the frame asked for to the library, whose own
+  thread decodes, and the window's tick (`art_library::hear`) puts what came. The decodes hold 160 MB at most, beside those on screen.
+- `faces.need` (a guide's files) and `faces.pose` (the deck's picture) wait for the whole original or for it to be nowhere.
+  The deck's picture waits 20 seconds for all of its cards; Kotlin waits as long for each, eight at a time.
+- Nobody there, the window is not told; the first tick of whoever comes back says all of it.
+- On Android it waits for a network that costs nothing (`Places.free`), looked at every half minute while the window ticks.
+
+**Kept apart from Kotlin on purpose**
+
+- One that failed is held by the thread that asked for it until its wait is over. In Kotlin another thread may ask for it at once.
+- What is on screen is known before the first picture is taken. Kotlin begins with the pool's first cards.
+- A card shown full screen, or alone in the companion, has its original fetched though the setting is off, over a network that costs
+  nothing; Kotlin puts it in the queue, which waits. One opened large is in the library's queue, as in Kotlin. The one a person puts
+  their own art in is fetched over any network, as in Kotlin (`ArtCropDialog.kt`).
+
+**Not seen.** The Android part is written and has not been compiled: this session has no SDK. No real server was asked, the disk
+was never full (what the system says of it is held by a test), and nothing was run on Windows or a Mac.
+
+# The builder's own logic, asked case by case
+
+**Done.** `fixtures/builder/` holds what Kotlin's builder does with a deck, and `neue-pages/src/builder_asked.rs` plays the same
+scripts and must leave the same after every step. `BuilderFixtureTest` (`:neue`) writes them through the app's own
+`DeckBuilderState`, `NeueDrag`, `CardActions` and `run`, on made-up cards; nothing of Kotlin's app was moved.
+
+| File | What it asks |
+| --- | --- |
+| `edits.json` | every change to the deck, its groups, their sets, a group being drawn up, the questions; undo, redo, History's words, a note's Undo; copies left, and where each card may be let go |
+| `drops.json` | a card carried by a mouse and by a finger, in an even grid, in pieces and in bands; the deck changed meanwhile |
+| `hands.json` | a press on a card, both card menus with every line's words and why it is off, Delete, the arrows, the pool's keys |
+| `kept.json` | another deck in the place of one not saved: Auto save on and off, the question and its answers, a library that refuses |
+| `words.json` | the questions' odds, History's menu, the bands the groups stand in, and where each card rests |
+
+More are drawn with `NEUE_BUILDER_STIR` and asked with `NEUE_BUILDER_ASKED` (`fixtures/README.md`). 600 or more of each agree.
+
+**What to know**
+
+- The scripts are in neue-pages' own tests, not a lane: what they ask is in that crate, much of it not public.
+- A script ends early when two groups stand in one place: Kotlin orders them by ids drawn anew each time.
+- Left out: Auto save's second and a half (its timer is inside a composable; what it writes is asked), the legality line's words,
+  `DeckSized`'s columns and the dock's drag, which are private to composables and keep their pins and pictures; `DecodeSize`, the
+  model of Coil's cache, and where the cursor's caption stands, by which no card can be lost.
+
+**Kept apart from Kotlin on purpose**
+
+- *Save it* pressed while the library cannot be written: the question stays up here, to be answered again; Kotlin's goes.

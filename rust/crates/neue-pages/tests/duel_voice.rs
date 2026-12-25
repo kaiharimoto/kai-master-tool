@@ -11,12 +11,12 @@ use neue_core::duel::text::spotlight::Mode;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Phase};
 use neue_pages::shell::PageId;
 
 const SPEAK: &str = "hold:duel:speak";
 const M: Input<'static> = Input::Key("m", false, false, false);
-const NOT_YET: &str = "not in this version yet";
 
 fn mode(t: &Table) -> Option<Mode> {
     t.duel().spot.open.as_ref().map(|st| st.mode)
@@ -381,6 +381,8 @@ fn a_line_keeps_its_letters_and_alt_m_speaks_over_it() {
 #[test]
 fn cues_and_what_no_line_reads_are_answered_in_the_box() {
     let (mut t, ear) = desk();
+    // Nobody sits across: with Ai here a cue is given to it.
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
     let had = t.entries();
     ear.says(&mut t, "no response");
     assert!(t.window.says("No Ai sits at this table."), "{:?}", t.window.said());
@@ -403,7 +405,7 @@ fn cues_and_what_no_line_reads_are_answered_in_the_box() {
 #[test]
 fn from_the_palette_one_press_listens_and_the_next_sends() {
     let (mut t, ear) = desk();
-    let toggle = |t: &mut Table| t.duels(|d, app| d.voice_toggle(app));
+    let toggle = |t: &mut Table| t.duels(Duels::voice_toggle);
     toggle(&mut t);
     assert_eq!((phase(&t), ear.told().listens), (Phase::Listening, 1));
     toggle(&mut t);
@@ -485,19 +487,19 @@ fn where_nothing_hears_it_says_so() {
         t.pass(9_000);
         assert_eq!(t.note(), "");
     };
-    // No voice at all: every way to one says it is still to come.
+    // No voice at all: there is no microphone, and what is chosen for one is kept.
     t.key("m");
-    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
+    assert_eq!(t.note(), "No microphone could be found");
     assert_eq!(mode(&t), None);
-    gone(&mut t);
-    t.click(SPEAK);
-    assert!(t.note().contains(NOT_YET));
+    let was = t.window.hands.app.settings().duel.clone();
     for row in ["Say the moves aloud", "Make spoken moves at once"] {
         gone(&mut t);
         t.click("duel:bar:table");
         t.choose(row);
-        assert!(t.note().contains(NOT_YET), "{row}: {:?}", t.note());
+        assert_eq!(t.note(), "", "{row}");
     }
+    let now = t.window.hands.app.settings().duel.clone();
+    assert_eq!((now.speak, now.voice_confirm), (!was.speak, !was.voice_confirm));
     gone(&mut t);
     // One with no microphone.
     let ear = Ear::given(&mut t);
@@ -506,7 +508,7 @@ fn where_nothing_hears_it_says_so() {
     let deaf = "No microphone could be found";
     assert_eq!(t.window.why_not(SPEAK).as_deref(), Some(deaf));
     t.click(SPEAK);
-    assert_eq!((phase(&t), ear.told().listens), (Phase::Idle, 0));
+    assert_eq!((t.note().as_str(), ear.told().listens), ("", 0));
     t.key("m");
     assert_eq!((t.note().as_str(), mode(&t), phase(&t)), (deaf, None, Phase::Failed));
 }

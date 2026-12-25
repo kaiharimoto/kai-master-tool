@@ -2,6 +2,8 @@
 //! asks of the app): Sleep and Heavy Swarm. What only the window knows is asked there, quickly; what takes long is done on the
 //! caller's own thread, and what comes of it is written only where nothing moved meanwhile.
 
+use std::sync::Arc;
+
 use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::brain_items::BrainItem;
 use neue_core::ai::brain::sleep::sleep::BrainView;
@@ -10,7 +12,7 @@ use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits::Draft;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::kotlin;
-use neue_core::model::card::Card;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::WebEntry;
 use neue_profile::DataRoot;
 
@@ -47,7 +49,7 @@ pub fn read(window: &Wishes, deck: &str) -> Option<Brain> {
     let of = deck.to_string();
     let (read, root, cards) = window.does(move |app| {
         let read = brain::read(app, &of)?;
-        Some((read, app.folder.clone(), app.builder.cards.cards().to_vec()))
+        Some((read, app.folder.clone(), app.builder.cards.clone()))
     })??;
     let brain::BrainRead { book, guide, ledger, checks, prints } = read;
     let stands = checks.clone();
@@ -75,7 +77,7 @@ pub fn open_print(window: &Wishes, deck: &str) -> String {
 /// What a deck's entries are measured and followed with, taken from the window.
 struct Bench {
     on: crate::tools::measure::Bench,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
 }
 
@@ -83,7 +85,7 @@ fn bench(window: &Wishes, deck: &str) -> Result<Bench, String> {
     let of = deck.to_string();
     let made = window.does(move |app| {
         let on = brains::bench(app, &of)?;
-        Ok(Bench { on, cards: app.builder.cards.cards().to_vec(), root: app.folder.clone() })
+        Ok(Bench { on, cards: app.builder.cards.clone(), root: app.folder.clone() })
     });
     made.unwrap_or_else(|| Err(CLOSED.to_string()))
 }
@@ -100,8 +102,8 @@ pub fn measure(window: &Wishes, deck: &str, stale: &[Play]) -> Vec<BrainCheck> {
     } else {
         window.does(move |app| brains::by_games(app, &of, &matchups).records).unwrap_or_default()
     };
-    let (kit, pool) = effects::kit(root.as_ref(), cards);
-    if let Ok(measured) = on.measure(&rest, &kit, &pool, &Asked::default()) {
+    let kit = effects::kit(root.as_ref(), &cards);
+    if let Ok(measured) = on.measure(&rest, &kit, &cards, &Asked::default()) {
         out.extend(measured.into_iter().flat_map(|m| m.records));
     }
     out
@@ -112,16 +114,17 @@ pub fn measure(window: &Wishes, deck: &str, stale: &[Play]) -> Vec<BrainCheck> {
 #[must_use]
 pub fn check(window: &Wishes, deck: &str, ids: &[String]) -> Option<String> {
     let (of, asked) = (deck.to_string(), ids.to_vec());
-    let lines = match window.does(move |app| learn::lines(app, &of, asked)) {
+    let lines = match window.does(move |app| learn::lines(app, &of, asked, None)) {
         Some(Ok(Ok(lines))) => lines,
         Some(Ok(Err(why)) | Err(why)) => return Some(why),
         None => return Some(CLOSED.to_string()),
     };
     let print = lines.deck.fingerprint.clone();
-    let (kit, pool) = effects::kit(lines.root.as_ref(), lines.cards.clone());
+    let pool = lines.cards.clone();
+    let kit = effects::kit(lines.root.as_ref(), &pool);
     let ran = learn::follow(lines, (&kit, &pool), &Asked::default());
     let of = deck.to_string();
-    match window.does(move |app| learn::proved(app, &of, &print, &ran)) {
+    match window.does(move |app| learn::proved(app, &of, &print, &ran, None)) {
         // What a deck that moved is told ends on it: nothing was written.
         Some(Ok(said)) if said.is_error || said.content.ends_with(learn::DECK_MOVED) => Some(said.content),
         Some(Ok(_)) => None,
@@ -146,7 +149,7 @@ pub fn save(window: &Wishes, root: &DataRoot, book: &Playbook) -> Result<(), Str
 pub fn correct(window: &Wishes, deck: &str, draft: &Draft) -> String {
     let (of, draft) = (deck.to_string(), draft.clone());
     window
-        .does(move |app| crate::playbooks::keep(app, &of, &[draft]))
+        .does(move |app| crate::playbooks::keep(app, &of, &[draft], None))
         .unwrap_or_else(|| "Not kept: the window closed.".to_string())
 }
 

@@ -1,0 +1,273 @@
+// The Lounge's page in its browser (docs/rust/LOUNGE-PAGE.md): the window, the hands and the one socket. What they come to is
+// the app's own, in guest.wasm; nothing is loaded from anywhere but the door this came from.
+'use strict';
+(() => {
+  const canvas = document.getElementById('page'), typed = document.getElementById('typed');
+  const loading = document.getElementById('loading'), ink = canvas.getContext('2d', { alpha: false });
+  const touch = matchMedia('(pointer: coarse)').matches;
+  // A phone's finest screens are drawn at twice the size and no more: the page is drawn by the processor.
+  const density = () => Math.min(devicePixelRatio || 1, 2.625);
+  const say = new TextEncoder(), read = new TextDecoder();
+  let guest = null, socket = null, held = false, ended = false, due = 0, timer = 0, field = false;
+  // What the page waits for before it tries the door again, and whether a finger is being lifted.
+  let waiting = 0, lifting = false, raises = null;
+
+  const stop = why => {
+    ended = true; window.stopped = true;
+    loading.textContent = why;
+    loading.hidden = false;
+  };
+  // Whatever goes wrong inside, the seat is still held: opening the page again comes back to it.
+  const safely = does => {
+    if (!guest || ended) return undefined;
+    try { return does(); } catch (e) {
+      console.error(e);
+      stop('The page stopped. Reload it: your seat is kept for you.');
+      return undefined;
+    }
+  };
+  const put = bytes => {
+    const at = guest._room(bytes.length);
+    guest.HEAPU8.set(bytes, at);
+  };
+  const now = () => performance.now();
+  const tell = message => safely(() => {
+    put(say.encode(JSON.stringify({ at: now(), ...message })));
+    guest._tell();
+    answers();
+  });
+  const gives = (id, bytes) => safely(() => { put(bytes); guest._gives(id); answers(); });
+
+  // ---- what the page wants of the browser ----
+  const kept = { get: name => { try { return localStorage.getItem(name); } catch { return null; } },
+    put: (name, text) => { try { if (text === null) localStorage.removeItem(name); else localStorage.setItem(name, text); } catch { /* It keeps nothing. */ } } };
+  const NAMES = ['lounge.token', 'lounge.nick', 'lounge.sight', 'lounge.duelPrefs'];
+  const pictures = []; let fetching = 0;
+  const next = () => {
+    while (fetching < 6 && pictures.length) {
+      const id = pictures.shift(); fetching++;
+      fetch(`/art/s/${id}.jpg`).then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
+        .then(bytes => { fetching--; gives(id, new Uint8Array(bytes)); next(); });
+    }
+  };
+  // How long ago the page last ran before it was put to sleep, for half a minute after it woke, else nothing. A tab that is only
+  // hidden still beats once a minute. `fresh` says that the socket was opened since.
+  let beat = Date.now(), asleep = 0, woke = 0, fresh = true;
+  const slept = () => {
+    const at = Date.now();
+    if (at - beat > 90000) { asleep = beat; woke = at; fresh = false; }
+    beat = at;
+    return at - woke < 30000 ? at - asleep : 0;
+  };
+  const open = () => {
+    fresh = true;
+    if (socket) { const old = socket; socket = null; old.close(); }
+    const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    mine.onopen = () => { if (mine === socket) tell({ is: 'opened' }); };
+    mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
+    mine.onclose = () => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept() }); } };
+  };
+  const does = {
+    me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
+    enter: a => fetch('/api/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
+      .then(async r => [r.status, await r.text()]).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
+    cards: () => fetch('/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
+      .then(bytes => gives(0, new Uint8Array(bytes))),
+    open,
+    send: a => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(a.text); },
+    shut: () => { if (socket) { const old = socket; socket = null; old.close(); } },
+    reload: () => location.reload(),
+    keep: a => kept.put(a.name, a.kept),
+    wait: a => { clearTimeout(waiting); waiting = setTimeout(soon, a.ms); },
+    keys: a => { held = a.on; },
+    copy: a => { if (navigator.clipboard) navigator.clipboard.writeText(a.text).catch(() => {}); },
+    picture: a => { pictures.push(a.id); next(); },
+    choose: () => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = '.ydk,.ydkx,.txt'; input.style.display = 'none';
+      // In the document: Safari opens no chooser for an input that is not.
+      document.body.appendChild(input);
+      input.onchange = () => {
+        input.remove();
+        const file = input.files && input.files[0];
+        // No deck is as large; what is not one is not read.
+        if (file && file.size < 1 << 20) file.text().then(text => tell({ is: 'file', name: file.name, text }));
+      };
+      input.oncancel = () => input.remove();
+      input.click();
+    },
+    save: a => {
+      const link = document.createElement('a'), url = URL.createObjectURL(new Blob([a.text], { type: 'text/plain' }));
+      link.href = url; link.download = a.name; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    field: a => {
+      field = a.says !== null;
+      if (!touch) return;
+      // A passcode is no word for a phone's keyboard to learn.
+      const kind = a.hides ? 'password' : 'text';
+      if (typed.type !== kind) typed.type = kind;
+      if (!field) { raises = null; typed.blur(); return; }
+      if (typed.value !== a.says) typed.value = a.says;
+      // Safari takes the end of a touch for a tap, which comes after the pointer is up.
+      if (lifting) raises = raised; else typed.focus({ preventScroll: true });
+    },
+  };
+  // A phone opens its keyboard for a tap alone, and only as a field takes the keys: one that has them lets go of them first.
+  const raised = () => {
+    raises = null;
+    if (document.activeElement === typed) typed.blur();
+    typed.focus({ preventScroll: true });
+  };
+  // Tried at once when the page is looked at again or the line is back: a timer in a tab put away hardly runs.
+  const soon = () => { if (waiting) { clearTimeout(waiting); waiting = 0; tell({ is: 'time' }); } };
+  const answers = () => {
+    const at = guest._asks(), long = guest._long();
+    for (const ask of JSON.parse(read.decode(guest.HEAPU8.slice(at, at + long)))) does[ask.do](ask);
+    draws();
+  };
+
+  // ---- the frame ----
+  const draws = () => { if (!due) due = requestAnimationFrame(paints); };
+  const paints = () => {
+    due = 0;
+    safely(() => {
+      const at = guest._frame(now()), { width, height } = canvas;
+      if (at) ink.putImageData(new ImageData(new Uint8ClampedArray(guest.HEAPU8.buffer, at, width * height * 4), width, height), 0, 0);
+      clearTimeout(timer);
+      const wakes = guest._wakes(now());
+      if (wakes >= 0) {
+        const wait = wakes - now();
+        // Something moving is drawn at the browser's own pace; what comes later is waited for, asleep.
+        if (wait < 17) draws(); else timer = setTimeout(draws, wait);
+      }
+    });
+  };
+  const size = () => {
+    const d = density(), view = window.visualViewport;
+    const width = innerWidth, height = innerHeight;
+    // A soft keyboard stands over the page and leaves it its size; what is less than one is the browser's own bars.
+    const over = touch && view ? Math.round(height - view.offsetTop - view.height * view.scale) : 0;
+    canvas.width = Math.round(width * d); canvas.height = Math.round(height * d);
+    canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
+    return { width: canvas.width, height: canvas.height, density: d, touch, ime: over > 80 ? Math.round(over * d) : 0 };
+  };
+
+  // ---- the hands ----
+  const where = e => { const d = density(); return { x: e.clientX * d, y: e.clientY * d }; };
+  const mods = e => ({ ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey });
+  const pointer = (is, phase) => e => {
+    if (e.pointerType === 'touch') tell({ is: 'finger', id: e.pointerId, phase, ...where(e) });
+    else if (is) tell({ is, button: e.button, ...where(e), ...mods(e) });
+  };
+  const listens = () => {
+    canvas.addEventListener('pointermove', pointer('move', 'move'));
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button > 0 && e.button !== 2) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* It has gone already. */ }
+      e.preventDefault();
+      if (!touch) canvas.focus({ preventScroll: true });
+      pointer('down', 'down')(e);
+    });
+    canvas.addEventListener('pointerup', e => {
+      lifting = touch && e.pointerType === 'touch';
+      pointer('up', 'up')(e);
+      lifting = false;
+    });
+    canvas.addEventListener('touchend', () => { if (raises) raises(); });
+    canvas.addEventListener('pointercancel', pointer('lost', 'gone'));
+    canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') tell({ is: 'left' }); });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      const by = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+      tell({ is: 'wheel', by, ...mods(e) });
+    }, { passive: false });
+    addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      const soft = e.target === typed;
+      // The browser's own keys stay its own, but for those the duel is played by, and the ones a field needs.
+      const ours = !(e.ctrlKey || e.metaKey) || (held && 'lkzyLKZY'.includes(e.key)) || (field && 'aA'.includes(e.key));
+      if (!ours || /^F([2-9]|1[0-2])$/.test(e.key) || (e.key === 'F1' && !held)) return;
+      if (e.altKey && !held) return;
+      if (soft && !['Enter', 'Escape', 'Tab'].includes(e.key)) return;
+      e.preventDefault();
+      tell({ is: 'key', code: e.code || (e.key === 'Enter' ? 'Enter' : ''), key: e.key, again: e.repeat, ...mods(e) });
+    });
+    addEventListener('keyup', e => { if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) tell({ is: 'holding', ...mods(e) }); });
+    typed.addEventListener('input', () => { if (field) tell({ is: 'says', text: typed.value }); });
+    addEventListener('paste', e => {
+      const text = e.clipboardData && e.clipboardData.getData('text');
+      if (field && text && e.target !== typed) { e.preventDefault(); tell({ is: 'typed', text }); }
+    });
+    // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds.
+    setInterval(slept, 5000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      const ago = slept();
+      if (socket && ago > 0 && !fresh) { does.shut(); tell({ is: 'closed', ago }); }
+      soon();
+    });
+    addEventListener('pageshow', soon);
+    addEventListener('online', soon);
+    addEventListener('blur', () => tell({ is: 'lost' }));
+    addEventListener('beforeunload', e => { if (held) { e.preventDefault(); e.returnValue = ''; } });
+    addEventListener('resize', () => tell({ is: 'size', ...size() }));
+    if (window.visualViewport) visualViewport.addEventListener('resize', () => tell({ is: 'size', ...size() }));
+  };
+
+  // ---- opened ----
+  // The page has said why it cannot run here (index.html).
+  if (window.stopped) return;
+  const fails = () => stop('The Lounge could not start. Reload the page to try again.');
+  // How much of the page is here. The door sends it packed, so its whole length is written into the page as it is built.
+  const whole = Number(document.body.dataset.long) || 0;
+  let here = 0, shown = -1;
+  const comes = long => {
+    here += long;
+    const part = Math.min(100, Math.floor(100 * here / whole));
+    if (whole && part !== shown && !ended) { shown = part; loading.textContent = part < 100 ? `The Lounge is loading, ${part} %` : 'The Lounge is starting'; }
+  };
+  const counted = answer => {
+    if (!answer.ok || !answer.body || typeof ReadableStream !== 'function') return answer;
+    const reads = answer.body.getReader();
+    const body = new ReadableStream({
+      pull: to => reads.read().then(({ done, value }) => { if (done) to.close(); else { comes(value.length); to.enqueue(value); } }),
+      cancel: why => reads.cancel(why),
+    });
+    return new Response(body, { status: answer.status, headers: answer.headers });
+  };
+  window.Module = {
+    onAbort: () => { if (!guest) fails(); },
+    instantiateWasm: (imports, takes) => {
+      fetch('guest.wasm').then(counted).then(answer => {
+        if (!answer.ok) throw new Error(`the door said ${answer.status}`);
+        // A door between that names it something else is no reason to give up: its bytes are read whole.
+        if (WebAssembly.instantiateStreaming && /^application\/wasm\b/i.test(answer.headers.get('Content-Type') || '')) return WebAssembly.instantiateStreaming(answer, imports);
+        return answer.arrayBuffer().then(bytes => WebAssembly.instantiate(bytes, imports));
+      }).then(made => takes(made.instance, made.module)).catch(e => {
+        console.error(e);
+        // What a phone with too little free says, in every engine's own words.
+        if (e instanceof RangeError || /memory/i.test(String(e))) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
+        else fails();
+      });
+      return {};
+    },
+    onRuntimeInitialized() {
+      window.opened = true;
+      guest = window.Module;
+      loading.hidden = true;
+      const day = new Date(), two = n => String(n).padStart(2, '0');
+      tell({
+        ...size(), kept: Object.fromEntries(NAMES.map(name => [name, kept.get(name)])),
+        today: `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`, dark: matchMedia('(prefers-color-scheme: dark)').matches,
+      });
+      listens();
+      canvas.focus({ preventScroll: true });
+    },
+  };
+  const script = document.createElement('script');
+  script.src = 'guest.js';
+  script.onerror = fails;
+  document.body.appendChild(script);
+})();

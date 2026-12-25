@@ -8,18 +8,22 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use desk::{Came, SECRET, ask, failed, http, now, on, rpc, text};
+use neue_core::duel::lounge::lounge_probe::Verdict;
 use neue_core::json;
 use neue_core::operator::operator_digest::HOUR_MS;
 use neue_core::operator::operator_inbox::{self, CRASH, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
+use neue_core::operator::operator_probe;
 use neue_core::operator::operator_tools as names;
 use neue_core::stored::generated::OperatorPrefs;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
-use neue_operator::center::{self, Center, Outside, PREVIEW_PORT, SHIPPING_PORT, TOKEN};
+use neue_net::tunnel::{Ended, LOUNGE, Line, OPERATOR, Tunnel};
+use neue_operator::center::{self, Center, Outside, PREVIEW_PORT, QUIET_MS, SHIPPING_PORT, TOKEN};
 use neue_operator::desk::Desk;
 use neue_operator::tools::Tools;
 use neue_operator::window::{About, Window};
+use neue_pages::lounge::center::TUNNEL;
 use neue_pages::shell::{App, Menu, Row};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -57,8 +61,15 @@ impl Place {
     }
 
     fn center(&self) -> Arc<Center> {
+        self.with(None, |_| Err("nobody asks".to_string()))
+    }
+
+    /// The same with a tunnel to run, and `knocks` for what answers at the person's address.
+    fn with(&self, tunnel: Option<Tunnel>, knocks: fn(&str) -> Result<(u16, String), String>) -> Arc<Center> {
         let says = Arc::clone(&self.says);
         Center::new(Outside {
+            tunnel,
+            knocks,
             root: self.root.clone(),
             secrets: self.secrets.clone(),
             version: "9.9.9-test".to_string(),
@@ -66,6 +77,10 @@ impl Place {
             zone: |_| 0,
             says: Arc::new(move |words| says.lock().expect("the log").push(words.to_string())),
             window: self.window.clone(),
+            crews: None,
+            launch: None,
+            releases: None,
+            runs: None,
             changed: Box::new(|| {}),
         })
     }
@@ -271,7 +286,7 @@ fn the_shipping_apps_place_is_never_taken() {
 }
 
 #[test]
-fn the_door_to_the_tunnel_is_shut_whatever_the_settings_say() {
+fn with_no_tunnel_the_door_is_shut_whatever_the_settings_say() {
     let place = Place::new();
     let center = place.center();
     center.apply(&OperatorPrefs { door: true, port: i32::from(free()), ..on() });
@@ -390,6 +405,7 @@ fn through(place: &Place, host: &mut Host, port: u16, auth: &str, body: &str) ->
         system: "a test".to_string(),
         ran: 65 * 60_000,
         memory: "a little".to_string(),
+        tunnel: Some(vec!["lounge".to_string(), "operator".to_string()]),
     };
     while !asks.is_finished() {
         place.window.answer(host, &about);
@@ -540,7 +556,8 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     };
     let status = text(&ask(&mut host, names::STATUS, "{}"));
     for said in [
-        "the Rust preview 9.9.9-test on a test",
+        "App: Neue (Rust preview) 9.9.9-test on a test",
+        "Lounge: closed \u{b7} the tunnel runs for lounge, operator",
         "Running for: 1 h 5 min \u{b7} a little",
         "Page in view: Builder",
         "Connections: none",
@@ -548,6 +565,17 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     ] {
         assert!(status.contains(said), "{said}: {status}");
     }
+    // With nobody wanting the tunnel, it does not run.
+    let asks = std::thread::spawn({
+        let center = Arc::clone(&center);
+        move || Desk::live(center.as_ref())
+    });
+    while !asks.is_finished() {
+        place.window.answer(&mut host, &About::default);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let status = format!("{:?}", asks.join().expect("answered"));
+    assert!(status.contains("the tunnel is not running"), "{status}");
     let prefs = text(&ask(&mut host, names::PREFS, "{}"));
     assert!(prefs.contains("\"operator\"") && prefs.contains("\"theme\""), "{prefs}");
     // A connection's address may hold a login, which is no key the app keeps: it is left out whole.
@@ -593,7 +621,9 @@ fn a_window_that_does_not_answer_is_said_to_be_busy() {
     let place = Place::new();
     let window = place.window.clone();
     let began = std::time::Instant::now();
-    assert!(window.live().is_err_and(|why| why.contains("did not answer in 3 s")));
+    assert!(
+        window.live(neue_operator::window::Runs::default()).is_err_and(|why| why.contains("did not answer in 3 s"))
+    );
     assert!(began.elapsed() < Duration::from_secs(5));
     // And it is not answered late: what nobody waits for is let go of.
     let mut host = host(&place);
@@ -613,4 +643,239 @@ fn an_inbox_that_has_grown_keeps_its_last_five_hundred() {
     assert!(
         kept.starts_with("{\"id\":101,") && kept.trim_end_matches('\n').ends_with('}') && kept.contains("one more")
     );
+}
+
+/// The round trip of every store (`docs/release/DATA.md`): what the Kotlin app and its Ai had to say to Claude at the desk
+/// (`UnderWay.kt`). What was read there stays read, what was not is unread here, the next message is numbered after them, and the log
+/// of the calls goes on. `tools/rewrite/stores.sh` runs it on the folder the app just left.
+#[test]
+fn what_kotlin_left_to_be_read_is_read_here() {
+    let Ok(back) = std::env::var("NEUE_STORES_BACK") else { return };
+    for back in [back.clone(), back + "-plain"] {
+        let theirs = PathBuf::from(&back).join("operator");
+        let place = Place::new();
+        for file in std::fs::read_dir(&theirs).expect("its folder").map(|f| f.expect("a file")) {
+            place.write(&format!("operator/{}", file.file_name().display()), "");
+            std::fs::copy(file.path(), place.data().join("operator").join(file.file_name())).expect("copied");
+        }
+        let read_before = place.read("operator/delivered.json").expect("what was read");
+        let (center, _) = place.open();
+        let tools = Tools::new(Arc::clone(&center) as Arc<dyn Desk>, Arc::default());
+        let came = ask(&tools, names::INBOX, "{}").content;
+        for words in ["A made-up notice.", "The first is done.", "The second is done."] {
+            assert!(came.contains(words), "{words}: {came}");
+        }
+        let read = place.read("operator/delivered.json").expect("kept");
+        let one = |text: &str| text.trim_matches(['{', '}']).split(',').map(str::to_string).collect::<Vec<_>>();
+        assert!(one(&read).contains(&one(&read_before)[0]) && read.contains("\"3@"), "{read_before} then {read}");
+        center.tell("notice", "One more.", &[]);
+        assert_eq!(center.inbox().expect("one").last(), 4, "numbered on from Kotlin's");
+        center.called(OperatorCall::new(now(), "here", "127.0.0.1", "ping"));
+        drop(tools);
+        center.close();
+        for name in ["log.jsonl", "inbox.jsonl", "channel.json", "delivered.json"] {
+            std::fs::copy(place.data().join("operator").join(name), theirs.join(name)).expect("copied back");
+        }
+        let changed = "operator/log.jsonl\t/9999\noperator/inbox.jsonl\t/9999\noperator/delivered.json\t/9999\n";
+        let list = format!("{back}.changed.tsv");
+        let had = std::fs::read_to_string(&list).expect("what the app changed");
+        std::fs::write(list, had + changed).expect("written");
+    }
+}
+
+// ---- the tunnel --------------------------------------------------------------------------------------------------------
+
+/// What a program in `cloudflared`'s place is told by, one for each that was started, and how many were stopped.
+#[derive(Default)]
+struct Programs {
+    started: Mutex<Vec<(String, Line, Ended)>>,
+    stopped: Mutex<usize>,
+}
+
+impl Programs {
+    /// The app's one tunnel over them, its token read among the app's keys as the app reads it.
+    fn tunnel(self: &Arc<Self>, secrets: &Secrets) -> Tunnel {
+        let (mine, secrets) = (Arc::clone(self), secrets.clone());
+        let start = move |token: &str, line: Line, ended: Ended| {
+            mine.started.lock().expect("it").push((token.to_string(), line, ended));
+            let mine = Arc::clone(&mine);
+            Ok(Box::new(move || *mine.stopped.lock().expect("it") += 1) as Box<dyn FnOnce() + Send>)
+        };
+        Tunnel::new(Box::new(start), Box::new(move || secrets.get(TUNNEL)))
+    }
+
+    fn started(&self) -> usize {
+        self.started.lock().expect("it").len()
+    }
+
+    fn ends(&self) {
+        let ended = self.started.lock().expect("it").last().map(|p| Arc::clone(&p.2)).expect("one runs");
+        ended(1);
+    }
+
+    fn says(&self, line: &str) {
+        let told = self.started.lock().expect("it").last().map(|p| Arc::clone(&p.1)).expect("one runs");
+        told(line);
+    }
+}
+
+/// `done`, waited for a little: the tunnel's lines are heard on a thread of their own.
+fn soon(what: &str, done: impl Fn() -> bool) {
+    let begun = std::time::Instant::now();
+    while !done() {
+        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn says(center: &Center) -> String {
+    center.view().tunnel.unwrap_or_default()
+}
+
+const UP: &str = "INF Registered tunnel connection connIndex=0";
+
+#[test]
+fn both_doors_share_one_tunnel_and_claudes_says_how_it_stands() {
+    let place = Place::new();
+    let programs = Arc::<Programs>::default();
+    let tunnel = programs.tunnel(&place.secrets);
+    let center = place.with(Some(tunnel.clone()), |_| Err("nobody asks".to_string()));
+    let mut prefs = OperatorPrefs { port: i32::from(free()), door: true, hostname: "desk.example.com".into(), ..on() };
+    center.apply(&prefs);
+    assert!(center.prefs().door && says(&center).starts_with("No tunnel token yet"), "{}", says(&center));
+    assert_eq!(programs.started(), 0);
+    // A token pasted for the Lounge is this door's too.
+    place.secrets.put(TUNNEL, "made-up-token").expect("kept");
+    center.apply(&prefs);
+    assert_eq!((programs.started(), says(&center).as_str()), (1, "Connecting\u{2026}"));
+    programs.says(UP);
+    soon("the connection", || says(&center) == "Connected: Claude can knock at https://desk.example.com/mcp");
+    // The Lounge comes and goes, and cuts nobody off.
+    let (line, ended): (Line, Ended) = (Arc::new(|_| {}), Arc::new(|_| {}));
+    tunnel.want(LOUNGE, &line, &ended).expect("joined");
+    tunnel.release(LOUNGE);
+    assert_eq!((programs.started(), tunnel.wanting()), (1, vec![OPERATOR.to_string()]));
+    programs.says("INF Unregistered tunnel connection connIndex=0");
+    soon("its loss", || says(&center).contains("lost its connections"));
+    // The door shut lets go of it, and says nothing of it any more.
+    prefs.door = false;
+    center.apply(&prefs);
+    assert_eq!((*programs.stopped.lock().expect("it"), center.view().tunnel), (1, None));
+    // The Lounge has it first: the door joins, and hears what is up already.
+    tunnel.want(LOUNGE, &line, &ended).expect("up");
+    programs.says(UP);
+    prefs.door = true;
+    center.apply(&prefs);
+    soon("what was up", || says(&center).starts_with("Connected"));
+    assert_eq!(programs.started(), 2);
+    center.close();
+    assert_eq!(tunnel.wanting(), [LOUNGE], "the app closing lets go of this door's alone");
+    let kept = place.files().into_iter().filter(|(name, _)| name != STORE);
+    assert!(!kept.map(|(_, text)| text).any(|text| text.contains("made-up-token")), "and its token is written nowhere");
+    assert!(!place.says.lock().expect("the log").iter().any(|l| l.contains("made-up-token")));
+}
+
+#[test]
+fn a_tunnel_that_ended_is_said_to_have_before_the_next_is_up() {
+    let place = Place::new();
+    place.secrets.put(TUNNEL, "made-up-token").expect("kept");
+    let programs = Arc::<Programs>::default();
+    let center = place.with(Some(programs.tunnel(&place.secrets)), |_| Err("nobody asks".to_string()));
+    center.apply(&OperatorPrefs { port: i32::from(free()), door: true, ..on() });
+    programs.says(UP);
+    soon("the connection", || says(&center).starts_with("Connected"));
+    programs.ends();
+    soon("its end", || says(&center) == "The tunnel stopped (1): starting it again in 5 s");
+    let log = place.says.lock().expect("the log").join("\n");
+    assert!(log.contains("the tunnel stopped (1); restart 1 in 5 s"), "{log}");
+    center.close();
+}
+
+/// The test's own way out through the internet and back: to the port in `BACK`, as Cloudflare would send it on.
+static BACK: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+static CLOCK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1_798_000_000_000);
+
+fn round(url: &str) -> Result<(u16, String), String> {
+    let path = url.strip_prefix("https://desk.example.com").ok_or("another address")?;
+    let port = BACK.load(std::sync::atomic::Ordering::SeqCst);
+    if port == 0 {
+        return Err("nobody answers there".to_string());
+    }
+    let came = http(port, "GET", path, &[("CF-Connecting-IP", "203.0.113.9")], b"");
+    Ok((came.status, came.body))
+}
+
+#[test]
+fn settings_test_knocks_from_outside_and_a_quiet_tunnel_is_tested_by_itself() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let place = Place::new();
+    place.secrets.put(TUNNEL, "made-up-token").expect("kept");
+    let programs = Arc::<Programs>::default();
+    let says = Arc::clone(&place.says);
+    let center = Center::new(Outside {
+        root: place.root.clone(),
+        secrets: place.secrets.clone(),
+        version: "9.9.9-test".to_string(),
+        now: || CLOCK.load(SeqCst),
+        zone: |_| 0,
+        says: Arc::new(move |words| says.lock().expect("the log").push(words.to_string())),
+        window: place.window.clone(),
+        tunnel: Some(programs.tunnel(&place.secrets)),
+        knocks: round,
+        crews: None,
+        launch: None,
+        releases: None,
+        runs: None,
+        changed: Box::new(|| {}),
+    });
+    let found = |words: &str| {
+        center.test();
+        soon(words, || center.view().check.is_some_and(|c| c.verdict == Verdict::Fail && c.words.starts_with(words)));
+    };
+    let mut prefs = OperatorPrefs { port: i32::from(free()), door: true, ..on() };
+    center.apply(&prefs);
+    found("Type the hostname Cloudflare carries");
+    prefs.hostname = "desk.example.com".into();
+    center.apply(&OperatorPrefs { on: false, ..prefs.clone() });
+    found("Turn on Let Claude work in this app first");
+    center.apply(&prefs);
+    BACK.store(center.port().expect("open"), SeqCst);
+    center.test();
+    soon("the way round", || center.view().check.is_some_and(|c| c.verdict == Verdict::Ok));
+    assert!(center.view().check.expect("found").words.contains("https://desk.example.com/mcp"));
+    // Its number is good for the one knock.
+    assert_eq!(center.probe_nonce(), None);
+    let late = round(&operator_probe::url("desk.example.com", "abc").expect("an address")).expect("answered");
+    assert_eq!(late.0, 404);
+    // Half an hour with nobody through the tunnel, and it is tested; a call through it begins the half hour again.
+    let tested = || place.says.lock().expect("the log").iter().filter(|l| l.contains("tested it")).count();
+    center.look_at_tunnel();
+    assert_eq!(tested(), 0);
+    CLOCK.fetch_add(QUIET_MS - 1, SeqCst);
+    center.look_at_tunnel();
+    assert_eq!(tested(), 0);
+    let call = OperatorCall::new(CLOCK.load(SeqCst), "tunnel", "203.0.113.9", "desk_status");
+    Desk::called(center.as_ref(), call);
+    CLOCK.fetch_add(QUIET_MS - 1, SeqCst);
+    center.look_at_tunnel();
+    assert_eq!(tested(), 0, "somebody came through");
+    Desk::called(center.as_ref(), OperatorCall::new(CLOCK.load(SeqCst), "here", "127.0.0.1", "desk_status"));
+    CLOCK.fetch_add(1, SeqCst);
+    center.look_at_tunnel();
+    assert_eq!(tested(), 1, "a call on this computer says nothing of the tunnel");
+    let log = place.says.lock().expect("the log").clone();
+    assert!(log.iter().any(|l| l.contains("for 30 min; tested it: OK: Claude can reach this desk")), "{log:?}");
+    center.look_at_tunnel();
+    assert_eq!(tested(), 1, "and not again at once");
+    // What it found is what is written, when that is that nobody comes through.
+    BACK.store(0, SeqCst);
+    CLOCK.fetch_add(QUIET_MS, SeqCst);
+    center.look_at_tunnel();
+    let last = place.says.lock().expect("the log").last().cloned().unwrap_or_default();
+    assert!(last.contains("for 30 min; tested it: ") && !last.contains("tested it: OK"), "{last}");
+    let tested = || tested() - 1;
+    center.apply(&OperatorPrefs { door: false, ..prefs });
+    CLOCK.fetch_add(2 * QUIET_MS, SeqCst);
+    center.look_at_tunnel();
+    assert_eq!(tested(), 1, "nor with the door shut");
 }

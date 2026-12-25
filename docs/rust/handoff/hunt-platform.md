@@ -55,7 +55,19 @@
   (`neue-host/tests/waits.rs`), which then asks for its line in `guard.rs` and how it is begun in `BEGUN`.
 - **B549 to B551**: a phone lies down on Present; a library whose drive went and came back is opened again, and one changed elsewhere
   meanwhile is read and never written over; what came in a sync that is cut off is remembered. Tried by killing the app at random in
-  80 syncs. The walk's take (`walk.sh` 20b) has not run yet: read it on the next base's CI.
+  80 syncs. The walk's take (`walk.sh` 20b) ran on a phone in
+  run 51585046637: recorded, rendered and shared. Its two failures were the script's own (a default that is not written, a space in the
+  video's name), mended and not run since.
+- **The tests on a Mac** (B552 to B555; run 51563847025 failed 22 there): four were the app's own faults, the others asked for Linux's keys,
+  its letters or a disk that copies by writing. With `cfg!(target_os = "macos")` in `neue-pages` made `true` for a run here, nothing of the
+  keys is left. A Mac has yet to answer.
+- **What a thread waits on** (B560, B561): Windows wakes no read when another thread shuts its socket, and a socket read with a time to be
+  back by may not be used again there. So a line of ours is asked whether it has something to read (`neue-net/src/ends.rs`, `waits`) and
+  read only then. `neue-pages/tests/duel_net.rs` takes that file and `table.rs` in by path: what they need, its crate needs too.
+- **Windows signing out** (B562): asked of Windows' own log at the next start. Not tried on Windows.
+- **A study's lost picture** (B563): the browser was receiving it once more. Kotlin is mended the same way, in a commit of its own.
+- **A data folder that is away**: the start is `release-prep/installs`' (`Began::Gone`); its return while the app is open is here (`Host::library_again`,
+  which calls `start::came_back` before it opens a library no start has kept; a way back asked for waits for the next start).
 
 ## R6.7a reviewed, for `docs/rust/R6.md`
 
@@ -71,5 +83,5 @@
   112 did not compile. Seven older lanes that use the same files were then asked and caught 252 of those left.
 - **Six spots no lane asks about**: a wrapped look-alike met twice, a second save while one is being written, an MCP call with no
   id, how far a puzzle's combination reaches, whom the only-attacking player attacks with, and the optimization's words. The
-  builder is adding the first three and leaves the others open.
+  builder is adding the first three and leaves the others open. All six are asked since 24 December (R6, R6.7a).
 - Android's clippy is clean on it, and `neue-lanes`' tests pass.

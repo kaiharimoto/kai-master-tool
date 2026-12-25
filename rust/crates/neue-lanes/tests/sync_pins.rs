@@ -10,6 +10,23 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "neue_android::awake",
+        "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt",
+        &[
+            "if (on) { holds.remove(key); holds[key] = title to line } else holds.remove(key)",
+            "val shown = holds.values.lastOrNull()",
+        ],
+    ),
+    (
+        "neue_net::sign_in::registration",
+        "app/core/build.gradle.kts",
+        &[
+            "val clean = { raw: String -> raw.filter { it.isLetterOrDigit() || it in \"._-\" } }",
+            "val id = providers.environmentVariable(\"GOOGLE_OAUTH_CLIENT_ID\").orElse(\"\").map(clean)",
+            "val secret = providers.environmentVariable(\"GOOGLE_OAUTH_CLIENT_SECRET\").orElse(\"\").map(clean)",
+        ],
+    ),
+    (
         "neue_pages::pages::settings::sync",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncSettings.kt",
         &[
@@ -20,7 +37,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Choice.row(choice, choices, ::serviceLabel, { v ->",
             "if (v == SyncPrefs.OFF) sync.turnOff()",
             "\"A folder another app keeps in sync: iCloud Drive, Dropbox, OneDrive, Google Drive or Syncthing.\",",
-            "prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Words(SyncPlatform.folderLabel(it), Modifier.widthIn(max = 320.dp), maxLines = 1) }",
+            "prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Words(SyncPlatform.folderLabel(it), Modifier.weight(1f, fill = false).widthIn(max = 320.dp), maxLines = 1) }",
             "Action(if (prefs.folder != null && prefs.service == SyncPrefs.FOLDER) \"Change\" else \"Choose folder\", { sync.chooseFolder() }, opens = true)",
             "SyncPrefs.WEBDAV -> WebDav(sync, row)",
             "else -> Cloud.of(choice)?.let { cloud -> CloudRow(sync, cloud, row) }",
@@ -77,6 +94,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::sync::centre",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncCenter.kt",
         &[
+            "guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)",
             "private val dir = File(Platform.dataDir, \"sync\")",
             "private val memory = SyncMemory(dir) { DamagedDatabase.names() + UnreadDocuments.names() }",
             "private val seen = SeenTimes(File(dir, \"seen.json\")) { h.deps.now() }",
@@ -96,7 +114,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (files.any { it !in report.presentationPeers }) return \"Some files have not synced. Check pictures and sync again.\"",
             "val peers = files.map { report.presentationPeers.getValue(it) }.reduce { a, b -> a intersect b }",
             "return if (peers.isEmpty()) \"Synced ${clock(report.at)}. No other device has confirmed this copy yet.\"",
-            "else \"Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} at ${clock(report.at)}.\"",
+            "else \"Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} ${clock(report.at)}.\"",
             "if (prefs.auto) syncNow(quiet = true)",
             "if (prefs.auto && checkedVersion != h.ai.bookVersion) syncNow(quiet = true)",
             "val prefix = GuideBook.path(deckId).substringAfterLast('/').removeSuffix(\"book.json\")",
@@ -220,6 +238,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::sync::{items, seen, memory, window}",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt",
         &[
+            "if (guideArt.received > 0) {",
             "private val art = File(Platform.dataDir, \"custom-art\")",
             "private val present = File(Platform.dataDir, \"present\")",
             "private val duel = File(Platform.dataDir, \"duel\")",
@@ -314,6 +333,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::sync::items (a guide's files)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/GuideSyncFiles.kt",
         &[
+            "} else if (!art.installed(id)) {",
+            "val installed = optional { store.read(blob)?.let { art.installSynced(id, it) } }",
             "data class GuideArtTransfers(val sent: Int = 0, val received: Int = 0, val failed: Int = 0)",
             "private fun <T> locked(path: String, block: (Path) -> T): T {",
             "val file = files.file(path.removePrefix(\"ai/\")).toPath()",
@@ -427,15 +448,18 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_store::secrets, over neue_android's Keystore",
         "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/ai/AiPlatform.android.kt",
         &[
+            "SealedKeys(SecretFiles.file(Platform.dataDir, \"credentials.bin\"), Keystore)",
+            "store.put(key, value).onFailure { Background.failure(\"Saving a key\", it) }",
+            "store.remove(key).onFailure { Background.failure(\"Removing a key\", it) }",
+            "private const val STORE = \"AndroidKeyStore\"",
             "private const val ALIAS = \"neue-ai-secrets\"",
-            "private val file by lazy { SecretFiles.file(Platform.dataDir, \"credentials.bin\") }",
-            "val store = KeyStore.getInstance(\"AndroidKeyStore\").apply { load(null) }",
-            "val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, \"AndroidKeyStore\")",
-            "private fun all(): Map<String, String> = runCatching {",
-            "val cipher = Cipher.getInstance(\"AES/GCM/NoPadding\").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }",
-            "val text = cipher.doFinal(bytes.copyOfRange(12, bytes.size)).decodeToString()",
-            "json.parseToJsonElement(text).jsonObject.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()",
-            "val cipher = Cipher.getInstance(\"AES/GCM/NoPadding\").apply { init(Cipher.ENCRYPT_MODE, key()) }",
+            "private const val CIPHER = \"AES/GCM/NoPadding\"",
+            "KeyStore.getInstance(STORE).apply { load(null) }.getKey(ALIAS, null) as SecretKey?",
+            "init(Cipher.ENCRYPT_MODE, kept() ?: made())",
+            "return cipher.iv + cipher.doFinal(plain)",
+            "if (key == null || kept.size < IV_BYTES + TAG_BITS / 8) throw KeySeal.NeverOpened()",
+            "init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, kept, 0, IV_BYTES))",
+            "} catch (_: AEADBadTagException) {",
         ],
     ),
     (

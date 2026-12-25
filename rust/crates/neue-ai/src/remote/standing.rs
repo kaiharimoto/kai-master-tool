@@ -55,10 +55,10 @@ pub trait Runs: Follows {
     fn swarm(&self) -> Option<&dyn Swarm>;
 }
 
-/// Said to a phone that would start what this version cannot run yet.
-pub const NOT_YET: &str = "Swarms do not run in this version yet: start it from the app you have now.";
+/// Said to a phone that would start what a window with no crews of its own cannot run.
+pub const NOT_YET: &str = "This window was given nothing to run a swarm with.";
 
-/// A desk whose version runs no crews.
+/// A desk that was given no crews.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoneRuns;
 
@@ -67,7 +67,7 @@ impl Follows for NoneRuns {
         Err(NOT_YET.to_string())
     }
 
-    /// Nothing of this version writes a book beside the person's own hand, which asks for the undo.
+    /// Nothing here writes a book beside the person's own hand, which asks for the undo.
     fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
         step();
     }
@@ -150,6 +150,21 @@ impl Standing {
         self.now.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The crews' writes, as this desk and its phones decide them: one keeper, so that no two decide one write at once.
+    #[must_use]
+    pub fn writes(&self) -> &Reviews {
+        self.its_reviews()
+    }
+
+    /// `undo(conversation, n)`, whoever asks.
+    ///
+    /// # Errors
+    ///
+    /// Why it stays as it is.
+    pub fn take_back(&self, conversation: &str, n: i32) -> Result<(), String> {
+        self.its_reviews().undo(conversation, n, &*self.runs, (self.clock)())
+    }
+
     /// What the window says of itself from now on.
     pub fn told(&self, now: Now) {
         *self.now() = now;
@@ -216,7 +231,7 @@ impl App for Standing {
     }
 
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
-        self.its_reviews().undo(conversation, n, &*self.runs, (self.clock)())
+        self.take_back(conversation, n)
     }
 
     /// `FeedbackStore.tap(target, kind, via)`.

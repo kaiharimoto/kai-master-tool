@@ -12,6 +12,45 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "ai::ladder",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/Ladders.kt",
+        &[
+            "problem = \"The ladder's games are there but could not be read just now, so nothing was played and they are as they were. Try again in a moment.\"",
+            "if (versions.none { it.ties == SearchVersions.CANONICAL }) {",
+            "val next = ValueTuning.next(versions, System.currentTimeMillis()) ?: break",
+            "while (File(versionsDir, SearchVersions.file(n)).exists()) n++",
+            "val judged = withContext(Dispatchers.Default) { LadderJudge.judge(book, versions, System.currentTimeMillis()) }",
+            "return \"Seed ${m.seed.n}: ${names[0]} against ${names[1]}\"",
+        ],
+    ),
+    (
+        "ai::playbook_series",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/PlaybookSeries.kt",
+        &[
+            "if (field.isEmpty()) return no(\"The deck is in no web with other decks: the series plays against the web's field.\")",
+            "if (lines == 0) return no(\"No line of this deck's playbook is checked yet: there is nothing to order the search by.\")",
+            "val attempt = PlaybookSeriesRecord.next(record(deck), printNow(deck))",
+            "if (done == null && planned(deck).getOrThrow() != p) error(CHANGED)",
+            "if (v == null) problem = \"Stopped before every deal was played: no verdict, and none is ever made from part of a run.\"",
+            "h.ai.files.write(path(deck), \"${v.words}\\n${p.words}\\n\")",
+            "const val GAMES_A_MATCH = 2.5",
+            "if (done == null && planned(deck).getOrThrow() != p) error(CHANGED)",
+            "private const val CHANGED = \"the deck, its web, its playbook or its last run changed since this was prepared. Prepare it again.\"",
+            "const val SECONDS_A_GAME = 7.0",
+        ],
+    ),
+    (
+        "neue_ai::crew_trial",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiCrewTrial.kt",
+        &[
+            "if (CrewTrial.tokens(scoutsSpent) > CrewTrial.BUDGET) {",
+            "val questions = ToolArgs.strings(call.input, \"questions\").filter { it.isNotBlank() }.take(CrewTrial.SCOUTS)",
+            "is AgentEvent.Round -> spent += e.usage",
+            "is AgentEvent.Failed -> said = \"(the scout failed: ${e.message})\"",
+            "return said.ifBlank { \"(the scout gave no report)\" } to spent",
+        ],
+    ),
+    (
         "ai::exams and neue_ai::exams",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiEval.kt",
         &[
@@ -103,7 +142,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "fun AiState.proposalBook(deckId: String): ProposalBook = ProposalCodec.decode(files.read(ProposalPaths.of(deckId)))",
             "files.write(ProposalPaths.of(p.deckId), ProposalCodec.encode(book.copy(deckId = p.deckId).put(p)))",
-            "fun AiState.proposalNow(p: Proposal): Proposal = proposalBook(p.deckId).byId(p.id) ?: p",
+            "val kept = proposalBook(p.deckId).byId(p.id) ?: p",
+            "return proposalsMade[p.id]?.takeIf { kept.state == Proposal.OPEN } ?: kept",
         ],
     ),
     (
@@ -682,7 +722,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (ai.videoKeyAsked && !ai.running) item { VideoKeyCard(ai) }",
             "private fun Greeting(ai: AiState, modifier: Modifier) {",
             "ai.express(Expression.WINK, 3)",
-            "Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {",
+            "Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {",
             "val face: @Composable () -> Unit = {",
             "if (chessy) com.kaiharimoto.neue.ai.chessy.ChessySizes.greeting else AvatarSizes.greeting,",
             "val chessyTitle = NuType.code(LocalNuFonts.current, 20.sp, leading = 28f / 20f)",
@@ -870,9 +910,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "taskOn(ai, t)?.let { append(\" · \").append(it) }",
             "if (!t.state.ended && t.progress.isNotBlank()) append(\" · \").append(t.progress)",
             "if (t.state.ended && t.why.isNotBlank()) append(\" · \").append(t.why)",
-            "Words(line, Modifier.weight(1f), quiet = t.state.ended, maxLines = 2)",
+            "val takesUp = t.state == TaskState.STOPPED && t.resumable && conversation != null",
+            "val left = if (takesUp) ai.crews.leftBehind(ai.session) else null",
+            "Words(line + left?.let { \" · $it\" }.orEmpty(), Modifier.weight(1f), quiet = t.state.ended, maxLines = if (left == null) 2 else 4)",
             "if (!t.state.ended) Action(\"Stop\", { ai.crews.cancel(conversation, t.id) })",
-            "if (t.state == TaskState.STOPPED && t.resumable && conversation != null) {",
+            "if (takesUp && left == null && conversation != null) {",
             "Action(\"Go on\", { ai.scope.launch { ai.crews.resume(conversation, t.id)?.let { ai.notice = it } } })",
             "if (used > 0) Words(\"%,d tokens\".format(used), quiet = true)",
             "Words(\"'${p.name}' · \" + AiUsageTools.budgetLine(p.budget, conversation?.let { ai.crews.budgeted(it)?.shownUsed() }))",
@@ -1210,6 +1252,15 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Command(ai.name, \"${ai.name}: what can you do?\") { ai.setOpen(true); ai.demoOpen = true },",
         ],
     ),
+    (
+        "neue_core::ai::crew::crew_rules::left_behind and neue-ai's crews (a stopped agent whose conversation's connection is gone)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/Crews.kt",
+        &[
+            "leftBehind(held)?.let { return \"$task: $it\" }",
+            "if (held?.connection.isNullOrBlank() || ai.prefs.connections.any { it.id == held?.connection }) null",
+            "else \"it cannot go on, because the connection this conversation was on has been removed. Start a new swarm to do the work again.\"",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -1231,5 +1282,5 @@ fn the_kotlin_lines_ai_s_panel_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 947, "pinned lines were lost: {held}");
+    assert!(held >= 969, "pinned lines were lost: {held}");
 }

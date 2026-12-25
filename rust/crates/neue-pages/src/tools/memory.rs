@@ -160,7 +160,8 @@ fn kept(app: &App, (kind, id, name): &Target) -> Result<MemoryDoc, String> {
 
 // ---- writing it ----------------------------------------------------------------------------------------------------
 
-/// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it is.
+/// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it
+/// is, and its number checked a second way.
 pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let code = evidence::code_of(content);
     let Some((name, rest)) = code.split_once('@') else { return false };
@@ -168,7 +169,7 @@ pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let Some(version) = kotlin::to_int_or_null(version) else { return false };
     let Some(text) = files::read(app, &code_package::version(deck, name, version)) else { return false };
     let records = code_tools::read_admitted(files::read(app, &code_tools::admitted_path(deck)).as_deref());
-    code_tools::hash(&text).get(..12) == Some(hash) && code_tools::admitted_here(&records, &text).is_some()
+    code_tools::hash(&text).get(..12) == Some(hash) && code_tools::vouches_here(&records, &text)
 }
 
 /// The guide's ledger after a write: each new entry judged against what the conversation computed and what the person said; an
@@ -460,7 +461,7 @@ fn own_skills(app: &App) -> Vec<Skill> {
 }
 
 /// `ai.skills()`: the app's own, each in Ai's version where it wrote one, and Ai's others.
-pub(super) fn all_skills(app: &App) -> Vec<Skill> {
+pub(crate) fn all_skills(app: &App) -> Vec<Skill> {
     skills::merge(&built_in_skills::up_to(PHASE), &own_skills(app))
 }
 
@@ -628,7 +629,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
 // ---- how full it is ------------------------------------------------------------------------------------------------
 
 /// `windowOf(connection)`: how much its model can read, in tokens, as the person said or by its name.
-pub(super) fn window_of(connection: &AiConnection) -> i32 {
+pub(crate) fn window_of(connection: &AiConnection) -> i32 {
     connection.window.filter(|w| *w > 0).unwrap_or_else(|| {
         let local = providers::by_id(Some(&connection.provider)).is_some_and(|p| p.kind == ConnectKind::Local);
         context_windows::of(&connection.provider, &connection.model, local)

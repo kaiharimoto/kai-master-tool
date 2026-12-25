@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
@@ -38,6 +39,7 @@ import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
+import com.kaiharimoto.mastertool.core.ai.LearnTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.ai.crew.AiScheduleTools
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
@@ -62,6 +64,7 @@ import com.kaiharimoto.mastertool.core.deck.DeckValidator
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.deck.PlayChoice
 import com.kaiharimoto.mastertool.core.deck.RejectionReason
+import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.model.Attribute
@@ -129,7 +132,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private val webs get() = h.webs
     private val index get() = state.index
 
-    private class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList(), val outside: Boolean = false)
+    private data class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList(), val outside: Boolean = false)
 
     private fun ok(content: String, summary: String) = Answer(content, summary)
     private fun ok(content: JsonElement, summary: String) = Answer(content.toString(), summary)
@@ -207,6 +210,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } catch (t: Throwable) {
                 fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
             }
+            var waits = ""
             // A program's output is outside words whether or not it ended well.
             if (answer.outside) withContext(Dispatchers.IO) { ai.crews.reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, input))) }
             if (!answer.isError) withContext(Dispatchers.IO) {
@@ -217,19 +221,30 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                 if (spec.name in REPORTS) {
                     reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
                 }
-                if (spec.name in Taint.KNOWLEDGE_READS) reviews.launder(agent.crew, agent.task)
+                reach(spec.name, input, agent.crew)?.let { waits = reviews.launder(agent.crew, agent.task, it) }
                 if (before.isNotEmpty()) reviews.wrote(agent, spec.name, answer.summary, before, book)
             }
-            return result(call, answer)
+            return result(call, answer.copy(content = waits + answer.content))
         }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).
-        if (ai.session?.mode == AiSession.MODE_DUEL && spec.name !in AiTools.DUEL) {
+        // A course study's calls are not the panel's: one at work while the person duels keeps its own (B454).
+        if (ai.session?.mode == AiSession.MODE_DUEL && spec.name !in AiTools.DUEL && currentCoroutineContext()[StudyRun] == null) {
             return result(call, fail("${spec.name} is not used at the duel table."))
         }
         if (OpenAiStream.BROKEN_ARGS in call.input) {
             return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
         }
         ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
+        // Across the table from the person, what is kept of a deck is read of its own seat's alone (B453).
+        if (playsAcross && spec.name in OF_A_DECK && currentCoroutineContext()[StudyRun] == null) {
+            val named = ToolArgs.string(call.input, "deck_id")?.trim()?.takeIf { it.isNotEmpty() }
+            val own = h.duel.game?.header?.seats?.getOrNull(neue.prefs.duel.aiSeat)?.deckId
+            // Every other id is answered alike, or the answer would tell which is the person's.
+            if (named != null && named != own) return result(call, fail("At this table you read your own seat's deck alone: omit deck_id."))
+            if (own == null) return result(call, fail("Your seat plays no saved deck, so there is nothing kept of it to read."))
+            // Said by its id: left out, hand_odds would read the builder's deck, which is mostly the person's.
+            if (named == null) return run(call.copy(input = JsonObject(call.input + ("deck_id" to JsonPrimitive(own)))))
+        }
         // What the mode closes, whatever the model tries — over a CLI too, whose MCP list is the whole catalogue: the decks
         // while Ai learns one or the person, and from first principles (1.0.54) the web and the community's lists.
         // A course study's step runs in a context of its own (StudyRun): its mode, deck and turns, never the panel's.
@@ -285,11 +300,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         ai.activity(Part.Activity(spec.name, answer.summary, answer.isError))
         // What a call the operator made reads (inside desk_ai_tool, a helper it ran) goes to Claude, never into the panel's
         // conversation: it taints nothing there (the review of S5).
-        if ((!answer.isError || answer.outside) && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input, answer.outside) }
+        val waits = if ((!answer.isError || answer.outside) && currentCoroutineContext()[OperatorRun] == null) {
+            ai.session?.id?.let { rootRead(it, spec.name, call.input, answer.outside) }.orEmpty()
+        } else ""
         if (!answer.isError && before.isNotEmpty() && conversation != null) {
             withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before, book) }
         }
-        return result(call, answer)
+        return result(call, answer.copy(content = waits + answer.content))
     }
 
     /** Where `reader_guide` leaves what it wrote, for the review of a write on [needs]; null for a call that is not reviewed. */
@@ -300,18 +317,27 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     /**
      * The root's taint (REDTEAM X2, S5): the panel's conversation is a crew's root, a task like its agents — tainted by what it
      * read from outside, by the reports of agents it read, and by knowledge a tainted write left waiting. What it starts, the
-     * notes it sends and its word to Claude carry those sources. Kept beside its crew's (`outside.json`, under "root").
+     * notes it sends and its word to Claude carry those sources. Kept beside its crew's (`outside.json`, under "root"). What
+     * the answer is to say of a write it read that waits, or nothing.
      */
-    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject, outside: Boolean) {
-        if (!ai.crews.here) return
-        withContext(Dispatchers.IO) {
+    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject, outside: Boolean): String {
+        if (!ai.crews.here) return ""
+        val reach = reach(tool, input, conversation)
+        return withContext(Dispatchers.IO) {
             val reviews = ai.crews.reviews
             if (outside || Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
             if (tool in REPORTS && ai.crews.has(conversation)) {
                 reviews.inherit(conversation, CrewEntry.ROOT, ai.crews.of(conversation).snapshot().children(CrewEntry.ROOT).map { it.id })
             }
-            if (tool in Taint.KNOWLEDGE_READS) reviews.launder(conversation, CrewEntry.ROOT)
+            reach?.let { reviews.launder(conversation, CrewEntry.ROOT, it) }.orEmpty()
         }
+    }
+
+    /** What of Ai's knowledge [tool] gave, or null: a deck not named may be the conversation's, the builder's or the one Ai plays, a swarm unit's any. */
+    private fun reach(tool: String, input: JsonObject, conversation: String): KnowledgeReach? {
+        val decks = if (conversation.startsWith(Swarms.PREFIX)) emptySet() else setOfNotNull(pinned?.deckId, state.deckId, learningDeck(null))
+        val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id
+        return KnowledgeReach.of(tool, input, decks, web)
     }
 
     private fun result(call: Part.ToolUse, a: Answer) = Part.ToolResult(call.id, call.name, a.content, a.isError, a.summary, pictures = a.pictures)
@@ -545,6 +571,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             val g = h.duel.game
             val seat = if (g?.state?.solo == true) 0 else neue.prefs.duel.aiSeat
             g?.header?.seats?.getOrNull(seat)?.deckId?.let { return it }
+            // Its seat plays no saved deck: the builder's is the person's, whom it plays against (B449).
+            if (acrossTheTable) return null
         }
         return state.deckId
     }
@@ -720,15 +748,27 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     fun notes(scope: MemoryScope, query: String = ""): String =
         ai.promptMemory(scope.kind, scope.id, if (scope.kind == MemoryKind.WEB) "web" else "deck", query)
 
-    /** What <app_context> says: the date, the device, the page, the open deck, the selection. */
-    fun situation(): List<String> = buildList {
+    /** Whether Ai sits across a table from the person and is to know its own seat's cards alone. */
+    internal val acrossTheTable: Boolean
+        get() = h.duel.game?.state?.solo == false && h.duel.role == null && neue.prefs.duel.aiKnowledge != DuelBrief.FULL
+
+    /** The same, in the duel's own conversation: what is asked in another is the person's to have answered whole. */
+    internal val playsAcross: Boolean get() = ai.session?.mode == AiSession.MODE_DUEL && acrossTheTable
+
+    /**
+     * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
+     * that knows its own cards alone, never the builder's deck nor the card chosen there: they are mostly the person's own, whom
+     * Ai plays against (B449).
+     */
+    fun situation(duel: Boolean = false): List<String> = buildList {
+        val secret = duel && acrossTheTable
         val today = LocalDate.now()
         add("Date: $today (${today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)})")
         add("Device: ${if (neue.phone) "phone" else if (neue.touchFirst) "tablet" else "desktop"}; format ${state.format.name}")
         add("Page: ${neue.page.title}")
         val v = state.validation
         val web = webs.webOf(state.deckId)
-        add(
+        if (!secret) add(
             "Open deck: “${state.deckName}” (${state.deckId?.let { "id $it" } ?: "never saved"}${if (state.dirty) ", unsaved changes" else ""}) — " +
                 "main ${state.deck.main.size}, extra ${state.deck.extra.size}, side ${state.deck.side.size}; " +
                 (if (v.isLegal) "legal in ${state.rulesInForce.words()}" else "${v.errors.size} rule problems in ${state.rulesInForce.words()}") +
@@ -737,7 +777,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         pinned?.takeIf { it.deckId != state.deckId }?.let {
             add("This run writes the guide and report for “${it.deckName}” (id ${it.deckId}). Use get_deck with deck_id ${it.deckId} and only that guide's writing style.")
         }
-        neue.selection?.let { add("Selected card: ${it.card.name}") }
+        if (!secret) neue.selection?.let { add("Selected card: ${it.card.name}") }
         if (neue.page == Page.FORMAT || neue.page == Page.SIDING) webs.selected?.let { add("Web on screen: “${it.name}” (id ${it.id}), ${it.entries.size} decks") }
         if (neue.page == Page.PREP) h.prep.active?.let { e -> add("Event being prepared for: “${e.name}” (id ${e.id}) on ${e.date}, tab ${h.prep.tab.title}; prep_state has the rest") }
         if (neue.page == Page.DUEL) h.duel.game?.let { g ->
@@ -760,6 +800,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private companion object {
         /** The tools an agent's report comes back through: what the agent read from outside comes with it. */
         val REPORTS = setOf("agent_wait", "agent_inbox", "consult", "delegate")
+
+        /** What the duel table's tools read of a deck, whichever `deck_id` names: held to Ai's own seat's there (B453). */
+        val OF_A_DECK = LearnTools.reading + "hand_odds"
 
         /** What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before. */
         const val MOVED_ON = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted."

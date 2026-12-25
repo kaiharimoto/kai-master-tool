@@ -118,6 +118,17 @@ pub struct Question {
     pub silent: &'static str,
 }
 
+/// Words asked for by themselves: no tool, nothing of a conversation, and one request.
+#[derive(Debug, Clone)]
+pub struct Plain {
+    /// What it is, and of what, for the traces.
+    pub traced: (&'static str, &'static str),
+    /// What the model is told it is.
+    pub system: String,
+    /// What it is handed.
+    pub words: String,
+}
+
 /// An answer read as it is given, beside the model that gave it: kept, or what is wrong with it, which the model is told to
 /// try again by.
 pub type Takes = Box<dyn FnMut(&Object, &str) -> Result<(), String> + Send>;
@@ -162,6 +173,16 @@ pub trait Models: Send + Sync {
     ///
     /// Why none was, in words.
     fn question(&self, by: &Asker, asks: &Question, takes: Takes, ending: &Ending) -> Option<Result<(), String>>;
+
+    /// Words written once to `asks`, whole.
+    ///
+    /// # Errors
+    ///
+    /// Why there are none, in words: one cut short is no answer.
+    fn writes(&self, by: &Asker, asks: &Plain, ending: &Ending) -> Option<Result<String, String>> {
+        let (_, _, _) = (by, asks, ending);
+        Some(Err("Nothing here can write one.".to_string()))
+    }
 
     /// The video called `id` watched, with a word on what to look for.
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, ending: &Ending) -> Option<Watched>;

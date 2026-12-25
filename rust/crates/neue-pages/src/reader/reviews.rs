@@ -17,13 +17,13 @@ use neue_kit::press::Press;
 use neue_kit::text::Caret;
 use skia_safe::textlayout::TextAlign;
 
+use super::cut;
 use super::editing::{self, Place};
 use super::editors::{TextEditor, act, along, first, lines, of_lines, one, plain, spaced};
 use super::list::first_at;
 use super::page::{NUMBERS, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
-use super::{cut, tools};
 use crate::desk::Input;
 use crate::library;
 use crate::menus::Ask;
@@ -204,7 +204,9 @@ impl Dialog for Update {
         match name {
             REVIEWED => {
                 let (Some((_, chapter)), Some(print)) = (&self.chapter, &self.print) else { return After::Stays };
-                let done = reviewing::mark_reviewed(app, &self.deck, chapter, print);
+                let why = "Pause the campaign before reviewing this chapter.";
+                let done = editing::free(app, &self.deck, why)
+                    .and_then(|()| reviewing::mark_reviewed(app, &self.deck, chapter, print));
                 shelf::changed(app);
                 match done {
                     Ok(()) => {
@@ -228,7 +230,7 @@ impl Dialog for Update {
                 return After::Closes;
             }
             WRITE => {
-                tools::not_here(app, "Updating the guide");
+                app.with(|books: &mut Books, _| books.asked = Some(super::item::WRITE.to_string()));
                 return After::Closes;
             }
             _ => return After::Closes,

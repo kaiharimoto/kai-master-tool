@@ -14,7 +14,7 @@ use neue_core::prep::prep_model;
 use neue_core::stored::generated::TestGame;
 
 use super::duels::Duels;
-use super::store::Kept;
+use super::store::{Kept, Store};
 use crate::prep::Prep;
 use crate::shell::{App, Note};
 
@@ -46,6 +46,23 @@ impl Records {
     }
 }
 
+/// The results kept, newest first, and the ids of those that cannot be read.
+pub(super) type Read = (Vec<DuelResult>, Vec<String>);
+
+/// Every one read.
+pub(super) fn read(store: &Store) -> Read {
+    let (mut found, mut unread) = (Vec::new(), Vec::new());
+    for file in store.list(FOLDER, ".json") {
+        match store.read(&format!("{FOLDER}/{}", file.name), |text| duel_results::decode(text).filter(sound)) {
+            Kept::Read(result) => found.push(result),
+            Kept::Unread => unread.push(file.name.strip_suffix(".json").unwrap_or(&file.name).to_string()),
+            Kept::None => {}
+        }
+    }
+    found.sort_by_key(|r| std::cmp::Reverse(r.ended));
+    (found, unread)
+}
+
 /// A record's file without its folder and its end.
 fn file_of(id: &str) -> String {
     let path = duel_results::path(id);
@@ -55,27 +72,21 @@ fn file_of(id: &str) -> String {
 impl Duels {
     /// `load()`: the results kept, read once.
     pub fn load_results(&mut self) {
-        if std::mem::replace(&mut self.records.read, true) {
-            return;
+        if !self.records.read {
+            self.take_results(read(&self.store));
         }
-        let mut found = Vec::new();
-        for file in self.store.list(FOLDER, ".json") {
-            match self.store.read(&format!("{FOLDER}/{}", file.name), |text| duel_results::decode(text).filter(sound)) {
-                Kept::Read(result) => found.push(result),
-                Kept::Unread => {
-                    self.records.unread.push(file.name.strip_suffix(".json").unwrap_or(&file.name).to_string());
-                }
-                Kept::None => {}
-            }
+    }
+
+    /// The results as they were read, unless they are known already: those were kept up to date since.
+    pub(super) fn take_results(&mut self, (results, unread): Read) {
+        if !std::mem::replace(&mut self.records.read, true) {
+            (self.records.results, self.records.unread) = (results, unread);
         }
-        found.sort_by_key(|r| std::cmp::Reverse(r.ended));
-        self.records.results = found;
     }
 
     /// `reload()`: read again, where they were read.
     pub(super) fn read_results_again(&mut self) {
         if std::mem::take(&mut self.records.read) {
-            self.records.unread = Vec::new();
             self.load_results();
         }
     }
@@ -120,6 +131,18 @@ impl Duels {
         }
     }
 
+    /// The results kept, read when they were not yet.
+    pub(crate) fn results_read(&mut self) -> &[DuelResult] {
+        self.load_results();
+        &self.records.results
+    }
+
+    /// `keep(r)`: a duel's record that was never this table's.
+    pub(crate) fn keep_result(&mut self, r: DuelResult) {
+        self.load_results();
+        self.write_result(r);
+    }
+
     pub(super) fn write_result(&mut self, r: DuelResult) {
         if self.records.unread.contains(&file_of(&r.id)) {
             self.unsaid.push(format!(
@@ -146,6 +169,9 @@ impl Duels {
     /// that says so has Undo. The game is named after its duel, so an end taken back takes it out again, another end is written
     /// in its place, and a finished duel still on the table when the app opens is not logged twice.
     fn log_to_prep(&mut self, app: &mut App, g: &DuelGame, result: &str) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         let s = &g.state;
         if s.solo || self.networked() || !app.settings().duel.log_games || self.replay.is_some() {
             return;
@@ -163,7 +189,7 @@ impl Duels {
             return;
         }
         // The person's seat: the one Ai does not play, else the bottom.
-        let ai_sat = self.searched_seat(app);
+        let ai_sat = self.ai_engaged(app);
         // A game kept is its own seat's for good, whoever sits at the bottom when it is looked at again.
         let first = duel_results::first_seat(&g.header, s);
         let whose = kept.as_ref().map(|(_, went_first, deck)| (if *went_first { first } else { 1 - first }, deck));

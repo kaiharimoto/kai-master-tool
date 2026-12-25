@@ -77,7 +77,7 @@ fn unbounded(words: Node) -> Node {
 }
 
 /// Held on the live ground, over the page for a moment (`holdOver`).
-pub(super) fn over(kit: &Kit) -> Modifier {
+pub(crate) fn over(kit: &Kit) -> Modifier {
     Modifier::Ground(Ground::Over(kit.colors.paper))
 }
 
@@ -491,7 +491,8 @@ pub(super) fn verb_menu(app: &App, duels: &Duels, uid: i32, both: bool) -> Optio
     let open = matches!((s.place_of(uid), duels.strip), (Some(Place::Pile(p)), Some((seat, kind)))
         if p.seat == seat && p.kind == kind);
     let mine = s.solo || actor == duels.bottom || (open && DuelSeats::strip_plays(s, actor, duels.bottom, both));
-    let mut offered = verbs::offered(s, actor, uid, &duels.pool(app), duels.offers(app, uid).as_deref());
+    let (shown, own) = (duels.shows(app, uid), duels.own_deck(app, uid));
+    let mut offered = verbs::offered_to(s, actor, uid, &duels.pool(app), duels.offers(app, uid).as_deref(), shown, own);
     if !mine {
         offered.retain(|v| *v != DuelVerb::Target);
         offered.insert(0, DuelVerb::Target);
@@ -612,10 +613,11 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
 }
 
 /// `Duels.canConcede`: a duel of two that is still on.
-pub(super) fn can_concede(duels: &Duels) -> bool {
+pub(crate) fn can_concede(duels: &Duels) -> bool {
     duels.replay.is_none()
         && !duels.spectating()
         && !duels.left()
+        && !duels.watching()
         && duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
 }
 

@@ -1,0 +1,1 @@
+JSON.stringify((window.__nmtChunks || []).splice(0))

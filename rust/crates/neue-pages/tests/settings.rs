@@ -9,6 +9,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_pages::builder::Form;
+use neue_pages::chessy::takeover::Takeovers;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
@@ -174,7 +175,7 @@ fn a_family_opens_over_its_topics_and_a_topic_beside_them() {
 #[test]
 fn every_topic_holds_its_settings_in_kotlins_order() {
     let mut window = desk();
-    let expect: [(SettingsTopic, &[&str]); 19] = [
+    let expect: [(SettingsTopic, &[&str]); 18] = [
         (SettingsTopic::Display, &["Look", "Contrast", "Interface scale", "Text size"]),
         (SettingsTopic::CardTreatment, &["Foil", "Card names", "Limit marks"]),
         (SettingsTopic::Navigation, &["Zen by itself", "Index"]),
@@ -239,25 +240,9 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
                 "Port and name",
             ],
         ),
-        (
-            SettingsTopic::Operator,
-            &[
-                "Let Claude work in this app",
-                "Keep Neue running",
-                "On this computer",
-                "Token",
-                "Claude Code",
-                "Through your door",
-                "Hostname",
-                "Only Claude's servers",
-                "Can Claude reach it?",
-                "On claude.ai",
-                "What Claude did",
-            ],
-        ),
         (SettingsTopic::Site, &["Your site", "Repository", "Token", "The guide that is up"]),
         (SettingsTopic::Updates, &["Version", "Setup", "Report an issue"]),
-        (SettingsTopic::Diagnostics, &["Diagnostics", "Phone preview", "Drawing", "Memory at rest", "Data folder"]),
+        (SettingsTopic::Diagnostics, &["Diagnostics", "Phone preview", "Data folder"]),
         (SettingsTopic::Licences, &["Licences"]),
     ];
     for (topic, settings) in expect {
@@ -282,27 +267,52 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [(SettingsTopic::Lounge, 9), (SettingsTopic::Operator, 11)];
-    for (topic, many) in whole {
-        turn(&mut window, topic);
-        assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
-    }
+    // The door to Claude is the app's own window's alone.
+    turn(&mut window, SettingsTopic::Operator);
+    assert_eq!((said(&window), pressable(&window)), (0, Vec::new()));
+    assert!(window.mentions("Only the app's own window opens a door to Claude"));
     let partly = [
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
-        (SettingsTopic::Offline, 1),
-        (SettingsTopic::Diagnostics, 2),
+        (SettingsTopic::Offline, 0),
+        (SettingsTopic::Diagnostics, 0),
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
-        (SettingsTopic::Teaching, 4),
+        (SettingsTopic::Teaching, 0),
         (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
-    for (topic, many) in partly {
+    let found = partly.map(|(topic, _)| {
         turn(&mut window, topic);
-        assert_eq!(said(&window), many, "{}", topic.title());
-    }
+        (topic, said(&window))
+    });
+    assert_eq!(found, partly);
+    // A long page, whole.
+    let mut tall = sized(Form::Desk, (1920, 3000), 1.0);
+    turn(&mut tall, SettingsTopic::Lounge);
+    assert_eq!(said(&tall), 0, "Lounge hosting");
+}
+
+#[test]
+fn who_answers_is_chosen_there_and_her_own_settings_come_with_her() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Teaching);
+    let ai = |window: &Window| window.hands.app.settings().ai.clone();
+    let hers = ["Cat mode", "Petting sounds"];
+    assert!(window.says("Takeover") && window.says("Play it") && !hers.iter().any(|row| window.says(row)));
+    window.is_set(&[("tm", "Ai"), ("tq", "Chessy")]);
+    window.click("settings:ai:persona:1");
+    assert!(ai(&window).persona == "chessy" && hers.iter().all(|row| window.says(row)));
+    window.click("settings:ai:cat:on");
+    window.click("settings:ai:pets:off");
+    window.click("settings:ai:horn:off");
+    let now = ai(&window);
+    assert_eq!((now.cat_mode, now.pet_sound, now.takeover_sound), (true, false, false));
+    window.click("settings:ai:persona:0");
+    assert_eq!(ai(&window).persona, "ai");
+    window.click("settings:ai:takeover");
+    assert!(window.hands.app.held::<Takeovers>().is_some_and(Takeovers::is_on));
 }
 
 #[test]
@@ -903,8 +913,7 @@ fn what_is_found_stands_no_lower_than_a_finger_needs() {
 
 #[test]
 fn every_visit_begins_at_the_first_topic() {
-    let mut window = sized(Form::Desk, (1920, 420), 1.0);
-    turn(&mut window, SettingsTopic::Diagnostics);
+    let mut window = sized(Form::Desk, (1920, 260), 1.0);
     ctrl(&mut window, "f");
     window.typed("data folder");
     window.key("enter");
@@ -949,7 +958,7 @@ fn a_short_window_scrolls_its_settings_and_its_topics_apart() {
 
 #[test]
 fn what_is_found_is_brought_into_view_by_as_little_as_shows_it() {
-    let mut window = sized(Form::Desk, (1920, 480), 1.0);
+    let mut window = sized(Form::Desk, (1920, 300), 1.0);
     ctrl(&mut window, "f");
     window.typed("data folder");
     window.key("enter");
@@ -982,7 +991,7 @@ fn what_is_found_is_brought_into_view_by_as_little_as_shows_it() {
     assert!(within(&window, "settings:result:0", RESULTS));
     assert_eq!(window.hands.app.scrolled(RESULTS), 0);
     // Another search begins at its top again.
-    wheel(&mut window, (1500.0, 300.0), 400.0);
+    wheel(&mut window, (1500.0, 200.0), 400.0);
     assert!(window.hands.app.scrolled(RESULTS) > 0);
     ctrl(&mut window, "f");
     window.hands.dispatch(Input::Query("e"));
@@ -1044,7 +1053,10 @@ fn a_phone_of_360_dp_holds_every_topic_with_nothing_past_its_edges() {
         window.tap(&family_name(topic.family()));
         reach(&mut window, &topic_name(topic), INDEX);
         window.tap(&topic_name(topic));
-        assert!(!rows(&window).is_empty(), "{}", topic.title());
+        // The operator's is words alone where no desk of its own was given.
+        let door = "Only the app's own window opens a door to Claude";
+        let words = topic == SettingsTopic::Operator && window.said().iter().any(|said| said.starts_with(door));
+        assert!(words || !rows(&window).is_empty(), "{}", topic.title());
         let many = window.hands.page.presses().into_iter();
         for (press, r) in many.filter(|(press, _)| press.name.starts_with("settings:")) {
             assert!(r[0] >= 0.0 && r[2] <= 360.0, "{} stands at {r:?}", press.name);
@@ -1108,7 +1120,9 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     assert_eq!(rows(&window), ["Foil", "Foil follows the tilt", "Card names", "Limit marks"]);
     turn(&mut window, SettingsTopic::Diagnostics);
     assert_eq!(rows(&window), ["Diagnostics", "Data folder"]);
-    assert!(window.mentions("In the Files app") && !window.has("settings:data"));
+    assert!(window.mentions("In the Files app as Neue Master Tool, read only. Your keys are never in it."));
+    window.click("settings:data");
+    assert!(window.asked().iter().any(|ask| matches!(ask, Ask::DataFolder)), "it is opened there");
     turn(&mut window, SettingsTopic::Teaching);
     assert_eq!(rows(&window), ["Who answers", "Takeover", "Name"]);
     turn(&mut window, SettingsTopic::Memory);

@@ -166,6 +166,12 @@ impl Window {
         self.said().iter().any(|said| said == words)
     }
 
+    /// The box called `name` says that it holds the key `words` and no other does, and all of the box is what holds it.
+    pub fn holds_a_key(&self, name: &str, words: &str) {
+        let at = self.hands.page.whole(name).unwrap_or_else(|| panic!("no {name}"));
+        assert_eq!(self.hands.page.keys_shown(), [(at, words)]);
+    }
+
     /// Whether something in sight holds `words`.
     pub fn mentions(&self, words: &str) -> bool {
         self.said().iter().any(|said| said.contains(words))
@@ -188,6 +194,26 @@ impl Window {
     pub fn chosen(&self) -> Vec<String> {
         let rows = self.hands.app.menu.iter().flat_map(|menu| &menu.rows);
         rows.filter(|row| row.entry.chosen).map(|row| row.entry.label.clone()).collect()
+    }
+
+    /// What a drag over all of `words` chooses, as `Ctrl C` copies it; none where they are none to choose.
+    pub fn drags(&mut self, words: &str) -> Option<String> {
+        let read = self.hands.page.readings().into_iter().rev().find(|r| r.value == words);
+        let [left, top, right, foot] = read.unwrap_or_else(|| panic!("{words}: {:?}", self.said())).exact;
+        let (from, to) = ((left + 1.0, top + 3.0), (right + 30.0, foot - 3.0));
+        self.hands.clock += 1_000;
+        self.point(from);
+        self.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+        self.hands.dispatch(Input::Moved(to.0, to.1));
+        self.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        self.copies()
+    }
+
+    /// What `Ctrl C` copies.
+    pub fn copies(&mut self) -> Option<String> {
+        self.asked();
+        self.hands.dispatch(Input::Key("c", true, false, false));
+        self.asked().into_iter().find_map(|ask| if let Ask::Copy { text, .. } = ask { Some(text) } else { None })
     }
 
     pub fn asked(&mut self) -> Vec<Ask> {
@@ -240,7 +266,7 @@ impl Window {
 }
 
 /// What `paint` draws on white, a byte a channel.
-fn painted((width, height): (i32, i32), paint: impl FnOnce(&skia_safe::Canvas)) -> Vec<u8> {
+pub fn painted((width, height): (i32, i32), paint: impl FnOnce(&skia_safe::Canvas)) -> Vec<u8> {
     let (colour, alpha) = (skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul);
     let info = skia_safe::ImageInfo::new((width, height), colour, alpha, None);
     let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");

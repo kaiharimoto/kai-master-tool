@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.onKey
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import android.provider.OpenableColumns
@@ -53,8 +54,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
+import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.neue.NeueHolders
@@ -368,7 +371,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 val h = remember {
                     app.holders {
                         makeHolders(app.deps, app.appScope) { scope ->
-                            NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID), scope)
+                            val device = Device(DesktopOs.ANDROID, has64Bit = Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
+                            NeueUpdates(NeueUpdateChecker(GitHubReleaseApi(app.httpClient), Platform.version, DesktopOs.ANDROID, device = device), scope)
                         }
                     }
                 }
@@ -687,7 +691,11 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
      * camera app's intent throw.
      */
     private suspend fun photo(): PickedFile? {
-        if (!permission(android.Manifest.permission.CAMERA)) return null
+        if (!permission(android.Manifest.permission.CAMERA)) {
+            // Android asks no more once it was refused for good: without a word, Photo would do nothing at all (B791).
+            holders?.neue?.note = com.kaiharimoto.neue.Note("The camera could not be opened. Allow it in the app's settings")
+            return null
+        }
         val file = java.io.File(cacheDir, "shared/photo-${System.currentTimeMillis()}.jpg").apply { parentFile?.mkdirs() }
         val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         pendingPhoto?.complete(false)
@@ -793,7 +801,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         val name = displayName(uri) ?: "deck.ydk"
         val bytes = handed(uri, HandedFile.DECK) ?: return null
         // As words it is twice as large, and may be more than this device has.
-        val content = try { bytes.decodeToString() } catch (e: OutOfMemoryError) { tooLarge(HandedFile.ANY); return null }
+        val content = try { DeckFile.text(bytes) } catch (e: OutOfMemoryError) { tooLarge(HandedFile.ANY); return null }
         ImportedFile(name, content)
     }.getOrNull()
 

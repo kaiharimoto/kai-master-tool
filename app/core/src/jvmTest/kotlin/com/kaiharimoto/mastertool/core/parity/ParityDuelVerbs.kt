@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelRules
+import com.kaiharimoto.mastertool.core.duel.DuelSeats
 import com.kaiharimoto.mastertool.core.duel.DuelSelection
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
@@ -108,6 +109,11 @@ internal object ParityDuelVerbs {
                     DuelVerb.entries.joinToString(" ") { v -> DuelVerbs.zoneKind(s, seat, u, v, T.catalog)?.name ?: "-" },
                     DuelVerbs.canAttack(s, seat, u).toString(),
                     c?.let { DuelVerbs.kindOf(it, T.catalog).name } ?: "none",
+                    DuelVerbs.fieldZone(c, T.catalog) ?: "-",
+                    listOf(true, false).joinToString(" | ") { shown ->
+                        "${DuelVerbs.defaultTo(s, seat, u, T.catalog, shown).name}: " + DuelVerbs.offeredTo(s, seat, u, T.catalog, null, shown).joinToString(" ") { it.name }
+                    },
+                    DuelVerbs.offeredTo(s, seat, u, T.catalog, null, shown = false, ownDeck = true).joinToString(" ") { it.name },
                 ),
             )
         }
@@ -169,6 +175,10 @@ internal object ParityDuelVerbs {
                     }
                 }
                 atTable(t.name, t, more)
+            } + ParityStir.made("duel-verbs", 8) { i, r ->
+                val t = ParityDuelTable.wandering(r, "random table $i")
+                val all = t.state.cards.keys.toList()
+                listOf(atTable(t.name, t, (0..1).flatMap { listOf(offers(it, all), every(it, all), free(it), chain(it)) }))
             },
         )
     }
@@ -282,6 +292,13 @@ internal object ParityDuelVerbs {
                     words(DuelVerb.entries.filter { it in DuelSelection.blindVerbs(s, u) }.map { it.name }),
                     DuelSelection.rowOf(s, u)?.let { T.ints(it) } ?: JsonNull,
                     DuelSelection.rowOf(s, u) { DuelNotation.handOrder(s, it, seat, secret) }?.let { T.ints(it) } ?: JsonNull,
+                    // Whether its face is shown: through no eyes in particular, each seat's and both, with one pile open or none.
+                    JsonPrimitive(
+                        (listOf(null) + (0..1).flatMap { side -> PileKind.entries.map { side to it } }).joinToString(" ") { strip ->
+                            listOf(emptySet(), setOf(0), setOf(1), setOf(0, 1)).joinToString("") { if (DuelSeats.shown(s, u, it, strip)) "1" else "0" }
+                        },
+                    ),
+                    JsonPrimitive(listOf(emptySet(), setOf(0), setOf(1), setOf(0, 1)).joinToString("") { if (DuelSeats.ownDeck(s, u, it)) "1" else "0" }),
                 ),
             )
         }

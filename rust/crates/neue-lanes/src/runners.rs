@@ -10,7 +10,7 @@ use neue_core::ai::rules::yugipedia;
 use neue_core::ai::web::html_text;
 use neue_core::cards::banlist_store::{self, BanlistDoc, Members};
 use neue_core::cards::banlist_words;
-use neue_core::cards::banlists::{self, BanSpell, BanlistHistory, LimitationList, ListChanges};
+use neue_core::cards::banlists::{self, BanSpell, BanlistHistory, LimitationList, ListChanges, Lookup, Reached};
 use neue_core::cards::region_check::{self, RegionDoc, RegionNames};
 use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::deck_groups::DeckGroups;
@@ -32,6 +32,7 @@ use neue_core::update::AppVersion;
 use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
 use neue_core::ydk::base45 as b45;
 use neue_core::ydk::deck_exports;
+use neue_core::ydk::deck_file;
 use neue_core::ydk::deck_qr::{self, DeckQrParts, DeckRead, Miniz, Offer, Zlib};
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 use neue_parity::{double_bits, from_hex, to_hex};
@@ -272,6 +273,12 @@ pub fn ydk(input: &Value) -> Value {
         }
         other => panic!("no op {other:?}"),
     }
+}
+
+/// `deck-file`: `DeckFile.text` and `DeckFile.refusal`.
+pub fn deck_file(input: &Value) -> Value {
+    let words = deck_file::text(&from_hex(text(input, "bytes")).expect("hexadecimal"));
+    json!({ "refusal": deck_file::refusal(text(input, "file"), &ydk_codec::parse(&words)), "text": words })
 }
 
 /// `ydke`: `YdkeCodec.encode` and `YdkeCodec.decode`.
@@ -1070,9 +1077,11 @@ fn banlist_history(input: &Value) -> Value {
         })
         .collect();
     let history_of: Vec<Value> = HISTORY_NAMES.iter().map(|n| spells_json(&h.history_of(n))).collect();
+    // One set of names resolved for every card, as one lookup keeps them in Kotlin.
+    let reached = Reached::default();
     let history_of_card: Vec<Value> = pool
         .iter()
-        .flat_map(|c| [spells_json(&h.history_of_card(c, None)), spells_json(&h.history_of_card(c, Some(&lookup)))])
+        .flat_map(|c| [None, Some((&lookup as &Lookup<'_>, &reached))].map(|l| spells_json(&h.history_of_card(c, l))))
         .collect();
     let lines: Vec<Option<String>> = HISTORY_NAMES.iter().map(|n| banlist_words::line(&h.history_of(n))).collect();
     let histories: Vec<String> = HISTORY_NAMES.iter().map(|n| banlist_words::history(n, &h.history_of(n))).collect();

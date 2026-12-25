@@ -7,6 +7,7 @@ use neue_core::input::desk_menu_bar;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
 
+use super::Shell;
 use super::app::App;
 use super::commands;
 use super::dialog::{After, Dialog};
@@ -14,10 +15,15 @@ use super::help::Help;
 use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
 use super::rail::turned_by;
-use super::{Shell, not_here};
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::seminars::Seminars;
+
+/// A seminar is being recorded.
+fn recording(app: &App) -> bool {
+    app.held::<Seminars>().is_some_and(Seminars::recording)
+}
 
 /// Whether a field of Ai's panel takes the key: never one that something over the page has.
 fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) -> bool {
@@ -291,19 +297,30 @@ impl Shell {
 
     /// One of the desk's actions done (`run(action)`), however it was asked for.
     pub fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        // `TableKeys`: a friend's page has the duel's keys and no others.
+        // A new duel and a turn solved are the app's own, and its dialogs with them.
+        let own = matches!(action, DeskAction::DuelNew | DeskAction::DuelSolve);
+        let duels = action.name().starts_with("DUEL_") && !own;
+        let theirs = duels || matches!(action, DeskAction::Dismiss | DeskAction::Undo | DeskAction::Redo);
+        if app.guest && !theirs {
+            return Outcome::default();
+        }
+        if crate::GUESTS_ALONE && action != DeskAction::Dismiss {
+            return self.asked(app, drawn, action);
+        }
         if let Some(page) = turned_by(action) {
             self.go(app, page, None);
             return Outcome::done();
         }
         match action {
-            DeskAction::Palette => {
+            DeskAction::Palette if !crate::GUESTS_ALONE => {
                 app.scrolls.remove(palette::LIST);
                 app.palette = match app.palette {
                     Some(_) => None,
                     None => Some(Palette::new(commands::commands(app, &self.pages, self.on, ""))),
                 };
             }
-            DeskAction::Help => {
+            DeskAction::Help if !crate::GUESTS_ALONE => {
                 // Open already (`helpOpen = true`), it stays the one it is.
                 let title = Help.title(app);
                 if !app.dialogs.iter().any(|dialog| dialog.title(app) == title) {
@@ -330,8 +347,14 @@ impl Shell {
             DeskAction::ToggleTheme => app.toggle_theme(),
             DeskAction::Immersive => self.immerse(app),
             DeskAction::AiPanel => hands::toggle(app),
-            DeskAction::SeminarRecord => crate::ai::seminar::start::open(app),
-            // There is no moment to mark while none is recorded, and none is yet.
+            DeskAction::AiVoice => crate::ai::hearing::speak(app),
+            DeskAction::AiTalk => crate::ai::hearing::talk(app),
+            // What is recording is stopped and marked from here; else the dialog that begins one.
+            DeskAction::SeminarRecord if recording(app) => app.with(|s: &mut Seminars, app| s.stop(app)),
+            DeskAction::SeminarRecord if !crate::GUESTS_ALONE => crate::ai::seminar::start::open(app),
+            DeskAction::SeminarMark if recording(app) => app.with(|s: &mut Seminars, app| s.mark(app)),
+            DeskAction::GuideEditor if !crate::GUESTS_ALONE => crate::reader::page::turn_suggesting(app),
+            // There is no moment to mark while none is recorded.
             DeskAction::SeminarMark => {}
             _ => return self.asked(app, drawn, action),
         }
@@ -341,6 +364,13 @@ impl Shell {
     /// An action that is a page's: the one on show is asked first, then the others in the index's order.
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         let shown = self.at(self.on);
+        // A step on the duel's page and Present's is of what stands there: with nothing of theirs to step, the deck's is not
+        // taken in its place (`NeueKeys.run`).
+        let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
+        if steps && matches!(self.on, PageId::Duel | PageId::Present) {
+            let outcome = self.pages[shown].run(app, drawn, action);
+            return if outcome.handled { outcome } else { Outcome::done() };
+        }
         let others = (0..self.pages.len()).filter(|at| *at != shown);
         for at in std::iter::once(shown).chain(others) {
             let outcome = self.pages[at].run(app, drawn, action);
@@ -348,8 +378,8 @@ impl Shell {
                 return outcome;
             }
         }
-        let does = desk_shortcuts::ALL.iter().find(|row| row.action == action).map_or(action.name(), |r| r.description);
-        app.note(not_here(&format!("\u{201c}{does}\u{201d}")));
+        self.passed_by = Some(action);
+        // Another page's own keys do nothing away from it, as in Kotlin (`runPresent` with no presentation open).
         Outcome::done()
     }
 

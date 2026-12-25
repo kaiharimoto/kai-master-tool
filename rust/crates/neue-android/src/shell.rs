@@ -5,11 +5,11 @@
 //! with Skia on GLES when something drawn changed, and saves a changed deck as the activity leaves the screen, as
 //! Kotlin's `MainActivity.onStop` does.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
@@ -18,7 +18,6 @@ use android_activity::input::{
 };
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
-use neue_core::model::deck::DeckSection;
 use neue_core::motion::lean_pose::LeanPose;
 use neue_devices::sound::SystemSpeaker;
 use neue_host::companion::Matches;
@@ -32,9 +31,10 @@ use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_pages::offline::{self, Job};
 use neue_pages::pages::duel::net::Network;
-use neue_pages::{backups, start, updates};
+use neue_pages::{backups, effects, start, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+use neue_store::start::Began;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -48,13 +48,15 @@ use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
-    self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    self, AI, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
     say_walk,
 };
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
-use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
+use crate::turns::Turns;
+use crate::work::{System, Work};
+use crate::{crashes, keys, named, platform, remote_keys, takes, text, voice, ways};
 
 /// The version it was packaged as (`build.gradle.kts`), which an update is held against; the workspace's own where it was not.
 const VERSION: &str = match option_env!("NEUE_VERSION") {
@@ -67,7 +69,10 @@ const SEED: &str = "seed";
 /// How the sensors are asked for the light on the cards alone (`Tilt.java`).
 const LIGHT: &str = "light";
 
-/// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
+/// How long the loop sleeps at most with nothing owed. Whatever Java or a thread has to say wakes it, as it does a desk's.
+const NAP: Duration = Duration::from_mins(1);
+
+/// The same before there is a window, where a thread's end is asked after.
 const IDLE: Duration = Duration::from_secs(1);
 
 /// The most characters a layout's line holds: well under where the device's log cuts a line.
@@ -135,6 +140,8 @@ impl Keys {
 
 #[allow(clippy::struct_excessive_bools)] // Four facts of the loop, each read alone.
 struct Shell {
+    /// Ai at work, as the system is told of it.
+    work: Work,
     app: AndroidApp,
     host: Host,
     /// The preview's own folder.
@@ -161,6 +168,7 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
     reader: Reader,
@@ -184,24 +192,7 @@ pub fn run(app: &AndroidApp) {
         say(START, "a crash from last time waits to be shown: the builder does not start");
         return;
     }
-    let files = app.internal_data_path();
-    // The preview's own folder, inside the app's own files: checked by the data wall's Android rules.
-    let root = match &files {
-        Some(files) => DataRoot::open_android(files).map_err(|why| why.to_string()),
-        None => Err("Android named no folder of the app's own".to_owned()),
-    };
-    match &root {
-        Ok(root) => say(START, &format!("data folder {}", root.describe())),
-        Err(why) => say(START, &format!("data folder refused: {why}")),
-    }
-    if let (Some(files), Ok(root)) = (&files, &root) {
-        seed_if_asked(files, root);
-    }
-    let root = root.map(Arc::new);
-    if let Ok(root) = &root {
-        crashes::opened(root);
-        say(CRASH, &crashes::journal_said());
-    }
+    let Some(Opened { root, began, waited }) = opened(app) else { return };
     let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
@@ -212,6 +203,9 @@ pub fn run(app: &AndroidApp) {
     let loaded = builder::own(root.as_deref());
     if let Some(said) = &loaded.said {
         say(START, said);
+    }
+    if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
+        return stopped(app, why);
     }
     let state = &loaded.app.builder;
     say(
@@ -244,7 +238,10 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
+    backups::began(&mut host.app, &began);
     given(&mut host, root.as_ref());
+    // Every card's original, in the app's own folder, over a network that costs nothing.
+    host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),
@@ -263,27 +260,172 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
         keyboard: -1,
         buttons: Buttons::default(),
         dirty: false,
         gone: false,
+        work: Work::over(TELLS),
     };
     // `GameActivity` hands on a pointer's place alone unless it is asked for more.
     app.enable_motion_axis(Axis::Vscroll);
+    shell.caught_up(&waited);
     while !shell.gone {
+        // What waits is heard before the time that went by is acted on: after a slow frame the second tap of a double-tap is here
+        // already, and a tick first would open the card for the first alone.
+        app.poll_events(Some(Duration::ZERO), |event| shell.event(event));
+        shell.after_events();
+        if shell.gone {
+            break;
+        }
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
-    neue_pages::present::holder::closing(&mut shell.host.app);
-    neue_pages::sound::closing(&mut shell.host.app);
+    shell.ends();
     say(LIFE, "android_main ends");
 }
 
+/// What the system said while the data was being kept, as it stood at the end.
+#[derive(Debug, Default)]
+struct Waited {
+    /// There is a window to draw in.
+    window: bool,
+    /// It has the focus.
+    focused: bool,
+    /// The activity is in sight.
+    in_sight: bool,
+}
+
+/// The app does not open over data that could not be: with nothing in it, it would look like every deck lost. The person is told
+/// why, by the system's own window, and closing that closes the app. The preview opens, and says that it keeps nothing.
+fn stopped(app: &AndroidApp, why: &str) {
+    crate::asks::ask(app, crate::asks::what::STOPPED, why, "");
+    let mut gone = false;
+    while !gone {
+        app.poll_events(Some(IDLE), |event| gone |= matches!(event, PollEvent::Main(MainEvent::Destroy)));
+    }
+    say(LIFE, "android_main ends: the data was not opened");
+}
+
+/// The app's data as the shell begins with it.
+struct Opened {
+    /// The folder, or why it is not opened.
+    root: Result<Arc<DataRoot>, String>,
+    /// What the first start did.
+    began: Began,
+    waited: Waited,
+}
+
+/// The app's own folder, opened, and what the Kotlin app left there kept before a byte of it is written. What cannot be kept is not
+/// opened: the window says why, and that nothing done in it is kept. None where the activity went meanwhile.
+fn opened(app: &AndroidApp) -> Option<Opened> {
+    let files = app.internal_data_path();
+    // Inside the app's own files: checked by the data wall's Android rules.
+    let root = match &files {
+        Some(files) => DataRoot::open_android(files).map_err(|why| why.to_string()),
+        None => Err("Android named no folder of the app's own".to_owned()),
+    };
+    match &root {
+        Ok(root) => say(START, &format!("data folder {}", root.describe())),
+        Err(why) => say(START, &format!("data folder refused: {why}")),
+    }
+    // A library that will not open stops the app before anything of the first start is written.
+    let root = root.and_then(|root| match neue_store::start::opens(&root) {
+        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        _ => Ok(root),
+    });
+    let mut waited = Waited::default();
+    let mut began = Began::AsEver;
+    let root = match root {
+        Ok(root) => kept_first(app, &root, &mut waited)?.map(|did| {
+            began = did;
+            Arc::new(root)
+        }),
+        Err(why) => Err(why),
+    };
+    if let Err(why) = &root {
+        say(START, &format!("the data is not opened: {why}"));
+    }
+    if let (Some(files), Ok(root)) = (&files, &root) {
+        seed_if_asked(files, root);
+    }
+    if let Ok(root) = &root {
+        crashes::opened(root);
+        say(CRASH, &crashes::journal_said());
+    }
+    Some(Opened { root, began, waited })
+}
+
+/// The first start's work on a folder taken over, done once in the life of a process and tried again until it is
+/// ([`neue_store::start::begin_once`]): an activity made anew finds the data open, or is told again why it is not. The copy can take
+/// longer than Android lets an app say nothing, so it is made on a thread of its own, and what the system says meanwhile is heard here
+/// and kept in `waited`. None where the activity went, which is said once the data is kept.
+fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<Result<Began, String>> {
+    static DONE: Mutex<bool> = Mutex::new(false);
+    if !root.taken() {
+        return Some(Ok(Began::AsEver));
+    }
+    let mut gone = false;
+    let (tell, ended) = mpsc::channel();
+    let kept = root.clone();
+    let run = move || {
+        // The activity may be gone; the data is kept all the same.
+        let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE).map_err(|why| why.to_string()));
+        platform::wake();
+    };
+    if let Err(why) = std::thread::Builder::new().name("the first start".into()).spawn(run) {
+        return Some(Err(why.to_string()));
+    }
+    loop {
+        match ended.try_recv() {
+            Ok(began) => {
+                say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
+                return (!gone).then_some(began);
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return (!gone).then(|| Err("the first start ended without a word".to_string()));
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        app.poll_events(Some(IDLE), |event| {
+            let PollEvent::Main(main) = event else { return };
+            match main {
+                MainEvent::InitWindow { .. } => waited.window = true,
+                MainEvent::TerminateWindow { .. } => waited.window = false,
+                MainEvent::GainedFocus => waited.focused = true,
+                MainEvent::LostFocus => waited.focused = false,
+                MainEvent::Start => waited.in_sight = true,
+                MainEvent::Stop => waited.in_sight = false,
+                MainEvent::Destroy => gone = true,
+                _ => {}
+            }
+        });
+    }
+}
+
+/// The system told of Ai at work.
+const TELLS: System = System {
+    holds: |words| {
+        say(AI, if words.is_some() { "at work" } else { "at rest" });
+        ways::AWAKE.hold("ai", words);
+    },
+    answered: |title, line| {
+        say(AI, "answered out of sight");
+        remote_keys::told(title, line);
+    },
+    seen: remote_keys::seen,
+    // A Sleep's own thread lets go of its hold as it ends, which it may be long about.
+    over: || ways::AWAKE.hold("sleep", None),
+};
+
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    host.app.unmetered = platform::unmetered;
+    neue_pages::feel::played_by(crate::asks::feel);
+    neue_runs::logs_to(|words| say(AI, words));
     // The banlists and where cards were printed, on threads of their own.
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
@@ -300,32 +442,69 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // The camera, the microphone and the encoder a take is made with.
     takes::phone().woken_by(platform::wake);
     neue_pages::present::takes::recorded_with(&mut host.app, Arc::new(takes::device()));
+    // The seminars recorded on a desk, to be read here: a phone records none.
+    let here = neue_pages::seminars::here::Here::new(&mut host.app, |_| {});
+    neue_pages::seminars::opened_by(&mut host.app, Arc::new(here));
     if let Some(root) = root {
         keep_match(host, root);
         // This phone as a remote of the person's desk, once they scan its code in Settings.
         let keys = Box::new(remote_keys::PhoneKeys);
-        let follows = Follows { follow: remote_keys::follow, notice: remote_keys::notice };
+        let follows = Follows { follow: |desk| ways::AWAKE.hold("desk", desk), notice: remote_keys::notice };
         crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, follows);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
-        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
+        if neue_pages::saved_keys::looked_at(&mut host.app, &secrets) {
+            say(START, "the saved keys cannot be read: nothing is written over them");
+        }
+        if let Some(said) = neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone()) {
+            say(START, &said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
-        // Setting Ai up, its keys shut away as the others are.
-        host.app.with(|ai: &mut neue_pages::ai::AiState, _| ai.reaches(Arc::new(ways::Setup), Some(secrets)));
+        // The models of two seats that play each other, their conversations kept in the preview's folder.
+        neue_runs::seats::sit(&mut host.app, (**root).clone(), secrets.clone());
+        // Ai, in the panel and wherever else a page asks it, over the connections that need no program; its keys are shut away
+        // as the others are.
+        let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);
+        let place = neue_runs::Place { ways: Arc::new(ways::Setup), awake: Some(awake), login: None };
+        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets.clone(), &place);
+        // The courses studied on the desk: read, copied and pointed at a deck here, and their exams sat; studied there.
+        let apart = neue_runs::apart::Apart::new((**root).clone(), secrets.clone(), env!("CARGO_PKG_VERSION"), false);
+        let says = |words: &str| crate::log::say(crate::log::ASK, words);
+        neue_pages::study::opened_by(
+            &mut host.app,
+            Arc::new(neue_pages::study::ways::Phone { says, models: Box::new(move |wanted| apart.model(wanted)) }),
+        );
+        neue_pages::study::goes_with_ai(&mut host.app);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
     named(host);
     updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    if neue_core::edition::SWITCHED {
+        // The app itself installs its own updates; no APK of the preview's is ever published.
+        updates::installers_by(
+            &mut host.app,
+            Arc::new(|url, from, on_piece| {
+                neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+            }),
+        );
+    }
     backups::opened(&mut host.app);
+    effects::start(&mut host.app);
     start::offer(&mut host.app, false);
     updates::check(&mut host.app, false);
 }
 
 /// The system's text size and the device's name, and whether its animations were removed, once Java said them.
 fn named(host: &mut Host) {
+    if let Some(form) = handed::form() {
+        host.set_device(form);
+    }
+    if handed::take_network() {
+        host.network_back();
+    }
     if let Some(still) = handed::take_still() {
         host.keep_still(still);
     }
@@ -360,10 +539,11 @@ fn keep_match(host: &mut Host, root: &Arc<DataRoot>) {
     host.keep_matches(matches, clocks, handed::PINNABLE.load(Ordering::SeqCst), platform::zone_ahead);
 }
 
-/// The made-up scene put into the preview's own store, when the Java activity left it in the app's files.
+/// The made-up scene put into the preview's own store, when the Java activity left it in the app's files. Never into somebody's
+/// library: a folder taken over is no place for made-up cards, whatever lies in it.
 fn seed_if_asked(files: &std::path::Path, root: &DataRoot) {
     let folder: PathBuf = files.join(SEED);
-    if !folder.is_dir() {
+    if root.taken() || !folder.is_dir() {
         return;
     }
     match seed::seed(root, &folder, now()) {
@@ -382,16 +562,24 @@ fn seed_if_asked(files: &std::path::Path, root: &DataRoot) {
 }
 
 impl Shell {
+    /// What outlives a page is put away with the window.
+    fn ends(&mut self) {
+        self.work.ends();
+        neue_pages::present::holder::closing(&mut self.host.app);
+        neue_pages::sound::closing(&mut self.host.app);
+    }
+
     /// How long the loop may sleep: until a hold or a save is owed, else a while.
     fn next_look(&mut self) -> Duration {
         let wake = self.host.tick();
+        handed::MISSES.store(self.host.misses_pictures(), Ordering::SeqCst);
         if self.host.take_redraw() {
             self.owed = true;
         }
         if self.owed && self.target.is_some() {
             return Duration::ZERO;
         }
-        wake.map_or(IDLE, |at| at.saturating_duration_since(Instant::now()).min(IDLE))
+        wake.map_or(NAP, |at| at.saturating_duration_since(Instant::now()).min(NAP))
     }
 
     fn event(&mut self, event: PollEvent<'_>) {
@@ -420,6 +608,7 @@ impl Shell {
             }
             MainEvent::Start => {
                 neue_pages::present::takes::in_sight(&mut self.host.app);
+                self.work.sight(true);
                 say(LIFE, "started");
             }
             MainEvent::Resume { .. } => say(LIFE, "resumed"),
@@ -432,6 +621,7 @@ impl Shell {
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
                 self.host.out_of_sight();
+                self.work.sight(false);
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
@@ -440,8 +630,23 @@ impl Shell {
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
-            MainEvent::LowMemory => say(LIFE, "memory is low"),
+            // Among them that memory is low: how low is its level's to say ([`Shell::short_of_memory`]).
             _ => {}
+        }
+    }
+
+    /// What came before there was a shell to hear it ([`Waited`]).
+    fn caught_up(&mut self, waited: &Waited) {
+        if waited.in_sight {
+            // An answer told of by a process the system has ended since is seen now.
+            self.work.sight(true);
+            neue_pages::present::takes::in_sight(&mut self.host.app);
+        }
+        if waited.focused {
+            self.host.set_focused(true);
+        }
+        if waited.window {
+            self.begin();
         }
     }
 
@@ -897,8 +1102,11 @@ impl Shell {
         if self.target.is_some() && self.host.window().is_some() {
             let (look, _) = self.host.app.look();
             let look = self.host.companion.as_ref().map_or(look, |open| open.look(look));
-            let screen =
-                Screen { way: self.host.orientation(), paper: look == Look::Light, on: self.host.keeps_screen_on() };
+            let screen = Screen {
+                way: self.turns.way(self.host.turn_asked(), self.host.orientation()),
+                paper: look == Look::Light,
+                on: self.host.keeps_screen_on(),
+            };
             if self.screen != Some(screen) {
                 self.screen = Some(screen);
                 say(SCREEN, &format!("asked for: {}", screen.words()));
@@ -959,7 +1167,9 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        self.short_of_memory();
         self.follow_companion();
+        self.work.follow(&mut self.host.app);
         self.follow_keys();
         self.follow_reader();
         if self.asks.after_events(&self.app, &mut self.host) {
@@ -984,6 +1194,19 @@ impl Shell {
         }
     }
 
+    /// Android wants memory back: what is kept only to be quicker is let go of.
+    fn short_of_memory(&mut self) {
+        let Some(short) = handed::take_short() else { return };
+        let resident = || neue_host::health::Memory::read_proc().resident.unwrap_or_default();
+        let before = resident();
+        self.host.short_of_memory(short == crate::short::Short::Some);
+        // The context is current while there is a surface; without one it holds nothing by now ([`Gl::end`]).
+        if let (Some(gl), Some(_)) = (self.gl.as_mut(), self.target.as_ref()) {
+            gl.skia.free_gpu_resources();
+        }
+        say(LIFE, &format!("memory is low: {short:?} let go of, {before} MB, now {} MB", resident()));
+    }
+
     /// `TalkBack` come or gone, and what it asked done.
     fn follow_reader(&mut self) {
         match self.reader.follow(&self.app) {
@@ -1005,6 +1228,7 @@ impl Shell {
         for found in fetch::take() {
             match found {
                 Found::Picture(passcode, image) => self.host.picture(passcode, image),
+                Found::Missed(passcode) => self.host.picture_missed(passcode),
                 Found::Step(step) => self.host.pool_step(&step),
                 Found::Checked(check) => self.host.pool_checked(check),
                 Found::Asked(job) => {
@@ -1123,64 +1347,18 @@ impl Shell {
             return;
         }
         let Some(laid) = self.host.laid() else { return };
-        let page = &laid.placed;
-        let mut names: BTreeSet<String> = BTreeSet::new();
-        let mut parts = Vec::new();
-        for prefix in [
-            "field:",
-            "dock:",
-            "action:",
-            "menu:",
-            "pool",
-            "wheel:",
-            "pane:",
-            "card:",
-            "c:",
-            "s:",
-            "shell:",
-            "prep:",
-            "place:",
-            "present:",
-            "presentnew:",
-        ] {
-            let pressed = page.presses().into_iter().filter(|(press, _)| press.name.starts_with(prefix));
-            let pressed = pressed.map(|(press, r)| (press.name.clone(), r));
-            for (name, r) in page.targets(prefix).into_iter().chain(pressed) {
-                if names.insert(name.clone()) {
-                    parts.push(format!(
-                        "{name}={},{},{},{}",
-                        r[0] as i32 + left,
-                        r[1] as i32 + top,
-                        r[2] as i32 + left,
-                        r[3] as i32 + top
-                    ));
-                }
-            }
-        }
-        parts.extend(spoken::on(page).into_iter().map(|(name, r)| {
-            let [l, t, r, b] = r.map(|at| at as i32);
-            format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top)
-        }));
-        // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
-        let state = &self.host.app.builder;
-        let (results, _) = state.results();
-        let mut addable: Vec<usize> = page
-            .targets("card:pool:")
+        let size = laid.size;
+        let parts: Vec<String> = named::on(&self.host)
             .into_iter()
-            .filter_map(|(name, _)| name.strip_prefix("card:pool:")?.parse::<usize>().ok())
-            .filter(|row| {
-                results
-                    .get(*row)
-                    .is_some_and(|card| card.required_section() == DeckSection::Main && state.remaining(card) > 0)
-            })
+            .map(|(name, [l, t, r, b])| format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top))
             .collect();
-        addable.sort_unstable();
-        let addable: Vec<String> = addable.iter().map(ToString::to_string).collect();
+        let state = &self.host.app.builder;
+        let addable: Vec<String> = named::addable(&self.host).iter().map(ToString::to_string).collect();
         let ends = format!(
             "form {} page {}x{} at {},{}; keyboard {}; addable={}",
             state.form.name(),
-            laid.size.0,
-            laid.size.1,
+            size.0,
+            size.1,
             left,
             top,
             self.host.app.ime,

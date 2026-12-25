@@ -7,13 +7,15 @@ use common::ai::{DESK, Made, connection, courses, open, put, window};
 use common::window::Window;
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::json;
-use neue_pages::ai::course::{Monitor, Studies, replays};
+use neue_pages::ai::course::{Studies, replays};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
+use neue_pages::study;
+use neue_pages::study::monitor::Monitor;
 use serde_json::Value;
 
 fn file(name: &str) -> Value {
@@ -56,63 +58,69 @@ fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
 fn reads_go_left_and_writes_go_right_as_they_happen() {
     let mut m = Monitor::default();
     let read = "<untrusted source=\"x\">\n## \u{a7}1 Going first\nOpen with the lantern.\n</untrusted>";
-    m.saw(&call("course_read", r#"{"chapter":4}"#), &result("course_read", read, "Read chapter 4: Going first", false));
-    let reading = m.reading().expect("something read");
-    assert_eq!((reading.from.as_str(), reading.title.as_str()), ("ch. 4", "Read chapter 4: Going first"));
+    m.saw(
+        &call("course_read", r#"{"chapter":4}"#),
+        &result("course_read", read, "Read chapter 4: Going first", false),
+        0,
+    );
+    let reading = m.reading.as_ref().expect("something read");
+    assert_eq!((reading.place.as_str(), reading.title.as_str()), ("ch. 4", "Read chapter 4: Going first"));
     assert_eq!(reading.text, "## \u{a7}1 Going first\nOpen with the lantern.");
     let notes = call("course_notes", r#"{"chapter":4,"notes":"- Open with the lantern."}"#);
-    m.saw(&notes, &result("course_notes", "kept", "", false));
+    m.saw(&notes, &result("course_notes", "kept", "", false), 0);
     let line = r#"{"op":"add","entries":[{"kind":"line","title":"Lantern line","needs":["Lantern"],"steps":[{"card":"Lantern","action":"Normal Summon","result":"search Kettle"},"\"end\""],"end_board":"Heron","weak_to":["Tin","Rope"]}]}"#;
-    m.saw(&call("mcp__neue__playbook_write", line), &result("playbook_write", "Kept line-1", "", false));
+    m.saw(&call("mcp__neue__playbook_write", line), &result("playbook_write", "Kept line-1", "", false), 0);
     let refused = result("playbook_write", "Entry 1 not kept: it needs a title.", "", true);
-    m.saw(&call("playbook_write", r#"{"op":"add","entries":[]}"#), &refused);
-    let kinds: Vec<&str> = m.written().iter().map(|w| w.kind).collect();
+    m.saw(&call("playbook_write", r#"{"op":"add","entries":[]}"#), &refused, 0);
+    let kinds: Vec<&str> = m.written.iter().map(|w| w.kind.as_str()).collect();
     assert_eq!(kinds, ["notes", "playbook", "refused"]);
-    assert_eq!(
-        (m.written()[0].from.as_str(), m.written()[0].text.as_str()),
-        ("ch. 4 notes", "- Open with the lantern.")
-    );
-    assert_eq!((m.written()[1].from.as_str(), m.written()[1].title.as_str()), ("line", "Lantern line"));
+    assert_eq!((m.written[0].place.as_str(), m.written[0].text.as_str()), ("ch. 4 notes", "- Open with the lantern."));
+    assert_eq!((m.written[1].place.as_str(), m.written[1].title.as_str()), ("line", "Lantern line"));
     let steps = "Ends on: Heron\nNeeds: Lantern\n1. Lantern: Normal Summon \u{2192} search Kettle\n2. \\\"end\\\nWeak to: Tin; Rope";
-    assert_eq!(m.written()[1].text, steps);
+    assert_eq!(m.written[1].text, steps);
     m.thinks("The lantern first, ");
     m.thinks("then the kettle.");
-    assert_eq!(m.thinking(), "The lantern first, then the kettle.");
+    assert_eq!(m.thinking, "The lantern first, then the kettle.");
     m.step();
-    assert_eq!(m.thinking(), "");
+    assert_eq!(m.thinking, "");
 }
 
 #[test]
 fn what_a_study_reads_and_writes_is_told_by_the_tool_it_used() {
     let mut m = Monitor::default();
-    m.saw(&call("course_read", r#"{"chapter":4}"#), &result("course_read", "gone", "", true));
-    assert!(m.reading().is_none(), "what could not be read is not read");
-    m.saw(&call("card_info", r#"{"ref":"Lantern"}"#), &result("card_info", "Its words.", " ", false));
-    assert_eq!(m.reading().map(|r| (r.title.as_str(), r.from.as_str())), Some(("card_info", "Lantern")));
-    m.saw(&call("rulings", "{}"), &result("rulings", "<b>words</b>", "", false));
-    let reading = m.reading().expect("read");
+    m.saw(&call("course_read", r#"{"chapter":4}"#), &result("course_read", "gone", "", true), 0);
+    assert!(m.reading.as_ref().is_none(), "what could not be read is not read");
+    m.saw(&call("card_info", r#"{"ref":"Lantern"}"#), &result("card_info", "Its words.", " ", false), 0);
+    assert_eq!(m.reading.as_ref().map(|r| (r.title.as_str(), r.place.as_str())), Some(("card_info", "Lantern")));
+    m.saw(&call("rulings", "{}"), &result("rulings", "<b>words</b>", "", false), 0);
+    let reading = m.reading.as_ref().expect("read");
     assert_eq!(
-        (reading.from.as_str(), reading.text.as_str()),
+        (reading.place.as_str(), reading.text.as_str()),
         ("rulings", "<b>words"),
         "Kotlin's own reading of a tag"
     );
-    m.saw(&call("deck_state", "{}"), &result("deck_state", "a deck", "", false));
-    assert_eq!(m.reading().map(|r| r.from.as_str()), Some("rulings"), "any other tool is not told");
+    m.saw(&call("deck_state", "{}"), &result("deck_state", "a deck", "", false), 0);
+    assert_eq!(m.reading.as_ref().map(|r| r.place.as_str()), Some("rulings"), "any other tool is not told");
     let more = call("replay_notes", r#"{"replay":7,"notes":"more","append":"yes"}"#);
-    m.saw(&more, &result("replay_notes", "kept", "", false));
-    m.saw(&more, &result("replay_notes", "too long", "", true));
-    m.saw(&call("playbook_write", r#"{"op":"remove","id":"line-1"}"#), &result("playbook_write", "Gone.", "", false));
+    m.saw(&more, &result("replay_notes", "kept", "", false), 0);
+    m.saw(&more, &result("replay_notes", "too long", "", true), 0);
+    m.saw(
+        &call("playbook_write", r#"{"op":"remove","id":"line-1"}"#),
+        &result("playbook_write", "Gone.", "", false),
+        0,
+    );
     m.saw(
         &call("playbook_write", r#"{"op":"edit","id":"line-1","entry":{"body":"Words."}}"#),
         &result("playbook_write", "Kept.", "", false),
+        0,
     );
-    m.saw(&call("memory", r#"{"scope":"user","text":"theirs"}"#), &result("memory", "kept", "", false));
+    m.saw(&call("memory", r#"{"scope":"user","text":"theirs"}"#), &result("memory", "kept", "", false), 0);
     let guide = call("memory", r#"{"scope":"guide","action":"add"}"#);
-    m.saw(&guide, &result("memory", "kept", "Added a line", false));
-    m.saw(&guide, &result("memory", "no", "", true));
-    m.notes("exam", "2.1.1", "Yours", "Lantern");
+    m.saw(&guide, &result("memory", "kept", "Added a line", false), 0);
+    m.saw(&guide, &result("memory", "no", "", true), 0);
+    m.note("exam", "2.1.1", "Yours", "Lantern", 0);
     let told: Vec<_> =
-        m.written().iter().map(|w| (w.kind, w.from.as_str(), w.title.as_str(), w.text.as_str())).collect();
+        m.written.iter().map(|w| (w.kind.as_str(), w.place.as_str(), w.title.as_str(), w.text.as_str())).collect();
     assert_eq!(
         told,
         [
@@ -130,15 +138,15 @@ fn what_a_study_reads_and_writes_is_told_by_the_tool_it_used() {
 #[test]
 fn a_long_study_keeps_its_latest_and_no_more_of_each() {
     let mut m = Monitor::default();
-    m.reads("Long", &"\u{e9}".repeat(70_000), "ch. 1");
-    assert_eq!(m.reading().map(|r| r.text.chars().count()), Some(60_000));
+    m.reads("Long", &"\u{e9}".repeat(70_000), "ch. 1", 0);
+    assert_eq!(m.reading.as_ref().map(|r| r.text.chars().count()), Some(60_000));
     m.thinks(&"a".repeat(5_000));
     m.thinks("end");
-    assert!(m.thinking().len() == 4_000 && m.thinking().ends_with("aend"));
+    assert!(m.thinking.len() == 4_000 && m.thinking.ends_with("aend"));
     for n in 0..310 {
-        m.notes("notes", &n.to_string(), "", &"w".repeat(7_000));
+        m.note("notes", &n.to_string(), "", &"w".repeat(7_000), 0);
     }
-    assert_eq!((m.written().len(), m.written()[0].from.as_str(), m.written()[0].text.len()), (300, "10", 6_000));
+    assert_eq!((m.written.len(), m.written[0].place.as_str(), m.written[0].text.len()), (300, "10", 6_000));
 }
 
 #[test]
@@ -155,18 +163,35 @@ fn a_paused_course_says_where_it_is_and_what_is_kept() {
         assert!(!w.has(&format!("ai:course:{name}")), "{name}");
     }
     let before = read(&w);
-    for (name, says) in [
-        ("resume", "Studying a course is not in this version yet"),
-        ("exam", "The exam of a course is not in this version yet"),
-        ("control", "The exam of a course is not in this version yet"),
-        ("copy", "Saving a copy of a course is not in this version yet"),
-        ("stop", "Studying a course is not in this version yet"),
-    ] {
-        w.click(&format!("ai:course:{name}"));
-        assert!(w.mentions(says), "{name}: {:?}", w.said());
-    }
+    w.click("ai:course:resume");
+    assert!(w.says("no browser here"), "why it cannot go on: {:?}", w.said());
     assert_eq!(read(&w), before, "nothing of it was changed");
-    assert!(made.0.borrow().begun.is_empty());
+    w.click("ai:course:copy");
+    assert!(w.says("Writing the copy\u{2026}"));
+    until(&mut w, |w| !w.hands.app.asked.is_empty());
+    let asked = w.asked();
+    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    assert!(
+        name.strip_suffix(".html").is_some() && String::from_utf8_lossy(bytes).contains("Lanterns from the beginning")
+    );
+    assert!(study::copies(&w.hands.app, name) && !study::copies(&w.hands.app, "deck.ydk"));
+    study::copied(&mut w.hands.app, Some(format!("Saved {name}")));
+    w.settled();
+    assert!(w.says(&format!("Saved {name}")) && !study::copies(&w.hands.app, name));
+    for name in ["exam", "control"] {
+        w.click(&format!("ai:course:{name}"));
+        assert!(w.has("ai:monitor:close"), "it is watched from its beginning");
+        w.click("ai:monitor:close");
+        until(&mut w, |w| w.mentions("no model here"));
+        w.click("ai:course:endexam");
+        until(&mut w, |w| w.has("ai:course:exam"));
+        assert!(w.says("The exam was stopped."), "{:?}", w.said());
+    }
+    w.click("ai:course:stop");
+    until(&mut w, |w| !w.says("Studying \u{b7} Lanterns from the beginning"));
+    assert!(w.says("Exam \u{b7} Lanterns from the beginning"), "{:?}", w.said());
+    assert!(String::from_utf8(read(&w)).expect("words").contains("Stopped."));
+    assert!(made.0.borrow().begun.is_empty(), "the panel's own conversation is asked nothing");
 }
 
 /// The course's own document as it is kept.
@@ -197,12 +222,10 @@ fn what_can_be_done_follows_what_the_study_is_doing() {
     assert!(w.says("Stop the exam") && !w.has("ai:course:exam") && !w.mentions("Last exam"));
     with(&mut w, &|s| (s.exam.control, s.exam.line) = (true, "Position 3 of 12".into()));
     assert!(w.says("Stop the control") && w.says("Position 3 of 12"));
-    with(&mut w, &|s| s.exam = neue_pages::ai::course::Exam::default());
+    with(&mut w, &|s| s.exam = study::Sat::default());
     with(&mut w, &|s| (s.awaiting_login, s.line) = (true, " ".into()));
     assert!(w.has("ai:course:begin") && !w.has("ai:course:resume") && w.mentions("Ready \u{b7} 2 of 4 chapters"));
     w.is_set(&[("tm", "Begin")]);
-    w.click("ai:course:begin");
-    assert!(w.mentions("Studying a course is not in this version yet"));
     with(&mut w, &|s| (s.problem, s.copy_said) = (Some("The browser did not open.".into()), Some("Not saved.".into())));
     w.is_set(&[("tm", "The browser did not open."), ("t", "Not saved.")]);
     with(&mut w, &|s| s.line = "The browser did not open.".into());
@@ -223,7 +246,7 @@ fn a_finished_course_is_offered_in_depth_or_put_aside() {
     w.is_set(&[("tm", "Study it in depth"), ("t", "Not now")]);
     assert!(!w.has("ai:course:stop") && !w.has("ai:course:resume"));
     w.click("ai:course:deeper");
-    assert!(w.mentions("Studying a course is not in this version yet"));
+    assert!(w.says("no browser here"), "{:?}", w.said());
     w.click("ai:course:notnow");
     assert!(w.says("Exam \u{b7} Lanterns from the beginning") && !w.has("ai:course:deeper"), "{:?}", w.said());
     w.hands.app.builder.deck_id = Some("another".into());
@@ -260,21 +283,24 @@ fn a_study_is_watched_from_its_latest_and_left_where_the_hand_leaves_it() {
         w.hands.app.with(|studies: &mut Studies, _| change(&mut studies.monitor));
         w.settled();
     };
-    monitor(&mut w, &|m| (0..300).for_each(|n| m.notes("exam", &format!("p{n}"), "", "A play.\nAnd another.")));
+    monitor(&mut w, &|m| (0..300).for_each(|n| m.note("exam", &format!("p{n}"), "", "A play.\nAnd another.", 0)));
     assert!(w.says("Exam \u{b7} p299") && !w.says("Exam \u{b7} p200"), "it follows the newest: {:?}", w.said());
     wheel(&mut w, "scroll:dialog:ai:writing", -200.0);
     let left = w.said();
     assert!(!w.says("Exam \u{b7} p299"));
     w.settled();
     assert_eq!(w.said(), left, "while nothing is written it stays");
-    monitor(&mut w, &|m| m.notes("guide", "guide", "Newest", "Words."));
+    monitor(&mut w, &|m| m.note("guide", "guide", "Newest", "Words.", 0));
     assert!(w.says("Newest"), "and goes on with what is");
-    monitor(&mut w, &|m| m.reads("A long page", &"Words of a page. ".repeat(3_000), "ch. 4"));
+    assert_eq!(w.drags("Words.").as_deref(), Some("Words."), "what is written is picked out by dragging");
+    monitor(&mut w, &|m| m.reads("A short page", "Four words are here.", "ch. 4", 0));
+    assert_eq!(w.drags("Four words are here.").as_deref(), Some("Four words are here."), "and what is read");
+    monitor(&mut w, &|m| m.reads("A long page", &"Words of a page. ".repeat(3_000), "ch. 4", 0));
     let at = |w: &Window| w.hands.page.scroll("scroll:dialog:ai:reading").expect("a page");
     assert_eq!(at(&w).0, 0);
     wheel(&mut w, "scroll:dialog:ai:reading", 20.0);
     assert!(at(&w).0 > 200);
-    monitor(&mut w, &|m| m.reads("Another", &"Other words here. ".repeat(3_000), "ch. 5"));
+    monitor(&mut w, &|m| m.reads("Another", &"Other words here. ".repeat(3_000), "ch. 5", 0));
     w.settled();
     assert_eq!(at(&w).0, 0, "a new page is read from its top");
     let time = w.hands.clock;
@@ -304,11 +330,16 @@ fn a_replay_is_found_and_read_a_turn_at_a_time() {
     );
     assert!(w.says("Robin played most: Made-up Kettle \u{d7}2, Made-up Lantern"));
     assert!(w.says("Turn 1 \u{b7} Robin") && w.says("Noor: \u{201c}Nothing on that.\u{201d}"));
+    let said = "Noor: \u{201c}Nothing on that.\u{201d}";
+    assert_eq!(w.drags(said).as_deref(), Some(said));
     w.is_set(&[("tm", "Robin vs Noor"), ("tm", "Game 1")]);
     w.click("ai:replays:game:2");
     assert!(w.says("Turn 1 \u{b7} Noor") && w.says("Play game 2 on the table"));
     w.click("ai:replays:notes");
     assert!(w.says("- Robin holds the kettle until the heron is out.") && !w.says("Turn 1 \u{b7} Noor"));
+    assert!(
+        w.drags("- Robin holds the kettle until the heron is out.").is_some_and(|words| words.starts_with("- Robin"))
+    );
     assert_eq!(w.why_not("ai:replays:play").as_deref(), Some("Choose a game where cards were played"));
     w.click("ai:replays:browse");
     assert_eq!(w.asked(), [Ask::Browse("https://www.duelingbook.com/replay?id=100-0001".into())]);
@@ -355,7 +386,7 @@ fn a_replay_is_added_by_its_address_and_only_an_added_one_is_taken_out() {
     add(&mut w, "https://www.duelingbook.com/replay?id=200-0001");
     assert!(w.says("Already in the library: Noor vs Sasha."));
     add(&mut w, "https://www.duelingbook.com/replay?id=300-0001");
-    assert!(w.mentions("Adding a replay is not in this version yet"));
+    assert!(w.says("no browser here"), "{:?}", w.said());
     w.hands.app.with(|studies: &mut Studies, _| studies.running = true);
     w.hands.lay_out();
     assert_eq!(
@@ -433,10 +464,6 @@ fn a_course_whose_deck_is_gone_is_pointed_at_the_open_one_by_a_press() {
     library::save_builder(&mut w.hands.app).expect("saved");
     asked(&mut w);
     assert_eq!(read(&w), text.as_bytes(), "nothing is done by itself");
-    w.hands.app.with(|studies: &mut Studies, _| studies.running = true);
-    w.click("ai:tune:point:lanterns");
-    assert!(w.says("A study or an exam is running: point the course at a deck once it is done."), "{:?}", w.said());
-    w.hands.app.with(|studies: &mut Studies, _| studies.running = false);
     w.click("ai:tune:point:lanterns");
     let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
     assert!(String::from_utf8(read(&w)).expect("words").contains(&deck));
@@ -451,6 +478,8 @@ fn the_courses_come_in_once_they_are_read() {
     let (mut w, _) = window((Form::Desk, (1920, 1080), 1.0));
     let course = file("course")["files"]["ai/courses/lanterns/course.json"].as_str().expect("a course").to_string();
     write(&w, "ai/courses/lanterns/course.json", &course);
+    common::studies::given(&mut w);
+    study::goes_with_ai(&mut w.hands.app);
     hands::set_open(&mut w.hands.app, true);
     replays::open(&mut w.hands.app);
     let known = |w: &Window| w.hands.app.held::<Studies>().map(|s| (s.being_read(), s.courses().len()));
@@ -463,5 +492,6 @@ fn the_courses_come_in_once_they_are_read() {
         w.settled();
     }
     assert_eq!(known(&w), Some((false, 1)));
-    assert!(w.hands.app.held::<Studies>().is_some_and(|s| s.current.is_some()), "the one to go on with is on screen");
+    let current = |w: &Window| w.hands.app.held::<Studies>().is_some_and(|s| s.current.is_some());
+    assert!(current(&w), "the one to go on with is on screen");
 }

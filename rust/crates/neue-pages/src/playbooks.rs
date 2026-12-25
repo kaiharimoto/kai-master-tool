@@ -1,7 +1,7 @@
 //! A deck's playbook as the person adds to it (`ai/AiLearn.kt`'s `keep`, `refs` and `words`): `<data>/ai/playbooks/<deck>.json`,
 //! with the same in words beside it. One this version cannot read is left as it is, and that is said.
 
-use neue_core::ai::playbook::playbook::{self, Kind, Playbook};
+use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_search;
 use neue_core::kotlin;
@@ -39,6 +39,12 @@ pub(crate) fn refs(app: &App, deck: &str) -> Vec<String> {
     entries.into_iter().flat_map(|e| e.sources).map(|s| s.ref_).collect()
 }
 
+/// What it holds of matchups.
+pub(crate) fn matchups(app: &App, deck: &str) -> Vec<Play> {
+    let entries = book(app, deck).map(|book| book.entries).unwrap_or_default();
+    entries.into_iter().filter(|e| e.kind == Kind::Matchup).collect()
+}
+
 /// `words(book)`: the playbook to be read, a heading a kind.
 fn words(book: &Playbook, name: &str) -> String {
     let mut out = format!("# Playbook \u{b7} {name}\n");
@@ -56,12 +62,21 @@ fn words(book: &Playbook, name: &str) -> String {
     out
 }
 
-/// `keep(deck, drafts)`: put in the deck's playbook by the person's click, each checked as any entry is; the answer in words.
-pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft]) -> String {
+/// `keep(deck, drafts, prove)`: put in the deck's playbook by the person's click, each checked as any entry is; the answer in
+/// words. A line the engine made carries its proof, set on the entry as it was kept.
+pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft], prove: Option<&dyn Fn(&Play) -> Check>) -> String {
     let Some(book) = book(app, deck) else { return UNREADABLE.to_string() };
-    let out = playbook_edits::add(&book, drafts, now(), true);
+    let mut out = playbook_edits::add(&book, drafts, now(), true);
     if out.changed.is_empty() {
         return out.message();
+    }
+    if let Some(prove) = prove {
+        for id in &out.changed {
+            if let Some(kept) = out.book.entry(id) {
+                let proven = Play { check: Some(prove(kept)), ..kept.clone() };
+                out.book = out.book.with(&proven);
+            }
+        }
     }
     match save(app, &out.book) {
         Ok(()) => out.message(),

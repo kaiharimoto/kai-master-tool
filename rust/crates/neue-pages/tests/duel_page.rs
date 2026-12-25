@@ -12,8 +12,6 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Drawer;
 
-const NOT_YET: &str = "not in this version yet";
-
 fn file(t: &Table, name: &str) -> std::path::PathBuf {
     t.window.dir.path().join("data").join("duel").join(name)
 }
@@ -82,6 +80,34 @@ fn the_old_you_and_opponent_are_never_a_seat_s_names() {
         let game = t.duel().game.as_ref().expect("a duel");
         let names: Vec<&str> = game.header.seats.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, named);
+    }
+}
+
+/// Another duel dealt over one for two stands where it was dealt at once, with nobody's hand on the mouse to have it drawn.
+#[test]
+fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
+    let mut hands = Vec::new();
+    for deal in 0..4 {
+        t.click("duel:bar:new");
+        for seat in ["duel:setup:mine", "duel:setup:theirs"] {
+            t.click(seat);
+            t.choose("Made-up One");
+        }
+        // Pressed with a finger: no pointer is left over the table for it to be drawn again under.
+        t.window.tap("duel:setup:deal");
+        let hand = t.duel().game.as_ref().expect("a duel").state.seats[0].hand.clone();
+        assert!(!hands.contains(&hand), "another hand each time");
+        hands.push(hand.clone());
+        let places = |t: &Table| -> Vec<[f32; 4]> {
+            let of = |uid: &i32| t.window.hands.page.whole(&format!("duel:card:{uid}")).expect("the card");
+            hand.iter().map(of).collect()
+        };
+        let drawn = places(&t);
+        t.pass(1_000);
+        t.window.hands.lay_out();
+        assert_eq!(drawn, places(&t), "deal {deal}: it was not where it lies");
     }
 }
 
@@ -316,6 +342,31 @@ fn the_log_says_each_move_and_follows_the_last() {
     assert!(t.window.says(&first), "and a move made since does not take the reader away");
 }
 
+/// A move at the end of the log lays the page out once, where it took a second time to go on to the new line; and what is
+/// drawn is, pixel for pixel, the page laid out afresh.
+#[test]
+fn a_move_lays_the_page_out_once_and_as_afresh() {
+    let mut t = Table::desk();
+    let moves = 60;
+    let mut again = 0;
+    for i in 0..moves {
+        t.duels(|d, app| d.say(app, &format!("line {i}{}", " and more of it".repeat(i % 9))));
+        let hands = &mut t.window.hands;
+        let (width, height) = hands.size;
+        let mut page = hands.shell.lay_out(&hands.kit, &hands.app, width, height);
+        let drawn = neue_pages::shell::Drawn { placed: &page, size: hands.size, density: hands.kit.density };
+        again += i32::from(hands.shell.settle(&mut hands.app, &drawn));
+        let (at, most) = page.scroll("scroll:duel:log").expect("the log");
+        assert_eq!(at, most, "line {i} is in sight");
+        hands.lay_out();
+        let once = common::window::painted((width, height), |canvas| page.paint(canvas));
+        let afresh = common::window::painted((width, height), |canvas| hands.page.paint(canvas));
+        assert!(once == afresh, "line {i} is drawn as it is afresh");
+        t.window.settled();
+    }
+    assert_eq!(again, 0, "of {moves} moves, those the page was laid out again for");
+}
+
 /// A frame lays out the lines in view and few more, wherever a log of 300 entries is scrolled to, and every one of them can
 /// be scrolled to and stands under the one before it.
 #[test]
@@ -509,7 +560,7 @@ fn a_links_menu_is_walked_and_done_by_the_keys() {
 // ---- the menus and the bar
 
 #[test]
-fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
+fn every_row_of_the_table_menu_does_what_it_says() {
     let mut t = Table::desk();
     t.click("duel:bar:table");
     let rows = t.window.hands.app.menu.as_ref().expect("the menu").rows.len();
@@ -522,20 +573,9 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
         t.choose(&entry.label);
         let after = (t.window.hands.app.settings().duel.clone(), t.bottom(), t.state().conceded, t.duel().drawer);
         let opened = t.window.hands.app.top_dialog().is_some();
-        assert!(
-            before != after || opened || t.note().contains(NOT_YET),
-            "{:?} did nothing and said nothing",
-            entry.label
-        );
+        assert!(before != after || opened, "{:?} did nothing and said nothing", entry.label);
         assert!(t.window.hands.app.menu.is_none(), "{:?} leaves the menu open", entry.label);
     }
-}
-
-#[test]
-fn what_is_still_to_come_says_so() {
-    let mut t = Table::desk();
-    t.click("hold:duel:speak");
-    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
 }
 
 #[test]
@@ -592,6 +632,8 @@ fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
 #[test]
 fn a_phones_log_and_card_are_drawers_that_shut() {
     let mut t = Table::phone();
+    // Words in the log are Ai's where it sits here.
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
     t.tap("duel:bar:log");
     assert_eq!(t.duel().drawer, Some(Drawer::Log));
     assert!(t.window.says("Turn 1"));

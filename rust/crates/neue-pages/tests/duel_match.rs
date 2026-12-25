@@ -27,9 +27,11 @@ use neue_core::duel::record::duel_results::{AI_VS_AI, LP as BY_LP};
 use neue_core::duel::record::duel_scores;
 use neue_core::duel::state::ZoneKind;
 use neue_core::json::{Element, Object, to_text};
+use neue_core::kotlinx;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::AiState;
 use neue_pages::builder::Form;
 use neue_pages::pages::duel::duels::{Duels, Placed};
 use neue_pages::pages::duel::matches::{
@@ -245,7 +247,7 @@ impl Connect for Made {
         Arc::new(move |session| kept.lock().expect("whole").push(session.clone()))
     }
 
-    fn traces(&self, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
+    fn traces(&self, _: &str, _: &str, _: &AiConnection) -> Option<Box<dyn Traces>> {
         Some(Box::new(Writes(self.runs.clone())))
     }
 
@@ -351,10 +353,38 @@ fn files(t: &Table, folder: &str) -> Vec<String> {
     found.map(|f| fs::read_to_string(f.path()).expect("read")).collect()
 }
 
+/// `MatchReads`: once it is over, each player's conversation is there to be read in the panel.
+#[test]
+fn a_players_conversation_is_read_when_the_match_is_over() {
+    let Played { mut t, kept, .. } = begun([Plays::Script; 2], rules());
+    over(&mut t);
+    // The panel opens on a connection alone.
+    t.window.hands.app.update_settings(|s| s.ai.connections = vec![matches::search()]);
+    let ids = t.duel().matches.sessions.clone();
+    let root = t.window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/sessions").expect("a folder");
+    for id in &ids {
+        let kept = kept.lock().expect("whole");
+        let session = kept.iter().rfind(|s| s.id == *id).expect("kept");
+        let text = kotlinx::encode(session, &chat::SESSION_JSON).expect("it writes");
+        root.write(&format!("ai/sessions/{id}.json"), text.as_bytes()).expect("written");
+    }
+    for at in [1, 0] {
+        t.click(&format!("duel:match:read:{at}"));
+        let app = &t.window.hands.app;
+        assert!(app.settings().ai.panel_open);
+        let shown = app.held::<AiState>().and_then(AiState::session).expect("one is shown");
+        assert_eq!(shown.id, ids[at]);
+        assert!(!shown.turns.is_empty());
+    }
+}
+
 #[test]
 fn two_sessions_play_a_short_match_to_the_end_each_seeing_only_its_own_seat() {
     let Played { mut t, sent, kept, runs, .. } = begun([Plays::Script; 2], rules());
     assert!(t.duel().spectating(), "the match is on the table");
+    let refused = neue_pages::mapper::puzzles::save_refusal(&t.window.hands.app);
+    assert_eq!(refused.as_deref(), Some("An Ai vs Ai match is on the table."), "no puzzle is made of it");
     let draw = DuelAction::Draw(action::Draw { seat: 0, n: 1 });
     assert!(!t.duels(|d, app| d.act(app, &[draw], Some(0))), "the person never plays into it");
     over(&mut t);
@@ -548,6 +578,12 @@ fn whoever_watches_presses_nothing_of_the_players() {
         assert!(t.duel().spot.open.is_none(), "{key} opened the line");
     }
     assert_eq!(t.note(), ON_THE_TABLE);
+    // Nor does Ai, in the panel, play into it, nor on the person's own duel under it (`Duels.act`).
+    let own = |t: &Table| t.duel().game.as_ref().expect("the person's own").cursor;
+    let mine = own(&t);
+    let (refused, said) = common::mapper::asked(&mut t.window, "duel_act", r#"{"ops":["d"]}"#);
+    assert!(refused && said.contains(ON_THE_TABLE), "{said}");
+    assert_eq!(own(&t), mine);
     t.click("duel:bar:table");
     let menu = t.window.menu();
     assert!(!menu.iter().any(|row| row.starts_with("Ai vs Ai") || row.starts_with("Concede")), "{menu:?}");
@@ -620,7 +656,7 @@ fn what_cannot_play_a_seat_says_why() {
     assert_eq!(matches::start(app, &gone).as_deref(), Some("Could not connect to My server: it is not there"));
     assert!(!app.held::<Duels>().expect("the page").spectating());
     app.with(|c: &mut Connections, _| c.0 = None);
-    assert!(says(app, &good)[0].contains("in this version yet"));
+    assert!(says(app, &good)[0].contains("data folder could not be used as it opened"));
     app.update_settings(|s| s.ai.enabled = false);
     assert!(says(app, &good)[0].starts_with("Ai is off"));
 }
@@ -731,7 +767,7 @@ fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
         d.redo();
         d.swap(app);
         d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
-        assert!(!d.replace(ZoneKind::Monster, 1));
+        assert!(!d.replace(app, ZoneKind::Monster, 1));
         d.placed = None;
         assert!(!d.may_roll(app, 0, true) && !d.may_roll(app, 1, true), "a match's dice are its players'");
         // Nor is a match under way put away.
@@ -782,6 +818,10 @@ fn a_series_stopped_by_the_person_plays_no_more_of_it() {
     assert!(!pairs.running() && !p.t.duel().matches.running());
     let said = "Stopped after 0 of 4 matches: what was played is read as it stands.";
     assert_eq!((pairs.played, pairs.said.as_deref()), (0, Some(said)));
+    // Test scores says where it came to.
+    neue_pages::ai::hands::open_scores(&mut p.t.window.hands.app);
+    p.t.window.settled();
+    assert!(p.t.window.says(said), "{:?}", p.t.window.said());
 }
 
 #[test]

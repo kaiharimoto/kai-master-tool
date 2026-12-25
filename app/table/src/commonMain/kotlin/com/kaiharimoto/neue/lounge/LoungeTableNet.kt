@@ -27,6 +27,8 @@ class LoungeTableNet(
     /** The seat, or null watching. */
     val seat: Int?,
     private val send: (LoungeWire) -> Unit,
+    /** What this player is asked before they leave a duel ([com.kaiharimoto.mastertool.core.duel.lounge.Room.leaving]). */
+    private val asks: () -> String? = { null },
 ) : TableNet {
     override var role by mutableStateOf<NetRole?>(NetRole.GUEST)
     override var netStatus by mutableStateOf<String?>(null)
@@ -46,7 +48,8 @@ class LoungeTableNet(
 
     override val mySeat: Int get() = seat ?: 0
     override val watching: Boolean get() = seat == null
-    override val waitingFor: Int? get() = remoteWaiting
+    /** Nothing waits on someone watching, and nobody asks them. */
+    override val waitingFor: Int? get() = remoteWaiting.takeIf { seat != null }
 
     /** A watcher's choice: both hands, one seat's, or neither ([com.kaiharimoto.mastertool.core.duel.lounge.Viewer.PUBLIC]). */
     override var watchSight by mutableStateOf(setOf(0, 1))
@@ -60,7 +63,7 @@ class LoungeTableNet(
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
                 remoteWaiting = w.waitingFor
-                takeBackAsked = w.takeBackFrom?.takeIf { it != seat }
+                takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }
             }
             is Wire.Refused -> d.problem = w.reason
             is Wire.Rejected -> d.problem = w.reason
@@ -91,6 +94,21 @@ class LoungeTableNet(
 
     override fun host(mine: SeatSetup) { d.problem = "This table is a Lounge room's: tables are opened in the lobby" }
     override fun join(code: String, mine: SeatSetup) { d.problem = "This table is a Lounge room's: rooms are joined in the lobby" }
-    /** Leaving the table is leaving the room, for the lobby; a seat in a duel waits a while for its player. */
-    override fun leave() = send(LoungeWire.Enter(null))
+    /** Leaving the table is leaving the room, for the lobby, and with it the seat: a player in a duel is asked first. */
+    override fun leave() {
+        if (asks() != null) askedToLeave = true else send(LoungeWire.Enter(null))
+    }
+
+    private var askedToLeave by mutableStateOf(false)
+    override val leaving: String? get() = if (askedToLeave) asks() else null
+
+    /** The room changed: a question about a duel that is over is not asked of the next one. */
+    fun roomChanged() {
+        if (asks() == null) askedToLeave = false
+    }
+
+    override fun answerLeaving(yes: Boolean) {
+        askedToLeave = false
+        if (yes) send(LoungeWire.Enter(null))
+    }
 }

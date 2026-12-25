@@ -10,6 +10,7 @@ use neue_core::ai::report::book::book_writer::Context;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::lookups::CardStats;
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs, WRITES};
+use neue_core::ai::report::book::said_again;
 use neue_core::ai::report::book::suggestions_tool;
 use neue_core::ai::report::reader_guide;
 use neue_core::ai::tool_spec;
@@ -21,6 +22,7 @@ use super::decks::{print, stored};
 use super::memory::{about, admitted_source};
 use super::{Answer, Desk, Group, Reply, files};
 use crate::library::now;
+use crate::remote;
 
 /// The reader's guide.
 pub(super) struct Guide;
@@ -69,7 +71,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     if suggestions_tool::ACTIONS.contains(&action) {
         return suggestions(desk, &id, &book, i);
     }
-    if WRITES.contains(&action) && desk.talk.desk_writes.contains(&id) {
+    if WRITES.contains(&action) && remote::desk_writes(app, &id) {
         return no(
             "Heavy Swarm is studying this deck on your desk, which writes its guide book while it runs: write the book there, or pause the campaign.",
         );
@@ -163,12 +165,19 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         "read_chapter" => marks(tool_spec::string(i, "id")),
         _ => String::new(),
     };
-    let said = if kotlin::is_blank(&marks) { result.message } else { format!("{}\n\n{marks}", result.message) };
+    // Not Kotlin's: what the guide says over across its chapters, for whoever writes it to look at.
+    let again = if action == "outline" && tool_spec::string(i, "for").is_none() {
+        said_again::listed(&result.book)
+    } else {
+        String::new()
+    };
+    let parts = [result.message, marks, again];
+    let said = parts.into_iter().filter(|part| !kotlin::is_blank(part)).collect::<Vec<_>>().join("\n\n");
     Ok(Answer::ok(said, summary(action, &book, &result.book)))
 }
 
 /// What a card is, for a table the book works out from the deck (`AiDocs.stats`).
-fn stats(card: &Card, limit: usize) -> CardStats {
+pub(crate) fn stats(card: &Card, limit: usize) -> CardStats {
     CardStats {
         frame: card.frame_type.clone(),
         level: card.level,

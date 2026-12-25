@@ -13,6 +13,10 @@ repository.workspace = true
 # examples reach what in it holds no platform.
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The app itself, and not the preview (neue-core's edition).
+switched = ["neue-core/switched", "neue-profile/switched"]
+
 [dependencies]
 neue-ai = { workspace = true }
 neue-core = { workspace = true }
@@ -21,6 +25,7 @@ neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-profile = { workspace = true }
 # Speaking and sounding, by their seam: the phone's recogniser and voice are Java's (`src/voice.rs`).
+neue-runs = { workspace = true }
 neue-sound = { workspace = true }
 neue-store = { workspace = true }
 # A take's camera, microphone and encoder, by their seam: the phone's are Java's (`Takes.java`).
@@ -56,6 +61,13 @@ neue-devices = { workspace = true }
 neue-net = { workspace = true }
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
+
+# What the phone draws with GL held to what the desk draws without (`tests/paths.rs`): GL there is Mesa's own, in software.
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dev-dependencies]
+glutin = { version = "=0.32.3", default-features = false, features = ["egl"] }
+neue-core = { workspace = true }
+serde_json = { workspace = true }
+skia-safe = { workspace = true, features = ["gl"] }
 
 # The workspace's lints but one: unsafe code is denied here, not forbidden, because an Android app has doors only FFI
 # opens (`android_main` and the JNI functions GameActivity's Java side calls are named for the linker, and EGL's

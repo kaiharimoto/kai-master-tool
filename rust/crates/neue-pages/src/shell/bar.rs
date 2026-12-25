@@ -13,8 +13,10 @@ use super::app::App;
 use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
-use crate::ai::hands;
+use crate::ai::{face, hands};
+use crate::art_library;
 use crate::operator;
+use crate::pages::world;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
 const NARROW: f32 = 1500.0;
@@ -82,7 +84,8 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
             after.push(Node::space());
         }
     };
-    if let Some(work) = &app.work {
+    // The pool's update over the pictures': it is the one that changes what a search finds.
+    if let Some(work) = app.work.clone().or_else(|| art_library::work(app)) {
         gap(&mut after);
         let press = Press::new(WORK).caption("Settings \u{2192}").tip(&work.detail, None);
         after.push(kit.working(if narrow { "" } else { &work.label }, Some(&work.figure)).pressing(press));
@@ -122,32 +125,12 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         .with(Modifier::Padding(px(margin), 0, px(margin), 0))
 }
 
-/// Ai's place in the bar (`AiBadge`), this many dp square: its face there is drawn by another (R7.8e).
+/// How high the assistant's face stands in the bar, in dp (`AiBadge`).
 const BADGE: f32 = 32.0;
 const BADGE_PHONE: f32 = 40.0;
 
 fn badge(kit: &Kit, app: &App, size: f32) -> Node {
-    let (name, open) = (&app.settings().ai.name, hands::open(app));
-    let tip = if open {
-        format!("Close {name}")
-    } else if app.settings().ai.connection().is_none() {
-        format!("Set up {name}: connect it to a model")
-    } else {
-        format!("{name}: your assistant. Right-click or hold to look into what it knows")
-    };
-    let press = Press::new(hands::BADGE)
-        .caption(if open { "Close" } else { "Open" })
-        .tip(&tip, keys(DeskAction::AiPanel).as_deref());
-    // As much smaller than its box as leaves two all round, and no larger than the bar's own face.
-    let inside = kit.px((size - 4.0).min(36.0));
-    let face = Node::space()
-        .with(Modifier::Width(inside))
-        .with(Modifier::Height(inside))
-        .with(Modifier::Describes(format!("{name}, idle")));
-    Node::stack((Bias::CENTER, Bias::CENTER), vec![face])
-        .with(Modifier::Width(kit.px(size)))
-        .with(Modifier::Height(kit.px(size)))
-        .pressing(press)
+    face::badge(kit, app, face::At::Bar, size, hands::BADGE)
 }
 
 /// How the newer version is offered: the one action in medium, and it asks first.
@@ -183,7 +166,8 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
             Press::new(UPDATE).tip("A newer build is ready: read what changed and install it", None).caption("Update");
         after.push(kit.action("Update", UPDATES).pressing(press));
     }
-    if hands::enabled(app) {
+    // Down in the World's app on screen, the face is not here too.
+    if hands::enabled(app) && (page.id() != PageId::World || world::face_home(app)) {
         after.push(badge(kit, app, BADGE_PHONE));
     }
     let tip = "Everything else: import, export, save, search, rotate, updates";

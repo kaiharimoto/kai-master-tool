@@ -7,12 +7,15 @@
 
 use std::sync::Arc;
 
+use neue_core::duel::lounge::lounge_probe::Probe;
 use neue_core::kotlin;
+use neue_core::operator::operator_inbox::InboxMessage;
 use neue_core::operator::operator_log::OperatorCall;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use crate::ai::face;
 use crate::library::civil;
 use crate::shell::{App, Held, Menu, Note, PageId, Row};
 
@@ -32,19 +35,56 @@ pub struct View {
     pub problem: Option<String>,
     /// What the tunnel said last.
     pub tunnel: Option<String>,
+    /// `checking`: Settings' Test is knocking.
+    pub checking: bool,
+    /// `check`: what it found last.
+    pub check: Option<Probe>,
     /// The newest calls, newest first.
     pub calls: Vec<OperatorCall>,
     /// When a call last came in; 0 for never.
     pub last_at: i64,
     /// Knocks refused since the app opened.
     pub refused: i32,
+    /// `keepProblem`: why Keep Neue running is not as its switch says.
+    pub keep_problem: Option<String>,
     /// Missed check-ins the person has not dismissed: each one's key and words.
     pub missed: Vec<(String, String)>,
     /// How many times they were looked for and found: each says them again.
     pub looked: u32,
 }
 
-/// The operator, for the window. Asked on the window's own thread, so none of it waits.
+/// A word of Ai's to Claude as far as the window knows it, every field the app's own but its kind and its words.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Word {
+    /// It. What the conversation had read from outside the app and what was kept of it are the operator's to add.
+    pub message: InboxMessage,
+    /// Claude's turns in its thread.
+    pub claude_turns: i32,
+}
+
+/// What a word of Ai's to Claude came to, said to Ai (`OperatorCenter.Said`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Said {
+    /// To the model.
+    pub text: String,
+    /// In the chat.
+    pub summary: String,
+    /// Whether it went.
+    pub sent: bool,
+}
+
+/// What a run of Ai's in a conversation ended with, for a turn of Claude's there (`replyToClaude`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Ended {
+    /// It answered Claude's turn, with this.
+    Answered(Box<Word>),
+    /// The last words there are not Claude's.
+    Spoken,
+    /// The conversation cannot be read.
+    Unread,
+}
+
+/// The operator, for the window. Asked on the window's own thread, so none of it waits but [`AtDesk::ai_says`].
 pub trait AtDesk: Send + Sync {
     /// What it says of itself now.
     fn view(&self) -> View;
@@ -62,6 +102,22 @@ pub trait AtDesk: Send + Sync {
     fn regenerate(&self) -> Result<(), String>;
     /// A missed check-in dismissed.
     fn dismiss(&self, key: &str);
+    /// `canKeepRunning`: whether the app can be kept running here.
+    fn keeps_running(&self) -> bool;
+    /// Whether there is a tunnel for its door here.
+    fn tunnels(&self) -> bool;
+    /// `test()`: knocks on the person's own address, from outside; what it finds is [`View::check`].
+    fn test(&self);
+    /// `fromAi(draft, ask)`: Ai's word to Claude, judged and kept or refused with why. It reads and writes files: never on the
+    /// window's thread.
+    fn ai_says(&self, _word: Word) -> Said {
+        let text = "Claude at your desk is off, so nobody would read it: nothing was sent.".to_string();
+        Said { text, summary: "Claude is not listening".to_string(), sent: false }
+    }
+    /// A run of Ai's in `conversation` has ended.
+    fn ran(&self, _conversation: &str, _how: Ended) {}
+    /// The person spoke in `conversation`, where Claude had a thread.
+    fn person_spoke(&self, _conversation: &str) {}
 }
 
 /// What the window holds of it.
@@ -89,6 +145,11 @@ pub fn stands(app: &mut App, desk: Arc<dyn AtDesk>) {
 /// The operator, where this window has one.
 pub(crate) fn desk(app: &App) -> Option<Arc<dyn AtDesk>> {
     app.held::<Operator>()?.desk.clone()
+}
+
+/// Whether this window has one.
+pub(crate) fn is_here(app: &App) -> bool {
+    app.held::<Operator>().is_some_and(|held| held.desk.is_some())
 }
 
 /// What it said last.
@@ -127,11 +188,17 @@ fn here(app: &App) -> bool {
 
 /// When the bar next lets go of it; at once for a call just seen, which is not given its time yet.
 pub(crate) fn next(app: &App) -> Option<i64> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     app.held::<Operator>().filter(|held| held.here).map(|held| held.until.unwrap_or(i64::MIN))
 }
 
 /// Time passed. Whether the bar let go of it.
 pub(crate) fn tick(app: &mut App, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if next(app).is_none() {
         return false;
     }
@@ -145,12 +212,12 @@ pub(crate) fn tick(app: &mut App, time: i64) -> bool {
     })
 }
 
-/// `OperatorBadge`: said on every page while Claude is here. Ai's mark stands beside the word once Ai has its face (R7.8).
+/// `OperatorBadge`: said on every page while Claude is here.
 pub(crate) fn badge(kit: &Kit, app: &App) -> Option<Node> {
     here(app).then(|| {
         let press = Press::labelled(CLAUDE, "Claude is at your desk").caption("What Claude did");
         let pad = kit.px(6.0);
-        Node::row(0, Bias::CENTER, vec![kit.label("Claude", false)])
+        Node::row(pad, Bias::CENTER, vec![face::mark(kit, app, 16.0, "Claude"), kit.label("Claude", false)])
             .with(Modifier::Height(kit.px(28.0)))
             .with(Modifier::Padding(pad, 0, pad, 0))
             .pressing(press)
@@ -175,7 +242,8 @@ fn disconnect(app: &mut App) {
     app.update_settings(|s| s.operator.on = false);
 }
 
-fn short(words: &str, most: usize) -> String {
+/// The first `most` characters of `words`, as Kotlin counts them.
+pub(crate) fn short(words: &str, most: usize) -> String {
     let units: Vec<u16> = words.encode_utf16().take(most).collect();
     String::from_utf16_lossy(&units)
 }
@@ -230,6 +298,13 @@ mod tests {
         fn dismiss(&self, key: &str) {
             self.1.lock().expect("it").push(key.to_string());
         }
+        fn keeps_running(&self) -> bool {
+            false
+        }
+        fn tunnels(&self) -> bool {
+            false
+        }
+        fn test(&self) {}
     }
 
     fn app(on: bool) -> (App, Arc<Fake>) {

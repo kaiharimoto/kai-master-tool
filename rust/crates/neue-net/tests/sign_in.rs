@@ -30,26 +30,37 @@ fn ask(port: u16, target: &str) -> String {
 #[test]
 fn the_browser_s_answer_is_handed_on_and_nothing_else_is_served() {
     let port = port();
-    let waits = thread::spawn(move || come_back_at(port, TIME, "<p>Back</p>", &|| false));
-    for other in ["/", "/favicon.ico", "/?code=1", "/x?state=1&code=2", ""] {
+    let waits = thread::spawn(move || come_back_at(port, TIME, ("<p>Back</p>", "a~b"), &|| false));
+    for other in [
+        "/",
+        "/favicon.ico",
+        "/?code=1",
+        "/x?state=a~b&code=2",
+        "",
+        "/?state=x&code=1",
+        "/?error=words&state=x",
+        "/?state=a%7Ebc",
+        "/?state=a~b&state=x&code=1",
+    ] {
         assert!(ask(port, other).starts_with("HTTP/1.1 404"), "{other}");
     }
-    let said = ask(port, "/?state=a%20b&code=c");
+    // A server may write any of its letters by their numbers.
+    let said = ask(port, "/?state=a%7Eb&code=c");
     assert!(said.starts_with("HTTP/1.1 200 OK") && said.ends_with("<p>Back</p>"), "{said}");
-    assert_eq!(waits.join().expect("ended").as_deref(), Ok("state=a%20b&code=c"));
+    assert_eq!(waits.join().expect("ended").as_deref(), Ok("state=a%7Eb&code=c"));
     assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err(), "it listens no more");
 }
 
 #[test]
 fn it_ends_when_it_is_let_go_of_when_time_is_up_and_where_the_port_is_taken() {
-    let said = |time, stop: bool| come_back_at(port(), time, "", &|| stop).expect_err("ended");
+    let said = |time, stop: bool| come_back_at(port(), time, ("", "s"), &|| stop).expect_err("ended");
     assert!(said(TIME, true).contains("let go"));
     assert!(said(Duration::from_millis(10), false).contains("within five minutes"));
     // A name both of this machine's own addresses answer to: both are taken.
     let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = taken.local_addr().expect("an address").port();
     if let Ok(_six) = TcpListener::bind(("::1", port)) {
-        assert!(come_back_at(port, TIME, "", &|| false).expect_err("taken").contains(&port.to_string()));
+        assert!(come_back_at(port, TIME, ("", "s"), &|| false).expect_err("taken").contains(&port.to_string()));
     }
 }
 

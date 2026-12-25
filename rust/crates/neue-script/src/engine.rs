@@ -8,38 +8,32 @@ use neue_core::kotlin;
 use rquickjs::context::EvalOptions;
 use rquickjs::{Context, Ctx, FromJs, Runtime, Value};
 
+use crate::asked::Limits;
 use crate::door::start;
 use crate::old;
 
 /// `JsRuntime.STACK`: a script's thread. The engine keeps to half of it, so the app's own answer to a call made at the
 /// very bottom of a deep one has room.
-pub(crate) const STACK: usize = 16 * MB;
+/// A call of the engine's takes a half more of it on a 64-bit ARM (a phone) and on any Mac, so there is a half more and a script
+/// goes as deep. As Windows' own compiler makes it, one takes over six times as much (4,600 bytes): there it has the most there may be,
+/// [`MOST_STACK`], and a script goes about 3,600 calls deep. It is room set aside, and only what a script uses of it is memory.
+pub(crate) const STACK: usize = if cfg!(target_env = "msvc") {
+    32 * MB
+} else if cfg!(any(target_arch = "aarch64", target_os = "macos")) {
+    24 * MB
+} else {
+    16 * MB
+};
 const SCRIPT_STACK: usize = STACK / 2;
+/// `rquickjs` takes a script's most past this for no bound at all (`RawRuntime::set_max_stack_size`): a script that calls itself
+/// for ever would then go through the floor of its thread, and take the app with it.
+const MOST_STACK: usize = 16 * MB;
+const _: () = assert!(SCRIPT_STACK <= MOST_STACK);
 const MB: usize = 1024 * 1024;
 /// How many of the engine's steps pass between two looks at the clock (`JS_INTERRUPT_COUNTER_INIT`).
 const STEPS_A_LOOK: u64 = 10_000;
 /// The name the prelude runs under: a mistake it finds is the script's, at the script's own line.
 pub(crate) const PRELUDE: &str = "ygo";
-
-/// `JsRuntime.Limits`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits {
-    /// The most steps. The engine counts turns of a loop and calls, where Rhino counted each instruction, so the same
-    /// number lets a script go further here, never less far.
-    pub steps: u64,
-    /// The most milliseconds.
-    pub millis: u64,
-    /// The most characters printed that are kept.
-    pub output: usize,
-    /// The most memory, in megabytes.
-    pub heap_mb: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self { steps: 4_000_000_000, millis: 30_000, output: 64_000, heap_mb: 256 }
-    }
-}
 
 /// Asked as a script runs: whether to stop it.
 pub(crate) type Stop = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -292,7 +286,14 @@ mod tests {
     fn a_script_has_so_much_and_no_more_when_nobody_says_otherwise() {
         let most = Limits { steps: 4_000_000_000, millis: 30_000, output: 64_000, heap_mb: 256 };
         assert_eq!(Limits::default(), most);
-        assert_eq!((STACK, SCRIPT_STACK), (16_777_216, 8_388_608));
+        let here = if cfg!(target_env = "msvc") {
+            (33_554_432, 16_777_216)
+        } else if cfg!(any(target_arch = "aarch64", target_os = "macos")) {
+            (25_165_824, 12_582_912)
+        } else {
+            (16_777_216, 8_388_608)
+        };
+        assert_eq!((STACK, SCRIPT_STACK), here);
     }
 
     #[test]

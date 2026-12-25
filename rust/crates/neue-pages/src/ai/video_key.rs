@@ -20,7 +20,7 @@ use super::setup::secret_name;
 use super::state::{AiState, Writing as Keys};
 use crate::menus::Ask;
 use crate::parts::Writing;
-use crate::shell::{App, Field};
+use crate::shell::{App, Field, UNKEPT};
 use crate::tools::Host;
 use crate::work::{Came, Work};
 
@@ -146,9 +146,7 @@ impl VideoKey {
         }
         let ai = app.held::<AiState>();
         let Some((ways, _)) = ai.and_then(|ai| ai.ways.clone().zip(ai.secrets.as_ref())) else {
-            self.said = Some(
-                "This version has nowhere to keep a key yet, so nothing was saved. The app you have now has it.".into(),
-            );
+            self.said = Some(UNKEPT.to_string());
             return;
         };
         let key = self.typed.clone();
@@ -280,7 +278,7 @@ pub(super) fn hear(app: &mut App) -> bool {
     let (heard, kept) = with(app, |card, app| card.key.hear(app)).unwrap_or_default();
     if kept {
         close(app);
-        let name = app.settings().ai.name.clone();
+        let name = app.assistant().to_string();
         app.with(|ai: &mut AiState, _| {
             ai.notice = Some(format!("Gemini key saved. Ask again, and {name} will watch the video."));
         });

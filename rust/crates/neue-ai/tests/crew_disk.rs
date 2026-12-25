@@ -17,6 +17,7 @@ use neue_ai::traces::Traces;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, unreadable_waiting};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, CONFIRMED_PATH, PATH, Schedule};
 use neue_core::ai::playbook::playbook::Playbook;
@@ -181,7 +182,12 @@ fn a_review_that_cannot_be_read_is_never_begun_again() {
     assert!(reviews.wrote(WORKER, ("memory", "y"), &before, None, 2).is_err());
     assert!(reviews.keep("s", 1, "").is_err() && reviews.undo("s", 1, &Nobody, 3).is_err());
     assert!(reviews.settle("s").is_err());
-    assert!(reviews.launder("s", "t9").is_err(), "what waits in what it read is not known");
+    assert!(reviews.launder("s", "t9", &KnowledgeReach::default()).is_err(), "what waits in what it read is not known");
+    // Another conversation's reader is told as much, and is as one that read outside.
+    let told = reviews.launder("next", "root", &KnowledgeReach::beginning()).expect("written");
+    assert_eq!(reviews.launder("idle", "root", &KnowledgeReach::default()), Ok(String::new()), "given nothing");
+    assert!(told.contains(&unreadable_waiting("s")), "{told}");
+    assert_eq!(reviews.outside().of("next", "root"), [unreadable_waiting("s")]);
     assert_eq!(disk.get(&path), was);
     disk.lock(&[]);
     // And one whose decision was not written is not decided.
@@ -326,4 +332,24 @@ fn a_file_that_did_not_read_is_not_written_over() {
     std::fs::remove_dir(&at).expect("mended");
     assert_eq!((files.write(GUIDE, new), files.read(GUIDE).as_deref()), (Ok(()), new));
     assert_eq!(files.write(GUIDE, None), Ok(()));
+}
+
+/// A write whose own reading nobody could write down is tainted by that alone, and never kept by itself.
+#[test]
+fn a_write_whose_reading_is_not_known_waits_for_the_person() {
+    let disk = Arc::new(Disk::default());
+    let reviews = Reviews::new(disk.clone());
+    let before = reviews.snapshot("memory", &guide()).expect("read");
+    disk.put(GUIDE, "- From somewhere.\n");
+    reviews.wrote_unsure(WORKER, ("memory", "x"), &before, None, 1).expect("written down");
+    reviews.settle("s").expect("settled");
+    let write = &reviews.of("s")[0];
+    assert!(write.pending() && write.tainted(), "never kept by itself");
+    assert_eq!(write.outside, [neue_ai::crews::reviews::UNREAD]);
+    // One like it whose reading is known is kept as ever.
+    let before = reviews.snapshot("memory", &guide()).expect("read");
+    disk.put(GUIDE, "- From somewhere.\n- And its own.\n");
+    reviews.wrote(WORKER, ("memory", "y"), &before, None, 2).expect("written down");
+    reviews.settle("s").expect("settled");
+    assert!(!reviews.of("s")[1].pending());
 }

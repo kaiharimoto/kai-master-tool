@@ -161,9 +161,9 @@ impl BuilderState {
 
     /// `deleteGroup`: a group gone, its cards still in the deck, and the way back in a note.
     fn delete_group(&mut self, id: &str) {
-        let name = self.groups.groups.by_id(id).map(|group| group.name.clone());
+        let Some(name) = self.groups.groups.by_id(id).map(|group| group.name.clone()) else { return };
         self.update_groups(self.groups.groups.remove(id));
-        let name = name.filter(|name| !kotlin::is_blank(name)).unwrap_or_else(|| "the group".into());
+        let name = if kotlin::is_blank(&name) { "the group".into() } else { name };
         self.say_undo(format!("Deleted {name}. Its cards stay in the deck"));
     }
 

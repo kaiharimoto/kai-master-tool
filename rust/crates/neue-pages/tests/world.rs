@@ -904,8 +904,8 @@ fn the_app_s_own_folder_is_read_and_written_where_it_lives() {
         fn prefix(&self) -> &'static str {
             "lib/shelf/"
         }
-        fn dir(&self) -> &'static str {
-            "shelf"
+        fn dir(&self) -> String {
+            "shelf".into()
         }
         fn readable(&self, rel: &str) -> bool {
             rel != "secret.js"

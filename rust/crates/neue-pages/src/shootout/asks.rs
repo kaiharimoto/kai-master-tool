@@ -34,7 +34,7 @@ use super::judging;
 use super::teach::{self, Exam, judge_problem, read_problem};
 use super::worker::{self, Table};
 use super::{Came as Reread, Shootouts, View, then, why};
-use crate::shell::{App, not_here};
+use crate::shell::{App, UNREACHED};
 use crate::tools::helpers::Ends;
 use crate::webs::Webs;
 use crate::work::{Came, Work};
@@ -116,7 +116,7 @@ fn verdict(brief: &JudgeBrief, i: &Object, model: &str) -> Said<AiVerdict> {
         Some("right") => Some(false),
         _ => return Err("prefer must be left or right.".to_string()),
     };
-    // Of two hands only the side is asked: a rating given beside it would be shown, and taken, in its place (B720).
+    // Of two hands only the side is asked: a rating given beside it would be shown, and taken, in its place (B727).
     let answer = if brief.compare { None } else { judge_brief::parse_answer(of("answer")) };
     if !brief.compare && answer.is_none() {
         return Err("answer must be 1 to 5, or its words.".to_string());
@@ -134,7 +134,7 @@ fn put<T: Send + 'static>(
     asks: impl FnOnce() -> Said<Question> + Send + 'static,
     mut reads: impl FnMut(&Object, &str) -> Said<T> + Send + 'static,
 ) -> Said<Asked<T>> {
-    let models = app.models.clone().ok_or_else(|| not_here(name))?;
+    let models = app.models.clone().ok_or(UNREACHED)?;
     let ai = &app.settings().ai;
     let by = Asker {
         session: "shootout".to_string(),
@@ -365,7 +365,7 @@ impl Shootouts {
             // The bench is built again from it, but never under a session's feet, or an exam's.
             self.came = Reread::Files;
         }
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         app.note(format!(
             "{name} read the deck: {} roles leaned, {} pairs named. Change any line, or turn it off.",
             read.leans.len(),
@@ -416,8 +416,8 @@ impl Shootouts {
     /// Why Ai cannot sit its exam now (`examProblem`): as for any hand, and never on a connection that could read the person's
     /// answers on the disk.
     pub fn exam_problem(&self, app: &App) -> Option<String> {
-        let what = format!("{}'s exam", app.settings().ai.name);
-        self.held_out_problem(app, &what).or_else(|| app.models.is_none().then(|| not_here(&what)))
+        let what = format!("{}'s exam", app.assistant());
+        self.held_out_problem(app, &what).or_else(|| app.models.is_none().then(|| UNREACHED.to_string()))
     }
 
     /// `heldOutProblem`: the same of `what`, a test on answers the person has given.
@@ -567,7 +567,7 @@ mod tests {
 
     use super::*;
 
-    /// B720: of two hands only the side counts, whatever else the model says; and a rated hand takes no side.
+    /// B727: of two hands only the side counts, whatever else the model says; and a rated hand takes no side.
     #[test]
     fn a_rating_given_beside_a_side_is_no_answer() {
         let brief = |compare| JudgeBrief {

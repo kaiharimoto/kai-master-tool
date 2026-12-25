@@ -24,6 +24,9 @@ const WORDS: &str = "chessy:";
 
 /// Her layers over a window `size` pixels, the lowest first, the pointer at `pointer`.
 pub fn draw(kit: &Kit, app: &App, size: (i32, i32), pointer: Option<(f32, f32)>) -> Vec<Node> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
     if !petting::shown(app) {
         return Vec::new();
     }
@@ -35,8 +38,16 @@ pub fn draw(kit: &Kit, app: &App, size: (i32, i32), pointer: Option<(f32, f32)>)
     layers
 }
 
+/// Whether her room is out, over all of the window.
+pub fn covers_all(app: &App) -> bool {
+    !crate::GUESTS_ALONE && out(app)
+}
+
 /// Whether she has the whole window: every hand is hers, and what is under her is not touched.
 pub fn covers(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     out(app) || plays(app)
 }
 
@@ -53,11 +64,17 @@ fn hides(app: &App) -> bool {
 
 /// Whether her takeover plays, or its question waits (`takeoverPlaying`): the keys are its own then, and no field has them.
 pub fn plays(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.settings().ai.enabled && app.held::<Takeovers>().is_some_and(Takeovers::is_on)
 }
 
 /// `under`, the whole window, with the takeover over it while it plays.
 pub fn over(kit: &Kit, app: &App, under: Node, size: (i32, i32)) -> Node {
+    if crate::GUESTS_ALONE {
+        return under;
+    }
     match app.held::<Takeovers>().filter(|_| plays(app)) {
         Some(takeover) => takeover.draw(kit, app, under, size, app.held::<Pictures>().and_then(Pictures::here)),
         None => under,
@@ -86,6 +103,9 @@ pub fn asked(app: &mut App) {
 
 /// Whether the field that has the keys is to let them go, so that a finger's keyboard goes down and stays down; asked once.
 pub(crate) fn takes_the_keyboard(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.held::<Takeovers>().is_some() && app.with(|takeover: &mut Takeovers, _| takeover.takes_the_keyboard())
 }
 
@@ -104,6 +124,9 @@ pub fn close_petting(app: &mut App) -> Option<AmieReaction> {
 /// Esc or Back: the takeover to its question, or the question answered as it was; else the drawer of her gifts, then her room.
 /// Whether there was anything.
 pub fn back(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if plays(app) {
         app.with(|takeover: &mut Takeovers, app| takeover.back(app));
         return true;
@@ -162,6 +185,9 @@ fn word(drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
 
 /// What the pointer passes over in the drawer of her gifts is looked at. Whether it is another.
 pub fn hovers(app: &mut App, drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if !out(app) || !app.held::<Petting>().is_some_and(Petting::drawer) {
         return false;
     }
@@ -172,6 +198,9 @@ pub fn hovers(app: &mut App, drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
 /// An input while she has the window: her hand's, or none where the window is to answer it itself, for a key, for one of her
 /// room's own words, and for all of it while the drawer of her gifts is open.
 pub fn input(app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Option<Outcome> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     if plays(app) {
         return over_all(drawn, &input);
     }
@@ -248,6 +277,9 @@ fn touches(app: &mut App, out: &mut Out, audio: &mut Audio, finger: Finger, hers
 
 /// One of her room's own words was pressed. None for a name that is not hers.
 pub fn chose(app: &mut App, name: &str, time: i64) -> Option<Outcome> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     if !name.starts_with(WORDS) {
         return None;
     }
@@ -294,6 +326,9 @@ fn points(app: &mut App, drawn: &Drawn<'_>, out: &Out, at: (f32, f32), word: boo
 /// Whether the pointer at `at` is her paw, and whether it is pressed: anywhere in her room but over its words and its toy box.
 /// None where it is the window's own triangle.
 pub fn paw(app: &App, at: (f32, f32)) -> Option<bool> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     if plays(app) || !out(app) {
         return None;
     }
@@ -303,8 +338,21 @@ pub fn paw(app: &App, at: (f32, f32)) -> Option<bool> {
     hers.then(|| out.pressed())
 }
 
+/// The window was painted at `time`: what she was drawn from and no longer is may go.
+pub fn painted(app: &App, time: i64) {
+    if let Some(all) = app.held::<Pictures>().and_then(Pictures::here) {
+        all.painted(time);
+    }
+}
+
 /// A tick at `time`. Whether anything of her is to be drawn again.
 pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
+    if let Some(all) = app.held::<Pictures>().and_then(Pictures::here) {
+        all.rest(time);
+    }
     let hid = hides(app);
     if hid {
         app.desk.caption = None;
@@ -344,6 +392,9 @@ pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
 
 /// When she next wants one. Her clocks are each their own, and what is due within a frame of the last waits for the next.
 pub fn wakes(app: &App, time: i64) -> Option<i64> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     let shown = petting::shown(app);
     let copies = app.held::<Crew>().filter(|_| shown).and_then(|crew| crew.wakes(time, &app.ambient));
     let room = app.held::<Petting>().filter(|_| shown).and_then(|petting| {
@@ -355,5 +406,8 @@ pub fn wakes(app: &App, time: i64) -> Option<i64> {
     let soonest = app.held::<Beat>().map_or(i64::MIN, |beat| beat.0.saturating_add(FRAME_MS));
     let over = app.held::<Takeovers>().and_then(|takeover| takeover.wakes(app, time));
     let hides = hides(app).then_some(time);
-    [copies, room, over, hides].into_iter().flatten().min().map(|at| at.max(soonest))
+    // Whatever page is on show, and with nobody there: nothing is drawn for it.
+    let rests = app.held::<Pictures>().and_then(Pictures::here).and_then(|all| all.rests_at());
+    let hers = [copies, room, over, hides].into_iter().flatten().min().map(|at| at.max(soonest));
+    hers.into_iter().chain(rests).min()
 }

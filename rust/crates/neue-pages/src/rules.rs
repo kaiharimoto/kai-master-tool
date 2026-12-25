@@ -2,11 +2,13 @@
 //! the list in force that day from the banlists kept here. A day whose lists cannot be read is checked on its release dates
 //! with the pool's own list, and says so; never silently today's.
 
+use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::cards::banlist_words;
-use neue_core::cards::banlists::{BanlistHistory, BanlistMatch};
+use neue_core::cards::banlists::{BanlistHistory, BanlistMatch, Reached};
 use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::card_marks::{CardFailures, CardMarks};
 use neue_core::deck::deck_rules::DeckRules;
@@ -15,11 +17,15 @@ use neue_core::deck::play_choice::{self, PlayChoice};
 use neue_core::kotlin;
 use neue_core::model::card::{BanStatus, Card, Format};
 use neue_core::model::deck::DeckSection;
+use neue_core::search::card_index::CardIndex;
 
 use crate::banlists::{self, Banlists};
 use crate::builder::BuilderState;
 use crate::faces::Corner;
 use crate::shell::App;
+
+/// A history's names resolved, with the lists and the pool they were resolved for.
+type Resolved = (Rc<BanlistHistory>, Arc<CardIndex>, Reached);
 
 /// What the builder checks a deck against besides its format (`DeckBuilderState.rules`).
 #[derive(Default)]
@@ -30,8 +36,12 @@ pub struct Checks {
     note: Option<String>,
     /// The lists kept of the region played, for a card's own history on them (`CardWorth`).
     history: Option<Rc<BanlistHistory>>,
+    /// Those lists' names as the pool resolves them.
+    reached: RefCell<Option<Resolved>>,
     /// Whether Limited and Semi-Limited cards wear their number too (`limitMarks`).
     limit_marks: bool,
+    /// Counts up each time they are worked out again.
+    turn: u64,
     /// What it was worked out from; none before it was.
     from: Option<From>,
 }
@@ -85,6 +95,14 @@ impl BuilderState {
         }
     }
 
+    /// Another number whenever a deck may check another way: whatever was worked out by [`Self::rules`] under this one stands.
+    pub(crate) fn rules_mark(&self) -> u64 {
+        let pool = (self.cards.cards().as_ptr().addr(), self.cards.size());
+        let mut hasher = DefaultHasher::new();
+        (self.checks.turn, self.format.name(), pool, &self.today).hash(&mut hasher);
+        hasher.finish()
+    }
+
     /// What a card wears in its corner under them, and which of the deck's fail (`marks`).
     pub fn marks(&self) -> CardMarks {
         let rules = self.rules();
@@ -95,7 +113,11 @@ impl BuilderState {
     /// When a card was on the Forbidden & Limited lists kept here, in years only; none for one that never was.
     pub(crate) fn on_the_lists(&self, card: &Card) -> Option<String> {
         let history = self.checks.history.as_ref()?;
-        banlist_words::line(&history.history_of_card(card, Some(&|name: &str| self.cards.by_name(name))))
+        let mut kept = self.checks.reached.borrow_mut();
+        kept.take_if(|(lists, pool, _)| !(Rc::ptr_eq(lists, history) && Arc::ptr_eq(pool, &self.cards)));
+        let new = || (Rc::clone(history), Arc::clone(&self.cards), Reached::default());
+        let (.., reached) = kept.get_or_insert_with(new);
+        banlist_words::line(&history.history_of_card(card, Some((&|name| self.cards.by_name(name), reached))))
     }
 
     /// What `card` wears by the pool's own list of the format played, and nothing else in force (`NeueCard(format = …)`).
@@ -205,7 +227,8 @@ pub(crate) fn follow(app: &mut App) -> bool {
     }
     let from = From { day: settings.legal_as_of.clone(), genesys, cap, format, pool, lists };
     let as_of = Some(from.day.clone()).filter(|day| legality::is_date(day));
-    let mut checks = Checks { as_of: as_of.clone(), limit_marks, history, from: Some(from), ..Checks::default() };
+    let turn = app.builder.checks.turn + 1;
+    let mut checks = Checks { as_of: as_of.clone(), limit_marks, history, turn, from: Some(from), ..Checks::default() };
     if genesys {
         checks.genesys_cap = Some(cap);
     } else if let Some(day) = as_of {
@@ -220,4 +243,37 @@ pub(crate) fn follow(app: &mut App) -> bool {
     }
     let was = std::mem::replace(&mut app.builder.checks, checks);
     was != app.builder.checks || marked || read
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::cards::banlists::LimitationList;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::card::CardId;
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+
+    #[test]
+    fn a_card_s_history_resolves_the_lists_names_once_for_a_pool_and_again_for_another() {
+        let names = vec![("Made-up Card".to_string(), BanStatus::Forbidden)];
+        let list = LimitationList::new(Format::Tcg, "June 2025 Lists (TCG)", "2025-06-01", None, names);
+        // The list's card has another print, whose own name the list does not write.
+        let print = Card { id: CardId(900_000_002), name: "Another print".into(), ..Card::default() };
+        let (name, alternate_ids) = ("Made-up Card".into(), vec![print.id]);
+        let first = Card { id: CardId(900_000_001), name, alternate_ids, ..Card::default() };
+        let mut state = BuilderState::new(Vec::new(), Deck::default(), "deck", StoredGroups::default(), "2026-12-21");
+        state.checks.history = Some(Rc::new(BanlistHistory::new(Format::Tcg, &[list])));
+        let kept = |state: &BuilderState| {
+            let kept = state.checks.reached.borrow();
+            kept.as_ref().map(|(lists, pool, _)| (Rc::as_ptr(lists).addr(), Arc::as_ptr(pool).addr()))
+        };
+        assert_eq!(state.on_the_lists(&print), None);
+        state.renew_pool(CardIndex::build(vec![first]));
+        assert_eq!(state.on_the_lists(&print).as_deref(), Some("Forbidden 2025\u{2013}now"), "the pool is another");
+        let held = kept(&state);
+        assert!(state.on_the_lists(&print).is_some() && kept(&state) == held);
+        state.renew_pool(CardIndex::build(vec![print.clone()]));
+        assert_eq!(state.on_the_lists(&print), None, "and another again");
+    }
 }

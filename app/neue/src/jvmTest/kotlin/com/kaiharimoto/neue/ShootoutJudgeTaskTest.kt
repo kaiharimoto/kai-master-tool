@@ -62,7 +62,7 @@ class ShootoutJudgeTaskTest {
         assertEquals(TaskState.DONE, tasks.last().state)
     }
 
-    /** B720: of two hands only the side counts, whatever else the model says; and a rated hand takes no side. */
+    /** B727: of two hands only the side counts, whatever else the model says; and a rated hand takes no side. */
     @Test
     fun aRatingGivenBesideASideIsNoAnswer(): Unit = runBlocking {
         val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))

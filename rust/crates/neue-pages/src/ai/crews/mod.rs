@@ -9,6 +9,7 @@
 
 pub mod block;
 mod hears;
+pub mod learns;
 mod wishes;
 
 use std::collections::VecDeque;
@@ -29,6 +30,7 @@ use crate::shell::{App, Held, Waker};
 use crate::work::Work;
 
 pub use hears::{hear, runs};
+use learns::Learns;
 pub use wishes::{Panel, Seen, Wish, Wishes};
 
 /// A question that waits for the person's yes, its own row (`Crews.TrayRow`).
@@ -235,6 +237,9 @@ pub trait Campaigns: Send + Sync {
     fn switched(&self, on: bool);
     /// `keepAwakeChanged(on)`.
     fn keep_awake(&self, on: bool);
+    /// `setLoginStart(on, said)`: the app started when the person logs in, or no more, and the setting kept as it then is; why it
+    /// is as it was.
+    fn login_start(&self, on: bool) -> Option<String>;
 }
 
 /// Everything that runs behind the page.
@@ -245,6 +250,8 @@ pub struct Made {
     pub sleep: Option<Arc<dyn Sleeps>>,
     /// Heavy Swarm.
     pub swarm: Option<Arc<dyn Campaigns>>,
+    /// Who holds what is learned of a deck.
+    pub learns: Option<Arc<dyn Learns>>,
 }
 
 /// Told by an engine that something it shows is another, from any thread.
@@ -284,6 +291,7 @@ pub struct Crews {
     pub(super) engine: Option<Arc<dyn Engine>>,
     sleep: Option<Arc<dyn Sleeps>>,
     swarm: Option<Arc<dyn Campaigns>>,
+    learns: Option<Arc<dyn Learns>>,
     /// What an engine asks of the window with.
     pub wishes: Wishes,
     /// What an engine says that it changed with.
@@ -302,12 +310,20 @@ pub struct Crews {
     next: VecDeque<(String, Job)>,
 }
 
+/// It goes with the window's app, and whoever waits for the window is told so.
+impl Drop for Crews {
+    fn drop(&mut self) {
+        self.wishes.close();
+    }
+}
+
 impl Held for Crews {
     fn make(app: &App) -> Self {
         Crews {
             engine: None,
             sleep: None,
             swarm: None,
+            learns: None,
             wishes: Wishes::new(app.waker.clone()),
             beat: Beat(Arc::default(), app.waker.clone()),
             told: 0,
@@ -380,6 +396,11 @@ pub fn sleeps(app: &App) -> Option<Arc<dyn Sleeps>> {
 /// Sleep given by itself, where no crews run: a phone sleeps on a deck too.
 pub fn sleeps_by(app: &mut App, sleep: Arc<dyn Sleeps>) {
     app.with(|crews: &mut Crews, _| crews.sleep = Some(sleep));
+}
+
+/// Who holds what is learned of a deck, for a course's study and its exam; none where no crews run, and nothing is held.
+pub fn learns(app: &App) -> Option<Arc<dyn Learns>> {
+    app.held::<Crews>()?.learns.clone()
 }
 
 /// Heavy Swarm, where it runs: whether its switch is on is the caller's to ask.

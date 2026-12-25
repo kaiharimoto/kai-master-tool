@@ -33,6 +33,7 @@ use crate::builder::{
 };
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
+use crate::feel::Event;
 use crate::fingers::{self, Finger, FingerPhase, Fingers};
 use crate::lean::Motion;
 use crate::shell::Field;
@@ -60,6 +61,8 @@ pub enum Input<'a> {
     Released(f32, f32, Button),
     /// The pointer left the window.
     Left,
+    /// The window lost the focus, and may never be told that a button came up: what it held goes back where it was.
+    Lost,
     /// A key went down: its name as the shortcut table names keys (`z`, `slash`, `delete`, `left`), and Ctrl (or
     /// Command), Shift and Alt.
     Key(&'a str, bool, bool, bool),
@@ -403,6 +406,11 @@ impl Desk {
                 let caption = self.caption.take().is_some();
                 let pointed = state.pointed.take().is_some();
                 Outcome { redraw: state.hovered.take().is_some() || caption || pointed, ..Outcome::default() }
+            }
+            Input::Lost => {
+                self.press = None;
+                let carried = state.carry.take().is_some();
+                Outcome { redraw: carried, handled: carried, ..Outcome::default() }
             }
             // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
             Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt) => {
@@ -764,7 +772,8 @@ impl Desk {
                     // Stay on the same slot, so Delete held down clears a row.
                     let ids = state.deck.section(section);
                     let next = at.min(ids.len().saturating_sub(1));
-                    state.selection = ids.get(next).map(|id| Selection::InDeck(*id, section, next));
+                    let there = ids.get(next).and_then(|id| state.cards.by_id(*id));
+                    state.selection = there.map(|card| Selection::InDeck(card.id, section, next));
                 }
             }
             DeskAction::ViewSelected => {
@@ -858,13 +867,14 @@ fn fire(state: &mut BuilderState, viewing: &mut Option<CardId>, press: &Press, g
 
 /// `action` done to `card` at `target` (`CardActions.onPool` / `onDeck`): what the mouse's table and the finger's both
 /// answer with.
+/// What it did is told, for a finger to feel it ([`crate::feel`]); a mouse feels nothing.
 pub(crate) fn act(
     state: &mut BuilderState,
     viewing: &mut Option<CardId>,
     target: Target,
     card: &Card,
     action: MouseAction,
-) {
+) -> Option<Event> {
     match target {
         Target::Pool(row) => on_pool(state, viewing, action, card, row),
         Target::Deck(section, at) => on_deck(state, viewing, action, card, section, at),
@@ -878,25 +888,29 @@ fn add(state: &mut BuilderState, card: &Card, side: bool) -> bool {
 }
 
 /// `CardActions.onPool`, with the pool's own `poolCursor` on a click.
-fn on_pool(state: &mut BuilderState, viewing: &mut Option<CardId>, action: MouseAction, card: &Card, row: usize) {
+fn on_pool(
+    state: &mut BuilderState,
+    viewing: &mut Option<CardId>,
+    action: MouseAction,
+    card: &Card,
+    row: usize,
+) -> Option<Event> {
     if action == MouseAction::Select {
         state.pool_cursor = row;
     }
     // The pool's Side switch trades its two adds.
     match desk_mouse::for_pool(action, state.prefs.pool_to_side) {
         MouseAction::Select => state.selection = Some(Selection::InPool(card.id, row)),
-        MouseAction::Add => {
-            add(state, card, false);
-        }
-        MouseAction::AddToSide => {
-            add(state, card, true);
-        }
+        MouseAction::Add => return add(state, card, false).then_some(Event::Added),
+        MouseAction::AddToSide => return add(state, card, true).then_some(Event::Added),
         MouseAction::View => {
             state.selection = Some(Selection::InPool(card.id, row));
             *viewing = Some(card.id);
+            return Some(Event::HoldOpened);
         }
         MouseAction::AddCopy | MouseAction::Remove | MouseAction::Inspect | MouseAction::PickUp => {}
     }
+    None
 }
 
 /// `CardActions.onDeck`.
@@ -907,7 +921,7 @@ fn on_deck(
     card: &Card,
     section: DeckSection,
     at: usize,
-) {
+) -> Option<Event> {
     match action {
         // While a group is drawn up the deck is chosen from, not edited: a click is a vote.
         MouseAction::Select if state.draft.is_some() => state.vote(card.id),
@@ -925,19 +939,31 @@ fn on_deck(
             }
         }
         MouseAction::Remove => {
-            state.remove_at(card, section, at as i32);
+            let gone = state.remove_at(card, section, at as i32);
             if let Some(Selection::InDeck(_, s, i)) = state.selection
                 && s == section
                 && i >= at
             {
                 state.selection = None;
             }
+            return gone.then_some(Event::Removed);
         }
         MouseAction::View => {
             state.selection = Some(Selection::InDeck(card.id, section, at));
             *viewing = Some(card.id);
+            return Some(Event::HoldOpened);
         }
         MouseAction::Add | MouseAction::AddToSide | MouseAction::Inspect | MouseAction::PickUp => {}
+    }
+    None
+}
+
+/// The card at `at` of `section` chosen, by the card it is whatever picture it is in; one the pool does not know is not, and what
+/// was chosen stays.
+fn choose(state: &mut BuilderState, section: DeckSection, at: usize) {
+    let id = state.deck.section(section).get(at).and_then(|id| state.cards.by_id(*id)).map(|card| card.id);
+    if let Some(id) = id {
+        state.selection = Some(Selection::InDeck(id, section, at));
     }
 }
 
@@ -950,8 +976,7 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
             let columns = view.frame.pieces.enlarged.unwrap_or_else(|| columns_of(section));
             let size = state.deck.section(section).len() as i32;
             if let Some(next) = grid_step::step(at as i32, size, columns, direction) {
-                let id = state.deck.section(section)[next as usize];
-                state.selection = Some(Selection::InDeck(id, section, next as usize));
+                choose(state, section, next as usize);
             } else if matches!(direction, StepDirection::Up | StepDirection::Down) {
                 let mut shown = vec![DeckSection::Main];
                 if state.prefs.extra_visible {
@@ -962,8 +987,11 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                 }
                 shown.retain(|s| !state.deck.section(*s).is_empty());
                 let here = shown.iter().position(|s| *s == section);
-                let there = here
-                    .and_then(|h| if direction == StepDirection::Down { h.checked_add(1) } else { h.checked_sub(1) });
+                // From a section put away, down is the first on show.
+                let there = match direction {
+                    StepDirection::Down => Some(here.map_or(0, |h| h + 1)),
+                    _ => here.and_then(|h| h.checked_sub(1)),
+                };
                 if let Some(target) = there.and_then(|t| shown.get(t)).copied() {
                     let size = state.deck.section(target).len() as i32;
                     let cols = view.frame.pieces.enlarged.unwrap_or_else(|| columns_of(target));
@@ -973,8 +1001,7 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                     } else {
                         (((size - 1) / cols) * cols + column).min(size - 1)
                     };
-                    let id = state.deck.section(target)[index as usize];
-                    state.selection = Some(Selection::InDeck(id, target, index as usize));
+                    choose(state, target, index as usize);
                 }
             }
         }

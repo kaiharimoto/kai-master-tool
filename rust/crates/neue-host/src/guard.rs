@@ -14,8 +14,6 @@
 //! and minutes that waited together end it once; there is no collector's heap to tell apart from the rest, so all of the process counts as what
 //! may rise; and Material's ground is still here, so there is no motion of its to hold.
 
-use std::sync::Arc;
-
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_core::kotlin;
@@ -24,10 +22,21 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::Exams;
+use neue_pages::ai::hearing;
+use neue_pages::ai::ladder::Ladders;
+use neue_pages::ai::playbook_series::PlaybookSeries;
+use neue_pages::ai::seminar;
+use neue_pages::effects::goldfish::GoldfishRuns;
+use neue_pages::lab::Labs;
 use neue_pages::library::{civil, fixed};
+use neue_pages::lounge::center;
+use neue_pages::mapper::Mappers;
+use neue_pages::mapper::series::Series;
+use neue_pages::mapper::training::Training;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
 use neue_pages::shootout::Shootouts;
+use neue_pages::study;
 use neue_pages::world::Worlds;
 use neue_pages::{backups, deck_files, present, site, sync, updates};
 use neue_profile::DataRoot;
@@ -35,7 +44,7 @@ use neue_profile::DataRoot;
 use crate::crash;
 use crate::health::Memory;
 use crate::log::{self, Log};
-use crate::{Host, owes_deck};
+use crate::{Host, Leaves, owes_deck};
 
 /// What it says to the run after one it ended (`MARKER`).
 const MARKER: &str = "operator/guard-restart.txt";
@@ -112,15 +121,27 @@ type Work = (&'static str, fn(&App) -> bool);
 const SWARM: &str = "swarm ";
 const UNITS: &str = "Heavy Swarm: ";
 
-/// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
-/// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 20] = [
+/// Kotlin's list (`restartBlockers`), in its order and its words: `tests/waits.rs` holds it to that list. Something new that a
+/// restart would cut short is a line in both.
+const WORK: [Work; 33] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
     (SWARM, |app| !crews::at_work(app).is_empty()),
     (UNITS, |app| crews::units_at_work(app).is_some()),
-    ("a course study", |app| app.held::<Studies>().is_some_and(|s| s.running)),
-    ("a course's exam", |app| app.held::<Studies>().is_some_and(|s| s.exam.running)),
+    ("a course study", |app| {
+        app.held::<Studies>().is_some_and(|s| s.running) || studies(app).is_some_and(study::Studies::runs)
+    }),
+    ("a course's exam", |app| {
+        app.held::<Studies>().is_some_and(|s| s.exam.running) || studies(app).is_some_and(study::Studies::sits)
+    }),
+    ("the microphone is open", hearing::microphone),
+    ("talk mode", hearing::talking),
+    ("Ai is speaking aloud", hearing::aloud),
+    ("the speech model is downloading", hearing::fetching),
     ("Ai's test scores", |app| app.held::<Exams>().is_some_and(Exams::running)),
+    ("a trial of the lab", |app| app.held::<Labs>().is_some_and(Labs::runs)),
+    ("a Gameplay Mapper run", |app| app.held::<Mappers>().is_some_and(Mappers::busy)),
+    ("the Mapper's training", |app| app.held::<Training>().is_some_and(Training::running)),
+    ("a goldfish run", |app| app.held::<GoldfishRuns>().is_some_and(|g| g.running().is_some())),
     ("a Shootout fit", |app| app.held::<Shootouts>().is_some_and(|s| s.thinking || s.versus.thinking)),
     ("Ai's exam on Shootout's hands", |app| app.held::<Shootouts>().is_some_and(|s| s.teach.exam_running())),
     ("Ai judging Shootout's hands again", |app| app.held::<Shootouts>().is_some_and(|s| s.compared().is_some())),
@@ -128,7 +149,12 @@ const WORK: [Work; 20] = [
     ("a duel over the network", |app| app.held::<Duels>().is_some_and(|d| d.networked() && d.can_leave())),
     ("an Ai vs Ai match", |app| app.held::<Duels>().is_some_and(|d| d.matches.running())),
     ("a review of a duel", |app| app.held::<Duels>().is_some_and(Duels::reviewing)),
+    ("simulated matches", |app| app.held::<Series>().is_some_and(|s| s.playing().is_some())),
+    ("the playbook's series", |app| app.held::<PlaybookSeries>().is_some_and(PlaybookSeries::running)),
     ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
+    ("the ladder", |app| app.held::<Ladders>().is_some_and(Ladders::running)),
+    ("the Lounge is open", center::is_open),
+    ("a seminar recording", seminar::bar::recording),
     ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
     ("a backup", |app| backups::working(app).is_some()),
     ("a sync", sync::running),
@@ -136,6 +162,11 @@ const WORK: [Work; 20] = [
     ("an update downloading", |app| updates::coming(app).is_some()),
     (UNSAVED, |app| owes_deck(app) && !app.builder.prefs.auto_save),
 ];
+
+/// The studies themselves: the panel's own say what these said on the last tick.
+fn studies(app: &App) -> Option<&study::Studies> {
+    app.held::<study::Studies>()
+}
 
 /// The names of all it can wait for, in order.
 pub fn waits_for() -> impl Iterator<Item = &'static str> {
@@ -264,6 +295,22 @@ impl Host {
         guard.ended = true;
     }
 
+    /// How the app is to close by itself now, where it was told to ([`Host::leaves`]): a copy of a deck with unsaved changes is
+    /// kept first, and the next start says where.
+    pub fn leaving(&mut self) -> Option<Leaves> {
+        let leaves = self.leaves.take()?;
+        let owed = owes_deck(&self.app) && !self.app.builder.prefs.auto_save;
+        if let Some(root) = self.app.folder.clone().filter(|_| owed) {
+            let now = log::now();
+            let (stamp, _) = stamps(now, (self.app.zone)(now));
+            if let Some(name) = recovered(&self.app, &root, &stamp) {
+                let words = format!("Your unsaved deck was kept as {name} in the recovered folder.");
+                let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+            }
+        }
+        Some(leaves)
+    }
+
     /// What a guard's restart left for this run, said once (`restartedNote`).
     pub fn restarted(&mut self, root: &DataRoot) {
         let Ok(bytes) = root.read(MARKER) else { return };
@@ -275,7 +322,7 @@ impl Host {
 
 /// The builder's deck as a `.ydkx` in the recovered folder (`recoveryCopy`), and its name. One whose name the folder will not
 /// take is called "deck".
-fn recovered(app: &App, root: &Arc<DataRoot>, stamp: &str) -> Option<String> {
+fn recovered(app: &App, root: &DataRoot, stamp: &str) -> Option<String> {
     let text = deck_files::whole(app)?;
     root.create_dir(RECOVERED).ok()?;
     let plain = |c: &char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '.' | '-');

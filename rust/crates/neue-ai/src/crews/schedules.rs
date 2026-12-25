@@ -156,7 +156,20 @@ impl Schedules {
         self.keep_yes(&s).map(|()| true)
     }
 
-    /// `delete(id)`: the person's; Settings' Delete is its only caller.
+    /// The yes to `id` taken back, where there is one.
+    fn drop_yes(&self, id: &str) -> Result<(), String> {
+        kept(&*self.files, CONFIRMED_PATH)?;
+        let mut next = self.confirmed();
+        let had = next.0.len();
+        next.0.retain(|(of, _)| of != id);
+        if next.0.len() == had {
+            return Ok(());
+        }
+        self.files.write(CONFIRMED_PATH, Some(&core::write_confirmed(&next).map_err(|why| why.what)?))
+    }
+
+    /// `delete(id)`: the person's; Settings' Delete is its only caller. Its yes goes first (B753), so that the same schedule
+    /// brought back by a sync asks again, and one that could not be deleted runs no more until it is confirmed.
     ///
     /// # Errors
     ///
@@ -166,6 +179,7 @@ impl Schedules {
         let mut all = self.known()?;
         let had = all.len();
         all.retain(|s| s.id != id);
+        self.drop_yes(id)?;
         if all.len() == had { Ok(()) } else { self.write(&all) }
     }
 

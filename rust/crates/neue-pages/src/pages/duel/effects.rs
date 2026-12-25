@@ -44,8 +44,11 @@ pub struct Effects {
     /// Changed with the library and its marks.
     revision: u64,
     played: FxPlayed,
-    /// The marks have been read, and whether they could be: ones this version cannot read are never written over.
-    marks: Option<bool>,
+    /// The marks were looked for.
+    marked: bool,
+    /// What was played since the marks were last written, while their file could not be read or written: made to what it holds
+    /// once it can be. One that is there and does not read is never written over.
+    owed: Vec<(Vec<FxPlayedUse>, bool, i64)>,
     trust: RefCell<Option<(u64, Rc<FxTrust>)>>,
     /// The scripts were handed in, and no folder is read.
     handed: bool,
@@ -95,9 +98,9 @@ impl Effects {
         self.cards = pool.clone();
         self.found = Vec::new();
         self.names = self.root.as_ref().and_then(|root| root.list(FOLDER).ok()).unwrap_or_default();
-        self.waiting = effects::listed(&self.names);
+        self.waiting = effects::kept(&self.names);
         self.waiting.reverse();
-        if self.marks.is_none() {
+        if !self.marked {
             self.read_marks();
         }
         if self.waiting.is_empty() {
@@ -200,20 +203,20 @@ impl Effects {
     // ---- "played by you" -------------------------------------------------------------------------------------------------
 
     fn read_marks(&mut self) {
-        self.marks = Some(true);
-        match self.text(PLAYED) {
-            None => {}
-            Some(Ok(text)) if kotlinx::decode::<FxPlayed>(&text, &fx_library::JSON).is_ok() => {
-                self.played = FxPlayed::decode(Some(&text));
-            }
-            Some(_) => {
-                self.marks = Some(false);
-                self.unsaid.push(format!(
-                    "The marks of the effects you have played cannot be read by this version. The file is left as it is, in \
-                     {FOLDER}/{PLAYED}."
-                ));
-            }
+        self.marked = true;
+        match self.marks_there() {
+            Some(played) => self.played = played,
+            None => self.unsaid.push(format!(
+                "The marks of the effects you have played cannot be read by this version. The file is left as it is, in \
+                 {FOLDER}/{PLAYED}."
+            )),
         }
+    }
+
+    /// The marks as their file has them now, none where there is no file; none at all where it is there and does not read.
+    fn marks_there(&self) -> Option<FxPlayed> {
+        let Some(text) = self.text(PLAYED) else { return Some(FxPlayed::decode(None)) };
+        kotlinx::decode::<FxPlayed>(&text.ok()?, &fx_library::JSON).ok()
     }
 
     /// The marks.
@@ -221,23 +224,46 @@ impl Effects {
         &self.played
     }
 
-    /// `played(uses, kept)`: a use the person made kept, or its group undone: the marks follow.
+    /// `played(uses, kept)`: a use the person made kept, or its group undone: the marks follow. Each change is made to what the
+    /// file holds then, which another device's marks may have come into since it was read.
     pub fn play(&mut self, uses: &[FxPlayedUse], kept: bool, at: i64) {
         if uses.is_empty() {
             return;
         }
-        let next = if kept { self.played.mark(uses, at) } else { self.played.unmark(uses) };
-        if next == self.played {
+        let made = |marks: &FxPlayed, (uses, kept, at): &(Vec<FxPlayedUse>, bool, i64)| {
+            if *kept { marks.mark(uses, *at) } else { marks.unmark(uses) }
+        };
+        let change = (uses.to_vec(), kept, at);
+        let next = made(&self.played, &change);
+        // Marks not read yet may hold what is taken back.
+        if next == self.played && kept {
             return;
         }
-        self.played = next;
-        self.revision += 1;
-        let Some(root) = self.root.as_ref().filter(|_| self.marks == Some(true)) else { return };
-        let wrote = root
-            .create_dir(FOLDER)
-            .and_then(|()| root.write(&format!("{FOLDER}/{PLAYED}"), self.played.encode().as_bytes()));
-        if let Err(why) = wrote {
-            self.unsaid.push(format!("The marks of the effects you have played could not be kept: {why}"));
+        self.show_marks(next);
+        self.owed.push(change);
+        let Some(root) = self.root.clone() else { return self.owed.clear() };
+        let Some(there) = self.marks_there() else { return };
+        let whole = self.owed.iter().fold(there.clone(), |marks, change| made(&marks, change));
+        let wrote = if whole == there {
+            Ok(())
+        } else {
+            root.create_dir(FOLDER).and_then(|()| root.write(&format!("{FOLDER}/{PLAYED}"), whole.encode().as_bytes()))
+        };
+        match wrote {
+            Ok(()) => {
+                self.owed.clear();
+                self.show_marks(whole);
+            }
+            Err(why) => {
+                self.unsaid.push(format!("The marks of the effects you have played could not be kept: {why}"));
+            }
+        }
+    }
+
+    fn show_marks(&mut self, marks: FxPlayed) {
+        if self.played != marks {
+            self.played = marks;
+            self.revision += 1;
         }
     }
 

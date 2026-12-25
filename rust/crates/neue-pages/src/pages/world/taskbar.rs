@@ -13,6 +13,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::view::{View, key_of, taskbar_height};
 use super::{AI_CELL, APPS, CELL, FOLLOW, HOME, NOTICES, RAN, SKIP, STOP};
+use crate::ai::face;
 use crate::shell::{App, Row, keys};
 use crate::world::{Worlds, on_worlds};
 
@@ -145,7 +146,13 @@ impl View<'_> {
         // Awake, the line says what its plate says, in the same words.
         let status = self.avatar_status().filter(|_| !desk.avatar.asleep());
         let line = status.map_or_else(|| desk.avatar.status().to_string(), |s| s.words(CAPTION_DESK).text());
-        let home = Node::space().outside(vec![
+        // Asleep it is its still mark; kept at home it works there; out on the desktop its home is empty.
+        let within = match (desk.avatar.asleep(), prefs.avatar) {
+            (true, _) => Some(face::mark(self.kit, self.app, 28.0, self.app.assistant())),
+            (false, false) => Some(face::in_the_world(self.kit, self.app, 28.0)),
+            (false, true) => None,
+        };
+        let home = Node::stack((Bias::CENTER, Bias::CENTER), within.into_iter().collect()).outside(vec![
             Modifier::Width(self.px(28.0)),
             Modifier::Height(self.px(28.0)),
             Modifier::Named(HOME.into()),

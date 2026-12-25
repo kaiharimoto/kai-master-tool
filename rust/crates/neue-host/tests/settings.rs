@@ -12,6 +12,7 @@ use neue_core::stored::generated::{PrepDoc, PrepProfile, WindowBounds};
 use neue_host::pool::Ended;
 use neue_host::{Host, builder, crash, crash_report, seed};
 use neue_kit::fonts::Fonts;
+use neue_pages::ai::face::hold_still;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
@@ -35,6 +36,7 @@ fn root() -> (tempfile::TempDir, DataRoot) {
 
 fn open(root: &DataRoot) -> Host {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    hold_still(&mut host.app, true);
     host.set_window(WINDOW.0, WINDOW.1, 1.0);
     host
 }
@@ -272,4 +274,33 @@ fn a_deck_whose_groups_do_not_read_is_edited_and_saved_as_any_other() {
     assert!(says(&mut host, "The deck was not saved"));
     press(&mut host, DeskAction::NewDeck);
     assert_eq!((stored().as_str(), host.app.builder.name.as_str()), ("Edited", "Edited again"));
+}
+
+/// The deck the person made their default is the one the app opens with, whichever was saved last (`StartingDeck.pick`, B349).
+#[test]
+fn the_default_deck_is_the_one_it_opens_with() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let first = host.app.builder.deck_id.clone().expect("a deck");
+    host.app.builder.new_deck();
+    host.app.builder.name = "Lanterns".into();
+    std::thread::sleep(Duration::from_millis(5));
+    neue_pages::library::save_builder(&mut host.app).expect("saved");
+    let last = host.app.builder.deck_id.clone().expect("a deck");
+    host.closing();
+    drop(host);
+    let mut host = open(&root);
+    assert_eq!(host.app.builder.deck_id.as_ref(), Some(&last), "with none, the one saved last");
+    host.app.update_settings(|s| s.default_deck_id = Some(first.clone()));
+    host.dispatch(Input::Tick);
+    host.closing();
+    drop(host);
+    let mut host = open(&root);
+    assert_eq!(host.app.builder.deck_id.as_ref(), Some(&first));
+    // One that is not there any more is nobody's default.
+    host.app.update_settings(|s| s.default_deck_id = Some("gone".into()));
+    host.dispatch(Input::Tick);
+    host.closing();
+    drop(host);
+    assert_eq!(open(&root).app.builder.deck_id.as_ref(), Some(&last));
 }

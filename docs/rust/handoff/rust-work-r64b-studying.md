@@ -21,7 +21,7 @@
   - Done: the crate `neue-ai`, with the folders that are this device's alone (`private_folders.rs`: the command-line apps'
     own, a turn's files, and the move of the keys' file from its place before 1.0.99). The keys are `neue-store`'s
     `secrets.rs`, from `release-prep/installs`: this crate has none of its own.
-  - Open from the review of R6.7a, three mistakes no case asks: `combos::reach` left out of `puzzle_table::step`; who
+  - Open from the review of R6.7a, three mistakes no case asks (closed on 24 December, `hunt/ai`): `combos::reach` left out of `puzzle_table::step`; who
     `puzzle_table::greedy` attacks with, and in what order; the words of the optimization's own bounds.
   - Done: requests that stream, `neue-net/src/live.rs`. An answer comes a line at a time from a thread of its own; a stop
     ends it at once in every state and shuts its connection; no redirect is followed; every address a name leads to is
@@ -236,5 +236,80 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   question asked while the conversation is empty stands in place of the greeting: in Kotlin the greeting hides it, so a
   schedule confirmed from Settings in a new conversation waits for ever. A connection's models are asked for as an editor
   opens, never at an address the setup would refuse a key.
-- **Not here yet**, and said where a person would look: "Start when you log in"; "Studies as swarms" (a course study is another
-  slice); an agent that runs Ai's own code (R7.6b); what a course's exam or a paired series would tell Heavy Swarm's gates.
+- **Presses go one after the other** in a lane of their own (`crews::does`, `crews::swarms`), so Pause and then Go on come
+  out as they were pressed.
+- **Studies as swarms** is a switch now (`rows/assistant.rs`). `ai/crews/learns.rs` is what a study or an exam asks, and
+  `neue-app/src/learning.rs` holds a deck to one study, exam or sleep at a time and runs a study as its crew's task. Nothing
+  asks it yet: once the studies (`neue-pages/src/study`, R6.7e) are on the base, `mod.rs`, `exams.rs` and `step.rs` there join it
+  (`studies` round the loop, `sits` round the exam, `Works.agent` into the caller beside `study`, each round's use into `spent`).
+- **Where it stands, 24 December**: joined to the lead's branch as far as `61349e505`; the rest, to `461a54242`, waits to be
+  read. After its last merge of the lead's branch clippy and `neue-lanes`' laws were run, and not the pages' whole suite again.
+- **Not here yet**, and said where a person would look: "Start when you log in" (the operator's session has the keeper in hand;
+  `login_start` in `brains.rs` is its place); an agent that runs Ai's own code (R7.6b); a paired series for Heavy Swarm's
+  gates (`Home::series` in `brains.rs`, once the match page's series are on the base, with a test that the deals a gate named
+  are the ones played); `engine_busy` once the Mapper is on the base.
+- **Claude at the desk and the crews** (`desk_crew`, over `rust-work/r68a` at `8eab99288`, merged in here): `CrewRuns` in
+  `neue-operator/src/desk.rs`, answered by `neue-app/src/desk_crews.rs` over the same crews as the page's. What it begins says
+  that Claude began it, its brief is Claude's words, and a draft it decides is journalled as the operator's. `start` reads the
+  form in the window and begins on the server's own thread: beginning waits for the window. `neue-operator/tests/law.rs` holds
+  that nothing but `operate/crew.rs` works the crews.
+- **Two mends in Kotlin** with their tests, read by critic A by hash: kept private.
+- **One study or exam at a time** also of the same course, and a study says who ended it: by its own stop it is `Stopped`, and
+  otherwise `Failed` in the words its course is put on hold with (improve/a's three).
+- **Red, and another's**: `tools_pins` for `AiMapper.kt`, changed on the lead's base after the Mapper's tools were ported.
+- **improve/a's four planted mistakes**: three are caught now (what learns about a deck, and an Undo behind a slow Keep in the
+  same lane). The fourth, `goes_on` in `hears.rs` not looking at what waits in the lane, changes nothing: what goes on there
+  stops every later one of the lane by itself.
+- **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.
+- **"Not in this version yet"** (on the base `5c349adf5`): what is left of the list in `neue-pages/tests/not_here_yet.rs` is
+  another session's. Where a window was given nothing at all it says so in other words (`shell::app::no_model`). Settings'
+  *Drawing* and *Memory at rest* are gone. `tests/every_action.rs` holds that no key but Ai's voice is said to be for later.
+- **A gap found by it**: the key of Editor Suggestions (`GUIDE_EDITOR`) did nothing; it turns the mode on and off now.
+- **Voice at the table reached nobody**: both shells give a table its network before the pages their sound, and the first makes
+  `Duels`, whose ear was taken only then. `Duels::finds_the_voice` looks for it whenever the table is used.
+- **What the shells hand the pages** is a list with a reason, held both ways, in `neue-pages/tests/seams.rs`: a new way in that
+  neither shell gives fails there. Read from it: a series with the brain and without said nowhere how far it was (Test scores
+  says it now), and one trainer was given twice. No other way in is given by tests alone and wanted by the app.
+- **Kotlin's own**: nothing calls `BrainPairsRunner.stop()`, so a series the person stops says that it "ended", there and here.
+- **The real window walked** (`tools/rewrite/window-walk.py`, its README says how): nineteen steps on Linux. It found B780 to
+  B783, all mended: an input method (`neue-host/src/compose.rs`, drawn by `Kit::making`), a field's words and caret for a screen
+  reader (`neue-host/src/reader.rs`), a field with no name, and zen's corner left behind for a reader.
+- **Not run by anybody yet**: `window-walk.ps1` (no Windows here) and `window-walk.yml`, which waits in `tools/rewrite/` for the
+  lead. No Mac walk.
+- **Android's composing region today**: `GameTextInput` hands the whole text, half-made words in it, and the field takes all of it as
+  Kotlin's does, so a search runs on half a word there. Only the builder's search and the companion underline it.
+- **Ten minutes at the window** (`tools/rewrite/ten-minutes.py`): 360 presses over 14,000 cards with pictures and 300 decks, drawn on
+  the processor, four cores of a cloud machine, a release build *without* link-time optimisation (the shipping one needs more memory
+  than there is here). Milliseconds from the press until its frame is handed over, the middle and the one 19 in 20 are under; one run
+  each, so take a tenth either way.
+
+  | | 1920 by 1080, before | after | 3840 by 2160, before | after |
+  | --- | --- | --- | --- | --- |
+  | Builder | 16 / 50 | 13 / 49 | 39 / 149 | 28 / 136 |
+  | Decks | 27 / 36 | 14 / 22 | 45 / 53 | 21 / 38 |
+  | Duel | 12 / 17 | 9 / 15 | 29 / 50 | 17 / 41 |
+  | Settings | 7 / 18 | 4 / 7 | 21 / 31 | 8 / 16 |
+  | All | 15 / 37 | 12 / 34 | 35 / 107 | 21 / 91 |
+  | The worst | 76 | 61 | 188 | 180 |
+
+  Mended: B784, B785, B786. **Still slow**, by where the time goes:
+  - *Whatever makes the deck's cards another size* (K, Shift K, a pane hidden, F11, a card added, and the first look at the Builder after
+    a long while elsewhere): 40 to 55 ms, 115 to 165 at 4K, nearly all of it the foil of every card shaded anew, on one core.
+    Shared over the cores now (below); what is left is mostly Skia's, drawing each card on one core.
+  - *Opening Decks*, 40 ms, before anything is drawn: the tags of three hundred decks the first time, and a guide's file looked for
+    beside each, every time. The guides' could be kept until one is written.
+  - *Filters opened* (F), *a card let go of* and *a letter in the search*, 15 to 35 ms before drawing: the page laid out and its words shaped.
+  - *The wheel over the pool*, up to 100 ms at 4K when a row of new pictures comes in: opened and shaded in that frame.
+  - Not in the numbers: how long a press waits for the window, and what a screen reader is told after each frame (one was on).
+- **The foil shaded by several cores** (`neue-foil/src/helpers.rs`): a card's foil is cut in strips of rows, whoever asked takes them
+  like the rest and waits only for strips the others took. The helpers sleep on a channel, with no clock; with whoever asks they are one
+  fewer than the cores, eight at most, two on Android. Under 8,000 pixels it is done alone. Three at it do a card in half the time. A card's empty middle
+  is passed over by runs, which is a fifth less for one alone. To the byte the same, in every kind at three densities.
+  With Skia's `graphics::init` put in for the measuring (it is r76b's, not here), one run each, before and after this alone:
+  1920 by 1080, Builder 12 / 48 and 12 / 42, the worst 58 and 52; 3840 by 2160, Builder 26 / 112 and 24 / 107, the Duel's
+  19 in 20 41 and 29, all pages' 79 and 66, the worst 164 and 132. Only four cores were there to try, so eight is a guess.
+- **Guides' files on Decks**: the folder is listed once and only the books there are opened, not one looked for beside every deck.
+  Decks from Shootout: 40 to 22 ms, 48 to 30 at 4K.
+- **Filters the first time**: the monster types of fourteen thousand cards were sorted to list some twenty-five; each is asked about
+  once now, 22 ms before drawing where it was 27 to 38. **A letter in the search** has nothing to mend: 6 ms before drawing, 25 to
+  draw, and only the cards that were not in the list before are shaded.

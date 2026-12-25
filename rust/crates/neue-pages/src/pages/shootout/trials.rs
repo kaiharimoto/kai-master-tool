@@ -86,7 +86,7 @@ fn when(at: i64, zone: fn(i64) -> i64) -> String {
 
 /// The number's own title.
 fn title(app: &App, s: &Shootouts, listed: &Listed) -> String {
-    let ai = &app.settings().ai.name;
+    let ai = app.assistant();
     let card = |id: i32| card_name(app, id).unwrap_or_else(|| id.to_string());
     let at = |of: &Stratum| words::stratum(*of);
     match &listed.behind {
@@ -278,7 +278,7 @@ impl Dialog for Trials {
             return Some(kit.working("Reading every trial", None));
         };
         let alone = s.stand.as_ref().is_none_or(crate::shootout::Stand::alone);
-        let line = Line { kit, app, s, alone, ai: &app.settings().ai.name };
+        let line = Line { kit, app, s, alone, ai: app.assistant() };
         let shown = trials.iter().take(MOST).enumerate();
         let mut lines: Vec<Node> = shown.map(|(i, t)| line.draw(i, t, self.doing(&t.0.id))).collect();
         if trials.len() > MOST {

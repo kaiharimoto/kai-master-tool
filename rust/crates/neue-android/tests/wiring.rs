@@ -13,6 +13,7 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
     for line in [
         "MainEvent::LostFocus => { self.host.set_focused(false);",
         "MainEvent::GainedFocus => { self.host.set_focused(true);",
+        "neue_pages::sound::sound_over(&mut host.app, system.clone(), Arc::new(SystemSpeaker));",
         "if key.action() == KeyAction::Up { let outcome = self.host.dispatch(Input::LetGo(Some(name)));",
     ] {
         assert_eq!(shell.matches(line).count(), 1, "{line}");
@@ -21,4 +22,102 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
     let key = shell.split("fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {").nth(1).expect("it hears keys");
     let (up, measured) = (key.find("Input::LetGo").expect("up"), key.find("self.measure()").expect("measured"));
     assert!(up < measured);
+}
+
+/// What Rust asks of the activity has one number on both sides.
+#[test]
+fn an_ask_has_the_number_java_knows_it_by() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let asks = include_str!("../src/asks.rs");
+    let what = asks.split("pub mod outcome").next().expect("the asks come first");
+    let mut held = 0;
+    for line in what.lines().filter_map(|line| neue_core::kotlin::trim(line).strip_prefix("pub const ")) {
+        let (name, number) = line.trim_end_matches(';').split_once(": i32 = ").expect("a number");
+        assert!(java.contains(&format!("static final int {name} = {number};")), "{name} is {number}");
+        held += 1;
+    }
+    assert!(held > 25, "{held}");
+}
+
+/// Kotlin's `DataFolderProvider`, whose folder is lent read only and only to the system: the manifest and the Java say no more than
+/// it does, and leave to `neue_host::lent` what may be seen.
+#[test]
+fn the_data_folder_is_lent_to_the_system_alone_and_only_to_be_read() {
+    let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));
+    let ours = plain(include_str!("../apk/src/main/AndroidManifest.xml"));
+    let lent = |manifest: &str| {
+        let at = manifest.find("android:name=\".DataFolderProvider\"").expect("it is there");
+        manifest[at..].split("</provider>").next().unwrap_or_default().to_string()
+    };
+    assert_eq!(lent(&ours), lent(&kotlin));
+    assert!(lent(&ours).contains("android:permission=\"android.permission.MANAGE_DOCUMENTS\""));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/DataFolderProvider.java");
+    for none in [
+        "java.io.File;",
+        "new File(",
+        "FLAG_SUPPORTS_WRITE",
+        "FLAG_SUPPORTS_DELETE",
+        "FLAG_SUPPORTS_CREATE",
+        "listFiles",
+    ] {
+        assert!(!java.contains(none), "{none}");
+    }
+    for asks in ["Rust.lent(files(), id, inside)", "Rust.lentOpen(files(), documentId, mode)", "Rust.lentUnder("] {
+        assert_eq!(java.matches(asks).count(), 1, "{asks}");
+    }
+}
+
+/// Android's own turning of an app that opens the camera stops the app and starts it again, and a take ends with the app out of
+/// sight: twice on the emulator's tablet, two seconds after the camera opened. Neither word goes on an activity.
+#[test]
+fn android_neither_turns_nor_restarts_the_app_as_the_camera_opens() {
+    let manifest = include_str!("../apk/src/main/AndroidManifest.xml");
+    let head = manifest.split("<activity").next().expect("the application's own");
+    for what in ["ALLOW_FORCE_ROTATION", "ALLOW_REFRESH"] {
+        let line = format!(
+            "<property android:name=\"android.window.PROPERTY_CAMERA_COMPAT_{what}\" android:value=\"false\" />"
+        );
+        assert_eq!(head.matches(&line).count(), 1, "{what}");
+    }
+}
+
+/// Both of a guide's pages are answered with the app's own policy: the one the page carries, and no more.
+#[test]
+fn a_guides_window_says_what_its_pages_may_do() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/GuideActivity.java");
+    let said = java.split("String POLICY =").nth(1).expect("it has one");
+    let said = said.split("\n\n").next().expect("its lines");
+    let policy: String = said.split('"').skip(1).step_by(2).collect();
+    let home = include_str!("../../../../app/neue/src/commonMain/composeResources/files/guide/home.html");
+    let own = home.split("Content-Security-Policy\" content=\"").nth(1).and_then(|rest| rest.split('"').next());
+    assert_eq!(policy, format!("{}; webrtc 'block'", own.expect("the page has one")));
+    assert_eq!(java.matches("singletonMap(\"Content-Security-Policy\", POLICY)").count(), 1);
+    assert_eq!(java.matches("new WebResourceResponse(\"text/html\"").count(), 1, "one way for a page to be answered");
+}
+
+/// A turn, a fold, a window made smaller, a keyboard put in or a larger text lays the page out anew and never makes the activity
+/// again, for whatever Kotlin's is not made again for: a new one opens on the builder with nothing in the hand.
+#[test]
+fn the_activity_is_made_again_for_nothing_kotlin_s_is_not() {
+    let own = |manifest: &str, name: &str| {
+        let at = manifest.find(&format!("android:name=\"{name}\"")).expect("the activity");
+        let words = manifest[at..].split("android:configChanges=\"").nth(1).expect("what it hears of");
+        words.split('"').next().unwrap_or_default().split('|').map(str::to_string).collect::<Vec<_>>()
+    };
+    let kotlin = own(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"), ".MainActivity");
+    let ours = own(include_str!("../apk/src/main/AndroidManifest.xml"), ".NeueActivity");
+    assert!(kotlin.len() > 10, "{kotlin:?}");
+    assert_eq!(ours, kotlin);
+}
+
+/// What waits is heard before the time that went by is acted on: two taps 231 ms apart, both waiting behind a slow frame, opened the
+/// card for the first of them on the emulator's phone.
+#[test]
+fn fingers_are_heard_before_the_clock() {
+    let shell = shell();
+    let turn = shell.split("while !shell.gone {").nth(1).expect("its loop");
+    let at = |line: &str| turn.find(line).unwrap_or_else(|| panic!("{line}"));
+    let heard = at("app.poll_events(Some(Duration::ZERO), |event| shell.event(event)); shell.after_events();");
+    assert!(heard < at("shell.next_look()"));
 }

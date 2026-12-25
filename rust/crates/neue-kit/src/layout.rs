@@ -220,6 +220,9 @@ pub enum Modifier {
     WordsOver,
     /// A text field's value, read as its `EditableText`.
     Editable(String),
+    /// `Modifier.holdsKey(words)`: what is inside holds a key, a password or a pairing code, and these are its words now
+    /// ([`Placed::keys_shown`]). Nobody sees or hears a difference.
+    HoldsKey(String),
     /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
     /// and read where it is drawn; laid out at its own size, so nothing round it moves. -1 is half a turn
     /// (`rotate(180f)`).
@@ -719,6 +722,8 @@ pub struct Placed {
     pub silent: bool,
     /// What is read of the box itself.
     pub reads: Vec<(Property, String)>,
+    /// The key it holds.
+    holds_key: Option<String>,
     /// How many times its size what is inside is drawn, about its centre.
     pub scale: Option<f32>,
     /// How what is inside is turned.
@@ -881,6 +886,7 @@ impl Placed {
             through: None,
             silent: false,
             reads: Vec::new(),
+            holds_key: None,
             scale: None,
             turned: None,
             layer: None,
@@ -969,6 +975,25 @@ impl Placed {
     /// scrolled to what it does not show.
     pub fn whole(&self, name: &str) -> Option<[f32; 4]> {
         self.whole_within(name, Drawn::AS_LAID)
+    }
+
+    /// The same of every box whose name begins with `prefix`, all in one walk: the first of each name.
+    pub fn wholes(&self, prefix: &str) -> Vec<(String, [f32; 4])> {
+        let mut out = Vec::new();
+        self.wholes_within(prefix, Drawn::AS_LAID, &mut out);
+        out
+    }
+
+    fn wholes_within(&self, prefix: &str, drawn: Drawn, out: &mut Vec<(String, [f32; 4])>) {
+        let drawn = self.layered(drawn);
+        if let Some(name) = self.name.as_ref().filter(|name| name.starts_with(prefix))
+            && !out.iter().any(|(first, _)| first == name)
+        {
+            out.push((name.clone(), drawn.rect(self.bounds)));
+        }
+        for child in &self.children {
+            child.wholes_within(prefix, drawn, out);
+        }
     }
 
     fn whole_within(&self, name: &str, drawn: Drawn) -> Option<[f32; 4]> {
@@ -1065,6 +1090,20 @@ impl Placed {
     pub fn readings(&self) -> Vec<Reading> {
         let mut out = Vec::new();
         self.read_within(None, Drawn::AS_LAID, &mut out);
+        out
+    }
+
+    /// What on it holds a key, a password or a pairing code, shown or as dots (`KeysShown.spots`): where the whole of it stands,
+    /// whatever cuts it off or lies over it, and what it holds. Whoever hands on a picture or the words of the page covers it.
+    #[must_use]
+    pub fn keys_shown(&self) -> Vec<([f32; 4], &str)> {
+        fn within<'a>(p: &'a Placed, drawn: Drawn, out: &mut Vec<([f32; 4], &'a str)>) {
+            let drawn = p.layered(drawn);
+            out.extend(p.holds_key.as_deref().map(|words| (drawn.rect(p.bounds), words)));
+            p.children.iter().for_each(|child| within(child, drawn, out));
+        }
+        let mut out = Vec::new();
+        within(self, Drawn::AS_LAID, &mut out);
         out
     }
 
@@ -1467,6 +1506,8 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::Editable(value) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }
+        Modifier::HoldsKey(words) if words.is_empty() => chain(node, rest, constraints),
+        Modifier::HoldsKey(words) => wrapped(node, rest, constraints, |p| p.holds_key = Some(words.clone())),
         Modifier::Layered(layer) => wrapped(node, rest, constraints, |p| p.layered = Some(layer.clone())),
         Modifier::Over(over) => {
             let mut inner = chain(node, rest, constraints);
@@ -2128,6 +2169,10 @@ mod tests {
         let across = card(Turned::by(90.0));
         near(&across, "card", [20.0, 30.0, 80.0, 70.0]);
         near(&across, "corner", [74.0, 30.0, 80.0, 40.0]);
+        // Every one that begins so is found in one walk where each is by its own name.
+        let named = |prefix: &str| across.wholes(prefix);
+        assert_eq!(named("c").iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["card", "corner"]);
+        assert!(named("c").iter().all(|(name, r)| across.whole(name) == Some(*r)) && named("corners").is_empty());
         assert_eq!(across.pressed(77.0, 65.0).map(|(press, _)| press.name.as_str()), Some("top"));
         assert!(across.pressed(35.0, 22.0).is_none(), "nothing is where it was laid");
         near(&card(Turned::by(180.0)), "corner", [60.0, 74.0, 70.0, 80.0]);

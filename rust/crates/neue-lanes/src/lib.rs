@@ -43,6 +43,7 @@ mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
+mod duel_stores;
 mod duel_table;
 mod duel_tables;
 mod duel_talk;
@@ -71,6 +72,7 @@ mod input;
 mod key_scrub;
 mod lab;
 mod lab_book;
+mod ladder_book;
 mod layout;
 mod learn;
 mod learn_brain;
@@ -215,6 +217,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
+    LaneRunner { name: "deck-file", at_least: 100, answer: runners::deck_file },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-history", at_least: 48, answer: deck::deck_history },
@@ -247,7 +250,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-eval-sets", at_least: 12, answer: |i| effects::packed(eval::ai_eval_sets(i)) },
     LaneRunner { name: "ai-trust", at_least: 807, answer: |i| effects::packed(eval::ai_trust(i)) },
     LaneRunner { name: "ai-trials", at_least: 67, answer: |i| effects::packed(eval::ai_trials(i)) },
-    LaneRunner { name: "ai-puzzles", at_least: 548, answer: |i| effects::packed(eval::ai_puzzles(i)) },
+    LaneRunner { name: "ai-puzzles", at_least: 613, answer: |i| effects::packed(eval::ai_puzzles(i)) },
     LaneRunner { name: "ai-optimize", at_least: 49, answer: |i| effects::packed(eval::ai_optimize(i)) },
     LaneRunner { name: "web-search", at_least: 140, answer: |i| effects::packed(ai_reach::web_search(i)) },
     LaneRunner { name: "web-text", at_least: 33, answer: |i| effects::packed(ai_reach::web_text(i)) },
@@ -370,6 +373,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-files", at_least: 22, answer: train::mapper_files },
     LaneRunner { name: "mapper-library", at_least: 42, answer: mapper::mapper_library },
     LaneRunner { name: "mapper-puzzle", at_least: 20, answer: mapper::mapper_puzzle },
+    LaneRunner { name: "mapper-replay", at_least: 6, answer: mapper::mapper_replay },
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
@@ -402,6 +406,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
+    LaneRunner { name: "ladder-book", at_least: 101, answer: |i| effects::packed(ladder_book::ladder_book(i)) },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-lines", at_least: 15, answer: |i| effects::packed(duel_series::search_lines(i)) },
@@ -411,6 +416,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "search-value", at_least: 88, answer: duel_search::search_value },
     LaneRunner { name: "search-versions", at_least: 34, answer: duel_search::search_versions },
     LaneRunner { name: "search-words", at_least: 17, answer: duel_search::search_words },
+    LaneRunner { name: "duel-stores", at_least: 60, answer: duel_stores::duel_stores },
     LaneRunner { name: "table-cue", at_least: 163, answer: duel_search::table_cues },
     LaneRunner { name: "search-worlds", at_least: 148, answer: duel_search::search_worlds },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
@@ -428,6 +434,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "guide-drawings", at_least: 69, answer: guide_ink::guide_drawings },
     LaneRunner { name: "session-report", at_least: 33, answer: sheets::session_report },
     LaneRunner { name: "sheet-pages", at_least: 6, answer: sheets::sheet_pages },
+    LaneRunner { name: "siding-guide", at_least: 10, answer: sheets::siding_guide },
     LaneRunner { name: "guide-export", at_least: 41, answer: guide_export::guide_export },
     LaneRunner { name: "guide-facts", at_least: 243, answer: guide::guide_facts },
     LaneRunner { name: "guide-flow", at_least: 71, answer: guide_flow::guide_flow },

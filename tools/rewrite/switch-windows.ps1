@@ -8,8 +8,7 @@ $Kotlin = Resolve-Path $Kotlin; $Rust = Resolve-Path $Rust
 $folder = "$env:LOCALAPPDATA\NeueMasterTool"
 $exe = "$folder\NeueMasterTool.exe"
 $data = "$env:APPDATA\NeueMasterTool"
-# The Rust preview's own, by neue-profile's `plan`.
-$rustData = "$env:LOCALAPPDATA\NeueRsPreview"
+$reads = Join-Path $PSScriptRoot 'switch-read.py'
 $work = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\switch"
 
 function Say($words) { Write-Host $words; Add-Content $Report "- $words" }
@@ -44,12 +43,28 @@ function Shortcuts {
   $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
   Get-ChildItem $places -Recurse -Filter 'Neue*.lnk' -ErrorAction SilentlyContinue
 }
-# The files a person made, but not the database: the app that is running writes that one.
-function Sums { Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Sort-Object FullName | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies
+# the Rust app's first start is to make. What was in backups\ before is a person's too.
+function Sums {
+  Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Where-Object { -not $_.FullName.StartsWith("$data\backups\before-") } |
+    Sort-Object FullName | ForEach-Object { "$((Get-FileHash $_.FullName).Hash) $($_.Length) $($_.FullName)" }
+}
+# Whether they are as they were. Each that is not is said as it was (<=) and as it is (=>): all of it is made up.
+function As-Before {
+  $changed = @(Compare-Object @($script:before -split "`n") @(Sums))
+  foreach ($one in $changed) { Say "$($one.SideIndicator) $($one.InputObject)" }
+  $changed.Count -eq 0
+}
 # An installer run by hand, its log kept: how it ended.
 function Install($msi, $how, $name) {
   $run = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", $how, '/norestart', '/l*v', "`"$work\$name.msi.log`"" -Wait -PassThru
   $run.ExitCode
+}
+# A step of switch-read.py that waits for the app: what it said, and whether it was content.
+function Asked($step, $version) {
+  $ErrorActionPreference = 'Continue'
+  $said = (python $reads $step $data $Database $version 2>&1 | Out-String).Trim()
+  [pscustomobject]@{ Said = $said; Well = $LASTEXITCODE -eq 0 }
 }
 function Close-Neue {
   Get-Process NeueMasterTool -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -70,13 +85,13 @@ function Check($version, $isKotlin, $what) {
   if ($links.Count -ne 2) { Fail "$what`: $($links.Count) shortcuts: $($links.FullName -join ', ')" }
   $shell = New-Object -ComObject WScript.Shell
   foreach ($link in $links) { if ($shell.CreateShortcut($link.FullName).TargetPath -ne $exe) { Fail "$what`: $($link.Name) opens $($shell.CreateShortcut($link.FullName).TargetPath)" } }
-  if ((@(Sums) -join "`n") -ne $script:before) { Fail "$what`: a person's files changed" }
+  if (-not (As-Before)) { Fail "$what`: a person's files changed" }
   Say "$what`: version $version, one entry, two shortcuts to the same program, a person's files as they were"
 }
 # One of the Kotlin app's own scripts, with the trial's paths in place of the runner's, run as the app runs it.
 function Run-Script($name, $new, $kept, $version, $from) {
   $text = Get-Content -Raw "$Scripts\$name"
-  $text = $text.Replace('@DIR@\alive.json', "$rustData\operator\alive.json").Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
+  $text = $text.Replace('@DIR@\alive.json', "$data\operator\alive.json").Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
   $text = $text.Replace('@IMAGE@', 'NeueMasterTool').Replace('9.9.9', $version).Replace('9.9.8', $from)
   Set-Content -NoNewline -Encoding ascii "$work\$name" $text
   $run = Start-Process cmd -ArgumentList '/c', "$work\$name" -WindowStyle Hidden -PassThru
@@ -93,10 +108,12 @@ function Version-Of($msi) {
 }
 
 $old = Version-Of $Kotlin; $new = Version-Of $Rust
+python $reads lay $data $Database $old
+if ($LASTEXITCODE -ne 0) { Fail 'the made-up library could not be laid in its place' }
 New-Item -ItemType Directory -Force "$data\duel\replays", "$data\ai\guides" | Out-Null
-Copy-Item $Database "$data\kai_master_tool.db"
 '{"made":"up"}' | Set-Content "$data\duel\replays\made-up.json"
 '{"made":"up"}' | Set-Content "$data\ai\guides\made-up.book.json"
+'made up' | Set-Content "$data\backups\made-up.zip"
 $before = @(Sums) -join "`n"
 
 $ended = Install $Kotlin '/passive' 'kotlin'
@@ -108,27 +125,42 @@ Run-Script 'manual.cmd' $Rust $Kotlin $new $old
 Check $new $false 'The Rust app over it, by the Install button''s own script'
 Start-Sleep 10
 if (-not (Get-Process NeueMasterTool -ErrorAction SilentlyContinue)) { Fail 'the Rust app was not left open' }
-for ($i = 0; $i -lt 60 -and -not (Test-Path "$rustData\neue-rs-store.db"); $i++) { Start-Sleep 1 }
-if (-not (Test-Path "$rustData\neue-rs-store.db")) {
+$took = Asked 'opened' $new
+if (-not $took.Well) {
+  Write-Host $took.Said
   Close-Neue
   Write-Host 'What the app says when it is run by hand:'
   $by = Start-Process $exe -PassThru -RedirectStandardError "$work\said.txt" -RedirectStandardOutput "$work\out.txt"
   Start-Sleep 20; Stop-Process -Force -Id $by.Id -ErrorAction SilentlyContinue
   Get-Content "$work\said.txt", "$work\out.txt" | ForEach-Object { Write-Host "  $_" }
-  Fail 'the Rust app is open and has kept no library in a minute'
+  Fail "the Rust app is open and did not take the Kotlin app's data over"
 }
-Say 'The Rust app is open, and has a library of its own'
+Say $took.Said
+if (Test-Path "$env:LOCALAPPDATA\NeueRsPreview") { Fail "the Rust app made the preview's folder" }
 Close-Neue
+
+# A folder of the person's moved to another place and left as a junction, which the Kotlin app follows: the Rust app says so and does
+# not go on, so its log has nothing new.
+$log = "$data\logs\neue.log"
+$logged = (Get-FileHash $log).Hash
+Move-Item "$data\ai" "$work\ai-moved"
+New-Item -ItemType Junction -Path "$data\ai" -Target "$work\ai-moved" | Out-Null
+Start-Process $exe
+Start-Sleep 20
+Close-Neue
+if ((Get-FileHash $log).Hash -ne $logged) { Fail "the Rust app went on with a person's folder behind a junction" }
+[IO.Directory]::Delete("$data\ai")
+Move-Item "$work\ai-moved" "$data\ai"
+Say "A person's folder behind a junction stops the start"
 
 # The way back, by hand: the old installer over the new app.
 $ended = Install $Kotlin '/passive' 'back'
 if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended on the way back" }
 Check $old $true 'The Kotlin app back over it, by its installer alone'
 
-# The operator's update. An app says it is alive only while the operator is on; until R8's wall is gone the Rust app says so in a
-# folder of its own, so that is where the script is sent to look. Silent, it is put back; heard, it is kept.
+# The operator's update. An app says it is alive only while the operator is on. Silent, it is put back; heard, it is kept.
 function Operator($how) {
-  python "$PSScriptRoot\switch-operator.py" "$rustData\neue-rs-store.db" $how
+  python "$PSScriptRoot\switch-operator.py" "$data\kai_master_tool.db" $how
   if ($LASTEXITCODE -ne 0) { Fail "the operator could not be turned $how" }
 }
 function Update($how, $script, $expected) {
@@ -145,7 +177,7 @@ Close-Neue
 # As a desk really asks for it: through the operator, so its server was open, and the script waits for the new one's too.
 Update 'on' 'update-served.cmd' "alive $new"
 Check $new $false 'The operator''s update of one that does, kept'
-Say "What it said: ``$(Get-Content "$rustData\operator\alive.json")``"
+Say "What it said: ``$(Get-Content "$data\operator\alive.json")``"
 Close-Neue
 
 # A failed install leaves the app that was there: Kotlin's, and the new installer cut short.
@@ -158,9 +190,52 @@ $there = @(Products)[0].Version
 if ((Install "$work\cut.msi" '/quiet' 'cut') -eq 0) { Fail 'half an installer was taken' }
 Check $there (Test-Path "$folder\runtime") 'Half a download, refused'
 
+# The Kotlin app put back opens the folder as the Rust app left it.
+Close-Neue
+python $reads again $data $Database $new
+if ($LASTEXITCODE -ne 0) { Fail 'the folder could not be made ready for the Kotlin app' }
+$env:SKIKO_RENDER_API = 'SOFTWARE'
+Start-Process $exe
+$read = Asked 'read' $old
+Close-Neue
+if (-not $read.Well) { Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
+Say $read.Said
+
+# Keep Neue running, switched on in the Kotlin app: its task and its file at sign-in are found by the Rust app and written anew, never a
+# second beside them, are the Kotlin app's again after the way back, and go when it is switched off.
+$task = 'Neue Master Tool keep running'
+$startup = [Environment]::GetFolderPath('Startup')
+$atSignIn = "$startup\$task.vbs"
+function Tasks { @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*Neue*' }) }
+# Closed as a person closes it, so that the task starts nothing meanwhile.
+function Quit-Neue { 'closed' | Set-Content "$data\operator\quit"; Close-Neue; 'closed' | Set-Content "$data\operator\quit" }
+function Kept-By($who, $since) {
+  function Fresh { (Test-Path $atSignIn) -and (Get-Item $atSignIn).LastWriteTime -gt $since }
+  for ($i = 0; $i -lt 90 -and -not ((Fresh) -and @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }
+  $names = @(Tasks | ForEach-Object { $_.TaskName }) + @(Get-ChildItem $startup -Filter '*Neue*' | ForEach-Object { $_.Name })
+  if (-not (Fresh) -or ($names -join '|') -ne "$task|$task.vbs") {
+    Get-Content "$data\logs\neue.log" -Tail 20 | ForEach-Object { Write-Host "  $_" }
+    Fail "Keep Neue running, registered by $who, is: $($names -join ', ')"
+  }
+  if (-not (Get-Content -Raw $atSignIn).Contains($exe)) { Fail 'the file at sign-in starts another program' }
+  Say "Keep Neue running, registered by $who`: one task and one file at sign-in, the Kotlin app's own"
+}
+Operator 'keep'
+$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app' $since; Quit-Neue
+$since = Get-Date; Run-Script 'manual.cmd' $Rust $Kotlin $new $old; Kept-By 'the Rust app' $since; Quit-Neue
+$ended = Install $Kotlin '/passive' 'kept'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended, Keep Neue running on" }
+$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app again' $since; Quit-Neue
+Operator 'loose'
+Start-Process $exe
+for ($i = 0; $i -lt 60 -and ((Test-Path $atSignIn) -or @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }
+if ((Test-Path $atSignIn) -or @(Tasks).Count -gt 0) { Fail 'Keep Neue running was switched off and is still registered' }
+Say 'Switched off: no task and no file at sign-in left'
+Close-Neue
+
 foreach ($one in @(Products)) { Start-Process msiexec -ArgumentList '/x', $one.Code, '/quiet', '/norestart' -Wait }
 if (@(Products).Count + @(Installed).Count -ne 0) { Fail 'it is still among the installed apps once it is removed' }
 if (Test-Path $exe) { Fail 'the program is left once it is removed' }
 if (@(Shortcuts).Count -ne 0) { Fail 'a shortcut is left once it is removed' }
-if ((@(Sums) -join "`n") -ne $before) { Fail 'removing the app changed a person''s files' }
+if (-not (As-Before)) { Fail 'removing the app changed a person''s files' }
 Say 'Removed: nothing of the program left, a person''s files as they were'

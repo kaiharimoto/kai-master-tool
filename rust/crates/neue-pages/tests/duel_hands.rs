@@ -4,10 +4,15 @@
 mod common;
 
 use common::table::{Table, onto, zone};
+use neue_core::duel::action::Zone;
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::duel::verbs::DuelVerb;
+use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
+use neue_core::search::card_index::CardIndex;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
+use neue_pages::pages::duel::duels::Aim;
 
 const CTRL: Holding = Holding { ctrl: true, shift: false, alt: false };
 const ALT: Holding = Holding { ctrl: false, shift: false, alt: true };
@@ -98,6 +103,49 @@ fn a_carried_card_is_the_card_that_was_picked_up() {
     t.still();
     assert_eq!(t.zone(0, ZoneKind::Monster, 4), Some(uid));
     assert!(!t.duel().carrying);
+}
+
+/// The button that began a gesture ends it: another, pressed and let go on the way, is not heard.
+#[test]
+fn a_right_click_on_the_way_does_not_let_go_of_a_card() {
+    let mut t = Table::desk();
+    let (uid, before) = (t.held(0, true, 0), t.log());
+    let (on_the_way, to) = (t.at_zone(0, ZoneKind::Monster, 1), t.at_zone(0, ZoneKind::Monster, 4));
+    t.lift(t.card(uid), on_the_way);
+    for click in [Input::Pressed, |x, y, button, _| Input::Released(x, y, button)] {
+        t.window.hands.dispatch(click(on_the_way.0, on_the_way.1, Button::Secondary, false));
+    }
+    assert!(t.duel().carrying && t.log() == before, "it is still in the air");
+    t.window.hands.dispatch(Input::Moved(to.0, to.1));
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    assert_eq!((t.zone(0, ZoneKind::Monster, 4), t.duel().carrying), (Some(uid), false));
+    // And a right click after it is one again.
+    t.click_at(t.at_pile(0, PileKind::Deck), Button::Secondary);
+    assert_eq!(t.hand(0).len(), 5, "a card drawn");
+}
+
+/// Alt Tab with a card in the air: the button comes up over another window, which this one never hears of.
+#[test]
+fn a_card_in_the_air_goes_home_when_the_window_loses_the_focus() {
+    let mut t = Table::desk();
+    let (uid, before) = (t.held(0, true, 0), t.log());
+    let to = t.at_zone(0, ZoneKind::Monster, 4);
+    t.lift(t.card(uid), to);
+    t.window.hands.dispatch(Input::Lost);
+    assert!(!t.duel().carrying);
+    t.window.hands.dispatch(Input::Moved(to.0, to.1));
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    assert_eq!((t.log(), t.zone(0, ZoneKind::Monster, 4)), (before, None), "nothing was played");
+    // Neither button is held: a right click is one.
+    t.lift(t.card(uid), to);
+    t.window.hands.dispatch(Input::Lost);
+    t.click_at(t.at_pile(0, PileKind::Deck), Button::Secondary);
+    assert_eq!(t.hand(0).len(), 6, "a card drawn");
+    // The next press is a press again.
+    t.carry(t.card(uid), to);
+    assert_eq!(t.zone(0, ZoneKind::Monster, 4), Some(uid));
 }
 
 #[test]
@@ -450,4 +498,136 @@ fn a_held_pile_is_pointed_at_and_a_held_chain_opens_its_menu() {
     assert_eq!(t.duel().pings().len(), 1);
     t.window.hands.finger(0, FingerPhase::Up, grave);
     assert_eq!(t.duel().strip, None, "and the pile it pointed at stays shut");
+}
+
+/// A Trap carried from the hand to the Spell & Trap row is Set there, as a right-click sets it, and the words in the air say
+/// so: by the mouse, by a finger, and by the keys that pick a card up and put it down. A monster put there is as it was.
+#[test]
+fn a_trap_from_the_hand_is_set_in_the_spell_and_trap_row() {
+    let is_set = |t: &Table, uid: i32| {
+        assert_eq!(t.zone(0, ZoneKind::Spell, 2), Some(uid));
+        assert!(!t.state().card(uid).expect("a card").face_up(), "face-down");
+        assert!(t.state().chain.is_empty(), "and nothing is activated");
+    };
+    let mut t = Table::desk();
+    let (trap, to) = (t.held(0, false, 0), t.at_zone(0, ZoneKind::Spell, 2));
+    t.lift(t.card(trap), to);
+    t.window.hands.lay_out();
+    assert!(t.everything().contains(&"Set in S/T 3".to_string()), "{:?}", t.everything());
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    is_set(&t, trap);
+    // A monster is only placed there, face-up: activating it is a step of its own.
+    let monster = t.held(0, true, 0);
+    t.lift(t.card(monster), t.at_zone(0, ZoneKind::Spell, 3));
+    t.window.hands.lay_out();
+    assert!(t.everything().contains(&"Place in S/T 4".to_string()), "{:?}", t.everything());
+    let to = t.at_zone(0, ZoneKind::Spell, 3);
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    assert!(t.state().card(monster).expect("a card").face_up() && t.state().chain.is_empty());
+    t.click_at(t.card(monster), Button::Primary);
+    let activate = t.verb("Activate");
+    t.click(&activate);
+    assert_eq!(t.state().chain.len(), 1);
+
+    for opened in [Table::tablet, Table::phone] {
+        let mut t = opened();
+        let trap = t.held(0, false, 0);
+        t.slide(t.card(trap), t.at_zone(0, ZoneKind::Spell, 2));
+        is_set(&t, trap);
+    }
+
+    let mut t = Table::desk();
+    let trap = t.held(0, false, 0);
+    t.walk_to(trap);
+    t.key("shift enter");
+    t.walk(|t| t.duel().focus() == Some(FocusSlot::Zone(Zone { seat: 0, kind: ZoneKind::Spell, index: 2 })), "S/T 3");
+    assert!(t.everything().iter().any(|w| w.contains("Enter: Set in S/T 3")), "{:?}", t.everything());
+    t.key("enter");
+    is_set(&t, trap);
+}
+
+/// A monster carried over the Field Zone lights nothing and says nothing, and goes home; a key that names the zone is refused in
+/// a sentence.
+#[test]
+fn the_field_zone_takes_no_monster() {
+    let mut t = Table::desk();
+    let (uid, to, before) = (t.held(0, true, 0), t.at_zone(0, ZoneKind::Field, 0), t.entries());
+    t.lift(t.card(uid), to);
+    t.window.hands.lay_out();
+    let said = t.everything();
+    assert!(!said.iter().any(|w| w.contains("Place in") || w.contains("Activate in")), "{said:?}");
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    assert_eq!((t.entries(), t.zone(0, ZoneKind::Field, 0)), (before, None));
+    assert!(t.hand(0).contains(&uid));
+    let zone = Some(Zone { seat: 0, kind: ZoneKind::Field, index: 0 });
+    assert!(!t.duels(|d, app| d.verb(app, uid, DuelVerb::Place, Aim { zone, ..Aim::default() })));
+    assert_eq!(t.note(), "A monster can't go in the Field Zone");
+    // Nor by the number pressed after it was put somewhere else.
+    assert!(t.duels(|d, app| d.verb(app, uid, DuelVerb::Summon, Aim::default())));
+    assert!(!t.duels(|d, app| d.replace(app, ZoneKind::Field, 0)));
+    assert_eq!(t.zone(0, ZoneKind::Field, 0), None);
+}
+
+/// One's own Deck, open, is read card by card: its cards are carried and offered as what they are.
+#[test]
+fn a_card_of_ones_own_open_deck_is_what_it_is() {
+    let mut t = Table::desk();
+    t.duels(|d, _| d.open_pile(0, PileKind::Deck));
+    let shown = |t: &Table, monster: bool| {
+        let deck = t.pile(0, PileKind::Deck);
+        deck.into_iter().find(|u| t.is_monster(*u) == monster && t.has_card(*u)).expect("one in sight")
+    };
+    let (monster, trap) = (shown(&t, true), shown(&t, false));
+    assert!(t.duel().shows(&t.window.hands.app, monster) && !t.duel().sees(&t.window.hands.app, monster));
+    // A Trap out of the Deck is activated by the drop, as it was: Set is for one from the hand. Its pile steps
+    // aside for a card carried off it.
+    let to = t.at_zone(0, ZoneKind::Spell, 2);
+    t.lift(t.card(trap), t.at_zone(1, ZoneKind::Spell, 0));
+    t.window.hands.dispatch(Input::Moved(to.0, to.1));
+    t.window.hands.lay_out();
+    let said: Vec<String> = t.everything().into_iter().filter(|w| w.contains("S/T") || w.contains("Field")).collect();
+    assert_eq!(said, ["Activate in S/T 3"], "{:?}", t.name(trap));
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    assert_eq!(t.zone(0, ZoneKind::Spell, 2), Some(trap));
+    assert!(t.duel().strip.is_none());
+    t.duels(|d, _| d.open_pile(0, PileKind::Deck));
+    t.click_at(t.card(monster), Button::Primary);
+    let special = t.verb("Special Summon");
+    assert!(!special.is_empty());
+}
+
+/// A card the library does not know may be a Field Spell too new for it: the Field Zone takes it, by the hand and by a key that
+/// names it, and the Spell & Trap row activates it as it did.
+#[test]
+fn a_card_the_library_does_not_know_is_refused_nothing() {
+    let unknown = || {
+        let mut t = Table::desk();
+        let uid = t.held(0, true, 0);
+        let code = t.state().card(uid).expect("a card").code;
+        let builder = &mut t.window.hands.app.builder;
+        let rest = builder.cards.cards().iter().filter(|c| c.id.0 != code).cloned().collect();
+        builder.renew_pool(CardIndex::build(rest));
+        t.still();
+        (t, uid)
+    };
+    for (kind, index, says) in
+        [(ZoneKind::Field, 0, "Activate in the Field Zone"), (ZoneKind::Spell, 2, "Activate in S/T 3")]
+    {
+        let (mut t, uid) = unknown();
+        let to = t.at_zone(0, kind, index);
+        t.lift(t.card(uid), to);
+        t.window.hands.lay_out();
+        assert!(t.everything().iter().any(|w| w == says), "{:?}", t.everything());
+        t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        t.still();
+        assert_eq!((t.zone(0, kind, index), t.state().chain.len()), (Some(uid), 1));
+    }
+    let (mut t, uid) = unknown();
+    let zone = Some(Zone { seat: 0, kind: ZoneKind::Field, index: 0 });
+    assert!(t.duels(|d, app| d.verb(app, uid, DuelVerb::Place, Aim { zone, ..Aim::default() })), "{}", t.note());
+    assert_eq!(t.zone(0, ZoneKind::Field, 0), Some(uid));
 }

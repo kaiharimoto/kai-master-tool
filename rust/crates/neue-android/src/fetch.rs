@@ -6,7 +6,7 @@
 //! app's thread is woken to take it.
 
 use std::collections::{HashSet, VecDeque};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +14,7 @@ use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
 use neue_host::kept::{keep, kept_as};
 use neue_host::pool::{Ended, Steps};
+use neue_pages::art_library::Library;
 use neue_pages::faces;
 use neue_pages::offline::Job;
 use neue_profile::DataRoot;
@@ -33,6 +34,8 @@ const PACE: Duration = Duration::from_millis(90);
 pub enum Found {
     /// A card's picture, decoded, or (`None`) none to be had.
     Picture(i32, Option<Image>),
+    /// A card's picture could not be asked for: nobody answered.
+    Missed(i32),
     /// How far the pool's update has got.
     Step(PoolProgress),
     /// The pool's update in the preview's folder is over, and how.
@@ -85,7 +88,7 @@ pub fn start_pool(root: Arc<DataRoot>, force: bool) {
         let mut connection = match neue_store::open(&root) {
             Ok(connection) => connection,
             Err(why) => {
-                return tell(Found::Pool(Ended::failed(format!("the preview's database cannot be used: {why}"))));
+                return tell(Found::Pool(Ended::failed(format!("the database cannot be used: {why}"))));
             }
         };
         let mut last = String::new();
@@ -161,6 +164,8 @@ struct Shared {
     ready: Condvar,
     pace: Mutex<Option<Instant>>,
     root: Arc<DataRoot>,
+    /// Where the originals are kept, once it is open.
+    library: OnceLock<Arc<Library>>,
 }
 
 #[derive(Default)]
@@ -190,6 +195,7 @@ impl Pictures {
             ready: Condvar::new(),
             pace: Mutex::new(None),
             root,
+            library: OnceLock::new(),
         });
         for i in 0..WORKERS {
             let shared = Arc::clone(&shared);
@@ -215,6 +221,11 @@ impl neue_host::Pictures for Pictures {
         drop(queue);
         self.shared.ready.notify_all();
     }
+
+    fn originals(&mut self, library: Arc<Library>) {
+        // Opened once in a window's life.
+        let _ = self.shared.library.set(library);
+    }
 }
 
 fn work(shared: &Shared) {
@@ -234,33 +245,48 @@ fn work(shared: &Shared) {
         };
         let image = fetch(shared, passcode, &url);
         lock(&shared.queue).busy.remove(&passcode);
-        tell(Found::Picture(passcode, image));
+        tell(match image {
+            Ok(image) => Found::Picture(passcode, image),
+            Err(Away) => Found::Missed(passcode),
+        });
     }
 }
 
+/// Nobody answered: there is no network, or not this far.
+struct Away;
+
 /// One card's picture, its small render or its whole original (`faces::whole`): kept from before, else asked for in its
-/// turn and kept.
-fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
+/// turn and kept; none where there is none to be had.
+fn fetch(shared: &Shared, passcode: i32, url: &str) -> Result<Option<Image>, Away> {
+    if passcode < 0
+        && let Some(library) = shared.library.get()
+    {
+        let bytes = library.ensure(faces::whole(passcode), Some(url));
+        return Ok(bytes.and_then(|bytes| faces::decode(passcode, &bytes).ok()));
+    }
     let kept = kept_as(url);
     if let Some((_, file)) = &kept
         && let Ok(bytes) = shared.root.read(file)
         && let Ok(image) = faces::decode(passcode, &bytes)
     {
-        return Some(image);
+        return Ok(Some(image));
     }
     // An address that is not the network's to ask waits for no turn: it was kept, or there is no picture.
     if !neue_net::allowed(url) {
-        return None;
+        return Ok(None);
     }
     pace(shared);
-    let bytes = neue_net::get(url).ok()?;
-    let image = faces::decode(passcode, &bytes).ok()?;
+    let bytes = match neue_net::get(url) {
+        Ok(bytes) => bytes,
+        Err(why) => return if why.on_the_way() { Err(Away) } else { Ok(None) },
+    };
+    let Ok(image) = faces::decode(passcode, &bytes) else { return Ok(None) };
     if let Some(kept) = &kept
         && let Err(why) = keep(&shared.root, kept, &bytes)
     {
         say(NET, &format!("the picture of {passcode} was not kept: {why}"));
     }
-    Some(image)
+    Ok(Some(image))
 }
 
 fn pace(shared: &Shared) {

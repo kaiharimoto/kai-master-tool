@@ -3,29 +3,51 @@
 
 mod common;
 
+use std::sync::Arc;
+
+use common::lounge::Door;
+use common::mouth::{Mouth, until};
+use common::takes::MadeUp;
 use common::window::Window;
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::NeueTheme;
+use neue_pages::ai::{hands, hearing};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::menus::Ask;
+use neue_pages::present::takes::recorded_with;
 use neue_pages::shell::PageId;
 use neue_pages::start;
+use neue_store::secrets::Secrets;
+use neue_takes::capture::Capture;
 
 const PHONE: Form = Form::Phone { tall: true };
 const BODY: &str = "scroll:dialog:start";
+const PASS: &str = "start:lounge:passcode";
+const KEEPS: &str = "start:lounge:keep";
 const WELCOME: &str = "Welcome to Neue Master Tool";
 
 /// A window of version 0.4.0 with nothing seen and no decks, as someone new opens it.
 fn sized(form: Form, size: (i32, i32), density: f32) -> Window {
     let mut window = Window::bare(form, size, density);
     window.hands.app.version = "0.4.0".into();
+    recorded_with(&mut window.hands.app, Arc::new(MadeUp::default()));
     window.hands.app.take_unsaved();
     window
 }
 
+/// The same at a desk, which has a way to a door.
 fn desk() -> Window {
-    sized(Form::Desk, (1920, 1080), 1.0)
+    let mut window = sized(Form::Desk, (1920, 1080), 1.0);
+    with_a_door(&mut window);
+    window
+}
+
+fn with_a_door(window: &mut Window) {
+    let secrets = Secrets::new(window.hands.app.folder.clone().expect("a folder"), None);
+    center::opened_by(&mut window.hands.app, Box::new(Door::default()), secrets);
 }
 
 fn offered(window: &mut Window, again: bool) {
@@ -68,7 +90,7 @@ const ALL: [&str; 11] = [
 ];
 
 #[test]
-fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
+fn someone_new_hears_of_everything_in_order_and_marks_each() {
     let mut window = desk();
     offered(&mut window, false);
     assert!(start::open(&window.hands.app));
@@ -77,7 +99,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
     window.is_set(&[("l", "01"), ("tm", "Paper or ink"), ("lq", "02"), ("tq", "What you play")]);
     assert!(!window.has("start:back") && !window.has("start:skip") && window.has("start:next"));
     assert_eq!(seen(&window), "", "it is seen once it is over, and no sooner");
-    // Each in turn: what it is called over it, and what it says where its part is not here.
+    // Each in turn, and what it is called over it.
     let titles = [
         "What do you play?",
         "Bring your decks",
@@ -94,8 +116,6 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         window.click("start:next");
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
         assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
-        let absent = window.says("Not in this version yet. The app you have now has it.");
-        assert_eq!(absent, at > 4, "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
             ("t", ALL[at - 2]),
@@ -104,14 +124,14 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         ]);
     }
     assert!(window.says("Done") && !window.says("Next"));
-    assert_eq!(done(&window), ["look", "play", "decks", "sync"], "one that is not here is offered when it comes");
+    assert_eq!(done(&window), ["look", "play", "decks", "sync", "ai", "art", "voice", "world", "record", "lounge"]);
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
     assert_eq!(wakes, None, "nothing of it asks for a frame");
     window.click("start:next");
     assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
     assert_eq!(seen(&window), "0.4.0");
     assert!(window.hands.app.take_unsaved(), "and that is kept");
-    // Opened again there is nothing to say, though what is not here was never done.
+    // Opened again there is nothing to say.
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app) && !window.hands.app.unsaved());
 }
@@ -121,14 +141,18 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = desk();
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["Every device"], "sync came with 0.4.0");
-    window.click("start:skip");
-    assert_eq!((done(&window), seen(&window).as_str()), (vec!["sync".to_string()], "0.4.0"));
+    let since = ["Every device", "Ai", "Keys and voice", "Ai World", "Camera", "The Lounge", "Seminars"];
+    assert_eq!(listed(&window), since, "all came with 0.4.0");
+    for _ in since {
+        window.click("start:skip");
+    }
+    let seven = ["sync", "ai", "voice", "world", "record", "lounge", "seminar"].map(str::to_string);
+    assert_eq!((done(&window), seen(&window).as_str()), (seven.to_vec(), "0.4.0"));
     // With nothing new since, the version is simply seen.
     let mut window = desk();
     window.hands.app.update_settings(|s| {
         s.start.seen = "0.3.9".into();
-        s.start.done.push("sync".into());
+        s.start.done = ["sync", "ai", "voice", "world", "record", "lounge", "seminar"].map(String::from).to_vec();
     });
     window.hands.app.take_unsaved();
     offered(&mut window, false);
@@ -144,16 +168,22 @@ fn someone_updating_hears_only_of_what_came_since() {
     // Settings that were never opened by a version, over decks: not someone new, so only the steps that are here.
     let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
     window.hands.app.version = "0.4.0".into();
+    window.hands.app.update_settings(|s| s.ai.enabled = false);
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["What you play", "Every device"], "the look is for someone new, and there are decks");
+    assert_eq!(
+        listed(&window),
+        ["What you play", "Every device", "Keys and voice", "Seminars"],
+        "the look is for someone new, and there are decks"
+    );
     assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));
-    window.is_set(&[("lq", "1 of 2")]);
+    window.is_set(&[("lq", "1 of 4")]);
     assert!(!window.says("Welcome.") && !window.has("start:back"));
+    for _ in 0..3 {
+        window.click("start:skip");
+    }
+    window.is_set(&[("lq", "4 of 4"), ("tm", "Done")]);
     window.click("start:skip");
-    window.is_set(&[("lq", "2 of 2"), ("tm", "Done")]);
-    window.click("start:skip");
-    let both = vec!["play".to_string(), "sync".to_string()];
-    assert_eq!((done(&window), seen(&window).as_str()), (both, "0.4.0"));
+    assert_eq!((done(&window).join(" ").as_str(), seen(&window).as_str()), ("play sync voice seminar", "0.4.0"));
     assert_eq!(window.hands.shell.page(), PageId::Format, "and the page is where it was");
 }
 
@@ -168,10 +198,17 @@ fn someone_new_on_a_phone_hears_nothing_of_what_a_phone_never_has() {
         said.extend(window.said().into_iter().filter(|said| {
             ["Duel by keys and voice", "Record deck profiles with your camera"].contains(&said.as_str())
         }));
+        if !said.is_empty() {
+            // What is there to record with is found on a thread, and makes the step taller than the window.
+            until(&mut window, "the camera", |window| window.mentions("Made-up eye"));
+            let (_, most) = window.hands.page.scroll(BODY).expect("the step");
+            window.hands.app.scrolls.insert(BODY.into(), most as f32);
+            window.settled();
+        }
         window.tap("start:next");
     }
     assert_eq!(said, ["Record deck profiles with your camera"]);
-    assert!(!start::open(&window.hands.app));
+    assert!(!start::open(&window.hands.app), "{:?}", window.said());
 }
 
 #[test]
@@ -448,6 +485,7 @@ fn a_finger_runs_a_step_up_and_a_row_across_whichever_way_it_goes() {
 #[test]
 fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     let mut window = sized(PHONE, (360, 640), 1.0);
+    with_a_door(&mut window);
     offered(&mut window, false);
     for at in 1..=11 {
         assert!(window.says(&format!("{at} of 11")), "{at}: {:?}", window.said());
@@ -469,6 +507,159 @@ fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     }
     window.tap("start:next");
     assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
+}
+
+#[test]
+fn ai_is_set_up_from_its_step_and_the_next_waits_under_it() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Ai, StartStep::Play], 0);
+    window.settled();
+    assert!(window.says("Off hides every trace of it. Settings \u{203a} Assistant turns it back on."));
+    window.click("start:ai:on");
+    window.settled();
+    assert_eq!(done(&window), ["ai"]);
+    assert!(hands::setting_up(&window.hands.app) && start::open(&window.hands.app));
+    assert!(window.says("Meet Ai.") && !window.has("start:next"), "{:?}", window.said());
+    // Its keys are Ai's own until it is over, and then the setup goes on.
+    window.key("escape");
+    window.settled();
+    assert!(!hands::setting_up(&window.hands.app));
+    window.is_set(&[("lq", "2 of 2"), ("T", "What do you play?")]);
+    window.click("start:next");
+    assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
+    // The last step has nothing to wait for.
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Ai], 0);
+    window.settled();
+    window.click("start:ai:on");
+    window.settled();
+    assert!(hands::setting_up(&window.hands.app) && !start::open(&window.hands.app) && seen(&window) == "0.4.0");
+    // Turned off there, nothing of it is left, and the World's step has no more to ask.
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Ai, StartStep::Play], 0);
+    window.settled();
+    window.click("start:ai:off");
+    window.settled();
+    assert!(!window.hands.app.settings().ai.enabled && window.says("What do you play?") && !window.has("ai:badge"));
+}
+
+#[test]
+fn the_lounges_passcode_is_kept_from_its_step_and_no_other_way() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Seminar], 0);
+    window.settled();
+    window.is_set(&[("T", "Duel friends from their browsers"), ("l", "Passcode")]);
+    assert!(window.mentions("sit down at your tables") && window.mentions("At least eight characters"));
+    let kept = |window: &Window| window.hands.app.held::<Center>().is_some_and(|center| center.has_passcode);
+    window.click(KEEPS);
+    assert!(window.says("1 of 2") && !kept(&window), "with nothing typed it does nothing");
+    window.click(PASS);
+    window.typed("lantern");
+    assert!(!window.mentions("lantern"), "it is never drawn: {:?}", window.said());
+    window.click(KEEPS);
+    let short = "At least 8 characters: it stands between the internet and this computer";
+    assert!(window.says(short) && window.says("1 of 2") && !kept(&window), "{:?}", window.said());
+    window.click(PASS);
+    window.typed("s");
+    assert!(!window.says(short), "what was wrong with it is not said of another");
+    window.click(KEEPS);
+    assert!(window.says("2 of 2") && window.says("Teach Ai in a seminar"));
+    until(&mut window, "the passcode", |window| kept(window));
+    let secrets = Secrets::new(window.hands.app.folder.clone().expect("a folder"), None);
+    assert!(secrets.get(PASSCODE).is_some_and(|hash| !hash.contains("lantern")), "its hash alone");
+    assert_eq!(done(&window), ["lounge"]);
+    // Back at it nothing of what was typed is there; and once a passcode is kept the step is not offered.
+    window.click("start:back");
+    assert!(window.mentions("At least eight characters"));
+    window.click("start:later");
+    offered(&mut window, true);
+    assert!(!listed(&window).contains(&"The Lounge".to_string()));
+}
+
+#[test]
+fn next_keeps_the_passcode_typed_and_stays_with_the_reason_where_it_cannot() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Look], 0);
+    window.settled();
+    window.click(PASS);
+    window.typed("lantern");
+    window.click("start:next");
+    let short = "At least 8 characters: it stands between the internet and this computer";
+    assert!(window.says(short) && window.says("1 of 2") && done(&window).is_empty(), "{:?}", window.said());
+    window.click(PASS);
+    window.typed("fish");
+    assert!(!window.says(short));
+    window.click("start:next");
+    assert!(window.says("2 of 2") && done(&window) == ["lounge"]);
+    until(&mut window, "the passcode", |window| center::has_passcode(&window.hands.app));
+    // The last step's Done is the same, and with nothing typed there is nothing to stay for.
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge], 0);
+    window.settled();
+    window.click(PASS);
+    window.typed("short");
+    window.click("start:next");
+    assert!(window.says(short) && start::open(&window.hands.app));
+    window.click("start:skip");
+    assert!(!start::open(&window.hands.app) && !center::has_passcode(&window.hands.app));
+}
+
+#[test]
+fn the_lounge_is_put_off_with_nothing_kept() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Seminar], 0);
+    window.settled();
+    window.click(PASS);
+    window.typed("a passcode never kept");
+    window.click("start:enough");
+    assert!(window.says("2 of 2"));
+    assert!(!center::has_passcode(&window.hands.app));
+    // Without a way to a door it is not offered at all.
+    let mut window = sized(Form::Desk, (1920, 1080), 1.0);
+    offered(&mut window, false);
+    assert!(!listed(&window).contains(&"The Lounge".to_string()));
+}
+
+#[test]
+fn python_is_allowed_by_its_own_press_and_no_other() {
+    for (press, allowed) in
+        [("start:python", true), ("start:enough", false), ("start:next", false), ("start:skip", false)]
+    {
+        let mut window = desk();
+        start::show(&mut window.hands.app, vec![StartStep::World, StartStep::Play], 0);
+        window.settled();
+        assert!(window.mentions("Python runs as you, with your permissions"));
+        window.click(press);
+        assert_eq!(window.hands.app.settings().world.python, allowed, "{press}");
+        assert!(done(&window) == ["world"] && window.says("What do you play?"));
+    }
+}
+
+#[test]
+fn the_camera_is_chosen_by_name_and_never_opened() {
+    let mut window = Window::bare(Form::Desk, (1920, 1400), 1.0);
+    let devices = Arc::new(MadeUp::default());
+    recorded_with(&mut window.hands.app, Arc::clone(&devices) as Arc<dyn Capture>);
+    start::show(&mut window.hands.app, vec![StartStep::Record, StartStep::Play], 0);
+    for _ in 0..2_000 {
+        window.settled();
+        if window.mentions("Made-up eye") && window.mentions("Made-up ear") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let chosen = |window: &Window| window.hands.app.settings().record.clone();
+    assert!(window.mentions("Made-up eye") && window.mentions("Made-up ear"), "{:?}", window.said());
+    window.click("present:asked:0");
+    let row = window.hands.app.menu.as_ref().expect("the cameras").rows[1].clone();
+    (row.does.expect("a row that does"))(&mut window.hands.app);
+    window.hands.app.menu = None;
+    window.settled();
+    assert!(chosen(&window).camera.as_deref() == Some("Second eye") && !chosen(&window).chosen);
+    assert!(devices.asked.lock().expect("free").is_empty(), "no camera is opened to choose one");
+    assert!(devices.heard.lock().expect("free").is_empty(), "nor a microphone");
+    window.click("start:record");
+    assert!(chosen(&window).chosen && done(&window) == ["record"]);
 }
 
 #[test]
@@ -496,4 +687,81 @@ fn a_place_to_sync_with_is_chosen_in_its_step() {
     window.click("start:back");
     window.click("settings:sync:place:2");
     assert!(!window.says("rowan") && window.says("User name"));
+}
+
+#[test]
+fn the_speech_model_is_fetched_from_its_step_or_typing_is_enough() {
+    for typing in [false, true] {
+        let mut window = desk();
+        let mouth = Mouth::given(&mut window.hands.app);
+        mouth.kept().lacks = true;
+        start::show(&mut window.hands.app, vec![StartStep::Voice, StartStep::Look], 0);
+        window.settled();
+        assert!(window.says("Duel by keys and voice") && window.says("Download 147 MB"));
+        window.click("voice:model:0");
+        assert!(
+            window.says("Download 77 MB") && window.says("Quickest, English only; fine for short commands. 77 MB.")
+        );
+        window.click(if typing { "start:types" } else { "start:fetch" });
+        assert_eq!(done(&window), ["voice"], "and the next is taken up");
+        assert_eq!(hearing::fetching(&window.hands.app), !typing);
+        if !typing {
+            mouth.kept().pieces.push_back(Ok(VoiceModel::TinyEn.bytes()));
+            until(&mut window, "made ready", |_| mouth.kept().warmed == [VoiceModel::TinyEn]);
+            assert!(mouth.kept().asks.is_empty(), "nothing listens for it");
+        }
+    }
+    // With the model here there is nothing to ask.
+    let mut window = desk();
+    Mouth::given(&mut window.hands.app);
+    window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
+    offered(&mut window, false);
+    assert_eq!(
+        listed(&window),
+        ["Every device", "Ai", "Ai World", "Camera", "The Lounge"],
+        "what else came with 0.4.0"
+    );
+    // A seminar's step is the same choice in its own words.
+    let mut window = desk();
+    let mouth = Mouth::given(&mut window.hands.app);
+    mouth.kept().lacks = true;
+    start::show(&mut window.hands.app, vec![StartStep::Seminar], 0);
+    window.settled();
+    assert!(window.says("Teach Ai in a seminar") && window.mentions("Your voice is written out on this computer"));
+    window.click("start:types");
+    assert!(!hearing::fetching(&window.hands.app) && done(&window) == ["seminar"]);
+}
+
+#[test]
+fn the_pictures_are_downloaded_or_not_as_the_person_says() {
+    for (chosen, on) in [("start:art:all", true), ("start:art:none", false)] {
+        let mut window = desk();
+        window.hands.app.version = "0.5.0".into();
+        window.hands.app.update_settings(|s| {
+            s.start.seen = "0.4.0".into();
+        });
+        offered(&mut window, on);
+        while listed(&window).len() > 1 && !window.has(chosen) {
+            window.click("start:next");
+        }
+        window.click(chosen);
+        assert_eq!(window.hands.app.settings().hd_art, on);
+        assert!(!window.has(chosen), "it goes on to the next");
+    }
+}
+
+#[test]
+fn someone_updating_to_the_pictures_hears_of_them_once_and_not_when_they_are_turned_off() {
+    let mut window = desk();
+    window.hands.app.version = "0.5.0".into();
+    window.hands.app.update_settings(|s| s.start.seen = "0.4.0".into());
+    offered(&mut window, false);
+    assert_eq!(listed(&window), ["Offline art"]);
+    window.click("start:skip");
+    assert_eq!((done(&window), seen(&window).as_str()), (vec!["art".to_string()], "0.5.0"));
+    let mut window = desk();
+    window.hands.app.version = "0.5.0".into();
+    window.hands.app.update_settings(|s| (s.start.seen, s.hd_art) = ("0.4.0".into(), false));
+    offered(&mut window, false);
+    assert!(!start::open(&window.hands.app));
 }

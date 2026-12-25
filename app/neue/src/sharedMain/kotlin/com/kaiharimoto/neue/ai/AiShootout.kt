@@ -166,7 +166,7 @@ internal suspend fun AiState.judgeHand(brief: JudgeBrief): Judged {
         val sure = ShootoutTools.sure(i)
         val why = ToolArgs.string(i, "why")
         val prefer = ToolArgs.string(i, "prefer")?.lowercase()
-        // Of two hands only the side is asked: a rating given beside it would be shown, and taken, in its place (B720).
+        // Of two hands only the side is asked: a rating given beside it would be shown, and taken, in its place (B727).
         val answer = if (brief.compare) null else JudgeBrief.parseAnswer(ToolArgs.string(i, "answer"))
         val problem = when {
             brief.compare && prefer !in setOf("left", "right") -> "prefer must be left or right."
@@ -231,7 +231,8 @@ fun AiState.startRubricInterview() {
         openWizard()
         return
     }
-    stop()
+    // A swarm the person started works on, as it does past a new chat (REDTEAM R1): only its root's answer ends here.
+    stop(keepProfiledCrew = true)
     setOpen(true)
     wizardOpen = false
     historyOpen = false

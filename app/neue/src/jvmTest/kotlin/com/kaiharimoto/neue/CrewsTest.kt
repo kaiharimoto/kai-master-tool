@@ -465,6 +465,25 @@ class CrewsTest {
         assertEquals(20, stored.profile.budget.minutes)
     }
 
+    /** B753: a yes goes with the schedule it was to. The same one brought back by a sync, unchanged, asks again; another's stays. */
+    @Test
+    fun aDeletedScheduleThatComesBackRunsOnlyAfterANewYes() = runBlocking {
+        val h = TestHolders.make(scope)
+        val sched = h.ai.crews.schedules
+        fun made(id: String) = Schedule(id = id, brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0)
+        // The folder is every test's: what another left there goes first.
+        h.ai.files.write(Schedules.PATH, Schedules.write(emptyList()))
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(emptyMap()))
+        val both = listOf(made("gone"), made("stays"))
+        both.forEach { sched.add(it) }
+        assertTrue(both.all(sched::runsHere))
+        sched.delete("gone")
+        assertEquals(listOf("stays"), sched.read().map { it.id })
+        h.ai.files.write(Schedules.PATH, Schedules.write(both))
+        assertEquals(listOf(false, true), sched.read().map(sched::runsHere))
+        assertEquals(setOf("stays"), Schedules.readConfirmed(h.ai.files.read(Schedules.CONFIRMED_PATH)).keys)
+    }
+
     /**
      * O.2c: the desk's clock runs what is due here — each run a new conversation with its crew — never a schedule made on
      * another desk (or one that arrived by sync), and skips a run while the last crew still works.
@@ -1033,6 +1052,26 @@ class CrewsTest {
         repeat(2) { minute -> sched.tick(11 * 60 * 60_000L + minute * 60_000L) }
         assertEquals(1, runs())
         h.ai.files.write(Schedules.PATH, Schedules.write(emptyList()))
+    }
+
+    /** B452: with the connection its conversation is on gone, nobody can tell what limit it began under: it stays stopped. */
+    @Test
+    fun aTaskWhoseConversationsConnectionIsGoneStaysStopped() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-left-" + UUID.randomUUID()
+        val route = AiConnection("c-r-left", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(route), active = route.id)) }
+        var asked = 0
+        h.ai.agentBackends = { asked++; error("no model is asked") }
+        h.ai.session = AiSession(id, connection = "c-p-left", turns = listOf(ChatTurn.user("Find the tops")))
+        killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:${route.id}")
+        h.ai.crews.restore(id)
+        val why = h.ai.crews.resume(id, "t1")
+        assertTrue(why != null && "has been removed" in why, "$why")
+        assertTrue(h.ai.crews.leftBehind(h.ai.session) != null, "its row says so")
+        assertEquals(TaskState.STOPPED, h.ai.crews.of(id).snapshot().task("t1")!!.state)
+        assertEquals(0, asked)
+        assertEquals(null, h.ai.crews.leftBehind(h.ai.session!!.copy(connection = route.id)))
     }
 
     /** O.3e (the review of 4759b373): a phone's yes to a schedule is to the one it was shown; one changed since is not confirmed. */

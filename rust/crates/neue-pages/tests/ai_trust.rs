@@ -12,7 +12,7 @@ use common::ai::{connection, window};
 use common::window::Window;
 use neue_core::ai::eval::{self, EvalRun, EvalSet, ItemOutcome, eval_sets, trust_words};
 use neue_core::stored::generated::AiConnection;
-use neue_pages::ai::exams::{Examines, Exams, Sitting, Told};
+use neue_pages::ai::exams::{Examines, Exams, Sitting, Told, Trial, Trying};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -114,7 +114,11 @@ fn a_run_says_what_it_would_spend_and_is_never_begun_by_one_press() {
     assert!(w.has("ai:trust:run:0") && !w.has("ai:trust:really"));
     press(&mut w, "ai:trust:run:0");
     press(&mut w, "ai:trust:really");
-    assert!(w.mentions("This version cannot ask a model yet") && w.has("ai:trust:run:0"), "{:?}", w.said());
+    assert!(
+        w.mentions("Ai cannot work in this window: the app's data folder could not be used") && w.has("ai:trust:run:0"),
+        "{:?}",
+        w.said()
+    );
 }
 
 /// Whoever asks the model, by hand: what it is begun with, what it tells next, and whether it was stopped.
@@ -125,6 +129,10 @@ struct Hand {
     stopped: bool,
     refuses: Option<String>,
     own_loop: bool,
+    /// Each trial's connection, who it was told Ai is, and how many tools it had.
+    tried: Vec<(String, (String, String), usize)>,
+    over: Option<Result<Vec<String>, String>>,
+    let_go: usize,
 }
 
 #[derive(Clone, Default)]
@@ -147,6 +155,30 @@ impl Examines for By {
 
     fn stop(&mut self) {
         self.0.borrow_mut().stopped = true;
+    }
+
+    fn tries(&mut self, of: Trying) -> Result<Box<dyn Trial>, String> {
+        let mut own = self.0.borrow_mut();
+        own.tried.push((of.connection.id, of.who, of.tools.len()));
+        match own.refuses.clone() {
+            Some(why) => Err(why),
+            None => Ok(Box::new(Tried(self.clone()))),
+        }
+    }
+}
+
+/// A crew tried against one loop, by hand.
+struct Tried(By);
+
+impl Trial for Tried {
+    fn over(&mut self) -> Option<Result<Vec<String>, String>> {
+        self.0.0.borrow_mut().over.take()
+    }
+}
+
+impl Drop for Tried {
+    fn drop(&mut self) {
+        self.0.0.borrow_mut().let_go += 1;
     }
 }
 
@@ -318,4 +350,44 @@ fn the_fact_checker_s_false_alarms_are_counted_as_one_or_as_several() {
         let said = w.said().iter().any(|said| said.starts_with(&format!("{words} ")));
         assert!(said && w.says(&wrong.len().to_string()), "{words}: {:?}", w.said());
     }
+}
+
+#[test]
+fn a_crew_is_tried_against_one_loop_shown_and_kept_nowhere() {
+    let mut w = open(DESK, &[]);
+    let by = joined(&mut w);
+    put(&w, "SOUL.md", "You are Wick, a quiet lamplighter.");
+    let items: usize = [eval_sets::HAND_ODDS, eval_sets::RULINGS, eval_sets::CARD_TRUTH]
+        .map(|id| eval_sets::by_id(id).expect("a set").items.len())
+        .iter()
+        .sum();
+    assert!(w.mentions(&format!("The {items} questions of hand odds")) && w.mentions("up to 3 scouts out at once"));
+    assert!(w.mentions("the same 120k tokens"), "{:?}", w.said());
+    press(&mut w, "ai:trust:together");
+    {
+        let own = by.0.borrow();
+        let (on, (name, soul), tools) = &own.tried[0];
+        assert_eq!((on.as_str(), name), ("one", &w.hands.app.settings().ai.name));
+        assert!(soul.contains("a quiet lamplighter") && *tools > 0);
+    }
+    assert!(w.says("Asking") && !w.has("ai:trust:together") && w.has("ai:trust:run:0"), "a set may be asked beside it");
+    by.0.borrow_mut().over = Some(Ok(vec!["Together: 9 of 10.".into(), "Alone: 8 of 10.".into()]));
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+    assert!(w.says("Together: 9 of 10.") && w.says("Alone: 8 of 10.") && w.has("ai:trust:together"), "{:?}", w.said());
+    // Put away while it goes on, it stops; and what the last one came to is gone.
+    press(&mut w, "ai:trust:together");
+    assert_eq!(by.0.borrow().let_go, 1);
+    press(&mut w, "ai:trust:close");
+    assert_eq!(by.0.borrow().let_go, 2);
+    hands::open_scores(&mut w.hands.app);
+    read(&mut w);
+    assert!(!w.says("Together: 9 of 10."));
+    by.0.borrow_mut().refuses = Some("No key saved for it.".into());
+    press(&mut w, "ai:trust:together");
+    assert!(w.says("It did not run: No key saved for it.") && w.has("ai:trust:together"), "{:?}", w.said());
+    by.0.borrow_mut().own_loop = true;
+    w.settled();
+    press(&mut w, "ai:trust:open:0");
+    assert!(w.mentions("API connections only") && !w.has("ai:trust:together"), "{:?}", w.said());
 }

@@ -5,6 +5,7 @@
 //! Only a seat the table shows is solved for: a line in words names what that seat holds.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::duel::ai::brief;
 use neue_core::duel::log::{DuelCodec, DuelGame};
@@ -14,7 +15,8 @@ use neue_core::duel::search::turn_search::Settings;
 use neue_core::duel::search::turn_solve::{self, ASSUMES};
 use neue_core::duel::search::turn_value::TurnValue;
 use neue_core::duel::text::words;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -81,12 +83,12 @@ impl Solver {
 struct Input {
     game: String,
     seat: i32,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
 }
 
 /// A duel read back from its words, standing where its cursor does.
-pub(super) fn read_back(text: &str) -> Result<DuelGame, String> {
+pub(crate) fn read_back(text: &str) -> Result<DuelGame, String> {
     let record = DuelCodec::decode(text).ok_or("the duel does not read")?;
     DuelGame::of(&record).map_err(|thrown| thrown.what.to_string())
 }
@@ -94,7 +96,8 @@ pub(super) fn read_back(text: &str) -> Result<DuelGame, String> {
 /// `TurnSolve.solve` in words; none for a turn that cannot be solved.
 fn solve(input: Input, asked: &Asked) -> Option<Found> {
     let game = read_back(&input.game).unwrap_or_else(|why| panic!("{why}"));
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards);
+    let pool = input.cards;
+    let kit = effects::kit(input.root.as_ref(), &pool);
     let asked = asked.clone();
     let settings = Settings { cancelled: Rc::new(move || asked.stopped()), ..Settings::default() };
     let by = Provenance { by: Provenance::TABLE.to_string(), ..Provenance::default() };
@@ -124,7 +127,7 @@ impl Duels {
             return Some("A table with another player is theirs and yours: nothing is solved there.".to_string());
         }
         let seat = g.state.active;
-        if self.replay.is_none() && self.searched_seat(app) == Some(seat) {
+        if self.replay.is_none() && self.ai_engaged(app) == Some(seat) {
             return Some(format!("It is {}'s turn, and its hand is its own.", super::library::ai_name(app)));
         }
         if !self.viewers(app).contains(&seat) {
@@ -137,12 +140,15 @@ impl Duels {
 
     /// `start()`: the search begun again from the table shown, or why it cannot be.
     pub(super) fn solve(&mut self, app: &App) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         self.solver = Solver { problem: self.solve_refusal(app), ..Solver::default() };
         let Some(g) = self.shown().filter(|_| self.solver.problem.is_none()) else { return };
         let input = Input {
             seat: g.state.active,
             game: DuelCodec::encode(&g.record("", None, None, 0)).unwrap_or_default(),
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
         };
         let begun = Work::begin(TITLE, app.waker.clone(), |asked, tell| tell.say(solve(input, asked)));
@@ -154,6 +160,9 @@ impl Duels {
 
     /// What the search has told since it was last asked. Whether it told anything.
     pub(super) fn hear_the_solver(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.solver.work.as_ref().and_then(Work::next) {
             heard = true;
@@ -193,6 +202,9 @@ impl Duels {
 
 /// The search begun and its dialog opened, once.
 pub(super) fn open(app: &mut App, duels: &mut Duels) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     duels.solve(app);
     let titled = |d: &dyn Dialog| d.title(app) == TITLE;
     if !app.top_dialog().is_some_and(titled) {

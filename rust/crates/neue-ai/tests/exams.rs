@@ -5,10 +5,11 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use neue_ai::exams::{Exam, Sitting, TOOLS, Told};
+use neue_ai::exams::{Exam, Sitting, Told};
+use neue_ai::scores::EVAL_TOOLS as TOOLS;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
-use neue_core::ai::chat::{Part, SESSION_JSON, StopReason, ToolResult, ToolUse};
+use neue_core::ai::chat::{Image, Part, SESSION_JSON, StopReason, ToolResult, ToolUse};
 use neue_core::ai::check::fact_check;
 use neue_core::ai::eval::decklist_pictures::DecklistPicture;
 use neue_core::ai::eval::puzzle_table;
@@ -40,8 +41,9 @@ struct Room {
 
 /// A picture as small as one can be: what is drawn is `eval_pictures`' own to hold.
 #[expect(clippy::unnecessary_wraps, reason = "what draws the app's own may fail")]
-fn drawn(of: &DecklistPicture) -> Result<(Vec<u8>, (i32, i32)), String> {
-    Ok((of.title.as_bytes().to_vec(), (3, 2)))
+fn drawn(of: &DecklistPicture) -> Result<Image, String> {
+    let (file, data) = (format!("test-scores/{}.png", of.title), Some("AAAA".into()));
+    Ok(Image { file, mime: "image/png".into(), width: 3, height: 2, data })
 }
 
 impl Room {
@@ -79,7 +81,7 @@ impl Room {
             }))),
             traces: self.traces.clone(),
             cards: Arc::new(CardIndex::build(Vec::new())),
-            draws: drawn,
+            draws: Arc::new(drawn),
             stop,
             wake: Arc::new(move || *woken.lock().expect("woken") += 1),
         }
@@ -379,4 +381,89 @@ fn what_the_provider_says_when_it_cannot_answer_is_no_right_answer() {
         run.items.iter().all(|item| !item.first_pass && item.answer == "(failed: The key was refused.)"),
         "{run:?}"
     );
+}
+
+#[test]
+fn a_run_keeps_the_first_answer_when_it_began_and_everything_it_cost() {
+    let room = Room::new();
+    let mut own = set(eval_sets::RULINGS);
+    own.items.retain(|item| matches!(item.grader, Grader::YesNo(true)));
+    own.items.truncate(1);
+    let said = |words: &'static str| -> Round {
+        Box::new(move |_, _, emit| {
+            let mut event = says(words);
+            if let BackendEvent::Finished { usage: Some(usage), .. } = &mut event {
+                usage.cache_read = 100;
+            }
+            emit(event)
+        })
+    };
+    let before = room.traces.clock().now();
+    let rounds = vec![said("ANSWER: yes"), said("ANSWER: no")];
+    let mut exam = Exam::begin(room.sitting(own, 2, rounds)).expect("begun");
+    let run = over(&mut exam).expect("a run");
+    let item = &run.items[0];
+    assert_eq!((item.passes, item.tries, item.first_pass, item.answer.as_str()), (1, 2, true, "ANSWER: yes"));
+    assert_eq!((run.tokens_in, run.tokens_out, run.at), (220, 4, before + 1), "what a cache read counts as read");
+}
+
+#[test]
+fn each_kind_of_question_has_the_rounds_its_work_takes() {
+    let room = Room::new();
+    let looks = |id: &str| {
+        let mut own = set(id);
+        own.items.truncate(1);
+        let of = own.items[0].grader.clone();
+        room.asked.lock().expect("asked").clear();
+        // One that says something, then looks again and again and never answers.
+        let run = room.sat(
+            own,
+            1,
+            Box::new(|request, _, emit| {
+                let look = |name| calls(request.history.len(), name, Object::default());
+                emit(match (request.tools[0].name.as_str(), request.history.len()) {
+                    (_, 1) => finished(
+                        StopReason::ToolUse,
+                        vec![
+                            Part::of_text("Let me look."),
+                            Part::ToolUse(ToolUse {
+                                id: "t0".into(),
+                                name: request.tools[0].name.clone(),
+                                input: Object::default(),
+                                extra: None,
+                                extra_from: String::new(),
+                            }),
+                        ],
+                    ),
+                    (name, _) => look(name),
+                })
+            }),
+        );
+        let rounds = room.asked.lock().expect("asked").len();
+        (of, rounds, run.items[0].answer.clone())
+    };
+    let (_, rounds, answer) = looks(eval_sets::HAND_ODDS);
+    assert_eq!((rounds, answer.as_str()), (8, "Let me look."), "the last words it said, though rounds went by since");
+    let (of, rounds, _) = looks(eval_sets::PUZZLES);
+    let Grader::Puzzle(id) = of else { panic!("no puzzle") };
+    let budget = usize::try_from(puzzles::by_id(&id).expect("a puzzle").budget).expect("a budget");
+    assert_eq!(rounds, 8 + budget, "to read the table, and to make its moves");
+    assert_eq!(looks(eval_sets::OPTIMIZE).1, 14);
+}
+
+#[test]
+fn a_picture_that_cannot_be_drawn_is_no_question_and_a_run_let_go_of_stops() {
+    let room = Room::new();
+    let mut own = set(eval_sets::DECKLIST_PICTURES);
+    own.items.truncate(1);
+    let mut sitting = room.sitting(own, 1, vec![answer("I see nothing.")]);
+    sitting.draws = Arc::new(|_| Err("There is no font to draw it with.".into()));
+    let run = over(&mut Exam::begin(sitting).expect("begun")).expect("a run");
+    assert_eq!((run.items[0].first_pass, run.items[0].read.as_str()), (false, "There is no font to draw it with."));
+    assert!(room.asked.lock().expect("asked").is_empty(), "nobody is asked without it");
+    let (hang, waiting) = hangs(Vec::new());
+    let exam = Exam::begin(room.sitting(set(eval_sets::RULINGS), 1, vec![hang])).expect("begun");
+    waiting.recv_timeout(Duration::from_secs(30)).expect("asked");
+    drop(exam);
+    waiting.recv_timeout(Duration::from_secs(30)).expect("stopped");
 }

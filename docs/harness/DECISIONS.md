@@ -865,3 +865,137 @@ decisions are at the top of each section, each with its date (UTC).
   deleted on it since would return.
 - **Every Rust build is held to what the newest Kotlin releases store** (`cargo xtask stored --against`), in `rust.yml` and in the
   release's own workflow.
+- **`watch_video` is answered once**, by the World's builder's way (`tools/helpers.rs`), which a stop can end. The study's session had
+  written its own; it is not in the tree.
+- **The host's look through their own Deck in the Lounge goes in switched on**, as a commit of its own, and the log tells the other
+  player. Reviewer A holds it to be right.
+- **A number vouches only where the package's own example answered a number** that a test holds to the app's own maths. Else the guide
+  says it was not checked a second way.
+- **No tag of somebody else's is trusted in what builds a release**: the outside actions and Emscripten's tools stand by their commit,
+  each compared with the commit CI's logs name for the tag, and every installer is held to the sum its own job handed on.
+- **Nothing answered Ai's panel on a phone in Rust**, and no session had it. It is R7.8h now. The windows of the study and of the lab
+  stood apart from what they begin: R7.8i and R7.8j.
+- **Zen on a very large screen without a graphics card stays slow for now** (B703, 5 to 6 frames a second at 3840 by 2160). Buttons
+  with nothing behind them come first.
+- **kai pressed the reset** (24 December, 14:28 UTC). What is left of the week is spent on the rewrite: the hunts and the improvements are
+  paused, and a session is woken for a named piece of work. Each runs the tests of what it touches; the whole suite is CI's, once a batch.
+- **The two weeks R8 asks for run from neue-v1.3.5 and v1.5.11**, which carry the rules the last Kotlin release needs.
+- **The next preview, 0.4.0, goes out from the first base that is green on every system**, for kai's copy check. It is published by hand.
+- **The switch's own build is the installs' session's**, and the door to the real folder is its last commit, read by critic A and by the
+  security session before it joins.
+- **An agent whose conversation's connection is gone is not taken up again** (B452). What it was held to can no longer be read.
+- **In a duel's conversation every tool that reads a deck answers the same for any but Ai's own seat's** (B453), or the answer would
+  tell which is the person's.
+- **R7.15, the last doors, is a slice of its own** (reviewer C): a test lists every place that still says "not in this version yet", and the
+  list only shrinks.
+- **Kotlin's sources, the tools and the documents stand with one kind of line end on every system** (`.gitattributes`), since the pins
+  read them by their sums.
+- **A change Ai proposed that was made is answered "Applied already" by both apps** (B715), not only hidden on its card.
+- **Three of kai's own answers** (24 December, 16:15 UTC, "Yes to all three"), each built in both apps, read by somebody who did not write it,
+  and shipped in the Kotlin release after 1.3.5. A guide saved as a PDF or a web page leaves out the person's highlights and notes unless
+  they ask for them (B169). A Trap dropped in the Spell & Trap row is Set, Activate staying in the card's menu; a Spell dropped there is
+  activated as before. In the Lounge a player who leaves their seat during a duel may not sit in it again after watching it; one whose
+  connection is cut keeps it for three minutes, as today.
+- **A monster dropped in the Spell & Trap row is only placed there** (kai, 24 December, 16:59 UTC: "Dropped monster doesn't necessarily activate or
+  start a chain"). Nothing is activated and no chain begins; Activate in its menu is a step of its own. Pendulum Monsters stay as they are. In
+  both apps, in the Kotlin release after 1.3.5.
+- **A monster is never in the Field Zone** (kai, 24 December, 18:33 UTC: "Monster can never be in the field zone (for now)"). A drop there does
+  nothing and the card goes back; a typed move and Ai's are refused in words. The rule stands where a move is asked for and not in the fold of the
+  log, so an older duel or replay plays as it did.
+- **Ai's seat at the table joined on improve-a's reading**, with its last two commits read by the lead.
+- **neue-v1.3.5 and v1.5.11 were built from `90088080b`** (24 December, 17:40 UTC), every one of its jobs and the Android walk green. The two
+  weeks R8 asks for run from them.
+- **Ai at work behind the window is a crate of its own, `neue-runs`**, that the desk's window and Android's both open. What only a computer
+  has is handed in: Claude at the desk's way to the crews is there but in no phone's build, and the start at login is the window's own.
+- **Two sessions built the running of Ai's code, and the read one was kept** (`rust-work/r62-book`'s, with reviewer B's yes); a crew's agent of
+  Ai's own code goes through it, and reviewer C's test of that agent holds it.
+- **The two builds of a goldfish's target asked from outside its page both stay**: one waits by a ticket, one by a channel, each with its
+  own tests.
+- **In the Lounge the rule reaches everybody who has seen both hands** (decided by the lead, kai having left open questions to the sessions): a player
+  cut off for longer than their three minutes counts as having left, and a watcher who has seen both hands of the duel under way may not take an
+  empty seat in it. Back within three minutes keeps the seat, a room whose watchers see no hand is as it was, and the next duel is anybody's. It goes
+  out with kai's own answer about a player who leaves.
+- **The jobs of neue-v1.3.5 that were asked for again** (24 December, run 51636039632): the Apple silicon Mac's alone, which had never been given a
+  machine. The other three installers had built.
+- **With the person's own marks asked for, a guide's file still leaves out which checklist items they ticked and which hands they missed** (B169): the
+  switch names highlights and notes, and nothing else goes out under it.
+- **The allocator stays the system's until after the switch** ([LATER](../rust/LATER.md)). Another one saved about a fifth of the engine's time, but it
+  would stand under every byte, and the pass for speed has been made.
+- **The foil on an Apple silicon Mac may differ in a pixel whose middle is under 1/4096 of a pixel from a line where foil ends**, three a picture at
+  most. The bound of two stays for every other pixel: the difference is how that processor rounds inside Skia, and nothing drawn changes.
+- **What Kotlin waits for before it restarts is all here** (R7.12 and R7.8's last windows): `neue-host/tests/waits.rs` holds the list to Kotlin's whole,
+  with no exception left.
+- **The nine pictures of the takes' windows are not compared on every push**: about ten more minutes on a job for a part of Kotlin's app that no longer
+  moves. `tools/rust/page_shots.py takes --check` is run by hand before a Kotlin release.
+- **The FFmpeg that is shipped is asked for a real video on every desk of the Rust release**, in its trial too, by the encoders the app itself asks for
+  there. A pretend camera stands in on Linux and the Mac alone.
+- **The format is checked on Linux alone.** There are now more source files than one command line of Windows's holds, and they read the same everywhere.
+- **`neue-runs` may name the operator, in one file** (`desk_crews.rs`) that is in no phone's build. The law that keeps Ai's code from reaching Claude's
+  door names that file, and not the crate.
+- **No chip for a card's other artworks is built in the Rust app**: Kotlin has shown none since 1.0.89, on kai's word. CLAUDE.md and NEUE.md said it did.
+- **A deck that is deleted stops the study of a course for it**, in both apps, before its files go (B342): the study had gone on, spent on the person's
+  connection, and written the deleted deck's guide again. The course can then be pointed at another deck.
+- **The rule about a watcher's sight has one ground: having been shown both hands of the duel under way.** Somebody cut off for longer than three
+  minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left.
+- **A card whose kind is not known may go in the Field Zone.** Only a card known to be a monster is refused there, on kai's word.
+- **Both apps count and say the same in the Lounge** (what a request under way or without told usage costs, and the words for a key refused). The next
+  Kotlin release waits for it and for the duel's hash that holds kai's four answers.
+- **A deleted schedule takes the person's yes with it** (B753), the yes first. A schedule whose desk is gone is deleted and made again: *Confirm* on
+  it is not offered, since the name cannot tell a desk that is gone from one that is asleep.
+- **What a crew's root owes its agents' reports after a restart** (B752) is mended after the switch, in Rust alone; **a deck deleted and brought back in
+  one run** (B344) and **a deleted sound that comes back** (B345) are mended in both apps.
+- **The app stops calling its owner by name** ([IMPROVEMENTS 107](../IMPROVEMENTS.md)) after the switch and before the public release.
+- **On Android Skia draws no curve by tessellating it.** On the emulator Ai's face was lost that way, and at one sample a pixel its edges were steps on
+  any phone. `neue-android/tests/paths.rs` holds what GL draws to what the desk draws, and CI's Linux must have GL for it.
+- **The branch's code is not pushed while the switch's trial runs on it**, unless something is broken for the others: a push starts the trial again, and
+  it takes two and a half hours on the Intel Mac.
+- **The emulator's proof that a key saved by the Kotlin app is read by the Rust one waits for kai**: it needs a small program signed with the app's own
+  key. Without it the proof is kai's own tablet, in the week.
+- **A yes of one reader is enough for a small mend that another session wrote, in either app**, as long as they ran it or read it whole; the lead reads
+  Rust's halves of the pages' and seminars' mends where the reviewers have a queue.
+- **Two sessions found one fault within the hour** (a Heavy Swarm unit in the Rust app could write nothing, B461). The first to say so has it; the other
+  hands over its made-up night. It had passed every test because the swarm's own tests brought the tools themselves: from now on a tool that only a test
+  hands over is looked for by name.
+- **After the switch the answers and the pictures are written by Rust itself.** Both writers are built now, while Kotlin's can still show that they write
+  the same bytes. A lane kept as sums stays so: its words are written beside the build, never into the repository.
+- **What goes with Kotlin goes by one script, run by hand once**, tried first in a tree of its own.
+- **The first setup's Lounge step keeps a passcode that was typed when Next is pressed** (B756), in both apps. The other five findings of that walk are a
+  redesign and wait ([IMPROVEMENTS 109](../IMPROVEMENTS.md)).
+- **A fault the Rust app met with a file made to hurt it is mended in Rust now**; where Kotlin has the same and the person must open the file themselves,
+  it waits for a later release.
+- **The Apple silicon Mac's part of the switch's trial 51663019711 never got a machine** ("not acquired by Runner"). It is run again alone, as the rule for
+  such jobs allows.
+- **The Lounge's page is walked in Firefox and in Safari's engine too**, since a friend comes with the phone they have.
+- **A file with no deck in it opens nothing** (B870), and **a `.ydk` written in UTF-16 is read** (B873), in both apps. That an unreadable file says
+  nothing (B874) is mended in Rust alone, where it already is.
+- **Bringing a deck in becomes one thing** (paste, drop, choose, a picture, a folder), as a redesign for after the switch ([IMPROVEMENTS](../IMPROVEMENTS.md)).
+- **A card shown full screen with another artwork chosen is drawn in both apps** (B880): on a desk its page was empty.
+- **CI's Linux draws with the families the reference pictures were made with, and no others.** The runner's own fonts gave one sign another family, and
+  a picture test failed there and nowhere else. No test was loosened.
+- **`cargo xtask guest` stands in the Lounge's own job in CI**, before the page is built. It asks the linker what the Lounge's page holds, since names in a law cannot promise it.
+- **A test that makes a web of decks waits until the stored ones are read** (`PlaybookSeriesTest`): it lost them two times in three on this machine.
+- **The preview is published as 0.4.0 from the first base that is green on every system**, for kai's check of a copy of their data.
+- **The switch passes on every system** (51663019711 on b44d8b3ed: Linux, Windows, both Macs and Android's emulator).
+- **Windows' share of the tests gets 150 minutes, the Intel Mac's 300, Linux's and the Apple Mac's 120.** Building them alone took 44 minutes on
+  Windows, and the job was cut off with the pages' tests under way. The Intel Mac was at them for more than two hours. No test's own bound was touched.
+- **What the first whole run on Windows and an Apple Mac found was in the tests** (a path's own separator, a temporary folder's other name, the Mac's
+  signs for its keys, the size a Mac hands out for one large block, a thread quicker than the press), but for one line of the app: a test
+  program was not known as one cargo built, so on Windows it could have been offered *Keep Neue running*.
+- **B461 and B810 were one fault mended twice**, by two sessions within the hour. The operator's own is kept, since it is tried through the real tools
+  and gives a unit its own deck as well; the other is taken out, and its test goes over to the one that stays.
+- **A World script on Windows goes about 3,600 calls deep and no further** (B564): the library that runs it takes a larger bound for none at all, and a
+  script that called itself without end closed the app.
+- **What the Rust app does better than Kotlin's stays**: `reader_guide`'s outline says what a guide tells twice, and refuses nothing for it.
+- **Where one deck stands against another copy of the same mend, the first reported is kept** (B349).
+- **An improvement stands under *Open* until its release ships.** Entries 107 to 109 stood under *Done*.
+- **The questions somebody wrote for Shootout go only when their group stands in no set of the deck** (B761). Choosing another set of groups dropped those
+  of the first for good, in both apps.
+- **A reader reads a branch as one difference from the lead's base, not commit by commit** (`git diff <base>..<tip>`). A merge on one branch had taken a
+  Kotlin policy of the guide's window and its test out again, and neither its commits nor its two readers showed it. The lead saw it at the join, and it
+  stands.
+- **The recordings of whole crews leave the day of the week out.** They had "Thursday" in them, and both apps' tests would have failed on any other day.
+- **A World's script has as deep a stack on an Intel Mac as on an Apple one** (B555): it went 7,800 calls deep there, not 10,000.
+- **The APK carries both 64-bit libraries**, packed (about 76 MB, worked out, not measured yet): what CI tries on its emulator is the file that is published.
+- **The first update to the Rust app is pressed by kai**, not by the operator. Before its first start the app copies the old data, and on a slow disk with
+  very many files that could outlast the two minutes the old app's script waits. Nothing would be lost: the old app would be put back.
+- **While that copy is made a window says so**, with how many files of how many. On a slow disk it can take a minute, and nothing stood on the screen.

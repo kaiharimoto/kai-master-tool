@@ -26,7 +26,8 @@ use neue_core::ai::providers::prices::{self, Price};
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
-use neue_core::duel::ai::strength;
+use neue_core::duel::ai::combos::{self, ComboBook};
+use neue_core::duel::ai::{duel_guide, strength};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord, DuelSetup};
 use neue_core::duel::matches::ai_match::{self, AgentPlayer, AiMatch, Asking, CueResult, Cut, MatchPlayer, Player};
 use neue_core::duel::matches::match_prompt::{self, Playing};
@@ -37,14 +38,16 @@ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::seat_door::{DoorPlayer, SeatDoor};
 use neue_core::kotlin;
-use neue_core::model::card::Card;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_profile::DataRoot;
 
 use super::duels::Duels;
 use super::reviews::{field_of, prior_of, version_in_use};
+use super::store::{Kept, Store};
 use crate::effects;
-use crate::shell::{App, Held, PageId};
+use crate::shell::{App, Held, PageId, UNREACHED};
+use crate::tools::Host;
 use crate::work::{Asked, Came, Tell, Work};
 
 /// `LiveMatch.ON_THE_TABLE`: what the person is told when they reach for a table Ai against Ai is played at.
@@ -55,7 +58,7 @@ const SEARCH_VERSION: &str = "search-v0";
 /// What the search costs.
 static FREE: Price = Price { input: 0.0, output: 0.0, cache_read: 0.0, cache_write: 0.0, above: None, beyond: None };
 /// How often what waits beside a match looks at its clock.
-const LOOK: Duration = Duration::from_millis(20);
+pub(crate) const LOOK: Duration = Duration::from_millis(20);
 /// No cue is under way.
 const NEVER: i64 = i64::MAX;
 
@@ -163,10 +166,29 @@ pub trait Connect {
     fn model(&self, app: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String>;
     /// `save(session)`: a seat's conversation kept, from any thread.
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync>;
-    /// Where a seat's runs are written down.
-    fn traces(&self, session: &str, connection: &AiConnection) -> Option<Box<dyn Traces>>;
+    /// Where a seat's runs are written down, and the word they go by there.
+    fn traces(&self, word: &str, session: &str, connection: &AiConnection) -> Option<Box<dyn Traces>>;
     /// What Ai has learned of a deck.
-    fn learned(&self, app: &App, deck: &str, name: &str) -> Learned;
+    fn learned(&self, app: &App, deck: &str, name: &str) -> Learned {
+        learned(app, deck, name)
+    }
+}
+
+/// What Ai has learned of its seat's own deck: its guide and combos, its playbook, and what its tools read of it, which the
+/// window answers.
+fn learned(app: &App, deck: &str, name: &str) -> Learned {
+    let guide = super::at_table::table_guide(app, deck);
+    // A file of combos that does not read tells nothing here; the dialog that keeps them says so.
+    let combos = match Store::new(app.folder.clone()).read(&combos::path(deck), ComboBook::read) {
+        Kept::Read(book) => book.combos,
+        Kept::None | Kept::Unread => Vec::new(),
+    };
+    let guide = duel_guide::block(name, &guide, &combos, false, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET);
+    let calls = app.held::<Host>().map(Host::calls);
+    let its = deck.to_string();
+    let studied = calls
+        .map(|calls| -> Studied { Box::new(move |tool, input| calls.studied(&its, tool, input, |_| Box::new(()))) });
+    Learned { guide, playbook: crate::tools::learn::view(app, deck), studied }
 }
 
 /// Who reaches the models of this window; nobody until the app says.
@@ -223,14 +245,14 @@ pub(super) enum Sits {
     Model(Box<Seat>),
 }
 
-/// A model's seat.
-pub(super) struct Seat {
-    model: Box<dyn Model>,
-    ask: Asking,
-    session: AiSession,
-    keeps: Arc<dyn Fn(&AiSession) + Send + Sync>,
-    traces: Option<Box<dyn Traces>>,
-    learned: Learned,
+/// A model's seat: here, or at a table of the Lounge's.
+pub(crate) struct Seat {
+    pub model: Box<dyn Model>,
+    pub ask: Asking,
+    pub session: AiSession,
+    pub keeps: Arc<dyn Fn(&AiSession) + Send + Sync>,
+    pub traces: Option<Box<dyn Traces>>,
+    pub learned: Learned,
 }
 
 /// What a match is played from, handed to its thread.
@@ -243,7 +265,7 @@ struct Input {
     rules: MatchRules,
     sits: [Sits; 2],
     engines: Vec<Engine>,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     /// What the field plays, for a search's guess at the other hand.
     field: Vec<(i32, f64)>,
@@ -304,7 +326,7 @@ impl Matches {
 }
 
 /// The time a cue may take, kept beside the match: past it, or once the person stops it, whatever a model waits for is ended.
-struct Clock {
+pub(crate) struct Clock {
     asked: Asked,
     from: Instant,
     due: AtomicI64,
@@ -314,6 +336,29 @@ struct Clock {
 }
 
 impl Clock {
+    /// No cue is under way, and one may take so long.
+    pub(crate) fn new(asked: Asked, millis: i64) -> Arc<Self> {
+        Arc::new(Clock {
+            asked,
+            from: Instant::now(),
+            due: AtomicI64::new(NEVER),
+            late: AtomicBool::new(false),
+            millis,
+            ender: Mutex::new(None),
+        })
+    }
+
+    /// Somebody else looks at the clock for as long as what this gives is kept: a model may wait for longer than its cue.
+    pub(crate) fn watched(self: &Arc<Self>) -> Result<Work<()>, String> {
+        let beside = self.clone();
+        Work::<()>::begin("the match's clock", crate::shell::Waker::default(), move |over, _| {
+            while !over.stopped() {
+                beside.looks();
+                std::thread::sleep(LOOK);
+            }
+        })
+    }
+
     fn at(&self) -> i64 {
         i64::try_from(self.from.elapsed().as_millis()).unwrap_or(NEVER)
     }
@@ -329,7 +374,7 @@ impl Clock {
         self.due.store(NEVER, Ordering::Relaxed);
     }
 
-    fn cut(&self) -> Option<Cut> {
+    pub(crate) fn cut(&self) -> Option<Cut> {
         if self.asked.stopped() {
             Some(Cut::Stopped)
         } else {
@@ -352,7 +397,7 @@ impl Clock {
     }
 
     /// So long and no longer: Stop ends it, and so does the end of the cue's time.
-    fn waits(&self, pace: Duration) {
+    pub(crate) fn waits(&self, pace: Duration) {
         let until = Instant::now() + pace;
         while self.cut().is_none() {
             let left = until.saturating_duration_since(Instant::now());
@@ -396,8 +441,8 @@ impl ModelBackend for Timed {
 type Tracing = Option<Rc<RefCell<Box<dyn Traces>>>>;
 
 /// A session at its seat, each cue under the clock and a run of its own in the traces.
-struct Seated {
-    player: AgentPlayer,
+pub(crate) struct Seated {
+    pub player: AgentPlayer,
     clock: Arc<Clock>,
     traces: Tracing,
 }
@@ -439,7 +484,7 @@ impl DoorPlayer for Searching {
     }
 }
 
-fn seated(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64) -> (Player, Learned) {
+fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64) -> (Player, Learned) {
     match sits {
         Sits::Search(version, strength) => {
             let (field, over) = (field.to_vec(), clock.clone());
@@ -449,21 +494,27 @@ fn seated(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
             (Player::Door(Box::new(Searching { player, clock: clock.clone() })), Learned::default())
         }
         Sits::Model(seat) => {
-            let Seat { model, ask, session, keeps, traces, learned } = *seat;
-            let model = Box::new(Timed { model, clock: clock.clone() });
-            let mut player = AgentPlayer::new(model, ask, Rc::new(now), session);
-            player.keep = Box::new(move |session| keeps(session));
-            let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
-            if let Some(traces) = traces.clone() {
-                player.trace = Box::new(move |event| traces.borrow_mut().hears(event));
-            }
-            let over = clock.clone();
-            player.cut = Box::new(move || over.cut());
-            let still = clock.clone();
-            player.waits = Rc::new(move |ms| still.waits(Duration::from_millis(u64::try_from(ms).unwrap_or(0))));
-            (Player::Told(Box::new(Seated { player, clock: clock.clone(), traces })), learned)
+            let (seated, learned) = seated(*seat, clock, now);
+            (Player::Told(Box::new(seated)), learned)
         }
     }
+}
+
+/// A model's session at its seat, on the thread that asks it.
+pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seated, Learned) {
+    let Seat { model, ask, session, keeps, traces, learned } = seat;
+    let model = Box::new(Timed { model, clock: clock.clone() });
+    let mut player = AgentPlayer::new(model, ask, Rc::new(now), session);
+    player.keep = Box::new(move |session| keeps(session));
+    let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
+    if let Some(traces) = traces.clone() {
+        player.trace = Box::new(move |event| traces.borrow_mut().hears(event));
+    }
+    let over = clock.clone();
+    player.cut = Box::new(move || over.cut());
+    let still = clock.clone();
+    player.waits = Rc::new(move |ms| still.waits(Duration::from_millis(u64::try_from(ms).unwrap_or(0))));
+    (Seated { player, clock: clock.clone(), traces }, learned)
 }
 
 /// The match played, on its thread.
@@ -471,29 +522,15 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, clock: now } = input;
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
-    let (kit, pool) = effects::kit(root.as_ref(), cards);
-    let clock = Arc::new(Clock {
-        asked: asked.clone(),
-        from: Instant::now(),
-        due: AtomicI64::new(NEVER),
-        late: AtomicBool::new(false),
-        millis: rules.cue_millis,
-        ender: Mutex::new(None),
-    });
-    let beside = clock.clone();
-    // A model may wait for longer than its cue: somebody else looks at the clock.
-    let _watch = Work::<()>::begin("the match's clock", crate::shell::Waker::default(), move |over, _| {
-        while !over.stopped() {
-            beside.looks();
-            std::thread::sleep(LOOK);
-        }
-    });
-    let [one, two] = sits.map(|sits| seated(sits, &clock, &field, now));
+    let kit = effects::kit(root.as_ref(), &cards);
+    let clock = Clock::new(asked.clone(), rules.cue_millis);
+    let _watch = clock.watched();
+    let [one, two] = sits.map(|sits| played(sits, &clock, &field, now));
     let (players, learned) = (vec![one.0, two.0], Rc::new([one.1, two.1]));
     let of = |seat: i32| usize::try_from(seat).unwrap_or(usize::MAX);
     let (books, studied) = (learned.clone(), learned);
     let reaches = Reaches {
-        card_text: Box::new(move |name| pool.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
+        card_text: Box::new(move |name| cards.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
         now: Box::new(now),
         playbook: Box::new(move |seat| books.get(of(seat))?.playbook.clone()),
         knowledge: Box::new(move |seat, tool, input| studied.get(of(seat))?.studied.as_ref()?(tool, input)),
@@ -548,7 +585,7 @@ pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<S
     for c in std::iter::once(one).chain((one.id != two.id).then_some(two)) {
         out.extend(unusable(c));
         if c.provider != SEARCH_PROVIDER && unusable(c).is_none() && !reached {
-            out.push(format!("{} cannot be asked in this version yet. Search plays a seat without it.", called(c)));
+            out.push(format!("{} cannot be asked. {UNREACHED} Search plays a seat without it.", called(c)));
         }
     }
     for s in choice.seats.iter().filter(|s| s.main.is_empty()) {
@@ -562,6 +599,8 @@ pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<S
 /// not.
 pub fn start(app: &mut App, choice: &MatchChoice) -> Option<String> {
     app.with(|_: &mut Connections, _| ());
+    // What a seat studied is asked of the tools, so they are there.
+    app.with(|_: &mut Host, _| ());
     let why = app.with(|duels: &mut Duels, app| {
         let duels = &mut *duels;
         if let Some(why) = problems(app, Some(duels), choice).into_iter().next() {
@@ -645,19 +684,18 @@ fn sit(
     };
     let ask = Asking {
         system,
-        specs: specs(),
+        specs: specs(&ai_match::tools()),
         model: c.model.clone(),
         effort: effort.to_string(),
         steps: usize::try_from(choice.rules.cue_steps).unwrap_or(0),
         budget: model.room(),
     };
-    let traces = connect.traces(&id, c);
+    let traces = connect.traces(chat::MODE_MATCH, &id, c);
     Ok(Sits::Model(Box::new(Seat { model, ask, session, keeps: connect.keeps(), traces, learned })))
 }
 
 /// The table's tools in this table's own words, and no other.
-fn specs() -> Vec<ToolSpec> {
-    let names = ai_match::tools();
+pub(crate) fn specs(names: &[&str]) -> Vec<ToolSpec> {
     let own: Vec<ToolSpec> =
         neue_core::ai::ai_tools::all().iter().filter(|t| names.contains(&t.name.as_str())).cloned().collect();
     match_prompt::tools(&own)
@@ -665,6 +703,9 @@ fn specs() -> Vec<ToolSpec> {
 
 /// What a match told, whatever page is on show. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
         return false;
     }
@@ -707,7 +748,7 @@ impl Duels {
             rules: choice.rules.clone(),
             sits,
             engines: choice.seats.iter().map(engine).collect(),
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             clock: self.clock,

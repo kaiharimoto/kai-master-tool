@@ -1,6 +1,8 @@
 //! What Ai knows of a deck, and how (`BrainPane`): every entry of its playbook and guide with how it is known in a word,
 //! worked out from what is kept each time it is opened and never written down. Only checked is proven.
 
+use std::sync::Arc;
+
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::brain::brain_items::{self, BrainItem, BrainState, Known};
 use neue_core::ai::evidence::ledger;
@@ -8,8 +10,9 @@ use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::playbook::playbook;
 use neue_core::duel::effects::fx_asks::{self, FxAsked};
 use neue_core::kotlin;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_profile::DataRoot;
@@ -52,14 +55,14 @@ fn prints(app: &App, deck: &str) -> Vec<String> {
 }
 
 /// `brainItems(deck)`: its playbook and its guide, each entry with how it is known.
-fn items(root: &DataRoot, deck: &str, prints: &[String], cards: Vec<Card>) -> Result<Vec<BrainItem>, String> {
+fn items(root: &DataRoot, deck: &str, prints: &[String], pool: &Arc<CardIndex>) -> Result<Vec<BrainItem>, String> {
     let book = playbook::read(on_disk(root, &playbook::path(deck))?.as_deref(), deck)
         .ok_or_else(|| "its playbook does not read".to_string())?;
     let guide = on_disk(root, &ai_memory::path(MemoryKind::Guide, Some(deck)))?;
     let guide = guide.map(|text| ai_memory::parse(&text).entries).unwrap_or_default();
     let proofs = ledger::read(on_disk(root, &ledger::path(deck))?.as_deref());
     let checks = brain_checks::read(on_disk(root, &brain_checks::path(deck))?.as_deref());
-    let (kit, pool) = effects::kit(Some(root), cards);
+    let kit = effects::kit(Some(root), pool);
     let asked = root.read(ASKED).ok().and_then(|bytes| String::from_utf8(bytes).ok());
     let asked = FxAsked::decode(asked.as_deref());
     let ai_scripts = |cards: &[i32]| {
@@ -89,9 +92,9 @@ impl Brain {
             self.items = Some(Ok(Vec::new()));
             return;
         };
-        let (deck, prints, cards) = (deck.to_string(), prints(app, deck), app.builder.cards.cards().to_vec());
+        let (deck, prints, pool) = (deck.to_string(), prints(app, deck), app.builder.cards.clone());
         let work = Work::begin("What Ai knows", app.waker.clone(), move |_, tell| {
-            tell.say(items(&root, &deck, &prints, cards));
+            tell.say(items(&root, &deck, &prints, &pool));
         });
         match work {
             Ok(work) => self.work = Some(work),
@@ -136,7 +139,7 @@ impl Brain {
 
     /// It in `size` pixels.
     pub fn draw(&self, kit: &Kit, app: &App, (width, height): (i32, i32), writing: Option<&Writing>) -> Node {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         let said = |words: &str| kit.words(words, false, true).with(Modifier::HeightIn(height, INFINITY));
         let items = match &self.items {
             None => return said("Reading\u{2026}"),
@@ -153,16 +156,8 @@ impl Brain {
         let narrow = (width as f32) < NARROW * kit.density;
         let over = || {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
-            match &self.sleep {
-                Some(sleep) => parts.extend(sleep.draw(kit, app, writing, narrow)),
-                None => {
-                    parts.push(kit.words(
-                        "Sleep, which tidies what it knows, is not in this version yet.",
-                        false,
-                        true,
-                    ));
-                }
-            }
+            // Every window with a deck to know of has Sleep: one with no folder reads nothing here.
+            parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing, narrow)));
             parts
         };
         let reviewed = self.sleep.as_ref().and_then(Sleeping::reviewed);

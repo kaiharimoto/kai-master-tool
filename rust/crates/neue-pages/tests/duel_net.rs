@@ -2,6 +2,10 @@
 //! machine. The host holds the duel; the guest is sent what its own seat sees and asks for its moves.
 
 mod common;
+/// What ends the socket's reading.
+#[path = "../../neue-net/src/ends.rs"]
+#[allow(dead_code)]
+mod ends;
 /// The socket itself, as the app hands it to the pages: the pages may not reach it otherwise (`cargo xtask deps`).
 #[path = "../../neue-net/src/table.rs"]
 #[allow(dead_code)]
@@ -11,10 +15,12 @@ use std::net::Ipv4Addr;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use common::lounge::Door;
 use common::table::{Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
 use neue_core::duel::dice::throw::DiceThrow;
+use neue_core::duel::lounge::lounge_wire::{Create, Enter, LoungeWire};
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, TakeBack, Wire};
 use neue_core::duel::net::{net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
@@ -23,11 +29,15 @@ use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::world::world::YOU;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
+use neue_pages::lounge::center::{self, Center, PASSCODE};
+use neue_pages::lounge::client::Client;
 use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::shell::PageId;
 use neue_pages::world::Worlds;
+use neue_store::secrets::Secrets;
 
 /// A window with a way to the network, as the app gives it one: this machine's own.
 fn app() -> Table {
@@ -139,6 +149,51 @@ fn a_table_is_opened_joined_by_its_code_and_dealt() {
         t.pass(4_000);
         assert_eq!(t.window.hands.shell.wakes(&t.window.hands.app, t.window.hands.clock), None);
     }
+}
+
+/// Whoever hands on a picture or the words of the window covers a table's code: as words, as a picture, in the table's row and
+/// where it is typed.
+#[test]
+fn a_tables_code_says_that_it_is_a_key_wherever_it_stands() {
+    let keys = |t: &Table| -> Vec<String> {
+        t.window.hands.page.keys_shown().into_iter().map(|(_, words)| words.to_string()).collect()
+    };
+    let mut host = app();
+    let code = hosted(&mut host);
+    assert_eq!(keys(&host), [code.as_str(), code.as_str()], "its picture and its words");
+    let mut phone = Table::phone();
+    phone.duels(|d, _| {
+        d.net.role = Some(Role::Host);
+        d.net.code = Some(code.clone());
+    });
+    phone.still();
+    assert!(phone.window.says(&code));
+    assert_eq!(keys(&phone), [code.as_str()], "the row of the table's own");
+    let mut guest = app();
+    joins(&mut guest, "K7Q2");
+    assert_eq!(keys(&guest), ["K7Q2"], "as far as it is typed");
+}
+
+/// A table over the network is two people's: Ai neither reads nor moves either seat there, from whichever end.
+#[test]
+fn ai_has_no_hand_and_no_eyes_at_a_table_of_two() {
+    let (mut host, mut guest, _) = seated();
+    let was = host.entries();
+    for t in [&mut host, &mut guest] {
+        for (name, i) in [
+            ("duel_state", "{}"),
+            ("duel_moves", "{}"),
+            ("duel_log", "{}"),
+            ("duel_act", r#"{"ops":["d"],"pace_ms":0}"#),
+            ("duel_peek", r#"{"what":"hand","reason":"to look"}"#),
+            ("duel_combo", r#"{"action":"run","combo_id":"c1"}"#),
+            ("duel_combo", r#"{"action":"record","name":"x"}"#),
+        ] {
+            let (refused, said) = common::mapper::asked(&mut t.window, name, i);
+            assert!(refused && said.contains("both seats are people's"), "{name}: {said}");
+        }
+    }
+    assert_eq!(host.entries(), was);
 }
 
 #[test]
@@ -324,6 +379,206 @@ fn a_window_holds_the_table_until_it_is_answered() {
     assert_eq!(guest.state().active, 1);
 }
 
+/// How often the log says that the host looked through their Deck, as the guest reads it.
+fn looks(t: &Table) -> usize {
+    t.duel().net.lines.iter().filter(|l| l.text.contains("looks through their Deck")).count()
+}
+
+fn opens(host: &mut Table, kind: PileKind) {
+    host.duels(|d, _| d.open_pile(0, kind));
+    host.window.settled();
+}
+
+fn sorted(mut cards: Vec<i32>) -> Vec<i32> {
+    cards.sort_unstable();
+    cards
+}
+
+/// The host's own Deck laid open is seen by the host alone: the log tells both, and shutting it, by another pile too, shuffles.
+#[test]
+fn a_deck_looked_through_is_said_and_shuffled() {
+    let (mut host, mut guest, _) = seated();
+    let was = host.pile(0, PileKind::Deck);
+    both(&mut host, &mut guest, "the look", |host, _| opens(host, PileKind::Deck));
+    assert_eq!((looks(&guest), host.pile(0, PileKind::Deck)), (1, was.clone()));
+    both(&mut host, &mut guest, "the shuffle", |host, _| opens(host, PileKind::Gy));
+    let now = host.pile(0, PileKind::Deck);
+    assert_ne!(now, was);
+    assert_eq!(sorted(now.clone()), sorted(was));
+    // No other pile is said, and a guest's Deck is only backs.
+    host.duels(|d, _| d.close_strip());
+    guest.duels(|d, _| d.open_pile(1, PileKind::Deck));
+    guest.duels(|d, _| d.close_strip());
+    for t in [&mut host, &mut guest] {
+        t.window.settled();
+    }
+    assert_eq!((host.pile(0, PileKind::Deck), looks(&guest)), (now, 1));
+}
+
+/// Whichever way the Deck is shut, what was seen is shuffled, and nothing that the table waits on is answered by it.
+#[test]
+fn a_look_answers_nothing_and_its_order_is_never_kept() {
+    let endings: [fn(&mut Table); 5] = [
+        |t| t.duels(|d, _| d.close_strip()),
+        |t| t.click("duel:strip:shuffle"),
+        |t| {
+            let game = t.duel().game.clone().expect("a duel");
+            t.duels(|d, _| assert!(d.open_game("Another", &game)));
+            t.duels(|d, _| d.close_replay());
+        },
+        |t| t.duels(|d, _| d.open_pile(0, PileKind::Extra)),
+        |t| t.duels(|d, _| d.strip = None),
+    ];
+    for (way, shuts) in endings.into_iter().enumerate() {
+        for host_waits in [false, true] {
+            let (mut host, mut guest, _) = seated();
+            for t in [&mut host, &mut guest] {
+                t.window.hands.app.update_settings(|s| s.duel.windows = duel_wire::ALWAYS.into());
+            }
+            let uid = if host_waits { host.held(0, false, 0) } else { guest.hand(1)[0] };
+            both(&mut host, &mut guest, "the activation", |host, guest| {
+                let (t, seat) = if host_waits { (host, 0) } else { (guest, 1) };
+                let add = DuelAction::ChainAdd(action::ChainAdd {
+                    seat,
+                    uid: Some(uid),
+                    note: String::new().into(),
+                    targets: Vec::new(),
+                });
+                assert!(t.duels(|d, app| d.act(app, &[add], Some(seat))));
+            });
+            let asker = host.duel().waiting_for();
+            assert_eq!(asker, Some(i32::from(host_waits)));
+            both(&mut host, &mut guest, "the look", |host, _| opens(host, PileKind::Deck));
+            let seen = host.pile(0, PileKind::Deck);
+            both(&mut host, &mut guest, "the shuffle", |host, _| {
+                shuts(host);
+                host.window.settled();
+            });
+            assert_ne!(host.pile(0, PileKind::Deck), seen, "way {way}: the order seen is not kept");
+            assert_eq!((host.duel().waiting_for(), guest.duel().waiting_for()), (asker, asker), "way {way}");
+        }
+    }
+}
+
+/// Nothing behind a look is taken back, whoever asks and whoever would allow it; what was played since is. No order that was
+/// seen ever stands again.
+#[test]
+fn nothing_behind_a_look_is_taken_back() {
+    let (mut host, mut guest, _) = seated();
+    let uid = host.held(0, true, 0);
+    both(&mut host, &mut guest, "a monster", |host, _| host.put(uid, zone(0, ZoneKind::Monster, 2)));
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        both(&mut host, &mut guest, "the look", |host, _| opens(host, PileKind::Deck));
+        seen.push(host.pile(0, PileKind::Deck));
+        both(&mut host, &mut guest, "the shuffle", |host, _| {
+            host.duels(|d, _| d.close_strip());
+            host.window.settled();
+        });
+        assert!(!seen.contains(&host.pile(0, PileKind::Deck)), "an order that was seen");
+    }
+    let stands = host.pile(0, PileKind::Deck);
+    let why = "looked through their Deck since";
+    host.click("duel:bar:undo");
+    assert!(host.window.mentions(why), "{:?}", host.window.said());
+    guest.click("duel:bar:undo");
+    until(&mut [&mut host, &mut guest], "the refusal", |two| two[1].window.mentions(why));
+    assert!(!host.window.has("duel:net:allow") && !guest.window.has("duel:net:allow"));
+    assert_eq!((host.pile(0, PileKind::Deck), host.zone(0, ZoneKind::Monster, 2)), (stands.clone(), Some(uid)));
+    // What came after it goes back as it always did.
+    both(&mut host, &mut guest, "life points", |host, _| host.played("lp -500"));
+    host.click("duel:bar:undo");
+    until(&mut [&mut host, &mut guest], "the asking", |two| two[1].window.has("duel:net:allow"));
+    guest.click("duel:net:allow");
+    until(&mut [&mut host, &mut guest], "the move back", |two| {
+        two[1].duel().shown().expect("a duel").state.seats[0].lp == 8000
+    });
+    assert_eq!(host.pile(0, PileKind::Deck), stands);
+}
+
+/// A take-back asked for before the look, and allowed after it, is refused to both.
+#[test]
+fn a_take_back_allowed_after_a_look_is_refused_to_both() {
+    let (mut host, mut guest, _) = seated();
+    both(&mut host, &mut guest, "life points", |host, _| host.played("lp -500"));
+    host.click("duel:bar:undo");
+    until(&mut [&mut host, &mut guest], "the asking", |two| two[1].window.has("duel:net:allow"));
+    // The guest says yes before the look has reached them.
+    opens(&mut host, PileKind::Deck);
+    guest.click("duel:net:allow");
+    let why = "looked through their Deck since";
+    until(&mut [&mut host, &mut guest], "the refusal", |two| two.iter().all(|t| t.window.mentions(why)));
+    assert_eq!(host.duel().shown().expect("a duel").state.seats[0].lp, 7500);
+}
+
+/// The Deck open, its top card is not drawn as it was seen: the Deck is shut and shuffled first.
+#[test]
+fn a_draw_over_an_open_deck_draws_from_a_shuffled_one() {
+    let (mut host, mut guest, _) = seated();
+    both(&mut host, &mut guest, "the look", |host, _| opens(host, PileKind::Deck));
+    let seen = host.pile(0, PileKind::Deck);
+    let draw = DuelAction::Draw(action::Draw { seat: 0, n: 1 });
+    both(&mut host, &mut guest, "the draw", |host, _| assert!(host.duels(|d, app| d.act(app, &[draw], Some(0)))));
+    let entries = &host.duel().game.as_ref().expect("a duel").entries;
+    let last: Vec<&DuelAction> = entries.iter().rev().take(2).map(|e| &e.action).collect();
+    assert!(matches!(last[..], [DuelAction::Draw(_), DuelAction::Shuffle(_)]), "{last:?}");
+    assert!(host.duel().strip.is_none());
+    assert_eq!(host.pile(0, PileKind::Deck).len() + 1, seen.len());
+}
+
+/// A replay open over the table, the answer still goes to the table and never into the replay.
+#[test]
+fn a_window_is_answered_with_a_replay_open_over_the_table() {
+    let (mut host, mut guest, _) = seated();
+    let trap = host.held(0, false, 0);
+    // The guest keeps a duel of its own from before.
+    let header = common::table::header(&guest.window);
+    guest.duels(|d, app| {
+        let kept = d.net.role.take();
+        d.start(app, &header);
+        assert!(d.save_replay(app, "Before"));
+        d.net.role = kept;
+    });
+    both(&mut host, &mut guest, "the activation", |host, _| {
+        assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, Aim::default())));
+    });
+    let id = format!("r{}", common::table::MOMENT);
+    guest.duels(|d, _| assert!(d.open_replay(&id, None)));
+    let steps = guest.duel().replay.as_ref().expect("open").record.entries.len();
+    both(&mut host, &mut guest, "the answer", |_, guest| guest.click("duel:net:pass"));
+    assert_eq!(guest.duel().replay.as_ref().expect("open").record.entries.len(), steps);
+}
+
+/// What was said after the move stays: the move is what goes back, on both sides' logs.
+#[test]
+fn a_move_is_taken_back_and_not_the_words_after_it() {
+    let (mut host, mut guest, _) = seated();
+    for asks in 0..2 {
+        let said = format!("a slip {asks}");
+        let (asker, other) = if asks == 0 { (&mut host, &mut guest) } else { (&mut guest, &mut host) };
+        asker.played("lp -500");
+        until(&mut [asker, other], "the slip", |two| {
+            level(two) && two[1].duel().shown().expect("a duel").state.seats[asks].lp == 7500
+        });
+        asker.played(&format!("say {said}"));
+        until(&mut [asker, other], "the words", |two| {
+            two[1].window.says(&said) || two[1].everything().iter().any(|w| w.contains(&said))
+        });
+        asker.click("duel:bar:undo");
+        until(&mut [asker, other], "the asking", |two| two[1].window.has("duel:net:allow"));
+        other.click("duel:net:allow");
+        until(&mut [asker, other], "the move back", |two| {
+            two.iter().all(|t| t.duel().shown().expect("a duel").state.seats[asks].lp == 8000)
+        });
+        for t in [asker, other] {
+            assert!(t.everything().iter().any(|w| w.contains(&said)), "the words stay");
+        }
+        let lines: Vec<String> = guest.duel().net.lines.iter().map(|l| l.text.clone()).collect();
+        assert!(!lines.iter().any(|l| l.contains("500")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains(&said)), "{lines:?}");
+    }
+}
+
 #[test]
 fn a_window_passes_by_itself_when_that_was_asked_for() {
     let (mut host, mut guest, _) = seated();
@@ -482,7 +737,7 @@ fn either_side_may_leave_and_the_other_is_told() {
     while table::dial("127.0.0.1", u16::try_from(port).expect("a port")).is_ok() {
         assert!(begun.elapsed() < Duration::from_secs(20), "it listens still");
     }
-    // The host's end, heard by a guest.
+    // The host's end, heard by a guest; who may join the next table with the same app.
     let (mut host, mut guest, _) = seated();
     host.duels(|d, _| d.leave_table());
     until(&mut [&mut guest], "the end", |two| two[0].duel().net.status.as_deref() == Some("Player 1 left the table."));
@@ -490,6 +745,27 @@ fn either_side_may_leave_and_the_other_is_told() {
     assert!(guest.window.says("Player 1 left") && guest.duel().shown().is_some(), "its own side of it stays");
     assert!(!guest.duels(|d, app| d.act(app, &[DuelAction::Draw(action::Draw { seat: 1, n: 1 })], Some(1))));
     assert_eq!(guest.note(), "Not connected to the table");
+    let mut next = app();
+    let code = hosted(&mut next);
+    joins(&mut guest, &code);
+    assert!(!guest.duel().left() && !guest.window.says("Player 1 left"), "{:?}", guest.window.said());
+    until(&mut [&mut next, &mut guest], "the next duel", |two| two[1].duel().net.lines.len() > 1);
+    assert!(guest.duels(|d, app| d.act(app, &[DuelAction::Draw(action::Draw { seat: 1, n: 1 })], Some(1))));
+}
+
+/// Nobody's window passes by itself unless they asked for it.
+#[test]
+fn a_window_waits_for_ever_when_nothing_else_was_asked_for() {
+    let (mut host, mut guest, _) = seated();
+    let trap = host.held(0, false, 0);
+    both(&mut host, &mut guest, "the activation", |host, _| {
+        assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, Aim::default())));
+    });
+    guest.pass(600_000);
+    // And the one who waits does not answer for the other, whatever they asked for themselves.
+    host.window.hands.app.update_settings(|s| s.duel.auto_pass = 5);
+    host.pass(600_000);
+    assert_eq!((guest.duel().waiting_for(), host.duel().waiting_for()), (Some(1), Some(1)));
 }
 
 /// A duel of two devices whose table is left, or that is read back from its file, stays as its seat saw it, with no more moves.
@@ -856,6 +1132,24 @@ fn a_guest_moves_only_what_is_its_own() {
     assert!(host.duel().net.status.as_deref().is_some_and(|s| s.starts_with("Playing")), "and the table goes on");
 }
 
+#[test]
+fn a_table_of_two_devices_waits_while_a_room_is_looked_at() {
+    let mut t = app();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().expect("a folder"), None);
+    secrets.put(PASSCODE, "a hash").expect("kept");
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
+    t.window.hands.app.with(|center: &mut Center, app| center.open(app));
+    let code = hosted(&mut t);
+    let asks = |t: &mut Table, wire| t.window.hands.app.with(|client: &mut Client, _| client.ask(wire));
+    asks(&mut t, LoungeWire::Create(Create { name: "Locals".into() }));
+    t.window.hands.dispatch(Input::Tick);
+    assert!(t.duel().in_room() && t.duel().net.code.is_none(), "the page's table is the room's");
+    asks(&mut t, LoungeWire::Enter(Enter { room: None }));
+    t.window.hands.dispatch(Input::Tick);
+    assert!(!t.duel().in_room());
+    assert_eq!(t.duel().net.code.as_ref(), Some(&code), "it still waits");
+}
+
 // ---- a world's script beside it
 
 /// A script forks no networked table, though no move has been made at it yet: it is the two players'.
@@ -885,4 +1179,211 @@ fn a_world_s_script_forks_no_networked_table() {
     alone.click("duel:setup:deal");
     let said = forks(&mut alone);
     assert!(said.contains("forked") && !said.contains("no duel in play"), "one screen's own is forked: {said}");
+}
+
+/// The host's table with the guest's hand on it: a monster of it, a Spell and a Trap, their faces shown to nobody here.
+fn their_three(host: &mut Table) -> [i32; 3] {
+    let kind = |host: &Table, uid: i32| {
+        let code = host.state().card(uid).expect("a card").code;
+        let cards = host.window.hands.app.builder.cards.cards();
+        cards.iter().find(|c| c.id.0 == code).expect("a card of the pool").type_name.clone()
+    };
+    ["Effect Monster", "Spell Card", "Trap Card"].map(|of| {
+        let theirs = [host.hand(1), host.pile(1, PileKind::Deck)].concat();
+        let uid = theirs.into_iter().find(|u| kind(host, *u) == of).unwrap_or_else(|| panic!("no {of} in their deck"));
+        if !host.hand(1).contains(&uid) {
+            host.put(uid, onto(1, PileKind::Hand));
+        }
+        assert!(!host.duel().shows(&host.window.hands.app, uid));
+        uid
+    })
+}
+
+/// What is said under a card in the air says nothing of one whoever carries it cannot see: the other player's Trap and Spell in
+/// the hand read as their monster does, over every zone and pile.
+#[test]
+fn a_card_in_the_air_says_nothing_of_what_its_carrier_cannot_see() {
+    let (mut host, guest, _) = seated();
+    let mine = host.held(0, true, 0);
+    host.put(mine, zone(0, ZoneKind::Monster, 1));
+    let three = their_three(&mut host);
+    let mut over = vec![host.spot(DuelSpot::Chain)];
+    for kind in [ZoneKind::Monster, ZoneKind::Spell] {
+        over.extend((0..10).map(|i| host.at_zone(i / 5, kind, i % 5)));
+    }
+    over.extend((0..2).map(|seat| host.at_zone(seat, ZoneKind::Field, 0)));
+    over.extend([PileKind::Gy, PileKind::Banished, PileKind::Extra, PileKind::Deck].map(|kind| host.at_pile(1, kind)));
+    for at in over {
+        let said = three.map(|uid| {
+            host.lift(host.card(uid), at);
+            host.window.hands.lay_out();
+            let mut said = host.everything();
+            // Ai falls asleep by the clock on the wall, whatever is carried.
+            said.retain(|words| !words.starts_with("Ai, "));
+            host.window.hands.dispatch(Input::Lost);
+            host.still();
+            // Ai's face goes by the clock.
+            said.retain(|w| !w.starts_with("Ai, "));
+            said.sort();
+            said
+        });
+        let only = |a: &[String], b: &[String]| a.iter().filter(|w| !b.contains(w)).cloned().collect::<Vec<_>>();
+        for other in &said[1..] {
+            assert!(said[0] == *other, "over {at:?}: {:?} / {:?}", only(&said[0], other), only(other, &said[0]));
+        }
+    }
+    drop(guest);
+}
+
+/// Every way of asking what may be done with a card whose face is not shown answers the same of a monster, a Spell and a Trap: a
+/// click, a right click, a held finger, every verb's key, Enter on it, the inspector, and the Spotlight.
+#[test]
+fn every_way_of_asking_answers_the_same_of_a_card_not_shown() {
+    let (mut host, guest, _) = seated();
+    let three = their_three(&mut host);
+    // What is said with a card's own place in the hand taken out of it: that is no secret, and each lies at another.
+    let same = |what: &str, mut said: [Vec<String>; 3]| {
+        for words in &mut said {
+            words.retain(|w| !w.starts_with("oh"));
+            words.sort();
+        }
+        assert!(said[0] == said[1] && said[0] == said[2], "{what}: {said:#?}");
+    };
+    let verbs = |host: &Table| -> Vec<String> {
+        let presses = host.window.hands.page.presses();
+        let of = presses.iter().filter(|(p, _)| p.name.starts_with("duel:verb:"));
+        of.map(|(p, _)| format!("{:?} {:?}", p.label, p.caption)).collect()
+    };
+    let quiet = |host: &mut Table| {
+        host.duels(|d, _| {
+            d.selection = Vec::new();
+            d.inspected = None;
+            d.selecting = false;
+            d.problem = None;
+        });
+    };
+    let clicked = three.map(|uid| {
+        host.click_at(host.card(uid), Button::Primary);
+        let said = verbs(&host);
+        assert!(said.len() > 3 && !said.iter().any(|w| w.contains("Summon")), "{said:?}");
+        quiet(&mut host);
+        said
+    });
+    same("a click", clicked);
+    let entries = host.entries();
+    let right = three.map(|uid| {
+        let at = host.card(uid);
+        host.window.hands.dispatch(Input::Moved(at.0, at.1));
+        host.still();
+        let caption = host.caption();
+        host.click_at(at, Button::Secondary);
+        let arrows = host.state().arrows.len();
+        host.click_at(host.card(uid), Button::Secondary);
+        quiet(&mut host);
+        vec![caption, arrows.to_string()]
+    });
+    same("a right click", right);
+    let _ = entries;
+    let held = three.map(|uid| {
+        let at = host.card(uid);
+        host.rest(0, at);
+        let said = verbs(&host);
+        host.window.hands.finger(0, FingerPhase::Up, at);
+        host.still();
+        quiet(&mut host);
+        said
+    });
+    same("a held finger", held);
+    // Each verb by itself, as its key asks for it: refused in the same words, whatever the card is.
+    let every = [
+        DuelVerb::Activate,
+        DuelVerb::Summon,
+        DuelVerb::Special,
+        DuelVerb::Set,
+        DuelVerb::Position,
+        DuelVerb::Flip,
+        DuelVerb::Extra,
+        DuelVerb::Reveal,
+        DuelVerb::Attack,
+        DuelVerb::Place,
+        DuelVerb::Shortcut,
+    ];
+    for verb in every {
+        let said = three.map(|uid| {
+            assert!(!host.duels(|d, app| d.verb(app, uid, verb, Aim::default())), "{verb:?}");
+            let said = host.duel().problem.clone().unwrap_or_default();
+            quiet(&mut host);
+            vec![said]
+        });
+        same(&format!("{verb:?}"), said);
+    }
+    let read = three.map(|uid| {
+        host.duels(|d, _| d.inspected = Some(uid));
+        let said = host.everything();
+        quiet(&mut host);
+        said
+    });
+    same("the inspector", read);
+    let hand = |host: &Table, uid: i32| {
+        let order = neue_core::duel::text::notation::hand_order(&host.state(), 1, 0, host.duel().secret());
+        order.iter().position(|u| *u == uid).expect("in the hand") + 1
+    };
+    for line in ["oh% to fz", "move oh% to ofz", "place oh% s4", "ss oh%", "a oh%", "e oh%", "x oh%"] {
+        let said = three.map(|uid| {
+            let line = line.replace('%', &hand(&host, uid).to_string());
+            let ran = host.duels(|d, app| d.run_line(app, &line));
+            assert!(!ran.ok(), "{line}");
+            let words = ran.words().unwrap_or_default();
+            quiet(&mut host);
+            vec![words]
+        });
+        same(line, said);
+    }
+    drop(guest);
+}
+
+/// Nobody sees a Deck, and effects reveal, attach, summon, activate and set its top card all the same: its own player's keys act
+/// on it, a refusal says nothing of what it is, and the other's Deck stays shut to them.
+#[test]
+fn the_top_of_ones_own_deck_is_ones_own() {
+    const UNSEEN: &str = "You cannot see that card: point at it, or send it somewhere";
+    let does = [DuelVerb::Reveal, DuelVerb::Special, DuelVerb::Activate, DuelVerb::Set];
+    for verb in does {
+        let (mut host, _guest, _) = seated();
+        let (top, before) = (host.pile(0, PileKind::Deck)[0], host.entries());
+        assert!(!host.duel().shows(&host.window.hands.app, top));
+        assert!(host.duels(|d, app| d.verb(app, top, verb, Aim::default())), "{verb:?}: {:?}", host.note());
+        assert!(host.entries() > before, "{verb:?}");
+    }
+    let (mut host, _guest, _) = seated();
+    let (top, theirs) = (host.pile(0, PileKind::Deck)[0], host.pile(1, PileKind::Deck)[0]);
+    assert!(!host.duels(|d, app| d.verb(app, top, DuelVerb::Attach, Aim::default())));
+    assert_eq!(host.duel().attaching, Some(top), "it asks what to go under");
+    let entries = host.entries();
+    for verb in does.into_iter().chain([DuelVerb::Attach]) {
+        assert!(!host.duels(|d, app| d.verb(app, theirs, verb, Aim::default())), "{verb:?}");
+        assert_eq!(host.note(), UNSEEN);
+    }
+    // What cannot be done to one's own is refused in those words too, and not in why.
+    for verb in [DuelVerb::Position, DuelVerb::Flip] {
+        host.window.hands.app.note("Something else");
+        assert!(!host.duels(|d, app| d.verb(app, top, verb, Aim::default())), "{verb:?}");
+        assert_eq!(host.note(), UNSEEN, "{verb:?}");
+    }
+    assert_eq!(host.entries(), entries);
+    let deck = host.pile(0, PileKind::Deck);
+    let refused: Vec<String> = deck
+        .iter()
+        .filter_map(|uid| {
+            let does = host.duels(|d, app| {
+                d.problem = None;
+                d.verb(app, *uid, DuelVerb::Shortcut, Aim::default())
+            });
+            (!does).then(|| host.note())
+        })
+        .collect();
+    assert!(refused.len() == deck.len() && refused.windows(2).all(|two| two[0] == two[1]), "{refused:?}");
+    // Space puts it in the hand.
+    assert!(host.duels(|d, app| d.verb(app, top, DuelVerb::Default, Aim::default())));
+    assert!(host.hand(0).contains(&top));
 }

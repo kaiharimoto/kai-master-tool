@@ -8,11 +8,12 @@
 
 use std::path::{Path, PathBuf};
 
+use neue_core::ydk::deck_file;
 use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::pasting;
-use neue_pages::{backups, imports, installers, sync, webs};
+use neue_pages::{backups, imports, installers, study, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -74,6 +75,9 @@ impl Opens {
         }
     }
 }
+
+/// What a course's copy says that was kept nowhere.
+const NOT_SAVED: &str = "Not saved.";
 
 /// What a file is saved for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,7 +215,10 @@ impl Host {
             | Ask::KeepDocument { .. }
             | Ask::KeepFile { .. }
             | Ask::Web { from: From::File, .. }
-                if self.dialog => {}
+                if self.dialog =>
+            {
+                self.not_opened(&asked);
+            }
             Ask::ImportFile => self.opening(system, Opens::Deck),
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
@@ -256,10 +263,7 @@ impl Host {
                 self.dialog = true;
                 system.save(Saves::Picture(missing), &name, png);
             }
-            Ask::KeepDocument { name, bytes } => {
-                self.dialog = true;
-                system.save(Saves::Document, &name, bytes);
-            }
+            Ask::KeepDocument { name, bytes } => self.keeps(system, &name, bytes),
             Ask::KeepFile { name, from } => {
                 self.dialog = true;
                 system.keep(&name, from);
@@ -292,9 +296,23 @@ impl Host {
             },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
-                self.app.missing("Reading a deck's code");
+                self.app.note("That is a phone's to do");
             }
-            Ask::Companion | Ask::Rotate | Ask::TakePhoto => {}
+            Ask::Companion | Ask::Rotate | Ask::TakePhoto | Ask::PickDay { .. } => {}
+        }
+    }
+
+    fn keeps(&mut self, system: &mut (dyn System + 'static), name: &str, bytes: Vec<u8>) {
+        (self.dialog, self.copying) = (true, study::copies(&self.app, name));
+        system.save(Saves::Document, name, bytes);
+    }
+
+    /// A dialog that does not open because another stands: a course's copy says it was kept nowhere.
+    fn not_opened(&mut self, asked: &Ask) {
+        if let Ask::KeepDocument { name, .. } = asked
+            && study::copies(&self.app, name)
+        {
+            study::copied(&mut self.app, Some(NOT_SAVED.into()));
         }
     }
 
@@ -304,11 +322,12 @@ impl Host {
             Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
             Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                 self.export(&name, &bytes);
+                if study::copies(&self.app, &name) {
+                    // The note says where, or why not.
+                    study::copied(&mut self.app, None);
+                }
             }
             Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
-            Ask::KeepFile { .. } => self.app.missing("Saving a copy"),
-            Ask::Show(_) => self.app.missing("Opening a file"),
-            Ask::ChooseFolder => self.app.missing("Choosing a folder"),
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseTalk
@@ -318,13 +337,8 @@ impl Host {
             | Ask::Web { from: From::File, .. } => {
                 self.app.note("Drop the file on the window: there is no file dialog here");
             }
-            Ask::Copy { .. } => self.app.missing("Copying a deck"),
-            Ask::PastePicture => self.app.missing("Pasting a picture"),
-            Ask::PasteWords | Ask::PasteForAi => self.app.missing("Pasting words"),
-            Ask::DataFolder => self.app.missing("Opening the data folder"),
             Ask::Browse(url) => self.app.note(url),
-            Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
-            _ => self.app.missing("Reading a deck's code"),
+            _ => self.app.note("There is no system here to do that"),
         }
     }
 
@@ -358,22 +372,32 @@ impl Host {
     /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
     /// browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
     fn show_guide(&mut self, system: &mut dyn System, html: &str, finish: Option<&str>, tuner: bool) {
-        const FOLDER: &str = "guide-preview";
-        const KEPT: usize = 8;
-        let Some(root) = self.app.folder.clone() else {
+        if self.app.folder.is_none() {
             self.app.note("This window keeps nothing, so there is no page to open");
             return;
-        };
+        }
+        let kept = self.keep_guide(html, finish, tuner);
+        if let Err(why) = kept.and_then(|(root, page)| system.show(&root, &page)) {
+            self.app.note(format!("The guide could not be opened: {why}"));
+        }
+    }
+
+    /// `html` written to the preview's own folder with its artwork's tuner beside it: that folder, and the page to open in it.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be written.
+    pub fn keep_guide(&mut self, html: &str, finish: Option<&str>, tuner: bool) -> Result<(DataRoot, String), String> {
+        const FOLDER: &str = "guide-preview";
+        const KEPT: usize = 8;
+        let root = self.app.folder.clone().ok_or("this window keeps nothing")?;
         let folder = format!("{FOLDER}/{}", self.guides % KEPT);
         self.guides += 1;
         let (page, studio) = (format!("{folder}/guide.html"), format!("{folder}/tuner.html"));
         let written = root.create_dir(&folder).and_then(|()| root.write(&page, html.as_bytes()));
         let written = written.and_then(|()| finish.map_or(Ok(()), |finish| root.write(&studio, finish.as_bytes())));
-        let opened = if tuner && finish.is_some() { &studio } else { &page };
-        let shown = written.map_err(|why| why.to_string()).and_then(|()| system.show(&root, opened));
-        if let Err(why) = shown {
-            self.app.note(format!("The guide could not be opened: {why}"));
-        }
+        written.map_err(|why| why.to_string())?;
+        Ok((root, if tuner && finish.is_some() { studio } else { page }))
     }
 
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
@@ -381,6 +405,15 @@ impl Host {
         self.dialog = false;
         // Whoever closed it is there.
         self.app.ambient.input(self.now());
+        if std::mem::take(&mut self.copying) {
+            let said = match &answer {
+                Answer::Saved(_, name, Ok(())) => format!("Saved {name}"),
+                Answer::Saved(_, name, Err(_)) => format!("{name} could not be saved there"),
+                _ => NOT_SAVED.to_string(),
+            };
+            study::copied(&mut self.app, Some(said));
+            self.invalidate();
+        }
         match answer {
             Answer::Closed => return,
             Answer::Nowhere => self.app.note(
@@ -389,11 +422,11 @@ impl Host {
             ),
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
             Answer::Opened(Opens::Deck, name, Ok(bytes)) => {
-                imports::document(&mut self.app, &name, &String::from_utf8_lossy(&bytes));
+                imports::document(&mut self.app, &name, &deck_file::text(&bytes));
                 self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
             }
             Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
-                webs::file(&mut self.app, into.as_deref(), &name, &String::from_utf8_lossy(&bytes));
+                webs::file(&mut self.app, into.as_deref(), &name, &deck_file::text(&bytes));
             }
             Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
@@ -431,7 +464,7 @@ impl Host {
             folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
         });
         self.app.note(match kept {
-            Ok(()) => format!("Saved {name} in the preview\u{2019}s exports folder"),
+            Ok(()) => format!("Saved {name} in the exports folder"),
             Err(why) => format!("{name} could not be saved: {why}"),
         });
         self.invalidate();

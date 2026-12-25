@@ -1,28 +1,37 @@
 //! The duel's log beside the table (`DuelLog.kt`): every move in words as the eyes looking may read it, a head at each turn,
 //! what was said across the table, and the box to say something in. A line picked can be gone back to: the next move goes in
-//! after it. Ai's side of it comes with Ai (R7.8), and a span kept as a combo with the combos (R7.3d).
+//! after it. What Ai says at a table it sits at stands among the lines by when it was said, its thinking and what it did behind
+//! the head's Thinking, and under them stand the buttons that cue it and the question it asks ([`super::at_table`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use neue_core::duel::action::DuelAction;
+use neue_core::duel::ai::cue::AiCue;
+use neue_core::duel::ai::secrets::{self, Redactor};
 use neue_core::duel::effects::script_book::ScriptBook;
 use neue_core::duel::folds::DuelFolds;
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::text::words;
 use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
-use super::chrome::action;
+use super::at_table::{Cue, Want};
+use super::chrome::{action, key_of};
 use super::combos;
 use super::duels::Duels;
+use super::library::ai_name;
 use super::line::Ran;
 use super::rails::turn_tally;
 use super::table::{View, line_of};
+use crate::ai::AiState;
+use crate::ai::at_table::{self as ais, Said};
+use crate::ai::{face, hands};
 use crate::parts::{Writing, written};
 use crate::shell::{App, Drawn};
 
@@ -34,6 +43,14 @@ const INSERT: &str = "duel:log:insert";
 const COMBO: &str = "duel:log:combo";
 const CLEAR: &str = "duel:log:clear";
 const COMBOS: &str = "duel:combos";
+/// Ai's part of the rail: its thinking shown, a new conversation, and the foot's first button and the others beside it.
+const THINKING: &str = "duel:log:thinking";
+const TOPIC: &str = "duel:log:topic";
+const CUE: &str = "duel:log:cue";
+const CATCH_UP: &str = "duel:log:catch-up";
+const RESPOND: &str = "duel:log:respond";
+/// Ai's own place in the head, this many dp square: the bar has none on this page.
+const BADGE: f32 = 28.0;
 /// A log with no more lines than this out of sight below follows its end.
 const FOLLOWS: i32 = 3;
 /// Each line of it, by its place.
@@ -67,6 +84,16 @@ pub(super) struct Kept {
     known: Known,
     folds: Option<DuelFolds<Read>>,
     heights: Heights,
+    talk: Option<Talked>,
+    /// How many lines it had when it was last laid out to its end, and how far down that was; none where it stood higher.
+    end: Option<(i32, i32)>,
+}
+
+/// Ai's lines as they were read: of which conversation, on which table, by which seat's eyes, and whether with its thinking.
+struct Talked {
+    of: (u64, u64, i32, bool),
+    redactor: Redactor,
+    said: Vec<(i64, Said)>,
 }
 
 /// How tall each line of the log is, measured as it comes and kept: only the lines in view are laid out again in a frame.
@@ -87,11 +114,12 @@ impl Heights {
         }
         self.of.truncate(lines.len());
         for (i, line) in lines.iter().enumerate() {
-            let picked = is_picked(v, line);
+            // A line of Ai's that is folded or opened by hand is measured again as a picked one is.
+            let picked = is_picked(v, line) || matches!(line, Line::Ai(said) if ais::opened(v.app, said));
             if self.of.get(i).is_some_and(|(was, had, _)| was == line && *had == picked) {
                 continue;
             }
-            let tall = measure(&row(v, line), Constraints::up_to(width, INFINITY)).bounds.height;
+            let tall = measure(&row(v, line, width), Constraints::up_to(width, INFINITY)).bounds.height;
             let now = (line.clone(), picked, tall);
             if let Some(kept) = self.of.get_mut(i) { *kept = now } else { self.of.push(now) }
         }
@@ -174,7 +202,7 @@ fn read_of(
 }
 
 /// A line of the log (`LogLine`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Line {
     /// A turn's head.
     Turn(String),
@@ -184,6 +212,10 @@ pub(super) enum Line {
     Noted(String),
     /// What was said across the table.
     Said(String),
+    /// What Ai answered in a Lounge room.
+    Answered(String),
+    /// A line of Ai's.
+    Ai(Said),
 }
 
 /// The lines of throws still in the air, and what each says until it lands: that it was thrown, never what it will read.
@@ -218,11 +250,14 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     let reads = v.log.borrow_mut().reads(v.app, v.duels, game, viewer);
     let opening = format!("Turn {}", game.header.start.as_ref().map_or(1, |s| s.turn));
     let in_air = in_the_air(v, game);
-    let mut out = Vec::new();
+    // Each with when it was, which Ai's lines are set among them by.
+    let (mut out, mut at) = (Vec::new(), Vec::new());
     for (i, (e, r)) in game.entries.iter().zip(reads).enumerate().skip(game.floor) {
         if i == game.floor {
             out.push(Line::Turn(opening.clone()));
+            at.push(e.at);
         }
+        at.push(e.at);
         if let Some((_, words)) = in_air.iter().find(|(at, _)| *at == i) {
             let mine = e.seat == Some(v.duels.bottom);
             out.push(Line::Done { text: words.clone(), mine, struck: false, entry: i32::try_from(i).ok() });
@@ -245,8 +280,39 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     }
     if out.is_empty() {
         out.push(Line::Turn(opening));
+        at.push(0);
+    }
+    let Some(ai) = v.app.held::<AiState>().filter(|_| v.duels.talking(v.app) && !v.duels.spectating()) else {
+        return out;
+    };
+    let mut log = v.log.borrow_mut();
+    let Some(talk) = talked(v, ai, &mut log.talk) else { return out };
+    if !talk.said.is_empty() {
+        let mut all: Vec<(i64, Line)> = at.into_iter().zip(out).collect();
+        all.extend(talk.said.iter().map(|(at, said)| (*at, Line::Ai(said.clone()))));
+        all.sort_by_key(|(at, _)| *at);
+        out = all.into_iter().map(|(_, line)| line).collect();
+    }
+    if ai.running() {
+        let thinking = v.app.settings().duel.ai_thinking;
+        out.extend(ais::arriving(ai, thinking, &|words| talk.redactor.once(words)).into_iter().map(Line::Ai));
     }
     out
+}
+
+/// Ai's lines, read again when its conversation, the table or whose eyes read it is another. What it holds is read off its own
+/// table, whatever replay is on show.
+fn talked<'a>(v: &View<'_>, ai: &AiState, kept: &'a mut Option<Talked>) -> Option<&'a Talked> {
+    let game = v.duels.game.as_ref()?;
+    let prefs = &v.app.settings().duel;
+    let seat = if game.state.solo { 0 } else { prefs.ai_seat };
+    let of = (ai.version(), v.duels.turn(), seat, prefs.ai_thinking);
+    if kept.as_ref().is_none_or(|kept| kept.of != of) {
+        let redactor = Redactor::new(secrets::names(&game.state, 1 - seat, seat, &v.duels.pool(v.app)));
+        let said = ais::lines(ai, prefs.ai_thinking, &|words| redactor.redact(words));
+        *kept = Some(Talked { of, redactor, said });
+    }
+    kept.as_ref()
 }
 
 /// Whether the log is the lines the host sent: a guest has none of its own.
@@ -258,7 +324,23 @@ fn guests(duels: &Duels) -> bool {
 fn sent(duels: &Duels) -> Vec<Line> {
     let mut out = Vec::new();
     let mut turn = 0;
+    // A room's own words stand among the moves, by when each was said.
+    // And its talk with Ai: what is asked and what is answered.
+    let room = duels.net.room.as_ref();
+    let talk = room.and_then(|room| room.talk());
+    let mut said: Vec<(i64, Line)> =
+        room.map_or(&[][..], |room| room.said()).iter().map(|(at, words)| (*at, Line::Said(words.clone()))).collect();
+    said.extend(
+        talk.into_iter()
+            .flat_map(|talk| &talk.lines)
+            .map(|(at, ai, words)| (*at, if *ai { Line::Answered(words.clone()) } else { Line::Said(words.clone()) })),
+    );
+    said.sort_by_key(|(at, _)| *at);
+    let mut said = said.into_iter().peekable();
     for l in &duels.net.lines {
+        while let Some((_, line)) = said.next_if(|(at, _)| *at < l.at) {
+            out.push(line);
+        }
         if l.turn != turn {
             turn = l.turn;
             out.push(Line::Turn(format!("Turn {turn}")));
@@ -270,6 +352,12 @@ fn sent(duels: &Duels) -> Vec<Line> {
             Line::Done { text: l.text.clone(), mine, struck: false, entry: None }
         });
     }
+    out.extend(said.map(|(_, line)| line));
+    // While it answers and has written nothing yet, a line in its place; then its words as they come.
+    out.extend(
+        talk.filter(|talk| talk.thinking)
+            .map(|talk| Line::Answered(if talk.writing.is_empty() { "\u{2026}".into() } else { talk.writing.clone() })),
+    );
     out
 }
 
@@ -290,13 +378,17 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     // A match's log is read, not written: no box to type in, and nothing to do with a line of it.
     let watching = v.duels.spectating();
     let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    // Combos are played at the person's own table, never into a match being watched; and a friend in a browser has none.
+    let mut ends = Vec::new();
+    ends.extend((!watching && !v.app.guest).then(|| action(kit, COMBOS, "Combos", opens, None)));
+    ends.extend(hands::enabled(v.app).then(|| face::badge(kit, v.app, face::At::Log, BADGE, hands::LOG)));
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,
         vec![kit.section("Log"), kit.label(&played.to_string(), true).weighted(1.0, true)]
             .into_iter()
-            // Combos are played at the person's own table, never into a match being watched.
-            .chain([if watching { Node::space() } else { action(kit, COMBOS, "Combos", opens, None) }])
+            .chain(ais_head(v))
+            .chain([Node::row(kit.px(6.0), Bias::CENTER, ends)])
             .collect(),
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
@@ -306,10 +398,16 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         inside.extend(turn_tally(v, viewer));
     }
     let lines = lines(v, viewer);
-    v.duels.log_lines.set(i32::try_from(lines.len()).unwrap_or(i32::MAX));
+    let count = i32::try_from(lines.len()).unwrap_or(i32::MAX);
+    v.duels.log_lines.set(count);
     let heights = v.log.borrow_mut().heights.of(v, &lines, width);
-    let by = v.app.scrolled(LIST);
-    let named = |i: usize| row(v, &lines[i]).outside(vec![Modifier::Named(format!("{ROW}{i}"))]);
+    // A reader at the end goes on to the end of what has come since, at once: laid out where it was, all of the page would be
+    // laid out again to take it there ([`follow`]).
+    let by = match (v.log.borrow().end, v.app.scrolled(LIST)) {
+        (Some((was, most)), by) if by >= most && count > was && count - was <= FOLLOWS => heights.iter().sum(),
+        (_, by) => by,
+    };
+    let named = |i: usize| row(v, &lines[i], width).outside(vec![Modifier::Named(format!("{ROW}{i}"))]);
     let list = in_view(&heights, by, height, named).outside(vec![
         Modifier::Named(LIST.into()),
         Modifier::FillMaxWidth,
@@ -320,11 +418,28 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     if !v.duels.log_pick.is_empty() && !guests && !watching {
         inside.push(pick_bar(v));
     }
+    // Where a soft keyboard leaves little, the box alone stands over it.
+    let roomy = covered == 0 || height - covered >= kit.px(HEADED);
+    if !guests && !watching && v.duels.replay.is_none() && roomy {
+        inside.extend(foot(v, width));
+    }
     let (said, caret) = written(v.writing, SAY, &v.duels.chat);
     let online = "Say something \u{b7} / for a command \u{b7} Enter";
-    let empty = if v.duels.networked() { online } else { "Say something \u{b7} Enter" };
-    let field = kit.dense_typed(said, empty, caret);
+    let to = |name: &str| format!("Say something to {name} \u{b7} / for a command \u{b7} Enter");
+    let empty = match () {
+        () if v.duels.ai_in_room() => to("Ai"),
+        () if v.duels.ai_at_table(v.app) => to(ai_name(v.app)),
+        () if v.duels.networked() => online.to_string(),
+        () => "Say something \u{b7} Enter".to_string(),
+    };
+    let field = kit.dense_typed(said, &empty, caret);
     let field = field.pressing(Press::field(SAY)).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(y, y, y, y)]);
+    // Kotlin's own window says it too, unless the person's own Ai is there to be asked.
+    let has_none = v.duels.in_room() && !v.duels.ai_in_room();
+    if has_none && (v.app.guest || !v.app.settings().ai.enabled) {
+        let words = kit.words("Ai is not in this room: kai can let it in from the room's page", false, true);
+        inside.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, kit.px(6.0), x, 0)]));
+    }
     if !watching {
         inside.push(field);
     }
@@ -339,7 +454,7 @@ fn is_picked(v: &View<'_>, line: &Line) -> bool {
     matches!(line, Line::Done { entry: Some(i), .. } if v.duels.log_pick.contains(i))
 }
 
-fn row(v: &View<'_>, line: &Line) -> Node {
+fn row(v: &View<'_>, line: &Line, width: i32) -> Node {
     let kit = v.kit;
     let x = kit.px(12.0);
     let spaced = |node: Node, top: f32, bottom: f32| {
@@ -348,6 +463,21 @@ fn row(v: &View<'_>, line: &Line) -> Node {
     match line {
         Line::Turn(text) => spaced(kit.label(text, false), 12.0, 2.0),
         Line::Said(text) => spaced(kit.words(text, false, false), 2.0, 2.0),
+        // Its name over its words, so they read apart from the table's lines.
+        Line::Answered(text) => {
+            let parts = vec![kit.label("Ai", true), kit.words(text, false, false)];
+            spaced(Node::column(kit.px(2.0), Bias::START, parts), 6.0, 6.0)
+        }
+        Line::Ai(_) if crate::GUESTS_ALONE => Node::space(),
+        Line::Ai(said) => {
+            let around = match said {
+                Said::Reply(_) => 6.0,
+                Said::Thought { .. } => 4.0,
+                Said::Queued(_) => 2.0,
+                Said::Did { .. } | Said::Checked { .. } => 0.0,
+            };
+            spaced(ais::draw(kit, v.app, said, width - 2 * x), around, around)
+        }
         Line::Noted(text) => spaced(kit.words(text, true, false), 4.0, 4.0),
         Line::Done { text, mine, struck, entry } => {
             let picked = is_picked(v, line);
@@ -358,6 +488,95 @@ fn row(v: &View<'_>, line: &Line) -> Node {
             row.outside(vec![Modifier::FillMaxWidth, Modifier::Press(press), Modifier::WordsOver])
         }
     }
+}
+
+/// Ai's words in the rail's head: its thinking shown or not, and a new conversation.
+fn ais_head(v: &View<'_>) -> Vec<Node> {
+    let (kit, duels) = (v.kit, v.duels);
+    if !duels.ai_at_table(v.app) || duels.spectating() {
+        return Vec::new();
+    }
+    let thinking = v.app.settings().duel.ai_thinking;
+    let style = ActionStyle { toggled: Some(thinking), ..ActionStyle::default() };
+    let caption = if thinking { "Hide its thinking" } else { "Show its thinking" };
+    let mut out = vec![action(kit, THINKING, "Thinking", style, Some(caption))];
+    let answering = v.app.held::<AiState>().is_some_and(AiState::running);
+    if duels.talking(v.app) && !answering {
+        let caption = format!("Start a new conversation with {}", ai_name(v.app));
+        out.push(action(kit, TOPIC, "New topic", ActionStyle::default(), Some(&caption)));
+    }
+    out
+}
+
+/// `AiCues`: the question Ai asks, or the buttons that hand it a cue, the first the same as the key's; none where no Ai sits.
+fn foot(v: &View<'_>, width: i32) -> Option<Node> {
+    let (kit, app, duels) = (v.kit, v.app, v.duels);
+    if !duels.ai_at_table(app) {
+        return None;
+    }
+    let edge = kit.px(8.0);
+    if duels.talking(app)
+        && app.held::<AiState>().is_some_and(AiState::questioned)
+        && let Some(asks) = ais::question(kit, app, width - 2 * edge)
+    {
+        return Some(asks.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(edge, edge, edge, edge)]));
+    }
+    let ai = ai_name(app);
+    let answer = key_of(DeskAction::DuelAiAnswer);
+    let button = |name: &str, words: &str, primary: bool, tip: &str, key: Option<&str>| {
+        let style = ActionStyle { primary, ..ActionStyle::default() };
+        kit.action(words, style).pressing(Press::new(name).tip(tip, key))
+    };
+    let says = |words: &str, quiet: bool| line_of(kit, words, false, quiet, 1).weighted(1.0, true);
+    let answer = answer.as_deref();
+    let row = match duels.cue_now(app) {
+        // Woken by a watch: the person's moves wait on its answer, unless they go on.
+        AiCue::DontWait => {
+            let waits = if duels.ai.answer.held.is_some() {
+                format!("{ai} may respond before the phase moves on")
+            } else {
+                format!("{ai} may respond: your move waits")
+            };
+            let tip = format!("Go on without {ai}'s answer");
+            vec![ais::mark(kit, app), says(&waits, false), button(CUE, "Don't wait", false, &tip, answer)]
+        }
+        AiCue::Busy => {
+            let doing = app.held::<AiState>().and_then(ais::doing).unwrap_or_else(|| format!("{ai} is thinking"));
+            let stops = key_of(DeskAction::Dismiss);
+            let tip = format!("Stop {ai} where it is");
+            vec![ais::mark(kit, app), says(&doing, false), button(CUE, "Stop", false, &tip, stops.as_deref())]
+        }
+        AiCue::Done => {
+            let tip = format!("Tell {ai} you have responded");
+            vec![says("Respond on the table, then:", false), button(CUE, "Done", true, &tip, answer)]
+        }
+        AiCue::NoResponse => {
+            let tip = format!("Let {ai}'s link resolve");
+            let respond = action(kit, RESPOND, "Respond", ActionStyle::default(), None);
+            vec![button(CUE, "No response", true, &tip, answer), respond, Node::space().weighted(1.0, true)]
+        }
+        AiCue::Pass => {
+            let tip = format!("Pass priority to {ai}");
+            vec![button(CUE, "Over to you", true, &tip, answer), says("or keep acting: you hold priority", true)]
+        }
+        AiCue::YourMove => {
+            let tip = format!("{ai} responds, or plays its turn");
+            let catch = key_of(DeskAction::DuelAiCatchUp);
+            let reads = format!("{ai} reads what you did and asks; it moves nothing");
+            vec![
+                button(CUE, Cue::YourMove.both().0, true, &tip, answer),
+                button(CATCH_UP, Cue::CatchUp.both().0, false, &reads, catch.as_deref()),
+                Node::space().weighted(1.0, true),
+            ]
+        }
+    };
+    let row = Node::row(kit.px(6.0), Bias::CENTER, row)
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(edge, edge, edge, 0)]);
+    let watches = duels.watched_kinds(app).filter(|_| !duels.ai.answer.going).map(|kinds| {
+        let words = line_of(kit, &format!("{ai} is watching for {kinds}"), false, true, 2);
+        words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), kit.px(6.0), kit.px(12.0), 0)])
+    });
+    Some(Node::column(0, Bias::START, watches.into_iter().chain([row]).collect()))
 }
 
 /// `PickBar`: a line picked, and what to do with it.
@@ -406,6 +625,14 @@ pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
         }
         COMBO => duels.save_span(app),
         COMBOS => combos::open(app, duels),
+        THINKING => app.update_settings(|s| s.duel.ai_thinking = !s.duel.ai_thinking),
+        TOPIC => duels.new_topic(),
+        CATCH_UP => duels.hand(app, Cue::CatchUp),
+        RESPOND => duels.ai.responding = true,
+        CUE => match duels.cue_now(app) {
+            AiCue::Busy => duels.ai.wants.push(Want::Stop),
+            cue => duels.give(app, cue),
+        },
         _ => return false,
     }
     true
@@ -418,7 +645,14 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
         return;
     }
     let Some(line) = text.strip_prefix('/') else {
-        duels.say(app, &text);
+        if duels.asks_ai_of_room(&text) || duels.says_to_room(&text) {
+            duels.chat = String::new();
+        } else if duels.ai_at_table(app) {
+            // Said to Ai too, where it sits here: while it answers, it is read when it finishes.
+            duels.say_to_ai(app, &text);
+        } else {
+            duels.say(app, &text);
+        }
         *writing = Writing::new(SAY, &duels.chat, false);
         return;
     };
@@ -434,14 +668,26 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
 
 /// After the log is laid out again: where lines have come since, a reader who still sees one of its last few goes on to its
 /// end. More of them at once than that, or a log opened with more than it shows, stay where they are. Whether the list moved.
-pub(super) fn follow(app: &mut App, drawn: &Drawn<'_>, read: &mut Option<i32>) -> bool {
+pub(super) fn follow(
+    app: &mut App,
+    drawn: &Drawn<'_>,
+    (read, kept): (&mut Option<(i32, usize)>, &RefCell<Kept>),
+) -> bool {
+    let end = &mut kept.borrow_mut().end;
     let Some((at, most)) = drawn.placed.scroll(LIST) else {
-        *read = None;
+        (*read, *end) = (None, None);
         app.scrolls.remove(LIST);
         return false;
     };
     let lines = app.held::<Duels>().map_or(0, |d| d.log_lines.get());
-    if read.replace(lines) == Some(lines) {
+    *end = (at >= most).then_some((lines, most));
+    // Laid out at its end already, its scroll is said to be there.
+    if at >= most && app.scrolled(LIST) < most {
+        app.scrolls.insert(LIST.into(), most as f32);
+    }
+    // So does a reader at the end while an answer is arriving.
+    let arrived = app.held::<AiState>().map_or(0, ais::arrived);
+    if read.replace((lines, arrived)) == Some((lines, arrived)) {
         return false;
     }
     // Only the lines round what is in view are laid out: how many are under it is told by the number of the last one seen.

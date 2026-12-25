@@ -599,6 +599,15 @@ fn a_chapter_or_a_slide_is_gone_to_and_the_notes_grow() {
         }
     }
     assert_eq!(size(&window), 16);
+    // The number is dragged too: its width is all of it, sixteen to forty-eight by twos.
+    let r = window.hands.page.press_at("present:show:size").expect("the figure");
+    let (x, y) = (r[0] + 1.0, f32::midpoint(r[1], r[3]));
+    window.hands.dispatch(Input::Pressed(x, y, Button::Primary, false));
+    window.hands.dispatch(Input::Moved(x + 0.125 + (r[2] - r[0]) * 0.51, y));
+    assert_eq!(size(&window), 32);
+    window.hands.dispatch(Input::Released(x, y, Button::Primary));
+    window.settled();
+    assert!(window.says("32"));
 }
 
 // ---- the deck ------------------------------------------------------------------------------------------------------------

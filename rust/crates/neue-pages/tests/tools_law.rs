@@ -25,47 +25,12 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
-/// Tools whose group is not here yet, each to go from this list with the slice that brings it. The first three and
-/// `code_*` run a model: `tools::helpers` answers them once whoever can reach one has joined it.
+/// Tools a bare window does not answer. The first three run a model, which `tools::helpers` answers with once whoever can reach
+/// one has joined it, and the rest a crew.
 const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
     "watch_video",
-    "present_state",
-    "present_edit",
-    "present_view",
-    "duel_ladder",
-    "value_propose",
-    "match_request",
-    "match_results",
-    "fx_state",
-    "fx_check",
-    "fx_request",
-    "fx_target",
-    "mapper_library",
-    "mapper_starters",
-    "mapper_map",
-    "mapper_preset",
-    "deck_compare",
-    "mapper_ablate",
-    "mapper_stress",
-    "deck_ratios",
-    "mapper_solve",
-    "train_status",
-    "train_start",
-    "train_pause",
-    "train_tune",
-    "train_gate",
-    "eval_heldout",
-    "course_frames",
-    "course_pictures",
-    "course_page_save",
-    "browser_open",
-    "browser_read",
-    "browser_elements",
-    "browser_click",
-    "browser_scroll",
-    "browser_screenshot",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -74,11 +39,6 @@ const NOT_YET: &[&str] = &[
     "agent_cancel",
     "profile_propose",
     "schedule_run",
-    "code_propose",
-    "code_run",
-    "code_admit",
-    "code_apply",
-    "tell_claude",
 ];
 
 fn input(text: &str) -> Object {
@@ -124,6 +84,7 @@ fn answered(w: &mut Window, name: &str, text: &str) -> ToolResult {
 #[test]
 fn every_tool_offered_is_answered() {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    common::studies::given(&mut w);
     let mut silent = Vec::new();
     for spec in ai_tools::all() {
         // Asked of the groups alone, with nothing in it: what matters is that one of them knows the name.
@@ -253,10 +214,22 @@ impl Crews for OneClaim {
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
-        Ok(())
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<String, String> {
+        Ok(String::new())
     }
     fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wrote_unsure(
         &mut self,
         _: &App,
         _: Wrote<'_>,
@@ -291,7 +264,7 @@ fn an_agent_writes_the_guide_it_claimed() {
     let by = |turns: Vec<neue_core::ai::chat::ChatTurn>| {
         let role = agent_role::named(Some("worker")).expect("a role");
         let (crew, task, mode) = ("conv".into(), "t1".into(), "chat".into());
-        let agent = Agent { crew, task, role, mode, connection: None, turns };
+        let agent = Agent { crew, task, role, mode, connection: None, turns, unit: None };
         move || Caller { agent: Some(agent), ..Caller::default() }
     };
     prefs(&mut w, |ai| ai.tiers = stored(r#"{"write":"ask"}"#));
@@ -325,8 +298,9 @@ fn a_run_says_what_it_leaves() {
         (s.mode, s.deck_id) = ("tune".into(), Some("deck-open".into()));
         h.talk.session = Some(s);
         h.talk.guide_start = Some((0, 5, "Quick".into()));
-        h.talk.desk_writes = vec!["deck-open".into()];
     });
+    let desk = common::far_desk::FarDesk::of(&mut w.hands.app);
+    desk.shows(Some(common::far_desk::says("deck-open", "running", 0)));
     let long = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
     assert!(long.is_error && long.content.contains("at Quick"), "{}", long.content);
     let filed = answered(
@@ -344,7 +318,6 @@ fn a_run_says_what_it_leaves() {
         assert_eq!(h.talk.compact, Some(Some("the siding".into())));
         // Any other conversation has no such room.
         h.talk.session.as_mut().expect("one").mode = "chat".into();
-        h.talk.desk_writes.clear();
     });
     let short = answered(&mut w, "memory", r#"{"action":"add","scope":"guide","text":"Lines: hold on."}"#);
     assert!(!short.is_error, "{}", short.content);
@@ -369,7 +342,11 @@ fn what_is_offered_is_what_there_is_here() {
     assert!(offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude"));
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(offers(&mut w, "tell_claude"));
+    // By the device and not by its screen: a computer's touch screen starts agents as well.
     let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    assert!(offers(&mut w, "agent_spawn"));
+    let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    w.hands.app.android = true;
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(!offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude") && offers(&mut w, "edit_deck"));
     assert_eq!(

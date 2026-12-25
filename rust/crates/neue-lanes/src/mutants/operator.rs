@@ -348,9 +348,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-inbox",
         file: INBOX,
-        from: "self.kept.front().is_some_and(|m| cursor < m.id.wrapping_sub(1))",
-        to: "self.kept.front().is_some_and(|m| cursor < m.id)",
-        what: "a message just before the oldest taken for one missed",
+        from: "is_ok_and(|kept| kept < self.newest.wrapping_sub(cursor))",
+        to: "is_ok_and(|kept| kept <= self.newest.wrapping_sub(cursor))",
+        what: "messages said to be let go when every one is kept",
     },
     Mutant {
         lane: "operator-inbox",
@@ -824,6 +824,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-files",
         file: FILES,
+        from: "&[\"before-\", \"replaced\"]",
+        to: "&[\"before-\"]",
+        what: "what a way back put aside within reach",
+    },
+    Mutant {
+        lane: "operator-files",
+        file: FILES,
         from: "\"credentials.\", \".credentials\", \"remote/\", \"run/\"",
         to: "\"credentials.\", \".credentials\", \"remote/\"",
         what: "a turn's token within reach",
@@ -1102,6 +1109,20 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        let last = self.scopes.remove(at);\n        self.scopes.push(last);",
         to: "        let last = self.scopes.remove(at);\n        self.scopes.insert(at, last);",
         what: "a scope let go though it was just used",
+    },
+    Mutant {
+        lane: "operator-decisions",
+        file: DECIDE,
+        from: "let source = one_line::of(source, one_line::MAX, false);",
+        to: "",
+        what: "a file's name that starts a line of its own",
+    },
+    Mutant {
+        lane: "operator-decisions",
+        file: DECIDE,
+        from: "kotlinx::decode::<Doc>(text, &LENIENT).ok().map(|d| d.changes)",
+        to: "Some(kotlinx::decode::<Doc>(text, &LENIENT).map(|d| d.changes).unwrap_or_default())",
+        what: "a store that does not read taken for an empty one",
     },
     Mutant {
         lane: "operator-decisions",

@@ -303,23 +303,36 @@ class ChromeSurface private constructor(
 
     override suspend fun markedHtml(): String = eval(PageScripts.MARKED_HTML).ifBlank { html() }
 
-    /** The bytes the page received for [url], from the browser's own copy (`Page.getResourceContent`): nothing is fetched. */
+    /**
+     * The bytes the page received for [url], from the browser's own copy (`Page.getResourceContent`): nothing is fetched. A page
+     * that shows a picture may be receiving it once more, and the browser has no copy to give until it is here: at most 4 s.
+     */
     override suspend fun resource(url: String): ByteArray? {
-        val tree = send("Page.getResourceTree")["frameTree"]?.jsonObject ?: return null
-        fun find(node: JsonObject): String? {
+        fun find(node: JsonObject): Pair<String, JsonObject>? {
             val frame = node["frame"]?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull ?: return null
-            val here = (node["resources"] as? kotlinx.serialization.json.JsonArray).orEmpty()
-                .any { it.jsonObject["url"]?.jsonPrimitive?.contentOrNull == url }
-            if (here) return frame
+            val here = (node["resources"] as? kotlinx.serialization.json.JsonArray).orEmpty().map { it.jsonObject }
+                .firstOrNull { it["url"]?.jsonPrimitive?.contentOrNull == url }
+            if (here != null) return frame to here
             return (node["childFrames"] as? kotlinx.serialization.json.JsonArray).orEmpty().firstNotNullOfOrNull { find(it.jsonObject) }
         }
-        val frame = find(tree) ?: return null
-        val r = runCatching {
-            send("Page.getResourceContent", buildJsonObject { put("frameId", frame); put("url", url) }, timeoutMs = 30_000)
-        }.getOrNull() ?: return null
-        val content = r["content"]?.jsonPrimitive?.contentOrNull ?: return null
-        val b64 = r["base64Encoded"]?.jsonPrimitive?.contentOrNull == "true"
-        return if (b64) runCatching { Base64.getDecoder().decode(content) }.getOrNull() else content.toByteArray()
+        val until = System.currentTimeMillis() + 4_000
+        // not ambient: a picture the study's browser is still receiving, at most 4 s
+        while (true) {
+            val (frame, held) = find(send("Page.getResourceTree")["frameTree"]?.jsonObject ?: return null) ?: return null
+            val r = runCatching {
+                send("Page.getResourceContent", buildJsonObject { put("frameId", frame); put("url", url) }, timeoutMs = 30_000)
+            }.getOrNull()
+            if (r != null) {
+                val content = r["content"]?.jsonPrimitive?.contentOrNull ?: return null
+                val b64 = r["base64Encoded"]?.jsonPrimitive?.contentOrNull == "true"
+                return if (b64) runCatching { Base64.getDecoder().decode(content) }.getOrNull() else content.toByteArray()
+            }
+            fun said(key: String) = held[key]?.jsonPrimitive?.contentOrNull
+            val over = said("failed") == "true" || said("canceled") == "true"
+            val coming = !over && said("mimeType").isNullOrEmpty() && said("contentSize")?.toDoubleOrNull() == 0.0
+            if (!coming || System.currentTimeMillis() >= until) return null
+            delay(200)
+        }
     }
 
     override suspend fun links(): List<Pair<String, String>> =
@@ -384,7 +397,7 @@ class ChromeSurface private constructor(
         }
 
     /** The browser's open pages, by target id. */
-    private suspend fun pages(): Set<String> = runCatching {
+    internal suspend fun pages(): Set<String> = runCatching {
         (send("Target.getTargets", browser = true)["targetInfos"] as? kotlinx.serialization.json.JsonArray).orEmpty()
             .map { it.jsonObject }.filter { it["type"]?.jsonPrimitive?.contentOrNull == "page" }
             .mapNotNull { it["targetId"]?.jsonPrimitive?.contentOrNull }.toSet()
@@ -395,6 +408,7 @@ class ChromeSurface private constructor(
         delay(700)
     }
 
+    // Never brought to the front for a picture: the study's window would take the keyboard from whatever the person is doing.
     override suspend fun screenshot(): ByteArray {
         val data = send("Page.captureScreenshot", buildJsonObject { put("format", "png") })["data"]?.jsonPrimitive?.content ?: error("No picture.")
         return Base64.getDecoder().decode(data)

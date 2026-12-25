@@ -18,8 +18,10 @@ use neue_core::duel::rules::{self, DuelRandom};
 use neue_core::kotlin;
 
 use super::duels::Duels;
-use super::store::{Kept, Store};
-use crate::shell::App;
+use super::store::{Found, Kept, Store};
+use super::{records, reviews};
+use crate::shell::{App, Waker};
+use crate::work::{Asked, Came, Work};
 
 /// Where they are kept, and what each file's name ends with.
 const FOLDER: &str = "replays";
@@ -157,7 +159,33 @@ pub struct Library {
     /// How many files are there that this version cannot read.
     pub unread: usize,
     /// What was read of a file as long and as old as this.
-    known: HashMap<String, ((u64, i64), Option<ReplayInfo>)>,
+    known: HashMap<String, Known>,
+    /// The library under way to being read, away from the window.
+    reading: Option<Work<Read>>,
+}
+
+/// A file as long and as old as this, and what it was read as.
+type Known = ((u64, i64), Option<ReplayInfo>);
+
+/// More files than this are read away from the window: each takes a millisecond or more, and many times that from a slow disk.
+const MANY: usize = 24;
+
+/// The whole library, read by a thread.
+struct Read {
+    replays: Vec<(String, Known)>,
+    results: records::Read,
+    reviews: reviews::Read,
+}
+
+fn stamp_of(file: &Found) -> (u64, i64) {
+    (file.length, file.modified)
+}
+
+/// What the library says of a file; none for one this version cannot read.
+fn read_one(store: &Store, file: &Found) -> Option<ReplayInfo> {
+    let id = file.name.strip_suffix(ENDS).unwrap_or(&file.name).to_string();
+    let Kept::Read(record) = store.read(&format!("{FOLDER}/{}", file.name), DuelCodec::decode) else { return None };
+    Some(info(id, &record, file.modified))
 }
 
 impl Library {
@@ -168,15 +196,10 @@ impl Library {
         self.unread = 0;
         let mut found = Vec::new();
         for file in files {
-            let stamp = (file.length, file.modified);
-            let known = self.known.get(&file.name).filter(|(was, _)| *was == stamp).map(|(_, info)| info.clone());
-            let info = known.unwrap_or_else(|| {
-                let id = file.name.strip_suffix(ENDS).unwrap_or(&file.name).to_string();
-                let read = store.read(&format!("{FOLDER}/{}", file.name), DuelCodec::decode);
-                let info = if let Kept::Read(record) = read { Some(info(id, &record, file.modified)) } else { None };
-                self.known.insert(file.name.clone(), (stamp, info.clone()));
-                info
-            });
+            if self.knows(&file).is_none() {
+                self.known.insert(file.name.clone(), (stamp_of(&file), read_one(store, &file)));
+            }
+            let info = self.known.get(&file.name).and_then(|(_, info)| info.clone());
             match info {
                 Some(info) => found.push(info),
                 None => self.unread += 1,
@@ -184,6 +207,34 @@ impl Library {
         }
         found.sort_by_key(|r| std::cmp::Reverse(r.saved));
         self.replays = found;
+    }
+
+    /// What was read of `file` as it is now; none where it was not.
+    fn knows(&self, file: &Found) -> Option<&Known> {
+        self.known.get(&file.name).filter(|(was, _)| *was == stamp_of(file))
+    }
+
+    /// Whether it is being read, away from the window.
+    pub fn is_reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
+    /// Begins to read it away from the window, where it is long enough to be waited for. Whether it did.
+    fn begins(&mut self, store: &Store, waker: &Waker) -> bool {
+        let new: Vec<Found> = store.list(FOLDER, ENDS).into_iter().filter(|file| self.knows(file).is_none()).collect();
+        let others = store.list(neue_core::duel::record::duel_results::FOLDER, ENDS).len();
+        if new.len().max(others) <= MANY {
+            return false;
+        }
+        let store = store.clone();
+        let reads = move |asked: &Asked, tell: &crate::work::Tell<Read>| {
+            let going = |_: &Found| !asked.stopped();
+            let one = |file: Found| (file.name.clone(), (stamp_of(&file), read_one(&store, &file)));
+            let replays = new.into_iter().take_while(going).map(one).collect();
+            tell.say(Read { replays, results: records::read(&store), reviews: reviews::read(&store) });
+        };
+        self.reading = Work::begin("the replays", waker.clone(), reads).ok();
+        self.reading.is_some()
     }
 }
 
@@ -211,7 +262,7 @@ pub(super) fn stamp(app: &App, at: i64) -> String {
 }
 
 /// The same with its year, as the library's rows say it.
-pub(super) fn dated(app: &App, at: i64) -> String {
+pub(crate) fn dated(app: &App, at: i64) -> String {
     saved_at(at, (app.zone)(at)).replacen(" \u{b7} ", ", ", 1)
 }
 
@@ -219,6 +270,35 @@ impl Duels {
     /// The library read again.
     pub fn load_replays(&mut self) {
         self.library.read(&self.store);
+    }
+
+    /// The library, the results and the reviews read for the page of them, which is drawn meanwhile where they are many.
+    pub(super) fn open_library(&mut self, waker: &Waker) {
+        if !self.library.is_reading() && !self.library.begins(&self.store, waker) {
+            self.load_replays();
+            self.load_results();
+            self.load_reviews();
+        }
+    }
+
+    /// What was read away from the window, taken in. Whether there was any.
+    pub(super) fn hear_the_library(&mut self) -> bool {
+        let mut heard = false;
+        while let Some(came) = self.library.reading.as_ref().and_then(Work::next) {
+            heard = true;
+            if let Came::Found(read) = came {
+                self.library.known.extend(read.replays);
+                self.take_results(read.results);
+                self.take_reviews(read.reviews);
+                continue;
+            }
+            // Whatever was not read, or was changed meanwhile, is read here.
+            self.library.reading = None;
+            self.load_replays();
+            self.load_results();
+            self.load_reviews();
+        }
+        heard
     }
 
     /// `saveReplay(name)`: the duel in play kept as a replay.
@@ -235,6 +315,17 @@ impl Duels {
         let kept = self.write_replay(&format!("r{now}"), &record);
         self.load_replays();
         kept
+    }
+
+    /// `keepReplay(name, g)`: a duel kept that was never this table's.
+    pub(crate) fn keep_replay(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut id = now;
+        while self.library.replays.iter().any(|r| r.id == format!("r{id}")) {
+            id += 1;
+        }
+        self.write_replay(&format!("r{id}"), &game.record(name, None, None, now));
+        self.load_replays();
     }
 
     /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.
@@ -285,6 +376,7 @@ impl Duels {
         self.close_spotlight();
         self.close_choice();
         self.replay = Some(replay);
+        self.forget_answers(false);
         self.turned();
         self.clear_selection();
         self.strip = None;
@@ -314,6 +406,8 @@ impl Duels {
     /// `closeReplay()`: the duel in play comes back.
     pub fn close_replay(&mut self) {
         if self.replay.take().is_some() {
+            // What lay open was the replay's, never the table's behind it.
+            self.strip = None;
             self.turned();
         }
     }
@@ -472,6 +566,9 @@ impl Duels {
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;
+                // Another duel than the one Ai was reading: its side of the log begins again, and reads this one whole.
+                self.other_duel(false);
+                self.new_topic();
                 self.changed(game);
                 self.dealt();
                 self.clear_selection();

@@ -16,6 +16,7 @@ use neue_core::duel::effects::fx_codec::FxCodec;
 use neue_core::duel::effects::fx_engine::{Decision, FxSource};
 use neue_core::duel::effects::fx_library::{self, FxReview};
 use neue_core::duel::effects::fx_samples::{self, uid};
+use neue_core::duel::effects::fx_trust::FxPlayedUse;
 use neue_core::duel::shortcuts::{NO_SHORTCUTS, Shortcuts};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
@@ -791,6 +792,33 @@ fn effects_are_read_from_the_folder_and_what_is_played_is_marked_there() {
     assert!(!marks().contains(&fx_samples::HERALD.to_string()), "{}", marks());
     t.key("ctrl y");
     assert!(marks().contains(&fx_samples::HERALD.to_string()));
+}
+
+/// Another device's marks come into the file while the app is open, and the file held by another program for a moment: the next
+/// one is made to what it holds then, and none of either is lost.
+#[test]
+fn a_mark_is_made_to_what_the_file_holds_then() {
+    let mut t = from_the_folder(|_| ());
+    let played = folder(&t).join("played.json");
+    let uses = |card: i32| vec![FxPlayedUse { card, script: "made".into(), effect: "one".into() }];
+    let marks = |t: &mut Table, card: i32, at: i64| t.duels(|d, _| d.effects.play(&uses(card), true, at));
+    let has = |card: i32| std::fs::read_to_string(&played).expect("the marks").contains(&card.to_string());
+    marks(&mut t, 900_000_901, 1);
+    let theirs = std::fs::read_to_string(&played).expect("the marks").replace("900000901", "900000902");
+    std::fs::write(&played, &theirs).expect("written");
+    marks(&mut t, 900_000_903, 2);
+    assert!(has(900_000_902) && has(900_000_903), "the other device's is there still");
+    // It does not read for a moment: nothing is written over it, and what was played waits.
+    let whole = std::fs::read_to_string(&played).expect("the marks");
+    std::fs::write(&played, "[").expect("written");
+    marks(&mut t, 900_000_904, 3);
+    assert_eq!(std::fs::read_to_string(&played).expect("there"), "[");
+    assert!(t.duel().effects.marks().encode().contains("900000904"), "it is shown all the same");
+    std::fs::write(&played, whole).expect("written");
+    marks(&mut t, 900_000_905, 4);
+    for card in [900_000_902, 900_000_903, 900_000_904, 900_000_905] {
+        assert!(has(card), "{card}");
+    }
 }
 
 #[test]

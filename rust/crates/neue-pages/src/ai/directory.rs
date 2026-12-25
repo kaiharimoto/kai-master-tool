@@ -23,6 +23,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::lazy::Lazy;
+use super::seminar::bar;
 use super::state::{AiState, Writing};
 use crate::shell::{App, Field};
 use crate::work::{Asked, Came, Work};
@@ -49,12 +50,12 @@ const SESSIONS: &str = "ai/sessions";
 const PAUSE: u64 = 140;
 
 /// The file a conversation is kept in.
-fn file(id: &str) -> String {
+pub(super) fn file(id: &str) -> String {
     format!("{SESSIONS}/{}.json", ai_memory::safe_id(id))
 }
 
 /// A conversation as it is kept; none for one that cannot be read.
-fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
+pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
     let text = String::from_utf8(root.read(&file(id)).ok()?).ok()?;
     kotlinx::decode(&text, &SESSION_JSON).ok()
 }
@@ -242,7 +243,7 @@ pub(super) struct Tool {
 /// What Ai's panel can do, by its section.
 pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
     let configured = app.settings().ai.connection().is_some();
-    let (desk, running, name) = (!app.android, ai.running(), &app.settings().ai.name);
+    let (desk, running, name) = (!app.android, ai.running(), app.assistant());
     let tool = |name: &str, section, detail: &str, aliases| Tool {
         name: name.to_string(),
         section,
@@ -267,7 +268,8 @@ pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
         out.push(tool("Start a Swarm", "Run", detail, "crew parallel team workers budgets"));
     }
     if desk {
-        out.push(tool("Record a seminar", "Teach", "Talk through the deck and play it", "teach record audio"));
+        let seminar = if bar::recording(app) { "Stop seminar" } else { "Record a seminar" };
+        out.push(tool(seminar, "Teach", "Talk through the deck and play it", "teach record audio"));
     }
     if configured && !ai.tuning() {
         let detail = "Teach Ai the open deck or let it study";
@@ -599,7 +601,7 @@ impl Drawing<'_> {
             vec![does("Open conversation", OPEN, busy, primary), does("Delete", DELETE, on && busy, opens)]
         };
         parts.push(Node::row(0, Bias::CENTER, row));
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         let turn = |i: usize| {
             let (by, words) = &reading.turns[i];
             Node::column(0, Bias::START, vec![kit.label(by.unwrap_or(name), true), kit.words(words, false, false)])

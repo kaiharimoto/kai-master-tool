@@ -447,6 +447,33 @@ impl<T: Typed> Typed for std::rc::Rc<T> {
     }
 }
 
+impl<T: Typed> Typed for std::sync::Arc<T> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        T::read(element, config).map(std::sync::Arc::new)
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        (**self).write(config)
+    }
+
+    fn coercible(element: &Element, config: &Config) -> bool {
+        T::coercible(element, config)
+    }
+
+    fn absent() -> Option<Self> {
+        T::absent().map(std::sync::Arc::new)
+    }
+
+    fn is_null(&self) -> bool {
+        (**self).is_null()
+    }
+
+    /// The very same object is equal to itself, as Kotlin's `equals` begins (`this === other`).
+    fn same(&self, other: &Self) -> bool {
+        Self::ptr_eq(self, other) || (**self).same(other)
+    }
+}
+
 /// A `Set`: a list kept in the order first read, each value once. Equal to another as Kotlin's sets are, in any
 /// order (`AbstractSet.equals`): the order is only what it is written in.
 #[derive(Debug, Clone, Default)]
@@ -577,6 +604,22 @@ impl<K: Key, V: Typed> Typed for Map<K, V> {
     fn same(&self, other: &Self) -> bool {
         self.0.len() == other.0.len()
             && self.0.iter().all(|(k, v)| other.0.iter().find(|(kb, _)| kb == k).is_some_and(|(_, vb)| v.same(vb)))
+    }
+}
+
+/// A `Map` kept by its keys: read as [`Map`] is, equal in any order as it is, and written in the keys' order, where Kotlin
+/// writes the order they came in. For one whose order nothing shows.
+impl<K: Key + Ord + Clone, V: Typed + Clone> Typed for std::collections::BTreeMap<K, V> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        Map::read(element, config).map(|m| m.0.into_iter().collect())
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        Map(self.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).write(config)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.iter().all(|(k, v)| other.get(k).is_some_and(|o| v.same(o)))
     }
 }
 

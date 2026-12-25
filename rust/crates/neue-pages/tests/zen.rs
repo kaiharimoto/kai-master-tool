@@ -7,6 +7,7 @@ use common::hands::Hands;
 use neue_core::motion::zen::ZenPhase;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::feel::Haptic;
 use neue_pages::fingers::FingerPhase;
 use neue_pages::shell::{Confirm, PageId};
 
@@ -270,6 +271,27 @@ fn a_box_picks_cards_out_and_they_move_as_one() {
 }
 
 #[test]
+fn a_button_held_as_zen_goes_deep_is_let_go_of_with_the_rest() {
+    let mut hands = full_screen();
+    // On no card, which a hold would open.
+    let from = (30.0, 1_050.0);
+    press(&mut hands, from, false);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+    release(&mut hands, from);
+    key(&mut hands, "escape");
+    hands.wait(3_000);
+    // The other button is heard again: it takes a card out of the deck.
+    let count = hands.app.builder.deck.main.len();
+    let at = card(&hands, 0);
+    mouse(&mut hands, at);
+    hands.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+    hands.dispatch(Input::Released(at.0, at.1, Button::Secondary));
+    assert_eq!(hands.app.builder.deck.main.len(), count - 1, "{:?}", hands.app.desk.viewing);
+}
+
+#[test]
 fn a_window_that_is_left_holds_nothing() {
     let mut hands = deep();
     let from = card(&hands, 0);
@@ -368,8 +390,13 @@ fn z_brings_the_builder_from_any_page_and_leaving_full_screen_ends_it() {
     assert_eq!(ticks(&mut hands, 1_000), 0);
 }
 
+thread_local! {
+    static FELT: std::cell::RefCell<Vec<Haptic>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 #[test]
 fn a_finger_carries_a_card_picks_one_out_and_opens_the_groups_with_two() {
+    neue_pages::feel::played_by(|tap| FELT.with_borrow_mut(|felt| felt.push(tap)));
     let mut hands = Hands::on(common::scene(), Form::Tablet, (2560, 1600), 2.0);
     key(&mut hands, "f11");
     painted(&mut hands);
@@ -384,6 +411,7 @@ fn a_finger_carries_a_card_picks_one_out_and_opens_the_groups_with_two() {
     hands.clock += 1_000;
     hands.drag(at, (300.0, 1_400.0), 6);
     assert!(hands.app.zen.layer.is_moved(0));
+    assert_eq!(FELT.take(), [Haptic::Stack], "out on the table: it is of its block still, and is felt as Kotlin's is");
     // Two fingers going apart open the groups and widen the gaps.
     let scale = hands.app.zen.layer.stage().1.scale;
     hands.finger(0, FingerPhase::Down, (1_200.0, 800.0));
@@ -809,4 +837,52 @@ fn z_puts_away_what_is_open_over_the_builder_and_an_empty_deck_has_none() {
     hands.dispatch(Input::Tick);
     hands.wait(1_000);
     assert!(!hands.app.immersive() && hands.app.zen.phase() == ZenPhase::Awake);
+}
+
+#[test]
+fn fingers_tapped_together_undo_and_redo_in_deep_zen_and_wake_nothing() {
+    let mut hands = Hands::on(common::scene(), Form::Tablet, (2560, 1600), 2.0);
+    let before = hands.main();
+    let at = hands.middle("card:main:7");
+    hands.double_tap(at, at);
+    assert_eq!(hands.main(), before - 1);
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    assert!(hands.app.zen.deep());
+    let tapped = |hands: &mut Hands, fingers: i32, held: i64, gone: f32| {
+        let at = |id: i32| (900.0 + 150.0 * id as f32, 800.0);
+        (0..fingers).for_each(|id| _ = hands.finger(id, FingerPhase::Down, at(id)));
+        hands.clock += held;
+        if gone > 0.0 {
+            hands.finger(0, FingerPhase::Moved, (at(0).0 - gone, at(0).1));
+        }
+        (0..fingers).for_each(|id| _ = hands.finger(id, FingerPhase::Up, at(id)));
+        hands.wait(1_000);
+        (hands.main(), hands.app.zen.phase())
+    };
+    let deep = |main: usize| (main, ZenPhase::Deep);
+    assert_eq!(tapped(&mut hands, 1, 60, 0.0), deep(before - 1), "one finger is the garden's");
+    assert_eq!(tapped(&mut hands, 2, 600, 0.0), deep(before - 1), "two resting on it");
+    assert_eq!(tapped(&mut hands, 2, 60, 90.0), deep(before - 1), "two going apart");
+    assert_eq!(tapped(&mut hands, 2, 60, 0.0), deep(before), "two tapped undo");
+    assert!(hands.app.zen.layer.rect_of(0).is_some());
+    assert_eq!(tapped(&mut hands, 3, 60, 0.0), deep(before - 1), "three redo");
+}
+
+/// Woken by a key, and faded: its corner is there no more, to be read out or pressed unseen. It was for as long as a screen reader
+/// listened, over the page that had come back.
+#[test]
+fn once_it_has_faded_its_corner_is_neither_read_nor_pressed() {
+    let mut hands = deep();
+    mouse(&mut hands, (SIZE.0 as f32 - 3.0, SIZE.1 as f32 - 3.0));
+    hands.wait(200);
+    assert!(hands.page.press_at("zen:leave").is_some());
+    hands.app.listened = true;
+    hands.dispatch(Input::Key("escape", false, false, false));
+    hands.wait(3_000);
+    assert!(hands.page.press_at("zen:leave").is_none(), "nor pressed");
+    assert!(!hands.page.readings().iter().any(|r| r.value == "Leave zen"));
+    assert_eq!(ticks(&mut hands, 1_000), 0, "and nothing asks for a frame");
 }

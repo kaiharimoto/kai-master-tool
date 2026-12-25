@@ -1,13 +1,15 @@
 //! The duel table (`AiDuel`): read, moved, solved and searched as the seat Ai plays, with the eyes the person gave it. A networked
 //! table is two people's, and closed to it.
 //!
-//! Not here: the ladder and what Ai proposes for it (`duel_ladder`, `value_propose`), which are Test scores', and simulated
-//! matches (`match_request`, `match_results`), which are the Mapper's page's. Each says so.
+//! The ladder and what Ai proposes for it are [`super::ladder`]'s. Not here: simulated matches (`match_request`,
+//! `match_results`), which are the Mapper's page's. Each says so.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
+use neue_core::ai::chat::MODE_DUEL;
 use neue_core::ai::playbook::playbook_search;
 use neue_core::ai::tool_spec;
 use neue_core::duel::Thrown;
@@ -38,12 +40,13 @@ use neue_core::duel::text::words;
 use neue_core::duel::verbs::name_of;
 use neue_core::json::Object;
 use neue_core::kotlin;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
 use super::decks::stored;
-use super::{Answer, Desk, Group, Reply, duel_words};
+use super::{Answer, Desk, Group, Reply, duel_words, ladder};
 use crate::effects;
 use crate::library::{civil, now};
 use crate::pages::duel::Duels;
@@ -56,10 +59,10 @@ use crate::work::{Asked as Stop, Came, Work};
 pub(super) struct DuelTools;
 
 /// An answer; or a refusal in words; or what broke down.
-type Said = Result<Answer, Why>;
+pub(super) type Said = Result<Answer, Why>;
 
 /// Why there is no answer.
-enum Why {
+pub(super) enum Why {
     /// Said to Ai.
     Fail(String),
     /// What it threw.
@@ -82,11 +85,11 @@ impl From<Said> for Reply {
     }
 }
 
-fn fail<T>(why: impl Into<String>) -> Result<T, Why> {
+pub(super) fn fail<T>(why: impl Into<String>) -> Result<T, Why> {
     Err(Why::Fail(why.into()))
 }
 
-const TOOLS: [&str; 14] = [
+const TOOLS: [&str; 16] = [
     "duel_state",
     "duel_moves",
     "duel_solve",
@@ -101,6 +104,8 @@ const TOOLS: [&str; 14] = [
     "duel_review",
     "duel_search",
     "duel_opponent",
+    "duel_ladder",
+    "value_propose",
 ];
 
 impl Group for DuelTools {
@@ -108,7 +113,7 @@ impl Group for DuelTools {
         if !TOOLS.contains(&name) {
             return None;
         }
-        let ai = desk.name();
+        let (ai, its_own) = (desk.name(), desk.mode() == Some(MODE_DUEL));
         let app = &mut *desk.app;
         // A table over the network is two people's: Ai neither reads nor moves either seat there.
         let networked = duels(app, |d, _| d.networked());
@@ -123,12 +128,14 @@ impl Group for DuelTools {
             "duel_peek" => duels(app, |d, app| peek(d, app, i, &ai)).into(),
             "duel_log" => duels(app, |d, app| log(d, app, i)).into(),
             "duel_setup" => deal(app, i, &ai).into(),
-            "duel_combo" => combo(app, i),
+            "duel_combo" => combo(app, i, its_own),
             "duel_ruling" => duels(app, |d, app| ruling(d, app, i)).into(),
             "duel_watch" => duels(app, |d, app| watch(d, app, i)).into(),
             "duel_records" => records(app, i, &ai).into(),
             "duel_review" => duels(app, |d, app| review(d, app, i)).into(),
             "duel_search" => search(app, i),
+            "duel_ladder" => ladder::stands(app),
+            "value_propose" => ladder::propose(app, i).into(),
             _ => opponent(app, i).into(),
         })
     }
@@ -253,7 +260,7 @@ fn log(d: &Duels, app: &App, i: &Object) -> Said {
 /// What a search is made from, on a thread of its own.
 struct Input {
     record: String,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     seat: i32,
     knows: &'static str,
@@ -262,7 +269,7 @@ struct Input {
 impl Input {
     fn of(app: &App, g: &DuelGame, seat: i32, knows: &'static str) -> Self {
         let record = DuelCodec::encode(&g.record("", None, None, 0)).unwrap_or_default();
-        Input { record, cards: app.builder.cards.cards().to_vec(), root: app.folder.clone(), seat, knows }
+        Input { record, cards: app.builder.cards.clone(), root: app.folder.clone(), seat, knows }
     }
 
     fn game(&self) -> Result<DuelGame, String> {
@@ -272,7 +279,7 @@ impl Input {
 }
 
 /// `does` on a thread of its own, which stops as the call is let go of; its answer, or what it threw.
-fn away(app: &App, does: impl FnOnce(&Stop) -> Result<Answer, String> + Send + 'static) -> Reply {
+pub(super) fn away(app: &App, does: impl FnOnce(&Stop) -> Result<Answer, String> + Send + 'static) -> Reply {
     let work = match Work::begin("a duel tool", app.waker.clone(), move |stop, tell| tell.say(does(stop))) {
         Ok(work) => work,
         Err(why) => return Reply::Threw(why),
@@ -300,14 +307,15 @@ fn solve(app: &mut App, i: &Object) -> Reply {
         Ok(Input::of(app, g, seat, knows(app)))
     });
     match begun {
-        Ok(input) => away(app, move |stop| solved(input, budget, stop)),
+        Ok(input) => away(app, move |stop| solved(&input, budget, stop)),
         Err(why) => Reply::from(Err(why)),
     }
 }
 
-fn solved(input: Input, budget: i32, stop: &Stop) -> Result<Answer, String> {
+fn solved(input: &Input, budget: i32, stop: &Stop) -> Result<Answer, String> {
     let (g, seat, knows) = (input.game()?, input.seat, input.knows);
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards);
+    let pool = &input.cards;
+    let kit = effects::kit(input.root.as_ref(), pool);
     let stop = stop.clone();
     let settings = Settings { budget, cancelled: Rc::new(move || stop.stopped()), ..Settings::default() };
     let Some(s) = turn_solve::solve(&g, seat, &kit, knows, settings, None) else {
@@ -359,12 +367,19 @@ fn search(app: &mut App, i: &Object) -> Reply {
             );
         }
         let (prior, named) = d.guess(app, seat, full(app));
-        Ok((Input::of(app, g, seat, knows(app)), prior, named, d.version()))
+        // Said alike whether or not it is the deck dealt to them, or the answer would tell which it is.
+        let said = d.ai.opponent.as_ref().filter(|o| !full(app) && o.duel == g.header.id).map(|o| o.name.clone());
+        Ok((Input::of(app, g, seat, knows(app)), prior, (named, said), d.version()))
     });
     let word = string(i, "strength").unwrap_or(&app.settings().duel.ai_strength).to_string();
     match begun {
-        Ok((input, prior, named, version)) => {
+        Ok((input, prior, (named, said), version)) => {
             let from = match (&prior, named) {
+                _ if said.is_some() => format!(
+                    "the deck you named, {} (from the field instead, if that is the very list dealt to them: it is not yours to \
+                     read)",
+                    said.unwrap_or_default()
+                ),
                 (Prior::Decklist { .. }, _) if input.knows == brief::FULL => {
                     "their list (you may see everything)".to_string()
                 }
@@ -374,21 +389,21 @@ fn search(app: &mut App, i: &Object) -> Reply {
                 (Prior::Interaction(_), _) => "the field's hand traps as last read".to_string(),
                 _ => "nothing (no field read and no deck named): their hidden cards do nothing".to_string(),
             };
-            away(app, move |stop| searched(input, &prior, &from, (Strength::of(&word), &version), stop))
+            away(app, move |stop| searched(&input, &prior, &from, (Strength::of(&word), &version), stop))
         }
         Err(why) => Reply::from(Err(why)),
     }
 }
 
 fn searched(
-    input: Input,
+    input: &Input,
     prior: &Prior,
     from: &str,
     (strength, version): (Strength, &SearchVersion),
     stop: &Stop,
 ) -> Result<Answer, String> {
     let (g, seat) = (input.game()?, input.seat);
-    let (kit, _) = effects::kit(input.root.as_ref(), input.cards);
+    let kit = effects::kit(input.root.as_ref(), &input.cards);
     let stop = stop.clone();
     let ask = regret::Ask {
         value: TurnValue::new(version.weights),
@@ -456,13 +471,18 @@ fn opponent(app: &mut App, i: &Object) -> Said {
     let count = main.len();
     duels(app, |d, _| {
         let duel = d.game.as_ref().map(|g| g.header.id.clone()).unwrap_or_default();
-        d.ai.opponent = Some(Opponent { duel, name: name.clone(), main });
+        d.ai.opponent = Some(Opponent { duel, deck_id: Some(id.clone()), name: name.clone(), main });
     });
+    let own = if full(app) {
+        ""
+    } else {
+        " If it is the very list dealt to them, that list is not yours to read, and the search guesses from the field."
+    };
     Ok(Answer::ok(
         format!(
             "Named \u{201c}{name}\u{201d} as their deck for this duel: your playbook's notes on the matchup come with each cue \
              now, and the search guesses their hidden cards from it ({count} cards) \u{2014} in duel_search, and when Search \
-             plays your seat. With full knowledge it reads their real list instead."
+             plays your seat. With full knowledge it reads their real list instead.{own}"
         ),
         format!("Named \u{201c}{name}\u{201d} as their deck"),
     ))
@@ -565,7 +585,7 @@ fn act(app: &mut App, i: &Object) -> Reply {
     };
     app.go(PageId::Duel, None);
     // A move in a phase gone by: put into the log where it belongs, everything after it folded on top.
-    if let Some(at) = string(i, "at") {
+    if let Some(at) = string(i, "at").filter(|at| !kotlin::is_blank(at)) {
         return duels(app, |d, app| into_the_past(d, app, at, &ops, seat)).into();
     }
     let settings = &app.settings().duel;
@@ -719,7 +739,7 @@ fn deal(app: &mut App, i: &Object, ai: &str) -> Said {
     };
     let seats = vec![setup::seat(&names[0], &mine.2, mine.0, &mine.1), across];
     let header = setup::header(seats, solo, rolls);
-    duels(app, |d, app| d.start(app, &header));
+    duels(app, |d, app| d.deals(app, &header, true));
     app.go(PageId::Duel, None);
     let against = theirs.map_or_else(|| ", one player's table".into(), |(_, name, _)| format!(" against {name}"));
     Ok(Answer::ok(
@@ -730,7 +750,8 @@ fn deal(app: &mut App, i: &Object, ai: &str) -> Said {
 
 // ---- combos ----------------------------------------------------------------------------------------------------------
 
-fn combo(app: &mut App, i: &Object) -> Reply {
+/// `duel_combo`; `plays`: asked in the duel's own conversation.
+fn combo(app: &mut App, i: &Object, plays: bool) -> Reply {
     let action = string(i, "action");
     let of = duels(app, |d, app| -> Result<(i32, String, ComboBook), Why> {
         // A combo is Ai's own seat's: recording or running the person's would read and move their hidden cards.
@@ -743,11 +764,24 @@ fn combo(app: &mut App, i: &Object) -> Reply {
             let seat = if g.state.solo { 0 } else { seat };
             usize::try_from(seat).ok().and_then(|seat| g.header.seats.get(seat)?.deck_id.clone())
         };
-        let deck = string(i, "deck_id").map(String::from).or_else(|| d.game.as_ref().and_then(at));
+        let (asked, own) = (string(i, "deck_id").map(String::from), d.game.as_ref().and_then(at));
+        if plays && d.across(app) {
+            // Across the table from the person, its own deck's alone: another's could be the very deck it plays against, and
+            // every other id is answered alike, or the answer would tell which that is.
+            if asked.is_some() && asked != own {
+                return fail("At this table the combos you read and keep are your own seat's deck's: omit deck_id.");
+            }
+            if own.is_none() {
+                return fail("Your seat plays no saved deck, so it has no combos here.");
+            }
+        }
+        let deck = asked.or(own);
         let Some(deck) = deck.or_else(|| app.builder.deck_id.clone()) else {
             return fail("Which deck? Give deck_id \u{2014} the deck must be saved in the library.");
         };
-        let book = d.combos(&deck).map_err(Why::Fail)?;
+        let book = d.combos(&deck).map_err(|why| {
+            Why::Fail(if matches!(action, Some("save" | "record")) { COMBOS_HELD.into() } else { why })
+        })?;
         Ok((seat, deck, book))
     });
     let (seat, deck, book) = match of {
@@ -787,6 +821,10 @@ fn combo_read(c: &Combo) -> Answer {
     let said = format!("{}\nNeeds: {}\nSteps:\n{}\n{}", c.name, c.needs.join(", "), steps.join("\n"), c.notes);
     Answer::ok(said, format!("Read {}", c.name))
 }
+
+/// `DuelCombos.HELD`: a combo is not kept where the others could not be read.
+const COMBOS_HELD: &str = "This deck's combos are there but could not be read just now, so nothing was written and they are \
+                           as they were. Try again in a moment.";
 
 /// `book` with `c` last, one of its id gone, kept.
 fn put(d: &Duels, deck: &str, book: &ComboBook, c: Combo) -> Result<(), Why> {
@@ -925,7 +963,7 @@ fn ruling(d: &mut Duels, app: &App, i: &Object) -> Said {
         Some("delete") => {
             let Some(id) = string(i, "id") else { return fail("Which ruling? Give its id (list shows them).") };
             if !d.rulings.rulings.iter().any(|r| r.id == id) {
-                return fail(format!("No house ruling {id}."));
+                return fail(d.rulings_held().map_or_else(|| format!("No house ruling {id}."), String::from));
             }
             if !d.forget_ruling(id) {
                 return fail(d.last_unsaid().unwrap_or("The ruling could not be forgotten."));

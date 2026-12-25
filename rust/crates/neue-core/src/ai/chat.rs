@@ -21,6 +21,10 @@ use crate::{kotlinx_class, kotlinx_enum};
 use super::check::fact_check::Check;
 use super::{compaction, operator_words, queued};
 
+/// Where what is half written to Ai is kept while the app is not there, in Ai's folder (B790): this device's alone, as all of
+/// `run/` is. Kotlin has no such file.
+pub const UNSENT_PATH: &str = "run/unsent.json";
+
 /// `AiFiles.json` in `:neue`: `Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }`, what a
 /// conversation is read and written with.
 pub const SESSION_JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
@@ -427,10 +431,13 @@ impl ChatTurn {
             .collect()
     }
 
-    /// `isToolResults`: a turn of tool results only, the app answering, not the person speaking.
+    /// `isToolResults`: a turn of tool results and the pictures that came with them, the app answering, not the person
+    /// speaking.
     #[must_use]
     pub fn is_tool_results(&self) -> bool {
-        self.role == Role::User && !self.parts.is_empty() && self.parts.iter().all(|p| matches!(p, Part::ToolResult(_)))
+        self.role == Role::User
+            && self.parts.iter().any(|p| matches!(p, Part::ToolResult(_)))
+            && self.parts.iter().all(|p| matches!(p, Part::ToolResult(_) | Part::Image(_)))
     }
 
     /// `personWords`: the person's own words in this turn, a message's and those they queued while Ai worked;

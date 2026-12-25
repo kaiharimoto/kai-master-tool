@@ -110,19 +110,27 @@ pub fn header(window: &Window) -> DuelHeader {
 impl Table {
     /// The page with a duel dealt.
     pub fn new(form: Form, size: (i32, i32), density: f32) -> Self {
-        let mut table = Self::bare(form, size, density);
-        let header = header(&table.window);
-        table.duels(|d, app| d.start(app, &header));
-        table
+        Self::bare(form, size, density).begun()
     }
 
     /// The page with nothing on it.
     pub fn bare(form: Form, size: (i32, i32), density: f32) -> Self {
-        let mut window = Window::bare(form, size, density);
+        Self::over(Window::bare(form, size, density))
+    }
+
+    /// The same in a window made ready for it.
+    pub fn over(mut window: Window) -> Self {
         window.go(PageId::Duel);
         let mut table = Table { window };
         table.duels(|d, _| d.clock = at_one_moment);
         table
+    }
+
+    /// The duel begun there.
+    pub fn begun(mut self) -> Self {
+        let header = header(&self.window);
+        self.duels(|d, app| d.start(app, &header));
+        self
     }
 
     /// The page with the duel of a parity case dealt: its header, over the cards its catalogue names. `case` is the case's

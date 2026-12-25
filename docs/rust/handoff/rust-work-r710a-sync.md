@@ -1,5 +1,28 @@
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
+## R7.8j, the lab from its window
+
+- **Settings** says what runs and what was said last, and stops it (`pages/settings/lab.rs`). The trials are read by the lab's own hands now
+  (`lab/shown.rs`), away from the window and again whenever it does or says another thing.
+- **The pick** (`ai/lab/pick.rs`) goes through `Labs::pick`, which refuses picks that are there and do not read. **Open both side by side** makes the two
+  pages as the reader makes a guide's (`reader::exports::beside`) and has the system open `lab/pick/<trial>-<pair>/index.html`. **Keep** and **Undo** put a
+  chapter in the guide and take it out, under the book's lock; why not is said in the dialog.
+- **`desk_lab`** is answered by `lab::desk::run(app, input)`, on the window's thread, and served by `neue-operator/src/operate/lab.rs`.
+- **`recheckGuide`** is `ai/recheck.rs`. Stale numbers are marked as Ai begins to answer with their deck open, and as the exam gives the guide to its model.
+  A conversation's guide comes through `recheck::read` too (`tools/told.rs`). Two things are stricter than Kotlin's: what comes is
+  written on the ledger as it is by then, and not at all where the deck changed meanwhile. The reader says nothing while it works, as in Kotlin.
+- **Kotlin's own**: a contradicted entry's note quotes the first line with a number in it, which for `hand_odds` is the heading ("3 in 40") and not the odds.
+
+## The foil's drawing (R7.11's), 24 December
+
+Measured, mended and in `docs/release/SLOW.md`. The cards kept (`light.rs`, `Kept`) go by paintings and not layouts, at most 64 MB; an upright card is read back out
+of the layer it is drawn in, as the base does, and one raised or turned is drawn on a sheet of its own and kept; `neue-foil` works the shader out on the processor, held to Skia's by
+`the_processors_foil_is_the_shaders`. Change `holo.sksl` and `neue-foil` together. Zen at 3840 by 2160 is still about 200 ms a frame: the pictures in
+perspective and the shadows. `neue-host`'s example `large` measures it.
+
+Critic A's two points on `5fbc1bf25`: a guide's book is undone under `app.books` now. "Undo all" on a playbook puts back its words and not its entries,
+as Kotlin's does; that is a fault of both, left as it is.
+
 ## R7.8d as it stands
 
 - **The setup is here.** Every step of Kotlin's, over the window the first time and in the panel after. A key is typed once, kept through
@@ -101,6 +124,41 @@
 - **Not tried on a machine.** Windows', the Mac's and TalkBack's readers; the APK.
 - **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
   (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
+
+## The night's soak (24 December)
+
+- `tools/soak/` and `.github/workflows/rust-soak.yml`; what it does and holds is in `docs/PERFORMANCE.md` §4. `neue-host`'s example `night`
+  fills the folder. Windows' hands (`hands.py`) are **not tried**: nothing here runs Windows.
+- What to look at first if Windows fails: whether the app came in front (`night.json`, `seen` names the pages it showed), then
+  `stdout.txt` and `logs/`.
+
+## The lab after its review by improve-a (24 December)
+
+- **Keep never leaves a guide with no way back (B731).** What it said before is written down first, then the guide. A line half written is
+  cut off again (`DataRoot::cut`). An Undo of what the guide never got only clears the line. Kotlin's two commits are in, with the
+  lab's fixture.
+- **The books that open are the pair asked about.** A pair asked for takes the place of one still being made, and a pick lets its pair's go.
+  Kotlin opens every pair asked for, one after the other.
+- **One `guideEntries`**: `recheck::read` and `said`; `told.rs` had one of its own, which never asked a number again.
+- **All eight mistakes that got through** improve-a's review have a test now.
+
+## One pixel of the foil on Apple silicon (24 December)
+
+- `the_processors_foil_is_the_shaders` was 165 of 255 off there, at one pixel: (524, 500) of the card held. arm64's arithmetic, copied here,
+  gives the same pixel and the same 165. The point lies 0.00002 of a pixel from the edge of the artwork's frame, and Skia rounds its place
+  otherwise on that processor (one rounding for a product and a sum, a reciprocal from an estimate).
+- Nothing drawn is changed: either side is right. The test keeps its bound of 2, and leaves out a pixel only where its middle is less than
+  1/4096 of a pixel from such a line, three a picture at most. **Not run on a Mac.**
+
+## B169: a guide's file without the person's marks (24 December)
+
+- **In both apps**: `BookNotes.onExport` says whether a file would have any, `forExport(asked)` what it carries. The switch is `ExportMarks` in
+  Guide tools, off each time it opens. Ticks and graded hands go on no
+  file.
+- **The only way out is Guide tools.** The Library, Decks and Export's menu save no guide. The JSON holds no mark and no writing style, so it
+  is as it was; it does hold planned chapters, which the PDF and the HTML leave out.
+- **Open guide** still shows the marks: it is the person's own look, in their own browser.
+- **Held by** `GuideFileMarksTest`, `BookNotesTest`, `guide_marks.rs`, `reader.rs`, and two new pictures of the reader (`tools-marked`).
 
 ## For `R7.md`
 

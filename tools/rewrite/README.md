@@ -5,10 +5,23 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`maven.sh`**: Kotlin's packages from Google's mirror of Maven Central, each held to the SHA-256 of Maven Central's own
   file (`maven-files.tsv`) before Gradle sees it. Maven Central limits how much one address may ask, and many sessions share
   one. Half a minute, once a machine. `--off` takes it away. kai allowed this mirror, and no other, on 23 December 2026.
+- **`backup.sh`**: a backup made by the Rust app, restored by Kotlin's own `BackupCenter` and held to what went in. No Android SDK.
+- **`power-cut.sh <empty folder> [plain | hot | wal | a folder stores.sh --home wrote]`**: every disk a power cut could leave in the move of a person's
+  data and the way back, and a disk that fills, each started again. Linux, root, `strace`. Ten seconds; two minutes on Kotlin's folder. Kotlin
+  reads the same disks with `NEUE_CUT_KOTLIN=<folder>/first:<folder>/back neue-tests.sh '*PowerCutTest'`.
 - **`neue-tests.sh`**: Kotlin's own tests of `:neue` on the desktop, one class or `--all`, with no Android SDK. It refuses where
   one would be picked up: its licence is kai's to accept, so only CI builds and lints for Android.
 - **`../rust/page_shots.py <page> --out <folder>`**: a page's reference pictures, drawn by Kotlin's studio with made-up cards,
   no network and no Android SDK.
+- **`operator-walk.sh`**: Claude at your desk, walked as a client walks it in both apps as they really run, and their answers side by
+  side: every tool, the door through a pretend tunnel, a turn with Ai, a crew and a restart. A minute and a half once both are built. Run it after a change to the operator, to a tool of Ai's or to what a page can press.
+  On Windows and the Macs it is `rust-operator-walk.yml`, the Rust app alone, which nothing starts but a dispatch.
+- **`operator-night.py`**: twelve hours of Claude at your desk in twelve minutes, the Rust app's clock and waits hurried
+  (`walk_clock.c`): crews and a Heavy Swarm campaign on a pretend model, clients that stop answering, a tunnel that ends, a restart
+  and an end by force, and what the app held every half hour. Under `xvfb-run`, as `operator-walk.sh` calls the walk.
+- **`year.py <home> <out>`**: a made-up data folder the size of a year's use, from what `stores.sh --home` wrote.
+- **`hands.py`**: either app started and used through its window on one slow core, and how long each step took
+  ([the numbers](../../docs/release/SLOW.md)). `made-up-model.py` is what Ai talks to there.
 - **`gate.sh`**: every check at the commit checked out here, Kotlin's answers included. Forty to sixty minutes.
 - **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
   `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.
@@ -24,3 +37,30 @@ cd app && NEUE_PARITY_WRITE=1 ./gradlew -Pmastertool.android=false :core:jvmTest
 
 It takes about ten minutes. After it, each new lane's floor in `rust/crates/neue-lanes/src/lib.rs` is set to the number of
 cases the manifest gives.
+
+## The real program through its real window
+
+`window-walk.py` holds the built preview in a window of its own on Linux (Xvfb, openbox), presses real buttons and keys at it and reads
+it as a screen reader does: first start, a deck by mouse and by keys, dragged, undone, saved, exported through the system's dialog, a
+`.ydk` let fall on it, the clipboard, a Russian keyboard, a dead key, the focus lost in a drag, the whole screen, zen, a duel, Settings,
+other sizes, closed and opened again, and Korean by an input method. A failing step leaves a picture and what the window showed.
+
+```
+cd rust && cargo build -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+/usr/bin/python3 tools/rewrite/window-walk.py --out /tmp/walk [--only by-keys,zen]
+```
+
+`window-walk.ps1` is part of the same on Windows. `.github/workflows/rust-window-walk.yml` runs both on CI.
+**Not there:** a Mac and a second monitor; and the scale changed while the window is open, which was tried through the desktop's
+settings (`xsettingsd`) and never reached the window under Xvfb. The Windows walk has not been run yet: there was no Windows here.
+
+`ten-minutes.py` holds the same window over an account with something in it (14,000 made-up cards with their pictures, 300 decks, a
+guide, a playbook, a duel played), does what a person does in ten minutes, and says how long each press took until the frame that
+answers it was handed to the window: by page, the middle, the one 19 in 20 are under and the worst, then the twenty slowest with where
+the time went (*done* the press, *laid* the page, *painted* it). `NEUE_PREVIEW_TIMES=<file>` is what writes them, a line a press; how
+long a press waited for the window before it is not in them. Both programs are started with no network at all.
+
+```
+cd rust && cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+PROFILE=release /usr/bin/python3 tools/rewrite/ten-minutes.py --out /tmp/ten [--screen 3840x2160] [--rounds 3]
+```

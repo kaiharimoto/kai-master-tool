@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::brain_items::{self, BrainItem, BrainState, Of};
 use neue_core::ai::brain::insight::{hypotheses, miners};
 use neue_core::ai::brain::{brain_checks, brain_measure, brain_series, matchup_check};
@@ -177,15 +178,15 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     let verifying = if lines.is_empty() {
         None
     } else {
-        match learn::lines(app, deck, lines.iter().map(|p| p.id.clone()).collect()) {
+        match learn::lines(app, deck, lines.iter().map(|p| p.id.clone()).collect(), None) {
             Ok(ready) => Some(ready),
             Err(why) => return Reply::Threw(why),
         }
     };
     let matchups: Vec<Play> = others.iter().filter(|p| p.kind == Kind::Matchup).cloned().collect();
-    let cards = app.builder.cards.cards().to_vec();
+    let pool = app.builder.cards.clone();
     let run = move |stop: &crate::work::Asked| {
-        let (kit, pool) = effects::kit(bench.root.as_ref(), cards);
+        let kit = effects::kit(bench.root.as_ref(), &pool);
         let first = bench.measure(&others, &kit, &pool, stop)?;
         let followed = verifying.map(|ready| {
             ready.map(|lines| (lines.deck.fingerprint.clone(), learn::follow(lines, (&kit, &pool), stop)))
@@ -223,7 +224,7 @@ fn kept(
     said.append(&mut found.said);
     if let Some(followed) = followed {
         said.push(match followed {
-            Ok((print, ran)) => learn::proved(app, deck, &print, &ran)?.content,
+            Ok((print, ran)) => learn::proved(app, deck, &print, &ran, None)?.content,
             Err(why) => why,
         });
         for more in then {
@@ -231,13 +232,31 @@ fn kept(
         }
         said.append(&mut found.said);
     }
-    if !found.records.is_empty() {
-        let path = brain_checks::path(deck);
-        let had = brain_checks::read(files::known(app, &path)?.as_deref());
-        let all = found.records.into_iter().fold(had, |all, r| brain_checks::put(&all, r));
-        files::write(app, &path, &brain_checks::write(&all))?;
-    }
+    records(app, deck, found.records)?;
     Ok(said.join("\n"))
+}
+
+/// What was found put in the brain's own records of `deck`, each its item's latest.
+fn records(app: &mut App, deck: &str, found: Vec<BrainCheck>) -> Result<(), String> {
+    if found.is_empty() {
+        return Ok(());
+    }
+    let path = brain_checks::path(deck);
+    let had = brain_checks::read(files::known(app, &path)?.as_deref());
+    let all = found.into_iter().fold(had, |all, r| brain_checks::put(&all, r));
+    files::write(app, &path, &brain_checks::write(&all))
+}
+
+/// `recheckMatchups(deck)`: a sync brought games or what Ai learned, so the open deck's matchups are measured again. No engine
+/// is asked.
+pub(crate) fn measured_again(app: &mut App) {
+    let Some(deck) = app.builder.deck_id.clone().filter(|_| app.settings().ai.enabled) else { return };
+    let matchups = crate::playbooks::matchups(app, &deck);
+    if !matchups.is_empty() {
+        let found = by_games(app, &deck, &matchups).records;
+        // Records that do not read are left as they are, and the entries stand as they were last measured.
+        let _ = records(app, &deck, found);
+    }
 }
 
 pub(crate) fn bench(app: &App, deck: &str) -> Result<Bench, String> {

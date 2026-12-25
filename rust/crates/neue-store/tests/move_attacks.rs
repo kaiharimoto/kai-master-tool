@@ -243,6 +243,9 @@ fn a_way_back_refused_in_the_middle_is_undone() {
     drop(db);
     put(dir.path(), "ai/decks/f0.md", b"since");
     fs::remove_file(dir.path().join("ai/decks/f1.md")).expect("removed");
+    // What was agreed with a place since is taken out before the library goes in, and has to come back too.
+    put(dir.path(), "sync/state.json", b"{}");
+    put(dir.path(), "sync/place.txt", b"folder:made-up");
     // A folder where SQLite's third file goes cannot be removed as a file.
     put(dir.path(), &format!("{}-shm/inside", check::DATABASE), b"in the way");
     let own = |all: BTreeMap<PathBuf, Vec<u8>>| {
@@ -256,14 +259,60 @@ fn a_way_back_refused_in_the_middle_is_undone() {
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
 }
 
-/// A link is passed by and counted, and what it leads to is not touched.
+/// A link to what can be made again is passed by and counted, and what it leads to is not touched.
 #[cfg(unix)]
 #[test]
 fn links_are_counted() {
     let dir = tempfile::tempdir().expect("a folder");
     let root = home(dir.path(), "1.3.3", 1);
-    std::os::unix::fs::symlink("/etc/hostname", dir.path().join("ai/decks/link.md")).expect("a link");
+    std::os::unix::fs::symlink("/etc/hostname", dir.path().join("banlists")).expect("a link");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if (kept.files, kept.links) == (1, 1)));
+}
+
+/// A person's own files behind a link, as on another drive: the Kotlin app follows it and this one does not, so it is said and nothing
+/// is written, at the first start and at every one after it, until the files are in the folder itself.
+#[cfg(unix)]
+#[test]
+fn what_nothing_makes_again_is_never_passed_by_behind_a_link() {
+    use std::os::unix::fs::symlink;
+    let drive = tempfile::tempdir().expect("another drive");
+    for (link, away) in [
+        ("ai", false),
+        ("ai", true),
+        ("duel/replays", false),
+        ("ai/decks/link.md", false),
+        ("secrets", false),
+        ("seminar-audio", false),
+    ] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = home(dir.path(), "1.3.3", 1);
+        let (place, moved) = (dir.path().join(link), drive.path().join(format!("{}-{away}", link.replace('/', "-"))));
+        fs::create_dir_all(place.parent().expect("a parent")).expect("made");
+        let was = place.exists();
+        if was {
+            fs::rename(&place, &moved).expect("moved");
+        } else if !away {
+            fs::create_dir(&moved).expect("made");
+        }
+        symlink(if away { drive.path().join("not there") } else { moved.clone() }, &place).expect("a link");
+        let library = dir.path().join(check::DATABASE);
+        let state = || (everything(&dir.path().join("backups")), fs::read(&library).expect("the library"));
+        let before = state();
+        for _ in 0..2 {
+            assert_eq!(start::begin(&root, "2.0.0").expect_err("stopped"), Stops::Linked(link.to_string()));
+        }
+        assert!(state() == before, "{link}: as it was");
+        fs::remove_file(&place).expect("the link gone");
+        if was {
+            fs::rename(&moved, &place).expect("back");
+        }
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))), "{link}");
+    }
+    // One that leads to another place in the folder is followed.
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = home(dir.path(), "1.3.3", 1);
+    symlink(dir.path().join("ai/decks"), dir.path().join("ai/guides")).expect("a link");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
 }
 
 /// The database is away for one start, as in a synced folder that is not down yet: said, and kept once it is back.
@@ -330,4 +379,120 @@ fn an_empty_place_opens_as_new_and_the_data_that_comes_back_is_kept_whole() {
     fs::rename(&own, &under).expect("covered");
     fs::rename(&away, &own).expect("back");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.files == 2));
+}
+
+/// The same, and the app was used in between: it made an empty library in the place, was opened on it again, and wrote down its own
+/// version. The one that comes back is Kotlin's still, and is kept under the version that made it.
+#[test]
+fn a_database_that_comes_back_after_the_app_made_an_empty_one_is_kept_too() {
+    for (last, place) in [("1.3.3", "backups/before-1.3.3"), ("", "backups/before-earlier")] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = home(dir.path(), last, 2);
+        let elsewhere = tempfile::tempdir().expect("a folder");
+        let (db, away) = (dir.path().join(check::DATABASE), elsewhere.path().join("away"));
+        fs::rename(&db, &away).expect("away");
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Gone)), "{last}");
+        used(&root, "2.0.0");
+        for version in ["2.0.0", "2.0.0", "2.0.1"] {
+            // The window, after the start: it makes the library and writes its version down.
+            drop(neue_store::open(&root).expect("an empty library"));
+            let again = start::begin(&root, version);
+            assert!(matches!(again, Ok(Began::AsEver)), "{last}: an empty library is nothing to keep: {again:?}");
+            used(&root, version);
+        }
+        fs::rename(&away, &db).expect("back");
+        let began = start::begin(&root, "2.0.1");
+        assert!(matches!(&began, Ok(Began::Kept(kept)) if kept.place == place), "{last}: {began:?}");
+        assert_eq!(names(dir.path()), ["First"]);
+        used(&root, "2.0.1");
+        assert!(matches!(start::begin(&root, "2.0.1"), Ok(Began::AsEver)), "{last}: once");
+    }
+}
+
+/// The drive went in the middle of a write: the library stands all the same, and what the write had done is undone as it is opened.
+/// One that is not whole, or not there, does not stand.
+#[test]
+fn a_library_a_write_was_cut_off_in_stands_and_is_opened_as_it_was() {
+    let (there, back) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let root = home(there.path(), "1.3.3", 0);
+    let print = neue_store::print(&root).expect("there");
+    let library = Connection::open(there.path().join(check::DATABASE)).unwrap();
+    // More than its memory holds, so that a part is in the file already.
+    library
+        .execute_batch(
+            "PRAGMA cache_size = 5; BEGIN; UPDATE deckEntity SET name = 'Half'; CREATE TABLE half (a);
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+             INSERT INTO half SELECT zeroblob(9000) FROM n;",
+        )
+        .unwrap();
+    let to = DataRoot::open_taken_at(back.path()).unwrap();
+    assert!(!neue_store::stands(&to) && neue_store::again(&to).is_none());
+    assert_eq!(fs::read_dir(back.path()).unwrap().count(), 0, "nothing is made there");
+    for name in [check::DATABASE.to_string(), format!("{}-journal", check::DATABASE)] {
+        fs::copy(there.path().join(&name), back.path().join(&name)).expect("cut off");
+    }
+    assert!(neue_store::stands(&to));
+    assert_ne!(neue_store::print(&to), Some(print), "a part of it is in the file");
+    let library = neue_store::again(&to).expect("opened");
+    assert_eq!(decks::all(&library).unwrap()[0].entry.name, "First");
+    assert_eq!(neue_store::print(&to), Some(print));
+    drop(library);
+    let file = back.path().join(check::DATABASE);
+    let whole = fs::read(&file).unwrap();
+    for part in [0, 50, whole.len() / 2, whole.len() - 1] {
+        fs::write(&file, &whole[..part]).unwrap();
+        assert!(!neue_store::stands(&to), "{part} bytes of it are down");
+    }
+}
+
+/// Android keeps an app's library in a folder beside its files. Everything that asks for it by its name finds it there, one that is
+/// damaged is set aside there, and nothing of it is made among the files.
+#[test]
+fn the_apps_library_is_found_where_android_keeps_it() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (files, databases) = (dir.path().join("files"), dir.path().join("databases"));
+    fs::create_dir_all(&files).expect("made");
+    fs::create_dir_all(&databases).expect("made");
+    drop(home(&files, "1.5.9", 2));
+    fs::rename(files.join(check::DATABASE), databases.join(check::DATABASE)).expect("moved");
+    let root = DataRoot::open_taken_apk_at(dir.path()).expect("its places");
+    let began = start::begin(&root, "2.0.0");
+    assert!(matches!(&began, Ok(Began::Kept(kept)) if kept.files == 2 && kept.held.decks.len() == 1), "{began:?}");
+    let library = neue_store::open(&root).expect("the library");
+    assert_eq!(decks::all(&library).expect("its decks").len(), 1);
+    drop(library);
+    fs::write(databases.join(check::DATABASE), b"no library at all, and long enough to be read as one".repeat(40))
+        .expect("spoilt");
+    assert!(neue_store::damaged(&root));
+    let aside = neue_store::set_aside(&root, "20261224-1500").expect("set aside");
+    assert!(databases.join(&aside).is_file() && root.list_top().expect("listed").contains(&aside), "{aside}");
+    assert!(
+        !fs::read_dir(&files)
+            .expect("listed")
+            .any(|entry| { entry.expect("one").file_name().to_string_lossy().starts_with(check::DATABASE) })
+    );
+    drop(neue_store::open(&root).expect("a new one"));
+    assert!(databases.join(check::DATABASE).is_file());
+}
+
+/// A copy whose sums are gone or cut short never goes back, so a later start that finds the same data keeps it anew beside it.
+#[test]
+fn a_kept_copy_without_its_sums_is_not_taken_for_whole() {
+    for spoilt in [None, Some(&b""[..])] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = home(dir.path(), "1.3.3", 2);
+        let Ok(Began::Kept(first)) = start::begin(&root, "2.0.0") else { panic!() };
+        let sums = dir.path().join(&first.place).join("sums.txt");
+        match spoilt {
+            None => fs::remove_file(sums).unwrap(),
+            Some(bytes) => fs::write(sums, bytes).unwrap(),
+        }
+        // The Kotlin app was the last here, so everything is kept again.
+        used(&root, "1.3.3");
+        let Ok(Began::Kept(second)) = start::begin(&root, "2.0.0") else { panic!() };
+        assert_ne!(second.place, first.place);
+        used(&root, "2.0.0");
+        start::ask_back(&root, &second.place).unwrap();
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+    }
 }

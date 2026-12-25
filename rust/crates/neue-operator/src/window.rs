@@ -2,17 +2,21 @@
 //! window's own thread answers between two events ([`Window::answer`]), and never while a frame is being drawn. One nobody
 //! answers in time is let go of, and is not answered late.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::exam::author_exam;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
-use neue_core::operator::operator_prefs_view;
 use neue_core::operator::paired_measures::MeasuredDeck;
+use neue_core::operator::{operator_log, operator_prefs_view, unattended};
 use neue_host::Host;
+use neue_pages::ai::hands;
+use neue_pages::lounge;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Waker};
 use neue_pages::webs::Webs;
@@ -24,13 +28,30 @@ use crate::sight::{self, Shot};
 const LIVE: Duration = Duration::from_secs(3);
 const PICTURE: Duration = Duration::from_secs(4);
 const TREE: Duration = Duration::from_secs(5);
+/// `MAIN_MS`: how long what changes something waits for the window to begin it, and how long more for it to end once it has.
+const DOES: Duration = Duration::from_secs(20);
+const ENDS: Duration = Duration::from_mins(1);
+
+/// What is done on the window's own thread.
+type Does = Box<dyn FnOnce(&mut Host) + Send>;
 
 enum Question {
-    Live(SyncSender<String>),
+    Live(Runs, SyncSender<String>),
     Prefs(SyncSender<String>),
-    Shot(Option<ShotBox>, SyncSender<Result<Shot, String>>),
-    Tree(SyncSender<Result<SightNode, String>>),
+    Shot(bool, Option<ShotBox>, SyncSender<Result<Shot, String>>),
+    Tree(bool, SyncSender<Result<SightNode, String>>),
     Decks(SyncSender<Vec<MeasuredDeck>>),
+    /// Taken by the window as it begins, or by whoever asked as they stop waiting: never by both.
+    Does(Arc<AtomicBool>, Does),
+}
+
+/// Why nothing came back of what the window was to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Late {
+    /// It was never begun, and will not be.
+    Unbegun,
+    /// It was begun, and had not ended a minute later.
+    Unended,
 }
 
 /// The window as the server asks it. Its waker is its own: the app's is taken only while its pages are on show, and a question is
@@ -58,6 +79,8 @@ pub struct About {
     pub ran: i64,
     /// Its memory, in words.
     pub memory: String,
+    /// The doors the tunnel runs for; none while it does not.
+    pub tunnel: Option<Vec<String>>,
 }
 
 impl Window {
@@ -69,9 +92,7 @@ impl Window {
 
     fn ask<T>(&self, within: Duration, question: impl FnOnce(SyncSender<T>) -> Question) -> Result<T, String> {
         let (tell, told): (SyncSender<T>, Receiver<T>) = sync_channel(1);
-        let until = Instant::now() + within;
-        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push((until, question(tell)));
-        self.waker.wake();
+        self.put(within, question(tell));
         let late = |_| format!("The window did not answer in {} s (its thread is busy or hung)", within.as_secs());
         told.recv_timeout(within).map_err(late)
     }
@@ -81,8 +102,8 @@ impl Window {
     /// # Errors
     ///
     /// The window did not answer in time, here as in every one below.
-    pub fn live(&self) -> Result<String, String> {
-        self.ask(LIVE, Question::Live)
+    pub fn live(&self, runs: Runs) -> Result<String, String> {
+        self.ask(LIVE, |tell| Question::Live(runs, tell))
     }
 
     /// `prefsJson()`.
@@ -94,13 +115,13 @@ impl Window {
         self.ask(LIVE, Question::Prefs)
     }
 
-    /// `WindowGrab.shot`.
+    /// `WindowGrab.shot`, and `PhoneGrab.shot` of the phone's preview.
     ///
     /// # Errors
     ///
     /// As [`Window::live`], or there is no picture to give.
-    pub fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String> {
-        self.ask(PICTURE, |tell| Question::Shot(crop, tell))?
+    pub fn shot(&self, phone: bool, crop: Option<ShotBox>) -> Result<Shot, String> {
+        self.ask(PICTURE, |tell| Question::Shot(phone, crop, tell))?
     }
 
     /// `WindowSight.tree`.
@@ -108,8 +129,8 @@ impl Window {
     /// # Errors
     ///
     /// As [`Window::live`], or there is no window.
-    pub fn tree(&self) -> Result<SightNode, String> {
-        self.ask(TREE, Question::Tree)?
+    pub fn tree(&self, phone: bool) -> Result<SightNode, String> {
+        self.ask(TREE, |tell| Question::Tree(phone, tell))?
     }
 
     /// `measureDecks()`.
@@ -119,6 +140,42 @@ impl Window {
     /// As [`Window::live`].
     pub fn decks(&self) -> Result<Vec<MeasuredDeck>, String> {
         self.ask(TREE, Question::Decks)
+    }
+
+    /// `onMain`: `does` done on the window's own thread, between two events.
+    ///
+    /// # Errors
+    ///
+    /// The window did not begin it in time, and then it is never done; or it has not ended, and nobody knows what came of it.
+    pub fn does<T: Send + 'static>(&self, does: impl FnOnce(&mut Host) -> T + Send + 'static) -> Result<T, Late> {
+        self.does_within((DOES, ENDS), does)
+    }
+
+    /// The same, waited for as long as `begins`, and `ends` more once it has begun.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::does`].
+    pub fn does_within<T: Send + 'static>(
+        &self,
+        (begins, ends): (Duration, Duration),
+        does: impl FnOnce(&mut Host) -> T + Send + 'static,
+    ) -> Result<T, Late> {
+        let (tell, told) = sync_channel(1);
+        let taken = Arc::new(AtomicBool::new(false));
+        let done: Does = Box::new(move |host| drop(tell.send(does(host))));
+        self.put(begins, Question::Does(Arc::clone(&taken), done));
+        match told.recv_timeout(begins) {
+            Ok(came) => Ok(came),
+            Err(_) if !taken.swap(true, Ordering::SeqCst) => Err(Late::Unbegun),
+            Err(_) => told.recv_timeout(ends).map_err(|_| Late::Unended),
+        }
+    }
+
+    fn put(&self, within: Duration, question: Question) {
+        let until = Instant::now() + within;
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push((until, question));
+        self.waker.wake();
     }
 
     /// Whatever was asked, answered from `host` on the window's own thread. Whether anything was.
@@ -133,11 +190,18 @@ impl Window {
             }
             // Whoever asked may have gone; then there is nobody to tell.
             match question {
-                Question::Live(tell) => drop(tell.send(live(host, &about()))),
+                Question::Live(runs, tell) => drop(tell.send(live(host, &about(), &runs))),
                 Question::Prefs(tell) => drop(tell.send(prefs(&host.app))),
-                Question::Shot(crop, tell) => drop(tell.send(shot(host, crop))),
-                Question::Tree(tell) => drop(tell.send(tree(host))),
+                Question::Shot(phone, crop, tell) => drop(tell.send(of(host, phone, |host| shot(host, crop)))),
+                Question::Tree(phone, tell) => drop(tell.send(of(host, phone, tree))),
                 Question::Decks(tell) => drop(tell.send(decks(&mut host.app))),
+                Question::Does(taken, does) => {
+                    if !taken.swap(true, Ordering::SeqCst) {
+                        does(host);
+                        // What it left to be kept, drawn or followed is looked at by the window's next turn.
+                        host.app.waker.wake();
+                    }
+                }
             }
         }
         any
@@ -148,16 +212,27 @@ fn open(host: &mut Host) -> Result<(u32, u32), String> {
     host.lay_out().map(|laid| laid.size).ok_or_else(|| "No window is open".to_string())
 }
 
+/// `does` asked of the window, or of the phone's preview beside it.
+fn of<T>(host: &mut Host, phone: bool, does: impl FnOnce(&mut Host) -> Result<T, String>) -> Result<T, String> {
+    if phone { host.in_preview(does).unwrap_or_else(|| Err("No window is open".to_string())) } else { does(host) }
+}
+
 /// The window drawn again as it is now, whether or not anybody can see it.
 fn shot(host: &mut Host, crop: Option<ShotBox>) -> Result<Shot, String> {
     let size = open(host)?;
-    sight::shot(size, crop, |canvas| host.paint(canvas))
+    // Of the very frame that is painted.
+    let keys: Vec<_> =
+        host.laid().map(|laid| laid.placed.keys_shown().iter().map(|(at, _)| *at).collect()).unwrap_or_default();
+    sight::shot(size, crop, |canvas| {
+        host.paint(canvas);
+        sight::cover(canvas, &keys);
+    })
 }
 
 fn tree(host: &mut Host) -> Result<SightNode, String> {
     open(host)?;
     let laid = host.laid().ok_or("No window is open")?;
-    Ok(sight::tree("Neue (Rust preview)", laid.size, &laid.placed))
+    Ok(sight::tree(neue_core::edition::NAME, laid.size, &laid.placed))
 }
 
 /// The settings whole, with every default, no address in them holding a login: no key is ever a setting.
@@ -171,22 +246,62 @@ fn minutes(ms: i64) -> String {
     if m < 60 { format!("{m} min") } else { format!("{} h {} min", m / 60, m % 60) }
 }
 
-/// `OperatorStatus.live(h)`: a connection by its provider, label, model and nothing more. What Ai, its crews, Heavy Swarm, the
-/// Lounge and an update by Claude are doing is said once each of them is here.
-fn live(host: &Host, about: &About) -> String {
+/// What of the crews is at work now, read before the window is asked.
+#[derive(Debug, Clone, Default)]
+pub struct Runs {
+    /// The crews that work or ask, by their conversations.
+    pub crews: Vec<(String, CrewSnapshot)>,
+    /// Whether Heavy Swarm runs in the app.
+    pub swarms: bool,
+}
+
+impl Runs {
+    fn words(&self, heavy: bool) -> String {
+        let mut out = String::new();
+        if self.crews.is_empty() {
+            out.push_str("Crews running now: none\n");
+        }
+        for (conversation, crew) in &self.crews {
+            let asks = crew.asking.as_ref().map(|asks| format!("; its budget asks: {asks}")).unwrap_or_default();
+            let limit = crew.limit.as_ref().map(|limit| format!("; {limit}")).unwrap_or_default();
+            out.push_str(&format!("Crew {conversation}: {} at work{asks}{limit}\n", crew.active().count()));
+            for t in crew.active() {
+                let also = |words: &str| {
+                    if kotlin::is_blank(words) { String::new() } else { format!(" \u{b7} {words}") }
+                };
+                let asks = t.waiting_on.as_ref().map(|on| format!(" \u{b7} asks: {on}")).unwrap_or_default();
+                let (state, model, progress) = (t.state.word(), also(&t.model), also(&t.progress));
+                out.push_str(&format!("  - {} ({}) {state} \u{b7} {}{model}{asks}{progress}\n", t.id, t.role, t.lane));
+            }
+        }
+        let (on, holder) = (if heavy { "on" } else { "off" }, if self.swarms { ", its holder running" } else { "" });
+        out + &format!("Heavy Swarm: {on}{holder}\n")
+    }
+}
+
+/// `OperatorStatus.live(h)`: a connection by its provider, label, model and nothing more. `runs` is the crews' part.
+fn live(host: &Host, about: &About, runs: &Runs) -> String {
     let settings = host.app.settings();
     let page = host.shell.page().title();
     let menu = if host.app.menu.is_some() { " \u{b7} a menu is open" } else { "" };
+    let setup = if hands::setting_up(&host.app) { " \u{b7} Ai's setup is open" } else { "" };
     let folder = host.app.folder.as_ref().map(neue_profile::DataRoot::describe).unwrap_or_default();
+    // How the last update ended, as its script and the version it put here wrote it.
+    let log = format!("{}/{}", operator_log::FOLDER, unattended::LOG);
+    let log = host.app.folder.as_ref().and_then(|root| root.read(&log).ok());
+    let last = unattended::last(log.map(|bytes| kotlin::decode_to_string(&bytes)).as_deref());
+    let last = last.map_or("none by Claude".to_string(), |last| last.line);
     let ai = &settings.ai;
     let or = |words: &str, none: &str| if kotlin::is_blank(words) { none.to_string() } else { words.to_string() };
     let mut out = format!(
-        "App: Neue Master Tool, the Rust preview {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nPage in \
-         view: {page}{menu}\n\nAi: {}, named {}, effort {}\n",
+        "App: {} {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nLast update: {last} \u{b7} Keep Neue running: \
+         {}\nPage in view: {page}{menu}{setup}\n\nAi: {}, named {}, effort {}\n",
+        neue_core::edition::NAME,
         about.version,
         about.system,
         minutes(about.ran),
         about.memory,
+        if settings.operator.keep_running { "on" } else { "off" },
         if ai.enabled { "on" } else { "off" },
         ai.name,
         or(&ai.effort, "default")
@@ -199,7 +314,12 @@ fn live(host: &Host, about: &About) -> String {
         let (label, model) = (or(&c.label, "(no label)"), or(&c.model, "the provider's default"));
         out.push_str(&format!("- {}: {} \u{b7} {label} \u{b7} model {model}{panel}\n", c.id, c.provider));
     }
-    out.push_str("Ai's runs, crews and campaigns, the Lounge and the tunnel: not in this version yet\n");
+    out.push_str(&format!("Agents' routes: {}\n\n", kotlinx::encode(&ai.routes, &Config::DEFAULT).unwrap_or_default()));
+    out.push_str(&runs.words(ai.heavy_swarm));
+    let lounge = if lounge::center::is_open(&host.app) { "open" } else { "closed" };
+    let tunnel = about.tunnel.as_ref().map(|doors| format!("runs for {}", doors.join(", ")));
+    let tunnel = tunnel.as_deref().unwrap_or("is not running");
+    out.push_str(&format!("Lounge: {lounge} \u{b7} the tunnel {tunnel}\n"));
     out
 }
 

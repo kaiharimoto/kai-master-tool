@@ -1,29 +1,39 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 08:45 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 23:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
-**Held and sent to the lead: `05a391a8e`**, with R7.8b, R7.11 and R7.9a's pictures, over R7.13. The records and ticks are in it.
+**Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
-**Next, in the lead's order**
+- **r78a** to `aa76e56a3` (joined): Ai's seat, the fact-check, B452 to B454.
+- **r713** to `3dbf919fb`: yes. Its builder (session_01Sk61mSooCzY55RBquYXHqC) has four mistakes that no test sees. Open in Kotlin:
+  `PlaybookSeries.kt` keeps its plan after a run, so Start again judges a second attempt at the first one's bar.
+- **r712**: the data folder in Android's Files app alone, `de95eb448`, `afc9e9e07` and `7d370c9e5`: yes, by reading, no device. Its duel
+  voice, seminars and takes were not read here, and the merge `df686e3e8` holds changes of its own.
+- **hunt/duel**, the Lounge's seat rule at `4579c4a8d`: no fault in the rule; hunt/pages read the rest. Two
+  choices it left open were settled at 18:11 UTC by Claude in kai's main chat, to whom kai had handed them: a player whose held seat ran
+  out counts as having left, and a watcher who has seen both hands takes no empty seat in that duel. `4579c4a8d` allows both, so both
+  are still to be built and read. To mind in reading: whoever enters a room that shows both hands sees them at once, so there nobody new
+  can take a seat until the duel is over; a room that shows only what is face-up is as before.
 
-1. **Held and with the lead**: `94acdcd57` (R7.8b, R7.11, R7.8c, R7.9a's pictures, `eb02740c3`), one whole gate, Android's clippy
-   in it. After it only tests of `neue-app/src/talk.rs`: of twenty small mistakes planted there nineteen are noticed, and the last
-   changes nothing that can be seen.
-2. R7.8d is usability/practice's to review.
-3. The Lounge's next hash, from `hunt/duel`: a second reading found two musts, which its builder has by message.
-4. R7.10c, below.
+The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
 
-**R7.5, the Mapper's page**, is reviewer C's now. Its builder has all that I found, to `a68ca31ba`.
+**To build the friends' page here**: `rustup target add wasm32-unknown-emscripten` inside `rust/`, and emsdk 4.0.23. GitHub's own copy is
+out of reach; the image `emscripten/emsdk:4.0.23` on Docker's registry holds it under `emsdk/`, in its second layer.
 
 **When a gate is run with `CARGO_TARGET_DIR`**, look at what is under `rust/target` too: `ulp.sh` once asked an old program there.
 
-**R7.10c, the Lounge** (`hunt/duel`, session_01Sk61mSGfhQgR9PgMRTFBx3), read again at `43373ac49`: the five faults are rightly
-mended. One more is with its builder by message alone, and no release has the Lounge until it is mended. It waits for R6.7c (from
-`rust-work/r67c`) and R6.7f to go in first, each by its own reviewer. Then: its hash, mistakes planted, the merge, and
-`tools/lounge/walk-rust.sh`, which nobody has run on it.
-
 **`usability/first-deck`** at `14b7a9319`: read in both apps, no fault. It waits for the end of the rewrite; the lead has what its
 merge must mind.
+
+**r64b-studying**: `39f7bb6b6` yes. `110433e9a` (input methods) not yet: a word begun in one field ends in the next one that has the
+keys. Its builder (session_01Sk61mPrgGJ64LtPkd3Pfbu) has how to see it.
+
+**r76b**: `307b130d4` yes (no phone timed). `da2b260ee`, Chessy's small copies, is being read.
+
+**Ai's writing tools** were given every small mistake at once: 3,887 tried, 3,258 noticed, 498 past, 131 never reached. Most of the 498
+are words and limits. Those that could lose something of the person's are held now by `tests/tools_keep.rs` and the tests in
+`src/tools/files.rs`. Not held, since no test can come between: a guide or its suggestions changed by another while a tool writes, and
+the deck changed while a lesson is kept.
 
 **The tests of merged pages**, `review/a-tests`: `tools/mistakes/pages.py` (its README has how). The lead has all of it up to
 `5dd93ae26`; `e75d8983d` adds five for the guide's reader.

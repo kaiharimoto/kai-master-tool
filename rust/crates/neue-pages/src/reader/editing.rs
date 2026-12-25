@@ -12,6 +12,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Typed};
 
 use super::shelf;
+use crate::remote;
 use crate::shell::App;
 
 /// A place in a guide that its edits and its reordering leave the same (`GuidePlace`). A card's note goes by its printed name.
@@ -80,6 +81,11 @@ fn typed<'d>(draft: &'d Draft, key: &str) -> Option<&'d str> {
 }
 
 impl Edit {
+    /// The card or deck it is about; empty for none.
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+
     /// Whether `other` is the same place with the same parts.
     pub fn same_place(&self, other: &Edit) -> bool {
         let keys = |edit: &Edit| edit.parts.iter().map(|p| p.key.clone()).collect::<Vec<_>>();
@@ -238,6 +244,16 @@ fn listed(title: &str, items: &[String]) -> Vec<Part> {
 const CHANGED: &str = "This passage changed. Compare the saved text with your draft before saving.";
 const UNAVAILABLE: &str = "This passage moved or was removed. Copy your draft and reopen the passage.";
 const UNVERIFIED: &str = "The guide edit could not be verified. Copy your draft and reopen the guide.";
+
+/// `check(!swarmWritesOnDesk(ai, deckId)) { why }`: whether the person's edit of `deck`'s guide may be kept here: not while a
+/// campaign on their desk writes it, which would leave two devices with a book each.
+///
+/// # Errors
+///
+/// `why`: the desk writes it now.
+pub(super) fn free(app: &App, deck: &str, why: &str) -> Result<(), String> {
+    if remote::desk_writes(app, deck) { Err(why.to_string()) } else { Ok(()) }
+}
 
 /// `saveGuideText`: `draft` put where `base` was read.
 ///

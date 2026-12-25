@@ -4,11 +4,15 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::voice::voice_model::VoiceModel;
+use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::stored::generated::NeueTheme;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::ai::face::hold_still;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -28,6 +32,7 @@ fn root() -> (tempfile::TempDir, DataRoot) {
 /// A desk's window on `root`.
 fn open(root: &DataRoot) -> Host {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    hold_still(&mut host.app, true);
     host.set_window(1600, 900, 1.0);
     host
 }
@@ -145,6 +150,7 @@ fn a_scene_keeps_nothing() {
     let source = builder::Source::Scene(folder.display().to_string());
     let loaded = builder::load(&source).unwrap_or_else(|why| panic!("{why}"));
     let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, None, Box::new(|_| {}));
+    hold_still(&mut host.app, true);
     host.set_window(1600, 900, 1.0);
     press(&mut host, DeskAction::ToggleTheme);
     assert_eq!((host.app.look(), host.tick()), ((Look::Dark, false), None));
@@ -284,7 +290,7 @@ impl Speech for Deaf {
         true
     }
 
-    fn listen(&mut self, _turn: u64, _hints: &str) {}
+    fn listen(&mut self, _turn: u64, _hints: &str, _model: VoiceModel) {}
 
     fn stop(&mut self) {}
 
@@ -416,5 +422,35 @@ fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
         host.closing();
         let now = open(&root).app.builder.deck;
         assert_eq!(now, if auto { changed } else { was }, "Auto save {auto}");
+    }
+}
+
+/// The last move of a duel is in its file as the app closes, and as a phone puts it out of sight, though it is written away from
+/// the window.
+#[test]
+fn a_duels_last_move_is_kept_as_the_app_closes() {
+    for closes in [true, false] {
+        let (dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.away = Some(host.app.waker.clone());
+        let main: Vec<i32> = host.app.builder.cards.cards().iter().map(|c| c.id.0).cycle().take(40).collect();
+        let seat = SeatSetup { name: "One".into(), main, ..SeatSetup::default() };
+        let header = DuelHeader { id: "made-up".into(), seats: vec![seat.clone(), seat], ..DuelHeader::default() };
+        let log = host.app.with(|d: &mut Duels, app| {
+            d.start(app, &header);
+            for _ in 0..30 {
+                let lp = DuelAction::Lp(action::Lp { seat: 0, delta: -10, set: None });
+                assert!(d.act(app, &[lp], Some(0)));
+            }
+            DuelCodec::encode(&d.game.as_ref().expect("a duel").record("", None, None, 0)).expect("a log")
+        });
+        if closes {
+            host.closing();
+        } else {
+            host.out_of_sight();
+        }
+        let kept = root.read("duel/current.json").expect("kept");
+        assert_eq!(String::from_utf8(kept).expect("words"), log);
+        drop(dir);
     }
 }

@@ -48,6 +48,7 @@ use neue_store::decks::StoredDeck;
 use crate::ai::review;
 use crate::library::{self, now};
 use crate::shell::{App, Held, Note};
+use crate::tools::code::{Classes, Sorts};
 use crate::webs::{self, Webs};
 
 pub(crate) use judging::answer_of;
@@ -356,6 +357,13 @@ pub struct Shootouts {
     pub settled: Option<Settled>,
     /// The results.
     pub results: Option<ShootoutResults>,
+    /// The deck's classifiers of Ai's own, and the one whose classes the opening patterns are also read by (`byCode`): a
+    /// reading beside the fit, never a rating's input.
+    pub classifiers: Vec<String>,
+    /// The one chosen, or none.
+    pub by_code: Option<String>,
+    /// Its classes of the hands read (`codeClasses`).
+    classes: Classes,
     /// What the person said of the hands the results read.
     pub reasons: Reasons,
     /// The hands behind a number, listed.
@@ -426,6 +434,9 @@ impl Held for Shootouts {
             thinking: false,
             dealt: None,
             settled: None,
+            classifiers: Vec::new(),
+            by_code: None,
+            classes: Vec::new(),
             results: None,
             reasons: Reasons::default(),
             behind: None,
@@ -658,6 +669,10 @@ impl Shootouts {
         self.ablation = ablation::Ablation::default();
         self.line = None;
         self.thinking = false;
+        // Another deck or target: the classes were of the hands read before.
+        if (&deck, &opponent) != (&self.deck_id, &self.opponent_id) {
+            (self.by_code, self.classes) = (None, Vec::new());
+        }
         (self.deck_id, self.opponent_id) = (deck, opponent);
         app.with(|webs: &mut Webs, app| webs.reread(app));
         self.decks = app
@@ -721,7 +736,7 @@ impl Shootouts {
         self.teach.forget();
         let Some(root) = app.folder.clone().filter(|_| self.problem.is_none()) else { return Ok(()) };
         self.line = Line::open((root, app.waker.clone()), input, (log, path), self.pinned);
-        let name = app.settings().ai.name.clone();
+        let name = app.assistant().to_string();
         self.ask(Box::new(move |t| {
             let stand = Stand::of(t.bench);
             let progress = teach_steps::of(t.bench, t.kept(), &name);
@@ -1061,7 +1076,7 @@ impl Shootouts {
                 run.rewrite(|_| next).and_then(|()| run.settled()).map(|settled| (Some(settled), None))
             } else {
                 t.log = next;
-                if shows { results(t).map(|read| (None, Some(read))) } else { Ok((None, None)) }
+                if shows { results(t, &[]).map(|read| (None, Some(read))) } else { Ok((None, None)) }
             };
             let (log, why_not) = (t.kept().clone(), t.save());
             Box::new(move |s: &mut Shootouts, app: &mut App| {
@@ -1091,10 +1106,11 @@ impl Shootouts {
     /// The hands behind a number, listed once they are read.
     pub fn list(&mut self, behind: Behind) {
         self.behind = Some(Listed { behind: behind.clone(), pattern: None, trials: None });
+        let classes = self.classes.clone();
         self.ask(Box::new(move |t| {
             let bench = t.bench;
             let trials: Vec<(StoredTrial, bool)> = bench
-                .behind(&t.kept().trials, &behind)
+                .behind(&t.kept().trials, &behind, &classes)
                 .into_iter()
                 .map(|trial| {
                     let older = bench.under_older_plan(&trial);
@@ -1136,14 +1152,17 @@ impl Shootouts {
         let pin = self.pinned;
         self.end();
         self.view = View::Results;
+        let (classes, deck) = (self.classes.clone(), self.deck_id.clone());
         self.thinking = self.ask(Box::new(move |t| {
             if t.run.is_none() {
                 t.pinned = pin;
             }
-            let read = results(t);
+            let read = results(t, &classes);
+            let classifiers = deck.map(|deck| t.classifiers(&deck)).unwrap_or_default();
             t.end();
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.thinking = false;
+                s.classifiers = classifiers;
                 match read {
                     Ok((results, reasons)) => {
                         if let Some(deck) = s.deck_id.clone() {
@@ -1156,6 +1175,39 @@ impl Shootouts {
                     Err(thrown) => app.note(format!("The results could not be read: {}", why(&thrown))),
                 }
                 s.read_progress(app);
+            })
+        }));
+    }
+
+    /// `groupByCode(name)`: the opening patterns read again with a classifier's classes, or without any. Said in a note when
+    /// it cannot.
+    pub fn group_by_code(&mut self, app: &mut App, name: Option<String>) {
+        let Some(deck) = self.deck_id.clone().filter(|_| self.stand.is_some() && !self.thinking) else { return };
+        let sorts = match name.is_some().then(|| Sorts::of(app)).transpose() {
+            Ok(sorts) => sorts,
+            Err(why) => return app.note(format!("Ai's code did not sort the hands: {why}")),
+        };
+        self.thinking = self.ask(Box::new(move |t| {
+            let sorted = match (&name, &sorts) {
+                (Some(name), Some(sorts)) => t
+                    .read(|run| shootout_patterns::hands_to_classify(run, &t.kept().trials))
+                    .map_err(|thrown| why(&thrown).to_string())
+                    .and_then(|hands| sorts.classify(&deck, name, &hands)),
+                _ => Ok(Vec::new()),
+            };
+            let read = sorted.map(|classes| (t.read(|run| run.results(&classes)), classes));
+            Box::new(move |s: &mut Shootouts, app: &mut App| {
+                s.thinking = false;
+                match read {
+                    Err(why) => app.note(format!("Ai's code did not sort the hands: {why}")),
+                    Ok((read, classes)) => {
+                        (s.by_code, s.classes) = (name, classes);
+                        match read {
+                            Ok(results) => s.results = Some(results),
+                            Err(thrown) => app.note(format!("The results could not be read: {}", why(&thrown))),
+                        }
+                    }
+                }
             })
         }));
     }
@@ -1294,7 +1346,7 @@ impl Shootouts {
                 match show {
                     View::Trial => next(t, None).map(|(dealt, settled)| (Some((dealt, settled)), None)),
                     View::Results => {
-                        let read = results(t);
+                        let read = results(t, &[]);
                         t.end();
                         read.map(|read| (None, Some(read)))
                     }
@@ -1368,8 +1420,8 @@ fn erased(gone: shootout_log::Erasure) -> Note {
 }
 
 /// The results, and what the person said of the hands they read.
-fn results(t: &Table<'_, '_>) -> Result<(ShootoutResults, Reasons), Thrown> {
-    let read = t.read(|run| run.results(&[]))?;
+fn results(t: &Table<'_, '_>, classes: &[(String, String)]) -> Result<(ShootoutResults, Reasons), Thrown> {
+    let read = t.read(|run| run.results(classes))?;
     Ok((read, Reasons::of(t.bench, &t.kept().trials)))
 }
 

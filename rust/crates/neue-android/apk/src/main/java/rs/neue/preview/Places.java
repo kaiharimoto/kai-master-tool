@@ -3,6 +3,7 @@ package rs.neue.preview;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.database.Cursor;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
@@ -23,9 +24,16 @@ import java.util.List;
  */
 final class Places {
     private final ContentResolver resolver;
+    private final ConnectivityManager network;
 
     Places(Context context) {
         resolver = context.getApplicationContext().getContentResolver();
+        network = context.getApplicationContext().getSystemService(ConnectivityManager.class);
+    }
+
+    /** Whether the network the device is on costs nothing by how much is fetched ({@code onUnmeteredNetwork}). */
+    boolean unmetered() {
+        return network != null && !network.isActiveNetworkMetered();
     }
 
     private static Uri at(String tree, String id) {

@@ -1,0 +1,146 @@
+package com.kaiharimoto.neue.lounge
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.duel.CardKind
+import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
+import com.kaiharimoto.mastertool.core.duel.DuelCatalog
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.DuelPrefs
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
+import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
+import com.kaiharimoto.mastertool.core.duel.net.Wire
+import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.search.CardIndex
+import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.duel.MemoryDuelStore
+import com.kaiharimoto.neue.duel.TableAi
+import com.kaiharimoto.neue.duel.TableHost
+import com.kaiharimoto.neue.duel.TableVoice
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.MenuSpec
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** A friend in a browser is asked what the table waits on them for, as anyone is (B216); a watcher is asked nothing. */
+@OptIn(ExperimentalTestApi::class)
+class RoomTableAsksTest {
+    /** What the browser's page gives the table (`GuestHost`): the duel and the cards, and nothing of the app's own. */
+    private class Browser : TableHost {
+        override val duel = Duels(MemoryDuelStore())
+        override val cards = CardIndex.EMPTY
+        override val duelPrefs = DuelPrefs()
+        override val foil = "off"
+        override fun updateDuelPrefs(change: (DuelPrefs) -> DuelPrefs) = Unit
+        override fun note(text: String) = Unit
+        override fun menu(spec: MenuSpec) = Unit
+        override val keysHere = true
+        override val ai: TableAi? = null
+        override val voice: TableVoice? = null
+        override val cardExtra: (@Composable (Card) -> Unit)? = null
+    }
+
+    private val catalog = DuelCatalog { DuelCardInfo("Made-up $it", CardKind.MONSTER) }
+    private val table = RoomTable.start(
+        DuelHeader("d", 1, listOf(SeatSetup("Ash", List(40) { 900000001 }), SeatSetup("Mira", List(40) { 900000002 }))), 0L,
+    )
+    private val sent = ArrayList<LoungeWire>()
+
+    /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
+    private fun ComposeUiTest.shows(seat: Int?, form: FormFactor, what: Wire.Update.() -> Wire.Update) {
+        val browser = Browser()
+        val net = LoungeTableNet(browser.duel, seat, { sent += it })
+        net.peer = "Locals"
+        browser.duel.network = net
+        val viewer = if (seat == null) Viewer.Watcher(publicOnly = false) else Viewer.Seat(seat)
+        net.hear(table.update(viewer, 0, catalog).what())
+        val (w, h) = if (form.isPhone) 412.dp to 800.dp else 1280.dp to 752.dp
+        setContent {
+            NuTheme(NuLook.LIGHT) {
+                CompositionLocalProvider(LocalPhone provides form.isPhone) {
+                    Box(Modifier.requiredSize(w, h)) { RoomTableArea(browser, browser.duel, browser.duel.shown!!, form) }
+                }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.count(words: String) = onAllNodesWithText(words, substring = true).fetchSemanticsNodes().size
+
+    @Test
+    fun aTakeBackIsAskedAndAllowed() = listOf(FormFactor.DESK, FormFactor.PHONE).forEach { form ->
+        sent.clear()
+        runComposeUiTest {
+            shows(1, form) { copy(takeBackFrom = 0) }
+            onNodeWithText("Ash asks to take back their last move").assertExists()
+            onNodeWithText("Allow").performClick()
+            waitForIdle()
+            assertEquals(listOf<LoungeWire>(LoungeWire.Table(Wire.TakeBack(ask = false, yes = true))), sent.toList(), "$form")
+            assertEquals(0, count("asks to take back"), "answered, it is asked no more")
+        }
+    }
+
+    /** A duel is left by a second press, and a question nobody answered goes with the duel it was about. */
+    @Test
+    fun leavingADuelAsksFirstAndIsNotAskedOfTheNext() {
+        sent.clear()
+        var asks: String? = "Leave?"
+        val net = LoungeTableNet(Browser().duel, 1, { sent += it }) { asks }
+        net.leave()
+        assertEquals("Leave?", net.leaving)
+        net.answerLeaving(false)
+        assertEquals(null, net.leaving)
+        assertEquals(emptyList<LoungeWire>(), sent.toList())
+        net.leave()
+        asks = null
+        net.roomChanged()
+        asks = "Leave?"
+        net.roomChanged()
+        assertEquals(null, net.leaving)
+        net.leave()
+        net.answerLeaving(true)
+        assertEquals(listOf<LoungeWire>(LoungeWire.Enter(null)), sent.toList())
+    }
+
+    @Test
+    fun aMoveThatWaitsIsRespondedToOrPassed() = listOf(FormFactor.DESK, FormFactor.PHONE).forEach { form ->
+        sent.clear()
+        runComposeUiTest {
+            shows(1, form) { copy(waitingFor = 1) }
+            onNodeWithText("Ash waits: respond, or pass").assertExists()
+            onNodeWithText("Pass").performClick()
+            waitForIdle()
+            val said = sent.filterIsInstance<LoungeWire.Table>().map { it.wire }.filterIsInstance<Wire.Intent>().single()
+            assertEquals(listOf<DuelAction>(DuelAction.Answer(1, false)), said.actions, "$form")
+        }
+    }
+
+    @Test
+    fun nothingIsAskedOfWhoeverWatchesOrAskedThemselves() {
+        for (what in listOf<Wire.Update.() -> Wire.Update>({ copy(takeBackFrom = 1) }, { copy(waitingFor = 0) })) {
+            runComposeUiTest {
+                shows(null, FormFactor.DESK, what)
+                assertEquals(0, count("asks to take back") + count("waits: respond") + count("Respond"))
+            }
+        }
+        runComposeUiTest {
+            shows(1, FormFactor.DESK) { copy(takeBackFrom = 1) }
+            assertEquals(0, count("asks to take back"))
+        }
+    }
+}

@@ -30,7 +30,7 @@ use neue_store::decks::{self, StoredDeck};
 use super::policy::page_name;
 use super::{Answer, Desk, Group, Reply, units};
 use crate::banlists::{self, Banlists, Lists};
-use crate::builder::{BuilderState, Form};
+use crate::builder::BuilderState;
 use crate::library::{self, of_entry};
 use crate::prep::{self, Prep};
 use crate::shell::App;
@@ -65,13 +65,13 @@ impl Group for Decks {
 }
 
 /// The deck called `id` as it is kept.
-pub(super) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
+pub(crate) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
     let read = app.library.as_ref().map(|library| decks::by_id(library, id)).transpose();
     Ok(read.map_err(|why| why.to_string())?.flatten())
 }
 
 /// The kept decks and webs as they are now, for whoever reads them through the pages' holders.
-pub(super) fn follow(app: &mut App) {
+pub(crate) fn follow(app: &mut App) {
     app.with(|webs: &mut Webs, app| webs.follow(app));
 }
 
@@ -90,12 +90,7 @@ fn app_state(app: &mut App) -> Answer {
     let mut o = Object::default();
     let state = &app.builder;
     o.put("page", Element::string(page_name(app.page())));
-    let device = match state.form {
-        Form::Phone { .. } => "phone",
-        Form::Tablet => "tablet",
-        Form::Desk => "desktop",
-    };
-    o.put("device", Element::string(device));
+    o.put("device", Element::string(state.form.word()));
     o.put("format", Element::string(state.format.name()));
     let selected = state.selection.as_ref().and(state.inspected()).map(|card| card.name.clone());
     let size = state.cards.size();
@@ -690,7 +685,7 @@ impl Versions<'_> {
 }
 
 /// `DeckVersions.print`: by card once the pool is read.
-pub(super) fn print(cards: &CardIndex, deck: &Deck) -> String {
+pub(crate) fn print(cards: &CardIndex, deck: &Deck) -> String {
     let by_id = |id: CardId| cards.by_id(id);
     let known: Option<deck_versions::Cards<'_, '_>> = if cards.size() > 0 { Some(&by_id) } else { None };
     neue_core::ai::evidence::ledger::fingerprint(deck, known)

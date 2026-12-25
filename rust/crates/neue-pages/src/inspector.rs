@@ -4,6 +4,8 @@
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
 use neue_core::ai::meta::strategy_ratios;
+use neue_core::duel::effects::fx_asks::INSPECTOR;
+use neue_core::duel::mapper::compare::version_compare::DeckChange;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
@@ -26,8 +28,9 @@ use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
 use crate::lists;
 use crate::own_art::{self, Artwork};
+use crate::pages;
 use crate::questions;
-use crate::shell::{App, Drawn, Menu, Row, keys};
+use crate::shell::{App, Drawn, Menu, Row, choosing, keys};
 
 /// `CARD_PART_CARD`: the card part's card, its words standing from 16 past it.
 const CARD: f32 = 140.0;
@@ -281,22 +284,27 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     }
     let text = if kotlin::is_blank(&card.description) { "No card text." } else { &card.description };
     let art = art_switch(kit, art, state.form.touch());
+    let mut folds = vec![
+        fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
+        fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
+    ];
+    let written = state.effect.as_ref();
+    folds.extend(
+        written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card, INSPECTOR))),
+    );
+    folds.push(fold(kit, state, ("Artwork", "art"), || art));
     // In zen the card stays a moment longer than what is written about it.
     let quiet = |node: Node| node.outside(vec![state.zen.quiet()]);
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
         quiet(Node::column(kit.px(unit), Bias::START, says)),
-        quiet(kit.words(text, false, false)),
-        Node::column(
-            0,
-            Bias::START,
-            vec![
-                fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
-                fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
-                fold(kit, state, ("Artwork", "art"), || art),
-            ],
-        )
-        .outside(vec![state.zen.quiet(), Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
+        quiet(kit.words(text, false, false).outside(vec![choosing::chooses_of(
+            kit,
+            state.chosen.as_ref(),
+            format!("{INSPECT}words:{}", card.id.0),
+        )])),
+        Node::column(0, Bias::START, folds)
+            .outside(vec![state.zen.quiet(), Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
 }
 
@@ -387,7 +395,7 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str),
             let held = every.into_iter().flatten().any(|id| card_identity::canonical(*id, find) == canonical);
             lists::show_like(app, vec![card.clone()], format!("Like {}", card.name), held.then_some(card));
         }
-        "one-more" => app.missing("\u{201c}One more copy, on the same hands\u{201d}"),
+        "one-more" => pages::compare_change(app, DeckChange { out: None, into: Some(card.id.0), copies: 1 }),
         _ => {
             if let Some(key) = part.strip_prefix("fold:") {
                 let folded = &mut app.builder.prefs.folded;

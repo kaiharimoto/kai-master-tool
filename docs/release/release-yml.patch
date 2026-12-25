@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
-index 7572e0a38..b77660692 100644
+index 6d7e92632..7378dcc65 100644
 --- a/.github/workflows/release.yml
 +++ b/.github/workflows/release.yml
 @@ -4,10 +4,8 @@ name: Release APK
@@ -69,7 +69,7 @@ index 7572e0a38..b77660692 100644
            echo "tag=v$NAME"   >> "$GITHUB_OUTPUT"
 @@ -86,7 +87,7 @@ jobs:
  
-       - uses: gradle/actions/setup-gradle@v4
+       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
  
 -      - name: Build signed release APK
 +      - name: Build the release APK

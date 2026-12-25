@@ -1,0 +1,2270 @@
+{
+ "format": 1,
+ "scenes": [
+  {
+   "brief": "Count the lanterns.",
+   "name": "two scouts, a note and their reports",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "look-only"
+   },
+   "rules": [
+    {
+     "name": "deck",
+     "rounds": [
+      {
+       "after": "root:3",
+       "calls": [
+        {
+         "input": {
+          "expression": "6*7"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck"
+         },
+         "name": "get_deck"
+        },
+        {
+         "input": {
+          "expression": "3*14"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "say": "**Found**: forty-two, by calculate."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "cards",
+     "rounds": [
+      {
+       "after": "deck:2",
+       "calls": [
+        {
+         "input": {
+          "query": "Lantern"
+         },
+         "name": "search_cards"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {},
+         "name": "nonsense"
+        }
+       ]
+      },
+      {
+       "say": "**Found**: six of them."
+      }
+     ],
+     "when": "Job two"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: read the deck.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job two: read the cards.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "text": "Count the side deck too.",
+          "to": "t1"
+         },
+         "name": "agent_send"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {},
+         "name": "agent_status"
+        },
+        {
+         "input": {},
+         "name": "agent_inbox"
+        }
+       ]
+      },
+      {
+       "say": "Forty-two and six."
+      }
+     ],
+     "when": "Count the lanterns"
+    }
+   ]
+  },
+  {
+   "brief": "Write the lanterns down.",
+   "name": "a claim refused, and one waited for",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "study",
+    "scope": [
+     "deck:lantern-deck"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "allow",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "first",
+     "rounds": [
+      {
+       "after": "root:3",
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Hold the Lantern Keeper until the other player has used their one answer, since it is the only body that brings the ward back.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Keeper waits"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "action": "add",
+          "scope": "guide",
+          "text": "Open on the Lantern Colossus only when two bodies are left over, for the board without it still keeps the harbour lit."
+         },
+         "name": "memory"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: one principle."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "second",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Open on the Lantern Colossus only when two bodies are left over, for the board without it still keeps the harbour lit.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Colossus last"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: another."
+      }
+     ],
+     "when": "Job two"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the Keeper.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job three: never.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker",
+          "wait": false
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job four: never.",
+          "claims": [
+           "write playbook:another-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job five: never.",
+          "claims": [
+           "write ui"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job six: never.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job two: the Colossus.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Both are written."
+      }
+     ],
+     "when": "Write the lanterns down"
+    }
+   ],
+   "then": [
+    [
+     "keep",
+     1
+    ],
+    [
+     "undo",
+     2
+    ],
+    [
+     "undo",
+     2
+    ]
+   ]
+  },
+  {
+   "brief": "Spend the oil.",
+   "name": "a budget the person lets go on, and met",
+   "person": [
+    true
+   ],
+   "priced": true,
+   "profile": {
+    "budget": {
+     "dollars": 1.0,
+     "kind": "dollars"
+    },
+    "name": "look-only"
+   },
+   "rules": [
+    {
+     "name": "lamp",
+     "rounds": [
+      {
+       "after": "root:2",
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ],
+       "rests": 400,
+       "usage": [
+        100,
+        75000
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "2+2"
+         },
+         "name": "calculate"
+        }
+       ],
+       "usage": [
+        100,
+        27000
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "3+3"
+         },
+         "name": "calculate"
+        }
+       ],
+       "usage": [
+        100,
+        25000
+       ]
+      },
+      {
+       "say": "**Found**: two and four.",
+       "usage": [
+        100,
+        10
+       ]
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: burn.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job two: never.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "say": "It is spent."
+      }
+     ],
+     "when": "Spend the oil"
+    }
+   ]
+  },
+  {
+   "brief": "Spend the oil.",
+   "name": "a budget the person stops at",
+   "person": [
+    false
+   ],
+   "priced": true,
+   "profile": {
+    "budget": {
+     "dollars": 1.0,
+     "kind": "dollars"
+    },
+    "name": "look-only"
+   },
+   "rules": [
+    {
+     "name": "lamp",
+     "rounds": [
+      {
+       "after": "root:2",
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ],
+       "rests": 400,
+       "usage": [
+        100,
+        105000
+       ]
+      },
+      {
+       "say": "**Found**: two.",
+       "usage": [
+        100,
+        10
+       ]
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: burn.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "They stopped it."
+      }
+     ],
+     "when": "Spend the oil"
+    }
+   ]
+  },
+  {
+   "brief": "Spend the oil.",
+   "name": "a budget that cannot be counted",
+   "profile": {
+    "budget": {
+     "dollars": 1.0,
+     "kind": "dollars"
+    },
+    "name": "look-only"
+   },
+   "rules": [
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "say": "It could not be counted."
+      }
+     ],
+     "when": "Spend the oil"
+    }
+   ]
+  },
+  {
+   "brief": "Wait for the wick.",
+   "name": "one that stalls beside one that ends",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "look-only"
+   },
+   "rules": [
+    {
+     "name": "slow",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "holds": true
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "quick",
+     "rounds": [
+      {
+       "say": "**Found**: nothing burns."
+      }
+     ],
+     "when": "Job two"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the wick.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job two: the ash.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "One of the two."
+      }
+     ],
+     "when": "Wait for the wick"
+    }
+   ],
+   "stall": 1200
+  },
+  {
+   "again": true,
+   "brief": "Learn from the others.",
+   "name": "a write after reading outside waits for the person",
+   "person": [
+    false
+   ],
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "free-hand",
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "ask",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "reads",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "query": "keeper"
+         },
+         "name": "course_search"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "card": "Lantern Keeper"
+         },
+         "name": "rulings"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Hold the Lantern Keeper until the other player has used their one answer, since it is the only body that brings the ward back.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Keeper waits"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: one principle."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "clean",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Open on the Lantern Colossus only when two bodies are left over, for the board without it still keeps the harbour lit.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Colossus last"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: another."
+      }
+     ],
+     "when": "Job two"
+    },
+    {
+     "name": "knows",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "ids": [
+           "principle-1",
+           "principle-2"
+          ]
+         },
+         "name": "playbook_read"
+        }
+       ]
+      },
+      {
+       "say": "**Found**: two of them."
+      }
+     ],
+     "when": "Job three"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job two: the Colossus.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "action": "add",
+          "scope": "agent",
+          "text": "The harbour stays lit without the Colossus."
+         },
+         "name": "memory"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the Keeper.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": [
+           "t2"
+          ]
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job three: read it back.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": [
+           "t3"
+          ]
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "action": "add",
+          "scope": "agent",
+          "text": "The Keeper waits for the one answer."
+         },
+         "name": "memory"
+        }
+       ]
+      },
+      {
+       "say": "Learnt."
+      }
+     ],
+     "when": "Learn from the others"
+    }
+   ],
+   "then": [
+    [
+     "keep",
+     3
+    ],
+    [
+     "undo",
+     4
+    ]
+   ]
+  },
+  {
+   "brief": "Write the two parts.",
+   "name": "a root that stops early is carried on",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "free-hand",
+    "parts": [
+     "Part one",
+     "Part two"
+    ],
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "allow",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "say": "I wrote part one."
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "items": [
+           "[x] Part one",
+           "[>] Part two"
+          ]
+         },
+         "name": "todo_write"
+        }
+       ]
+      },
+      {
+       "say": "Part two is nearly there."
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "items": [
+           "[x] Part one",
+           "[x] Part two"
+          ]
+         },
+         "name": "todo_write"
+        }
+       ]
+      },
+      {
+       "say": "Both parts are written."
+      }
+     ],
+     "when": "Write the two parts"
+    }
+   ]
+  },
+  {
+   "brief": "Write the two parts.",
+   "name": "a root that only says it is done is let go of",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "free-hand",
+    "parts": [
+     "Part one",
+     "Part two"
+    ],
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "allow",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "say": "It is done, for the first time."
+      },
+      {
+       "say": "It is done, for the second time."
+      },
+      {
+       "say": "It is done, for the third time."
+      },
+      {
+       "say": "It is done, for the fourth time."
+      },
+      {
+       "say": "It is done, for the fifth time."
+      },
+      {
+       "say": "It is done, for the sixth time."
+      }
+     ],
+     "when": "Write the two parts"
+    }
+   ]
+  },
+  {
+   "brief": "Count through the night.",
+   "cut": "cut:2",
+   "name": "cut off in the night, its conversation opened at once",
+   "opened": "at once",
+   "profile": {
+    "asks": "assume",
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "overnight",
+    "resume": true,
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "off",
+     "outward": "allow",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "done",
+     "rounds": [
+      {
+       "say": "**Found**: three."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "cut",
+     "rounds": [
+      {
+       "after": "root:3",
+       "calls": [
+        {
+         "input": {
+          "expression": "6*7"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck"
+         },
+         "name": "get_deck"
+        }
+       ]
+      },
+      {
+       "after": "root:5",
+       "say": "**Found**: forty-two, as before."
+      }
+     ],
+     "when": "Job two"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the lanterns.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job two: the oil.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Three and forty-two."
+      }
+     ],
+     "when": "Count through the night"
+    }
+   ]
+  },
+  {
+   "brief": "Count through the night.",
+   "cut": "cut:2",
+   "name": "cut off in the night, its conversation opened after its agents ended",
+   "opened": "after its agents ended",
+   "profile": {
+    "asks": "assume",
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "overnight",
+    "resume": true,
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "off",
+     "outward": "allow",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "done",
+     "rounds": [
+      {
+       "say": "**Found**: three."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "cut",
+     "rounds": [
+      {
+       "after": "root:3",
+       "calls": [
+        {
+         "input": {
+          "expression": "6*7"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck"
+         },
+         "name": "get_deck"
+        }
+       ]
+      },
+      {
+       "say": "**Found**: forty-two, as before."
+      }
+     ],
+     "when": "Job two"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the lanterns.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job two: the oil.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Three and forty-two."
+      }
+     ],
+     "when": "Count through the night"
+    }
+   ]
+  },
+  {
+   "beside": [
+    {
+     "at": "root:2",
+     "does": "study"
+    },
+    {
+     "does": "study",
+     "over": true
+    }
+   ],
+   "brief": "Write the lanterns down.",
+   "crews": true,
+   "name": "a self-study as a crew waits beside a worker of the same deck",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "free-hand",
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "ask",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "first",
+     "rounds": [
+      {
+       "after": "root:2",
+       "calls": [
+        {
+         "input": {
+          "query": "keeper"
+         },
+         "name": "course_search"
+        }
+       ],
+       "rests": 2500
+      },
+      {
+       "after": "root:2",
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Hold the Lantern Keeper until the other player has used their one answer, since it is the only body that brings the ward back.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Keeper waits"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: one principle."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the Keeper.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Never said."
+      }
+     ],
+     "when": "Write the lanterns down"
+    },
+    {
+     "name": "study",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "ids": [
+           "principle-1"
+          ]
+         },
+         "name": "playbook_read"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Open on the Lantern Colossus only when two bodies are left over, for the board without it still keeps the harbour lit.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Colossus last"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "action": "add",
+          "scope": "guide",
+          "text": "Open on the Lantern Colossus only when two bodies are left over, for the board without it still keeps the harbour lit."
+         },
+         "name": "memory"
+        }
+       ]
+      },
+      {
+       "say": "Studied."
+      }
+     ],
+     "when": "think out loud"
+    }
+   ],
+   "then": [
+    [
+     "keep",
+     1
+    ],
+    [
+     "undo",
+     1
+    ]
+   ]
+  },
+  {
+   "beside": [
+    {
+     "at": "root:2",
+     "does": "study"
+    }
+   ],
+   "brief": "Write the lanterns down.",
+   "crews": false,
+   "name": "a self-study goes on beside a worker of the same deck",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "free-hand",
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "ask",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "first",
+     "rounds": [
+      {
+       "after": "root:2",
+       "calls": [
+        {
+         "input": {
+          "query": "keeper"
+         },
+         "name": "course_search"
+        }
+       ],
+       "rests": 2500
+      },
+      {
+       "after": "study:3",
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Hold the Lantern Keeper until the other player has used their one answer, since it is the only body that brings the ward back.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Keeper waits"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: one principle."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the Keeper.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Never said."
+      }
+     ],
+     "when": "Write the lanterns down"
+    },
+    {
+     "name": "study",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "ids": [
+           "principle-1"
+          ]
+         },
+         "name": "playbook_read"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Open on the Lantern Colossus only when two bodies are left over, for the board without it still keeps the harbour lit.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Colossus last"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "action": "add",
+          "scope": "guide",
+          "text": "Open on the Lantern Colossus only when two bodies are left over, for the board without it still keeps the harbour lit."
+         },
+         "name": "memory"
+        }
+       ]
+      },
+      {
+       "say": "Studied."
+      }
+     ],
+     "when": "think out loud"
+    }
+   ],
+   "then": [
+    [
+     "keep",
+     1
+    ],
+    [
+     "undo",
+     1
+    ]
+   ]
+  },
+  {
+   "beside": [
+    {
+     "at": "root:2",
+     "does": "write"
+    }
+   ],
+   "brief": "Write the lanterns down.",
+   "name": "the writing pass beside a worker of the guide",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "free-hand",
+    "scope": [
+     "*"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "ask",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "first",
+     "rounds": [
+      {
+       "after": "root:2",
+       "calls": [
+        {
+         "input": {
+          "action": "outline"
+         },
+         "name": "reader_guide"
+        }
+       ],
+       "rests": 1500
+      },
+      {
+       "after": "writes:2",
+       "calls": [
+        {
+         "input": {
+          "action": "add",
+          "scope": "guide",
+          "text": "Hold the Lantern Keeper until the other player has used their one answer, since it is the only body that brings the ward back."
+         },
+         "name": "memory"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: a line of the guide."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the guide.",
+          "claims": [
+           "write guide:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Never said."
+      }
+     ],
+     "when": "Write the lanterns down"
+    },
+    {
+     "name": "writes",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "action": "outline"
+         },
+         "name": "reader_guide"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "action": "set_front",
+          "big_idea": "Keep the harbour lit until the fog is gone.",
+          "title": "Lanterns in the fog"
+         },
+         "name": "reader_guide"
+        }
+       ]
+      },
+      {
+       "say": "The front is written."
+      }
+     ],
+     "when": "Intensity:"
+    }
+   ],
+   "then": [
+    [
+     "undo",
+     1
+    ]
+   ]
+  },
+  {
+   "beside": [
+    {
+     "at": "lamp:1",
+     "does": "read"
+    }
+   ],
+   "brief": "Spend the oil.",
+   "name": "Shootout reads the deck beside a crew that counts its dollars",
+   "priced": true,
+   "profile": {
+    "budget": {
+     "dollars": 1.0,
+     "kind": "dollars"
+    },
+    "name": "look-only"
+   },
+   "rules": [
+    {
+     "name": "lamp",
+     "rounds": [
+      {
+       "after": "reads:2",
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ],
+       "usage": [
+        100,
+        50000
+       ]
+      },
+      {
+       "rests": 600,
+       "say": "**Found**: two.",
+       "usage": [
+        100,
+        10
+       ]
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: burn.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Two."
+      }
+     ],
+     "when": "Spend the oil"
+    },
+    {
+     "name": "reads",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "leans": [
+           {
+            "role": "No such role",
+            "step": 1,
+            "why": "x"
+           }
+          ],
+          "summary": "s"
+         },
+         "name": "shootout_priors"
+        }
+       ],
+       "usage": [
+        100,
+        90000
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "leans": [
+           {
+            "role": "Light",
+            "step": 1,
+            "why": "It burns."
+           }
+          ],
+          "roles": [
+           {
+            "card": "Lantern Warden",
+            "role": "Light"
+           },
+           {
+            "card": "Lantern Keeper",
+            "role": "Light"
+           },
+           {
+            "card": "Tidecaller Nix",
+            "role": "Rest"
+           },
+           {
+            "card": "Quiet Harbour",
+            "role": "Rest"
+           },
+           {
+            "card": "Lantern Ward",
+            "role": "Rest"
+           }
+          ],
+          "summary": "They all burn."
+         },
+         "name": "shootout_priors"
+        }
+       ],
+       "usage": [
+        100,
+        90000
+       ]
+      },
+      {
+       "say": "Read."
+      }
+     ],
+     "when": "Lantern"
+    }
+   ]
+  },
+  {
+   "beside": [
+    {
+     "does": "course",
+     "until": "root:3"
+    }
+   ],
+   "brief": "Write the lanterns down.",
+   "crews": true,
+   "name": "a course's study holds the deck before a worker asks for it",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "study",
+    "scope": [
+     "deck:lantern-deck"
+    ],
+    "tiers": {
+     "destructive": "ask",
+     "outward": "allow",
+     "write": "allow"
+    }
+   },
+   "rules": [
+    {
+     "name": "first",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "deck_id": "lantern-deck",
+          "entries": [
+           {
+            "body": "Hold the Lantern Keeper until the other player has used their one answer, since it is the only body that brings the ward back.",
+            "kind": "principle",
+            "sources": [
+             {
+              "ref": "the person"
+             }
+            ],
+            "title": "The Keeper waits"
+           }
+          ],
+          "op": "add"
+         },
+         "name": "playbook_write"
+        }
+       ]
+      },
+      {
+       "say": "**Wrote**: one principle."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job none: never.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker",
+          "wait": false
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: the Keeper.",
+          "claims": [
+           "write playbook:lantern-deck"
+          ],
+          "role": "worker"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "say": "Written."
+      }
+     ],
+     "when": "Write the lanterns down"
+    }
+   ]
+  },
+  {
+   "brief": "Send them all.",
+   "name": "how else an agent ends",
+   "profile": {
+    "budget": {
+     "kind": "clock",
+     "minutes": 30
+    },
+    "name": "look-only"
+   },
+   "rules": [
+    {
+     "name": "circles",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "say": "Round and round."
+      }
+     ],
+     "when": "Job one"
+    },
+    {
+     "name": "short",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "0+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "1+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "2+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "3+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "4+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "expression": "5+1"
+         },
+         "name": "calculate"
+        }
+       ]
+      },
+      {
+       "say": "Never said."
+      }
+     ],
+     "when": "Job two"
+    },
+    {
+     "name": "silent",
+     "rounds": [
+      {
+       "say": ""
+      }
+     ],
+     "when": "Job three"
+    },
+    {
+     "name": "fails",
+     "rounds": [
+      {
+       "body": "{\"error\": {\"message\": \"The lamp went out.\"}}",
+       "status": 400
+      }
+     ],
+     "when": "Job four"
+    },
+    {
+     "name": "stopped",
+     "rounds": [
+      {
+       "holds": true
+      }
+     ],
+     "when": "Job five"
+    },
+    {
+     "name": "root",
+     "rounds": [
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job one: circles.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job two: long.",
+          "role": "scout",
+          "steps": 3
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": "Job three: silence.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": []
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job four: fails.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": [
+           "t4"
+          ]
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job five: stopped.",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "after": "stopped:1",
+       "calls": [
+        {
+         "input": {
+          "ids": [
+           "t5"
+          ]
+         },
+         "name": "agent_cancel"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "ids": [
+           "t5"
+          ]
+         },
+         "name": "agent_wait"
+        }
+       ]
+      },
+      {
+       "calls": [
+        {
+         "input": {
+          "brief": "Job six: never.",
+          "role": "nobody"
+         },
+         "name": "agent_spawn"
+        },
+        {
+         "input": {
+          "brief": " ",
+          "role": "scout"
+         },
+         "name": "agent_spawn"
+        }
+       ]
+      },
+      {
+       "say": "All of them."
+      }
+     ],
+     "when": "Send them all"
+    }
+   ]
+  }
+ ]
+}

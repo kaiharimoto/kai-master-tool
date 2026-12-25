@@ -1,10 +1,12 @@
 //! What the hands do to Ai's panel: a press on something of its own, a key and words while one of its fields has them, the
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
-use neue_core::ai::chat::{DECK_MODES, Role};
+use crate::effects::asks;
+use neue_core::ai::chat::Role;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
+use neue_core::duel::effects::fx_asks;
 use neue_core::model::card::CardId;
 
 use super::answer::CARD;
@@ -14,8 +16,11 @@ use super::crew;
 use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::face;
+use super::hearing;
 use super::in_world;
 use super::joined;
+use super::lessons;
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
 use super::panel;
@@ -32,7 +37,6 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::video_key;
-use super::voice::Voice;
 use crate::menus::Ask;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
@@ -41,22 +45,33 @@ use crate::shell::{App, Drawn, Field};
 pub const OWN: &str = "ai:";
 /// The badge in the window's bar, which opens the panel and puts it away.
 pub const BADGE: &str = "ai:badge";
+/// The same at the head of the duel's log.
+pub const LOG: &str = "ai:badge:log";
 /// How far one press of the panel's edge may take it is the settings' own to hold (`AiPrefs.sanitised`).
 pub const EDGE: &str = panel::EDGE;
 
 /// Whether Ai is wanted at all: off, nothing of it is left on any page.
 pub fn enabled(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.settings().ai.enabled
 }
 
 /// Whether the panel is open: with a connection, since without one there is nothing to say it to.
 pub fn open(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let ai = &app.settings().ai;
     ai.enabled && ai.panel_open && ai.connection().is_some()
 }
 
 /// The panel opened or put away (`setOpen`).
 pub fn set_open(app: &mut App, wanted: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if !enabled(app) {
         return;
     }
@@ -80,11 +95,17 @@ pub fn set_open(app: &mut App, wanted: bool) {
 
 /// Whether Ai's first setup has the whole window: it is asked for and has no connection yet.
 pub fn setting_up(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     setup::first(app)
 }
 
 /// The setup opened, on the connections already made when there are any; `adding` one, on the ways to connect.
 pub fn set_up(app: &mut App, adding: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     setup::open(app, adding);
 }
 
@@ -93,6 +114,7 @@ pub fn enable(app: &mut App, on: bool) {
     if !on {
         setup::put_away(app);
         stops(app);
+        hearing::off(app);
     }
     app.update_settings(|s| s.ai.enabled = on);
 }
@@ -110,12 +132,18 @@ pub fn forget(app: &mut App, id: &str) {
 /// Whether Back and Esc have something of the panel's to go back from: the first setup, what is behind More, and on a phone the
 /// panel.
 pub fn goes_back(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     setting_up(app)
         || open(app) && (app.builder.form.phone() || app.held::<AiState>().is_some_and(|ai| ai.history_open))
 }
 
 /// Goes back from it. Whether there was anything.
 pub fn back(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if !goes_back(app) {
         return false;
     }
@@ -140,6 +168,9 @@ pub fn back(app: &mut App) -> bool {
 /// The person's Stop (`stop()`): the answer, and every agent of its conversation, whoever started them: nothing works on for
 /// an answer nobody waits for.
 pub fn stops(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let on = app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
     if let Some((engine, on)) = crews::engine(app).zip(on) {
         engine.stop(&on);
@@ -151,6 +182,16 @@ pub fn stops(app: &mut App) {
 pub fn say(app: &mut App, words: &str) {
     app.with(|ai: &mut AiState, _| ai.draft = Field::new(words));
     AiState::submit(app);
+}
+
+/// `words` begun in the box, for the person to go on with.
+pub fn drafts(app: &mut App, words: &str) {
+    if open(app) {
+        app.with(|ai: &mut AiState, _| {
+            ai.draft = Field::new(words);
+            ai.writing = Some(Writing::Box);
+        });
+    }
 }
 
 /// A conversation begun afresh, in the panel.
@@ -199,6 +240,9 @@ pub fn open_more(app: &mut App) {
 
 /// Fine Tuning's ways in beside the panel, from anywhere, on `mode` when one is asked for.
 pub fn teach(app: &mut App, mode: Option<&'static str>) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     set_open(app, true);
     if open(app) {
         tune::ask(app, mode);
@@ -221,6 +265,9 @@ pub fn open_settings(app: &mut App) {
 
 /// Its brain, opened on the file at `path` of its folder.
 pub fn open_brain(app: &mut App, path: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let brain = Memory::new(app, path);
     app.open_dialog(brain);
 }
@@ -236,8 +283,23 @@ pub fn look_into(app: &mut App) {
     open_brain(app, MemoryKind::User.file());
 }
 
+/// A right-click on the badge, or a finger held on it: its brain, or it put away again.
+pub(crate) fn menu(app: &mut App, name: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
+    let badge = [BADGE, LOG].contains(&name);
+    if badge {
+        look_into(app);
+    }
+    badge
+}
+
 /// How `deck` plays, as Ai was taught it, or the deck on the builder.
 pub fn open_notes(app: &mut App, deck: Option<&str>) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     match Living::deck(app, deck) {
         Some(living) => app.open_dialog(living),
         None => app.note("Save the deck first to open its guide"),
@@ -258,7 +320,7 @@ pub fn open_scores_on(app: &mut App, out: &[usize]) {
 
 /// What speaking to Ai needs, on a desk.
 pub fn open_voice(app: &mut App) {
-    app.open_dialog(Voice);
+    hearing::ask_model(app, false);
 }
 
 /// The report a Fine Tuning session ended with, as a document to keep: for the end of one (`EndReport`).
@@ -279,21 +341,32 @@ pub fn ask_to_forget(app: &mut App) {
 
 /// `Ctrl I`, the badge and the palette's row (`toggle`).
 pub fn toggle(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let open = open(app);
     set_open(app, !open);
 }
 
 /// What the panel's field that has the keys says; none while none of them has.
 pub fn field(app: &App) -> Option<&str> {
-    if !(open(app) || setting_up(app)) {
+    if crate::GUESTS_ALONE {
         return None;
     }
     let ai = app.held::<AiState>()?;
+    // A question of the duel's stands in its log, whether the panel is open or not.
+    let at_the_table = ai.writing == Some(Writing::Own) && app.page() == crate::shell::PageId::Duel;
+    if !(open(app) || setting_up(app) || at_the_table) {
+        return None;
+    }
     Some(ai.field()?.text())
 }
 
 /// The panel's field that has the keys handed to `change`. Whether one had.
 pub fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     field(app).is_some()
         && app.with(|ai: &mut AiState, _| {
             ai.field_mut().is_some_and(|field| {
@@ -329,6 +402,9 @@ impl AiState {
 
 /// The panel's edge dragged `dp` to the left, which widens it (`PanelEdge`).
 pub fn widen(app: &mut App, dp: f32) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if dp != 0.0 {
         app.update_settings(|s| s.ai.panel_width += dp * s.scale);
     }
@@ -336,6 +412,9 @@ pub fn widen(app: &mut App, dp: f32) {
 
 /// What the pointer is on, for what of the panel's says so by its words. Whether any of it is drawn otherwise.
 pub fn pointed(app: &mut App, name: Option<&str>) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let Some(was) = app.held::<AiState>().map(|ai| ai.over.as_deref()) else { return false };
     let now = name.filter(|name| name.starts_with(OWN));
     if was == now {
@@ -348,6 +427,9 @@ pub fn pointed(app: &mut App, name: Option<&str>) -> bool {
 
 /// The card of an answer's that is called `name`, its art or its name, read in the side column while the pointer is on it.
 pub fn reads(app: &App, name: &str) -> Option<CardId> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     let id = name.strip_prefix(CARD).or_else(|| name.strip_prefix(talk::CHIP))?.parse().ok().map(CardId)?;
     app.builder.cards.by_id(id).map(|card| card.id)
 }
@@ -361,9 +443,12 @@ fn loud(name: Option<&str>) -> bool {
 ///
 /// The courses kept begin to be read when the panel is first on show. Whether that changes what is drawn.
 pub fn settle(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     setup::settle(app);
     // A lesson left by anything but Finish hands over what it learned all the same.
-    let learned = review::settle(app);
+    let learned = review::settle(app) | review::offered(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
@@ -381,31 +466,60 @@ pub fn talking(app: &App) -> bool {
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
-    let run = app.held::<AiState>().is_some() && AiState::hear(app);
+    let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
+    // After the run, whose answer talk mode reads.
+    let spoken = hearing::hear(app);
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
     let video = video_key::hear(app);
     let world = in_world::hear(app);
     let exams = super::exams::hear(app);
+    let ladder = super::ladder::hear(app);
+    let series = super::playbook_series::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || exams || campaigns || lab || run || courses || pictures || crews || video || world
+    listed
+        || exams
+        || ladder
+        || series
+        || campaigns
+        || lab
+        || run
+        || spoken
+        || courses
+        || pictures
+        || crews
+        || video
+        || world
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
 pub fn plays(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     app.held::<AiState>().is_some() && open(app) && demo::plays(app, drawn, time)
 }
 
 /// When it next does; none while nothing plays, or the panel is put away.
 pub fn wakes(app: &App) -> Option<i64> {
-    demo::due(app).filter(|_| open(app))
+    if crate::GUESTS_ALONE {
+        return None;
+    }
+    let demo = demo::due(app).filter(|_| open(app));
+    demo.into_iter().chain(seminar::bar::wakes(app)).min()
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
 pub fn lets_go(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<AiState>().is_none() {
         return false;
     }
@@ -425,6 +539,9 @@ pub fn rename(app: &mut App, name: &str) {
 
 /// Words typed in the panel's field. Whether they were.
 pub fn typed(app: &mut App, words: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if field(app).is_none() {
         return false;
     }
@@ -437,6 +554,9 @@ pub fn typed(app: &mut App, words: &str) -> bool {
 
 /// The whole of the panel's field as an input method holds it.
 pub fn said(app: &mut App, words: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let took = app.with(|ai: &mut AiState, _| {
         let Some(field) = ai.field_mut().filter(|field| field.text() != words) else { return false };
         // What was a key's field is still one: nothing of it is told or copied out.
@@ -474,11 +594,17 @@ fn look(ai: &mut AiState, app: &App) {
 
 /// Whether the keys are in the message's own box, which may be several lines: Enter sends it, and Shift with it begins another.
 pub fn in_the_box(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Box))
 }
 
 /// A key pressed while a field of the panel's has the keys. Whether it was the field's.
 pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     // With Shift the keys that move the caret choose, as in any other field.
     if ctrl || alt || shift && ["left", "right", "home", "end"].contains(&key) {
         return false;
@@ -532,7 +658,10 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
 }
 
 /// What was chosen and typed in answer to a question, given (`Answer`).
-fn answer(app: &mut App) {
+pub(crate) fn answer(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let Some(ask) = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()) else { return };
     let own = neue_core::kotlin::trim(ask.own.text());
     let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
@@ -542,7 +671,10 @@ fn answer(app: &mut App) {
     }
 }
 
-fn choose_option(app: &mut App, at: usize) {
+pub(crate) fn choose_option(app: &mut App, at: usize) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let only = app.with(|ai: &mut AiState, _| {
         let ask = ai.asks.as_mut()?;
         let Asked::Question { options, multiple, .. } = &ask.what else { return None };
@@ -564,6 +696,9 @@ fn choose_option(app: &mut App, at: usize) {
 
 /// A press on something of the panel's, by its name.
 pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     // A press anywhere else keeps the name that was being written.
     if name != panel::NAME && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Name)) {
         lets_go(app);
@@ -620,8 +755,14 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         write_in(app, Writing::Video);
     } else if name.starts_with(video_key::OWN) {
         video_key::pressed(app, name);
-    } else if name.starts_with(talk::WRITE) {
-        app.missing("Writing a card's effect");
+    } else if let Some(at) = number(talk::WRITE) {
+        let offer = app.with(|ai: &mut AiState, _| match ai.rows().get(at) {
+            Some(Entry::Request(offer)) => Some(offer.clone()),
+            _ => None,
+        });
+        if let Some(offer) = offer {
+            asks::go(app, &offer, fx_asks::CHAT);
+        }
     } else if let Some(at) = number(talk::APPLY) {
         proposed::apply(app, at);
     } else {
@@ -631,6 +772,14 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
 
 /// A thought opened or folded, and left so by how it begins.
 fn fold(app: &mut App, at: &str) {
+    if let Some(text) = at.strip_prefix(super::at_table::LOG) {
+        app.with(|ai: &mut AiState, app| {
+            let live = talk::thought_key(&ai.live.reasoning) == text;
+            let open = talk::unfolded(ai, app, text, live);
+            ai.thoughts.insert(text.to_string(), !open);
+        });
+        return;
+    }
     app.with(|ai: &mut AiState, app| {
         let live = at == "live";
         let text = match at.parse::<usize>().ok().and_then(|at| ai.rows().get(at)) {
@@ -645,7 +794,9 @@ fn fold(app: &mut App, at: &str) {
 
 fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
     match name {
-        BADGE => toggle(app),
+        BADGE | LOG => toggle(app),
+        // Its hands look on for themselves (`face::hand`).
+        face::FACE => {}
         panel::BOX => write_in(app, Writing::Box),
         talk::OWN => write_in(app, Writing::Own),
         directory::FIND => write_in(app, Writing::Find),
@@ -660,11 +811,11 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         }
         panel::SEND | panel::QUEUE => AiState::submit(app),
         panel::TEACH => tune::ask(app, None),
-        panel::FINISH if !a_deck_s(app) => finish(app),
+        panel::FINISH => lessons::finish(app),
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
-        panel::SEMINAR => seminar::start::open(app),
+        panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
         panel::PICTURE => app.asked.push(Ask::ChoosePicture),
@@ -682,7 +833,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
                 ai.writing = None;
             });
         }
-        panel::SPEAK | panel::TALK if !app.android => app.open_dialog(Voice),
+        panel::SPEAK => hearing::toggle(app),
+        panel::TALK => hearing::toggle_talk(app),
         panel::MORE => open_more(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
         directory::CLEAR => {
@@ -695,15 +847,15 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::DELETE => app.with(|ai: &mut AiState, _| ai.directory.confirming = true),
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
-        directory::REALLY => app.with(delete),
-        _ if crews::block::chose(app, name)
-            || pictures::chose(app, name)
-            || demo::chose(app, name)
-            || course::strip::chose(app, name) => {}
+        directory::REALLY => {
+            app.with(delete);
+            keep_unsent(app);
+        }
         _ => {
-            if let Some(what) = elsewhere(name) {
-                app.missing(what);
-            }
+            _ = crews::block::chose(app, name)
+                || pictures::chose(app, name)
+                || demo::chose(app, name)
+                || course::strip::chose(app, name);
         }
     }
 }
@@ -715,33 +867,11 @@ fn delete(ai: &mut AiState, app: &mut App) {
         app.note("The conversation could not be deleted.");
         return;
     }
+    ai.unsent.forget(&id);
     if ai.session().is_some_and(|s| s.id == id) {
         ai.show(None);
     }
     look(ai, app);
-}
-
-/// Whether the conversation teaches Ai a deck, whose end is Fine Tuning's: a report is asked for first.
-fn a_deck_s(app: &App) -> bool {
-    let session = app.held::<AiState>().and_then(AiState::session);
-    session.is_some_and(|s| DECK_MODES.contains(&s.mode.as_str()))
-}
-
-/// A lesson that is no deck's done (`completeTuning`): what it learned to keep or undo, then an ordinary conversation.
-fn finish(app: &mut App) {
-    app.with(|ai: &mut AiState, _| ai.stop());
-    review::over(app);
-    app.with(|ai: &mut AiState, _| ai.new_chat());
-}
-
-/// What of the panel's is another part's, and not here yet.
-fn elsewhere(name: &str) -> Option<&'static str> {
-    Some(match name {
-        panel::FINISH => "Fine Tuning",
-        panel::SPEAK => "Speaking to Ai",
-        panel::TALK => "Talk mode",
-        _ => return None,
-    })
 }
 
 fn write_in(app: &mut App, field: Writing) {
@@ -778,12 +908,46 @@ fn choose_row(app: &mut App, at: usize) {
             "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
             "Read the deck guide" => page::open(app, None),
-            "Record a seminar" => seminar::start::open(app),
+            "Record a seminar" | "Stop seminar" => seminar::bar::toggle(app),
             "Read past seminars" => seminar::list::open(app),
-            _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
+            // Every tool the directory lists is above.
+            _ => {}
         },
         _ => {}
     }
+}
+
+/// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).
+pub fn keep_unsent(app: &mut App) {
+    let Some(root) = app.folder.clone().filter(|_| app.held::<AiState>().is_some()) else { return };
+    app.with(|ai: &mut AiState, app| {
+        // One with nothing said in it is kept nowhere, and is not there to be opened again.
+        let id = ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone());
+        match ai.unsent.keep(&root, id.as_deref(), ai.draft.text()) {
+            Ok(all) => ai.unsent.kept(all),
+            Err(why) => {
+                app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
+            }
+        }
+    });
+}
+
+/// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more
+/// leaves the one on screen.
+pub fn open_kept(app: &mut App, id: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    let kept = app.folder.clone().and_then(|root| directory::load(&root, id));
+    app.with(|ai: &mut AiState, _| {
+        if let Some(session) = kept.filter(|_| !ai.running()) {
+            ai.problem = None;
+            ai.show(Some(session));
+            ai.come_back();
+            ai.history_open = false;
+        }
+    });
+    set_open(app, true);
 }
 
 impl AiState {

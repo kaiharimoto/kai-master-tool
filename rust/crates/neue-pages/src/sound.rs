@@ -5,17 +5,21 @@
 //! A page keeps what it is given, a [`Listening`], a [`Reading`] or a [`Playing`], and lets it go to end it at once. Whatever
 //! is heard comes with the window's own ticks, as the rest of its work does.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
+use neue_core::ai::seminar::seminar_listening::Raw;
 use neue_core::ai::voice::voice_model::VoiceModel;
-use neue_sound::mic::{Hold, Mic, Owner};
+use neue_sound::mic::{Hold, Mic, Owner, Turn};
 use neue_sound::speaker::{self, NoSpeaker, Playing, Speaker};
 use neue_sound::{Ask, Heard, Voice};
 
+use crate::chessy::sounds::{ByTheApp, Speakers};
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 
-/// What this device hears and sounds with.
+/// What this device hears and sounds with. A copy is the same one: whoever listens by it is told of whoever listens by the other.
+#[derive(Clone)]
 pub struct Sound {
     voice: Option<Arc<dyn Voice>>,
     speaker: Arc<dyn Speaker>,
@@ -28,8 +32,9 @@ impl Held for Sound {
     }
 }
 
-/// From now on pages hear and speak by `voice`, and sound by `speaker`.
+/// From now on pages hear and speak by `voice`, and sound by `speaker`: Chessy too.
 pub fn sound_over(app: &mut App, voice: Arc<dyn Voice>, speaker: Arc<dyn Speaker>) {
+    app.with(|speakers: &mut Speakers, _| speakers.0 = Some(Rc::new(ByTheApp(speaker.clone()))));
     app.with(|sound: &mut Sound, _| {
         sound.voice = Some(voice);
         sound.speaker = speaker;
@@ -125,6 +130,16 @@ impl Sound {
         self.voice.as_ref().is_some_and(|voice| voice.needs_model(model))
     }
 
+    /// Whether what is said is written out here as things stand: by the system, or with `model`, which is here.
+    pub fn writes_out(&self, model: VoiceModel) -> bool {
+        self.voice.as_ref().is_some_and(|voice| !voice.uses_models() || !voice.needs_model(model))
+    }
+
+    /// Whether this device has a voice at all: a scene and most tests have none.
+    pub fn is_here(&self) -> bool {
+        self.voice.is_some()
+    }
+
     /// `Voice.canSpeak`.
     pub fn can_speak(&self) -> bool {
         self.voice.as_ref().is_some_and(|voice| voice.can_speak())
@@ -149,6 +164,37 @@ impl Sound {
         Ok(Listening { hold, work: work.map_err(Deaf::Failed)? })
     }
 
+    /// `owner`'s turn at the microphone for as long as the hold is kept, to open it by itself: a seminar's, which is recorded and
+    /// not listened to. Whoever listened before stops, and is told.
+    ///
+    /// # Errors
+    ///
+    /// Who keeps it.
+    pub fn keep(&self, owner: Owner) -> Result<(Hold, Turn), Owner> {
+        self.mic.take(owner)
+    }
+
+    /// Whether a seminar's sound can be written out here (`SeminarSpeech.canTranscribe`).
+    pub fn writes_seminars(&self) -> bool {
+        self.voice.as_ref().is_some_and(|voice| voice.writes_seminars())
+    }
+
+    /// A window of a seminar's sound written out: it takes as long as it takes, and is never called by the window.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not, in words.
+    pub fn segments(
+        &self,
+        model: VoiceModel,
+        samples: &[f32],
+        hints: &str,
+        language: &str,
+    ) -> Result<Vec<Raw>, String> {
+        let voice = self.voice.as_ref().ok_or("There is no speech model here")?;
+        voice.segments(model, samples, hints, language)
+    }
+
     /// Whoever listens stops, and what they heard is written out (`Voice.stopListening`).
     pub fn stop_listening(&self) {
         self.mic.stop();
@@ -161,7 +207,7 @@ impl Sound {
             let mut told = 0;
             let done = voice.download(model, &mut |bytes| {
                 // A bar of a hundredth's steps: not every piece wakes the window.
-                if bytes - told >= model.bytes() / 100 {
+                if bytes.saturating_sub(told) >= model.bytes() / 100 {
                     told = bytes;
                     tell.say(Ok(bytes));
                 }
@@ -184,8 +230,11 @@ impl Sound {
     /// read stops.
     pub fn speak(&self, text: &str, rate: f32, waker: Waker) -> Option<Reading> {
         let voice = self.voice.clone().filter(|voice| voice.can_speak())?;
-        let text = text.to_string();
-        let work = Work::begin("reading aloud", waker, move |asked, _| voice.speak(&text, rate, &|| !asked.stopped()));
+        let (text, mut leaving) = (text.to_string(), self.mic.leaving());
+        let work = Work::begin("reading aloud", waker, move |asked, _| {
+            leaving.wait();
+            voice.speak(&text, rate, &|| !asked.stopped());
+        });
         work.ok().map(Reading)
     }
 
@@ -364,6 +413,38 @@ mod tests {
         sound.prewarm(VoiceModel::Base);
         until(|| (voice.read.lock().expect("a list").len() == 3).then_some(()));
         assert_eq!(*voice.read.lock().expect("a list"), ["short at 1.5", "long at 1", "base"]);
+    }
+
+    /// A device that keeps what it is to play.
+    #[derive(Default)]
+    struct Kept(Mutex<Vec<speaker::Feed>>);
+
+    impl Speaker for Kept {
+        fn open(&self, feed: speaker::Feed) {
+            self.0.lock().expect("a list").push(feed);
+        }
+    }
+
+    #[test]
+    fn chessy_sounds_by_the_speaker_the_app_hands_in() {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let device = Arc::new(Kept::default());
+        sound_over(&mut app, Arc::new(MadeUp::default()), device.clone());
+        let hers = app.held::<Speakers>().and_then(|speakers| speakers.0.clone()).expect("her speaker");
+        let playing = hers.stream(32_000, Box::new(|out| out.fill(16_384)));
+        let mut feed = device.0.lock().expect("a list").pop().expect("the machine's own speaker is asked");
+        let mut out = [0.0; 64];
+        assert!(feed.draw(&mut out, 1, 32_000, Duration::ZERO));
+        assert_eq!((feed.rate(), out), (32_000, [0.5; 64]));
+        assert!(feed.draw(&mut out, 1, 32_000, Duration::ZERO));
+        assert_eq!(playing.heard(), Some(2));
+        playing.stop();
+        assert!(!feed.draw(&mut out, 1, 32_000, Duration::ZERO), "stopped with her");
+        // Where there is no device nothing plays, and nobody waits for it.
+        sound_over(&mut app, Arc::new(MadeUp::default()), Arc::new(NoSpeaker));
+        let hers = app.held::<Speakers>().and_then(|speakers| speakers.0.clone()).expect("her speaker");
+        assert_eq!(hers.stream(32_000, Box::new(|_| ())).heard(), None);
     }
 
     #[test]

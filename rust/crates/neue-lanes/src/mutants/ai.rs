@@ -628,8 +628,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-session",
         file: CHAT,
-        from: "self.role == Role::User && !self.parts.is_empty() && self.parts.iter()",
-        to: "self.role == Role::User && self.parts.iter()",
+        from: "self.parts.iter().any(|p| matches!(p, Part::ToolResult(_)))\n",
+        to: "true\n",
         what: "a turn of nothing read as a turn of results",
     },
     Mutant {

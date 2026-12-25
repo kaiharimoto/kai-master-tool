@@ -12,6 +12,7 @@
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::num::NonZeroU32;
+use std::os::fd::IntoRawFd;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -27,6 +28,7 @@ use jni::errors::LogErrorAndDefault;
 use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JShortArray, JString, JValue};
 use jni::refs::Global;
 use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
+use neue_core::ydk::deck_file;
 use neue_takes::phone::{Piece, Told};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
@@ -232,11 +234,12 @@ pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
     made.ok().flatten()
 }
 
-/// `Keys.lost()`: whether the Keystore answered and holds no key of the app's. One that would not answer has lost nothing.
-pub fn keystore_lost() -> bool {
+/// `Keys.lost(kept)`: whether the Keystore answered and can never open `kept`. One that would not answer has lost nothing.
+pub fn keystore_lost(kept: &[u8]) -> bool {
     let (Ok(vm), Some(keys)) = (JavaVM::singleton(), KEYS.get()) else { return false };
     let lost = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
-        env.call_static_method(keys, jni_str!("lost"), jni_sig!("()Z"), &[])?.z()
+        let kept = env.byte_array_from_slice(kept)?;
+        env.call_static_method(keys, jni_str!("lost"), jni_sig!("([B)Z"), &[JValue::Object(&kept)])?.z()
     });
     lost.unwrap_or(false)
 }
@@ -318,6 +321,58 @@ pub extern "system" fn Java_rs_neue_preview_Rust_crashCaught<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// `Rust.lent(files, id, inside)`: the document `id` of the data folder lent to the Files app, or what is `inside` it: a line
+/// each ([`neue_host::lent::Row`]); null when it is not there or may not be seen.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_lent<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    files: JString<'local>,
+    id: JString<'local>,
+    inside: u8,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let (files, id) = (files.try_to_string(env)?, id.try_to_string(env)?);
+        match crate::lent::said(&files, &id, inside != 0) {
+            Some(lines) => env.new_string(lines),
+            None => Ok(JString::default()),
+        }
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// `Rust.lentOpen(files, id, mode)`: a file of it opened to be read, as a descriptor that is Java's to close; -1 for none.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_lentOpen<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    files: JString<'local>,
+    id: JString<'local>,
+    mode: JString<'local>,
+) -> i32 {
+    env.with_env(|env| -> jni::errors::Result<i32> {
+        let (files, id, mode) = (files.try_to_string(env)?, id.try_to_string(env)?, mode.try_to_string(env)?);
+        // One more than itself, so that what went wrong, which is nought, is none too.
+        Ok(crate::lent::opened(&files, &id, &mode).map_or(0, |file| file.into_raw_fd() + 1))
+    })
+    .resolve::<LogErrorAndDefault>()
+        - 1
+}
+
+/// `Rust.lentUnder(parent, child)`: whether one document of it is somewhere under another.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_lentUnder<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    parent: JString<'local>,
+    child: JString<'local>,
+) -> u8 {
+    env.with_env(|env| -> jni::errors::Result<u8> {
+        Ok(u8::from(neue_host::lent::under(&parent.try_to_string(env)?, &child.try_to_string(env)?)))
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
 /// `Rust.scanBegin()`: a camera's scan begins, with no part read.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_scanBegin<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
@@ -356,14 +411,14 @@ pub extern "system" fn Java_rs_neue_preview_Rust_answered<'local>(
     wake();
 }
 
-/// `Rust.most(picture)`: the most a file may hold that is a picture, or else a deck ([`crate::limits`]).
+/// `Rust.most(ask)`: the most the file an ask brings may hold ([`crate::limits`]).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_most<'local>(
     _env: EnvUnowned<'local>,
     _class: JClass<'local>,
-    picture: u8,
+    ask: i32,
 ) -> i64 {
-    i64::try_from(crate::limits::most(picture != 0)).unwrap_or(i64::MAX)
+    i64::try_from(crate::limits::most(&crate::asks::opens(ask))).unwrap_or(i64::MAX)
 }
 
 /// `Rust.codesRead(ask, texts)`: the codes read out of a picture or by the camera.
@@ -384,6 +439,20 @@ pub extern "system" fn Java_rs_neue_preview_Rust_codesRead<'local>(
     })
     .resolve::<LogErrorAndDefault>();
     wake();
+}
+
+/// `Rust.words(bytes)`: a deck file's words, whichever encoding it was saved in (`DeckFile.text`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_words<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    bytes: JByteArray<'local>,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let words = deck_file::text(&env.convert_byte_array(&bytes)?);
+        JString::from_str(env, words)
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 /// `Rust.picked(ask, name, bytes)`: a file the person chose, or the picture on the clipboard.
@@ -589,6 +658,16 @@ pub extern "system" fn Java_rs_neue_preview_Rust_still<'local>(
     crate::handed::still(still != 0);
 }
 
+/// `Rust.trim(level)`: Android wants memory back.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_trim<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    level: i32,
+) {
+    crate::handed::trim(level);
+}
+
 /// `Rust.reading(on)`: whether anything that reads the screen is on.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_reading<'local>(
@@ -609,18 +688,34 @@ pub extern "system" fn Java_rs_neue_preview_Rust_pinnable<'local>(
     crate::handed::PINNABLE.store(supported != 0, Ordering::SeqCst);
 }
 
-/// `Rust.firstWay(smallest)`: how the screen may turn before the settings are read, on a device whose smallest width is
-/// `smallest` dp (`applyOrientation(null)`).
+/// `Rust.network()`: the device is on a network, another than before or the first.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_network<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
+    crate::handed::network();
+}
+
+/// `Rust.size(wide, tall, panelWide, panelTall, dpi)`: how large the display is, in pixels, and its dots an inch.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_size<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    wide: i32,
+    tall: i32,
+    panel_wide: i32,
+    panel_tall: i32,
+    dpi: i32,
+) {
+    crate::handed::sized(crate::turns::Size { most: (wide, tall), panel: (panel_wide, panel_tall), dpi });
+}
+
+/// `Rust.firstWay()`: how the screen may turn before the settings are read (`applyOrientation(null)`).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_firstWay<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
-    smallest: f32,
 ) -> JString<'local> {
-    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
-        JString::from_str(env, crate::handed::first_way(smallest))
-    })
-    .resolve::<LogErrorAndDefault>()
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> { JString::from_str(env, crate::handed::first_way()) })
+        .resolve::<LogErrorAndDefault>()
 }
 
 /// `Rust.tiltBegins()`: the sensors listen anew.
@@ -781,6 +876,11 @@ fn places<T>(does: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>) ->
         }
         _ => "the system did not answer".to_string(),
     })
+}
+
+/// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); not, where it does not say.
+pub fn unmetered() -> bool {
+    places(|env, places| env.call_method(places, jni_str!("unmetered"), jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
 }
 
 /// An answer of words, one after another.

@@ -36,6 +36,7 @@ use crate::ai::hands;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field, Waker};
+use crate::study;
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
@@ -235,7 +236,7 @@ impl Memory {
             self.brain = Some(Brain::of(app, deck));
             return;
         }
-        let (path, name) = (self.path.clone(), app.settings().ai.name.clone());
+        let (path, name) = (self.path.clone(), app.assistant().to_string());
         // Off the frame thread: a guide has no cap.
         self.work = Work::begin("Ai's brain", self.waker.clone(), move |_, tell| {
             tell.say(File::read(&root, &path, &name));
@@ -463,7 +464,7 @@ impl Memory {
     /// The file as a document, an entry a row of a list of which only what is in sight is made.
     fn document(&self, kit: &Kit, app: &App, file: &File, size: (i32, i32)) -> Node {
         if file.blocks.is_empty() {
-            let name = &app.settings().ai.name;
+            let name = app.assistant();
             let words = format!("Empty: {name} writes here as it learns, or switch to Edit and write it yourself.");
             return kit.words(&words, false, true).with(Modifier::Padding(0, kit.px(8.0), 0, 0));
         }
@@ -514,11 +515,11 @@ const fn save_said(waits: bool) -> &'static str {
 
 impl Dialog for Memory {
     fn title(&self, app: &App) -> String {
-        format!("{}'s brain", app.settings().ai.name)
+        format!("{}'s brain", app.assistant())
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         Some(format!(
             "The markdown {name} thinks with. Read it, or edit it: entries are the lines that start with a dash, and what \
              you save is what it reads next."
@@ -705,7 +706,7 @@ impl Dialog for Forgetting {
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         Some(format!(
             "{name}'s memory, the skills it wrote and every conversation will be deleted. Its connections stay. This \
              cannot be undone."
@@ -729,7 +730,7 @@ impl Dialog for Forgetting {
             KEEP => After::Closes,
             FORGET => {
                 let left = forget_everything(app);
-                let name = &app.settings().ai.name;
+                let name = app.assistant();
                 let said = match left {
                     0 => format!("{name} forgot everything"),
                     1 => format!("{name} forgot everything but one file, which would not go"),
@@ -747,6 +748,8 @@ impl Dialog for Forgetting {
 /// synced list, and every file of its memory, its skills and its conversations is deleted. How many would not go.
 fn forget_everything(app: &mut App) -> usize {
     app.with(|ai: &mut AiState, _| ai.forgets());
+    // A study going, or waiting for a login, stops for good: it would write the forgotten guide again.
+    app.with(|studies: &mut study::Studies, _| studies.let_go(true));
     // Every crew stopped and let go of before the folders are emptied: none writes itself down again.
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();

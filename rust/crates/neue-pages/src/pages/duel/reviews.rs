@@ -3,7 +3,7 @@
 //! the bar's timeline marks, and what the library's chart of misplays counts.
 //!
 //! The search in use is the newest that passed its gate, of those built in and those in `duel/search/` (`Ladders.kt`'s
-//! `inUse`); the ladder itself is Test scores' (R7.8).
+//! `inUse`), which Test scores' ladder keeps ([`ladder`]).
 //!
 //! A decision is said in full only to eyes that see the seat it was made from: what it played, what was better and the line name
 //! what that seat held.
@@ -11,6 +11,7 @@
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::duel::coach::ai_beside_you;
 use neue_core::duel::coach::decisions;
@@ -28,12 +29,14 @@ use neue_core::duel::search::search_words;
 use neue_core::duel::search::turn_line;
 use neue_core::duel::search::worlds::Prior;
 use neue_core::duel::view::DuelSight;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
 use super::duels::Duels;
 use super::replays::Replay;
 use super::store::{Kept, Store};
+use crate::ai::ladder;
 use crate::field::Field;
 use crate::library::civil;
 use crate::shell::App;
@@ -80,12 +83,28 @@ pub struct Reviews {
     lessons: RefCell<Option<(Of, Vec<Lesson>)>>,
 }
 
+/// The reviews kept, and the ids of those that cannot be read.
+pub(super) type Read = (Vec<ReviewBook>, Vec<String>);
+
+/// Every one read.
+pub(super) fn read(store: &Store) -> Read {
+    let (mut books, mut unread) = (Vec::new(), Vec::new());
+    for found in store.list(FOLDER, ".json") {
+        match store.read(&format!("{FOLDER}/{}", found.name), review::decode) {
+            Kept::Read(book) => books.push(book),
+            Kept::Unread => unread.push(found.name.strip_suffix(".json").unwrap_or(&found.name).to_string()),
+            Kept::None => {}
+        }
+    }
+    (books, unread)
+}
+
 /// What a review is made from, handed to its thread.
 struct Input {
     id: String,
     record: String,
     created: i64,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     version: SearchVersion,
     /// The field's interaction, each card with its chance, and the day it was read.
@@ -108,14 +127,12 @@ pub(crate) fn prior_of(cards: Vec<(i32, f64)>) -> Prior {
 
 /// `Ladders.inUse`: the search that plays and judges, of the built-in versions and the files.
 pub(crate) fn version_in_use(store: &Store) -> SearchVersion {
-    let files = store.list(search_version::FOLDER, ".json").into_iter().filter(|f| f.name.starts_with("value-"));
-    let read = files.filter_map(|f| {
-        match store.read(&format!("{}/{}", search_version::FOLDER, f.name), search_version::decode) {
-            Kept::Read(version) => Some(version),
-            Kept::None | Kept::Unread => None,
-        }
-    });
-    search_version::in_use(&search_version::all(&read.collect::<Vec<_>>()))
+    search_version::in_use(&ladder::versions(store))
+}
+
+/// The same, of the app's own folder.
+pub(crate) fn version_of(app: &App) -> SearchVersion {
+    version_in_use(&Store::new(app.folder.clone()))
 }
 
 /// The review made, a decision at a time, until it is done or asked to stop; it is written here, so a window gone since loses
@@ -127,7 +144,8 @@ fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let whole = DuelRecord { cursor: i32::try_from(n).unwrap_or(i32::MAX), ..record.clone() };
     let mut game = DuelGame::of(&whole).unwrap_or_else(of);
     game.floor = record.entries.iter().position(|e| e.seat.is_some()).unwrap_or(n);
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards);
+    let pool = input.cards;
+    let kit = effects::kit(input.root.as_ref(), &pool);
     let (chances, day) = input.field.map_or((Vec::new(), None), |(cards, day)| (cards, Some(day)));
     let prior = prior_of(chances);
     let decisions = decisions::of(&game);
@@ -221,25 +239,21 @@ pub(super) struct ReviewView {
 impl Duels {
     /// `load()`: the reviews kept, read once.
     pub fn load_reviews(&mut self) {
-        if std::mem::replace(&mut self.reviews.read, true) {
-            return;
+        if !self.reviews.read {
+            self.take_reviews(read(&self.store));
         }
-        for found in self.store.list(FOLDER, ".json") {
-            match self.store.read(&format!("{FOLDER}/{}", found.name), review::decode) {
-                Kept::Read(book) => self.reviews.books.push(book),
-                Kept::Unread => {
-                    let id = found.name.strip_suffix(".json").unwrap_or(&found.name);
-                    self.reviews.unread.push(id.to_string());
-                }
-                Kept::None => {}
-            }
+    }
+
+    /// The reviews as they were read, unless they are known already: those were kept up to date since.
+    pub(super) fn take_reviews(&mut self, (books, unread): Read) {
+        if !std::mem::replace(&mut self.reviews.read, true) {
+            (self.reviews.books, self.reviews.unread) = (books, unread);
         }
     }
 
     /// `reload()`: read again, where they were read. One under way is written beside them as it ends.
     pub(super) fn read_reviews_again(&mut self) {
         if std::mem::take(&mut self.reviews.read) {
-            (self.reviews.books, self.reviews.unread) = (Vec::new(), Vec::new());
             self.load_reviews();
         }
     }
@@ -256,6 +270,9 @@ impl Duels {
 
     /// `start(id, record)`: the replay on the table reviewed, by the search in use.
     pub(super) fn review(&mut self, app: &App) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         if self.reviewing() {
             return;
         }
@@ -276,7 +293,7 @@ impl Duels {
             id: r.id.clone(),
             record: DuelCodec::encode(&r.record).unwrap_or_default(),
             created: r.record.header.created,
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             version: version_in_use(&self.store),
             field: field_of(app),
@@ -298,6 +315,9 @@ impl Duels {
 
     /// What the review has told since it was last asked. Whether it told anything.
     pub(super) fn hear_the_review(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.reviews.running.as_ref().and_then(|r| r.work.next()) {
             heard = true;
@@ -384,7 +404,7 @@ impl Duels {
     pub(super) fn teach(&self, app: &App, chosen: &[Lesson]) -> String {
         let deck = self.replay.as_ref().and_then(|r| Some(Self::ais_deck(r, self.review_of(&r.id)?)?.1));
         let drafts: Vec<_> = chosen.iter().map(|l| l.draft.clone()).collect();
-        let said = deck.map(|deck| playbooks::keep(app, deck, &drafts)).unwrap_or_default();
+        let said = deck.map(|deck| playbooks::keep(app, deck, &drafts, None)).unwrap_or_default();
         // The playbook holds them now: what is left is worked out again.
         *self.reviews.lessons.borrow_mut() = None;
         said

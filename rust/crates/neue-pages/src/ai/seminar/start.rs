@@ -1,11 +1,12 @@
 //! Before a seminar is recorded (`SeminarStartDialog`): what it keeps, where, and that the microphone is the seminar's while
-//! it records. Start is the person's press; recording is not here yet, and says so.
+//! it records. Start is the person's press.
 
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::Node;
 use neue_kit::press::Press;
 
 use crate::ai::context::{form, labelled};
+use crate::seminars::Seminars;
 use crate::shell::{After, App, Dialog};
 
 const TITLE: &str = "Record a seminar";
@@ -16,6 +17,9 @@ struct Start;
 
 /// The dialog opened, where seminars are recorded at all: on a desk. Open already, it stays the one it is.
 pub fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if !app.android && !app.dialogs().any(|dialog| dialog.title(app) == TITLE) {
         app.open_dialog(Start);
     }
@@ -57,10 +61,15 @@ impl Dialog for Start {
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         match name {
-            LATER => return After::Closes,
-            START if app.builder.deck_id.is_some() => app.missing("Recording a seminar"),
-            _ => {}
+            LATER => After::Closes,
+            START => {
+                let begun = app.with(|s: &mut Seminars, app| {
+                    s.start(app);
+                    s.recording()
+                });
+                if begun { After::Closes } else { After::Stays }
+            }
+            _ => After::Stays,
         }
-        After::Stays
     }
 }

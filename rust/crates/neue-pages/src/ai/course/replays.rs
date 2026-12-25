@@ -1,7 +1,7 @@
 //! The replay library (`ReplayLibraryDialog.kt`, `ReplayShelf.kt`, `ReplayPlay.kt`): every `DuelingBook` replay kept on this
 //! computer, the courses' and the person's own, found by a player, a card or a course and read here a turn at a time beside
-//! the study's notes. What is kept is read away from the window. A replay is added through the study's browser, which is not
-//! here yet, and says so.
+//! the study's notes. What is kept is read away from the window. One is added, taken out and put on the table by the shelf
+//! itself ([`crate::study::shelf`]).
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -10,8 +10,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use neue_core::ai::course::course::{self, Course};
 use neue_core::ai::course::db_replay::{self, DbReplay};
 use neue_core::ai::course::replay_library::{self, Entry, Reading, Turn};
-use neue_core::duel::log::{DuelCodec, DuelGame};
-use neue_core::duel::replay::db_convert;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -23,12 +21,12 @@ use skia_safe::textlayout::TextAlign;
 use super::Studies;
 use super::monitor::pane;
 use crate::ai::lazy::Lazy;
-use crate::ai::stored;
 use crate::desk::Input;
 use crate::menus::Ask;
-use crate::pages::duel::duels::Duels;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Field, PageId};
+use crate::shell::choosing::{self, Choice};
+use crate::shell::{After, App, Dialog, Field};
+use crate::study::shelf::ReplayShelf;
 use crate::work::{Came, Work};
 
 const CLOSE: &str = "ai:replays:close";
@@ -91,14 +89,6 @@ type Listed = (Vec<Entry>, Vec<Entry>);
 /// A replay's words and the study's notes on it.
 type Opened = (Option<Reading>, Option<String>);
 
-/// A game made our own log: as it is written, since a log is one window's, and what of it the table holds.
-struct Made {
-    record: String,
-    moves: i32,
-    notes: usize,
-    unseen: usize,
-}
-
 /// The library, over the app.
 struct Library {
     kept: Option<Arc<Kept>>,
@@ -113,11 +103,10 @@ struct Library {
     opened: Option<Rc<Opened>>,
     game: i32,
     notes_shown: bool,
-    /// What went wrong, or was done.
-    said: Option<String>,
+    /// Which of the shelf's changes it was read as of.
+    version: u64,
     looking: Option<Work<Listed>>,
     reading: Option<Work<Opened>>,
-    playing: Option<Work<Result<Option<Made>, String>>>,
     list: Rc<Lazy>,
     turns: Rc<Lazy>,
 }
@@ -138,10 +127,9 @@ pub fn open(app: &mut App) {
         opened: None,
         game: 1,
         notes_shown: false,
-        said: None,
+        version: app.held::<ReplayShelf>().map_or(0, |shelf| shelf.version),
         looking: None,
         reading: None,
-        playing: None,
         list: Rc::default(),
         turns: Rc::default(),
     };
@@ -204,106 +192,30 @@ impl Library {
         self.shown.iter().find(|e| e.id == *id).or_else(|| self.all.iter().find(|e| e.id == *id))
     }
 
-    /// The replay at the address, added: it is opened once in the study's browser, which is not here yet.
+    /// The replay at the address, added: it is opened once in the study's browser.
     fn add(&mut self, app: &mut App) {
-        let url = kotlin::trim(&self.address).to_string();
-        self.address = String::new();
-        self.said = match db_replay::id(&url) {
-            None => Some("That is not a DuelingBook replay's address.".to_string()),
-            Some(id) => {
-                let there = self.all.iter().find(|e| e.id == id);
-                let said = there.map(|e| format!("Already in the library: {}.", e.label()));
-                if said.is_none() {
-                    app.missing("Adding a replay");
-                }
-                said
-            }
-        };
+        let url = std::mem::take(&mut self.address);
+        app.with(|shelf: &mut ReplayShelf, app| shelf.add(app, &url, ""));
     }
 
     /// A replay the person added taken out; a course's stays with its course.
-    fn remove(&mut self, app: &App) {
-        let Some((kept, e)) = self.kept.clone().zip(self.pick().filter(|e| e.added()).cloned()) else { return };
-        let index = format!("ai/{}", replay_library::index());
-        let read = |text: &str| replay_library::read_index(Some(text));
-        let Some(added) = stored::to_change(&kept.root, &index, read) else {
-            self.said = Some(
-                "That replay could not be taken out: the list of the ones you added does not read, so it is left as it is."
-                    .to_string(),
-            );
-            return;
-        };
-        let rest = replay_library::remove(&added, &e.id);
-        let wrote = replay_library::write_index(&rest)
-            .map_err(|why| format!("{why:?}"))
-            .and_then(|text| kept.root.write(&index, text.as_bytes()).map_err(|why| why.to_string()));
-        if let Err(why) = wrote {
-            self.said = Some(format!("That replay could not be taken out: {why}"));
-            return;
-        }
-        for path in [replay_library::raw(&e.id), replay_library::text(&e.id)] {
-            let _ = kept.root.remove_file(&format!("ai/{path}"));
-        }
-        kept.parsed.lock().unwrap_or_else(PoisonError::into_inner).remove(&e.id);
-        self.look(app);
+    fn remove(&mut self, app: &mut App) {
+        let Some(e) = self.pick().filter(|e| e.added()).cloned() else { return };
+        app.with(|shelf: &mut ReplayShelf, app| {
+            if let Err(why) = shelf.remove(app, &e) {
+                shelf.said = Some(why);
+            }
+        });
     }
 
     /// The game on show made our own log, to be stepped through on the Duel page.
-    fn play(&mut self, app: &App) {
-        let Some((kept, e)) = self.kept.clone().zip(self.pick().filter(|e| !e.held_out).cloned()) else { return };
+    fn play(&mut self, app: &mut App) {
+        let Some(e) = self.pick().filter(|e| !e.held_out).cloned() else { return };
         let reading = self.opened.as_ref().and_then(|opened| opened.0.as_ref());
-        let Some(n) = reading.and_then(|reading| played(reading, self.game).0) else { return };
-        let cards = Arc::clone(&app.builder.cards);
-        self.playing = Work::begin("ai-replay-play", app.waker.clone(), move |_, tell| {
-            let code = |name: &str| cards.by_name(name).map(|card| card.id.0);
-            let converted = kept.raw(&e).map(|raw| db_convert::convert(&raw, &e.label(), &code)).transpose();
-            let made = converted.map_err(|thrown| thrown.what.to_string()).and_then(|converted| {
-                let games = converted.flatten().map(|c| c.games).unwrap_or_default();
-                // Its place among the games, else the first.
-                let Some(game) = games.get(n - 1).or_else(|| games.first()) else { return Ok(None) };
-                let record = DuelCodec::encode(&game.record).map_err(|why| format!("{why:?}"))?;
-                let notes = usize::try_from(game.notes).unwrap_or(0);
-                Ok(Some(Made { record, moves: game.moves, notes, unseen: game.unseen }))
-            });
-            tell.say(made);
-        })
-        .ok();
-    }
-
-    /// The game made put on the table, and the page turned to it; what of it the table could not hold is said.
-    fn on_the_table(&mut self, app: &mut App, came: Result<Option<Made>, String>) {
-        let could_not = |why: &str| format!("That replay could not be played: {why}.");
-        let game = match came {
-            Ok(Some(game)) => game,
-            Ok(None) => {
-                self.said = Some("That replay holds no game to play on the table.".to_string());
-                return;
-            }
-            Err(why) => {
-                self.said = Some(could_not(&why));
-                return;
-            }
-        };
-        let Some(record) = DuelCodec::decode(&game.record) else {
-            self.said = Some(could_not("it did not read as a duel"));
-            return;
-        };
-        let name = record.name.clone();
-        let opened = DuelGame::of(&record).map_err(|thrown| thrown.what.to_string());
-        let opened = opened.map(|log| app.with(|duels: &mut Duels, _| duels.open_game(&name, &log)));
-        if let Err(why) = &opened {
-            self.said = Some(could_not(why));
+        let n = reading.and_then(|reading| played(reading, self.game).0).and_then(|n| i32::try_from(n).ok());
+        if let Some(n) = n {
+            app.with(|shelf: &mut ReplayShelf, app| shelf.play(app, &e, n));
         }
-        if opened != Ok(true) {
-            return;
-        }
-        let of = |n: usize, one: &str, end: &str| (n > 0).then(|| format!("{n} {one}{} {end}", s(n)));
-        let left = [of(game.notes, "play", "kept in words"), of(game.unseen, "card", "never shown")];
-        let said = std::iter::once(format!("Playing {name}: {} moves", game.moves)).chain(left.into_iter().flatten());
-        app.note(said.collect::<Vec<_>>().join(" \u{b7} "));
-        app.go(PageId::Duel, None);
-        // The page is turned on the next input, and this one is under way.
-        app.waker.wake();
     }
 
     fn takes(&mut self, app: &App, input: &Input<'_>) -> bool {
@@ -353,7 +265,7 @@ fn row(kit: &Kit, e: &Entry, chosen: bool) -> Node {
 }
 
 /// One turn: whose it is, and each thing done and said in it.
-fn turn(kit: &Kit, t: &Turn) -> Node {
+fn turn(kit: &Kit, chosen: Option<&Choice>, (of, t): (&str, &Turn)) -> Node {
     let whose =
         if t.n == 0 { "Before the first turn".to_string() } else { format!("Turn {} \u{b7} {}", t.n, t.player) };
     let lines = t.lines.iter().map(|line| {
@@ -367,8 +279,13 @@ fn turn(kit: &Kit, t: &Turn) -> Node {
             kit.words(&format!("{who}{}", line.text), false, false)
         }
     });
-    Node::column(0, Bias::START, std::iter::once(kit.label(&whose, true)).chain(lines).collect())
-        .with(Modifier::FillMaxWidth)
+    // A turn's lines are chosen as one, and not the words over them.
+    let lines = Node::column(0, Bias::START, lines.collect()).outside(vec![choosing::chooses_of(
+        kit,
+        chosen,
+        format!("{TURNS}:words:{of}:{}", t.n),
+    )]);
+    Node::column(0, Bias::START, vec![kit.label(&whose, true), lines]).with(Modifier::FillMaxWidth)
 }
 
 impl Library {
@@ -389,7 +306,7 @@ impl Library {
         })
     }
 
-    fn reader(&self, kit: &Kit) -> Node {
+    fn reader(&self, kit: &Kit, app: &App) -> Node {
         let Some(e) = self.pick() else {
             let none = "Choose a replay to read it: each game, turn by turn, with what the players said.";
             return kit.words(none, false, true);
@@ -415,12 +332,15 @@ impl Library {
         over.push(self.ways(kit, e, reading, notes.is_some()));
         let between = kit.px(tokens().grid.line as f32);
         let turns = Rc::clone(&self.turns);
-        let kit = kit.clone();
+        let (kit, chosen, id) = (kit.clone(), app.builder.chosen.clone(), e.id.clone());
         let under = if let Some(notes) = notes.filter(|_| self.notes_shown) {
             let notes = notes.to_string();
             Node::build((Bias::START, Bias::START), move |within| {
                 let size = (within.max_width, within.max_height);
-                turns.fitted((&kit, TURNS), size, (1, 0), |_| kit.words(&notes, false, false))
+                turns.fitted((&kit, TURNS), size, (1, 0), |_| {
+                    let name = format!("{TURNS}:notes:{id}");
+                    kit.words(&notes, false, false).outside(vec![choosing::chooses_of(&kit, chosen.as_ref(), name)])
+                })
             })
         } else {
             let (opened, game) = (Rc::clone(self.opened.as_ref().expect("it was read")), self.game);
@@ -428,7 +348,9 @@ impl Library {
                 let games = opened.0.iter().flat_map(|reading| &reading.games);
                 let of = games.into_iter().find(|g| g.n == game).map_or(&[][..], |g| &g.turns);
                 let size = (within.max_width, within.max_height);
-                turns.fitted((&kit, TURNS), size, (of.len(), between), |i| turn(&kit, &of[i]))
+                turns.fitted((&kit, TURNS), size, (of.len(), between), |i| {
+                    turn(&kit, chosen.as_ref(), (&format!("{id}:{game}"), &of[i]))
+                })
             })
         };
         pane(over, under)
@@ -473,17 +395,19 @@ impl Library {
             let field = kit.field_typed(said, Some(label), placeholder, caret, None);
             field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(of))]).weighted(1.0, true)
         };
+        let adding = app.held::<ReplayShelf>().is_some_and(|shelf| shelf.adding().is_some());
         let studying = app.held::<Studies>().is_some_and(|studies| studies.running);
         let why = if studying {
             Some("A course is being studied in the browser: pause it first")
         } else {
-            kotlin::is_blank(&self.address).then_some("Paste a replay's address first")
+            (adding || kotlin::is_blank(&self.address)).then_some("Paste a replay's address first")
         };
         let style = ActionStyle { disabled: why.is_some(), ..ActionStyle::default() };
         let row = vec![
             field(FIND, &self.find, "Find", "A player, a card, a course"),
             field(ADDRESS, &self.address, "Add a replay", "Its DuelingBook address"),
-            kit.action("Add the replay", style).pressing(Press::new(ADD).unless(why.is_some(), why)),
+            kit.action(if adding { "Adding\u{2026}" } else { "Add the replay" }, style)
+                .pressing(Press::new(ADD).unless(why.is_some(), why)),
         ];
         Node::row(kit.px(tokens().grid.gutter as f32), Bias::END, row).with(Modifier::FillMaxWidth)
     }
@@ -513,11 +437,11 @@ impl Dialog for Library {
         let grid = tokens().grid;
         let (line, unit) = (kit.px(grid.line as f32), kit.px(grid.unit as f32));
         let mut parts = vec![self.fields(kit, app)];
-        if let Some(said) = &self.said {
+        if let Some(said) = app.held::<ReplayShelf>().and_then(|shelf| shelf.said.as_deref()) {
             parts.push(kit.words(said, false, false).outside(vec![Modifier::Padding(0, unit * 2, 0, 0)]));
         }
         let pane = |of: Node| Node::column(0, Bias::START, vec![of]);
-        let (list, words) = (pane(self.shelf(kit)), pane(self.reader(kit).weighted(1.0, false)));
+        let (list, words) = (pane(self.shelf(kit)), pane(self.reader(kit, app).weighted(1.0, false)));
         let (both, most) = if room >= kit.px(720.0) {
             let sides = vec![list.weighted(0.9, true), words.weighted(1.6, true)];
             (Node::row(kit.px((grid.gutter * 2) as f32), Bias::START, sides), 600.0)
@@ -603,6 +527,15 @@ impl Dialog for Library {
 
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         let mut heard = false;
+        // One was added, or taken out.
+        let version = app.held::<ReplayShelf>().map_or(0, |shelf| shelf.version);
+        if version != self.version {
+            self.version = version;
+            if let Some(kept) = &self.kept {
+                kept.parsed.lock().unwrap_or_else(PoisonError::into_inner).clear();
+            }
+            self.look(app);
+        }
         // Opened before the courses were read.
         let courses = app.held::<Studies>().map(Studies::courses).filter(|now| now.len() != self.courses.len());
         if let Some(now) = courses {
@@ -624,12 +557,6 @@ impl Dialog for Library {
             }
             _ => {}
         }
-        match self.playing.as_ref().and_then(Work::next) {
-            Some(Came::Found(game)) => self.on_the_table(app, game),
-            Some(Came::Died(why)) => self.on_the_table(app, Err(why)),
-            _ => return heard,
-        }
-        self.playing = None;
-        true
+        heard
     }
 }

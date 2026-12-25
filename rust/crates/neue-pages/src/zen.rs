@@ -25,6 +25,7 @@ use skia_safe::M44;
 
 use crate::desk::Outcome;
 use crate::faces::Slot;
+use crate::feel::{Event, felt};
 use crate::fingers::FingerPhase;
 use crate::foil;
 use crate::groups::Placer;
@@ -600,6 +601,8 @@ pub struct Zen {
     asked: Option<i64>,
     hand: Option<Hand>,
     fingers: Vec<(i32, At)>,
+    /// A finger is doing what is done now: it feels what a mouse does not.
+    touched: bool,
     clicked: Option<(i32, i64)>,
     /// Where the pointer is in the window, and what turns the deck toward it.
     pointer: Option<At>,
@@ -632,6 +635,7 @@ impl Zen {
             asked: None,
             hand: None,
             fingers: Vec::new(),
+            touched: false,
             clicked: None,
             pointer: None,
             dream: LeanField::dreamy(),
@@ -718,7 +722,13 @@ impl Zen {
     fn put_down(&mut self, group: &[i32], key: i32) {
         self.layer.carrying.replace(Vec::new());
         let homes = self.layer.homes();
-        self.layer.arrangement.borrow_mut().drop_all(group, key, &homes);
+        let mut arrangement = self.layer.arrangement.borrow_mut();
+        arrangement.drop_all(group, key, &homes);
+        // Joining a block is felt by a finger. As in Kotlin, one carried out onto the table is of its own block still, and is felt
+        // too.
+        if self.touched && arrangement.block_of(key, &homes).len() > group.len() {
+            felt(Event::Snapped);
+        }
     }
 
     /// The phase is another now: the fades sent on their way.
@@ -769,6 +779,9 @@ impl Zen {
 
     /// When it next wants a tick at `time`; none while nothing of it moves.
     pub(crate) fn wakes(app: &App, page: PageId, time: i64) -> Option<i64> {
+        if crate::GUESTS_ALONE {
+            return None;
+        }
         let zen = &app.zen;
         let floats = zen.layer.deep.get() > 0.0 && Self::may_float(app, time);
         if zen.moving() || floats || zen.dreamt.is_some() || !zen.dream.settled() {
@@ -784,7 +797,11 @@ impl Zen {
 
 /// A tick at `time`. Whether the page is to be laid out again: a phase came or went. What only moves is painted again.
 pub(crate) fn tick(app: &mut App, page: PageId, time: i64) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let mut zen = std::mem::take(&mut app.zen);
+    let stood = zen.stands();
     let was = (zen.phase, zen.layer.groups.get(), zen.layer.deep.get() > 0.0);
     let (may, auto) = (eligible(app, page), by_itself(app));
     if may && !zen.waiting {
@@ -846,7 +863,9 @@ pub(crate) fn tick(app: &mut App, page: PageId, time: i64) -> bool {
         app.faces.lights().again();
     }
     // Come to rest, the deck stands somewhere else: laid out once more, it is found and read there.
+    // And once the last of it has faded, its corner is there no more to be read or pressed.
     let changed = home
+        || (stood && !zen.stands())
         || (on_its_way && !zen.deep.moving())
         || was != (zen.phase, zen.layer.groups.get(), zen.layer.deep.get() > 0.0);
     app.zen = zen;
@@ -1050,6 +1069,20 @@ impl Zen {
         slop: f32,
         time: i64,
     ) -> Outcome {
+        self.touched = true;
+        let outcome = self.fingered(lights, (id, at, on), what, slop, time);
+        self.touched = false;
+        outcome
+    }
+
+    fn fingered(
+        &mut self,
+        lights: &Lights,
+        (id, at, on): (i32, At, Option<i32>),
+        what: FingerPhase,
+        slop: f32,
+        time: i64,
+    ) -> Outcome {
         match what {
             FingerPhase::Down => {
                 self.fingers.push((id, at));
@@ -1144,6 +1177,9 @@ fn row(kit: &Kit, app: &App) -> Node {
 
 /// What zen puts over the whole window: the box being dragged, and the corner's buttons.
 pub(crate) fn over(kit: &Kit, app: &App) -> Vec<Node> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
     let zen = &app.zen;
     if !zen.stands() {
         return Vec::new();
@@ -1152,7 +1188,8 @@ pub(crate) fn over(kit: &Kit, app: &App) -> Vec<Node> {
     let mark = Node::space().with(Modifier::FillMaxSize).with(Modifier::Draw(layer.marquee(kit)));
     let faint = Fade(Rc::new(move || {
         let shown = layer.corner.get();
-        if shown <= 0.001 { Seen::Gone } else { Seen::Drawn(shown * 0.7 * layer.deep.get()) }
+        let seen = shown * layer.deep.get();
+        if seen <= 0.001 { Seen::Gone } else { Seen::Drawn(seen * 0.7) }
     }));
     let corner = Node::stack((Bias::END, Bias::END), vec![row(kit, app).outside(vec![Modifier::Fade(faint)])]);
     vec![corner.with(Modifier::FillMaxSize), mark]

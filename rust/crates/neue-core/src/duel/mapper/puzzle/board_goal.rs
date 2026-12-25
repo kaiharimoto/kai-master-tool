@@ -6,6 +6,8 @@
 use crate::duel::effects::fx_state::FxTable;
 use crate::duel::search::battle_plan;
 use crate::duel::search::turn_value::{self, TurnValue};
+use crate::json::Element;
+use crate::kotlinx::{Config, Failure, Typed};
 
 use super::super::board_read;
 
@@ -33,6 +35,87 @@ pub enum BoardGoal {
     Control(i32),
     /// `All(all)`.
     All(Vec<BoardGoal>),
+}
+
+/// The kinds of goal as a file has them, by their serial names.
+mod stored {
+    use super::BoardGoal;
+    use crate::{kotlinx_class, kotlinx_sealed};
+
+    kotlinx_class! {
+        /// "Leave them at": 0 unless it says, and always written.
+        pub struct Left { "atMost" always => pub at_most: i32 = 0 }
+    }
+    kotlinx_class! {
+        /// At most so many.
+        pub struct Most { "atMost" => pub at_most: i32 }
+    }
+    kotlinx_class! {
+        /// At least so many.
+        pub struct Least { "atLeast" => pub at_least: i32 }
+    }
+    kotlinx_class! {
+        /// A card by its passcode.
+        pub struct Card { "code" => pub code: i32 }
+    }
+    kotlinx_class! {
+        /// Every one of them.
+        pub struct Each { "all" => pub all: Vec<BoardGoal> }
+    }
+    kotlinx_sealed! {
+        /// `BoardGoal`.
+        pub enum Goal {
+            TheirLp(Left) = "their-lp",
+            YourLp(Least) = "your-lp",
+            TheirFieldClear = "their-field-clear",
+            TheirMonsters(Most) = "their-monsters",
+            TheirAnswers(Left) = "their-answers",
+            Interruptions(Least) = "interruptions",
+            Negates(Least) = "negates",
+            Bodies(Least) = "bodies",
+            Control(Card) = "control",
+            All(Each) = "all",
+        }
+    }
+}
+
+impl Typed for BoardGoal {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        use stored::Goal as G;
+        Ok(match G::read(element, config)? {
+            G::TheirLp(x) => Self::TheirLp(x.at_most),
+            G::YourLp(x) => Self::YourLp(x.at_least),
+            G::TheirFieldClear => Self::TheirFieldClear,
+            G::TheirMonsters(x) => Self::TheirMonsters(x.at_most),
+            G::TheirAnswers(x) => Self::TheirAnswers(x.at_most),
+            G::Interruptions(x) => Self::Interruptions(x.at_least),
+            G::Negates(x) => Self::Negates(x.at_least),
+            G::Bodies(x) => Self::Bodies(x.at_least),
+            G::Control(x) => Self::Control(x.code),
+            G::All(x) => Self::All(x.all),
+        })
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        use stored::{Card, Each, Goal as G, Least, Left, Most};
+        match self {
+            Self::TheirLp(n) => G::TheirLp(Left { at_most: *n }),
+            Self::YourLp(n) => G::YourLp(Least { at_least: *n }),
+            Self::TheirFieldClear => G::TheirFieldClear,
+            Self::TheirMonsters(n) => G::TheirMonsters(Most { at_most: *n }),
+            Self::TheirAnswers(n) => G::TheirAnswers(Left { at_most: *n }),
+            Self::Interruptions(n) => G::Interruptions(Least { at_least: *n }),
+            Self::Negates(n) => G::Negates(Least { at_least: *n }),
+            Self::Bodies(n) => G::Bodies(Least { at_least: *n }),
+            Self::Control(code) => G::Control(Card { code: *code }),
+            Self::All(all) => G::All(Each { all: all.clone() }),
+        }
+        .write(config)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
+    }
 }
 
 fn lp(t: &FxTable, seat: i32) -> i32 {

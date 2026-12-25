@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-visual">
+<title>The Lounge</title>
+<style>
+  :root { color-scheme: light dark; --paper: #fbfbf8; --ink: #111; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #121212; --ink: #eee; } }
+  html, body { margin: 0; height: 100%; width: 100%; overflow: hidden; background: var(--paper); color: var(--ink); overscroll-behavior: none; }
+  /* A finger held on a card is the page's own: no magnifier, no copying, no menu of the phone's, and no grey flash. */
+  body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #typed { -webkit-user-select: text; user-select: text; }
+  canvas { position: fixed; left: 0; top: 0; touch-action: none; outline: none; }
+  /* What a soft keyboard types into: under the page, never seen, and never so small that a phone zooms to it. */
+  #typed { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; border: 0; padding: 0; }
+  #loading { font: 13px/1.4 system-ui, sans-serif; position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
+  #loading[hidden] { display: none; }
+</style>
+</head>
+<body data-long="0">
+<canvas id="page" tabindex="0" role="application" aria-label="The Lounge"></canvas>
+<input id="typed" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-label="What you type">
+<div id="loading" role="status">The Lounge</div>
+<noscript><style>#loading { display: none; } p { padding: 24px; }</style><p>The Lounge needs JavaScript, which is turned off in this browser.</p></noscript>
+<script>
+  // In words the oldest browser reads, before anything it may not: what cannot run the page is told so and shown no empty one.
+  (function () {
+    var says = document.getElementById('loading');
+    var old = 'This browser cannot run the Lounge: it is too old, or has WebAssembly turned off. Open the address in a current Chrome, Edge, Firefox or Safari.';
+    var stops = function (why) { if (!window.stopped) { window.stopped = true; says.textContent = why; says.hidden = false; } };
+    // Exceptions, whole numbers cut from fractions and signs carried over: Chrome and Edge 95, Firefox 100, Safari 15.2.
+    var tries = [0,97,115,109,1,0,0,0, 1,4,1,96,0,0, 3,2,1,0, 10,20,1,18,0, 6,64,25,11, 67,0,0,0,0,252,0,26, 65,0,192,26, 11];
+    var runs = false;
+    try { runs = WebAssembly.validate(new Uint8Array(tries)); } catch (e) { runs = false; }
+    if (!runs) stops(old);
+    window.addEventListener('error', function (e) {
+      // Once the page is up it answers for itself.
+      // An extension's fault is not the page's.
+      if (window.opened || window.stopped || !e.message || String(e.filename).indexOf(location.origin + '/') !== 0) return;
+      stops(/SyntaxError/.test(e.message) ? old : 'The Lounge could not start. Reload the page to try again.');
+    });
+  })();
+</script>
+<script src="page.js"></script>
+</body>
+</html>

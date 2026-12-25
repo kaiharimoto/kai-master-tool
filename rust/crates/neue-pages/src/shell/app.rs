@@ -2,7 +2,7 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -12,12 +12,14 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
+use neue_core::ydk::deck_file;
 use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
 use neue_store::Database;
 
 use super::ambient::Ambient;
-use super::dialog::{self, After, Dialog};
+use super::choosing;
+use super::dialog::{self, After, Dialog, Stands};
 use super::menu::{self, Menu};
 use super::meter::FrameMeter;
 use super::notes::{Note, Notes};
@@ -33,7 +35,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -69,9 +71,29 @@ impl Work {
     }
 }
 
+/// What a window with no way to a model says. Each hands its own over as it opens its data folder (`neue_runs::talk::answers`), so
+/// this is said only where that could not be used.
+pub(crate) const UNREACHED: &str = "Ai cannot work in this window: the app's data folder could not be used as it opened. Close the \
+                                    app and open it again.";
+
 /// The words for something of the Kotlin app's that is not here yet.
 pub(crate) fn not_here(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
+}
+
+/// The same of a key, which is kept in that folder.
+pub(crate) const UNKEPT: &str = "Nothing was saved: the app's data folder could not be used as it opened. Close the app and open it \
+                                 again.";
+
+/// A press from its going down to its coming up, on the clock the inputs are on.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Tapped {
+    /// When it went down.
+    pub down: i64,
+    /// When it came up.
+    pub up: i64,
+    /// Where it went down, in pixels.
+    pub at: (f32, f32),
 }
 
 /// The app as every page sees it. Drawing reads it; a page's hands change it.
@@ -85,7 +107,7 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
-    /// Whoever can reach a model for a page; none in a version that holds nobody who can.
+    /// Whoever can reach a model for a page; none where the data folder could not be used as the window opened, and for a scene.
     pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
@@ -98,12 +120,19 @@ pub struct App {
     pub holding: Holding,
     /// Whether the system has a share sheet (`Platform.canShare`).
     pub shares: bool,
+    /// Whether this is the Lounge's page in a friend's browser ([`crate::lounge::guest`]): one page, its bar its own, and no
+    /// keys but the duel's.
+    pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
+    /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
+    pub unmetered: fn() -> bool,
+    /// What it last said, and when ([`App::on_free_network`]).
+    pub(super) network: Cell<Option<(i64, bool)>>,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -128,6 +157,8 @@ pub struct App {
     pub scrolls: HashMap<String, f32>,
     /// What only the window can answer, for it to take.
     pub asked: Vec<Ask>,
+    /// The last press that chose something: when it went down and came up, and where.
+    pub tapped: Tapped,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
     /// Whether a screen reader listens to the window.
@@ -137,6 +168,8 @@ pub struct App {
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// Whether what is done now is done by Claude at the desk, for the person (`OperatorActing`): a move of the duel's says so.
+    pub at_desk: bool,
     /// The person asked for the app to end and start again.
     pub start_again: bool,
     /// The frame meter, while it is shown.
@@ -259,9 +292,12 @@ impl App {
             shares: false,
             dropping: false,
             holding: Holding::default(),
+            guest: false,
             android: false,
             device: "This computer".into(),
             zone: |_| 0,
+            unmetered: || true,
+            network: Cell::new(None),
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -274,9 +310,11 @@ impl App {
             ime: 0,
             scrolls: HashMap::new(),
             asked: Vec::new(),
+            tapped: Tapped::default(),
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            at_desk: false,
             start_again: false,
             meter: None,
             memory: None,
@@ -333,7 +371,7 @@ impl App {
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
     /// changed any.
-    pub(super) fn follow_builder(&mut self) -> bool {
+    pub(crate) fn follow_builder(&mut self) -> bool {
         if self.builder.prefs == Preferences::of(&self.settings, self.builder.prefs.search_effects) {
             return false;
         }
@@ -444,6 +482,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page it is about to turn to.
+    pub fn going(&self) -> Option<PageId> {
+        self.going.as_ref().map(|(page, _)| *page)
+    }
+
     /// The page on show, or the one asked for that the window is about to turn to (`neue.page`).
     pub fn page(&self) -> PageId {
         self.going.as_ref().map_or(self.on, |(page, _)| *page)
@@ -459,11 +502,6 @@ impl App {
         self.out = HashSet::new();
     }
 
-    /// The page it is about to turn to.
-    pub fn going(&self) -> Option<PageId> {
-        self.going.as_ref().map(|(page, _)| *page)
-    }
-
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
     pub fn run(&mut self, action: DeskAction) {
         self.doing.push(action);
@@ -472,17 +510,23 @@ impl App {
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
-        let presented =
-            present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
+        let written = effects::follow(self);
+        let presented = present::holder::follow(self)
+            | present::takes::follow(self)
+            | crate::pages::present::show_takes(self)
+            | crate::pages::present::with_ai::watch(self);
         let taken = shot::follow(self);
-        let listed = lists::follow(self);
         remote::follow(self);
+        let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || presented || taken || found
+        field::beside(self) || ruled || read || judged || written || presented || taken || found
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -503,14 +547,24 @@ impl App {
         first
     }
 
+    /// Why nothing here can reach a model, said before anything a person could mend: the window was given no way to one, since
+    /// it has no folder. None in a window that opened as it should.
+    pub(crate) fn unreached(&self) -> Option<String> {
+        (self.folder.is_none() && self.models.is_none()).then(|| UNREACHED.to_string())
+    }
+
     /// Says that `what` is one of the Kotlin app's that has not been brought over yet.
     pub fn missing(&mut self, what: &str) {
-        self.note(not_here(what));
+        // A friend in a browser has no other app to go to.
+        self.note(if self.guest { format!("{what} is not on the Lounge's page.") } else { not_here(what) });
     }
 
     /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
     /// take, else the card's that is read; a deck's file is the builder's next deck.
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         self.dropping = false;
         if own_art::is_picture(bytes) {
             // Ai's panel takes it where it stands open: its head says so while one is carried over the window.
@@ -533,8 +587,8 @@ impl App {
             return;
         }
         if imports::is_deck(name) {
-            // What is not UTF-8, a comment in an old program's file, is passed over, as Import passes over it.
-            imports::document(self, name, &String::from_utf8_lossy(bytes));
+            // What is no letter, in a comment of an old program's file, is passed over, as Import passes over it.
+            imports::document(self, name, &deck_file::text(bytes));
         } else {
             self.note("That is not a deck file or a picture Neue can read.");
         }
@@ -543,6 +597,19 @@ impl App {
     /// Whether the page on show took a file for itself.
     fn takes(&mut self, name: &str, bytes: &[u8]) -> bool {
         self.taking.is_some_and(|taking| taking(self, name, bytes))
+    }
+
+    /// Whether the network costs nothing, asked of the system at most each half minute: a frame may ask.
+    pub fn on_free_network(&self) -> bool {
+        const KEPT: i64 = 30_000;
+        match self.network.get() {
+            Some((at, free)) if (0..KEPT).contains(&(self.time - at)) => free,
+            _ => {
+                let free = (self.unmetered)();
+                self.network.set(Some((self.time, free)));
+                free
+            }
+        }
     }
 
     /// Opens a dialog over what is open.
@@ -559,7 +626,13 @@ impl App {
     pub fn close_dialog(&mut self) -> bool {
         let closed = self.dialogs.pop();
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+        choosing::shut(self, self.dialogs.len());
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
+    }
+
+    /// Whether a dialog has the whole window, so that nothing of the page under it is seen.
+    pub(crate) fn wholly_covered(&self) -> bool {
+        self.dialogs.iter().any(|dialog| dialog.stands() == Stands::Whole)
     }
 
     /// Whether a dialog of type `T` is open.
@@ -567,8 +640,20 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// The dialog on top, where it is a `D`, with the app beside it.
+    pub(crate) fn with_top<D: Dialog>(&mut self, does: impl FnOnce(&mut D, &mut App)) {
+        let Some(mut top) = self.dialogs.pop_if(|top| (&**top as &dyn Any).is::<D>()) else { return };
+        if let Some(own) = (&mut *top as &mut dyn Any).downcast_mut() {
+            does(own, self);
+        }
+        self.dialogs.push(top);
+    }
+
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
     pub(crate) fn shut<T: Dialog>(&mut self) {
+        if let Some(at) = self.dialogs.iter().position(|dialog| (dialog.as_ref() as &dyn Any).is::<T>()) {
+            choosing::shut(self, at);
+        }
         self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
         // One that closes itself is off the list while it is asked.
         self.shut = Some(TypeId::of::<T>());
@@ -582,7 +667,7 @@ impl App {
     }
 
     /// The newest dialog, changed with the app beside it; it closes when `change` says so. None when no dialog is open.
-    pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
+    pub(crate) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
         (self.shut, self.finished) = (None, false);
@@ -593,16 +678,25 @@ impl App {
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
         } else {
             self.scrolls.remove(&dialog::scroll(at));
+            choosing::shut(self, at);
         }
         Some(said)
     }
 
     /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
     pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
-        let mut open = std::mem::take(&mut self.dialogs);
+        let mut open = Vec::new();
         let mut changed = false;
-        for dialog in &mut open {
+        for mut dialog in std::mem::take(&mut self.dialogs) {
+            self.shut = None;
             changed |= dialog.settle(self, drawn);
+            if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
+                self.scrolls.remove(&dialog::scroll(open.len()));
+                choosing::shut(self, open.len());
+                changed = true;
+            } else {
+                open.push(dialog);
+            }
         }
         open.append(&mut self.dialogs);
         self.dialogs = open;

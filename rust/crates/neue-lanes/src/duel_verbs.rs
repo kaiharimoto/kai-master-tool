@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{DuelAction, Place, Zone};
+use neue_core::duel::seats::DuelSeats;
 use neue_core::duel::selection::{self, Plan};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::text::{Eyes, notation};
@@ -63,6 +64,22 @@ fn zone_of(word: &str) -> Zone {
     Zone { seat: parts[1].parse().expect("a seat"), kind, index: parts[3].parse().expect("an index") }
 }
 
+/// Whether a card's face is shown: through no eyes in particular, each seat's and both, with one pile open or none.
+fn faces(s: &DuelState, u: i32) -> String {
+    let piles = (0..2).flat_map(|side| PileKind::ENTRIES.iter().map(move |kind| Some((side, *kind))));
+    let of = |strip| {
+        let eyes: [&[i32]; 4] = [&[], &[0], &[1], &[0, 1]];
+        eyes.map(|eyes| if DuelSeats::shown(s, u, eyes, strip) { "1" } else { "0" }).concat()
+    };
+    std::iter::once(None).chain(piles).map(of).collect::<Vec<_>>().join(" ")
+}
+
+/// Whether a card lies in the Deck of nobody's eyes, each seat's and both.
+fn own_decks(s: &DuelState, u: i32) -> String {
+    let eyes: [&[i32]; 4] = [&[], &[0], &[1], &[0, 1]];
+    eyes.map(|eyes| if DuelSeats::own_deck(s, u, eyes) { "1" } else { "0" }).concat()
+}
+
 fn made(s: &Rc<DuelState>, eyes: Eyes<'_>, uid: i32, verb: DuelVerb, with: &With<'_>) -> Result<Value, Thrown> {
     verbs::actions(s, eyes.seat, uid, verb, eyes.catalog, with, &mut Cancels).map(|r| result_json(&r))
 }
@@ -77,12 +94,19 @@ fn verb_asked(ask: &Value, s: &Rc<DuelState>, eyes: Eyes<'_>, line: &Value) -> R
                 .iter()
                 .map(|v| verbs::zone_kind(s, seat, u, *v, catalog).map_or("-", ZoneKind::serial_name))
                 .collect::<Vec<_>>();
+            let to = [true, false].map(|shown| {
+                let default = verbs::default_to(s, seat, u, catalog, shown).serial_name();
+                format!("{default}: {}", names(verbs::offered_to(s, seat, u, catalog, None, shown, false)))
+            });
             json!([
                 verbs::default_verb(s, seat, u, catalog).serial_name(),
                 names(verbs::offered(s, seat, u, catalog, None)),
                 zones.join(" "),
                 verbs::can_attack(s, seat, u).to_string(),
                 s.card(u).map_or_else(|| "none".to_string(), |c| screaming(&verbs::kind_of(c, catalog))),
+                verbs::field_zone(s.card(u).map(Rc::as_ref), catalog).unwrap_or("-"),
+                to.join(" | "),
+                names(verbs::offered_to(s, seat, u, catalog, None, false, true)),
             ])
         }
         "every" => {
@@ -245,7 +269,9 @@ fn selected(ask: &Value, s: &Rc<DuelState>, eyes: Eyes<'_>, line: &Value) -> Val
                 label(false),
                 named(&blind),
                 selection::row_of(s, u, &in_hand(s)),
-                selection::row_of(s, u, &shown)
+                selection::row_of(s, u, &shown),
+                faces(s, u),
+                own_decks(s, u)
             ])
         }
         "range" => {

@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai.course
 
 import kotlinx.coroutines.NonCancellable
+import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,8 @@ import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.MetaAnswer
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
+import com.kaiharimoto.neue.ai.forgetDeckLearning
+import com.kaiharimoto.neue.ai.keepReview
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
@@ -133,6 +136,11 @@ class CourseStudies(private val ai: AiState) {
 
     private val files get() = ai.files
 
+    /** The browser and the waits, which a test hands of its own: a made-up site, and nobody waiting (`StudyFixtureTest`). */
+    internal var missing: (String) -> String? = WebSurfaces::missing
+    internal var launch: suspend (File, String, String) -> WebSurface = { at, start, custom -> WebSurfaces.launch(at, start, custom, visible = true) }
+    internal var rest: suspend (Long) -> Unit = { delay(it) }
+
     /** Where the study's browser keeps its profile: the person's login to the course, on this device alone. */
     val profile: File get() = File(Platform.dataDir, PROFILE)
 
@@ -147,7 +155,7 @@ class CourseStudies(private val ai: AiState) {
         val url = start.trim().let { if (it.startsWith("http://", true)) "https://" + it.substringAfter("://") else it }
         val deckId = ai.h.builder.deckId ?: return null.also { problem = "Save the deck first: the course is studied for its guide." }
         if (!url.startsWith("https://", ignoreCase = true) || BrowseGuard.host(url).isBlank()) return null.also { problem = "That is not a course's address." }
-        WebSurfaces.missing(ai.prefs.courseBrowser)?.let { return null.also { _ -> problem = it } }
+        missing(ai.prefs.courseBrowser)?.let { return null.also { _ -> problem = it } }
         if (running) return null.also { problem = "A course is being studied already: stop it first." }
         refusal()?.let { return null.also { _ -> problem = it } }
         val deckName = ai.h.builder.deckName
@@ -237,7 +245,7 @@ class CourseStudies(private val ai: AiState) {
     fun resume() {
         val id = current?.id ?: return
         refusal()?.let { problem = it; return }
-        WebSurfaces.missing(ai.prefs.courseBrowser)?.let { problem = it; return }
+        missing(ai.prefs.courseBrowser)?.let { problem = it; return }
         afterJob(cancel = false) { load(id)?.let { run(goingOn(it)) } }
     }
 
@@ -255,6 +263,54 @@ class CourseStudies(private val ai: AiState) {
             current = null
             line = ""
         }
+    }
+
+    /**
+     * The deck [deckId] is out of the library, whoever deleted it, and what is kept for it goes next (B342): the study of a
+     * course for it stops, and so does a sitting of its exam; what their last step was still writing goes once they have
+     * ended. The course is kept, to be pointed at another deck ([repoint]).
+     */
+    fun deckGone(deckId: String) {
+        val sitting = ai.exams.deckGone(deckId)
+        // A review of what was learned of it alone: its Undo would write the deck's files again.
+        val its = DeckLearning.paths(deckId).toSet()
+        if (ai.review?.all { it.path in its } == true) ai.keepReview()
+        // A course studied to its end is done yet, on screen or not.
+        val id = current?.takeIf { it.deckId == deckId && (it.state != Course.State.DONE || running) }?.id
+        // What the others wrote went with the deck, and is no review either.
+        courses().filter { it.deckId == deckId && !it.reviewed && it.id != id }.forEach {
+            files.write(writesPath(it.id), "[]", whole = true)
+            save(it.copy(reviewed = true, guideBefore = ""))
+        }
+        if (id == null && sitting == null) return
+        if (id != null) {
+            awaitingLogin = false
+            line = "Stopping…"
+            closeBrowser()
+        }
+        afterJob(cancel = id != null) {
+            sitting?.join()
+            if (id != null) load(id)?.takeIf { it.deckId == deckId }?.let(::waitsForADeck)
+            if (gone(deckId)) ai.forgetDeckLearning(deckId)
+        }
+    }
+
+    /** Whether the library has no deck [deckId]; one that cannot be read is not taken for gone. */
+    private suspend fun gone(deckId: String): Boolean = try {
+        ai.h.deps.deckRepository.byId(deckId) == null
+    } catch (c: CancellationException) {
+        throw c
+    } catch (_: Exception) {
+        false
+    }
+
+    /** [course]'s deck was deleted: it waits for another to be pointed at. What it wrote went with the deck, and is no review. */
+    private fun waitsForADeck(course: Course) {
+        save(course.copy(state = Course.State.BLOCKED, note = DECK_GONE, reviewed = true, guideBefore = "", retryAt = 0, tries = 0))
+        files.write(writesPath(course.id), "[]", whole = true)
+        awaitingLogin = false
+        line = DECK_GONE
+        problem = null
     }
 
     /** A study waiting out the model's limit or the network ([StudyRetry]): it tries again now, from the same part. */
@@ -363,7 +419,7 @@ class CourseStudies(private val ai: AiState) {
         }
         current = going
         line = if (going.note == AWAITING_LOGIN) "Log in to the course in the browser window — Go on opens it — then press Begin." else StudyQueue.line(going)
-        if (going.state == Course.State.STUDYING && ai.configured && WebSurfaces.missing(ai.prefs.courseBrowser) == null) run(going)
+        if (going.state == Course.State.STUDYING && ai.configured && missing(ai.prefs.courseBrowser) == null) run(going)
     }
 
     /** Every course studied or begun, newest first. */
@@ -384,6 +440,8 @@ class CourseStudies(private val ai: AiState) {
         // h2b, behind its switch: the study is one task of a crew of its own, which holds the claims as their one holder.
         val asCrew = ai.prefs.studyAsCrew && ai.crews.here
         job = ai.scope.launch {
+            // Deleted as the app closed, or by another device while it was: nothing is learned for a deck there is none of.
+            if (gone(start.deckId)) return@launch waitsForADeck(start)
             if (!asCrew) {
                 ai.crews.jobsAlive += holder
                 ai.crews.board.take(holder, StudyClaims.study(start.deckId), wait = false)?.let { why ->
@@ -437,7 +495,7 @@ class CourseStudies(private val ai: AiState) {
             val wait = course.retryAt - System.currentTimeMillis()
             if (wait > 0 && course.state == Course.State.STUDYING) {
                 line = course.note.ifBlank { "Waiting to go on." }
-                delay(wait)
+                rest(wait)
                 // The wait is over: said so before the part runs again, or Try now would offer to start it over (1.1.47).
                 load(id)?.takeIf { it.state == Course.State.STUDYING }?.let { save(it.copy(retryAt = 0, note = "")) }
                 continue
@@ -622,7 +680,15 @@ class CourseStudies(private val ai: AiState) {
             val cues = s.captions()
             return Transcript.of(cues.firstOrNull { it.first < 0 }?.let { CaptionCues.parse(it.second) } ?: cues.map { (sec, words) -> Transcript.Line((sec * 1000).toLong(), words) })
         }
-        suspend fun stayed() = s.here().let { if (player.isEmpty()) StudyPage.same(it.url, page.url) else StudyPage.playerAt(it, player) }
+        val length = video.duration
+        suspend fun stayed(): Boolean {
+            // A page that is loading may not say where it is for a moment.
+            val at = runCatching { s.here() }.getOrElse { delay(1_000); s.here() }
+            if (player.isNotEmpty()) return StudyPage.playerAt(at, player)
+            // A player may write how far it is in the address under a name of its own: the same video is on the same page.
+            return StudyPage.same(at.url, page.url) ||
+                (place(at.url) == place(page.url) && length > 0 && s.video()?.let { kotlin.math.abs(it.duration - length) < 0.5 } == true)
+        }
         var transcript = caption()
         if (!stayed()) error(StudyPage.CHANGED)
         if (transcript.words > 0) monitor.reading("Watching chapter $n: ${chapter.title}", transcript.render(chapter.title), "ch. $n")
@@ -675,6 +741,8 @@ class CourseStudies(private val ai: AiState) {
             if (heard.words > transcript.words) transcript = heard
         }
         DiagnosticLog.note("video", null)
+        // Gone before anything was heard or seen: tried again, and not taken for watched.
+        if (played.left && transcript.words == 0 && thumbs.isEmpty()) error(StudyPage.CHANGED)
         val kept = keepFrames(c.id, n, shots, thumbs)
         if (transcript.words == 0 && kept.isEmpty()) {
             return Watched.Failed(if (started != "ok") "The video would not play: $started" else "Nothing could be heard or seen in the video.")
@@ -1433,7 +1501,7 @@ class CourseStudies(private val ai: AiState) {
     private suspend fun openBrowser(course: Course, start: String = BLANK): WebSurface = lock.withLock {
         browser?.takeIf { it.alive }?.let { return it }
         val asked = closes
-        val b = WebSurfaces.launch(profile, start, ai.prefs.courseBrowser, visible = true)
+        val b = launch(profile, start, ai.prefs.courseBrowser)
         if (asked != closes) {
             runCatching { b.close() }
             error("The browser was closed as it opened.")
@@ -1456,11 +1524,11 @@ class CourseStudies(private val ai: AiState) {
         // The person may be logging in to a course in that browser (1.1.52: the replay took the page from under them).
         if (awaitingLogin) error("The study's browser is waiting for you to log in to a course: press Begin first, or Stop.")
         if (receiving) error("A replay is being added already.")
-        WebSurfaces.missing(ai.prefs.courseBrowser)?.let { error(it) }
+        missing(ai.prefs.courseBrowser)?.let { error(it) }
         if (!DbReplays.isReplay(url)) error("That is not a DuelingBook replay's address.")
         receiving = true
         try {
-            val s = lock.withLock { browser?.takeIf { it.alive } ?: WebSurfaces.launch(profile, BLANK, ai.prefs.courseBrowser, visible = true).also { browser = it } }
+            val s = lock.withLock { browser?.takeIf { it.alive } ?: launch(profile, BLANK, ai.prefs.courseBrowser).also { browser = it } }
             // At a person's pace, as every load of the study's browser is.
             val got = paced { s.openReceiving(url, StudyPage::sendsReplay, REPLAY_WAIT_MS) }
             if (DbReplays.id(got.loaded.url) != DbReplays.id(url)) error("DuelingBook opened another page than the replay's: ${got.loaded.url}")
@@ -1505,9 +1573,9 @@ class CourseStudies(private val ai: AiState) {
         val (day, count) = profileLoads()
         if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || (day == now / DAY_MS && count >= HumanPace.DAILY)) {
             line = "Resting: it has read as many pages today as a person would. It goes on tomorrow."
-            delay(HumanPace.untilTomorrow(now))
+            rest(HumanPace.untilTomorrow(now))
         }
-        delay(HumanPace.wait(lastLoad, System.currentTimeMillis(), Random.nextDouble()))
+        rest(HumanPace.wait(lastLoad, System.currentTimeMillis(), Random.nextDouble()))
         val result = action()
         lastLoad = System.currentTimeMillis()
         id?.let(::load)?.let { save(HumanPace.loaded(it, lastLoad)) }
@@ -1531,7 +1599,10 @@ class CourseStudies(private val ai: AiState) {
         val course = load(courseId) ?: return "That course could not be read."
         val all = courses()
         CourseOrphans.refusal(course, deckId, deckIds, all, busy = running || ai.exams.running)?.let { return it }
-        save(CourseOrphans.repoint(course, deckId, deckName, System.currentTimeMillis()))
+        val moved = CourseOrphans.repoint(course, deckId, deckName, System.currentTimeMillis())
+        // It has a deck again: that it had none is said no more.
+        if (moved.note == DECK_GONE && current?.id == moved.id) line = ""
+        save(if (moved.note == DECK_GONE) moved.copy(note = "") else moved)
         return null
     }
 
@@ -1612,6 +1683,9 @@ class CourseStudies(private val ai: AiState) {
     companion object {
         /** The study's browser profile under the data folder: never synced, never backed up. */
         const val PROFILE = "browser"
+
+        /** What a course waits for whose deck was deleted (B342): the person points it at another. */
+        const val DECK_GONE = "Its deck was deleted."
 
         /** Words a page must show for the app to keep it as the chapter's text without asking Ai. */
         const val ENOUGH_WORDS = 150

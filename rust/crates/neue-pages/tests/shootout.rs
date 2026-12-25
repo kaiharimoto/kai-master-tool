@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use common::shootout::{self as made_up, Ask};
 use common::window::Window;
+use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::shootout::bench::shootout_results::Behind;
 use neue_core::shootout::model::trial::{Answer, Stratum};
@@ -716,6 +717,67 @@ fn the_results_say_what_is_called_and_every_number_opens_its_hands() {
     }
 }
 
+/// A classifier of Ai's own, let in here, sorts the hands: its classes stand beside the patterns, open their hands and move no
+/// number; one that arrived from another device is not offered.
+#[test]
+fn a_classifier_of_ai_s_own_is_read_beside_the_patterns_and_moves_no_number() {
+    let mut window = results(120);
+    let deck = window.ids()[0].clone();
+    let put = |window: &Window, path: &str, text: &str| {
+        let to = data(window, &format!("ai/{path}"));
+        fs::create_dir_all(to.parent().expect("a folder")).expect("made");
+        fs::write(to, text).expect("written");
+    };
+    let package = |name: &str, main: &str| {
+        format!(
+            r#"{{"name":"{name}","version":1,"kind":"classifier","summary":"x","main":{},"tests":""}}"#,
+            neue_core::json::to_text(&neue_core::json::Element::string(main))
+        )
+    };
+    let sorts = package(
+        "opener",
+        "function main(args, ygo) { var out = {}; for (var k in args.hands) out[k] = args.hands[k][0] % 2 ? 'odd one' : 'even one'; return { lines: [], answer: out }; }",
+    );
+    let breaks = package("breaks", "function main(args, ygo) { throw new Error('Not today.'); }");
+    let arrived = package("arrived", "function main(args, ygo) { return { lines: [], answer: {} }; }");
+    for (name, text) in [("opener", &sorts), ("breaks", &breaks), ("arrived", &arrived)] {
+        put(&window, &code_package::version(&deck, name, 1), text);
+    }
+    put(&window, &code_package::manifest(&deck), r#"{"inUse":{"opener":1,"breaks":1,"arrived":1}}"#);
+    let passed = r#"{"gates":[{"name":"tests pass twice","ok":true,"words":""}]}"#;
+    let here = |text: &str| format!(r#""{}":{passed}"#, code_tools::hash(text));
+    put(&window, &code_tools::admitted_path(&deck), &format!("{{{},{}}}", here(&sorts), here(&breaks)));
+
+    never(&window, "Also by Ai's code");
+    press(&mut window, "shootout:results");
+    press(&mut window, "shootout:results");
+    says(&window, "Also by Ai's code");
+    assert_eq!(s(&window).classifiers, ["breaks", "opener"]);
+    let was = numbers(&window);
+    press(&mut window, "shootout:by-code");
+    assert_eq!(window.menu(), ["None", "breaks", "opener"]);
+    press(&mut window, "menu:shootoutcode:opener");
+    assert_eq!(s(&window).by_code.as_deref(), Some("opener"), "{}", note(&window));
+    says(&window, "Ai's code's classes \u{2014} a reading of its own, never your ratings");
+    says(&window, "odd one");
+    assert_eq!(numbers(&window), was);
+    // A class's number opens its hands.
+    let class = called(&window, "shootout:behind:pattern").into_iter().find(|name| name.contains("odd one"));
+    press(&mut window, &class.expect("a class's number"));
+    let listed = s(&window).behind.as_ref().and_then(|listed| listed.trials.as_ref()).expect("read");
+    assert!(!listed.is_empty() && listed.iter().all(|(t, _)| t.hand[0] % 2 == 1), "{listed:?}");
+    window.key("escape");
+
+    // One that fails is said, and what stood stands.
+    press(&mut window, "shootout:by-code");
+    press(&mut window, "menu:shootoutcode:breaks");
+    assert!(note(&window).starts_with("Ai's code did not sort the hands: "), "{}", note(&window));
+    assert_eq!(s(&window).by_code.as_deref(), Some("opener"));
+    // Another target's hands are not those it sorted.
+    window.hands.app.with(|s: &mut Shootouts, app| s.choose_opponent(app, None));
+    assert_eq!(s(&window).by_code, None);
+}
+
 #[test]
 fn a_card_no_hand_has_shown_is_unrated_and_never_a_number() {
     let window = judged(Window::over(Form::Desk, (1920, 6000), 1.0, PageId::Builder), None, &Ask::of(3, View::Results));
@@ -1045,7 +1107,7 @@ fn against_an_opponent_two_cards_are_weighed_in_game_one() {
 
 // ---- what of Ai needs none -------------------------------------------------------------------------------------------
 
-const NOT_HERE: &str = "is not in this version yet";
+const NOT_HERE: &str = "Ai cannot work in this window: the app's data folder could not be used";
 
 /// Ai connected to `provider`, by a connection nothing here ever opens.
 fn connected(window: &mut Window, provider: &str) {
@@ -1099,7 +1161,7 @@ fn ai_not_connected_is_said_before_anything_is_pressed() {
 }
 
 #[test]
-fn every_press_that_would_ask_ai_says_it_is_not_here() {
+fn with_no_way_to_a_model_every_press_that_would_ask_ai_says_so() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
     connected(&mut window, "anthropic");
@@ -2408,4 +2470,17 @@ fn hands_that_come_by_a_sync_are_read_and_never_written_over() {
     press(&mut window, "shootout:begin");
     answered(&mut window);
     assert!(has(&kept(&window, Some(1)), "on the results"), "{:?}", kept(&window, Some(1)).trials.len());
+}
+
+/// A window whose data folder could not be used says that, and not to connect what no key could be kept for.
+#[test]
+fn with_no_folder_the_folder_is_what_is_said_and_not_the_connection() {
+    let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
+    says(&window, "Connect Ai first: Ai judges hands on a connection of yours.");
+    window.hands.app.folder = None;
+    window.settled();
+    says(&window, NOT_HERE);
+    never(&window, "Connect Ai first");
+    assert!(window.why_not("shootout:read").is_some_and(|why| why.contains(NOT_HERE)));
 }

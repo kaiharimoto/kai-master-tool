@@ -2,6 +2,7 @@
 //! and over the table's top edge what it waits on or that the duel has ended.
 
 use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::effects::fx_asks::DUEL;
 use neue_core::duel::state::{CardInst, DuelState};
 use neue_core::duel::text::words;
 use neue_core::duel::verbs::DuelVerb;
@@ -114,6 +115,11 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     }
     if let Some(card) = v.card(inst).filter(|_| sees) {
         out.push(kit.words(&card.description, false, false));
+        let b = &v.app.builder;
+        out.extend(b.effect.as_ref().map(|written| {
+            let parts = vec![kit.section("Effect as code"), written.node(kit, &b.cards, card, DUEL)];
+            Node::column(kit.px(6.0), Bias::START, parts)
+        }));
     }
     if sees {
         out.extend(shortcuts_of(v, inst.uid));
@@ -299,14 +305,19 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
 /// `DuelOverBar`: who won, and how, and what comes `after`, the one sentence under the other where they do not fit side by side.
 pub(super) fn over_bar(
     kit: &Kit,
-    after: bool,
+    duels: &Duels,
     s: &DuelState,
     end: (Option<i32>, &str),
     (width, height): (i32, i32),
 ) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
-    words.extend(after.then(|| kit.words(AFTER, false, true)));
+    let after = match &duels.net.room {
+        Some(room) => room.after(),
+        // A room says its own; neither is offered to who watches a match of Ai's.
+        None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
+    };
+    words.extend(after.map(|after| kit.words(after, false, true)));
     Node::flow(kit.px(12.0), Along::Start, 0, words).outside(vec![
         Modifier::WidthIn(0, width),
         Modifier::HeightIn(0, height),

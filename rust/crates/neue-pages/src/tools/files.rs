@@ -3,6 +3,7 @@
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar;
@@ -13,7 +14,7 @@ use neue_profile::DataRoot;
 use crate::shell::App;
 
 /// Ai's folder.
-const FOLDER: &str = "ai";
+pub(super) const FOLDER: &str = "ai";
 
 /// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
 fn said(root: &DataRoot, path: &str) -> Option<String> {
@@ -41,13 +42,13 @@ pub(crate) fn is_unread(app: &App, path: &str) -> bool {
 ///
 /// Kotlin asks three times, forty milliseconds apart. A tool here is answered on the window's own thread, so it is asked once
 /// and Ai is told to try again: the wait is Ai's, and the window never stands still for it.
-pub(super) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
+pub(crate) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
     let text = read(app, path);
     if text.is_none() && is_unread(app, path) { Err(unread(path)) } else { Ok(text) }
 }
 
 /// `UnreadableFile`, in words.
-pub(super) fn unread(path: &str) -> String {
+pub(crate) fn unread(path: &str) -> String {
     format!(
         "{path} is there but could not be read just now, so nothing was written and it is as it was. Another program may be holding it: try again in a moment."
     )
@@ -110,6 +111,25 @@ pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String>
     written.map_err(|why| why.to_string())
 }
 
+/// `files.soul(name)`: who Ai is, of what `kept` says; written first where nothing does. And whether it is to be written.
+pub fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
+    let Some(kept) = kept else { return (persona::default(name), true) };
+    // 1.0.43 to 1.0.45 wrote the British "duelling".
+    if !kept.contains("uelling") {
+        return (kept, false);
+    }
+    (kept.replace("duelling", "dueling").replace("Duelling", "Dueling"), true)
+}
+
+/// `files.soul(name)`, as the app reads it.
+pub(crate) fn soul(app: &App, name: &str) -> String {
+    let (soul, writes) = soul_of(read(app, persona::FILE), name);
+    if writes {
+        let _ = write(app, persona::FILE, &soul);
+    }
+    soul
+}
+
 /// `files.delete(path)`; nothing where it is not there.
 pub(crate) fn delete(app: &App, path: &str) {
     if let Some(root) = &app.folder {
@@ -170,3 +190,79 @@ pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
 
 /// The effects' folder.
 const EFFECTS: &str = "effects";
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+    use neue_profile::Scratch;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+
+    fn app() -> (Scratch, App) {
+        let folder = DataRoot::scratch().expect("a folder");
+        let state = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(state, Faces::new());
+        app.folder = Some(folder.root().clone());
+        (folder, app)
+    }
+
+    /// Whoever forgets to ask whether a file was read is still refused: what they made of nothing is never put over it, not even
+    /// once it can be read again, until they have.
+    #[test]
+    fn what_was_made_of_a_file_that_did_not_read_is_never_put_over_it() {
+        let (folder, app) = app();
+        write(&app, "MEMORY.md", "- the person's").expect("kept");
+        let at = |name: &str| folder.root().file_path(name).expect("a place");
+        std::fs::rename(at("ai/MEMORY.md"), at("ai/aside")).expect("aside");
+        std::fs::create_dir(at("ai/MEMORY.md")).expect("held");
+        assert_eq!(read(&app, "MEMORY.md"), None);
+        std::fs::remove_dir(at("ai/MEMORY.md")).expect("let go");
+        std::fs::rename(at("ai/aside"), at("ai/MEMORY.md")).expect("back");
+        assert_eq!(write(&app, "MEMORY.md", "- made of nothing"), Err(unread("MEMORY.md")));
+        assert_eq!(read(&app, "MEMORY.md").as_deref(), Some("- the person's"));
+        write(&app, "MEMORY.md", "- the person's, and one more").expect("it was read since");
+    }
+
+    /// A copy takes what it has none of, and keeps its own; and a deck that is its own copy is left alone.
+    #[test]
+    fn what_a_deck_carries_to_its_copy_goes_over_nothing_of_the_copys() {
+        let (_folder, app) = app();
+        for (path, text) in
+            [("guides/a.md", "- of a"), ("guides/a.book.json", "a's book"), ("guides/b.book.json", "b's own")]
+        {
+            write(&app, path, text).expect("kept");
+        }
+        carry_learning(&app, "a", "b");
+        carry_learning(&app, "a", "a");
+        let says = |path: &str| read(&app, path).unwrap_or_default();
+        assert_eq!((says("guides/b.md"), says("guides/b.book.json")), ("- of a".into(), "b's own".into()));
+        assert_eq!((says("guides/a.md"), says("guides/a.book.json")), ("- of a".into(), "a's book".into()));
+    }
+
+    /// Everything kept of a deck goes with it, wherever it stands, and nothing of another's.
+    #[test]
+    fn a_deck_deleted_takes_all_that_is_its_own_and_nothing_of_anothers() {
+        let (folder, _app) = app();
+        let root = folder.root();
+        let of = |deck: &str| -> Vec<String> {
+            let ours = deck_learning::paths(deck, &[]).into_iter().map(|path| format!("{FOLDER}/{path}"));
+            let mut all: Vec<String> = ours.chain(deck_learning::outside(deck)).collect();
+            all.push(format!("{EFFECTS}/{}", goldfish_result::path(deck)));
+            all.extend(deck_learning::folders(deck).iter().map(|dir| format!("{FOLDER}/{dir}/deep/one.json")));
+            all.push(format!("{}/one.wav", seminar::audio_dir(deck)));
+            all.push(format!("{EFFECTS}/{}/library/one.json", mapper_files::deck(deck)));
+            all
+        };
+        let (gone, stays) = (of("deck-1"), of("deck-10"));
+        for path in gone.iter().chain(&stays) {
+            root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+            root.write(path, b"kept").expect("written");
+        }
+        forget_deck(root, "deck-1");
+        let there = |paths: &[String]| paths.iter().filter(|path| root.size(path).is_ok()).count();
+        assert_eq!((there(&gone), there(&stays)), (0, stays.len()));
+    }
+}

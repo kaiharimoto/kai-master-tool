@@ -7,12 +7,13 @@ lead and kept off this page until it is mended.
 
 | | Item | How it was checked | Found |
 | --- | --- | --- | --- |
-| ☑ | Every branch, tag and pull request, whole history | Run: gitleaks, and patterns of our own over all 23,218 files ever committed | One old Google browser key, in 2025 and 2026 history only. **Open: K1** |
+| ☑ | Every branch, tag and pull request, whole history | Run: gitleaks, and patterns of our own over all 23,218 files ever committed. The patterns again on 24 December over 38,244 | One old Google browser key, in 2025 and 2026 history only. **Open: K1**. Nothing since: what is new and looks like a key is made up, for the tests of what hides keys |
 | ☑ | Commit messages, pictures' hidden data | Run | Nothing. 1,391 pictures carry no place, camera or owner |
 | ☑ | The newest desktop, Android and preview files | Run on the `.deb`, the APK and the preview | Google's desktop client id and secret, which every installed copy must carry and Google does not treat as secret. No key of kai's |
 | ☑ | Logs of the last three release builds | Run | Nothing |
 | ☐ | Older releases and logs, and 9,595 build artifacts | Not read one by one | |
-| ☐ | The workflows | Read | No secret reaches a pull request from outside. Release jobs that hold secrets run other people's actions by a movable tag: pin each to a commit. `main` is not protected: **K7** |
+| ☐ | The workflows | Read, and `rust-release.yml` on 24 December | No secret reaches a pull request from outside. Release jobs that hold secrets run other people's actions by a movable tag: pin each to a commit. `main` is not protected: **K7** |
+| ☐ | The Rust release's workflow | Read | Started by hand alone, so no fork can. Google's registration is given to the two build steps only, and nothing but the installers, the Lounge's page and the sums is kept. One job may write. Left: pin its three outside actions and Emscripten's tools to a commit, and let `publish` wait for kai's yes |
 
 **Personal.** kai's name and Gmail address are the author of about 42 commits. kai's words, decks and working habits are all
 through `docs/`. No postal address, phone number or person's folder name was found.
@@ -79,8 +80,8 @@ registered name; several keys for one name are.
 | ☐ | Pages Ai reads | Read | Kept to public addresses and marked as other people's words. A public name that points at a private address still gets through: the Rust port should check the address it connects to |
 | ☑ | A World's scripts | Read | JavaScript has no files or network. Python has the person's rights, and is off |
 | ☐ | Updates | Read | Trust rests on GitHub and HTTPS alone: whoever gets kai's GitHub account reaches everyone. Two-step sign-in there, and for R8 a signature by a key kept off GitHub: **K6** |
-| ☑ | Libraries in Rust | Run: `cargo audit` | Seven advisories on two libraries, none on code the app uses. **Both raised.** One unmaintained library left (`chrono`), used for the clock's zone. Add the audit to CI |
-| ☐ | Libraries in Kotlin | Not checked | |
+| ☑ | Libraries in Rust | Run: `cargo audit`, again on 24 December over 430 | No known hole. Four are no longer kept up by their makers (`chrono`, `zbus_names`, `zvariant` and its macros), with nothing to raise them to. Add the audit to CI |
+| ☑ | Libraries in Kotlin | Run: 275 packages against OSV, 24 December | Of what the desktop app carries, only Jackson 2.19.4 is named, which comes with Anthropic's own library. It reads the answers of the model's server alone; most of what is named needs a use of it that the app does not make, and the rest is a server making the app slow. Raise it with the next library update. The others are tools of the build, in no installer. The APK's own list was not looked at apart |
 
 ## 5. What is not code
 
@@ -102,6 +103,6 @@ This was written by a program, **not a lawyer**. Rows marked § are for one.
 | K12 § | The Kotlin installers carry notices for FFmpeg, and none seen for the rest | Read | The same list for Kotlin, if it is released to the public first |
 | K13 | A private address for security and privacy, and a `SECURITY.md` people can find | None | Turn on GitHub's private reports |
 | K15 | The signing key and the package's name | Above | Rotate, then register, both before the public release |
-| K16 | Guides saved as HTML or PDF | They carry the person's own highlights and notes, by design | Ask each time, and leave them out unless wanted. kai decides |
+| K16 | Guides saved as HTML or PDF | They leave out the person's own highlights and notes unless asked for each time | Done, as kai decided on 24 December 2026 (B169) |
 | K17 | Android's own backup in the Kotlin app | On. Decks and conversations go to the person's Google account; keys go too, and cannot be opened elsewhere | Off, as in the Rust app: a restore from it leaves a keys file nothing can read, and the app's own backup and sync do the same work openly |
 | K14 § | A privacy page for the EU and UK: who is responsible, and on what ground | [Changes needed](privacy.md#what-the-public-page-must-change) | Have the final page read once by a lawyer |

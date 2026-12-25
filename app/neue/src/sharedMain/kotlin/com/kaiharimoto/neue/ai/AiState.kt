@@ -9,12 +9,18 @@ import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import java.util.concurrent.ConcurrentHashMap
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
+import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import kotlinx.coroutines.flow.Flow
+import com.kaiharimoto.neue.platform.Heard
+import com.kaiharimoto.neue.platform.Voice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +44,7 @@ import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
@@ -62,6 +69,7 @@ import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -511,12 +519,25 @@ class AiState(internal val h: NeueHolders) {
     internal var voiceJob: Job? = null
     internal var speakJob: Job? = null
 
+    /** What reads an answer aloud, and whether there is a voice to: a test hands its own. */
+    internal var says: suspend (String, Float) -> Unit = { words, rate -> Voice.speak(words, rate) }
+    internal var speaks: () -> Boolean = { Voice.canSpeak }
+
+    /** What fetches the speech model: a test hands its own. */
+    internal var fetches: suspend (VoiceModel, (Long) -> Unit) -> Result<Unit> = { model, told -> Voice.download(model, told) }
+
+    /** A test's own ear, in place of this computer's; null: [Voice], asked first whether it can listen and has its model. */
+    internal var ear: ((VoiceModel, String) -> Flow<Heard>)? = null
+
     /**
      * The model asked for by the duel's push-to-talk (1.0.87): the same dialog, in the duel's words, and once it is
      * here nothing starts listening — the key was let go long ago — it is only read in, ready for the next hold.
      */
     var voiceForDuel by mutableStateOf(false)
         internal set
+
+    /** It was talk mode that asked for the model: a yes goes on with it, and any other way out leaves it off (B348). */
+    internal var voiceForTalk = false
 
     // ---- pictures (1.0.55) -----------------------------------------------------
 
@@ -642,7 +663,9 @@ class AiState(internal val h: NeueHolders) {
         // The person speaking where Claude has been talking closes Claude's thread there (S6): said to Claude by code.
         if (by.isEmpty()) personSpoke(current)
         val images = pictures.map { files.putImage(current.id, it.bytes, it.mime, it.width, it.height) }
-        val scope = host.scope()
+        // Words typed in the duel's own conversation: what the builder shows is the person's, and Ai sits across from them (B449).
+        val secret = current.mode == AiSession.MODE_DUEL && host.acrossTheTable
+        val scope = if (secret) null else host.scope()
         val scopeChanged = scope?.path != current.scopeShown
         val renamed = renamedTo?.let { listOf("The person renamed you: you are $it from now on, whatever the instructions above call you.") }.orEmpty()
         renamedTo = null
@@ -655,13 +678,16 @@ class AiState(internal val h: NeueHolders) {
         val deckId = pinned?.deckId ?: h.builder.deckId
         val deckName = pinned?.deckName ?: h.builder.deckName
         // Within its room on this model (1.1.11): the entries most relevant to these words, and a line for the rest.
-        val guide = if (deckId != null && deckId != current.guideShown) {
+        val guide = if (!secret && deckId != null && deckId != current.guideShown) {
             guideBlock(deckId, deckName, words)?.let { listOf("", it) }.orEmpty()
         } else {
             emptyList()
         }
         val style = listOfNotNull(guideWritingStyle(current.mode, deckId))
-        val context = PromptBuilder.context(revoiced + renamed + host.situation() + guide + style, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
+        if (guide.isNotEmpty()) gave(current.id, KnowledgeReach.of("guide:$deckId"))
+        if (style.isNotEmpty()) gave(current.id, KnowledgeReach.of("deck:$deckId"))
+        if (scope != null && scopeChanged) gave(current.id, KnowledgeReach.of(scope.resource))
+        val context = PromptBuilder.context(revoiced + renamed + host.situation(duel = secret) + guide + style, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
         // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
         // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
         val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)
@@ -670,7 +696,7 @@ class AiState(internal val h: NeueHolders) {
             turns = current.turns + turn,
             updatedAt = System.currentTimeMillis(),
             scopeShown = scope?.path ?: current.scopeShown,
-            guideShown = deckId ?: current.guideShown,
+            guideShown = deckId.takeUnless { secret } ?: current.guideShown,
             voiceShown = voice,
         ).titled()
         commit(next)
@@ -713,7 +739,7 @@ class AiState(internal val h: NeueHolders) {
             ?: sessionId?.takeUnless { fresh }?.let { id -> stored(id)?.takeIf { it.connection == connection.id && it.mode == AiSession.MODE_DUEL } }?.also { session = it }
             ?: begin(connection, AiSession.MODE_DUEL)
         val guideBlock = guide?.takeIf { it.first != current.guideShown }?.second?.invoke()?.takeIf { it.isNotBlank() }
-        val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(), null, null, false)
+        val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(duel = true), null, null, false)
         val turn = ChatTurn.user(text, block, System.currentTimeMillis())
         val next = current.copy(turns = current.turns + turn, updatedAt = System.currentTimeMillis(), guideShown = guide?.first ?: current.guideShown).titled()
         commit(next)
@@ -786,6 +812,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Bumped when a proposal is kept, applied or put aside (Phase G, G.9), so its card reads its state again. */
     var proposalsRevision by mutableIntStateOf(0)
+
+    /** The proposals applied while the app is open, by id: one whose book could not be written is never offered again (B715). */
+    internal val proposalsMade = java.util.concurrent.ConcurrentHashMap<String, Proposal>()
     internal var evalJob: Job? = null
 
     /** The guide's stale numbers are being computed again (1.0.98). */
@@ -831,6 +860,8 @@ class AiState(internal val h: NeueHolders) {
     /** A new conversation, with the memory as it stands now. */
     fun newChat(mode: String = AiSession.MODE_CHAT) {
         h.neue.showBuilderAiGroups(false)
+        // What the last one said goes with it; what its end says, from here on, stands over the new one (B729).
+        notice = null
         stop(keepProfiledCrew = true)
         settleTuning()
         todos = emptyList()
@@ -997,9 +1028,28 @@ class AiState(internal val h: NeueHolders) {
         // Marked at once, so a spawn that follows sees it; its record's mark is written off the frame thread.
         if (crews.here) {
             crews.reviews.markHere(s.id)
+            gave(s.id, KnowledgeReach.BEGINNING)
             scope.launch(Dispatchers.IO) { runCatching { crews.reviews.begunHere(s.id) } }
         }
         return s
+    }
+
+    /**
+     * What of Ai's knowledge was put in front of a conversation and is not yet weighed for writes that wait there: its answer
+     * begins with that ([weighGiven]), before it can write anything itself.
+     */
+    private val given = ArrayList<Pair<String, KnowledgeReach>>()
+
+    internal fun gave(conversation: String, reach: KnowledgeReach) {
+        if (crews.here) synchronized(given) { given += conversation to reach }
+    }
+
+    /** What [conversation] was given and rests on a write that waits taints its root ([CrewReviews.launder]). */
+    internal suspend fun weighGiven(conversation: String) {
+        val now = synchronized(given) { given.filter { it.first == conversation } }
+        if (now.isEmpty()) return
+        withContext(Dispatchers.IO) { now.map { it.second }.distinct().forEach { crews.reviews.launder(conversation, CrewEntry.ROOT, it) } }
+        synchronized(given) { given.removeAll(now) }
     }
 
     /** The instructions a conversation starts with, frozen for its length. */

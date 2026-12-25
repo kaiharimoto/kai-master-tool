@@ -1,5 +1,5 @@
 //! Every sentence the duel page's own files say of replays, records, a review, a solved turn, a table of two devices and the
-//! search at the table is Kotlin's, to the letter, or stands in the list of what is said here alone. A word slipped is caught
+//! search at the table, and every one of Gameplay Mapper, the effects, the goldfish and the training, is Kotlin's, to the letter, or stands in the list of what is said here alone. A word slipped is caught
 //! without a test for each of them.
 
 use std::collections::BTreeSet;
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use neue_core::kotlin::{is_whitespace_char, trim, trim_start};
 
 /// The files whose sentences are held, under `neue-pages/src`.
-const FILES: [&str; 17] = [
+const FILES: [&str; 41] = [
     "pages/duel/replays.rs",
     "pages/duel/replay_bar.rs",
     "pages/duel/library.rs",
@@ -24,14 +24,39 @@ const FILES: [&str; 17] = [
     "pages/duel/seat_dialog.rs",
     "pages/duel/setup.rs",
     "pages/duel/store.rs",
-    "effects.rs",
     "work.rs",
     "playbooks.rs",
+    "effects/card.rs",
+    "effects/coverage.rs",
+    "effects/goldfish.rs",
+    "effects/mod.rs",
+    "mapper/mod.rs",
+    "mapper/puzzles.rs",
+    "mapper/runs.rs",
+    "mapper/series.rs",
+    "mapper/training.rs",
+    "pages/effects/deck.rs",
+    "pages/effects/goldfish.rs",
+    "pages/effects/library.rs",
+    "pages/effects/mod.rs",
+    "pages/effects/target.rs",
+    "pages/mapper/board.rs",
+    "pages/mapper/charts.rs",
+    "pages/mapper/compare.rs",
+    "pages/mapper/dialogs.rs",
+    "pages/mapper/library.rs",
+    "pages/mapper/mod.rs",
+    "pages/mapper/puzzles.rs",
+    "pages/mapper/ratios.rs",
+    "pages/mapper/starters.rs",
+    "pages/mapper/stress.rs",
+    "pages/mapper/training.rs",
 ];
 
 /// What this app says and Kotlin does not: a file left as it is, a write that failed, a thread that died, what is not here yet,
 /// and a stranger's or another duel's moves refused. Each hole of a sentence is `{}`.
-const OWN: [&str; 35] = [
+const OWN: [&str; 71] = [
+    "Mapped in the hand-written order: the network could not be read.",
     "Fine: {} points of win chance given up at most",
     "That replay could not be deleted: {}",
     "its log does not write",
@@ -53,6 +78,7 @@ const OWN: [&str; 35] = [
     "Nobody else can join this table: {}",
     "The other player was not sent the table: {}",
     "no such port",
+    "a guest's hello",
     "The table could not be looked for: {}",
     "Your seat could not be kept, should the app close: {}",
     "The host sent a table that cannot be drawn: {}",
@@ -61,12 +87,47 @@ const OWN: [&str; 35] = [
     "The table does not stand still.",
     "The search could not be asked: {}",
     "It does not read.",
-    "{} itself at the table is not in this version yet. Search plays the seat without it.",
-    "Its source has changed since it was compiled, which this version does not do yet.",
+    "Its source has changed since it was compiled.",
     "a guest's hello",
     "it ended without a word",
     "no thread could be started: {}",
     "The playbook could not be written: {}",
+    // The Mapper, the effects and the training. The words with no capital name a thread, and are said only as it dies.
+    "It could not be kept: {}",
+    "a hand made again",
+    "The deck's goldfish file could not be read: {}",
+    "the library of effects",
+    "{} could not be read, so it is left as it is and nothing was changed.",
+    "The deck's goldfish file stayed: {}",
+    "the Mapper's files",
+    "The deck's boards could not be read: {}",
+    "It could not be kept: {}.",
+    "Its file could not be taken away: {}",
+    "the puzzle does not read",
+    "What it made is on the page, and could not be kept: {}",
+    "Stopped after {} of {} boards; the library is as it was.",
+    "a line made again",
+    "a duel writes",
+    "a match died",
+    "a simulated match",
+    "Training is the desk's alone. A phone or tablet maps in the hand-written order: the engine that runs a network is not in its app, so it waits.",
+    "a deck's training",
+    "a look for Python",
+    "The library of written effects is still being read.",
+    "a round of training",
+    "The deck's training could not be read: {}",
+    "There is no folder to lay the trainer out in.",
+    "This deck's combos could not be read. Their file is left as it is.",
+    "Normal Monster, nothing to write",
+    "Normal Monsters, nothing to write",
+    "This deck's end boards and results could not be read. Their file is left as it is, and nothing is written over it.",
+    "{} more are past the most the library holds, and are not read.",
+    "{} could not be read. It is left as it is, and nothing is written over it.",
+    "The library could not be read: {}",
+    "The hand could not be dealt: {}",
+    "≥ 2 interruptions",
+    "≥ 3 interruptions",
+    "The network is trained on a computer: this device runs no Python.",
 ];
 
 fn root() -> PathBuf {
@@ -167,7 +228,13 @@ fn said(source: &str) -> Vec<String> {
 #[test]
 fn every_sentence_is_kotlins_or_is_known_to_be_our_own() {
     let mut theirs = String::new();
-    for folder in ["app/neue/src/sharedMain", "app/table/src", "app/core/src/commonMain"] {
+    for folder in [
+        "app/neue/src/sharedMain",
+        "app/neue/src/jvmMain",
+        "app/neue/src/androidMain",
+        "app/table/src",
+        "app/core/src/commonMain",
+    ] {
         kotlin(&root().join(folder), &mut theirs);
     }
     let theirs = whole(&theirs);
@@ -188,7 +255,7 @@ fn every_sentence_is_kotlins_or_is_known_to_be_our_own() {
     }
     assert!(strange.is_empty(), "neither Kotlin's nor listed:\n{}", strange.join("\n"));
     assert!(own.is_empty(), "listed and said no more, or Kotlin's now: {own:#?}");
-    assert!(count > 200, "only {count} sentences were found");
+    assert!(count > 600, "only {count} sentences were found");
 }
 
 #[test]

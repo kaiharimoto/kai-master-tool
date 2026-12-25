@@ -5,6 +5,7 @@
 //! made once, on release, through the builder's own edits, and refused if the deck changed under it.
 
 use neue_core::deck::deck_groups_codec::StoredGroups;
+use neue_core::deck::group_drafts::GroupDraft;
 use neue_core::input::carry_offset;
 use neue_core::layout::deck_reorder::Session;
 use neue_core::layout::grid_drop_resolver::{self, ItemBox};
@@ -98,6 +99,13 @@ pub enum Preview {
     Sets(DeckSection, Vec<i32>),
 }
 
+/// Which deck it is, its cards, and its groups with the one being drawn up, and whether they are out (`NeueDrag.unchanged`).
+type Before = (Option<String>, Deck, StoredGroups, Option<GroupDraft>, bool);
+
+fn before(state: &BuilderState) -> Before {
+    (state.deck_id.clone(), state.deck.clone(), state.groups.clone(), state.draft.clone(), state.groups_on)
+}
+
 /// A card in the air (`Held` with `NeueDrag`'s state).
 #[derive(Debug, Clone)]
 pub struct Carry {
@@ -121,7 +129,7 @@ pub struct Carry {
     pub finger: bool,
     session: Option<Session>,
     /// The deck and its groups as they were when it was picked up: a drop on anything else is refused.
-    before: (Deck, StoredGroups, bool),
+    before: Before,
 }
 
 impl Carry {
@@ -164,21 +172,23 @@ impl Carry {
             mark: None,
             finger,
             session,
-            before: (state.deck.clone(), state.groups.clone(), state.groups_on),
+            before: before(state),
         };
         carry.hover = carry.resolve(state, targets, carry.landing(at, targets.density));
         carry
     }
 
-    /// `moveTo`: the pointer at `at`; whether the place it would land changed.
+    /// `moveTo`: the pointer at `at`; whether the place it would land changed to another it may land in, which a finger feels.
     pub fn move_to(&mut self, state: &BuilderState, targets: &Targets, at: (f32, f32)) -> bool {
         self.pointer = at;
         let next = self.resolve(state, targets, self.landing(at, targets.density));
         if next == self.hover {
             return false;
         }
+        let place = |landing: Option<Landing>| landing.map(|to| (to.section, to.index));
+        let slot = next.is_some_and(|to| to.accepted) && place(next) != place(self.hover);
         self.hover = next;
-        true
+        slot
     }
 
     /// `landing`: a drop lands where the card is drawn, which for a mouse is centred on the pointer and for a finger
@@ -273,9 +283,21 @@ impl Carry {
         format!("{name} \u{b7} {} {}", if after { "After" } else { "Before" }, card.name)
     }
 
+    /// Where the card in the air would stand once it is let go now, for a finger to see (`NeueDrag.drop`'s `revealAt`).
+    pub(crate) fn stands(&self) -> Option<(DeckSection, usize)> {
+        let landed = self.hover?;
+        let section = landed.section?;
+        let at = match &self.preview {
+            Some(Preview::Cells(_, order)) => order.iter().position(|i| usize::try_from(*i) == Ok(self.index))?,
+            Some(Preview::Sets(..)) => self.index,
+            None => usize::try_from(landed.index).ok()?,
+        };
+        Some((section, at))
+    }
+
     /// `drop`: let go, and the edit the landing promised made; whether the deck or its groups changed.
     pub fn drop(self, state: &mut BuilderState) -> bool {
-        let valid = (&state.deck, &state.groups, state.groups_on) == (&self.before.0, &self.before.1, self.before.2);
+        let valid = before(state) == self.before;
         let Some(landed) = self.hover.filter(|l| valid && l.accepted) else { return false };
         let Some(card) = state.cards.by_id(self.card).cloned() else { return false };
         let target = landed.section;

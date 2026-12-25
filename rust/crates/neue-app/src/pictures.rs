@@ -13,12 +13,14 @@
 //! - **What failed** is told as failed, and nothing of it is kept: the window draws the card's name, as Kotlin does
 //!   for a picture Coil could not load, and asks again when the card is drawn again after it was not.
 
+use neue_core::edition::NAME;
 use std::collections::{HashSet, VecDeque};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_host::kept::{keep, kept_as};
+use neue_pages::art_library::Library;
 use neue_pages::faces;
 use neue_profile::DataRoot;
 use skia_safe::Image;
@@ -35,6 +37,8 @@ pub enum PictureEvent {
     Arrived(i32, Image),
     /// A card's picture could not be had: the network, the server, or a file that does not decode.
     Failed(i32),
+    /// Nobody answered: there is no network, or not this far.
+    Missed(i32),
 }
 
 /// The pictures' threads and what they are to fetch.
@@ -50,6 +54,8 @@ struct Shared {
     pace: Mutex<Option<Instant>>,
     /// The preview's folder, where pictures are kept; none when it cannot be used, and then nothing is kept.
     root: Option<DataRoot>,
+    /// Where the originals are kept, once it is open.
+    library: OnceLock<Arc<Library>>,
 }
 
 /// The cards waiting, in the order they were drawn, and the ones being fetched now.
@@ -67,20 +73,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Pictures {
     /// The threads started, each telling its own copy of `tell` what it fetched, from its own thread.
     pub fn start(tell: impl Fn(PictureEvent) + Send + Clone + 'static) -> Self {
-        let root = DataRoot::open()
-            .map_err(|why| eprintln!("Neue (Rust preview): pictures are fetched and not kept: {why}"))
-            .ok();
+        let root = DataRoot::open().map_err(|why| eprintln!("{NAME}: pictures are fetched and not kept: {why}")).ok();
         let shared = Arc::new(Shared {
             queue: Mutex::new(Queue::default()),
             ready: Condvar::new(),
             pace: Mutex::new(None),
             root,
+            library: OnceLock::new(),
         });
         for i in 0..WORKERS {
             let (shared, tell) = (Arc::clone(&shared), tell.clone());
             let spawned = thread::Builder::new().name(format!("pictures-{i}")).spawn(move || work(&shared, &tell));
             if let Err(why) = spawned {
-                eprintln!("Neue (Rust preview): a pictures thread did not start: {why}");
+                eprintln!("{NAME}: a pictures thread did not start: {why}");
             }
         }
         Pictures { shared }
@@ -101,6 +106,11 @@ impl neue_host::Pictures for Pictures {
         queue.waiting = cards.into_iter().filter(|(passcode, _)| !busy.contains(passcode)).collect();
         drop(queue);
         self.shared.ready.notify_all();
+    }
+
+    fn originals(&mut self, library: Arc<Library>) {
+        // Opened once in a window's life.
+        let _ = self.shared.library.set(library);
     }
 }
 
@@ -125,6 +135,13 @@ fn work(shared: &Shared, tell: &dyn Fn(PictureEvent)) {
 
 /// One card's picture: kept from before, else asked for in its turn and kept.
 fn fetch(shared: &Shared, passcode: i32, url: &str) -> PictureEvent {
+    if passcode < 0
+        && let Some(library) = shared.library.get()
+    {
+        let bytes = library.ensure(faces::whole(passcode), Some(url));
+        let image = bytes.and_then(|bytes| faces::decode(passcode, &bytes).ok());
+        return image.map_or(PictureEvent::Failed(passcode), |image| PictureEvent::Arrived(passcode, image));
+    }
     let kept = kept_as(url);
     if let (Some(root), Some((_, file))) = (&shared.root, &kept)
         && let Ok(bytes) = root.read(file)
@@ -133,13 +150,17 @@ fn fetch(shared: &Shared, passcode: i32, url: &str) -> PictureEvent {
         return PictureEvent::Arrived(passcode, image);
     }
     pace(shared);
-    let Ok(bytes) = neue_net::get(url) else { return PictureEvent::Failed(passcode) };
+    let bytes = match neue_net::get(url) {
+        Ok(bytes) => bytes,
+        Err(why) if why.on_the_way() => return PictureEvent::Missed(passcode),
+        Err(_) => return PictureEvent::Failed(passcode),
+    };
     // Only a picture is kept: an answer that does not decode is a failure, never a file read again next time.
     let Ok(image) = faces::decode(passcode, &bytes) else { return PictureEvent::Failed(passcode) };
     if let (Some(root), Some(kept)) = (&shared.root, &kept)
         && let Err(why) = keep(root, kept, &bytes)
     {
-        eprintln!("Neue (Rust preview): the picture of {passcode} was not kept: {why}");
+        eprintln!("{NAME}: the picture of {passcode} was not kept: {why}");
     }
     PictureEvent::Arrived(passcode, image)
 }

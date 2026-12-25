@@ -10,11 +10,10 @@ The brief: `docs/harness/briefs/r712.md`. Reviewer B.
 - `neue-pages/src/sound.rs`: what a page calls. `neue-net/src/speech.rs`: the one way a model is fetched.
 - Android: `Hearing.java`, `neue-android/src/voice.rs`. Kotlin's lines are pinned in `neue-lanes/tests/sound_pins.rs`.
 
-**Left out**: every page that listens, speaks or plays (R7.3's *Speaking a command*, R7.8b, R7.8c); a seminar's own recording.
+The pages that listen, speak and record came after R7.7d: the last two parts of this note.
 
 **CI needs** (`.github/` is the lead's)
 - Linux: `libasound2-dev`, `clang`, `cmake`. Windows: LLVM's `libclang`, or whisper.cpp's bindings do not compile. Macs: Xcode's.
-- `rust-android.yml` is to be `neue-android/workflow.yml` again: a third permission, `RECORD_AUDIO`.
 - `rust.yml` watches `app/neue/src/*Main/kotlin/com/kaiharimoto/neue/platform/{Voice,Mic,Speaker}*.kt`.
 
 **Decided**
@@ -146,7 +145,9 @@ With it goes `rust/packaging/licenses/`: Kotlin's two licences, and its notice m
 
 **Android's SDK.** Its licence was accepted on this machine on 23 December, before kai was asked. It was used for R7.7b: Kotlin's 26
 pictures of Present, `SlideKindsPicturesTest` and `VoiceDownloadTest`. It has not been used since the lead's word of 24 December,
-and is left where it is. Wanted from CI: the shots of `fixtures/ui/takes/shots.json`.
+and is left where it is.
+CI can hold the takes' shots to the studio: `python3 tools/rust/page_shots.py takes --out <folder> --check` draws them again and
+compares every word and box, but for words with a number in them, since a clock runs as the studio draws. Its workflow is the lead's.
 
 **Done**: `neue-takes`: the camera's file and the sound's (`frames.rs`, `sound.rs`), a camera that is open (`camera.rs`), FFmpeg
 found, run, and asked for a system's cameras and their pictures (`program.rs`), and the microphone (`microphone.rs`; the machine's
@@ -207,10 +208,7 @@ make. What only a device says: the picture's turn, the encoder's formats, the pe
 - Found by the test for it: that the disk was full was said, and at once replaced by "Take 1 kept". One note says both.
 
 - The memory guard waits for a take recording or rendering: a row of `WORK` in `neue-host/src/guard.rs`, with both its beginnings
-  in `tests/waits.rs`. Its lines for the microphone, talk mode, speaking aloud and the speech model's download are still "not
-  here": no page speaks to Ai yet. Voice's dialog keeps its Download off, since in Kotlin what follows it is the microphone opening
-  into the message box; a model fetched before then would be of no use. The slice that joins `Sound` to the message box puts on
-  all four, and the dialog's own words go with them.
+  in `tests/waits.rs`.
 
 **Merges of 24 December** (the lead's 87a223e9d, e734f4010, 6bb918979, then fe9810249). Android's voice numbers are 20 to 24, a take's
 25, a video's sharing 26. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
@@ -218,3 +216,107 @@ may be. The tests' `dispatch` never turns the clock back.
 `colour.rs` has an allowance in the kit's law for `hsb::from_rgb`, which makes numbers, not a colour. "The disk was full" is
 forgotten as a take begins and when one cannot be kept. A dialog standing by what it names tells a screen reader it is one.
 Known on fe9810249 itself: `ai_panel_pins` and `ai_setup_pins` name lines its Kotlin no longer holds.
+
+# The rest of hearing (the same branch, by the lead's order of 24 December)
+
+**Done**: `neue-pages/src/ai/hearing.rs` (the microphone at the message box, talk mode, answers read aloud, the model's download),
+`ai/voice.rs` (Voice's dialog), `pages/duel/ear.rs` (Speaking a command), the setup's voice step, and four rows of the memory guard
+(the microphone, talk mode, reading aloud, the download). Six windows against the studio's (`fixtures/ui/ai/`), presses in
+`tests/hearing.rs` over a made-up voice (`tests/common/mouth.rs`). `NOT_HERE` in `tests/waits.rs` has what the guard still lacks.
+- A press named `ai:` is the panel's wherever it is drawn, so the choice of a speech model, which Settings and the setup draw too,
+  is `voice:model:`.
+
+# A seminar recorded, written out and learnt from, on screen (the same branch)
+
+**One engine.** I had written a recorder of my own while R6.7e's was joined to the base (`neue-pages/src/seminars/`). Mine is gone:
+R6.7e's is held to Kotlin's answers step by step. What was mine alone was put on it: the microphone's turn, a word when a seminar
+could not be deleted, and a count (`Seminars::changed`) by which the list knows to read again, in place of its own `entries`.
+
+**Done**: `seminars/here.rs` (this device's microphone, speech model and clock, handed over by both apps), `ai/seminar/bar.rs`,
+`list.rs`, `start.rs`, and `learn.rs` (Ai's lesson from one, begun from the list or the launcher); the speech model and the language
+in Settings; the setup's step; a row of the guard. `tests/ai_seminar_record.rs`, `ai_seminar.rs`, `seminars.rs`. The bar is held to
+boxes read off the studio's (`--page=builder --save=true --seminar=recording`); the picture is not kept, for its clock runs as it
+is drawn. The studio's shots of the list and the review carry real cards' names and are not to be committed.
+
+**Decided**: one whose sound is still being written, or written out, cannot be deleted until that is over.
+
+**Not tried**, for hearing and for seminars: a real microphone, the real speech model by this path, Windows, a Mac, a phone.
+
+# The data folder in Android's Files app (the same branch, by the lead's order of 24 December). For reviewer A and security
+
+**Done**: Settings' *Data folder* on a phone or tablet, as Kotlin's (`DataFolderProvider.kt`, `DataTree.kt`, `openFolder`), under the
+app's own id and `.data`. `neue-host/src/lent.rs` says what may be seen, lists it and opens it, and its tests run on any Unix;
+`DataFolderProvider.java` makes, looks at and opens no path. The manifest's entry is held to Kotlin's word for word
+(`neue-android/tests/wiring.rs`): only the system may ask (`MANAGE_DOCUMENTS`).
+
+**Decided**
+- More is kept back than Kotlin's, which hides `secrets/`, `cli-run/`, `browser/`, `ai/credentials.*` and `ai/run`: also the phones'
+  pins (`ai/remote/`), the Lounge's members and any file named or ending as one of keys, in any case (`operator_files::keys`, the
+  operator's own list). A guide's private review and Ai's messages are lent: they are the person's own.
+- A link is never lent, wherever it leads, nor a file with two names. Kotlin lends a link that stays inside, `secrets/` among it.
+- An app that was never opened lends an empty folder (reviewer A: the system may ask as the app is installed, and not again), and
+  none is made for the asking. The library is loaded by the provider when the
+  system asks while the app is closed.
+- The preview is called by its own name in the Files app, since Kotlin's app may stand beside it as *Neue Master Tool*; the
+  settings' sentence has Kotlin's words, which are right once it takes that app's place.
+- In the Kotlin APK's place it lends an empty folder until the data wall opens that folder: `neue-android/src/lent.rs` opens what the app opens.
+
+**Not tried**: anything on Android. The Rust is type-checked for x86-64 Android with no SDK; the Java was compiled against stubs of
+the calls it makes. What only a device says: that the Files app shows it, opens at it, and that a closed app answers.
+
+# A take lost on a tablet (the same branch, by the lead's order of 24 December)
+
+**The app's fault, and the walk's.** The walk has recorded a take since `669519e5b`, so its green run at `39a44602d` recorded none.
+- **On a tablet the take was lost.** On a large screen Android 14 may turn an app that keeps to one way round (Present lies down) as
+  it opens the camera, and stops and starts it to go with that (*camera compatibility*). The logs of both runs show it: the display
+  turned to 270 degrees, the window 1600 by 1200, *stopped* and *started* within ten milliseconds, a second or two after *camera is
+  open*. A stop ends a take, which is kept as it stands. The manifest now says no to both (`PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION`
+  and `..._ALLOW_REFRESH`, Android's own way out, read by Android 14 and later). Kotlin's manifest does not say so; its take goes on
+  with the app out of sight, but its window would be turned as well: found by reading, not tried.
+- **On the phone the take was whole**: the walk read *finished* where the file leaves out what is as usual, and a video's name with a
+  space in it. Both were put right in `fae51c124`, and the run at `2f3e2c70f` passed there.
+- Not tried on Android: the next walk on the tablet says whether it holds.
+
+# The Lounge's page over its limit (the same branch, by the lead's order of 24 December)
+
+`a7d8cf092` stood on `5c349adf5` and is joined; `fd630d6eb` stands on `b44d8b3ed`, where the page was over again. Sent, in bytes:
+8,636,275 on the first and 4,256,516 mended; 8,518,629 on the second and 4,332,135 mended. The limit is as it was.
+- **What let it in, each alone enough**: Ai at the table minded at every input (`at_table::mind`); a right-click on Ai's face
+  (`hands::menu` to `open_brain`, whose dialogs open all the others); *Write its effect* on a card at the table
+  (`effects::asks::chose`). Each leads to `tools::Host`, and that to the World, the Mapper, Shootout and Present.
+- **The test**: `neue-lanes/tests/guest_law.rs` reads the source. What the window calls at every input, its own methods gone through
+  too, and every call that `shell/` and `pages/duel/` make by a path of Ai's or a workshop's, begins with the guard or is named there
+  with what shuts it. It does not see a method of another's, nor a type made by its name: the size in CI still says that.
+- **What no way of writing hides**: `cargo xtask guest` builds the page for a Linux desk with the constant true (`--cfg guests_alone`,
+  in `target/guest`, 2.5 GB), counts what the linker kept by part of the app, and on a fault has the linker name the road
+  (`--why-live`). Eight minutes the first time, two and a half after a change; `tools/rewrite/gate.sh` runs it. CI does not yet.
+  A part may leave 40,000 bytes behind; a new part a friend does come to is added to `FRIENDS` there.
+- **Not done: the modules left out whole by a feature.** The shell, the table and the holders name their types, so each such place
+  would need a `cfg` or an empty stand-in, and both builds would have to be kept compiling. It would say no more than the linker does.
+- A friend is not shown *Write its effect*: what draws it is read in `App::follow_rules`, which is shut to them.
+- `tools/lounge/walk-rust.sh` passed here on the smaller page. `LOUNGE-PAGE.md` is the lead's, and does not name these parts yet.
+
+# The Lounge's page on a friend's phone (the same branch, by the lead's order of 24 December)
+
+B860 to B866 in `BUGS.md`. The worst was ours alone: on a phone the passcode could not be typed. A phone opens its keyboard only as a
+field takes the keys in a tap, and ours had them since the page opened. A tap on a field now asks again (`View::told`), at the end
+of the touch, which is what Safari takes for a tap.
+- **The walk**: `tools/lounge/walk-phones.sh`, an iPhone 15 in WebKit and a Pixel 7 in Chromium against the host's own seat, by touch
+  alone. `walk-rust.sh` and `walk.js` (Kotlin's) take `ENGINE=firefox` or `webkit`. **Here all of it ran in Chromium alone**: the
+  other two are not on this machine, and Playwright's Firefox plays no phone.
+- **What the page runs in**: Chrome and Edge 95, Firefox 100, Safari 15.2, by the WebAssembly it uses (exceptions of the older kind).
+  Kotlin's asks for 119, 120 and 18.2. It uses no WebGL. What cannot run it is told so by a script in words the oldest reads.
+- **Measured**: 22.5 s from nothing at 1.6 Mbit/s, with how much has come said meanwhile; the table drawn anew in 40 to 90 ms on a
+  phone's screen with the processor held to a quarter. A page put away 60 s came back to its seat, one put away 200 s was told that
+  the seat is free, both on the host's own clock (its timers stopped by hand, as headless Chromium freezes no page that is seen).
+- **Not known until a real phone is held**: that the keyboard does open, the notch and the bar at the bottom, a chat app's own
+  browser, and what a system does to a socket while the page is away.
+- **The second round** (B881 to B885). At 1.5 Mbit/s and 300 ms the first visit takes 27.5 s, with its share said from the first second;
+  the second 1.3 s and 1.2 KB, the cards now among what is not sent again. 28 MB of memory at the passcode, 72 with 14,000 made-up
+  cards. Too little of it is said at the start; later the page says that it stopped and that the seat is kept.
+- **A page and a door of two versions**: both apps speak protocol 2, so a page left open over the switch goes on. Another number is
+  refused in words, and *Join again* then reloads. A page is always asked for anew, so its files are never two versions' but in the
+  moment of an update, which ends in "could not start" and a reload. Kotlin's page at Rust's door was not tried.
+- **A phone that slept** may not know its connection is gone: a page whose clock leapt more than 90 seconds joins again by itself.
+- **What reviewer C found in it**: a friend whose line went for two seconds was told of three minutes. It is said now by the wall's
+  clock alone, of a duel's seat, in a room that is still there. The tries are counted by that clock too, not by their pauses.

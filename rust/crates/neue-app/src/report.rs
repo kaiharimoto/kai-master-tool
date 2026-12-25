@@ -2,13 +2,15 @@
 //! started: nothing of the app is read or drawn until Continue is pressed. What it draws is
 //! [`neue_host::crash_screen`]'s, which knows neither the kit nor the theme.
 
+use neue_core::edition::NAME as TITLE;
 use neue_host::crash_report;
-use neue_host::crash_screen::{CrashScreen, SIZE, TITLE, Verb};
+use neue_host::crash_screen::{CrashScreen, SIZE, Verb};
 use neue_host::system::System;
 use neue_pages::updates;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::Window;
 
 use crate::shown::Shown;
@@ -28,6 +30,7 @@ pub struct Report {
     screen: CrashScreen,
     shown: Option<Shown>,
     at: (f32, f32),
+    modifiers: ModifiersState,
     version: String,
 }
 
@@ -35,9 +38,10 @@ impl Report {
     /// The report of `trace`, from the preview `version`: what is shown is what Copy and Report take, and no more.
     pub fn new(trace: &str, version: &str) -> Self {
         Report {
-            screen: CrashScreen::new(crash_report::named(trace)),
+            screen: CrashScreen::new(TITLE, crash_report::named(trace)),
             shown: None,
             at: (-1.0, -1.0),
+            modifiers: ModifiersState::empty(),
             version: version.to_string(),
         }
     }
@@ -71,6 +75,23 @@ impl Report {
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => true,
             WindowEvent::CursorMoved { position, .. } => {
                 self.at = (position.x as f32, position.y as f32);
+                self.screen.moved(self.at.0, self.at.1)
+            }
+            WindowEvent::ModifiersChanged(held) => {
+                self.modifiers = held.state();
+                false
+            }
+            // What is picked out of the trace, by the system's own keys for it.
+            WindowEvent::KeyboardInput { event, .. } => {
+                let mac = cfg!(target_os = "macos");
+                let copies = if mac { self.modifiers.super_key() } else { self.modifiers.control_key() };
+                let copies = copies && event.state == ElementState::Pressed && !event.repeat;
+                if copies
+                    && event.physical_key == PhysicalKey::Code(KeyCode::KeyC)
+                    && let Some(words) = self.screen.words()
+                {
+                    tell(desk.copy(&words));
+                }
                 false
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -83,8 +104,9 @@ impl Report {
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
                 let (x, y) = self.at;
+                let mut again = false;
                 if *state == ElementState::Pressed {
-                    self.screen.down(x, y);
+                    again = self.screen.down(x, y);
                 } else {
                     match self.screen.up(x, y) {
                         Some(Verb::Copy) => tell(desk.copy(&self.screen.trace)),
@@ -95,7 +117,7 @@ impl Report {
                         None => {}
                     }
                 }
-                false
+                again
             }
             _ => false,
         };

@@ -9,7 +9,7 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::{Forms, LINE, Line, PLAIN};
-use super::rows::{ABSENT_CHOICE, Sheet, Switch, at};
+use super::rows::{Sheet, Switch, at};
 use crate::desk::Outcome;
 use crate::menus::Ask;
 use crate::shell::App;
@@ -31,8 +31,8 @@ const SERVERS: &str = "scroll:settings:sync:servers";
 /// Where a sync can be, and what each is called.
 const WAYS: [(&str, &str); 4] = [(OFF, "Off"), (FOLDER, "Folder"), (WEB_DAV, "WebDAV"), (GOOGLE_DRIVE, "Google Drive")];
 
-/// Said where Google's sign-in would be.
-const DRIVE_LATER: &str = "It comes with the finished app. A folder or WebDAV syncs now.";
+/// Said of Google Drive in a build that has no registration to sign in with (`CloudClients`).
+const NO_DRIVE: &str = "This build cannot sign in to Google Drive. A folder or WebDAV syncs.";
 
 pub(super) static URL: Line = Line { name: "settings:sync:url", kept: |app| &app.settings().sync.webdav_url, ..LINE };
 pub(super) static USER: Line =
@@ -117,7 +117,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, name: &str) -> Option<Outc
             }
             RENAME => rename(app, forms),
             NOW => sync::sync_now(app),
-            SIGN_IN => sync::sign_in(app, None),
+            SIGN_IN => sync::sign_in(app),
             SIGN_OUT => sync::sign_out(app),
             FINISH => finish(app, forms),
             _ => return None,
@@ -147,7 +147,7 @@ impl Sheet<'_> {
         let on = WAYS.iter().position(|(id, _)| *id == chosen);
         let one = |(at, word): (usize, &&str)| {
             let (on, never) = (on == Some(at), at == 3 && !sync::has_drive(app));
-            let press = Press::new(format!("{PLACE}{at}")).unless(never, Some(ABSENT_CHOICE));
+            let press = Press::new(format!("{PLACE}{at}")).unless(never, Some(NO_DRIVE));
             kit.chosen_word(word, on, on).pressing(press)
         };
         let places = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
@@ -211,7 +211,8 @@ impl Sheet<'_> {
         let mut said = Vec::new();
         if let Some(folder) = folder {
             let words = kit.words_line(&sync::folder_label(app, folder), false, TextAlign::Left);
-            said.push(words.outside(vec![Modifier::WidthIn(0, self.px(320.0))]));
+            // Change has its room first: beside a long path it was given none (B552).
+            said.push(words.outside(vec![Modifier::WidthIn(0, self.px(320.0))]).weighted(1.0, false));
         }
         let words = if folder.is_some() { "Change" } else { "Choose folder" };
         said.push(self.action(CHOOSE, words, ActionStyle { opens: true, ..PLAIN }, None));
@@ -282,7 +283,7 @@ impl Sheet<'_> {
             "Your own account. The app sees only its own folder: a hidden app folder in your Drive."
         };
         if !sync::has_drive(app) {
-            let later = kit.words(DRIVE_LATER, false, true);
+            let later = kit.words(NO_DRIVE, false, true);
             self.row("Google Drive", help, None, later);
             return;
         }

@@ -1,5 +1,6 @@
 //! Who sits where, with which deck (`SetupDialog`, `testHand`, `seatNames`): the builder's, any in the library or, for the
-//! second seat, no one; or a table over the network ([`super::online`]). The Lounge and Ai against Ai are not here yet.
+//! second seat, no one; or a table over the network ([`super::online`]). The Lounge's own dialog is
+//! opened from here. Ai against Ai is not here yet.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -17,6 +18,7 @@ use super::net::Role;
 use super::online;
 use crate::desk::Input;
 use crate::library::now;
+use crate::lounge;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 use neue_store::decks;
@@ -132,6 +134,9 @@ pub(super) struct Setup {
 
 /// Opens it, once.
 pub(super) fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let titled = |d: &dyn Dialog| d.title(app) == TITLE;
     if app.top_dialog().is_some_and(titled) {
         return;
@@ -285,9 +290,10 @@ impl Dialog for Setup {
     }
 
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
-        let places = WHERE.iter().enumerate().map(|(i, words)| {
-            kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
-        });
+        let places =
+            WHERE.iter().enumerate().filter(|(i, _)| *i <= JOIN || lounge::center::available(app)).map(|(i, words)| {
+                kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
+            });
         let places = Node::row(0, Bias::CENTER, places.collect()).outside(vec![kit.flush_start()]);
         let place = Node::column(0, Bias::START, vec![kit.label("Where", false), places]);
         let seated = self.seated.borrow();
@@ -347,7 +353,8 @@ impl Dialog for Setup {
             if i <= JOIN {
                 self.place = i;
             } else {
-                app.missing(&format!("\u{201c}{}\u{201d}", WHERE[i]));
+                lounge::desk::open(app);
+                return After::Closes;
             }
         } else if name == online::CODE {
             self.writing = Some(Writing::new(online::CODE, &self.code, false));

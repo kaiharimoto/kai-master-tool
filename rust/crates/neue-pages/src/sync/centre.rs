@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use neue_core::ai::providers::providers::plain_http_allowed;
 use neue_core::ai::report::book::guide_book;
 use neue_core::kotlin;
+use neue_core::present::present_model::Presentation;
+use neue_core::present::profile_plan::picture_names;
 use neue_core::stored::generated::SyncPrefs;
 use neue_core::sync::cloud_sign_in::{self as sign_in, Cloud, CloudClient, CloudTokens, DRIVE};
 use neue_core::sync::cloud_stores::GoogleDriveStore;
@@ -29,6 +31,7 @@ use neue_core::sync::web_dav_store::WebDavStore;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
+use super::art::Art;
 use super::items::{Changed, Window};
 use super::queue::{Checks, Queue, Request};
 use super::window::{self, Came, Here, Put};
@@ -36,8 +39,10 @@ use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
+use crate::present::holder;
 use crate::remote;
 use crate::shell::{App, Held, Waker};
+use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
 
@@ -60,7 +65,7 @@ const LOOKS_MS: i64 = 180_000;
 const ANSWERS: Duration = Duration::from_millis(8);
 const NEXT: Duration = Duration::from_millis(1);
 
-/// This app's registration with Google, and the way there. The preview has none: it comes with the switch.
+/// This app's registration with Google, and the way there: a release's build puts it in, and no other has it.
 pub struct Drive {
     /// What carries the requests.
     pub http: Box<dyn Http>,
@@ -88,19 +93,30 @@ pub trait Ways: Send + Sync {
     fn web_dav(&self, address: &str) -> Result<Box<dyn Http>, String>;
     /// The way to Google Drive; none in a build that is not registered with it.
     fn drive(&self) -> Option<Drive>;
-    /// Waits on this device for the browser to come back from a sign-in, shows it `page`, and answers its query.
+    /// Waits on this device for the browser to come back from the sign-in known by `state`, shows it `page`, and answers its
+    /// query.
     ///
     /// # Errors
     ///
     /// Nobody came back, or `stopped` said to stop.
-    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError>;
+    fn come_back(&self, page: &str, state: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError>;
     /// So many characters from the system's secure source.
     ///
     /// # Errors
     ///
     /// It gives none.
     fn random(&self, length: usize) -> Result<String, SyncError>;
+    /// Where the browser's last page leads back to the app, on a phone (`SyncCenter.RETURN`); none on a desk.
+    fn way_back(&self) -> Option<&'static str> {
+        None
+    }
+    /// The app kept awake while the browser is out for a sign-in, said by a title and a line; or no longer
+    /// (`Platform.keepAwake`). A phone would stop listening for the browser's answer; a desk has nothing to do.
+    fn wait_awake(&self, _waiting: Option<(&str, &str)>) {}
 }
+
+/// What was found out of a place, set on the settings as they are by then: the person may have changed the rest meanwhile.
+type Found = Box<dyn FnOnce(&mut SyncPrefs) + Send>;
 
 /// What a sync's thread asks of the window, each with where its answer goes; or what a thread ended with.
 enum Told {
@@ -110,10 +126,10 @@ enum Told {
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
     Synced(Box<Synced>),
-    Connected(Box<SyncPrefs>, String, Result<(), String>),
+    Connected(Found, String, Result<(), String>),
     /// A page for the browser.
     Browse(String),
-    SignedIn(Result<Box<(SyncPrefs, String)>, SyncError>),
+    SignedIn(Result<(Found, String), SyncError>),
     /// A thread ended without a word.
     Died,
 }
@@ -123,13 +139,15 @@ struct Synced {
     request: Request,
     /// The place it was with.
     at: String,
-    /// The books as they were when it began.
+    /// The books as they were when it began, and the presentations.
     books: i32,
+    presents: i32,
     /// None when a look found nothing to do.
     done: Option<Result<SyncReport, SyncError>>,
     changed: Changed,
     /// How many edits here wait for an app that reads what came for them.
     waiting: usize,
+    art: Art,
     /// The other devices' stamps, where the place has any.
     stamps: Option<std::collections::HashMap<String, String>>,
     /// The guides' originals that are kept.
@@ -199,6 +217,8 @@ pub struct SyncCenter {
     last: Option<SyncReport>,
     /// How many edits here wait for an app that reads what came for them.
     waits: usize,
+    /// What went and came of the guides' artwork with this place since the app was opened, and what of it waits.
+    art: Art,
     /// The server's address the person was told that sync stopped for.
     told_address: Option<String>,
     problem: Option<String>,
@@ -212,11 +232,16 @@ pub struct SyncCenter {
     /// When a change here is sent, and when the others are next looked at.
     send_at: Option<i64>,
     look_at: Option<i64>,
+    /// A phone's window without the keys: the other devices are not asked about until it has them again.
+    rests: bool,
     /// The guide open in the reader.
     guide: Option<String>,
     /// How often a book changed here, how often it had when the last sync began, and which place that was with.
     books: i32,
     checked: Option<(i32, String)>,
+    /// The same of the presentations.
+    presents: i32,
+    checked_presents: Option<i32>,
     originals: Vec<String>,
 }
 
@@ -234,6 +259,7 @@ impl Held for SyncCenter {
             running: false,
             last: None,
             waits: 0,
+            art: Art::default(),
             told_address: None,
             problem: None,
             signed: false,
@@ -243,9 +269,12 @@ impl Held for SyncCenter {
             watched: None,
             send_at: None,
             look_at: None,
+            rests: false,
             guide: None,
             books: 0,
             checked: None,
+            presents: 0,
+            checked_presents: None,
             originals: Vec::new(),
         }
     }
@@ -281,6 +310,7 @@ struct Job {
     name: String,
     at: String,
     books: i32,
+    presents: i32,
     root: DataRoot,
     version: String,
     /// The time as the sync began.
@@ -303,9 +333,11 @@ impl Job {
             request: self.request,
             at: self.at.clone(),
             books: self.books,
+            presents: self.presents,
             done: None,
             changed: Changed::new(),
             waiting: 0,
+            art: Art::default(),
             stamps: None,
             originals: Vec::new(),
         };
@@ -329,10 +361,16 @@ impl Job {
     }
 
     fn with(&self, place: &dyn SyncStore, window: &Remote, out: &mut Synced) -> Result<SyncReport, SyncError> {
-        let who = Who { name: &self.name, root: &self.root, version: &self.version, clock: self.clock() };
+        let who = Who {
+            switched: self.root.taken(),
+            name: &self.name,
+            root: &self.root,
+            version: &self.version,
+            clock: self.clock(),
+        };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        let (done, changed, waiting) = run_once(place, &self.at, &who, window, Some(&mut known));
-        (out.changed, out.waiting) = (changed, waiting);
+        let (done, changed, waiting, art) = run_once(place, &self.at, &who, window, Some(&mut known));
+        (out.changed, out.waiting, out.art) = (changed, waiting, art);
         if let (Ok(report), Some(state)) = (&done, memory::on_disk(&self.root)) {
             let within = format!("{GUIDE_RECOVERY}/");
             let kept = state.items.0.iter().filter(|(path, v)| path.starts_with(&within) && v.content().is_some());
@@ -353,12 +391,21 @@ impl Job {
             let now = clock();
             let asked = || SyncError::Said(format!("Sign in to {} in Settings \u{203a} Sync.", DRIVE.label));
             let mut held = held.borrow_mut();
-            let current = held.as_ref().ok_or_else(asked)?;
+            // One account's token never opens another's place.
+            let current = held.as_ref().filter(|t| t.account == self.prefs.account).ok_or_else(asked)?;
             if !kotlin::is_blank(&current.access) && current.expires_at > now {
                 return Ok(current.access.clone());
             }
             let fresh = sign_in::refresh(&*drive.http, &DRIVE, &client, current, now)?;
-            self.secrets.put(&key(&DRIVE), &rules::encode(&fresh)?).map_err(SyncError::Said)?;
+            // Signed out, or in to another account, while this one synced: that is what is kept.
+            let same = |kept: Option<&str>| {
+                kept.and_then(|text| rules::decode::<CloudTokens>(text).ok())
+                    .is_some_and(|t| t.refresh == current.refresh)
+            };
+            let put = self.secrets.put_if(&key(&DRIVE), &rules::encode(&fresh)?, same).map_err(SyncError::Said)?;
+            if !put {
+                return Err(SyncError::said("The sync account changed. Sync again."));
+            }
             let access = fresh.access.clone();
             *held = Some(fresh);
             Ok(access)
@@ -427,7 +474,7 @@ impl SyncCenter {
             let at = place(&p);
             if self.at.as_ref() != Some(&at) {
                 // Each place is met afresh.
-                (self.known, self.checks) = (Arc::default(), Checks::default());
+                (self.known, self.checks, self.art) = (Arc::default(), Checks::default(), Art::default());
                 (self.last, self.problem, self.at) = (None, None, Some(at.clone()));
             }
             let now = (self.clock)();
@@ -439,12 +486,22 @@ impl SyncCenter {
                 continue;
             };
             settle_open_deck(app);
-            let stamps = self.checks.known(now).filter(|_| request == Request::Check).cloned();
+            let (moved, unsaved) = holder::settled(app);
+            self.presents += i32::from(moved);
+            if let Some(why) = unsaved {
+                // Another device would take what is on the disk for the newest there is.
+                self.failed(app, SyncError::said(why), request);
+                continue;
+            }
+            // Artwork that waits is tried again, though no device wrote anything.
+            let cheap = request == Request::Check && self.art.failed == 0;
+            let stamps = self.checks.known(now).filter(|_| cheap).cloned();
             let job = Job {
                 request,
                 name: device_name(app),
                 at,
                 books: self.books,
+                presents: self.presents,
                 root,
                 version: app.version.clone(),
                 now,
@@ -476,7 +533,6 @@ impl SyncCenter {
     }
 
     fn synced(&mut self, app: &mut App, ended: Synced) {
-        let now = (self.clock)();
         reload(app, &ended.changed);
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
@@ -485,7 +541,9 @@ impl SyncCenter {
             Some(Ok(report)) => {
                 self.checks.complete(report.at, ended.stamps);
                 self.checked = Some((ended.books, ended.at));
+                self.checked_presents = Some(ended.presents);
                 self.originals = ended.originals;
+                self.art = self.art.and(ended.art);
                 if ended.changed.contains("guides") && ended.books == self.books {
                     // What came is what was checked.
                     self.books += 1;
@@ -499,26 +557,31 @@ impl SyncCenter {
                 remote::synced(app);
             }
             Some(Err(why)) => {
-                self.checks.failed(now);
-                let words = match why {
-                    SyncError::Said(words) => words,
-                    SyncError::Fault(why) => format!("Sync could not finish: {why}"),
-                };
-                // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it
-                // is said once, whoever asked.
-                let p = Self::prefs(app);
-                let refused = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url);
-                let stopped = refused && self.told_address.as_ref() != Some(&p.webdav_url);
-                if stopped {
-                    self.told_address = Some(p.webdav_url.clone());
-                }
-                if ended.request == Request::Manual || stopped {
-                    app.note(words.clone());
-                }
-                self.problem = Some(words);
+                self.failed(app, why, ended.request);
             }
         }
         self.next(app);
+    }
+
+    /// A sync that could not be, or came to nothing.
+    fn failed(&mut self, app: &mut App, why: SyncError, request: Request) {
+        self.checks.failed((self.clock)());
+        let words = match why {
+            SyncError::Said(words) => words,
+            SyncError::Fault(why) => format!("Sync could not finish: {why}"),
+        };
+        // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
+        // once, whoever asked.
+        let p = Self::prefs(app);
+        let refused = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url);
+        let stopped = refused && self.told_address.as_ref() != Some(&p.webdav_url);
+        if stopped {
+            self.told_address = Some(p.webdav_url.clone());
+        }
+        if request == Request::Manual || stopped {
+            app.note(words.clone());
+        }
+        self.problem = Some(words);
     }
 
     /// What travels of what the window holds, in a word: it moves when any of it does, and not when a pane is made wider.
@@ -600,12 +663,18 @@ fn reload(app: &mut App, changed: &Changed) {
         // The practice a duel or a hand judged somewhere else counts for.
         app.with(|prep: &mut Prep, _| prep.look_again());
     }
+    if ["ai", "guides", window::PREP].iter().any(|of| changed.contains(*of)) {
+        brains::measured_again(app);
+    }
 }
 
 // ---- what the app asks of it -----------------------------------------------------------------------------------------
 
-/// The ways to the places are `ways` from now on, and the passwords are in `secrets`; and the first look, as the app opens.
-pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) {
+/// The ways to the places are `ways` from now on, and the passwords are in `secrets`; and the first look, as the app opens. Nothing
+/// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
+/// was taken or could not be.
+pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
+    let took = app.folder.as_ref().zip(app.library.as_ref()).map(|(root, library)| super::take_over(root, library));
     app.with(|centre: &mut SyncCenter, app| {
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
@@ -615,6 +684,13 @@ pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) {
             centre.request(app, Request::Save);
         }
     });
+    match took? {
+        Ok(false) => None,
+        Ok(true) => Some("sync goes on where the app before this one left off".to_string()),
+        Err(why) => {
+            Some(format!("sync meets its place afresh, as what was agreed before could not be taken over: {why}"))
+        }
+    }
 }
 
 /// What the threads asked, answered; what they ended with, done and said; and a sync begun that is due. Whether anything the
@@ -644,7 +720,7 @@ pub fn follow(app: &mut App) -> bool {
             // Opened a moment ago, its page does not wait for what was due before it.
             centre.look_at = centre.look_at.map(|at| at.min(now + READING_MS));
         }
-        if centre.look_at.is_none_or(|at| now >= at) {
+        if !centre.rests && centre.look_at.is_none_or(|at| now >= at) {
             centre.look_at = Some(now + centre.looks_every(app));
             if auto {
                 centre.request(app, Request::Check);
@@ -693,8 +769,8 @@ impl SyncCenter {
                 self.synced(app, *ended);
                 return true;
             }
-            Told::Connected(prefs, word, done) => {
-                self.connected(app, *prefs, &word, done);
+            Told::Connected(found, word, done) => {
+                self.connected(app, found, &word, done);
                 return true;
             }
             Told::Browse(url) => app.asked.push(PageAsk::Browse(url)),
@@ -716,8 +792,8 @@ impl SyncCenter {
     }
 
     /// A place chosen: it is the settings' from now on, and synced with.
-    fn choose(&mut self, app: &mut App, prefs: SyncPrefs) {
-        app.update_settings(|settings| settings.sync = prefs);
+    fn choose(&mut self, app: &mut App, found: impl FnOnce(&mut SyncPrefs)) {
+        app.update_settings(|settings| found(&mut settings.sync));
         self.look_for_the_key(&SyncCenter::prefs(app).clone());
         self.problem = None;
         // Its own pace from now on: Kotlin's stays the last place's until the reader or the app is opened again.
@@ -725,7 +801,7 @@ impl SyncCenter {
         self.request(app, Request::Manual);
     }
 
-    fn connected(&mut self, app: &mut App, prefs: SyncPrefs, word: &str, done: Result<(), String>) {
+    fn connected(&mut self, app: &mut App, found: Found, word: &str, done: Result<(), String>) {
         self.connecting = false;
         let kept = done.and_then(|()| match &self.secrets {
             Some(secrets) => secrets.put(PASSWORD, word),
@@ -733,20 +809,19 @@ impl SyncCenter {
         });
         self.refused = kept.err();
         if self.refused.is_none() {
-            self.choose(app, prefs);
+            self.choose(app, found);
         }
     }
 
-    fn signed_in(&mut self, app: &mut App, done: Result<Box<(SyncPrefs, String)>, SyncError>) {
+    fn signed_in(&mut self, app: &mut App, done: Result<(Found, String), SyncError>) {
         self.waiting = None;
-        let kept = done.and_then(|done| {
-            let (prefs, tokens) = *done;
+        let kept = done.and_then(|(found, tokens)| {
             let secrets = self.secrets.as_ref().ok_or_else(|| SyncError::said("The sign-in could not be kept."))?;
             secrets.put(&key(&DRIVE), &tokens).map_err(SyncError::Said)?;
-            Ok(prefs)
+            Ok(found)
         });
         match kept {
-            Ok(prefs) => self.choose(app, prefs),
+            Ok(found) => self.choose(app, found),
             Err(SyncError::Said(words)) => self.problem = Some(words),
             Err(SyncError::Fault(why)) => {
                 self.problem = Some(format!("Signing in to {} did not finish: {why}", DRIVE.label));
@@ -758,8 +833,24 @@ impl SyncCenter {
 /// How long until the window has to look at this again; none where nothing syncs.
 pub fn wait(app: &App) -> Option<Duration> {
     let centre = app.held::<SyncCenter>().filter(|centre| centre.on(app))?;
-    let due = centre.send_at.into_iter().chain(centre.look_at).min()?;
+    let looks = centre.look_at.filter(|_| !centre.rests);
+    let due = centre.send_at.into_iter().chain(looks).min()?;
     Some(Duration::from_millis(u64::try_from(due - (centre.clock)()).unwrap_or(0)))
+}
+
+/// A phone's window has the keys, or no longer (`NeueEffects`' `active`): nothing is asked of the place out of sight, over a network
+/// that may cost and on a battery, and it is asked at once when somebody is back. A desk goes on listening for the phone.
+pub fn looked_at(app: &mut App, looked: bool) {
+    if !app.android || app.held::<SyncCenter>().is_none_or(|centre| centre.ways.is_none() || centre.rests != looked) {
+        return;
+    }
+    app.with(|centre: &mut SyncCenter, app| {
+        centre.rests = !looked;
+        if looked && centre.on(app) && SyncCenter::prefs(app).auto {
+            centre.look_at = Some((centre.clock)() + centre.looks_every(app));
+            centre.request(app, Request::Save);
+        }
+    });
 }
 
 /// `syncNow()`: the person's own.
@@ -781,60 +872,87 @@ pub fn turn_off(app: &mut App) {
 
 /// A folder the system's chooser answered: synced with from now on.
 pub fn folder_chosen(app: &mut App, folder: &str) {
-    let mut prefs = SyncCenter::prefs(app).clone();
-    (prefs.service, prefs.folder) = (FOLDER.to_string(), Some(folder.to_string()));
-    app.with(|centre: &mut SyncCenter, app| centre.choose(app, prefs));
+    let folder = Some(folder.to_string());
+    app.with(|centre: &mut SyncCenter, app| {
+        centre.choose(app, |sync| (sync.service, sync.folder) = (FOLDER.to_string(), folder));
+    });
 }
 
 /// `connectWebDav(url, user, password)`: a server signed in to and read before it is kept.
 pub fn connect(app: &mut App, url: &str, user: &str, word: &str) {
-    let mut prefs = SyncCenter::prefs(app).clone();
-    prefs.service = WEB_DAV.to_string();
-    (prefs.webdav_url, prefs.webdav_user) = (kotlin::trim(url).to_string(), kotlin::trim(user).to_string());
+    let (url, user) = (kotlin::trim(url).to_string(), kotlin::trim(user).to_string());
     let word = word.to_string();
     app.with(|centre: &mut SyncCenter, app| {
         let Some(ways) = centre.ways.clone().filter(|_| !centre.connecting) else { return };
         (centre.connecting, centre.refused) = (true, None);
         centre.begin(app, "sync's connection", move || {
             let tried = || -> Result<(), String> {
-                let http = ways.web_dav(&prefs.webdav_url)?;
-                let store = WebDavStore::new(&*http, &prefs.webdav_url, &prefs.webdav_user, &word, "WebDAV");
+                let http = ways.web_dav(&url)?;
+                let store = WebDavStore::new(&*http, &url, &user, &word, "WebDAV");
                 // Looked at before anything is made there.
                 OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| why.to_string())
             };
             let done = tried();
-            Told::Connected(Box::new(prefs), word, done)
+            let found = move |sync: &mut SyncPrefs| {
+                (sync.service, sync.webdav_url, sync.webdav_user) = (WEB_DAV.to_string(), url, user);
+            };
+            Told::Connected(Box::new(found), word, done)
         });
     });
 }
 
+/// The app kept awake for a sign-in, until this goes: however it ends.
+struct Awake(Arc<dyn Ways>);
+
+impl Awake {
+    fn of(ways: Arc<dyn Ways>) -> Self {
+        ways.wait_awake(Some((&format!("Signing in to {}", DRIVE.label), "Waiting for the browser")));
+        Awake(ways)
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        self.0.wait_awake(None);
+    }
+}
+
 /// `signIn(cloud)`: the browser opens on Google's own page, and the app waits on this device for it to come back.
-pub fn sign_in(app: &mut App, back: Option<&str>) {
-    let mut prefs = SyncCenter::prefs(app).clone();
-    let page = come_back_page(DRIVE.label, back);
+pub fn sign_in(app: &mut App) {
     app.with(|centre: &mut SyncCenter, app| {
         let Some(ways) = centre.ways.clone().filter(|_| centre.waiting.is_none()) else { return };
         if ways.drive().is_none() {
             return;
         }
+        let page = come_back_page(DRIVE.label, ways.way_back());
         let waiting = Waiting::default();
+        // Begun while the app is still in front, which a phone asks of it.
+        let awake = Awake::of(Arc::clone(&ways));
         centre.waiting = Some(waiting.clone());
         let (remote, now) = (centre.remote(app), (centre.clock)());
         centre.begin(app, "the sign-in", move || {
-            let done = || -> Result<Box<(SyncPrefs, String)>, SyncError> {
+            let _awake = awake;
+            let done = || -> Result<(Found, String), SyncError> {
                 let drive = ways.drive().ok_or_else(|| SyncError::said("Google Drive comes with the full app."))?;
                 let client = CloudClient { id: &drive.id, secret: &drive.secret };
                 let (verifier, state) = (ways.random(64)?, ways.random(24)?);
                 let pasted = || waiting.pasted.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 remote.tell(Told::Browse(sign_in::authorize_url(&DRIVE, &client, &verifier, &state)));
                 // Whichever comes first: the browser, or its address pasted into the app.
-                let query = ways.come_back(&page, &|| pasted().is_some());
+                let query = ways.come_back(&page, &state, &|| pasted().is_some());
                 let query = pasted().map_or(query, Ok)?;
                 let code = sign_in::code_from(&query, &state)?;
                 let mut tokens = sign_in::exchange(&*drive.http, &DRIVE, &client, &code, &verifier, now)?;
                 tokens.account = sign_in::account(&*drive.http, &tokens.access);
-                (prefs.service, prefs.account) = (DRIVE.id.to_string(), tokens.account.clone());
-                Ok(Box::new((prefs, rules::encode(&tokens)?)))
+                // Two accounts with no name would be one place, and what one had deleted from the other (Kotlin takes it).
+                if kotlin::is_blank(&tokens.account) {
+                    return Err(SyncError::said("Google did not say whose account this is. Sign in again."));
+                }
+                let (account, text) = (tokens.account.clone(), rules::encode(&tokens)?);
+                Ok((
+                    Box::new(|sync: &mut SyncPrefs| (sync.service, sync.account) = (DRIVE.id.to_string(), account)),
+                    text,
+                ))
             };
             Told::SignedIn(done())
         });
@@ -890,6 +1008,11 @@ pub fn on(app: &App) -> bool {
     app.held::<SyncCenter>().is_some_and(|centre| centre.on(app))
 }
 
+/// When the last sync that went well ended: what is shown of the files may be other since.
+pub fn last_at(app: &App) -> Option<i64> {
+    app.held::<SyncCenter>()?.last.as_ref().map(|report| report.at)
+}
+
 /// Whether a sync is under way.
 pub fn running(app: &App) -> bool {
     app.held::<SyncCenter>().is_some_and(|centre| centre.running)
@@ -943,10 +1066,23 @@ pub fn status(app: &App) -> String {
                 1 => " One edit here waits until this app is updated: a newer one changed the same thing.".to_string(),
                 n => format!(" {n} edits here wait until this app is updated: a newer one changed the same things."),
             };
-            describe(app, report) + &waits
+            describe(app, report) + &waits + &art(centre.art)
         }
         None if p.auto => "Checks on opening, after saves and while you work.".to_string(),
         None => "Tap Sync now to check both devices.".to_string(),
+    }
+}
+
+/// What is said of the guides' artwork after the rest.
+fn art(art: Art) -> String {
+    match art {
+        Art { failed: 1.., .. } => {
+            " Guide artwork pending. Sync the device with the original, then try again.".to_string()
+        }
+        Art { sent: 0, received: 0, .. } => String::new(),
+        Art { sent, received, .. } => {
+            format!(" Guide artwork this session \u{b7} {sent} sent \u{b7} {received} received.")
+        }
     }
 }
 
@@ -1001,6 +1137,52 @@ pub fn book_changed(app: &mut App) {
     changed(app);
 }
 
+/// `presentChanges`: a presentation or a picture of one was written here.
+pub fn present_changed(app: &mut App) {
+    app.with(|centre: &mut SyncCenter, _| centre.presents += 1);
+    changed(app);
+}
+
+/// `presentationStatus(p)`: whether another device has all of `p` as it is here, its pictures too, or what stands in
+/// the way of that on this one.
+pub fn presentation_status(app: &App, p: &Presentation) -> String {
+    if let Some(here) = holder::unsaved(app) {
+        return here.to_string();
+    }
+    let prefs = SyncCenter::prefs(app);
+    let Some(centre) = app.held::<SyncCenter>().filter(|centre| centre.on(app)) else {
+        let sync = "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy.";
+        return sync.to_string();
+    };
+    if centre.running {
+        return "Checking presentations\u{2026}".to_string();
+    }
+    if let Some(problem) = &centre.problem {
+        return problem.clone();
+    }
+    let checked = centre.checked.as_ref().is_some_and(|(_, at)| *at == place(prefs));
+    let report = centre.last.as_ref().filter(|_| checked && centre.checked_presents == Some(centre.presents));
+    let Some(report) = report else {
+        return if prefs.auto { "Waiting for sync." } else { "Saved here. Tap Sync now." }.to_string();
+    };
+    let files = picture_names(p).into_iter().map(|name| format!("present/media/{name}"));
+    let files = files.chain([format!("present/{}.json", p.id)]);
+    let holding = |file: String| report.presentation_peers.iter().find(|(path, _)| *path == file).map(|(_, who)| who);
+    // Each file of it, by the devices that hold it: one nobody was told of has not been agreed here either.
+    let Some(held) = files.map(holding).collect::<Option<Vec<_>>>() else {
+        return "Some files have not synced. Check pictures and sync again.".to_string();
+    };
+    let first = held.first().into_iter().flat_map(|who| who.iter());
+    let peers: Vec<&String> = first.filter(|peer| held.iter().all(|who| who.contains(peer))).collect();
+    let at = app.clock(report.at);
+    if peers.is_empty() {
+        return format!("Synced at {at}. No other device has confirmed this copy yet.");
+    }
+    let called = |id: &&String| report.peer_names.iter().find(|(of, _)| of == *id).map(|(_, name)| name.as_str());
+    let names: Vec<&str> = peers.iter().filter_map(called).collect();
+    format!("Matched {} at {at}.", names.join(", "))
+}
+
 /// `guideStatus(deckId)`: whether another device has this guide as it is here. Sent and seen are not the same.
 pub fn guide_status(app: &App, deck: &str) -> String {
     let p = SyncCenter::prefs(app);
@@ -1025,8 +1207,14 @@ pub fn guide_status(app: &App, deck: &str) -> String {
     let path = format!("ai/{}", guide_book::path(deck));
     match report.guide_peers.iter().find(|(p, _)| *p == path) {
         None => format!("Checked at {at}. No guide for this deck on the connected devices."),
-        Some((_, peers)) if peers.is_empty() => format!("Synced at {at}. Waiting for another device."),
-        Some((_, peers)) => format!("Matched {} at {at}.", peers.join(", ")),
+        Some((_, peers)) => {
+            let so = if peers.is_empty() {
+                format!("Synced at {at}. Waiting for another device.")
+            } else {
+                format!("Matched {} at {at}.", peers.join(", "))
+            };
+            if centre.art.failed > 0 { so + " Artwork pending." } else { so }
+        }
     }
 }
 

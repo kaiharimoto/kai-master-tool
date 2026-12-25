@@ -61,6 +61,7 @@ import com.kaiharimoto.mastertool.core.ai.lab.LabKept
 import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import java.io.File
+import java.io.RandomAccessFile
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -259,7 +260,7 @@ class Labs(
         ai.running -> "Ai is answering in the panel"
         ai.evalJob?.isActive == true -> "Test scores are running"
         ai.crews.shown.values.any { it.active.isNotEmpty() || it.asking != null } -> "a swarm is at work"
-        ai.crews.jobsAlive.isNotEmpty() -> "one of the app's own jobs (a sleep, a study, an exam) is running"
+        ai.crews.jobsAlive.isNotEmpty() || ai.exams.running -> "one of the app's own jobs (a sleep, a study, an exam) is running"
         else -> null
     }
 
@@ -581,17 +582,21 @@ class Labs(
         if (!result.ok) return@withContext result.message
         val now = result.book.chapters.firstOrNull { it.title.equals(chapter.title, ignoreCase = true) && it.written }
             ?: return@withContext "The chapter did not land in the book: nothing is written."
-        val wrote = BookLocks.with(plan.deckId) {
-            if (ai.files.read(path) != text) false else {
-                ai.files.write(path, GuideBook.write(result.book.copy(notesHash = notesHash)))
-                true
-            }
-        }
-        if (!wrote) return@withContext "Your guide changed just now: nothing was written. Try again."
         val chapterJson = { c: GuideBook.Chapter -> GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), c) }
-        file(LabPaths.KEPT).apply { parentFile?.mkdirs() }.appendText(
-            LabKept.line(LabKept(trialId, run, chapter.title, now.id, had?.let(chapterJson), chapterJson(now), System.currentTimeMillis())) + "\n",
-        )
+        val line = LabKept(trialId, run, chapter.title, now.id, had?.let(chapterJson), chapterJson(now), System.currentTimeMillis())
+        val wrote = runCatching {
+            BookLocks.with(plan.deckId) {
+                if (ai.files.read(path) != text) false else {
+                    // What the guide said before is written down first (B731): the guide is never changed with no way back.
+                    appendKept(line)
+                    runCatching { ai.files.write(path, GuideBook.write(result.book.copy(notesHash = notesHash))) }.onFailure {
+                        runCatching { appendKept(line.copy(undone = System.currentTimeMillis())) }
+                    }.getOrThrow()
+                    true
+                }
+            }
+        }.getOrElse { return@withContext "It could not be written, and your guide is as it was: ${it.message}" }
+        if (!wrote) return@withContext "Your guide changed just now: nothing was written. Try again."
         withContext(Dispatchers.Main) { ai.bookChanged() }
         log(ADOPTED, trialId, run, chapter.title)
         null
@@ -607,24 +612,49 @@ class Labs(
         val path = GuideBook.path(plan.deckId)
         val text = ai.files.read(path) ?: return@withContext "Your guide book is gone."
         val real = GuideBook.read(text) ?: return@withContext "Your guide book cannot be read by this version: nothing is changed."
-        val now = real.chapters.firstOrNull { it.id == k.chapterId } ?: return@withContext "“$title” is no longer in your guide."
+        val stands = real.chapters.firstOrNull { it.id == k.chapterId }
+        // The guide says already what it said before Keep (the app closed between the two writes, or an Undo was not written
+        // down): only the line is owed, or neither Keep nor Undo could ever be pressed again (B731).
+        if (stands?.let { GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), it) } == k.before) {
+            runCatching { appendKept(k.copy(undone = System.currentTimeMillis())) }.onFailure {
+                return@withContext "Your guide is as it was before Keep, but that could not be written down here: ${it.message}"
+            }
+            log(UNDONE, trialId, run, title)
+            return@withContext null
+        }
+        val now = stands ?: return@withContext "“$title” is no longer in your guide."
         if (GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), now) != k.after) {
             return@withContext "You changed “$title” since you kept it: Undo would lose that, so nothing is changed."
         }
         val before = k.before?.let { b -> runCatching { GuideBook.json.decodeFromString(GuideBook.Chapter.serializer(), b) }.getOrNull() ?: return@withContext "The chapter as it was cannot be read: nothing is changed." }
         val next = if (before == null) real.copy(chapters = real.chapters.filterNot { it.id == k.chapterId })
         else real.copy(chapters = real.chapters.map { if (it.id == k.chapterId) before else it })
-        val wrote = BookLocks.with(plan.deckId) {
-            if (ai.files.read(path) != text) false else {
-                ai.files.write(path, GuideBook.write(next))
-                true
+        val wrote = runCatching {
+            BookLocks.with(plan.deckId) {
+                if (ai.files.read(path) != text) false else {
+                    ai.files.write(path, GuideBook.write(next))
+                    true
+                }
             }
-        }
+        }.getOrElse { return@withContext "It could not be undone, and your guide is as it was: ${it.message}" }
         if (!wrote) return@withContext "Your guide changed just now: nothing was changed. Try again."
-        file(LabPaths.KEPT).appendText(LabKept.line(k.copy(undone = System.currentTimeMillis())) + "\n")
+        // After the guide: an Undo written down that did not happen would leave nothing to undo by.
+        runCatching { appendKept(k.copy(undone = System.currentTimeMillis())) }.onFailure {
+            withContext(Dispatchers.Main) { ai.bookChanged() }
+            return@withContext "Your guide is as it was before Keep, but that could not be written down here: ${it.message}"
+        }
         withContext(Dispatchers.Main) { ai.bookChanged() }
         log(UNDONE, trialId, run, title)
         null
+    }
+
+    /** [line] at the end of what was kept, whole or not at all: half a line would spoil the next one. */
+    private fun appendKept(line: LabKept) {
+        val kept = file(LabPaths.KEPT).apply { parentFile?.mkdirs() }
+        val length = kept.length()
+        runCatching { kept.appendText(LabKept.line(line) + "\n") }.onFailure {
+            runCatching { if (kept.length() > length) RandomAccessFile(kept, "rw").use { file -> file.setLength(length) } }
+        }.getOrThrow()
     }
 
     /** The book a trial's runs started from: the deck's own, as read when the trial was made, or none. */

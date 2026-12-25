@@ -13,14 +13,15 @@ use neue_core::layout::art_frame::{self, ArtFrame};
 use neue_core::layout::name_ink;
 use neue_core::model::card::Card;
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
+use neue_foil::{Place, Uniforms};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node, Painter, Rect};
 use skia_safe::canvas::{SaveLayerRec, SrcRectConstraint};
 use skia_safe::image::CachingHint;
 use skia_safe::{
-    AlphaType, BlendMode, Canvas, Color, ColorType, CubicResampler, Data, Image, ImageInfo, M44, Paint, PaintStyle,
-    PathBuilder, PathFillType, Point, RuntimeEffect, SamplingOptions, TileMode, V3, color_filters, gradient_shader,
-    images,
+    AlphaType, BlendMode, Canvas, Color, ColorType, CubicResampler, Data, FilterMode, IRect, Image, ImageInfo, M44,
+    Matrix, Paint, PaintStyle, Path, PathBuilder, PathFillType, Point, RoundOut, RuntimeEffect, SamplingOptions,
+    TileMode, V3, color_filters, gradient_shader, images,
 };
 
 use crate::faces::{self, Faces, Slot};
@@ -44,32 +45,44 @@ pub fn available() -> bool {
     HOLO.with(Option::is_some)
 }
 
-/// The shader's uniforms for a card `w` × `h` pixels under a light at `feel`.
-fn uniforms(
-    effect: &RuntimeEffect,
-    (w, h): (f32, f32),
-    feel: (f32, f32),
-    frame: Option<&ArtFrame>,
-    sheet: bool,
-) -> Data {
-    let art = frame.map_or([0.0; 4], |f| [f.left * w, f.top * h, f.right * w, f.bottom * h]);
+/// The shader's uniforms for a card `w` × `h` pixels under a light at `feel`: its border and its frame alone, or the stamp
+/// everywhere (`sheet`), for a shape cut out of it.
+fn uniforms((w, h): (f32, f32), feel: (f32, f32), frame: Option<&ArtFrame>, sheet: bool) -> Uniforms {
+    Uniforms {
+        size: [w, h],
+        feel: [feel.0, feel.1],
+        band: (w * BAND).max(1.0),
+        groove: (w * 0.004).max(3.0),
+        bevel: (w * 0.006).max(1.5),
+        line: hairline(w),
+        art: frame.map_or([0.0; 4], |f| [f.left * w, f.top * h, f.right * w, f.bottom * h]),
+        art_bevel: frame.map_or(0.0, |f| (f.bevel * w).max(1.0)),
+        link: frame.is_some_and(|f| f.interrupted),
+        corner: art_frame::LINK_CORNER * w,
+        edge: art_frame::LINK_EDGE_HALF * w,
+        sheet,
+    }
+}
+
+/// The same, as the shader is handed them.
+fn data(effect: &RuntimeEffect, of: &Uniforms) -> Data {
+    let on = |yes: bool| if yes { 1.0 } else { 0.0 };
     let mut bytes = vec![0u8; effect.uniform_size()];
     for uniform in effect.uniforms() {
         let values: &[f32] = match uniform.name() {
-            "uSize" => &[w, h],
-            "uFeel" => &[feel.0, feel.1],
-            "uBand" => &[(w * BAND).max(1.0)],
-            "uGroove" => &[(w * 0.004).max(3.0)],
-            "uBevel" => &[(w * 0.006).max(1.5)],
-            "uLine" => &[hairline(w)],
-            "uArtMin" => &[art[0], art[1]],
-            "uArtMax" => &[art[2], art[3]],
-            "uArtBevel" => &[frame.map_or(0.0, |f| (f.bevel * w).max(1.0))],
-            "uLink" => &[if frame.is_some_and(|f| f.interrupted) { 1.0 } else { 0.0 }],
-            "uCorner" => &[art_frame::LINK_CORNER * w],
-            "uEdge" => &[art_frame::LINK_EDGE_HALF * w],
-            // The border and the frame alone, or the stamp everywhere for a shape cut out of it.
-            "uSheet" => &[if sheet { 1.0 } else { 0.0 }],
+            "uSize" => &of.size,
+            "uFeel" => &of.feel,
+            "uBand" => &[of.band],
+            "uGroove" => &[of.groove],
+            "uBevel" => &[of.bevel],
+            "uLine" => &[of.line],
+            "uArtMin" => &of.art[..2],
+            "uArtMax" => &of.art[2..],
+            "uArtBevel" => &[of.art_bevel],
+            "uLink" => &[on(of.link)],
+            "uCorner" => &[of.corner],
+            "uEdge" => &[of.edge],
+            "uSheet" => &[on(of.sheet)],
             _ => &[],
         };
         for (i, value) in values.iter().enumerate() {
@@ -86,16 +99,60 @@ fn hairline(w: f32) -> f32 {
     (w * 0.0012).max(1.0)
 }
 
-/// The foil's paint for a card `size` pixels under a light at `feel`; none where the shader does not run.
-fn shaded(size: (f32, f32), feel: (f32, f32), frame: Option<&ArtFrame>, sheet: bool) -> Option<Paint> {
-    HOLO.with(|effect| {
+/// `shape` of a card filled with its foil, laid on what is there by `blend`: by the shader where a graphics chip draws, and
+/// worked out here where the processor does, which runs a shader ten times slower. Nothing where the shader does not compile.
+fn fill(canvas: &Canvas, shape: &Path, of: &Uniforms, blend: BlendMode) {
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true).set_blend_mode(blend);
+    if canvas.peek_pixels().is_some() && available() && !tests_interpret() {
+        worked_out(canvas, shape, of, paint);
+        return;
+    }
+    let shader = HOLO.with(|effect| {
         let effect = effect.as_ref()?;
-        let shader = effect.make_shader(uniforms(effect, size, feel, frame, sheet), &[], None)?;
-        let mut paint = Paint::default();
-        paint.set_anti_alias(true);
-        paint.set_shader(shader);
-        Some(paint)
-    })
+        effect.make_shader(data(effect, of), &[], None)
+    });
+    let Some(shader) = shader else { return };
+    laid(canvas, shape, paint.set_shader(shader));
+}
+
+/// `shape` drawn, a rectangle as one: its edges are not quite a path's.
+fn laid(canvas: &Canvas, shape: &Path, paint: &Paint) {
+    match shape.is_rect() {
+        Some((rect, ..)) => canvas.draw_rect(rect, paint),
+        None => canvas.draw_path(shape, paint),
+    };
+}
+
+/// Whether a test asked for the shader itself on the processor, to hold what is worked out here to it.
+#[cfg(not(test))]
+fn tests_interpret() -> bool {
+    false
+}
+#[cfg(test)]
+fn tests_interpret() -> bool {
+    tests::INTERPRETED.get()
+}
+
+/// [`fill`] on the processor: a picture of the foil where it lies on the screen, drawn through `shape`, so its edges are what they
+/// are with the shader.
+fn worked_out(canvas: &Canvas, shape: &Path, of: &Uniforms, mut paint: Paint) -> Option<()> {
+    let there = canvas.local_to_device_as_3x3();
+    let back = there.invert()?;
+    let reach: IRect = there.map_rect(shape.bounds()).0.round_out();
+    let within = IRect::intersect(&reach, &canvas.device_clip_bounds()?)?;
+    let long = |side: i32| usize::try_from(side).ok();
+    let size = (long(within.width())?, long(within.height())?);
+    let mut back9 = [0.0; 9];
+    back.get_9(&mut back9);
+    let pixels = neue_foil::shade(of, &back9, Place { at: (within.left, within.top), size });
+    let info = ImageInfo::new(within.size(), ColorType::RGBA8888, AlphaType::Premul, None);
+    let image = images::raster_from_data(&info, Data::new_copy(&pixels), size.0 * 4)?;
+    // Under the canvas' own matrix, so the edges are the shape's: a pixel's middle comes out at its own middle.
+    let here = Matrix::concat(&back, &Matrix::translate((within.left as f32, within.top as f32)));
+    paint.set_shader(image.to_shader((TileMode::Clamp, TileMode::Clamp), SamplingOptions::default(), &here));
+    laid(canvas, shape, &paint);
+    Some(())
 }
 
 /// `drawHolo`: the foil over a card `w` × `h` pixels drawn from the canvas' corner, its border and its art frame alone shaded.
@@ -103,7 +160,6 @@ pub(crate) fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame:
     if w < 8.0 {
         return;
     }
-    let Some(paint) = shaded((w, h), feel, frame, false) else { return };
     let (band, line) = ((w * BAND).max(1.0), hairline(w));
     // Card, print, frame and picture, one inside the other: every second one is shaded.
     let mut region = PathBuilder::new_with_fill_type(PathFillType::EvenOdd);
@@ -119,7 +175,29 @@ pub(crate) fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame:
         rect(left - line, top - line, right + line, bottom + line);
         rect(left + inner, top + inner, right - inner, bottom - inner);
     }
-    canvas.draw_path(&region.detach(), &paint);
+    fill(canvas, &region.detach(), &uniforms((w, h), feel, frame, false), BlendMode::SrcOver);
+}
+
+/// The foil of a card `size` pixels as it was stamped on a `sheet` of its own, put down over the card from the canvas' corner.
+/// Where there is never any, in the artwork and under it, nothing is drawn: that is two thirds of a card that floats.
+pub(crate) fn put_down(canvas: &Canvas, sheet: &Image, (w, h): (f32, f32), frame: Option<&ArtFrame>) {
+    let mut foiled = PathBuilder::new_with_fill_type(PathFillType::EvenOdd);
+    foiled.add_rect(skia_safe::Rect::from_wh(w, h), None, None);
+    // The hairlines and what a pixel between two takes of both.
+    let clear = hairline(w) + 2.0;
+    if let Some(f) = frame {
+        let inner = (f.bevel * w).max(1.0) + clear;
+        let art = skia_safe::Rect::new(f.left * w, f.top * h, f.right * w, f.bottom * h).with_inset((inner, inner));
+        let edge = (w * BAND).max(1.0) + clear;
+        let under = skia_safe::Rect::new(edge, f.bottom * h + clear, w - edge, h - edge);
+        for hole in [art, under].into_iter().filter(|hole| !hole.is_empty()) {
+            foiled.add_rect(hole, None, None);
+        }
+    }
+    let smooth = SamplingOptions::from(FilterMode::Linear);
+    let mut paint = Paint::default();
+    paint.set_shader(sheet.to_shader((TileMode::Clamp, TileMode::Clamp), smooth, None));
+    canvas.draw_path(&foiled.detach(), &paint);
 }
 
 /// `NeuePreferences.foil`: how a card's face shines.
@@ -269,9 +347,8 @@ fn named(canvas: &Canvas, (w, h): (f32, f32), light: (f32, f32), mask: &Mask, ou
         letters(&mask.outline, &paint);
         paint.set_color_filter(None);
     }
-    let Some(foil) = shaded((w, h), light, None, true) else { return };
     canvas.save_layer(&SaveLayerRec::default().bounds(&bar).paint(&Paint::default()));
-    canvas.draw_rect(bar, &foil);
+    fill(canvas, &Path::rect(bar, None), &uniforms((w, h), light, None, true), BlendMode::SrcOver);
     paint.set_blend_mode(BlendMode::DstIn);
     letters(&mask.letters, &paint);
     canvas.restore();
@@ -339,14 +416,7 @@ fn classic(canvas: &Canvas, (w, h): (f32, f32), light: Option<(f32, f32)>) {
 /// `drawHoloSheet`: the foil over the whole of a sheet `w` × `h` pixels at the canvas' corner, laid on what is there by
 /// `blend`. Nothing where its shader does not compile.
 pub(crate) fn sheet(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), blend: BlendMode) {
-    let shader = HOLO.with(|effect| {
-        let effect = effect.as_ref()?;
-        effect.make_shader(uniforms(effect, (w, h), feel, None, true), &[], None)
-    });
-    let Some(shader) = shader else { return };
-    let mut paint = Paint::default();
-    paint.set_anti_alias(true).set_shader(shader).set_blend_mode(blend);
-    canvas.draw_rect(skia_safe::Rect::from_wh(w, h), &paint);
+    fill(canvas, &Path::rect(skia_safe::Rect::from_wh(w, h), None), &uniforms((w, h), feel, None, true), blend);
 }
 
 /// The layer a leaning card is drawn in (`graphicsLayer`): turned about its middle by `pose`, its nearest edge up, seen
@@ -419,6 +489,173 @@ pub fn face(kit: &Kit, faces: &Faces, card: &Card, (width, height): (i32, i32), 
 mod tests {
     use super::*;
     use skia_safe::V4;
+    use skia_safe::surfaces;
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(super) static INTERPRETED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// A busy made-up picture, one hue nowhere, so a pixel laid wrong is seen.
+    fn busy(size: (i32, i32)) -> Image {
+        let mut surface = surfaces::raster_n32_premul(size).expect("a picture");
+        let mut paint = Paint::default();
+        for n in 0..900u32 {
+            let of = |by: u32, to: u32| (n.wrapping_mul(by) >> 3) % to;
+            paint.set_color(Color::from_rgb(of(7_919, 256) as u8, of(104_729, 256) as u8, of(1_299_709, 256) as u8));
+            let at = (of(15_485_863, size.0 as u32) as f32, of(32_452_843, size.1 as u32) as f32);
+            surface.canvas().draw_circle(at, 9.0, &paint);
+        }
+        surface.image_snapshot()
+    }
+
+    /// A made-up name's letters: strokes a pixel or three wide.
+    fn letters() -> Mask {
+        let size = (240usize, 26usize);
+        let of = |wide: usize| {
+            let on = |i: usize| (i % size.0 % 11 < wide && i / size.0 > 4) || i / size.0 % 13 == 6;
+            (0..size.0 * size.1).map(|i| if on(i) { 1.0 } else { 0.0 }).collect::<Vec<f32>>()
+        };
+        let made = |wide| alpha(&of(wide), (240, 26)).expect("a mask");
+        Mask { letters: made(3), outline: made(5) }
+    }
+
+    /// A card stamped as it stands at `on`, by the shader or worked out here.
+    fn stamped(size: (i32, i32), on: &M44, frame: &str, light: (f32, f32), interpreted: bool) -> Vec<u8> {
+        INTERPRETED.set(interpreted);
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let mut surface = surfaces::raster_n32_premul((size.0 * 3 / 2, size.1 * 3 / 2)).expect("a page");
+        let canvas = surface.canvas();
+        canvas.clear(Color::from_rgb(0xf4, 0xf1, 0xea));
+        canvas.translate((w / 4.0, h / 4.0));
+        canvas.concat_44(on);
+        canvas.draw_image(busy(size), (0.0, 0.0), None);
+        let shine = Shine { style: Style::Holo, names: Names::Outlined };
+        stamp(canvas, (w, h), Some(light), ArtFrame::of(frame).as_ref(), (shine, Some(&letters())));
+        INTERPRETED.set(false);
+        surface.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
+    }
+
+    /// How far one processor may put a point of the card from where another does, in pixels: four of the least steps between two
+    /// numbers near 614, the card's longest side here. That is the most by which arm64's own steps (Skia's `mad` fused into one
+    /// rounding, and a reciprocal found by two steps from an estimate) part from the ones here over these drawings.
+    const STEP: f64 = 4.0 / 16_384.0;
+
+    /// The lines a card's foil ends at all at once: foil on the one side of each, ink or the print on the other.
+    struct Lines {
+        /// Pixels a row of what is drawn on.
+        row: usize,
+        /// From a place on it to one on the card.
+        back: [f64; 9],
+        across: Vec<f64>,
+        down: Vec<f64>,
+    }
+
+    impl Lines {
+        /// Those of a card drawn by [`stamped`].
+        fn of(size: (i32, i32), on: &M44, frame: &str, light: (f32, f32)) -> Self {
+            let (w, h) = (size.0 as f32, size.1 as f32);
+            let there = Matrix::concat(&Matrix::translate((w / 4.0, h / 4.0)), &on.to_m33());
+            let mut back = [0.0f32; 9];
+            there.invert().expect("a way back").get_9(&mut back);
+            let u = uniforms((w, h), light, ArtFrame::of(frame).as_ref(), false);
+            let of = |side: f32, from: f32, to: f32| {
+                let mut all = vec![u.band, side - u.band];
+                if u.art_bevel > 0.0 {
+                    all.extend([from, to, from + u.art_bevel, to - u.art_bevel]);
+                }
+                if u.link {
+                    let (middle, deep) = (f32::midpoint(from, to), 2.0 * u.art_bevel);
+                    all.extend([from + u.corner, to - u.corner, middle - u.edge, middle + u.edge]);
+                    all.extend([from + deep, to - deep]);
+                }
+                all.into_iter().map(f64::from).collect()
+            };
+            let [left, top, right, bottom] = u.art;
+            let row = (size.0 * 3 / 2) as usize;
+            Lines { row, back: back.map(f64::from), across: of(w, left, right), down: of(h, top, bottom) }
+        }
+
+        /// How far the middle of the pixel at `at` lies from the nearest of them, on the card.
+        fn nearest(&self, at: (usize, usize)) -> f64 {
+            let (x, y, b) = (at.0 as f64 + 0.5, at.1 as f64 + 0.5, &self.back);
+            let whole = b[6] * x + b[7] * y + b[8];
+            let on = [(b[0] * x + b[1] * y + b[2]) / whole, (b[3] * x + b[4] * y + b[5]) / whole];
+            let from = |p: f64, lines: &[f64]| lines.iter().map(|line| (p - line).abs()).fold(f64::MAX, f64::min);
+            from(on[0], &self.across).min(from(on[1], &self.down))
+        }
+    }
+
+    /// Apple silicon put this one pixel on the other side of the frame's edge from here (165 of 255 off). It is left out for lying
+    /// on the line, and hardly any other is.
+    #[test]
+    fn only_a_point_on_a_line_is_left_to_either_side_of_it() {
+        let size = (421, 614);
+        let held = lean(&LeanPose { rotation_x: -11.0, rotation_y: 9.0, lift: 0.12, ..LeanPose::REST }, (421.0, 614.0));
+        let lines = Lines::of(size, &held, "effect_pendulum", (0.0, 0.0));
+        assert!(lines.nearest((524, 500)) < STEP);
+        assert!(lines.nearest((525, 500)) > 0.1);
+        let all = (0..921).flat_map(|y| (0..lines.row).map(move |x| (x, y)));
+        let left_out = all.filter(|at| lines.nearest(*at) < STEP).count();
+        assert!(left_out < 20, "{left_out} of them");
+    }
+
+    type Stands = Box<dyn Fn((f32, f32)) -> M44>;
+
+    #[test]
+    fn the_processors_foil_is_the_shaders() {
+        let leant = |x: f32, y: f32, lift: f32| {
+            move |size: (f32, f32)| lean(&LeanPose { rotation_x: x, rotation_y: y, lift, ..LeanPose::REST }, size)
+        };
+        let ways: [(&str, Stands); 6] = [
+            ("still", Box::new(|_| M44::new_identity())),
+            ("off the grid", Box::new(|_| M44::translate(0.3, 0.7, 0.0))),
+            ("raised", Box::new(|_| M44::scale(1.04, 1.04, 1.0))),
+            (
+                "on its side",
+                Box::new(|(w, h)| {
+                    let middle = M44::translate(w / 2.0, h / 2.0, 0.0);
+                    let turned = M44::rotate(V3::new(0.0, 0.0, 1.0), std::f32::consts::FRAC_PI_2);
+                    M44::concat(&M44::concat(&middle, &turned), &M44::translate(-w / 2.0, -h / 2.0, 0.0))
+                }),
+            ),
+            ("leaning", Box::new(leant(7.0, -5.0, 0.02))),
+            ("held", Box::new(leant(-11.0, 9.0, 0.12))),
+        ];
+        let mut drawn = 0;
+        for size in [(70, 102), (140, 204), (421, 614)] {
+            for frame in ["effect", "link", "effect_pendulum", "normal"] {
+                for light in [(0.0, 0.0), (0.8, -0.6)] {
+                    for (way, on) in &ways {
+                        let on = on((size.0 as f32, size.1 as f32));
+                        let shader = stamped(size, &on, frame, light, true);
+                        let here = stamped(size, &on, frame, light, false);
+                        let lines = Lines::of(size, &on, frame, light);
+                        let off = |(a, b): (&[u8], &[u8])| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max();
+                        let mut either = 0;
+                        for (i, most) in shader.chunks(4).zip(here.chunks(4)).map(off).enumerate() {
+                            let (at, most) = ((i % lines.row, i / lines.row), most.unwrap_or(0));
+                            // Two processors round a point on a line to either side of it, and each is right.
+                            assert!(
+                                most <= 2 || lines.nearest(at) < STEP,
+                                "{size:?} {frame} {light:?} {way}, {at:?}: {most} of 255"
+                            );
+                            either += usize::from(most > 2);
+                        }
+                        assert!(either <= 3, "{size:?} {frame} {light:?} {way}: {either} on a line");
+                        drawn += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(drawn, 144);
+        // And it is foil that was compared: one with another light is not the same.
+        let flat = M44::new_identity();
+        assert_ne!(
+            stamped((140, 204), &flat, "effect", (0.0, 0.0), false),
+            stamped((140, 204), &flat, "effect", (0.5, 0.0), false)
+        );
+    }
 
     #[test]
     fn the_foils_shader_compiles() {
@@ -443,6 +680,29 @@ mod tests {
         ];
         let names: Vec<&str> = effect.uniforms().iter().map(skia_safe::runtime_effect::Uniform::name).collect();
         assert_eq!(names, known, "every uniform is given its value");
+    }
+
+    #[test]
+    fn a_sheet_is_put_down_as_the_whole_of_it_would_be() {
+        for (size, frame) in [((140, 204), "effect"), ((199, 290), "link"), ((199, 290), "effect_pendulum")] {
+            let (w, h) = (size.0 as f32, size.1 as f32);
+            let mut sheet = surfaces::raster_n32_premul(size).expect("a sheet");
+            let (shine, art) = (Shine { style: Style::Holo, names: Names::Outlined }, ArtFrame::of(frame));
+            stamp(sheet.canvas(), (w, h), None, art.as_ref(), (shine, Some(&letters())));
+            let sheet = sheet.image_snapshot();
+            let drawn = |put: &dyn Fn(&Canvas)| {
+                let mut page = surfaces::raster_n32_premul((size.0 * 3 / 2, size.1 * 3 / 2)).expect("a page");
+                page.canvas().clear(Color::from_rgb(0x80, 0x40, 0x20)).translate((w / 4.0, h / 4.0));
+                page.canvas().concat_44(&lean(&LeanPose { rotation_x: 6.0, spin: 3.0, ..LeanPose::REST }, (w, h)));
+                put(page.canvas());
+                page.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
+            };
+            let whole = drawn(&|canvas| {
+                let smooth = SamplingOptions::from(FilterMode::Linear);
+                canvas.draw_image_with_sampling_options(&sheet, (0.0, 0.0), smooth, None);
+            });
+            assert!(whole == drawn(&|canvas| put_down(canvas, &sheet, (w, h), art.as_ref())), "{size:?} {frame}");
+        }
     }
 
     #[test]

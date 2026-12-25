@@ -4,6 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -24,6 +25,27 @@ class OperatorInboxTest {
         again.restore(lines.asSequence())
         assertEquals(2L, again.last)
         assertEquals(3L, again.post(OperatorInbox.NOTICE, "hello")!!.id)
+    }
+
+    @Test
+    fun filesThatAreThereAndDoNotReadAreNoEmptyInbox() = runTest {
+        var reads = false
+        val (said, written) = mutableListOf<String>() to mutableListOf<String>()
+        val old = OperatorInbox.line(InboxMessage(4, 0, OperatorInbox.NOTICE, "Before."))
+        val box = OperatorInbox({ 0L }, saveAi = { written += it }, failed = { said += it }, load = { if (reads) OperatorInbox.Kept(sequenceOf(old)) else error("It is held.") }, append = { written += it })
+        assertEquals("It is held.", box.unread())
+        assertNull(box.post(OperatorInbox.NOTICE, "hello"))
+        assertTrue(box.after(0).isEmpty() && box.fromAi().isEmpty() && box.everything().isEmpty())
+        val draft = InboxMessage(0, 0, OperatorInbox.AI_DONE, "Done.", from = "ai:s/root")
+        val refused = box.postAi(draft) { _, _ -> ChannelVerdict(true) } as OperatorInbox.Judged.Refused
+        assertTrue("It is held." in refused.verdict.why && refused.notice == null)
+        assertTrue(runCatching { box.holdTurn("s", 1, emptyList()) }.isFailure)
+        // Said once, and nothing written over them.
+        assertEquals(1, said.size, said.toString())
+        assertTrue(written.isEmpty(), written.toString())
+        reads = true
+        assertNull(box.unread())
+        assertEquals(listOf(4L, 5L), box.post(OperatorInbox.NOTICE, "hello").let { box.after(0).map { it.id } })
     }
 
     @Test
@@ -48,6 +70,20 @@ class OperatorInboxTest {
         val waiting = async { box.wait(0, 60_000) }
         box.post(OperatorInbox.CRASH, "unclean on 1.2.12", listOf("crash:1"))
         assertEquals("unclean on 1.2.12", waiting.await().single().words)
+    }
+
+    @Test
+    fun onlyWhatWasLetGoIsSaidToBe() = runTest {
+        var now = 0L
+        val box = OperatorInbox({ now })
+        assertFalse(box.missed(0))
+        // Ai's message first, then the app's own: none is gone, though the app's first is not number one.
+        box.holdTurn("c1", 7, emptyList())
+        box.post(OperatorInbox.CREW_ENDED, "crew c1 finished", listOf("crew:c1"))
+        assertFalse(box.missed(0))
+        repeat(OperatorInbox.KEEP) { now += OperatorInbox.HOUR_MS; box.post(OperatorInbox.NOTICE, "n$it") }
+        assertTrue(box.missed(0) && box.missed(1))
+        assertFalse(box.missed(2))
     }
 
     @Test

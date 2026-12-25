@@ -2,6 +2,8 @@
 //! and beside it everything the side column says, with everything that can be done to it. On a window taller than it is wide
 //! its words come first and its picture has the height they leave (`TextFirstCard.kt`). A press outside it, Esc or × closes it.
 
+use crate::effects::asks;
+use neue_core::duel::effects::fx_asks::VIEWER;
 use neue_core::layout::text_first;
 use neue_core::model::card::Card;
 use neue_kit::grounds::Ground;
@@ -9,6 +11,7 @@ use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
+use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{CARD_RATIO, SCROLL_REACH, Selection};
@@ -16,7 +19,8 @@ use crate::card_menu;
 use crate::faces::{self, Shown, Slot};
 use crate::inspector::{self, chose as read};
 use crate::own_art::Artwork;
-use crate::shell::{App, Drawn, Row};
+use crate::shell::{App, Drawn, Row, choosing};
+use crate::showcase;
 
 /// What everything pressed on it begins with.
 const OWN: &str = "viewer:";
@@ -105,10 +109,23 @@ fn words(card: &Card) -> &str {
     if neue_core::kotlin::is_blank(&card.description) { "No card text." } else { &card.description }
 }
 
+/// Its words are ones to choose.
+fn chooses(kit: &Kit, app: &App, card: &Card) -> Modifier {
+    choosing::chooses(kit, app, format!("{OWN}words:{}", card.id.0))
+}
+
 fn art(kit: &Kit, app: &App, card: &Card) -> Node {
     let state = &app.builder;
     let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
     inspector::art_switch(kit, art, state.form.touch())
+}
+
+/// `ViewerEffects`: the card's effect as code, or the way to have it written, while Ai is on; half a line of paper over it.
+fn effects(kit: &Kit, app: &App, card: &Card) -> Option<Node> {
+    let written = app.builder.effect.as_ref()?;
+    let paper = Node::space().with(Modifier::Height(kit.px(tokens().grid.unit as f32 * 3.0)));
+    let said = vec![paper, kit.section("Effect as code"), written.node(kit, &app.builder.cards, card, VIEWER)];
+    Some(Node::column(kit.px(12.0), Bias::START, said))
 }
 
 fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node {
@@ -119,18 +136,17 @@ fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
     let tall = (high * 0.88 - pad * 2.0).min((wide * 0.94 - details - pad * 3.0) / CARD_RATIO);
     let size = (kit.px(tall * CARD_RATIO), kit.px(tall));
     let inner = kit.px(details) - kit.px(12.0);
-    let said = vec![
+    let mut said = vec![
         head(kit, app, card, (true, 16.0)),
-        kit.words(words(card), false, false),
+        kit.words(words(card), false, false).outside(vec![chooses(kit, app, card)]),
         Node::space(),
         art(kit, app, card),
         inspector::tags(kit, OWN, card, inner),
         Node::space(),
         inspector::copies(kit, &app.builder, OWN, card),
-        Node::space(),
-        kit.section("Do"),
-        does(kit, &entries(app, card)),
     ];
+    said.extend(effects(kit, app, card));
+    said.extend([Node::space(), kit.section("Do"), does(kit, &entries(app, card))]);
     let said = Node::column(kit.px(20.0), Bias::START, said).outside(vec![
         Modifier::Named(SCROLL.into()),
         Modifier::Width(kit.px(details)),
@@ -172,7 +188,7 @@ fn tall(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
     let said = vec![
         head,
         picture,
-        set(fit.size),
+        set(fit.size).outside(vec![chooses(kit, app, card)]),
         Node::space(),
         kit.section("Do"),
         does(kit, &entries(app, card)),
@@ -206,7 +222,11 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     }
     match name {
         CLOSE | OUTSIDE => close(app),
-        FULL => app.missing("\u{201c}Full screen\u{201d}"),
+        _ if asks::chose(app, name) => {}
+        FULL => {
+            close(app);
+            showcase::open(app, &card);
+        }
         _ => return read(app, drawn, (OWN, name), &card),
     }
     true

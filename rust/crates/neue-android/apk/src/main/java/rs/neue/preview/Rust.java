@@ -42,6 +42,18 @@ final class Rust {
     /** How the owner answered an approval's prompt ({@link PhoneKeys}'s numbers), with the signature of a yes. */
     static native void approved(long ask, int outcome, String words, byte[] signature);
 
+    /**
+     * The document {@code id} of the data folder lent to the Files app, or what is {@code inside} it: a line each, {@code
+     * folder|file <size> <changed> <id>}; null when it is not there or may not be seen. {@code files} is the app's own folder.
+     */
+    static native String lent(String files, String id, boolean inside);
+
+    /** A file of it opened to be read, as a descriptor to adopt; -1 when it is not there, or may not be seen, or written. */
+    static native int lentOpen(String files, String id, String mode);
+
+    /** Whether one document of it is somewhere under another. */
+    static native boolean lentUnder(String parent, String child);
+
     /** An exception nothing caught, kept in the crash journal. */
     static native void crashCaught(String trace, String thread, String headline);
 
@@ -54,11 +66,14 @@ final class Rust {
      */
     static native String scanOffer(String text);
 
+    /** The words of a deck file, whichever encoding it was saved in ({@code DeckFile.text}). */
+    static native String words(byte[] bytes);
+
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
 
-    /** The most a file may hold that is a picture, or else a deck, in bytes ({@code src/limits.rs}). */
-    static native long most(boolean picture);
+    /** The most the file an ask of {@code NeueActivity}'s brings may hold, in bytes ({@code src/limits.rs}). */
+    static native long most(int ask);
 
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);
@@ -99,11 +114,20 @@ final class Rust {
     /** Whether the person removed the system's animations ({@code ANIMATOR_DURATION_SCALE} of nought). */
     static native void still(boolean still);
 
+    /** Android wants memory back, by {@code ComponentCallbacks2}'s level. */
+    static native void trim(int level);
+
     /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
     static native void reading(boolean on);
 
+    /** The device is on a network, another than before or the first. */
+    static native void network();
+
+    /** How large the display is, in pixels: the most a window may have, and its panel as it is held; and its dots an inch. */
+    static native void size(int wide, int tall, int panelWide, int panelTall, int dpi);
+
     /** How the screen may turn before the settings are read ({@code applyOrientation(null)}): the device's own way. */
-    static native String firstWay(float smallestWidthDp);
+    static native String firstWay();
 
     /** The sensors listen anew ({@link Tilt}). */
     static native void tiltBegins();

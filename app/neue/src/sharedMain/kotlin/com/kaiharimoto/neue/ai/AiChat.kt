@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -308,7 +310,8 @@ private fun Greeting(ai: AiState, modifier: Modifier) {
         }
     }
     val chessy = com.kaiharimoto.neue.ai.chessy.LocalChessy.current != null
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // Over a soft keyboard it is taller than its room: it scrolls, rather than its face squeezed and its last rows cut (B793).
+    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val face: @Composable () -> Unit = {
             AiAvatar(
                 ai.face,
@@ -343,6 +346,8 @@ private fun Greeting(ai: AiState, modifier: Modifier) {
             face()
             name()
         }
+        // What the last conversation's end had to say, a lesson's that its room was used up: nothing else here draws it (B729).
+        ai.notice?.let { ActivityLine(it, isError = false) }
         Words(
             "Ask me anything about the game, or have me do it: build a deck, tune the one that is open, sort it into groups, " +
                 "write a siding plan, read the latest tournament results, change a setting. I remember what you tell me.",
@@ -1014,10 +1019,12 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
                     if (!t.state.ended && t.progress.isNotBlank()) append(" · ").append(t.progress)
                     if (t.state.ended && t.why.isNotBlank()) append(" · ").append(t.why)
                 }
-                Words(line, Modifier.weight(1f), quiet = t.state.ended, maxLines = 2)
+                val takesUp = t.state == TaskState.STOPPED && t.resumable && conversation != null
+                val left = if (takesUp) ai.crews.leftBehind(ai.session) else null
+                Words(line + left?.let { " · $it" }.orEmpty(), Modifier.weight(1f), quiet = t.state.ended, maxLines = if (left == null) 2 else 4)
                 if (!t.state.ended) Action("Stop", { ai.crews.cancel(conversation, t.id) })
                 // Stopped by the app closing (O.2b): taken up again from its transcript, on the connection it began on.
-                if (t.state == TaskState.STOPPED && t.resumable && conversation != null) {
+                if (takesUp && left == null && conversation != null) {
                     Action("Go on", { ai.scope.launch { ai.crews.resume(conversation, t.id)?.let { ai.notice = it } } })
                 }
             }

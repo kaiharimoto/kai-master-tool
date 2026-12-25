@@ -5,6 +5,7 @@
 //! - [`pictures`]: her pack and her pictures, decoded off the window's thread.
 //! - [`figure`]: one frame of her, in any mood and on her way to another.
 //! - [`mesh`]: a picture as a grid of triangles.
+//! - `glitch`: her name as an empty conversation meets her.
 //! - `ink`: her marks, filled with the cards' foil.
 //! - [`crew`]: her copies beside what Ai's tools work on.
 //! - [`petting`]: her out large in a room of her own, with a hand on her, toys and gifts.
@@ -12,10 +13,12 @@
 //! - [`stage`]: what of her stands over the whole window, and when it wants a tick.
 //! - [`LiveChessy`]: her alive, asking for its next step and no more, as [`LiveFace`](crate::ai_face::LiveFace) does.
 
+mod copies;
 pub mod crew;
 mod drawer;
 pub mod figure;
 mod gifts;
+pub(crate) mod glitch;
 mod ink;
 mod mesh;
 mod pen;
@@ -42,7 +45,7 @@ use neue_core::ai::chessy::speech_text::SpeechText;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Draws, Modifier, Node, Painter, Rect};
 use neue_kit::tokens::Colors;
-use skia_safe::Canvas;
+use skia_safe::{Canvas, IRect, Matrix};
 
 use crate::ai_face::REST_SETTLE_MS;
 use crate::shell::Ambient;
@@ -51,6 +54,12 @@ use pictures::Assets;
 
 /// The smallest she is drawn, in dp: kai wants her never too small to be read (`ChessySizes.MIN`).
 pub const MIN: f32 = 104.0;
+/// At the message box, where she lives (`ChessySizes.chat`).
+pub const CHAT: f32 = 132.0;
+/// The same on a phone.
+pub const CHAT_PHONE: f32 = 112.0;
+/// An empty conversation's hello (`ChessySizes.greeting`).
+pub const GREETING: f32 = 168.0;
 
 /// The pointer in her room (`drawPaw`), its middle at a point, `px` pixels a dp, squashed onto her while it is pressed.
 pub fn paw(canvas: &Canvas, at: (f32, f32), px: f32, pressed: bool, look: &Colors) {
@@ -94,8 +103,14 @@ pub struct LiveChessy {
     rested: Option<i64>,
     /// Her middle in the window and her width, in pixels, once she has been laid out.
     stands: Option<[f32; 3]>,
-    drawn: RefCell<Option<Rc<Shown>>>,
+    /// Her as she stands, which what is laid out draws whenever it is painted; none until she is first drawn.
+    drawn: Rc<RefCell<Option<Rc<Shown>>>>,
+    /// Her on the screen as she was last drawn with her aura.
+    printed: Rc<RefCell<Option<Standing>>>,
 }
+
+/// Her on the screen: as she stood; by what matrix, in what box and through what opening; and her pixels.
+type Standing = (Rc<Shown>, (Matrix, (i32, i32), Option<IRect>), ink::Printed);
 
 impl LiveChessy {
     /// Her `size` dp wide, her blinks and glances as `seed` has them; `answers_hand` where she is petted.
@@ -113,8 +128,14 @@ impl LiveChessy {
             last: None,
             rested: None,
             stands: None,
-            drawn: RefCell::new(None),
+            drawn: Rc::default(),
+            printed: Rc::default(),
         }
+    }
+
+    /// What she wears.
+    pub fn wears(&self) -> Expression {
+        self.worn
     }
 
     /// What moves her, for a hand to flick her bell or an ear, or to carry her.
@@ -218,7 +239,10 @@ impl LiveChessy {
         };
         let words = if self.talking { None } else { Some(&mut self.words) };
         self.rig.step(dt, &moment, words);
-        self.drawn.replace(None);
+        // Nobody draws one that was never laid out.
+        if self.drawn.borrow().is_some() {
+            self.drawn.replace(Some(Rc::new(self.shown())));
+        }
         true
     }
 
@@ -232,12 +256,14 @@ impl LiveChessy {
         Node::space().outside(own)
     }
 
-    /// What draws her as she stands, in the box it is given: the same moment until she is stepped again.
+    /// What draws her in the box it is given, as she stands when it is painted.
     pub fn paints(&self, all: &Rc<Assets>) -> Rc<Draws> {
-        let shown = self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown())).clone();
+        self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown()));
+        let drawn = self.drawn.clone();
         let head = self.size < HEAD_BELOW_DP;
         let all = all.clone();
         Rc::new(move |canvas: &Canvas, r: Rect| {
+            let Some(shown) = drawn.borrow().clone() else { return };
             let saved = canvas.save();
             canvas.translate((r.x as f32, r.y as f32));
             let figure = Figure {
@@ -253,6 +279,27 @@ impl LiveChessy {
         })
     }
 
+    /// What draws her in the box it is given with her aura round her, `t` seconds into it. Without a graphics card she is drawn
+    /// once for all three of her, and not again while only the aura moves.
+    pub(super) fn paints_glowing(&self, all: &Rc<Assets>, t: f32) -> Rc<Draws> {
+        let (draws, now, printed) = (self.paints(all), self.drawn.clone(), self.printed.clone());
+        Rc::new(move |canvas: &Canvas, r: Rect| {
+            let (size, own) = ((r.width as f32, r.height as f32), Rect { x: 0, y: 0, ..r });
+            let her = |canvas: &Canvas| draws(canvas, own);
+            let stands = (canvas.local_to_device_as_3x3(), (r.width, r.height), canvas.device_clip_bounds());
+            let Some(shown) = now.borrow().clone() else { return };
+            let mut kept = printed.borrow_mut();
+            let same = kept.as_ref().is_some_and(|(was, stood, _)| Rc::ptr_eq(was, &shown) && *stood == stands);
+            if !same {
+                *kept = ink::Printed::of(canvas, size, &her).map(|print| (shown, stands, print));
+            }
+            match kept.as_ref() {
+                Some((.., print)) => ink::aura_of(canvas, size, t, print),
+                None => ink::aura(canvas, size, t, &her),
+            }
+        })
+    }
+
     fn shown(&self) -> Shown {
         // The light on her marks drifts slowly round them.
         let clock = self.last.unwrap_or_default() as f64 / 1000.0;
@@ -265,6 +312,53 @@ impl LiveChessy {
 mod tests {
     use super::*;
     use neue_core::ai::chessy::chessy_mood::ChessyMood;
+
+    /// `draws` on paper, a byte a channel.
+    fn painted(side: i32, draws: impl FnOnce(&Canvas)) -> Vec<u8> {
+        let mut surface = skia_safe::surfaces::raster_n32_premul((side * 2, side * 2)).expect("a surface");
+        surface.canvas().clear(skia_safe::Color::WHITE);
+        draws(surface.canvas());
+        surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+    }
+
+    #[test]
+    fn drawn_once_for_her_and_her_aura_she_is_as_drawn_three_times() {
+        let all = Rc::new(Assets::read().expect("her pictures"));
+        let side = 300;
+        for (i, worn) in [Expression::Idle, Expression::Love, Expression::Angry].into_iter().enumerate() {
+            let mut her = LiveChessy::new(300.0, 5, true);
+            for step in 0..40 {
+                her.tick(step * FRAME_MS, &Ambient::default(), worn, None);
+            }
+            // Tearing and whole, upright and leaning.
+            for t in 0..12 {
+                let t = t as f32 / 12.0 + i as f32;
+                let lies = |canvas: &Canvas| {
+                    canvas.translate((150.0, 140.0)).rotate(t * 3.0, None).scale((1.02, 0.97));
+                };
+                let place = Rect { x: 0, y: 0, width: side, height: side };
+                let (thrice, once) = (her.paints(&all), her.paints_glowing(&all, t));
+                let thrice = painted(side, |canvas| {
+                    lies(canvas);
+                    ink::aura(canvas, (300.0, 300.0), t, &|canvas: &Canvas| thrice(canvas, place));
+                });
+                let first = painted(side, |canvas| {
+                    lies(canvas);
+                    once(canvas, place);
+                });
+                let again = painted(side, |canvas| {
+                    lies(canvas);
+                    once(canvas, place);
+                });
+                assert!(first == again, "what is kept of her is what was drawn");
+                let by = |(a, b): (&[u8], &[u8])| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+                let off: Vec<u8> = thrice.chunks_exact(4).zip(first.chunks_exact(4)).map(by).collect();
+                let seen = |most: u8| off.iter().filter(|by| **by > most).count();
+                // Her copies' outlines alone, which slip by whole pixels here: of the ninety thousand of her box.
+                assert!(seen(32) < 450 && seen(4) < 1_800, "{worn:?} at {t}: {} and {}", seen(32), seen(4));
+            }
+        }
+    }
 
     /// The ticks she asks for from `from` for `ms`, given each as it falls due, as the window gives them.
     fn asked(her: &mut LiveChessy, ambient: &Ambient, worn: Expression, from: i64, ms: i64) -> Vec<i64> {

@@ -1,42 +1,152 @@
 # Neue on a slow computer
 
-The Rust app runs on one core, two gigabytes and no graphics card. The builder scrolls at about 27 frames a second there, with every card in foil, and
-its memory never passed 250 MB. The Mapper is the one part that makes a person wait. No real old computer or phone has been
-tried yet.
+The Rust app runs on one slow core, two gigabytes of memory and no graphics card. With a library as large as a year's use makes it, its window
+is there in a second and no page takes half of one. The Kotlin app takes eight on the same machine. Its downloads are about 40 % of
+Kotlin's on a desk. No real old computer or phone has been tried yet.
 
-## What was measured
+## The whole app, beside Kotlin's
+
+24 December 2026, Rust at `a5fa1a057` built as the app itself, Kotlin's 1.3.5. One core of a cloud server, memory limited to 2 GB, a window
+of 1920 by 1080 drawn on the processor, no network. The library is made up: 200 decks, 40 guides with books of 420 kB, 300 replays, 14,000 cards without
+pictures, 500 conversations and a World. Seconds from the press until the screen had stopped changing, the least of three runs where it says so.
+
+| | Rust | Kotlin |
+| --- | --- | --- |
+| The first start of the switched app, everything copied first \* | 0.8 | |
+| An ordinary start | 0.4 | 8.0 \* |
+| Decks, first opened \* | 0.20 | 0.83 |
+| Siding, Format, Prep, Present, Duel, World, Shootout, Mapper, Settings \* | 0.05 to 0.07 | 0.35 to 0.64 |
+| Back to the builder \* | 0.05 | 0.67 |
+| The list of 300 replays: there, and filled \* | 0.08, 0.35 | 2.1 |
+| A guide with a book, opened \* | 0.31 | 0.58 |
+| A turn of the wheel over the pool \* | 0.11 | 0.32 |
+| The first letter typed in the pool \* | 0.28 | 1.00 |
+| Ai's panel \* | 0.09 | 0.34 |
+| A message sent, its first words back \* | 0.11 | 0.36 |
+| Another page while the answer streams \* | 0.13 | 0.40 |
+| A duel dealt | 0.1 | 2.8 |
+| A card drawn, moving included | 0.1 to 0.3 | 0.6 to 1.8 |
+| The first sync's 1,390 files in a folder, after the start | 5 | 23 |
+| A backup whole, after the start | 6 | 15 |
+| Closing \* | 0.1 | 0.2 |
+| The most memory, over all of it | 174 MB | 446 to 589 MB |
+| The same during the first sync | 228 MB | 421 MB |
+
+\* The least of three. The others are one or two runs. With 4 GB instead of 2 the numbers are the same: neither app comes near 2. The machine's own
+speed moves a number by half from one run to the next, so small differences between two of them mean nothing.
+
+Two pages were slow because they read a whole library on the window's own thread. Both read it away from the window now, and it stands meanwhile:
+
+- **The list of replays** read all 300, 0.43 seconds in which nothing could be pressed, and it was the one place slower than Kotlin.
+- **Decks** read every guide's book to say how many chapters it has: 17 MB, again after each deck saved. It counts a book once now, until
+  its file changes. The reader of a deck with no guide did the same.
+
+## A slow disk
+
+The folder and the program both on a disk held to 80 reads and 80 writes a second, as an old laptop's drive, with nothing of either in memory. One core.
+
+| | Rust | Kotlin |
+| --- | --- | --- |
+| The first start of the switched app, 988 files | 17 | |
+| The same with 5,988 files | 80 | |
+| An ordinary start | 5 to 6 | 37 |
+| Decks, first opened | 0.2 to 0.3 | 2.3 to 2.5 |
+
+**The copy takes one read a file**: 12 or 13 seconds for every thousand. The operator's update waits 120 seconds for the new app, so on
+such a disk it is put back when the folder holds more than about 9,000 files. Nothing is lost then: the copy is not whole, so it is thrown away, and
+the old app opens the data as it was. But each such update would end the same way. On a fast disk 10,100 files take 2.5 seconds, and a solid
+state drive is far nearer to that.
+
+**The window shows nothing meanwhile**: there is none until the copy is made. A second start of the app in that time waits 20 seconds and
+says that Neue is already open.
+
+The limit holds back what the program reads and what it waits for as it writes, not what the system writes later by itself.
+
+`tools/rewrite/year.py` makes the library and `tools/rewrite/hands.py` drives either app through its window.
+
+## The downloads
+
+Megabytes, from the switch's trial of 24 December (51663019711) and Kotlin's 1.3.5 and 1.5.11.
+
+| | Rust | Kotlin |
+| --- | --- | --- |
+| Windows, `.msi` | 79 | 205 |
+| Mac, Apple silicon | 73 | 211 |
+| Mac, Intel | 82 | 203 |
+| Linux, `.deb` | 61 | 196 |
+| Android, `.apk` | 173, about 76 with the next build | 35 |
+
+The APK carried its library twice, once for each kind of processor, and not packed. It is packed now, which no build has shown yet:
+76 is worked out from the files. One for phones' own processors alone would be about 39, but then it would not run on the emulator that tests it
+and might not on an Intel Chromebook.
+
+## Each part by itself
+
+What `slow.sh` measures and CI holds, without a window, earlier the same day.
+
+### What was measured
 
 One core of a cloud server's processor, memory limited to 2 GB with a program past it ended, a window of 1920 by 1080 drawn on
-the processor, 14,000 made-up cards, each picture a JPEG of the web's own size. The least of three runs, 23 December 2026.
+the processor, 14,000 made-up cards, each picture a JPEG of the web's own size. The least of three runs, 24 December 2026, with
+the foil on the cards. *Before* is the same machine on the same day, with each card already kept as it was drawn and the foil still run
+by Skia (below).
 
-| | Measured | Budget |
-| --- | --- | --- |
-| The app and its cards read | 81 ms | 400 |
-| The first drawing | 95 ms | 500 |
-| The first drawing with every picture | 190 ms | 800 |
-| A turn of the wheel over the pool, new pictures opened | 26 ms | 70 |
-| The same, 19 turns in 20 | 28 ms | 100 |
-| A letter typed into the search | 51 ms | 150 |
-| A change on the duel's table | 4 ms | 25 |
-| The same, 19 in 20 | 6 ms | 40 |
-| The builder on a phone's screen, first | 171 ms | 800 |
-| The same laid out again | 2 ms | 8 |
-| The same drawn again | 6 ms | 25 |
-| The Mapper, a hand | 1.4 s | 4.5 s |
-| The most memory held | 181 MB | 300 MB |
-
-**With the foil, 24 December.** The cards shine and have their names stamped now, which the table above was measured without. A turn of the wheel
-is 37 ms (61 for 19 in 20), a letter in the search 87, a change on the duel's table 6, the builder on a phone's screen 273 at first and 4 to draw
-again, the first drawing with every picture 335. All are within the budget. The switch's trial caught it before that: every card on the page was
-shaded again at each turn of the wheel, and a frame took 240 ms. A card is kept as it was drawn while nothing on it moves, but was let go of when
-the page was laid out three times, painted or not; and one that an edge cuts, as the duel's hands are, was never kept. `neue-pages/tests/foil.rs`
-holds both. **The first drawing of each card is still the dear part**: about 2 to 4 ms here.
+| | Before | Measured | Budget |
+| --- | --- | --- | --- |
+| The app and its cards read | 98 ms | 94 ms | 400 |
+| The first drawing | 119 ms | 112 ms | 500 |
+| The first drawing with every picture | 396 ms | 273 ms | 800 |
+| A turn of the wheel over the pool, new pictures opened | 33 ms | 26 ms | 70 |
+| The same, 19 turns in 20 | 41 ms | 34 ms | 100 |
+| A letter typed into the search | 81 ms | 54 ms | 150 |
+| A change on the duel's table | 4 ms | 4 ms | 25 |
+| The same, 19 in 20 | 7 ms | 7 ms | 40 |
+| The builder on a phone's screen, first | 307 ms | 233 ms | 800 |
+| The same laid out again | 2 ms | 2 ms | 8 |
+| The same drawn again | 2 ms | 2 ms | 25 |
+| The Mapper, a hand | 1.9 s | 1.7 s | 4.5 s |
+| The most memory held | 192 MB | 201 MB | 300 MB |
 
 The real program, on the same one core with a virtual screen and the real list of 14,752 cards, had its window in 0.16
 seconds (0.29 the first time) and held 90 MB. The most was 242 MB, once, while it read that list for the first time.
 
 For comparison, the Kotlin app's builder takes 263 ms to draw once on CI's machine in software, with several cores
 (`tools/budgets.json`).
+
+### Large screens
+
+The window is drawn on the processor on every desk, so a larger screen costs more. Four cores of the same machine, though one
+does nearly all of the work; the middle frame, and the one that 19 in 20 are under, in milliseconds. The least of
+three runs before and three after, taken in turn: the machine's own speed moves these by a third from one run to the next.
+
+| | 2560 by 1440, before | after | 3840 by 2160 at 150 %, before | after |
+| --- | --- | --- | --- | --- |
+| The builder drawn again at rest | 6 / 7 | 5 / 7 | 15 / 18 | 11 / 13 |
+| A turn of the wheel over the pool | 46 / 60 | 32 / 40 | 72 / 102 | 71 / 74 |
+| The pointer moving over the deck | 69 / 84 | 35 / 53 | 129 / 197 | 67 / 89 |
+| Deep zen, the whole deck afloat | 96 / 146 | 90 / 95 | 258 / 265 | 139 / 205 |
+
+The builder at rest draws nothing at all: that row is what one frame costs when something asks for it. **Deep zen on a
+3840 by 2160 screen is five to seven frames a second**, which is not smooth. Most of it is seventy pictures turned in
+perspective and the shadows under them, and no longer the foil. The most memory held was 219 MB on the smaller screen and 324
+on the larger, 7 and 21 more than before.
+
+`cargo build --release --locked -p neue-host --example large`, then `target/release/examples/large`.
+
+### What made it slow
+
+Two things, both the foil's:
+
+- **The cards kept were thrown away**, which cost the most and was mended first: a turn of the wheel took 176 ms on this
+  machine. A card is kept as it was drawn while nothing on it moves, but was let go of when the page was laid out three times,
+  painted or not, and one that an edge cuts, as the duel's hands are, was never kept. They go by paintings now, at most 64 MB
+  of them and never one that is on the page, and one that is raised or turned is kept as well.
+  `neue-pages/tests/foil.rs` holds it.
+- **Skia interprets the shader on a processor**, about 400 nanoseconds a pixel, two or three milliseconds a card. `neue-foil`
+  is the same arithmetic compiled, some ten times quicker. A graphics chip still runs the shader.
+
+The picture is the same: no colour of the foil is more than 2 of 255 from the shader's, still, leaning or held, which
+`foil.rs` in `neue-pages` holds, and the Kotlin app's own pictures are matched as closely as before.
 
 ## What is not measured
 
@@ -46,13 +156,14 @@ For comparison, the Kotlin app's builder takes 263 ms to draw once on CI's machi
 - **A real old phone.** A phone draws with its graphics chip and lays out with its processor. The laying out is 2 ms here, so
   even ten times slower it leaves the drawing the most of the time. CI's emulator can be held to 2 GB and one core with
   `ram-size: 2048M` and `cores: 1` beside `profile` in `rust-android.yml`, which is the lead's file.
-- Ai, sync, the pages not ported yet, and a slow disk.
+- A model running on the same slow computer: the one here only sent made-up words, from another core.
 
 ## What is fair to ask
 
 | | The least | Why |
 | --- | --- | --- |
 | Memory | 2 GB, 4 GB to be comfortable | The system itself needs most of 2 GB. Neue needs 300 MB |
+| Disk | 500 MB, and twice your data for the first start over the Kotlin app | The program, and the copy that is kept. Card pictures in full are 2 GB more, if they are wanted |
 | Processor | Any 64-bit one | |
 | Graphics | None | The desk draws on the processor |
 | Windows | 10, 64-bit | What Rust itself supports |

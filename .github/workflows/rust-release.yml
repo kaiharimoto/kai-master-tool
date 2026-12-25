@@ -55,16 +55,17 @@ jobs:
           set -euo pipefail
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::published from main alone"; exit 1; }
           test -s "docs/releases/$VERSION.md" || { echo "::error::docs/releases/$VERSION.md is missing"; exit 1; }
-          # The preview never goes out under the app's name: these two are what R8 changes last.
-          if grep -q 'const TITLE: &str = "Neue (Rust preview)"' rust/crates/neue-app/src/main.rs; then echo "::error::the app still calls itself the preview"; exit 1; fi
+          # The builds below are the app itself (`--features switched`). What opens the person's own folder is R8's last commit.
+          grep -q 'feature = "switched"' rust/crates/neue-profile/src/lib.rs || { echo "::error::the app does not open the app's own data yet"; exit 1; }
           test -x tools/lounge/page.sh || { echo "::error::the Lounge's page cannot be built"; exit 1; }
           grep -rqs 'option_env!("GOOGLE_OAUTH_CLIENT_ID")' rust/crates || { echo "::error::Google's registration is not read: Drive would not sync"; exit 1; }
-          if grep -q 'Track::PREVIEW' rust/crates/neue-pages/src/updates.rs rust/crates/neue-net/src/releases.rs; then echo "::error::the app still looks for the preview's updates"; exit 1; fi
 
   # docs/rust/LOUNGE-PAGE.md. A trial goes on without it until the Lounge is in the tree; `version` publishes nothing so.
   page:
     name: The Lounge's page
     needs: version
+    outputs:
+      sum: ${{ steps.sum.outputs.page }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -75,7 +76,10 @@ jobs:
           test -x tools/lounge/page.sh || exit 0
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update
-          git clone --quiet --depth 1 --branch 4.0.23 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          # 4.0.23, by its commit: a tag can be moved.
+          git init --quiet "$RUNNER_TEMP/emsdk"
+          git -C "$RUNNER_TEMP/emsdk" fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
+          git -C "$RUNNER_TEMP/emsdk" checkout --quiet FETCH_HEAD
           "$RUNNER_TEMP/emsdk/emsdk" install 4.0.23
           "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.23
       - name: Build it
@@ -85,6 +89,9 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           tools/lounge/page.sh
           test -s rust/target/lounge-page/index.html
+      # What a job kept can be put in another's place by any job of the same run; what it handed on as its output cannot.
+      - id: sum
+        run: echo "page=$(tools/release/sums.sh page rust/target/lounge-page)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: lounge-page
@@ -95,6 +102,11 @@ jobs:
   desk:
     name: Desk (${{ matrix.name }})
     needs: [version, page]
+    outputs:
+      linux: ${{ steps.sum.outputs.linux }}
+      windows: ${{ steps.sum.outputs.windows }}
+      macos-arm64: ${{ steps.sum.outputs.macos-arm64 }}
+      macos-x64: ${{ steps.sum.outputs.macos-x64 }}
     strategy:
       fail-fast: false
       matrix:
@@ -106,7 +118,8 @@ jobs:
           - { name: macos-arm64, os: macos-15, ends: -arm64.dmg, cpu: arm64, ffmpeg: macosx-arm64 }
           - { name: macos-x64, os: macos-15-intel, ends: -x64.dmg, cpu: x86_64, ffmpeg: macosx-x86_64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # The Intel Mac builds the app for an hour and more, and then the tests of FFmpeg.
+    timeout-minutes: 210
     defaults:
       run:
         shell: bash
@@ -161,6 +174,8 @@ jobs:
         with:
           name: lounge-page
           path: ${{ runner.temp }}/lounge-page
+      - name: It is the page that was built
+        run: test "$(tools/release/sums.sh page "$RUNNER_TEMP/lounge-page")" = "${{ needs.page.outputs.sum }}"
 
       # Google's registration is given to this step and no other.
       - name: Build the app
@@ -175,7 +190,7 @@ jobs:
           page="$RUNNER_TEMP/lounge-page"
           if [ "${{ matrix.name }}" = windows ]; then page=$(cygpath -w "$page"); fi
           if [ -s "$RUNNER_TEMP/lounge-page/index.html" ]; then export NEUE_LOUNGE_PAGE="$page"; fi
-          cargo build --locked --release --package neue-app
+          cargo build --locked --release --package neue-app --features switched
 
       - name: FFmpeg, as Kotlin ships it
         run: rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
@@ -192,6 +207,11 @@ jobs:
           esac
           test "$(ls "$RUNNER_TEMP/out" | wc -l)" -eq 1
 
+      - id: sum
+        run: |
+          sums="$PWD/tools/release/sums.sh"
+          cd "$RUNNER_TEMP/out"
+          echo "${{ matrix.name }}=$("$sums" file *)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.name }}
@@ -199,9 +219,32 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # The very FFmpeg that was packed, with this system's own encoders. No camera or microphone is asked for: a made-up take stands
+      # in for one. Each says which encoder it used.
+      - name: That FFmpeg makes a take into a video here, and keeps an hour's sound and pictures together
+        working-directory: rust
+        timeout-minutes: 90
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          export NEUE_FFMPEG="$RUNNER_TEMP/ffmpeg"
+          if [ "${{ matrix.name }}" = windows ]; then NEUE_FFMPEG=$(cygpath -w "$NEUE_FFMPEG"); fi
+          ran() { # <how many there are to be> <what cargo is to test>...
+            local wanted=$1; shift
+            cargo test --locked "$@" -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/said.txt"
+            # A test that is not there on this system would pass by not being run.
+            grep -q "^test result: ok. $wanted passed" "$RUNNER_TEMP/said.txt" || { echo "::error::not $wanted tests"; exit 1; }
+          }
+          ran ${{ matrix.name == 'windows' && 1 || 2 }} -p neue-takes --test by_hand
+          ran 2 -p neue-pages --test present_ffmpeg
+
   apk:
     name: The APK
     needs: version
+    outputs:
+      apk: ${{ steps.sum.outputs.apk }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -211,10 +254,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       # The versions rust-android.yml builds the preview with.
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: '8.14.3'
       - name: Install the pinned toolchain and cargo-ndk
@@ -246,7 +289,9 @@ jobs:
           "$tools/aapt2" dump badging "$apk" > badging.txt
           grep -q "^package: name='com.kaiharimoto.mastertool' versionCode='$code' versionName='$VERSION'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          "$tools/apksigner" verify --print-certs "$apk" | grep -q 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c'
+          "$tools/apksigner" verify --print-certs "$apk" | grep 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c' > /dev/null
+      - id: sum
+        run: echo "apk=$(tools/release/sums.sh file "$RUNNER_TEMP"/out/*.apk)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: package-android
@@ -312,7 +357,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           NEUE_THROWAWAY: '1'
         with:
@@ -327,7 +372,9 @@ jobs:
   # A trial ends here.
   collect:
     name: The five files and their sums
-    needs: [version, start-desk, start-apk]
+    needs: [version, desk, apk, start-desk, start-apk]
+    outputs:
+      sums: ${{ steps.sums.outputs.sums }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -336,13 +383,23 @@ jobs:
           pattern: package-*
           path: out
           merge-multiple: true
-      - name: Five files by name, and their sums
+      - name: Five files by name, each with the sum the job that built it handed on
+        id: sums
         working-directory: out
+        env:
+          BUILT: |
+            ${{ needs.desk.outputs.linux }}
+            ${{ needs.desk.outputs.windows }}
+            ${{ needs.desk.outputs.macos-arm64 }}
+            ${{ needs.desk.outputs.macos-x64 }}
+            ${{ needs.apk.outputs.apk }}
         run: |
           set -euo pipefail
           for name in "neue-master-tool-$VERSION.msi" "neue-master-tool-$VERSION-arm64.dmg" "neue-master-tool-$VERSION-x64.dmg" "neue-master-tool-$VERSION.deb" "kai-master-tool-$VERSION.apk"; do test -s "$name"; done
           test "$(ls | wc -l)" -eq 5
-          sha256sum -- * | tee "$RUNNER_TEMP/sums.txt"
+          sha256sum -- * | sort | tee "$RUNNER_TEMP/sums.txt"
+          sed '/^$/d' <<< "$BUILT" | sort | diff - "$RUNNER_TEMP/sums.txt"
+          { echo 'sums<<END'; cat "$RUNNER_TEMP/sums.txt"; echo END; } >> "$GITHUB_OUTPUT"
           { echo '```'; cat "$RUNNER_TEMP/sums.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
@@ -364,6 +421,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      SUMS: ${{ needs.collect.outputs.sums }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -373,13 +431,9 @@ jobs:
           pattern: package-*
           path: out
           merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          name: sums
-          path: sums
-      - name: They are the files that were started
+      - name: They are the files that were built and started
         working-directory: out
-        run: test "$(ls | wc -l)" -eq 5 && sha256sum --check ../sums/sums.txt
+        run: test "$(ls | wc -l)" -eq 5 && test "$(wc -l <<< "$SUMS")" -eq 5 && sha256sum --check --strict <<< "$SUMS"
 
       # Nobody's app sees a draft. Both stand whole before either is shown.
       - name: Both as drafts
@@ -396,7 +450,7 @@ jobs:
           for tag in "neue-v$VERSION" "v$VERSION"; do
             gh release view "$tag" --json assets --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
           done | sort > "$RUNNER_TEMP/held.txt"
-          sort sums/sums.txt | diff - "$RUNNER_TEMP/held.txt"
+          sort <<< "$SUMS" | diff - "$RUNNER_TEMP/held.txt"
 
       # The desk first. If the second fails, phones and tablets are merely not offered it yet.
       - name: Published

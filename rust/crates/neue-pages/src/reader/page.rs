@@ -1,10 +1,12 @@
 //! The player's guide over the whole window (`BookReader.kt`, `ReaderPage`): what is open of it, what is pressed on it, and
 //! where in it the person is. How it is drawn is [`super::chrome`] and [`super::item`].
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use neue_core::ai::chat::MODE_WRITE;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::report::book::book_freshness::{self, Status};
@@ -14,9 +16,12 @@ use neue_core::ai::report::book::guide_card_index::{self, GuideCardMention, Guid
 use neue_core::ai::report::book::guide_facts;
 use neue_core::ai::report::book::ink::Op;
 use neue_core::ai::report::book::pen::Faces;
+use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
 use neue_core::input::key_chord::KeyChord;
+use neue_core::json::Object;
 use neue_core::kotlin;
+use neue_core::layout::group_bands::BandLayout;
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::card_identity;
@@ -35,7 +40,9 @@ use super::fitted::{FittedDeck, Grid};
 use super::item::{self, Page, board_drawing};
 use super::layout::{ReaderLayout, cover_grid};
 use super::list::{Flows, List, Shape, Source, beside, first_at, flowing};
+use super::pass::ChapterPass;
 use super::passages::{self, Topic};
+use super::recovered::Recovered;
 use super::reviews::{Reviews, Update};
 use super::rows::{self, IN_GLOSSARY, IN_SOURCES, Laid, ORPHANS, Row, SOURCES};
 use super::shelf::{self, Books};
@@ -53,6 +60,7 @@ use crate::motion::ease;
 use crate::parts::{Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 use crate::sync;
+use crate::work::Work;
 
 /// The reader's list, which the window scrolls.
 pub const LIST: &str = "scroll:dialog:reader";
@@ -279,6 +287,32 @@ pub struct Reader {
     pub unreadable: bool,
     /// Other decks' guides, said where this one has none.
     pub others: Vec<(String, String)>,
+    /// Which decks have one, being looked for.
+    counting: Option<Work<()>>,
+}
+
+/// The groups `deck` was saved with, of the cards still in it.
+fn saved_groups(app: &App, deck: &Deck, extended: Option<&Object>) -> DeckGroups {
+    let all: Vec<CardId> = deck.main.iter().chain(&deck.extra).chain(&deck.side).copied().collect();
+    let canonical = |id| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
+    deck_groups_codec::read(extended).groups.projected_onto(&all, canonical)
+}
+
+/// `bandCache.fittedFor`: the bands the builder shows its Main Deck in, where they are `deck`'s with these `groups`.
+fn shown_bands(app: &App, deck: &Deck, groups: &DeckGroups) -> Option<BandLayout> {
+    let fitted = app.builder.prefs.arrangement == Arrangement::Fitted;
+    let pieces = &app.builder.frame().filter(|_| fitted)?.pieces;
+    let main = pieces.sections.iter().find(|s| s.section == DeckSection::Main)?;
+    let keying = groups::roles(&deck.main, groups);
+    pieces.bands.clone().filter(|b| b.row.len() == deck.main.len() && main.keying == keying)
+}
+
+/// `guideHtmlDeck`'s for a deck as it was saved: laid as the builder shows it only where the builder shows this very one.
+pub(crate) fn saved_fitted(app: &App, id: &str, deck: &Deck, extended: Option<&Object>) -> FittedDeck {
+    let groups = saved_groups(app, deck, extended);
+    let on_builder = app.builder.deck_id.as_deref() == Some(id) && app.builder.deck.main == deck.main;
+    let shown = if on_builder { shown_bands(app, deck, &groups) } else { None };
+    FittedDeck { deck: deck.clone(), groups, shown }
 }
 
 /// `openBook(deckId)`: the guide of `deck` over the window, or of the deck on the builder.
@@ -293,6 +327,36 @@ pub fn open(app: &mut App, deck: Option<&str>) {
     app.open_dialog(reader);
 }
 
+/// `GUIDE_EDITOR`: the mode that suggests, on or off, where a guide is open and nothing over it.
+pub fn turn_suggesting(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    app.with_top(|reader: &mut Reader, _| reader.turn_suggesting());
+}
+
+/// The reader closed where it is open on `deck`, its place in the guide kept.
+pub(crate) fn leave(app: &mut App, deck: &str) {
+    let on = |dialog: &dyn Dialog| (dialog as &dyn Any).downcast_ref::<Reader>().is_some_and(|r| r.deck == deck);
+    let place = app.dialogs().filter(|dialog| on(*dialog)).last().and_then(|dialog| {
+        let reader = (dialog as &dyn Any).downcast_ref::<Reader>()?;
+        Some(reader.place.borrow().clone())
+    });
+    let Some(place) = place else { return };
+    forget(app, deck, place);
+    app.shut::<Reader>();
+}
+
+/// What the reader held while it was open let go of, and its place in the guide of `deck` kept.
+fn forget(app: &mut App, deck: &str, place: (String, i32)) {
+    app.with(|books: &mut Books, _| books.places.insert(deck.to_string(), place));
+    sync::close_guide(app);
+    exports::forget(app);
+    app.scrolls.remove(LIST);
+    app.scrolls.remove(SHEET);
+    app.scrolls.remove(CONTENTS);
+}
+
 /// `reminderPath(deckId)`.
 pub fn reminder_path(deck: &str) -> String {
     format!("reader-notices/{}.txt", ai_memory::safe_id(deck))
@@ -304,7 +368,7 @@ impl Reader {
         let books = app.held::<Books>();
         let place = books.and_then(|b| b.places.get(&deck)).cloned().unwrap_or_default();
         let mut reader = Reader {
-            writer: app.settings().ai.name.clone(),
+            writer: app.assistant().to_string(),
             suggestions: Suggestions::new(app, &deck),
             deck,
             faces: type_of_books(),
@@ -352,6 +416,7 @@ impl Reader {
             flag_numbers: false,
             unreadable: false,
             others: Vec::new(),
+            counting: None,
         };
         reader.read(app);
         *reader.landing.borrow_mut() = books.and_then(|b| b.landing.get(&reader.deck)).cloned();
@@ -451,11 +516,13 @@ impl Reader {
     }
 
     /// `OtherDeckGuides`: the other decks with a guide, one of this name first. Titles are no identities.
-    fn other_guides(&self, app: &App) -> Vec<(String, String)> {
+    fn other_guides(&mut self, app: &App) -> Vec<(String, String)> {
         let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
         let names: Vec<(String, String)> = all.into_iter().map(|d| (d.entry.id, d.entry.name)).collect();
         let own = names.iter().find(|(id, _)| *id == self.deck).map(|(_, name)| kotlin::trim(name).to_string());
-        let with = shelf::chapters(app, names.iter().map(|(id, _)| id.as_str()).filter(|id| *id != self.deck));
+        let ids = names.iter().map(|(id, _)| id.as_str()).filter(|id| *id != self.deck);
+        let (with, counting) = shelf::chapters_so_far(app, ids);
+        self.counting = counting;
         let mut out: Vec<(String, String)> = names.into_iter().filter(|(id, _)| with.contains_key(id)).collect();
         let same = |name: &str| own.as_ref().is_some_and(|own| kotlin::equals_ignore_case(kotlin::trim(name), own));
         out.sort_by_key(|(_, name)| !same(name));
@@ -471,23 +538,13 @@ impl Reader {
         let Some(deck) = self.current.clone().filter(|deck| deck.total_cards() > 0 && wants.next().is_some()) else {
             return;
         };
-        let cards = &app.builder.cards;
         let on_builder = self.on_builder(app);
         let groups = if on_builder {
             app.builder.groups.groups.clone()
         } else {
-            let stored = self.stored(app).and_then(|stored| stored.extended);
-            let all: Vec<CardId> = deck.main.iter().chain(&deck.extra).chain(&deck.side).copied().collect();
-            let canonical = |id| card_identity::canonical(id, |id| cards.by_id(id));
-            deck_groups_codec::read(stored.as_ref()).groups.projected_onto(&all, canonical)
+            saved_groups(app, &deck, self.stored(app).and_then(|stored| stored.extended).as_ref())
         };
-        let fitted = app.builder.prefs.arrangement == Arrangement::Fitted;
-        let shown = app.builder.frame().filter(|_| on_builder && fitted).and_then(|frame| {
-            let pieces = &frame.pieces;
-            let main = pieces.sections.iter().find(|s| s.section == DeckSection::Main)?;
-            let keying = groups::roles(&deck.main, &groups);
-            pieces.bands.clone().filter(|b| b.row.len() == deck.main.len() && main.keying == keying)
-        });
+        let shown = if on_builder { shown_bands(app, &deck, &groups) } else { None };
         self.fitted = Some(FittedDeck { deck, groups, shown });
     }
 
@@ -528,7 +585,7 @@ impl Reader {
 
     /// What Ai is called.
     pub fn assistant(&self, app: &App) -> String {
-        app.settings().ai.name.clone()
+        app.assistant().to_string()
     }
 
     /// Whether a chapter was written on an older deck and its numbers are to say so.
@@ -614,6 +671,14 @@ impl Reader {
     /// Whether there is anything to read.
     pub fn has_pages(&self) -> bool {
         self.book.as_ref().is_some_and(|book| !book.chapters.is_empty())
+    }
+
+    /// The guide marked up as its editor does, or read again.
+    fn turn_suggesting(&mut self) {
+        self.editing = false;
+        self.suggesting = !self.suggesting && self.has_pages();
+        self.leave_note();
+        self.finding = false;
     }
 
     /// Whether the guide is older than its deck, and the person has not said to be left alone about it.
@@ -1268,7 +1333,7 @@ impl Reader {
 }
 
 /// `deckCovers`: each kept deck's first cover card, by its name in lower case.
-fn covers(app: &App) -> HashMap<String, String> {
+pub(super) fn covers(app: &App) -> HashMap<String, String> {
     let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let cards = &app.builder.cards;
     let of = |stored: StoredDeck| {
@@ -1371,20 +1436,15 @@ impl Dialog for Reader {
                     self.scroll_to(app, 0);
                 }
             }
-            TOOLS => app.open_dialog(tools::Tools::new(self, drawn)),
+            TOOLS => app.open_dialog(tools::Tools::new(app, self, drawn)),
             name => self.asked(app, name),
         }
         After::Stays
     }
 
     fn put_away(&mut self, app: &mut App) {
-        let (deck, place) = (self.deck.clone(), self.place.borrow().clone());
-        app.with(|books: &mut Books, _| books.places.insert(deck, place));
-        sync::close_guide(app);
-        exports::forget(app);
-        app.scrolls.remove(LIST);
-        app.scrolls.remove(SHEET);
-        app.scrolls.remove(CONTENTS);
+        let place = self.place.borrow().clone();
+        forget(app, &self.deck, place);
     }
 
     fn back(&mut self, app: &mut App) -> bool {
@@ -1604,7 +1664,10 @@ impl Dialog for Reader {
     }
 
     fn tick(&mut self, app: &mut App, time: i64) -> bool {
-        let mut changed = false;
+        let mut changed = shelf::counted_all(&mut self.counting);
+        if changed {
+            self.others = self.other_guides(app);
+        }
         if let Some(glide) = &mut self.glide {
             glide.began.get_or_insert(time);
             glide.now = time;
@@ -1641,12 +1704,7 @@ impl Reader {
                     self.touch(&list, None);
                 }
             }
-            SUGGEST => {
-                self.editing = false;
-                self.suggesting = !self.suggesting && self.has_pages();
-                self.leave_note();
-                self.finding = false;
-            }
+            SUGGEST => self.turn_suggesting(),
             STYLE => {
                 let named = if self.on_builder(app) { Some(app.builder.name.clone()) } else { None };
                 let named = named.or_else(|| self.stored(app).map(|d| d.entry.name)).unwrap_or_default();
@@ -1702,11 +1760,21 @@ impl Reader {
                 self.flag_numbers = !self.flag_numbers;
                 self.forget_layout();
             }
-            item::WRITE => tools::not_here(app, "Writing the guide"),
-            PASS => tools::not_here(app, "A writing pass"),
+            item::WRITE => {
+                self.put_away(app);
+                app.shut::<Reader>();
+                crate::ai::hands::set_open(app, true);
+                crate::ai::tune::ask(app, Some(MODE_WRITE));
+            }
+            PASS => {
+                let at = self.chapter_in_sight(app);
+                let chapter = at.and_then(|i| Some(self.book.as_ref()?.chapters.get(i)?.id.clone()));
+                app.open_dialog(ChapterPass::new(app, &self.deck, chapter));
+            }
             TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => crate::site::ask(app, &self.deck),
             tools::SYNC_NOW => sync::sync_now(app),
+            tools::COPIES => app.open_dialog(Recovered::new(&self.deck)),
             _ => {
                 let Some((row, at)) = name.strip_prefix(WORDS).and_then(|rest| rest.rsplit_once('/')) else { return };
                 let edits = self.passages_of(row);

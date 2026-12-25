@@ -16,9 +16,10 @@ use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, HOLD, Hold, PageId};
 use super::{
-    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
-    turn,
+    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, Tapped, UPDATE, VEIL, WORK, notes,
+    palette, turn,
 };
+use crate::ai::seminar::bar as seminar;
 use crate::ai::{self, AiState, hands};
 use crate::builder::IMMERSIVE_TOP;
 use crate::chessy::stage;
@@ -59,6 +60,8 @@ pub(super) struct Hands {
     came: (f32, f32),
     /// Whether a press is the page's: everything is, until it comes up.
     pub(super) page: bool,
+    /// The mouse's button whose press is under way: it alone ends what it began, and no other is heard until then.
+    pub(super) button: Option<Button>,
     /// What the middle button went down on, until it comes up.
     middle: Option<String>,
     /// What opens a menu under a finger that is the page's, held still: its name, where the finger is and when it does.
@@ -134,6 +137,30 @@ impl Hands {
     /// Where the pointer is, while it is over the window.
     pub(super) fn pointer(&self) -> Option<(f32, f32)> {
         self.pointer
+    }
+
+    /// A finger counted among those on the glass, and what it does kept for a tap of several together.
+    pub(super) fn counts(&mut self, finger: Finger) {
+        let (id, at) = (finger.id, (finger.x, finger.y));
+        let own = self.tap.downs.iter().find(|(down, ..)| *down == id).map(|(.., from)| *from);
+        match finger.phase {
+            FingerPhase::Down => {
+                if self.on.is_empty() {
+                    self.tap = Tap::default();
+                }
+                self.on.push(id);
+                self.tap.downs.push((id, finger.time, at));
+            }
+            FingerPhase::Moved => {
+                let gone = own.map_or(0.0, |from| (from.0 - at.0).hypot(from.1 - at.1));
+                self.tap.travel = self.tap.travel.max(gone);
+            }
+            FingerPhase::Up => {
+                self.on.retain(|other| *other != id);
+                self.tap.ups.extend(own.map(|_| (id, finger.time)));
+            }
+            FingerPhase::Cancelled => (self.on, self.tap) = (Vec::new(), Tap::default()),
+        }
     }
 }
 
@@ -374,6 +401,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = Some(button);
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         if self.press_words(app, drawn, (at, button, shift), time) {
@@ -432,6 +463,7 @@ impl Shell {
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
+            app.tapped = Tapped { down: time, up: time, at };
             self.hands.came = at;
         }
         outcome
@@ -481,6 +513,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = None;
         if button == Button::Primary && (self.release_field() || choosing::released(app)) {
             return Outcome::taken();
         }
@@ -508,7 +544,26 @@ impl Shell {
         if down.name.is_empty() || !over {
             return Outcome::taken();
         }
+        app.tapped.up = time;
         self.choose(app, drawn, &down.name)
+    }
+
+    /// The window lost the focus: a press under way does nothing, and nothing is held by it any more.
+    pub(super) fn lost(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
+        if self.hands.button.take().is_none() {
+            return Outcome::default();
+        }
+        if self.hands.grip.is_some() {
+            let outcome = self.grip(app, drawn, |_| Grip::Up(0));
+            self.hands.grip = None;
+            return outcome;
+        }
+        let pressed = self.hands.down.take().is_some();
+        let mut outcome = Outcome { redraw: pressed, ..Outcome::default() };
+        if std::mem::take(&mut self.hands.page) {
+            outcome.with(self.shown_mut().input(app, drawn, Input::Lost, time));
+        }
+        outcome
     }
 
     /// The wheel: the list under the pointer, else the page's own.
@@ -589,14 +644,11 @@ impl Shell {
         if let Some(outcome) = self.gripping(app, drawn, finger).or_else(|| self.holding_on(app, drawn, finger)) {
             return outcome;
         }
+        self.hands.counts(finger);
         match finger.phase {
             FingerPhase::Down => {
-                if self.hands.on.is_empty() {
-                    self.hands.tap = Tap::default();
-                }
-                self.hands.on.push(finger.id);
-                self.hands.tap.downs.push((finger.id, finger.time, at));
                 if self.hands.on.len() == 1 {
+                    app.tapped = Tapped { down: finger.time, up: finger.time, at };
                     outcome = self.touch(app, drawn, finger, time);
                     if !self.hands.page {
                         return outcome;
@@ -610,9 +662,6 @@ impl Shell {
                 }
             }
             FingerPhase::Moved => {
-                if let Some((_, _, from)) = self.hands.tap.downs.iter().find(|(id, ..)| *id == finger.id) {
-                    self.hands.tap.travel = self.hands.tap.travel.max((from.0 - at.0).hypot(from.1 - at.1));
-                }
                 self.hands.rests.take_if(|(_, from, _)| (from.0 - at.0).hypot(from.1 - at.1) > slop);
                 self.swipes(app, drawn, finger, slop, time, &mut outcome);
                 if self.run_along(app, drawn, finger, slop, time, &mut outcome) {
@@ -620,17 +669,11 @@ impl Shell {
                 }
             }
             FingerPhase::Up => {
-                self.hands.on.retain(|id| *id != finger.id);
                 self.hands.rests = None;
-                if self.hands.tap.downs.iter().any(|(id, ..)| *id == finger.id) {
-                    self.hands.tap.ups.push((finger.id, finger.time));
-                }
             }
             FingerPhase::Cancelled => {
-                self.hands.on = Vec::new();
                 self.hands.down = None;
                 (self.hands.list, self.hands.rests) = (None, None);
-                self.hands.tap = Tap::default();
             }
         }
         if self.hands.page {
@@ -879,6 +922,9 @@ impl Shell {
             choosing::menu(app, drawn, at);
             return Outcome::done();
         }
+        if hands::menu(app, name) {
+            return Outcome::done();
+        }
         match app.with_dialog(|dialog, app| (After::Stays, dialog.opens_menu(app, drawn, name, at))) {
             Some(()) => Outcome::done(),
             None => self.shown_mut().menu(app, drawn, name, at),
@@ -899,6 +945,7 @@ impl Shell {
                 if down.name != crate::builder::SEARCH {
                     app.builder.let_go_of_search();
                 }
+                app.tapped.up = finger.time;
                 let at = (finger.x, finger.y);
                 if drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.text && press.name == down.name) {
                     // In a field the caret goes where the finger was.
@@ -914,6 +961,15 @@ impl Shell {
             return outcome;
         }
         self.hands.down = None;
+        outcome.with(self.tapped_together(app, drawn, slop));
+        outcome
+    }
+
+    /// The last finger up: two tapped together undo and three redo, whatever each was on (`MultiTap`).
+    pub(super) fn tapped_together(&mut self, app: &mut App, drawn: &Drawn<'_>, slop: f32) -> Outcome {
+        if !self.hands.on.is_empty() {
+            return Outcome::default();
+        }
         let tap = std::mem::take(&mut self.hands.tap);
         let downs: Vec<i64> = tap.downs.iter().map(|(_, at, _)| *at).collect();
         let ups: Vec<i64> = tap
@@ -926,9 +982,9 @@ impl Shell {
             && let Some(gesture) = two_finger::classify_taps(&downs, &ups, tap.travel, slop)
             && let Some(row) = desk_touch::WINDOW.iter().find(|row| row.gesture == gesture)
         {
-            outcome.with(self.run(app, drawn, row.action));
+            return self.run(app, drawn, row.action);
         }
-        outcome
+        Outcome::default()
     }
 
     /// The page's field let go, where one has the keys and nothing stands over the page: Esc's work, for a
@@ -951,6 +1007,9 @@ impl Shell {
         }
         if let Some(outcome) = stage::chose(app, name, self.hands.now) {
             return outcome;
+        }
+        if seminar::chose(app, name) {
+            return Outcome::done();
         }
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));
@@ -1084,7 +1143,8 @@ fn moves(app: &App, drawn: &Drawn<'_>, list: &str, by: f32) -> bool {
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.
 pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
-    if list.starts_with(ai::SCROLL)
+    if !crate::GUESTS_ALONE
+        && list.starts_with(ai::SCROLL)
         && let Some(moved) = app.with(|ai: &mut AiState, _| ai.scrolls(list, pixels))
     {
         return moved;

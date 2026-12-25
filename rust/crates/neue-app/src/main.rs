@@ -10,17 +10,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod beside;
-mod brains;
 mod crashes;
-mod crew_tools;
-mod crews;
 mod icon;
 mod keys;
-mod machine;
+mod launch;
+mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
-mod model;
 mod operator;
 mod pictures;
 mod place;
@@ -28,13 +25,13 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
-mod scores;
-mod seats;
 mod shown;
 #[cfg(test)]
 mod soak;
+mod study;
 mod system;
-mod talk;
+mod times;
+mod versions;
 mod ways;
 mod zone;
 
@@ -43,21 +40,25 @@ use std::time::Instant;
 
 use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
 use neue_devices::whisper::Whisper;
-use neue_host::Host;
 use neue_host::builder;
 use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
+use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_net::tunnel::Tunnel;
+use neue_operator::desk::{CrewRuns, CrewWrites};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
+use neue_pages::seminars::here::Here;
 use neue_pages::shell::{PageId, Pointer};
-use neue_pages::{backups, offline, start, updates};
+use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
 use neue_sound::models::{Models, Unfetched};
@@ -67,7 +68,7 @@ use neue_store::start::Began;
 use neue_takes::capture::Desk;
 use neue_takes::program::Program;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
@@ -77,7 +78,7 @@ use crate::report::{Ended, Report};
 use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
-const TITLE: &str = "Neue (Rust preview)";
+const TITLE: &str = neue_core::edition::NAME;
 /// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
 /// packaged.
 const VERSION: &str = match option_env!("NEUE_VERSION") {
@@ -146,6 +147,10 @@ struct App {
     /// The pointer over the window, and the look and the scale the triangle was last drawn in, and whether it was Chessy's paw,
     /// pressed or not.
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    /// How long each press takes to be answered, where that is measured.
+    times: Option<times::Times>,
+    /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
+    writes: Option<(Option<String>, [i32; 4])>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -164,6 +169,8 @@ struct App {
     guard: Option<Guard>,
     /// Whether the app is to end now and start again.
     again: bool,
+    /// How Claude at the desk told it to go: no quit of the person's.
+    goes: Option<Leaves>,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
     /// How much smaller than itself the window draws its page: a phone's preview on a small screen.
@@ -176,6 +183,7 @@ struct App {
 struct Beside {
     shown: Option<Shown>,
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    writes: Option<(Option<String>, [i32; 4])>,
     modifiers: ModifiersState,
     full: FullScreen,
     covered: bool,
@@ -206,6 +214,9 @@ impl App {
             && !self.full.waits(size_of(shown), Instant::now())
             && self.host.take_redraw()
         {
+            if let Some(times) = &mut self.times {
+                times.asks();
+            }
             shown.window.request_redraw();
         }
     }
@@ -265,14 +276,19 @@ impl App {
             // The last frame stays up; the next is drawn at the size the window is to have.
             return;
         }
+        let began = Instant::now();
         if !self.measure() || self.host.lay_out().is_none() {
             return;
         }
+        let laid_out = Instant::now();
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
         shown.present(size, |canvas| host.paint(canvas));
         crashes::drew();
+        if let Some(times) = &mut self.times {
+            times.drawn(began, laid_out, self.host.shell.on().title());
+        }
     }
 
     /// A file is held over the window, or no longer is.
@@ -371,6 +387,20 @@ impl App {
         }
     }
 
+    /// How far a wheel was turned, in notches, down the page for a positive turn.
+    fn notches(&self, delta: MouseScrollDelta) -> f32 {
+        match delta {
+            // winit's lines are up the page for a positive turn, AWT's down: the sign turned, and a turn across (the Mac's Shift
+            // and wheel, a tilted wheel) taken as Compose takes it (`scrollDelta.y` else `.x`).
+            MouseScrollDelta::LineDelta(x, y) => -(if y == 0.0 { x } else { y }),
+            // A touchpad's pixels, as notches of the Mac's 10 dp, so the Mac scrolls the pixels it was given.
+            MouseScrollDelta::PixelDelta(at) => {
+                let scale = self.shown.as_ref().map_or(1.0, |shown| shown.window.scale_factor());
+                (-(if at.y == 0.0 { at.x } else { at.y }) / (10.0 * scale)) as f32
+            }
+        }
+    }
+
     /// The pointer's place now, for a button that went down or up.
     fn pointer(&self) -> Option<(f32, f32)> {
         self.host.shell.pointer()
@@ -395,6 +425,7 @@ impl App {
         std::mem::swap(&mut self.covered, &mut beside.covered);
         std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
         std::mem::swap(&mut self.scale, &mut beside.scale);
+        std::mem::swap(&mut self.writes, &mut beside.writes);
         self.host.swap_windows()
     }
 
@@ -439,6 +470,7 @@ impl App {
         self.beside = Some(Beside {
             shown: Some(shown),
             worn: None,
+            writes: None,
             modifiers: ModifiersState::empty(),
             full: FullScreen::default(),
             covered: false,
@@ -470,20 +502,61 @@ impl App {
         self.wear_triangle(event_loop);
     }
 
+    /// A button of the mouse gone down or come up.
+    fn pressed(&mut self, state: ElementState, button: MouseButton) {
+        let button = match button {
+            MouseButton::Left => Button::Primary,
+            MouseButton::Right => Button::Secondary,
+            MouseButton::Middle => Button::Middle,
+            _ => return,
+        };
+        let Some((x, y)) = self.pointer() else {
+            // Let go of outside the window, with no move after it left: what the button held is put back.
+            if state == ElementState::Released {
+                self.dispatch(Input::Lost);
+            }
+            return;
+        };
+        let shift = self.modifiers.shift_key();
+        self.dispatch(match state {
+            ElementState::Pressed => Input::Pressed(x, y, button, shift),
+            ElementState::Released => Input::Released(x, y, button),
+        });
+    }
+
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    ///
+    /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
     fn closing(&mut self) {
+        neue_pages::lounge::center::shut(&mut self.host.app);
+        // A study stops where it is and goes on from there; its browser goes with the app.
+        neue_pages::study::shut(&mut self.host.app);
+        neue_net::browser::close_all();
+        neue_pages::lab::shut(&mut self.host.app);
+        neue_pages::seminars::shut(&mut self.host.app);
         self.host.closing();
         neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        training::close(&self.host.app);
     }
 
     /// One of the windows' events: the slides' own hears its pointer, and its keys are this one's.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(times) = &mut self.times {
+            times.begins(&event, self.host.shell.on().title());
+        }
+        self.hears(event_loop, id, event);
+        if let Some(times) = &mut self.times {
+            times.done();
+        }
+    }
+
+    fn hears(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let keys = matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_));
         if self.shown.as_ref().is_some_and(|shown| shown.window.id() != id) && !keys {
             if let Some(slides) = self.slides.as_mut().filter(|slides| slides.is(id)) {
@@ -504,7 +577,14 @@ impl App {
                 self.host.invalidate();
                 self.ask_frame();
             }
-            WindowEvent::Focused(focused) => self.host.set_focused(focused),
+            WindowEvent::Focused(focused) => {
+                // A button let go of over another window is never told to this one.
+                if !focused {
+                    self.host.composes("");
+                    self.dispatch(Input::Lost);
+                }
+                self.host.set_focused(focused);
+            }
             WindowEvent::Occluded(hidden) => {
                 self.covered = hidden;
                 self.follow_hidden();
@@ -519,6 +599,9 @@ impl App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
             }
+            // Files alone: a picture dragged in from a web browser as its address (Kotlin's `droppedLink`) never comes here.
+            // winit 0.30 takes a drop only as file paths: `CF_HDROP` on Windows, `NSFilenamesPboardType` on the Mac, and
+            // `file://` addresses under X11. Such a picture is copied and pasted, or saved and dropped, until it hands links on.
             WindowEvent::HoveredFile(_) => self.dropping(true),
             WindowEvent::HoveredFileCancelled => self.dropping(false),
             WindowEvent::DroppedFile(path) => self.dropped(&path),
@@ -526,40 +609,21 @@ impl App {
                 self.dispatch(Input::Left);
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let notches = match delta {
-                    // winit's lines are up the page for a positive turn, AWT's down: the sign turned, and a turn across
-                    // (the Mac's Shift and wheel, a tilted wheel) taken as Compose takes it (`scrollDelta.y` else `.x`).
-                    MouseScrollDelta::LineDelta(x, y) => -(if y == 0.0 { x } else { y }),
-                    // A touchpad's pixels, as notches of the Mac's 10 dp, so the Mac scrolls the pixels it was given.
-                    MouseScrollDelta::PixelDelta(at) => {
-                        let scale = self.shown.as_ref().map_or(1.0, |shown| shown.window.scale_factor());
-                        (-(if at.y == 0.0 { at.x } else { at.y }) / (10.0 * scale)) as f32
-                    }
-                };
+                let notches = self.notches(delta);
                 let (system, lines) = WHEEL;
                 let shift = self.modifiers.shift_key();
                 self.dispatch(Input::Wheel(Wheel { notches, shift, system, lines }));
             }
-            WindowEvent::MouseInput { state, button, .. } => {
-                let button = match button {
-                    MouseButton::Left => Button::Primary,
-                    MouseButton::Right => Button::Secondary,
-                    MouseButton::Middle => Button::Middle,
-                    _ => return,
-                };
-                let Some((x, y)) = self.pointer() else { return };
-                let shift = self.modifiers.shift_key();
-                self.dispatch(match state {
-                    ElementState::Pressed => Input::Pressed(x, y, button, shift),
-                    ElementState::Released => Input::Released(x, y, button),
-                });
-            }
+            WindowEvent::MouseInput { state, button, .. } => self.pressed(state, button),
             // What lasts as long as its key is held ends here.
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Released => {
                 if let Some(name) = keys::name(event.physical_key) {
                     self.dispatch(Input::LetGo(Some(name)));
                 }
             }
+            // A key that goes into words being made is the input method's: no shortcut, and no letter.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed && self.host.is_making() => {}
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 if self.trace && !self.host.shell.hides(&mut self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
@@ -581,8 +645,43 @@ impl App {
                     self.dispatch(Input::Typed(text));
                 }
             }
+            WindowEvent::Ime(Ime::Preedit(words, _)) => self.made(|host| host.composes(&words)),
+            WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),
+            WindowEvent::Ime(Ime::Disabled) => self.made(|host| host.composes("")),
             _ => {}
         }
+    }
+
+    /// Something an input method made, put into the field.
+    fn made(&mut self, puts: impl FnOnce(&mut Host)) {
+        if self.measure() {
+            puts(&mut self.host);
+            self.ask_frame();
+        }
+    }
+
+    /// The system's input method let in while a field has the keys, its window by the caret, and kept out while none has: then a key
+    /// is an action. For another field it is put out and let in again, so it forgets the half word it had in the last.
+    fn follow_writing(&mut self) {
+        let writes = self.host.writes().map(|at| (at.field, at.caret.map(|v| v.round() as i32)));
+        let Some(shown) = &self.shown else { return };
+        if self.writes == writes {
+            return;
+        }
+        let field = |of: &Option<(Option<String>, [i32; 4])>| of.as_ref().map(|(field, _)| field.clone());
+        if field(&self.writes) != field(&writes) {
+            if self.writes.is_some() {
+                shown.window.set_ime_allowed(false);
+            }
+            if writes.is_some() {
+                shown.window.set_ime_allowed(true);
+            }
+        }
+        if let Some((_, [x, y, _, high])) = writes {
+            let size = winit::dpi::PhysicalSize::new(1, high.max(1));
+            shown.window.set_ime_cursor_area(winit::dpi::PhysicalPosition::new(x, y), size);
+        }
+        self.writes = writes;
     }
 
     /// Every event there was has been heard.
@@ -603,12 +702,17 @@ impl App {
         if let Some(guard) = &mut self.guard {
             self.again |= self.host.start_again(guard, memory::read);
         }
-        if self.again {
+        self.goes = self.goes.or_else(|| self.host.leaving());
+        self.again |= self.goes == Some(Leaves::Again);
+        if self.again || self.goes.is_some() {
             event_loop.exit();
             return;
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        if !waits {
+            self.follow_writing();
+        }
         self.follow_slides(event_loop);
         if !waits
             && let Some(reader) = &mut self.reader
@@ -621,6 +725,9 @@ impl App {
             phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
+            if phone.measure() {
+                phone.follow_writing();
+            }
             phone.ask_frame();
         });
         crashes::at(self.host.shell.page().title());
@@ -669,6 +776,7 @@ impl App {
                 match picture {
                     pictures::PictureEvent::Arrived(passcode, image) => self.host.picture(passcode, Some(image)),
                     pictures::PictureEvent::Failed(passcode) => self.host.picture(passcode, None),
+                    pictures::PictureEvent::Missed(passcode) => self.host.picture_missed(passcode),
                 }
                 self.ask_frame();
                 return;
@@ -704,6 +812,11 @@ fn hosted(
     if let Some(said) = &loaded.said {
         eprintln!("{said}");
         crashes::event(said);
+    }
+    // What came between the look at the start ([`refused`]) and now, or a library that could not be brought up to date.
+    if let Some(why) = unkept(neue_core::edition::SWITCHED, &loaded) {
+        system::say(TITLE, &why);
+        return Err(why);
     }
     // A scene is drawn from its own files: the network is not asked.
     let own = matches!(source, builder::Source::Own);
@@ -741,13 +854,25 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
-    let runs = if own {
+    if secrets.as_ref().is_some_and(|secrets| neue_pages::saved_keys::looked_at(&mut host.app, secrets)) {
+        crashes::event("the saved keys cannot be read: nothing is written over them");
+    }
+    // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
+    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    neue_runs::logs_to(crashes::event);
+    let reached = if own {
         keep_match(&mut host, proxy);
-        reaching_out(&mut host.app, proxy, secrets.as_ref())
+        // Every card's original, in the preview's own folder.
+        host.opens_art(Arc::new(ways::Originals));
+        reaching_out(&mut host.app, proxy, secrets.as_ref(), tunnel.clone())
     } else {
         None
     };
-    let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    let (runs, writes) = reached.unzip();
+    let crews_there = runs.clone().map(|runs| Arc::new(neue_runs::desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
+    let operator = tunnel
+        .zip(secrets)
+        .and_then(|(tunnel, secrets)| operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there)));
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();
@@ -769,6 +894,8 @@ fn hosted(
         reader: None,
         proxy: proxy.clone(),
         worn: None,
+        times: times::Times::asked(),
+        writes: None,
         source,
         host,
         modifiers: ModifiersState::empty(),
@@ -778,6 +905,7 @@ fn hosted(
         operator,
         guard,
         again: false,
+        goes: None,
         stands_at: None,
         scale: 1.0,
         beside: None,
@@ -797,12 +925,13 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
-/// scene asks nothing.
+/// scene asks nothing. The crews, and their writes for whoever else decides them.
 fn reaching_out(
     app: &mut neue_pages::shell::App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Option<&Secrets>,
-) -> Option<Arc<crews::Runs>> {
+    tunnel: Option<Tunnel>,
+) -> Option<(Arc<neue_runs::crews::Runs>, Arc<dyn CrewWrites>)> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -812,18 +941,35 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
-    if let Some(root) = app.folder.clone() {
-        seats::sit(app, root);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        neue_runs::seats::sit(app, root, secrets.clone());
     }
-    // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
-    // listens to nothing until they open it.
+    // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
+    // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
+    // that on.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
-        let runs = talk::answers(app, root, secrets.clone());
-        neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
-        runs
+        let login: neue_runs::StartsAtLogin = |root, on| launch::Launches::new(root).login_start(on);
+        let here = neue_runs::Place { login: Some(login), ..neue_runs::Place::desk() };
+        let runs = neue_runs::talk::answers(app, root.clone(), secrets.clone(), &here);
+        let phones = Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event));
+        neue_pages::remote::desk_by(app, phones.clone());
+        // The Lounge's door, once the person sets a passcode and opens it.
+        if let Some(tunnel) = tunnel {
+            let lounge = lounge::Desk::new(root.clone(), tunnel, phones.clone());
+            neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
+        }
+        // A course studied in the person's own browser, once they ask for it.
+        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
+        neue_pages::study::opened_by(app, desk.clone());
+        neue_pages::study::goes_with_ai(app);
+        // Its trials, once the person allows them.
+        neue_pages::lab::opened_by(app, desk);
+        (runs, phones as Arc<dyn CrewWrites>)
     });
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
@@ -842,12 +988,18 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
-    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    // A seminar the app closed on is kept now.
+    let here = Here::new(app, crashes::event);
+    neue_pages::seminars::opened_by(app, Arc::new(here));
+    // Sync: the app itself where the Kotlin app synced, and the preview with a place that one never used (`own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        if let Some(said) = neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone()) {
+            crashes::event(&said);
+        }
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }
+    effects::start(app);
     start::offer(app, false);
     updates::check(app, false);
     runs
@@ -988,7 +1140,7 @@ impl ApplicationHandler<AppEvent> for Preview {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
-        let again = self.app.as_ref().is_some_and(|app| app.again);
+        let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
             crashes::quitting();
         }
@@ -997,6 +1149,33 @@ impl ApplicationHandler<AppEvent> for Preview {
         }
         crashes::closed();
     }
+}
+
+/// Why the app itself (`switched`) does not start on `root`: its library is in another program's hands, a newer app's, or does not
+/// read. The preview starts all the same, and says that it keeps nothing.
+fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
+    if !switched {
+        return None;
+    }
+    let why = match neue_store::start::opens(root).err()? {
+        why if neue_store::start::busy(&why) => {
+            "Another program has it open. Close that program, then open Neue again.".to_string()
+        }
+        why => format!("It says: {why}."),
+    };
+    Some(format!("Your library could not be opened, and nothing was changed. {why}"))
+}
+
+/// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
+fn unkept(switched: bool, loaded: &builder::Loaded) -> Option<String> {
+    loaded.unkept.as_ref().filter(|_| switched).map(|why| format!("Your library could not be opened. It says: {why}."))
+}
+
+/// A start that ends before a window: why, in a window of the system's too, since nobody who came from a menu reads the terminal.
+fn stopped(why: &str) -> std::process::ExitCode {
+    eprintln!("{TITLE}: {why}");
+    system::say(TITLE, why);
+    std::process::ExitCode::FAILURE
 }
 
 fn main() -> std::process::ExitCode {
@@ -1014,6 +1193,7 @@ fn main() -> std::process::ExitCode {
     {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
+    neue_net::handles::ask_for_more();
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
@@ -1026,13 +1206,20 @@ fn main() -> std::process::ExitCode {
     };
     // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
     let before = match &source {
-        builder::Source::Own => neue_profile::DataRoot::open().ok(),
+        builder::Source::Own => match neue_profile::DataRoot::open() {
+            Ok(root) => Some(root),
+            // An app with nothing in it, over data that could not be opened, would look like every deck lost. The preview opens and
+            // says that it keeps nothing.
+            Err(why) if neue_core::edition::SWITCHED => return stopped(&why.to_string()),
+            Err(_) => None,
+        },
         builder::Source::Scene(_) => None,
     };
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
-        eprintln!("{TITLE}: {why}");
-        system::say(TITLE, &why.to_string());
-        return std::process::ExitCode::FAILURE;
+        return stopped(&why.to_string());
+    }
+    if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
+        return stopped(&why);
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
@@ -1051,13 +1238,15 @@ fn main() -> std::process::ExitCode {
         neue_store::start::begin(root, VERSION)
     }) {
         Ok(began) => began,
-        Err(why) => {
-            eprintln!("{TITLE}: {why}");
-            system::say(TITLE, &why.to_string());
-            return std::process::ExitCode::FAILURE;
-        }
+        Err(why) => return stopped(&why.to_string()),
     };
+    let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
+    if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
+        // A script waits for this program to go, and starts the version before it.
+        crashes::closed();
+        return std::process::ExitCode::SUCCESS;
+    }
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
     {
@@ -1110,7 +1299,7 @@ fn starts_again() {
     let started =
         std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
-        crashes::event(&format!("memory-guard: the restart failed: {why}"));
+        crashes::event(&format!("the restart failed: {why}"));
     }
 }
 
@@ -1162,6 +1351,9 @@ fn start_pool(work: pool::Work, proxy: EventLoopProxy<AppEvent>) {
 
 #[cfg(test)]
 mod tests {
+    use neue_host::builder;
+    use neue_profile::DataRoot;
+
     /// This file's own words but for this. What it does wants a window, so what the host's tests stand on is held here by its
     /// lines.
     fn own() -> &'static str {
@@ -1171,12 +1363,20 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // An input method: let in where a field has the keys, its words drawn and then typed, and its keys its own.
+            "if self.writes.is_some() {\n                shown.window.set_ime_allowed(false);\n            }\n            if writes.is_some() {\n                shown.window.set_ime_allowed(true);",
+            "if phone.measure() {\n                phone.follow_writing();",
+            "WindowEvent::Ime(Ime::Preedit(words, _)) => self.made(|host| host.composes(&words)),",
+            "WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),",
+            "if event.state == ElementState::Pressed && self.host.is_making() => {}",
+            // What hears and speaks, for the pages.
+            "\n    sounding(app);\n",
             // A key held to speak ends as it comes up, whether the hand or the system let go of it.
             "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
             // The phone's preview is covered or not by itself.
@@ -1185,6 +1385,82 @@ mod tests {
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }
+    }
+
+    /// What stands in `folder`, and how large each is.
+    fn stands(folder: &std::path::Path) -> Vec<(std::ffi::OsString, u64)> {
+        let all = std::fs::read_dir(folder).expect("a folder").map(|one| one.expect("one"));
+        let mut all: Vec<_> = all.map(|one| (one.file_name(), one.metadata().expect("its size").len())).collect();
+        all.sort();
+        all
+    }
+
+    /// The app itself does not start over a library that is in another program's hands, a newer app's, or does not read; it says
+    /// why, and leaves the folder as it was. The preview starts, on an empty builder that says it keeps nothing.
+    #[test]
+    fn a_library_that_will_not_open_stops_the_app_and_not_the_preview() {
+        for (what, says) in
+            [("busy", "Another program has it open."), ("newer", "written by a newer app"), ("no file", "It says: ")]
+        {
+            let dir = tempfile::tempdir().expect("a folder");
+            let folder = dir.path().join("data");
+            let root = DataRoot::open_at(&folder).expect("a data folder");
+            assert_eq!(super::refused(true, &root), None, "somebody new");
+            let library = neue_store::open(&root).expect("made");
+            assert_eq!(super::refused(true, &root), None, "one that opens");
+            let holds = match what {
+                "busy" => {
+                    library.execute_batch("BEGIN EXCLUSIVE").expect("held");
+                    Some(library)
+                }
+                "newer" => {
+                    library.pragma_update(None, "user_version", 99).expect("a later app's");
+                    None
+                }
+                _ => {
+                    drop(library);
+                    let file = root.file_path(neue_store::FILE).expect("its place");
+                    std::fs::remove_file(&file).expect("gone");
+                    std::fs::create_dir(&file).expect("what is no file");
+                    None
+                }
+            };
+            let before = stands(&folder);
+            let why = super::refused(true, &root).expect("stopped");
+            assert!(why.starts_with("Your library could not be opened, and nothing was changed. "), "{why}");
+            assert!(why.contains(says), "{what}: {why}");
+            assert_eq!(stands(&folder), before, "{what}: nothing was written");
+            // The preview.
+            assert_eq!(super::refused(false, &root), None);
+            let loaded = builder::own(Ok(&root));
+            assert!(loaded.app.library.is_none(), "{what}: nothing is kept");
+            assert_eq!(super::unkept(false, &loaded), None, "{what}: and it opens");
+            assert!(
+                super::unkept(true, &loaded).is_some_and(|why| why.starts_with("Your library could not be opened. "))
+            );
+            drop(holds);
+        }
+        // Damaged, it is set aside and a new one opened, in the app as in the preview (B519).
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.write(neue_store::FILE, &[0xA5; 8192]).expect("not a database");
+        assert_eq!(super::refused(true, &root), None);
+        assert_eq!(super::unkept(true, &builder::own(Ok(&root))), None);
+    }
+
+    /// Before the folder is held, the first start's copy, the log and the window.
+    #[test]
+    fn the_library_is_asked_before_anything_is_written() {
+        let main = own().split("\nfn main() ").nth(1).expect("it starts");
+        let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
+        let asked = at("refused(neue_core::edition::SWITCHED, root)");
+        for later in
+            ["root.hold(OTHER_WAIT)", "neue_store::start::begin(root, VERSION)", "crashes::begun(root", "run_app("]
+        {
+            assert!(asked < at(later), "{later}");
+        }
+        let hosted = own().split("\nfn hosted(").nth(1).expect("it is hosted");
+        assert!(hosted.find("unkept(neue_core::edition::SWITCHED, &loaded)") < hosted.find("Host::new("));
     }
 
     #[test]
@@ -1214,8 +1490,13 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        assert!(closing.starts_with("        self.host.closing();"), "{closing}");
-        assert!(closing.contains("operator.close();"));
+        // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
+        assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
+        let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
+        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
+            assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
+        }
+        assert!(after.contains("operator.close();"), "{closing}");
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),
             "whichever way it ends"

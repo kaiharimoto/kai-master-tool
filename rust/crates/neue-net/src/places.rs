@@ -155,7 +155,7 @@ fn origin(url: &Uri) -> Option<Origin> {
         _ => return None,
     };
     let authority = url.authority()?;
-    if authority.as_str().contains('@') || authority.host().is_empty() {
+    if authority.as_str().contains('@') || authority.host().is_empty() || !crate::port_reads(authority) {
         return None;
     }
     Some((scheme, authority.host().to_ascii_lowercase(), authority.port_u16().unwrap_or(port)))
@@ -218,6 +218,8 @@ mod tests {
             "https://me:word@example.org/",
             "file:///etc",
             "https://",
+            "https://example.org:x/dav",
+            "https://[::1]:99999/dav",
         ] {
             let why = Carrier::web_dav(wrong).err().expect(wrong);
             assert!(why.starts_with("That is not a WebDAV address"), "{wrong}: {why}");
@@ -238,6 +240,44 @@ mod tests {
         let sent = |trusted| headers(&request, trusted).map(|(name, _)| name).collect::<Vec<_>>();
         assert_eq!(sent(true), ["Authorization", "Accept", "Content-Type"]);
         assert_eq!(sent(false), ["Accept", "Content-Type"]);
+    }
+
+    #[test]
+    fn everything_asked_of_google_is_asked_of_its_two_hosts() {
+        use neue_core::sync::cloud_sign_in::{self as sign_in, CloudClient, CloudTokens, DRIVE};
+        use neue_core::sync::cloud_stores::GoogleDriveStore;
+        use neue_core::sync::sync::SyncStore;
+        use std::cell::RefCell;
+
+        /// What was asked, each answered as if nothing were there.
+        struct Hears(RefCell<Vec<String>>);
+        impl Http for Hears {
+            fn send(&self, request: &Request) -> Result<Answer, Unreached> {
+                self.0.borrow_mut().push(request.url.clone());
+                Ok(Answer { status: 200, body: br#"{"files":[{"id":"i","name":"blobs/a"}]}"#.to_vec() })
+            }
+        }
+        let http = Hears(RefCell::default());
+        let client = CloudClient { id: "an-id", secret: "" };
+        let none: CloudTokens = neue_core::sync::sync::decode("{}").expect("tokens");
+        let _ = sign_in::exchange(&http, &DRIVE, &client, "c", "v", 1);
+        let _ = sign_in::refresh(&http, &DRIVE, &client, &none, 1);
+        let _ = sign_in::account(&http, "a");
+        let access = || Ok("a".to_string());
+        let place = GoogleDriveStore::new(&http, &access, "");
+        let _ = (place.device_stamps(), place.stamps("devices"), place.list("blobs"));
+        let _ = (
+            place.read("blobs/a"),
+            place.write("blobs/a", b"x"),
+            place.write("blobs/b", b"x"),
+            place.delete("blobs/a"),
+        );
+        let asked = http.0.into_inner();
+        assert!(asked.len() >= 8, "{asked:?}");
+        let drive = Carrier::drive();
+        for url in &asked {
+            assert!(drive.may(&url.parse().expect("an address")), "{url}");
+        }
     }
 
     #[test]

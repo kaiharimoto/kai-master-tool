@@ -30,6 +30,7 @@ on:
       - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
       - 'tools/shoot.sh'
+      - 'tools/lounge/**'
       - '.gitattributes'
       - '.github/workflows/rust.yml'
   pull_request:
@@ -41,6 +42,7 @@ on:
       - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
       - 'tools/shoot.sh'
+      - 'tools/lounge/**'
       - '.gitattributes'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
@@ -185,8 +187,9 @@ jobs:
           - { name: macos-x64, os: macos-15-intel, uname: x86_64 }
     runs-on: ${{ matrix.os }}
     # The Intel Mac runs these steps about three times slower than the other three. On 2026-12-23 its tests alone, with
-    # their build, took 73 minutes, and what stands after them had no time left in 90.
-    timeout-minutes: ${{ matrix.name == 'macos-x64' && 150 || 90 }}
+    # their build, took 73 minutes, and what stands after them had no time left in 90. A day later, with every page's tests, they
+    # were under way there for more than two hours, and Windows took 44 minutes to build them.
+    timeout-minutes: ${{ matrix.name == 'macos-x64' && 300 || matrix.name == 'windows' && 150 || 120 }}
     defaults:
       run:
         shell: bash
@@ -200,6 +203,8 @@ jobs:
       # alone would take the crate and the module out of a backtrace's names, which a crash's fingerprint is read from.
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_INCREMENTAL: 0
+      # A machine without Java fails the tests that need it, where a developer's own may leave them out.
+      NEUE_NEEDS_JAVA: 1
     steps:
       - uses: actions/checkout@v4
 
@@ -222,25 +227,41 @@ jobs:
         if: matrix.name == 'linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev libegl1 libegl-mesa0 clang cmake
           dpkg -s libfreetype6 | grep '^Version'
 
       # A letter the app's family lacks is the system's (`neue-kit/src/fonts.rs`), so Kotlin's reference pictures hold letters of
-      # the machine they were drawn on. These are its families; without them a face of Ai's or a word in Japanese is another's.
+      # the machine they were drawn on. These are its families, and no others: a runner has some of its own, which would be asked
+      # first for a letter such as the heart after Chessy's name.
       - name: The families the reference pictures were drawn with
         if: matrix.name == 'linux'
         run: |
-          sudo apt-get install -y -q --no-install-recommends fonts-crosextra-caladea fonts-crosextra-carlito \
-            fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-inter fonts-ipafont-gothic fonts-jetbrains-mono \
-            fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont \
-            fonts-wqy-zenhei
+          families="fonts-crosextra-caladea fonts-crosextra-carlito fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf
+            fonts-inter fonts-ipafont-gothic fonts-jetbrains-mono fonts-liberation fonts-liberation2 fonts-noto-color-emoji
+            fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei"
+          sudo apt-get install -y -q --no-install-recommends $families
+          others=$(comm -23 <(fc-list : file | sed 's/: *$//' | sort -u) <(dpkg -L $families | sort -u))
+          echo "Left out: $others"
+          mkdir -p ~/.config/fontconfig
+          {
+            echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><selectfont><rejectfont>'
+            sed 's|.*|<glob>&</glob>|' <<< "$others"
+            echo '</rejectfont></selectfont></fontconfig>'
+          } > ~/.config/fontconfig/fonts.conf
           fc-match "sans:charset=30fb" | tee /dev/stderr | grep -q "WenQuanYi Zen Hei"
+          fc-match "sans:bold:charset=2661" | tee /dev/stderr | grep -q "Inter"
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
         run: |
           test -f "/c/Program Files/LLVM/bin/libclang.dll"
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      # For the two tests that ask Java itself: the APK's crash report, and Kotlin's lock on a folder.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
       # Nothing built is cached between runs: a build is a few minutes, and the repository's cache room is what
       # build-app's Gradle caches live in.
@@ -250,7 +271,9 @@ jobs:
           name: kotlin-reference
           path: ${{ runner.temp }}/reference
 
+      # Files read the same everywhere, and there are now more of them than one command line of Windows's holds.
       - name: Format
+        if: matrix.name == 'linux'
         run: cargo fmt --all --check
 
       - name: Lint
@@ -263,6 +286,8 @@ jobs:
         # test. Elsewhere the three that answer every lane are left to the next step, which answers the same lanes and
         # makes the same changes to them, on a copy it first holds to be the committed one: twenty minutes on an Intel Mac.
         env:
+          # What a phone's GL draws is held to what a desk draws, by Mesa in memory: Linux must have it (`neue-android/tests/paths.rs`).
+          NEUE_GL: ${{ matrix.name == 'linux' && 'must' || 'if-there' }}
           LEFT: ${{ matrix.name != 'linux' && '--skip rust_answers_as_kotlin_does --skip every_case_of_every_lane_was_compared --skip a_changed_answer_is_noticed_every_time' || '' }}
         run: cargo test --workspace --locked --no-fail-fast -- $LEFT
 
@@ -549,4 +574,96 @@ jobs:
           name: studio-specimen
           path: ${{ runner.temp }}/specimen
           if-no-files-found: warn
+          retention-days: 7
+
+  lounge:
+    name: The Lounge's page
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain and the browser's target
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          rustup target add wasm32-unknown-emscripten
+
+      # 356 MB from Google's storage, so it is kept between runs. The version is the one docs/rust/LOUNGE-PAGE.md was tried with.
+      - name: Keep Emscripten between runs
+        id: emsdk
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-4.0.23-${{ runner.os }}
+
+      - name: Fetch Emscripten
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          # 4.0.23, by its commit: a tag can be moved.
+          git init --quiet ~/emsdk
+          git -C ~/emsdk fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
+          git -C ~/emsdk checkout --quiet FETCH_HEAD
+          ~/emsdk/emsdk install 4.0.23
+          ~/emsdk/emsdk activate 4.0.23
+
+      # For the app whose door the friends come through, and for the page as a Linux desk builds it.
+      - name: FreeType and fontconfig for Skia, and what sound is built with
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+
+      # Of the app, the page holds what a friend comes to and no more: the linker is asked, and names the road anything else
+      # came in by. It stands before the page's build, whose size alone says that something is in it and not what.
+      - name: What the page holds
+        working-directory: rust
+        run: cargo xtask guest
+
+      # It fails over the page's limit of 5,000,000 bytes as sent.
+      - name: Build the page
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          tools/lounge/page.sh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Friends come with whatever browser their computer or phone has.
+      - name: Playwright's Chromium, Firefox and WebKit
+        working-directory: tools/lounge
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium firefox webkit
+
+      # Two friends and a watcher duel through the app's own door; neither friend is sent a card of the other's.
+      - name: The Lounge end to end
+        run: tools/lounge/walk-rust.sh
+
+      - name: The Lounge in Firefox and in WebKit
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for engine in firefox webkit; do
+            ENGINE=$engine tools/lounge/walk-rust.sh || { echo "::error::The Lounge failed in $engine"; failed=1; }
+          done
+          exit $failed
+
+      # An iPhone's browser is WebKit, an Android phone's Chromium: the passcode typed by a finger, a duel, and back after a cut line.
+      - name: The Lounge on two phones
+        if: ${{ !cancelled() }}
+        run: tools/lounge/walk-phones.sh
+
+      - name: Upload the Lounge's screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lounge-rust
+          path: |
+            shots/lounge-rust*
+            shots/lounge-phones
+          if-no-files-found: ignore
           retention-days: 7

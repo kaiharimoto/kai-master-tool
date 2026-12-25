@@ -1,13 +1,13 @@
 //! What the memory guard waits for before it starts the app again ([`neue_host::guard::waits_for`]): each of it tried while it
 //! goes on, over the line and with nobody there, and the list held to Kotlin's (`perf/AppWork.kt`).
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::ToolRunner;
-use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
@@ -16,17 +16,31 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::eval::eval_sets;
+use neue_core::ai::evidence::ledger;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::DuelAction;
+use neue_core::duel::effects::fx_codec::FxCodec;
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
+use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::mapper::train::trainer::Found;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
+use neue_core::duel::matches::series::match_series::SeriesDeck;
+use neue_core::duel::matches::series::series_compare::SeriesOpponent;
+use neue_core::duel::search::ladder::bench;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::present::present_model::{Presentation, Slide};
 use neue_core::present::record::take::Take;
+use neue_core::search::card_index::CardIndex;
 use neue_core::site::site_publish;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, WebLibrary};
 use neue_core::sync::http::{Answer as Back, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
@@ -40,22 +54,36 @@ use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::{self, Examines, Exams, Sitting};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, hands, hearing};
 use neue_pages::desk::{Button, Input};
+use neue_pages::effects::goldfish::GoldfishRuns;
+use neue_pages::effects::{Effects, goldfish_deck};
+use neue_pages::lab::Labs;
+use neue_pages::lounge::center::{self, Center};
+use neue_pages::mapper::Mappers;
+use neue_pages::mapper::series::{Field, Series};
+use neue_pages::mapper::training::Training;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::render::Progress;
 use neue_pages::present::takes::{self, Rendering, Takes};
-use neue_pages::shell::{App, PageId};
+use neue_pages::seminars::here::Here;
+use neue_pages::shell::{App, Held, PageId};
 use neue_pages::shootout::{Exam, Shootouts, View};
 use neue_pages::site::{self, Reach};
+use neue_pages::sound::sound_over;
 use neue_pages::sync::{self, Drive, Ways};
+use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_pages::{backups, updates};
 use neue_profile::DataRoot;
-use neue_store::decks;
+use neue_sound::mic::Turn;
+use neue_sound::speaker::NoSpeaker;
+use neue_sound::{Ask, Heard, Voice};
+use neue_store::decks::{self, StoredDeck};
+use neue_store::prefs;
 use neue_store::secrets::Secrets;
 use neue_takes::camera::{Camera, Woken};
 use neue_takes::capture::Capture;
@@ -100,6 +128,16 @@ impl Desk {
         let (x, y) = (at[0].midpoint(at[2]), at[1].midpoint(at[3]));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
         self.host.dispatch(Input::Released(x, y, Button::Primary));
+    }
+
+    /// The window hears a tick, as a thread that found something wakes it, until `done`.
+    fn until(&mut self, done: impl Fn(&App) -> bool) {
+        let begun = Instant::now();
+        while !done(&self.host.app) {
+            assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
+            std::thread::sleep(Duration::from_millis(2));
+            self.host.dispatch(Input::Tick);
+        }
     }
 
     /// Something a thread waits at for as long as the desk stands.
@@ -191,7 +229,7 @@ impl Ways for Gate {
     fn drive(&self) -> Option<Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {
@@ -232,6 +270,111 @@ fn answers(desk: &mut Desk) {
     desk.press("ai:box");
     desk.host.dispatch(Input::Typed("Look."));
     desk.press("ai:send");
+}
+
+/// Test scores open, as tall as all of it, once `name` can be pressed; then it is.
+fn presses_in_scores(desk: &mut Desk, name: &str) {
+    for _ in 0..4_000 {
+        desk.host.dispatch(Input::Tick);
+        desk.host.lay_out().expect("a page");
+        if desk.host.laid().is_some_and(|laid| laid.placed.press_at(name).is_some()) {
+            return desk.press(name);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("no {name}");
+}
+
+/// Test scores opened, and the thread called `name` held at its first word.
+fn holds_in_scores(desk: &mut Desk, name: &'static str) {
+    let gate = desk.gate();
+    desk.app().waker.bind(move || {
+        if std::thread::current().name() == Some(name) {
+            gate.wait();
+        }
+    });
+    desk.host.set_window(1600, 6000, 1.0);
+    hands::open_scores(desk.app());
+}
+
+fn plays_the_ladder(desk: &mut Desk) {
+    holds_in_scores(desk, "the ladder's games");
+    presses_in_scores(desk, "ai:ladder:play");
+}
+
+/// The builder's deck in a web with another, and one line of its playbook checked: the series planned, and begun.
+fn plays_the_series(desk: &mut Desk) {
+    let builder = &desk.app().builder;
+    let (mine, cards) = (builder.deck_id.clone().expect("a deck"), builder.deck.clone());
+    let name = builder.cards.by_id(cards.main[0]).expect("a card").name.clone();
+    let print = ledger::fingerprint(&cards, Some(&|c| builder.cards.by_id(c)));
+    let (id, called, notes) = ("deck-theirs".to_string(), "Theirs".to_string(), String::new());
+    let entry = DeckEntry { id, name: called, deck: cards, created_at: 1, updated_at: 1, notes };
+    let library = desk.app().library.as_ref().expect("a library");
+    decks::put(library, &StoredDeck { entry, extended: None }).expect("kept");
+    let web = format!(
+        r#"{{"webs":[{{"id":"w","name":"Lake","entries":[{{"deckId":"{mine}","mine":true}},{{"deckId":"deck-theirs"}}]}}]}}"#
+    );
+    let web: WebLibrary = kotlinx::decode(&web, &SESSION_JSON).expect("a web");
+    prefs::save_webs(library, &web).expect("kept");
+    desk.app().with(|webs: &mut Webs, app| *webs = Webs::make(app));
+    let line = format!(
+        r#"{{"id":"p","kind":"LINE","title":"One","needs":["{name}"],"steps":[{{"card":"{name}","action":"Normal Summon"}}],"check":{{"tool":"playbook_check","at":1,"deck":"{print}"}}}}"#
+    );
+    desk.root.create_dir("ai/playbooks").expect("a folder");
+    let book = format!(r#"{{"deckId":"{mine}","entries":[{line}]}}"#);
+    desk.root.write(&format!("ai/playbooks/{mine}.json"), book.as_bytes()).expect("kept");
+    holds_in_scores(desk, "the playbook's series");
+    presses_in_scores(desk, "ai:series:prepare");
+    presses_in_scores(desk, "ai:series:start");
+}
+
+/// The ladder's first deck open, a card of it written, and whatever thread is called `thread` waiting at its first word.
+fn written(desk: &mut Desk, thread: &'static str) -> i32 {
+    let opened = &bench::decks()[0];
+    let script = fx_ref::all_scripts().into_iter().find(|s| opened.main.contains(&s.card)).expect("one of them");
+    desk.root.create_dir("effects").expect("a folder");
+    desk.root.write(&format!("effects/{}.json", script.card), FxCodec::encode(&script).as_bytes()).expect("written");
+    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+    let b = &mut desk.app().builder;
+    b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
+    b.deck = Deck { main: ids(&opened.main), extra: ids(&opened.extra), ..Deck::default() };
+    desk.app().with(|_: &mut Effects, _| ());
+    desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));
+    let gate = desk.gate();
+    desk.app().waker.bind(move || {
+        if std::thread::current().name() == Some(thread) {
+            gate.wait();
+        }
+    });
+    script.card
+}
+
+fn maps(desk: &mut Desk) {
+    written(desk, "the Mapper");
+    let opened = goldfish_deck(desk.app());
+    desk.app().with(|m: &mut Mappers, app| m.open(app, opened.id.as_deref()));
+    desk.until(|app| app.held::<Mappers>().is_some_and(Mappers::loaded));
+    desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &opened, true), "{:?}", m.said));
+}
+
+fn deals(desk: &mut Desk) {
+    let card = written(desk, "the goldfish");
+    let opened = goldfish_deck(desk.app());
+    let draft = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(card));
+    let target = draft.board("t1", "made-up", "person", 5, &|_| "One of them".into());
+    let setup = GoldfishSetup { hands: 5, ..GoldfishSetup::new(opened, target) };
+    desk.app().with(|g: &mut GoldfishRuns, app| assert!(g.start(app, setup), "{:?}", g.refusal));
+}
+
+fn plays_versions(desk: &mut Desk) {
+    written(desk, "simulated series");
+    let opened = desk.app().builder.deck.clone();
+    let of = |id: &str| SeriesDeck { id: id.into(), name: id.into(), deck: opened.clone(), ..SeriesDeck::default() };
+    let other = SeriesOpponent { deck: of("theirs"), share: 1.0, ..SeriesOpponent::default() };
+    let field = Field { web: None, opponents: vec![other], coverage: Vec::new() };
+    let versions = [of("one"), of("two")];
+    desk.app().with(|s: &mut Series, app| assert!(s.start(app, versions, "a cut", &field, 1).is_some()));
 }
 
 fn reviews(desk: &mut Desk) {
@@ -278,6 +421,38 @@ fn syncs(desk: &mut Desk) {
     sync::folder_chosen(desk.app(), "a folder");
     sync::sync_now(desk.app());
     sync::follow(desk.app());
+}
+
+/// A door that opens and nobody comes to.
+struct Door;
+
+impl center::Ways for Door {
+    fn open(&self, _: Arc<center::House>, _: u16, _: bool) -> Result<center::Opened, String> {
+        Ok(center::Opened { holds: Box::new(()), id: "a-door".into() })
+    }
+    fn tunnel(&self, _: center::Line, _: center::Ended) -> Result<(), String> {
+        Ok(())
+    }
+    fn release(&self) {}
+    fn installed(&self) -> bool {
+        false
+    }
+    fn lan(&self) -> Option<String> {
+        None
+    }
+    fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
+        |_| Err("nobody is outside".into())
+    }
+    fn chance(&self) -> fn() -> u64 {
+        || 7
+    }
+}
+
+fn opens_the_lounge(desk: &mut Desk) {
+    let secrets = Secrets::new(desk.app().folder.clone().expect("a folder"), None);
+    secrets.put(center::PASSCODE, "a hash").expect("kept");
+    center::opened_by(desk.app(), Box::new(Door), secrets);
+    desk.app().with(|center: &mut Center, app| center.open(app));
 }
 
 fn takes_the_site_down(desk: &mut Desk) {
@@ -381,6 +556,10 @@ impl Examines for Sits {
     }
 
     fn stop(&mut self) {}
+
+    fn tries(&mut self, _: exams::Trying) -> Result<Box<dyn exams::Trial>, String> {
+        Err(NEVER.into())
+    }
 }
 
 fn asks_the_questions(desk: &mut Desk) {
@@ -396,7 +575,7 @@ struct Busy(usize, usize);
 fn works(desk: &mut Desk, tasks: usize, units: usize) {
     crews::runs(desk.app(), |_, _| {
         let busy = Arc::new(Busy(tasks, units));
-        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy) }
+        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy), learns: None }
     });
     let words = [(0, 2, "Heavy Swarm: 2 units at work"), (1, 0, "swarm c-1: 1 task at work")];
     let is = words.iter().find(|(t, u, _)| (*t, *u) == (tasks, units)).expect("one of them").2;
@@ -498,6 +677,9 @@ impl crews::Campaigns for Busy {
     }
     fn switched(&self, _: bool) {}
     fn keep_awake(&self, _: bool) {}
+    fn login_start(&self, _: bool) -> Option<String> {
+        None
+    }
 }
 
 /// A computer with no camera and no microphone: a take records the slides.
@@ -516,6 +698,108 @@ impl Capture for Slides {
     fn microphone(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
         Err("none".into())
     }
+}
+
+/// A voice that hears `says` where there is anything, and else nothing until it is let go of; it reads, and fetches its model
+/// where it `lacks` one, for as long as it is wanted.
+struct Speaks {
+    says: Option<&'static str>,
+    lacks: bool,
+}
+
+fn a_moment() {
+    std::thread::sleep(std::time::Duration::from_millis(1));
+}
+
+impl Voice for Speaks {
+    fn can_listen(&self) -> bool {
+        true
+    }
+    fn uses_models(&self) -> bool {
+        true
+    }
+    fn needs_model(&self, _: VoiceModel) -> bool {
+        self.lacks
+    }
+    fn download(&self, _: VoiceModel, goes_on: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
+        while goes_on(0) {
+            a_moment();
+        }
+        Err("Stopped.".to_string())
+    }
+    fn listen(&self, _: &Ask, turn: Turn, hears: &mut dyn FnMut(Heard)) {
+        if let Some(words) = self.says {
+            return hears(Heard::Final(words.to_string()));
+        }
+        while !turn.asked().gone() {
+            a_moment();
+        }
+    }
+    fn prewarm(&self, _: VoiceModel) {}
+    fn can_speak(&self) -> bool {
+        true
+    }
+    fn speak(&self, _: &str, _: f32, wanted: &dyn Fn() -> bool) {
+        while wanted() {
+            a_moment();
+        }
+    }
+    fn stop_speaking(&self) {}
+    fn close(&self) {}
+}
+
+/// A run whose answer is there at once.
+#[derive(Default)]
+struct Quick(Vec<Told>);
+
+impl Run for Quick {
+    fn begin(&mut self, begin: Begin) -> Result<(), String> {
+        let mut session = begin.session;
+        session.turns.push(ChatTurn::assistant("An answer.", 0));
+        self.0 = vec![Told::Over { problem: None, out_of_steps: false }, Told::Session(Box::new(session))];
+        Ok(())
+    }
+    fn next(&mut self) -> Option<Told> {
+        self.0.pop()
+    }
+    fn answer(&mut self, _: u64, _: Answer) {}
+    fn stop(&mut self) -> Option<AiSession> {
+        None
+    }
+    fn clear_results(&mut self, _: i32) -> bool {
+        false
+    }
+    fn forget(&mut self) {}
+    fn reads_queue(&self) -> bool {
+        true
+    }
+}
+
+/// Ai's panel with a connection, a quick answer and a voice, and `action` chosen.
+fn speaks(desk: &mut Desk, voice: Speaks, action: DeskAction) {
+    let app = desk.app();
+    app.update_settings(|s| {
+        s.ai.connections = vec![
+            kotlinx::decode(r#"{"id":"one","provider":"local","model":"a-model"}"#, &SESSION_JSON)
+                .expect("a connection"),
+        ];
+        s.ai.active = Some("one".into());
+    });
+    app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(Quick::default())));
+    sound_over(app, Arc::new(voice), Arc::new(NoSpeaker));
+    desk.host.dispatch(Input::Chosen(action));
+}
+
+fn reads_aloud(desk: &mut Desk) {
+    speaks(desk, Speaks { says: Some("One?"), lacks: false }, DeskAction::AiTalk);
+    for _ in 0..2_000 {
+        desk.host.dispatch(Input::Tick);
+        if hearing::aloud(desk.app()) {
+            return;
+        }
+        a_moment();
+    }
+    panic!("never read aloud");
 }
 
 fn records(desk: &mut Desk) {
@@ -541,14 +825,31 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 22] = [
+const BEGUN: [(&str, Begins); 35] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
-    // The study and its exam are not here yet, and the panel shows these two already.
+    // As the panel shows a study and its exam.
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
+    ("the microphone is open", |desk| speaks(desk, Speaks { says: None, lacks: false }, DeskAction::AiVoice)),
+    ("talk mode", |desk| speaks(desk, Speaks { says: None, lacks: false }, DeskAction::AiTalk)),
+    ("Ai is speaking aloud", reads_aloud),
+    ("the speech model is downloading", |desk| {
+        speaks(desk, Speaks { says: None, lacks: true }, DeskAction::AiVoice);
+        desk.press("ai:voice:download");
+    }),
     ("Ai's test scores", asks_the_questions),
+    ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
+    ("a Gameplay Mapper run", maps),
+    // A round itself needs the person's Python: this is one made up for a picture, and it goes on as a real one does.
+    ("the Mapper's training", |desk| {
+        desk.app().with(|t: &mut Training, app| {
+            let python = Found { command: vec!["python3".into()], version: "Python 3.12.3".into() };
+            t.demo(app, python, true);
+        });
+    }),
+    ("a goldfish run", deals),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -570,10 +871,22 @@ const BEGUN: [(&str, Begins); 22] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
+    ("simulated matches", plays_versions),
+    ("the playbook's series", plays_the_series),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
+    }),
+    // Held at its first word: the first game takes a while.
+    ("the ladder", plays_the_ladder),
+    ("the Lounge is open", opens_the_lounge),
+    ("a seminar recording", |desk| {
+        let here = Here::new(desk.app(), |_| {});
+        neue_pages::seminars::opened_by(desk.app(), Arc::new(here));
+        desk.app().builder.deck_id = Some("made-up".into());
+        desk.host.dispatch(Input::Chosen(DeskAction::SeminarRecord));
+        desk.press("ai:seminar:start");
     }),
     ("a take recording or rendering", records),
     ("a take recording or rendering", renders),
@@ -594,10 +907,17 @@ fn nothing_that_goes_on_is_cut_short() {
         let mut desk = Desk::new();
         assert!(blockers(desk.app()).is_empty(), "{name}: nothing goes on");
         begins(&mut desk);
+        // Talk mode listens as it begins, and an answer is read aloud in talk mode alone.
+        let before: &[&str] = match name {
+            "talk mode" => &["the microphone is open"],
+            "Ai is speaking aloud" => &["talk mode"],
+            _ => &[],
+        };
         let now = blockers(desk.app());
-        assert!(now.len() == 1 && now[0].starts_with(name), "{name}: {now:?}");
+        assert!(now.len() == 1 + before.len() && now[..before.len()] == *before, "{name}: {now:?}");
+        assert!(now[before.len()].starts_with(name), "{name}: {now:?}");
         assert!(!desk.left_alone(), "{name}: it would be lost");
-        assert!(desk.log().contains(&format!("not restarted: {}", now[0])), "{name}: {}", desk.log());
+        assert!(desk.log().contains(&format!("not restarted: {}", now.join(", "))), "{name}: {}", desk.log());
         tried.push(name);
     }
     tried.dedup();
@@ -607,66 +927,8 @@ fn nothing_that_goes_on_is_cut_short() {
 
 // ---- held to Kotlin's list ---------------------------------------------------------------------------------------------
 
-/// What shows that something of Kotlin's is not here yet.
-enum Not {
-    /// The file says so to the person, with these words.
-    Said(&'static str, &'static str),
-    /// Nothing that a window is made of names the Kotlin file it is ported from.
-    Named(&'static str),
-}
-
-/// Whether `text` names the file `name`, and not one whose name ends as it does.
-fn names(text: &str, name: &str) -> bool {
-    text.match_indices(name).any(|(at, _)| !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric()))
-}
-
-/// Kotlin's sources of the app's own pages, by their paths.
-fn kotlin_sources() -> BTreeMap<PathBuf, String> {
-    read(vec![crates().join("../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue")], "kt")
-}
-
-/// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
-/// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 13] = [
-    ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
-    ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
-    ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
-    ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
-    ("a trial of the lab", Not::Named("Labs.kt")),
-    ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),
-    ("the Mapper's training", Not::Named("MapperTraining.kt")),
-    ("a goldfish run", Not::Named("GoldfishRuns.kt")),
-    ("simulated matches", Not::Named("Series.kt")),
-    ("the playbook's series", Not::Named("PlaybookSeries.kt")),
-    ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
-    ("the Lounge is open", Not::Named("LoungeCenter.kt")),
-    ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
-];
-
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-}
-
-/// Every source file of the crates a window is made of, by its path.
-fn sources() -> BTreeMap<PathBuf, String> {
-    read(["neue-pages/src", "neue-host/src", "neue-app/src"].iter().map(|f| crates().join(f)).collect(), "rs")
-}
-
-/// Every file of a kind under `folders`.
-fn read(mut folders: Vec<PathBuf>, kind: &str) -> BTreeMap<PathBuf, String> {
-    let mut all = BTreeMap::new();
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).expect("a folder of sources") {
-            let path = entry.expect("a file").path();
-            if path.is_dir() {
-                folders.push(path);
-            } else if path.extension().is_some_and(|e| e == kind) {
-                let text = std::fs::read_to_string(&path).expect("words");
-                all.insert(path, text);
-            }
-        }
-    }
-    all
 }
 
 /// Kotlin's words for each, up to the first thing put into them.
@@ -679,46 +941,9 @@ fn kotlins() -> Vec<String> {
     words
 }
 
+/// Something new that a restart would cut short is a line in `guard.rs` and its beginning in [`BEGUN`].
 #[test]
-fn the_list_is_kotlins_but_for_what_is_not_here_yet() {
+fn the_list_is_kotlins_whole() {
     let here: Vec<&str> = waits_for().collect();
-    let kotlin = kotlins();
-    let waited: Vec<&String> = kotlin.iter().filter(|k| !NOT_HERE.iter().any(|(name, _)| name == k)).collect();
-    assert_eq!(here, waited, "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
-    let excepted: Vec<&str> = NOT_HERE.iter().map(|(name, _)| *name).collect();
-    let known: Vec<&String> = kotlin.iter().filter(|k| excepted.contains(&k.as_str())).collect();
-    assert_eq!(excepted, known, "what is excepted is of Kotlin's list, in its order");
-}
-
-#[test]
-fn what_is_excepted_is_still_not_here() {
-    let (sources, kotlin) = (sources(), kotlin_sources());
-    for (name, not) in NOT_HERE {
-        let came = match not {
-            Not::Said(file, words) => {
-                let path = crates().join("neue-pages/src").join(file);
-                sources.get(&path).is_none_or(|text| !text.contains(words)).then(|| format!("{file} no longer says it"))
-            }
-            Not::Named(file) => {
-                // A sign that names nothing would never show anything.
-                assert!(kotlin.keys().any(|path| path.ends_with(file)), "{name}: Kotlin has no {file}");
-                let ported = sources.iter().find(|(_, text)| names(text, file));
-                ported.map(|(path, _)| format!("{} is ported from {file}", path.display()))
-            }
-        };
-        assert_eq!(
-            came, None,
-            "\u{201c}{name}\u{201d} is here: give it its line in guard.rs and its beginning in BEGUN"
-        );
-    }
-}
-
-#[test]
-fn a_file_is_named_by_its_own_name_alone() {
-    assert!(
-        names("(`Series.kt`)", "Series.kt")
-            && names("`duel/Series.kt`", "Series.kt")
-            && names("Series.kt", "Series.kt")
-    );
-    assert!(!names("(`ai/PlaybookSeries.kt`)", "Series.kt") && !names("MatchSeries.kt", "Series.kt"));
+    assert_eq!(here, kotlins(), "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
 }

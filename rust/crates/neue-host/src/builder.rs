@@ -4,11 +4,13 @@
 //! written. A scene's faces are its own pictures; the preview's own pool's are asked for as they are drawn, by whatever
 //! the window hands the host ([`crate::Pictures`]).
 
+use neue_core::edition::NAME;
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::library::deck_library::starting_deck;
 use neue_core::model::deck::Deck;
 use neue_pages::banlists;
 use neue_pages::builder::{BuilderState, Preferences};
@@ -37,15 +39,18 @@ pub struct Loaded {
     pub app: App,
     /// Why it starts empty, when the preview's own folder could not be used.
     pub said: Option<String>,
+    /// Why nothing done in it is kept, when nothing is: the app itself does not open so, for an empty one would look like every
+    /// deck lost.
+    pub unkept: Option<String>,
 }
 
 /// The builder from `source`, or why a scene could not be read. The preview's own folder that cannot be used leaves an
 /// empty builder that is not saved, and says why.
 pub fn load(source: &Source) -> Result<Loaded, String> {
     match source {
-        Source::Scene(folder) => from_scene(Path::new(folder)).map(|app| Loaded { app, said: None }),
+        Source::Scene(folder) => from_scene(Path::new(folder)).map(|app| Loaded { app, said: None, unkept: None }),
         Source::Own => {
-            let root = DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"));
+            let root = DataRoot::open().map_err(|why| format!("the data folder cannot be used: {why}"));
             Ok(own(root.as_ref()))
         }
     }
@@ -61,13 +66,13 @@ pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
             .or_else(|why| afresh(root, from_root).unwrap_or(Err(why)).map(|(app, said)| (app, Some(said))))
     });
     match opened {
-        Ok((app, said)) => Loaded { app, said },
+        Ok((app, said)) => Loaded { app, said, unkept: None },
         Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
             let mut app = App::new(state, Faces::new());
             // Nothing done in this window is kept, which nobody would know by looking at it.
             app.notes.say(Note::new(format!("Nothing you do here will be kept: {why}")).lasting(UNKEPT));
-            Loaded { app, said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")) }
+            Loaded { app, said: Some(format!("{NAME}: the builder starts empty: {why}")), unkept: Some(why) }
         }
     }
 }
@@ -93,7 +98,7 @@ fn afresh(root: &DataRoot, open: impl Fn(&DataRoot) -> Result<App, String>) -> O
          work back, open Settings, then Backups, and restore the newest one that has decks in it."
     );
     app.notes.say(Note::new(said.clone()).lasting(UNKEPT));
-    Some(Ok((app, format!("Neue (Rust preview): {said}"))))
+    Some(Ok((app, format!("{NAME}: {said}"))))
 }
 
 /// The scene in `folder`, read as the studio's `--scene` reads it.
@@ -104,19 +109,22 @@ fn from_scene(folder: &Path) -> Result<App, String> {
     })
 }
 
-/// The preview's own pool, its settings and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
+/// The preview's own pool, its settings and the deck it opens with, or an empty deck.
 fn from_own() -> Result<App, String> {
-    from_root(&DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"))?)
+    from_root(&DataRoot::open().map_err(|why| format!("the data folder cannot be used: {why}"))?)
 }
 
-/// The pool, settings and last deck kept in `root`.
+/// The pool, the settings and the deck to open with, kept in `root`.
 fn from_root(root: &DataRoot) -> Result<App, String> {
-    let connection = neue_store::open(root).map_err(|why| format!("the preview's database cannot be used: {why}"))?;
+    let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
     let classic = neue_store::prefs::classic_ui(&connection).map_err(|why| why.to_string())?.value;
-    let (deck, name, extended, id) = match decks.into_iter().next() {
+    // The deck the person made their default, else the one saved last (`StartingDeck`).
+    let entries: Vec<_> = decks.iter().map(|deck| deck.entry.clone()).collect();
+    let first = starting_deck(&entries, stored.default_deck_id.as_deref()).map(String::from);
+    let (deck, name, extended, id) = match decks.into_iter().find(|deck| Some(&deck.entry.id) == first.as_ref()) {
         Some(stored) => (stored.entry.deck, stored.entry.name, stored.extended, Some(stored.entry.id)),
         None => (Deck::default(), UNTITLED.to_string(), None, None),
     };

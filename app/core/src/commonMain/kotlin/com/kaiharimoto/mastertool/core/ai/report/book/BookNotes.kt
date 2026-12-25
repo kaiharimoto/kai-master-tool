@@ -96,6 +96,23 @@ data class BookNotes(
         return marks.filter { it.block !in ids }
     }
 
+    /**
+     * Whether a file made of [book], as it leaves the app, has a highlight or a note of the person's to leave out: what the
+     * switch beside the exports is shown for. A mark on a part a rewrite took out is on no
+     * file, and a stepper's frame goes with its stepper.
+     */
+    fun onExport(book: GuideBook): Boolean {
+        val ids = book.blockIds()
+        return marks.any { (it.highlight || it.note.isNotBlank()) && it.block.substringBefore("/frame/") in ids }
+    }
+
+    /**
+     * What a guide saved as a file carries of the person's: their highlights and notes where they asked for them ([asked]), and
+     * nothing else. What they ticked, and how they graded themselves, is not what the switch asks about.
+     */
+    fun forExport(asked: Boolean): BookNotes = if (!asked) BookNotes() else
+        copy(marks = marks.map { it.copy(ticks = emptyList(), got = emptyList(), missed = emptyList()) }.filterNot { it.empty })
+
     companion object {
         /** The longest note kept: a margin, not a chapter. */
         const val NOTE_MAX = 2_000

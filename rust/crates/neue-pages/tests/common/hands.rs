@@ -6,6 +6,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::ai::face;
 use neue_pages::builder::{Form, Frame};
 use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -22,6 +23,15 @@ pub struct Hands {
     pub clock: i64,
 }
 
+/// The key that does again what was taken back, as this system has it: a Mac has no Command Y.
+pub const AGAIN: Input<'static> =
+    if cfg!(target_os = "macos") { Input::Key("z", true, true, false) } else { Input::Key("y", true, false, false) };
+
+/// `key` with what goes a word at a time held on this system (Option on a Mac, whose Command goes to a line's ends), and Shift.
+pub fn by_words(key: &str, shift: bool) -> Input<'_> {
+    if cfg!(target_os = "macos") { Input::Key(key, false, shift, true) } else { Input::Key(key, true, shift, false) }
+}
+
 impl Hands {
     /// The scene at `width` × `height` pixels and `density`, as `form`.
     pub fn new(form: Form, width: i32, height: i32, density: f32) -> Self {
@@ -31,6 +41,9 @@ impl Hands {
     /// The same with `app` in the window.
     pub fn on(mut app: App, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         app.builder.form = form;
+        // The assistant's faces move by themselves on nearly every page: `ai_presence.rs` lets them, and the others look at what
+        // else does.
+        face::hold_still(&mut app, true);
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
         let shell = Shell::new();
         let page = shell.lay_out(&kit, &app, width, height);
@@ -55,7 +68,12 @@ impl Hands {
             };
             let scrolls = seen(&self.app);
             if !self.shell.settle(&mut self.app, &drawn) {
-                assert_eq!(seen(&self.app), scrolls, "a page scrolled is drawn again");
+                let mut now = seen(&self.app);
+                now.retain(|name, by| {
+                    let stands = drawn.placed.scroll(name).map(|(at, _)| at as f32);
+                    scrolls.get(name) != Some(by) && stands != Some(*by)
+                });
+                assert!(now.is_empty(), "a page scrolled is drawn again, unless it stood there: {now:?}");
                 break;
             }
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
@@ -146,7 +164,7 @@ impl Hands {
         }
         assert_eq!(says(self).as_deref(), Some(was.as_str()), "{name}: taken back, after a click in it");
         for _ in 0..steps {
-            ctrl(self, "y");
+            self.dispatch(AGAIN);
         }
         assert_eq!(says(self).as_deref(), Some(words), "{name}: done again");
         self.dispatch(Input::Key("home", false, false, false));

@@ -106,10 +106,10 @@ class LoungeLivePlaytest {
 internal class LiveLoungeAi(private val key: String, private val model: String) : LoungeAiPlayers {
     override val name = "Ai"
     override val rules = MatchRules(turnCap = Int.MAX_VALUE, maxCues = Int.MAX_VALUE, tokenCap = Long.MAX_VALUE, windows = Windows.ACTIVATIONS, paceMs = 300)
-    var spentTotal = 0L
-        private set
+    private val spending = LoungeSpending(java.nio.file.Files.createTempDirectory("live-lounge").toFile())
+    val spentTotal: Long get() = spending.now()?.tokens ?: 0L
 
-    private fun backend() = AnthropicBackend(key, System.getenv("ANTHROPIC_BASE_URL"))
+    private fun backend() = LoungeMeter(AnthropicBackend(key, System.getenv("ANTHROPIC_BASE_URL")), spending)
 
     override fun cardText(name: String): String? = LoungeBrowserHarness.POOL.firstOrNull { it.name == name }?.let { "${it.type}\n${it.description}" }
     override fun unavailable(): String? = null
@@ -140,7 +140,6 @@ internal class LiveLoungeAi(private val key: String, private val model: String) 
         return AiSession(id = UUID.randomUUID().toString(), title = "Live Lounge", createdAt = now, updatedAt = now, system = system, mode = AiSession.MODE_MATCH)
     }
 
-    override fun spent(tokens: Long) { spentTotal += tokens }
     override fun release(player: MatchPlayer) = Unit
     override fun release(talker: LoungeTalker) = Unit
 

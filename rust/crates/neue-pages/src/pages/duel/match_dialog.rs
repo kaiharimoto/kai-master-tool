@@ -29,7 +29,7 @@ use super::seat_dialog::thousands;
 use super::setup::{DeckChoice, choices};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Stands};
 
 const TITLE: &str = "Ai vs Ai";
 const DECK: &str = "duel:match:deck:";
@@ -87,6 +87,9 @@ struct AiVsAi {
 
 /// Opens it, once.
 pub(super) fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
         return;
     }
@@ -353,6 +356,11 @@ impl Dialog for AiVsAi {
         let words = "Two Ai players play each other, each seeing only its own hand, deck guide and combos. You watch both \
                      hands. Your own duel waits, untouched.";
         Some(words.into())
+    }
+
+    /// It is the page's own: the bar stands clear of it.
+    fn stands(&self) -> Stands {
+        Stands::Page
     }
 
     fn width(&self) -> f32 {
