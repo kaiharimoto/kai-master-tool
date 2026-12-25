@@ -264,6 +264,8 @@ impl View {
     fn answered(&mut self, answer: Answer) {
         guest::answered(&mut self.app, answer);
         self.changed();
+        // What the pointer rests on may have gone, and its words with it.
+        self.settles();
         // A card that came to stand somewhere else begins to move there.
         self.does(Input::Tick);
     }
@@ -473,6 +475,24 @@ mod tests {
         view.told(&json!({ "is": "left", "at": 10 }));
         assert!(same(view.frame(11).expect("it is taken away"), &bare));
         assert!(view.frame(12).is_none());
+    }
+
+    /// B1149: words by the pointer go with what they were of, though the page changed by an answer and no hand moved.
+    #[test]
+    fn a_caption_goes_with_the_button_it_was_of() {
+        let mut view = opened(&json!({}));
+        view.told(&json!({ "is": "me", "status": 401, "at": 3 }));
+        view.frame(4);
+        // It says why it cannot be pressed yet.
+        let [left, top, ..] = view.laid.as_ref().expect("laid out").0.press_at("guest:enter").expect("its place");
+        view.told(&json!({ "is": "move", "x": left + 12.0, "y": top + 12.0, "at": 5 }));
+        assert!(view.shell.caption(&view.app).is_some());
+        view.told(&json!({ "is": "entered", "status": 204, "words": "", "at": 7 }));
+        view.frame(8);
+        let placed = &view.laid.as_ref().expect("laid out").0;
+        assert!(placed.press_at("guest:enter").is_none(), "that button is gone");
+        let under = placed.pressed(left + 12.0, top + 12.0).map(|(press, _)| press.name.clone());
+        assert!(under.is_none() && view.shell.caption(&view.app).is_none(), "{under:?}");
     }
 
     #[test]

@@ -13,13 +13,15 @@ use std::sync::mpsc::{Receiver, channel};
 use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
-use neue_core::duel::action::{Concede, DuelAction, GoFirst, OpeningRoll};
+use neue_core::board::board_card::CardPosition;
+use neue_core::duel::action::{Concede, DuelAction, GoFirst, Move, OpeningRoll, Place, Zone};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
 };
 use neue_core::duel::lounge::rooms::{self, Lounge};
 use neue_core::duel::net::duel_wire::Wire;
+use neue_core::duel::state::ZoneKind;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
@@ -832,7 +834,11 @@ fn a_watcher_chooses_whose_hands_and_it_is_kept() {
 }
 
 fn come_in_as(t: &mut Table, door: &Door, nick: &str) -> Browser {
-    let mut b = Browser::open(door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    come_in_on(t, door, nick, DESK)
+}
+
+fn come_in_on(t: &mut Table, door: &Door, nick: &str, (form, size, density): (Form, (i32, i32), f32)) -> Browser {
+    let mut b = Browser::open(door, form, size, density, HashMap::new());
     b.let_in = true;
     b.told(Answer::Me(204));
     b.runs(t);
@@ -922,6 +928,13 @@ fn a_match_is_sided_from_the_lobby_and_the_next_game_begins() {
         b.runs(&mut t);
     }
     assert_eq!(b.screen(), Screen::Lobby);
+    assert!(b.says("Click a card in the Main or Extra Deck"), "{:?}", b.said());
+    // A finger does not click (B1147).
+    let form = std::mem::replace(&mut b.hands.app.builder.form, Form::Phone { tall: true });
+    b.hands.lay_out();
+    assert!(b.says("Tap a card in the Main or Extra Deck") && !b.says("Click a card"), "{:?}", b.said());
+    b.hands.app.builder.form = form;
+    b.hands.lay_out();
     assert!(b.says("You lost the last game: you choose") && b.says("End the match"), "{:?}", b.said());
     // One of the others sided: this one still has theirs to side.
     let siding = |w| if let LoungeWire::Siding(s) = w { Some(s) } else { None };
@@ -1508,4 +1521,123 @@ fn a_passcode_nobody_refused_stays_in_its_field() {
     b.enters();
     b.told(Answer::Entered(403, String::new()));
     assert!(b.says("That is not the passcode") && !b.says("\u{2022}"), "{:?}", b.said());
+}
+
+const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (720, 1280), 2.0);
+
+/// B1145: the dice, who goes first, the phases, the life points and a card's moves are the players': whoever watches is
+/// offered none of them, and still reads the cards.
+#[test]
+fn a_watcher_is_offered_nothing_of_the_players() {
+    for shape in [DESK, PHONE] {
+        let (mut t, door, mut b, ash) = dealt(shape);
+        let mut w = come_in_on(&mut t, &door, "Kim", shape);
+        w.click("lounge:go:0");
+        w.runs(&mut t);
+        assert!(w.duels().watching() && w.screen() == Screen::Table, "{:?}", w.said());
+        let theirs = |b: &Browser| -> Vec<String> {
+            let mut all: Vec<String> = b.said();
+            all.retain(|words| words.starts_with("Throw with") || words == "Drag to throw" || words.starts_with("Go "));
+            all.extend((0..2).map(|seat| format!("duel:score:{seat}")).filter(|name| b.has(name)));
+            all.extend(
+                ["duel:phase:next", "duel:phase:end"].map(str::to_string).into_iter().filter(|name| b.has(name)),
+            );
+            all
+        };
+        assert!(theirs(&b).iter().any(|words| words == "Drag to throw"), "a player is: {:?}", b.said());
+        assert!(theirs(&w).is_empty(), "{shape:?}: {:?}", theirs(&w));
+        // Until the seat drawn at the watcher's foot has won it, whose choice theirs would look like.
+        while b.duels().state().unwrap().opening.as_ref().is_some_and(|o| o.winner != Some(0)) {
+            intent(&ash, DuelAction::OpeningRoll(OpeningRoll { seat: 0, values: vec![], toss: None }));
+            mine(&mut b, DuelAction::OpeningRoll(OpeningRoll { seat: 1, values: vec![], toss: None }));
+            b.runs(&mut t);
+            if b.duels().state().unwrap().opening.as_ref().is_some_and(|o| o.winner == Some(1)) {
+                break;
+            }
+        }
+        w.runs(&mut t);
+        assert!(theirs(&w).is_empty(), "{shape:?}: {:?}", theirs(&w));
+        roll(&mut t, &mut b, &ash);
+        w.runs(&mut t);
+        assert!(!theirs(&b).is_empty() && theirs(&w).is_empty(), "{shape:?}: {:?}", theirs(&w));
+        let uid = w.duels().state().unwrap().seats[0].hand[0];
+        w.hands.app.with(|duels: &mut Duels, _| {
+            duels.inspected = Some(uid);
+            duels.show_verbs(true);
+        });
+        w.hands.lay_out();
+        assert!(!w.has("duel:verb:0") && !w.says("Point at it"), "{shape:?}: {:?}", w.said());
+        assert_eq!(w.has("duel:verb:read"), shape.0.phone(), "{:?}", w.said());
+        // Over, it is the players' to end.
+        w.hands.app.with(|duels: &mut Duels, _| duels.show_verbs(false));
+        intent(&ash, DuelAction::Concede(Concede { seat: 0 }));
+        w.runs(&mut t);
+        assert!(w.says("wins the duel") && !w.says("End it in the room's page"), "{:?}", w.said());
+    }
+}
+
+/// B1146: whose hands a watcher sees left the log so little room on a phone that its word was not drawn.
+#[test]
+fn a_watcher_on_a_phone_has_the_log() {
+    let (mut t, door, ..) = dealt(DESK);
+    let mut w = come_in_on(&mut t, &door, "Kim", PHONE);
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    let whose: Vec<_> =
+        (0..4).map(|i| w.hands.page.press_at(&format!("guest:sight:{i}")).expect("whose hands")).collect();
+    let log = w.hands.page.press_at("guest:log").expect("the log");
+    // Its word and the room at both sides of it, as wide as a player has it.
+    assert!(log[2] - log[0] >= 80.0 && log[2] <= 720.0 && whose[3][2] <= log[0], "{whose:?} {log:?}");
+    w.click("guest:log");
+    assert!(w.duels().drawer.is_some());
+}
+
+/// B1148: the words that say who won lay over the first of a card's moves, on a phone the only way to read it.
+#[test]
+fn a_card_is_read_on_a_phone_once_the_duel_is_over() {
+    let (mut t, _door, mut b, ash) = dealt(PHONE);
+    roll(&mut t, &mut b, &ash);
+    let uid = ash.update().view.seats[0].hand[0].reference;
+    let zone = Zone { seat: 0, kind: ZoneKind::Monster, index: 2 };
+    let up = Some(CardPosition::FaceUpAtk);
+    intent(&ash, DuelAction::Move(Move { uid, to: Place::Zone(zone), pos: up, how: None, over: false }));
+    intent(&ash, DuelAction::Concede(Concede { seat: 0 }));
+    b.runs(&mut t);
+    let on_top = |b: &Browser| {
+        let r = b.hands.page.press_at("duel:verb:read").expect("Read it");
+        let at = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        let drawn = b.hands.page.readings().into_iter().find(|r| r.value.contains("wins the duel")).map(|r| r.bounds);
+        (at, drawn)
+    };
+    assert!(b.says("wins the duel"), "{:?}", b.said());
+    b.hands.app.with(|duels: &mut Duels, _| {
+        duels.inspected = Some(uid);
+        duels.show_verbs(true);
+    });
+    b.hands.lay_out();
+    let (at, words) = on_top(&b);
+    assert!(words.is_none(), "{at:?} under {words:?}");
+    b.click("duel:verb:read");
+    assert!(b.duels().drawer.is_some());
+    b.click("duel:drawer:close");
+    assert!(b.says("wins the duel"), "it is said again: {:?}", b.said());
+}
+
+/// B1144: on a phone the deck lies under the search, and a card added showed nowhere.
+#[test]
+fn a_card_added_on_a_phone_is_counted_where_it_is_found() {
+    for (shape, beside) in [(PHONE, false), (DESK, true)] {
+        let (mut t, door) = opened();
+        let mut b = come_in(&mut t, &door, shape);
+        b.click("guest:screen:1");
+        b.click("decks:new");
+        b.click("decks:find");
+        let id = neue_core::model::card::CardId(monsters(&b)[0]);
+        let name = b.hands.app.builder.cards.by_id(id).unwrap().name.clone();
+        b.types(&name);
+        b.click("decks:take:0");
+        b.click("decks:take:0");
+        let counted = b.said().iter().any(|words| words == "Main 2 \u{b7} Extra 0 \u{b7} Side 0");
+        assert_eq!(counted, !beside, "{:?}", b.said());
+    }
 }

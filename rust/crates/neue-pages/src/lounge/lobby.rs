@@ -362,7 +362,10 @@ impl Lobby {
             ),
             quiet(
                 kit,
-                "Click a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.",
+                &format!(
+                    "{} a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.",
+                    if app.builder.form.touch() { "Tap" } else { "Click" }
+                ),
             ),
         ];
         for (i, title) in PILES.iter().enumerate() {

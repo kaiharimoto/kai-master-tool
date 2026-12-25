@@ -413,5 +413,10 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   so the host would have to send it: a new part of the table, for after the switch.
 - **Taste, for after the switch**: ready alone, nothing says that the duel starts once both are. A deck brought while seated takes two presses to
   use. On a phone no Undo is drawn, whose turn it is is only a name in Medium, and a monster shows no ATK or DEF. Delete wraps to a line of
-  its own under a deck. "Type a name first" stays a moment after joining. The row that says a player is away has "Online" beside it.
-- **Not walked**: a match with siding, a watcher, a deck built on the page, WebKit and Firefox.
+  its own under a deck. The row that says a player is away has "Online" beside it. A line of one letter in the log (`/e`) is read as a card's name, and with
+  the Deck searched it takes the first card that begins so out of it; Ctrl Z takes it back. A match's last game says "wins the duel", and
+  the match's score only in the log.
+- **Walked on 25 December** in Chromium, the Rust page, three friends (a phone, a desk, and a phone that only watches): two decks built by
+  hand on the page and played, a best of three with siding on both, the loser's choice, and a watcher from the door to the match's end.
+  Its faults are B1144 to B1149, mended. A watcher's page that was reloaded comes back to the table.
+- **Not walked**: WebKit and Firefox; Kotlin's page, which cannot be built here.

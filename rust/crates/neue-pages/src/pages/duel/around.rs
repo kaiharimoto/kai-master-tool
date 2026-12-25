@@ -102,7 +102,9 @@ fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
     if !v.duels.spectating() {
         out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
     }
-    if let Some(end) = duel_results::ending(v.state()) {
+    // Upright on a phone a card's moves come as high as these words, and the first of them is the way to read it.
+    let moves = v.layout().drawers && v.duels.verbs_shown() && v.duels.inspected.is_some();
+    if let Some(end) = duel_results::ending(v.state()).filter(|_| !moves) {
         out.push((at, rails::over_bar(kit, v.duels, v.state(), end, (across, height))));
     }
 }

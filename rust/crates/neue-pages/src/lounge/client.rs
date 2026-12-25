@@ -183,7 +183,9 @@ impl Client {
             format!("{} {why}", held.map_or(nobody, |m| m.nick.as_str()))
         });
         let said = self.said.iter().map(|s| (s.at, format!("{}: {}", s.nick, s.text))).collect();
-        duels.room_is(&room.name, said, (!in_match).then_some(AFTER), self.asks_first(), absent);
+        // Its End is the players' to press, not who watches'.
+        let after = (!in_match && !duels.watching()).then_some(AFTER);
+        duels.room_is(&room.name, said, after, self.asks_first(), absent);
     }
 
     /// `lost()`: the connection went: the table is let go of, and nobody is seated until welcomed again.
