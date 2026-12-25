@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
@@ -261,7 +262,7 @@ class AiFiles(val root: File) {
         if (all.isEmpty()) return delete(Unsent.PATH)
         val temp = File(target.parentFile, "." + target.name + ".tmp")
         OwnerOnly.writeText(temp, Unsent.write(all))
-        java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        WholeFiles.place(temp, target)
     }
 
     fun deleteSession(id: String) {

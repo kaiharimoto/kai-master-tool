@@ -73,7 +73,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         started = true
         scope.launch {
             // Before any new run takes the place of a schedule's last one.
-            runCatching { owed() }.onFailure { DiagnosticLog.note("schedules", it.message) }
+            runCatching { owed() }.onFailure { DiagnosticLog.note("schedules", "a report that is owed could not be looked for: ${DiagnosticLog.fault(it)}") }
             // not ambient: off the frame thread: the schedules' minute tick, writing only when a schedule is due
             while (true) {
                 runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", "the minute's look failed: ${DiagnosticLog.fault(it)}") }
@@ -214,7 +214,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
     private suspend fun report(conversation: String) {
         // One whose run is over, or that has no swarm at all, is not opened again: that would begin another.
         val left = withContext(Dispatchers.IO) { runCatching { crews.left(conversation) } }.getOrElse { why ->
-            DiagnosticLog.note("schedules", "$conversation: its swarm's log could not be read, so its report waits: ${why.message}")
+            DiagnosticLog.note("schedules", "$conversation: its swarm's log could not be read, so its report waits: ${DiagnosticLog.fault(why)}")
             return
         }
         val words = (if (left == null || left.over) Schedules.report(left ?: CrewSnapshot()) else crews.of(conversation).until(WAIT_MS, Schedules::report)) ?: return
