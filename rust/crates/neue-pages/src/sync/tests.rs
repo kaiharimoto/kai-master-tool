@@ -1056,6 +1056,57 @@ fn a_file_renamed_in_its_capitals_alone_is_on_both_devices() {
     }
 }
 
+/// Whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them (B1064).
+#[test]
+fn whatever_both_do_to_one_name_nothing_goes() {
+    if cfg!(any(windows, target_os = "macos")) {
+        return;
+    }
+    let at = |name: &str| format!("world/w/files/{name}");
+    // Renamed to a word, or edited, or taken out, or left.
+    let does = |device: &Device, what: &str| match what {
+        "edit" => device.write(&at("Readme.md"), &format!("edited on the {}", device.name)),
+        "delete" => device.root.remove_file(&at("Readme.md")).expect("gone"),
+        "nothing" => {}
+        name => device.root.rename(&at("Readme.md"), &at(name)).expect("renamed"),
+    };
+    for way in 0..4 {
+        let (folds, desk_first) = (way & 2 == 0, way & 1 == 0);
+        for here in ["Other.md", "README.md", "readme.md", "edit", "delete", "nothing"] {
+            for there in ["README.md", "readme.md", "edit", "delete"] {
+                let what = format!("folds {folds}, desk first {desk_first}, here {here}, there {there}");
+                let mut pair = Pair::new();
+                pair.desk.folds = folds;
+                let both = |pair: &Pair| {
+                    NOW.set(NOW.get() + 1_000);
+                    let order = if desk_first { [&pair.desk, &pair.phone] } else { [&pair.phone, &pair.desk] };
+                    order.map(|device| pair.sync(device).nothing()) == [true, true]
+                };
+                pair.phone.write(&at("Readme.md"), "made up");
+                (0..3).for_each(|_| _ = both(&pair));
+                NOW.set(NOW.get() + 1_000);
+                does(&pair.desk, here);
+                NOW.set(NOW.get() + 1_000);
+                does(&pair.phone, there);
+                (0..4).for_each(|_| _ = both(&pair));
+                assert!(both(&pair), "{what}: there is always more to say");
+                let held: Vec<String> =
+                    [&pair.desk, &pair.phone].iter().flat_map(|d| world(d).into_iter().map(|(_, text)| text)).collect();
+                let last = |device: &Device, does: &str| match does {
+                    "edit" => Some(format!("edited on the {}", device.name)),
+                    "delete" | "nothing" => None,
+                    _ => Some("made up".to_string()),
+                };
+                // Of two edits of one file the later stands, and the other is put aside.
+                let desks = last(&pair.desk, here).filter(|_| (here, there) != ("edit", "edit"));
+                for text in desks.into_iter().chain(last(&pair.phone, there)) {
+                    assert!(held.contains(&text), "{what}: {text} is gone, {held:?}");
+                }
+            }
+        }
+    }
+}
+
 /// Of two such files a PC holds one: the other stays where it is, whichever came first, and the rest goes on (B1064).
 #[test]
 fn two_files_that_differ_in_capitals_alone_stay_where_both_are() {
