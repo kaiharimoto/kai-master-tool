@@ -91,6 +91,8 @@ scripts on a copy at every push that could break them (`tools/rewrite/try-the-sw
 - What is owed in [workflows](workflows.md).
 - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
+- `tools/harness/state.py` and `measures.py` ask GitHub for `build-app.yml`, `android-smoke.yml` and Kotlin's two releases: they would report on
+  nothing.
 - Comments that say `app/…`, and the pages of `docs/` that do. `NEUE.md` stays as history.
 
 ## Tools, documents and the rest
