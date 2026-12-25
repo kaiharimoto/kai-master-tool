@@ -956,10 +956,10 @@ fn on_a_phone_lying_down_the_table_is_seen_and_a_lit_zone_is_tapped() {
 /// Where a question on a phone scrolls.
 const PLACE: &str = "scroll:duel:shortcut:";
 
-/// A finger draws the question up a little, over the words at its left edge.
+/// A finger draws the question up a little, over the words at its left edge: the names under a field, where it has them.
 fn drawn_up(t: &mut Table) {
     let (_, [left, top, _, bottom]) =
-        t.window.hands.page.targets(PLACE).into_iter().next().expect("a place that scrolls");
+        t.window.hands.page.targets(PLACE).into_iter().last().expect("a place that scrolls");
     let from = (left + 6.0, top + (bottom - top) * 0.75);
     t.window.hands.drag(from, (from.0, top + 4.0), 6);
     t.still();
@@ -1013,30 +1013,36 @@ fn a_question_s_buttons_are_in_sight_at_any_size_of_letters() {
     }
 }
 
-/// B1060: the field a card's name is typed in lay under the soft keyboard, on a phone lying down and upright.
+/// B1060: the field a card's name is typed in lay under the soft keyboard. Android's own takes nearly two thirds of a phone
+/// lying down (seen on its emulator: 686 of 1080 pixels, under a status bar of 95), and two fifths of one upright.
 #[test]
 fn a_name_is_declared_over_the_soft_keyboard() {
-    for (tall, size, density) in [
-        (false, (2220, 1080), 3.0),
-        (false, (1920, 1080), 3.0),
-        (false, (2400, 1080), 2.625),
-        (true, (1080, 2400), 2.625),
+    for (tall, size, density, keyboard) in [
+        (false, (2400, 985), 2.625, 591),
+        (false, (2220, 1080), 3.0, 690),
+        (false, (1920, 1080), 3.0, 690),
+        (true, (1080, 2400), 2.625, 1_000),
     ] {
         for letters in [1.0, 1.3, 2.0] {
+            let said = format!("{size:?}, letters {letters}");
             let mut t = Table::bare(Form::Phone { tall }, size, density);
             t.window.hands.app.font_scale = letters;
             t.window.hands.lay_out();
             t.duels(|d, app| shortcut::stand_at(app, d, "declare"));
             t.window.hands.lay_out();
             t.tap("duel:shortcut:name");
-            t.window.hands.app.ime = size.1 / 2;
+            t.window.hands.app.ime = keyboard;
             t.still();
             t.window.hands.lay_out();
-            let (said, over) = (format!("{size:?}, letters {letters}"), (size.1 - size.1 / 2) as f32);
-            for name in ["duel:shortcut:name", "duel:shortcut:back"] {
+            let over = (size.1 - keyboard) as f32;
+            let whole = |name: &str, least: f32| {
                 let at = t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("{said}: no {name}"));
-                assert!(at[3] <= over && at[3] - at[1] >= 44.0 * density, "{said}: {name} {at:?}");
-            }
+                assert!(at[3] <= over && at[3] - at[1] >= least * density, "{said}: {name} {at:?}");
+            };
+            whole("duel:shortcut:name", 44.0);
+            whole("duel:shortcut:back", 44.0);
+            // And something of the first name that answers it.
+            whole("duel:shortcut:declare:0", 14.0);
         }
     }
 }

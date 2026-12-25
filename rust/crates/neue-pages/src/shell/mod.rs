@@ -359,7 +359,9 @@ impl Shell {
         let grid = tokens().grid;
         let page = self.shown();
         // A phone's bar is as tall as its two lines of words.
-        let phone = (form.phone() && !crate::GUESTS_ALONE).then(|| bar::phone_bar(kit, app, page, width));
+        let bar_away = form.phone() && page.takes_the_bar(app);
+        let phone = (form.phone() && !crate::GUESTS_ALONE)
+            .then(|| if bar_away { Node::space() } else { bar::phone_bar(kit, app, page, width) });
         let tall = match &phone {
             Some(bar) => measure(bar, Constraints::up_to(width, INFINITY)).bounds.height,
             None => kit.px(grid.bar as f32),

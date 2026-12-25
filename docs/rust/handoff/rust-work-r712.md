@@ -390,4 +390,6 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
 - **The keyboard**: `Page::typing` makes a page shorter, and the table would be laid out again. A part that makes room by itself says so in
   `typing_over`: its field is brought into sight and the page keeps its size. The shell follows the field again when its box changes size.
 - **Kotlin's half on the emulator** is `QuestionWalkTest` beside `NeueSmokeTest`: Declare with Android's letters at 2.0 and the keyboard up, lying
-  down, typed in, then upright, photographed as `question-*.png`. Written without an Android SDK, so not compiled here.
+  down, typed in, then upright, photographed as `question-*.png`. Its first run (c32ef5a17) found
+  the field with no room: Android's keyboard takes 686 of 1080 pixels lying down, and the Rust test had taken half. A test of a keyboard on
+  a phone lying down takes that much.

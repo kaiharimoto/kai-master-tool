@@ -750,10 +750,11 @@ fn change_lp(app: &App, duels: &mut Duels, change: &str) {
     }
 }
 
-/// Whether an answer is typed on a phone lying down: the page's own rows give up their room for it, since the soft keyboard
-/// leaves it nothing else (B1060).
-fn typing(app: &App, duels: Option<&Duels>, room: Room) -> bool {
-    app.ime > 0 && room.width > room.height && duels.is_some_and(|d| shortcut_window::beside_the_table(app, d))
+/// Whether an answer is typed on a phone lying down: the window's bar and the page's own rows give up their room for it, since
+/// the soft keyboard takes two thirds of the screen there (B1060).
+fn answering(app: &App) -> bool {
+    let lying = app.builder.form == crate::builder::Form::Phone { tall: false };
+    lying && app.ime > 0 && app.held::<Duels>().is_some_and(|d| shortcut_window::beside_the_table(app, d))
 }
 
 /// Whether a point of the page is over the Shortcut window.
@@ -765,6 +766,10 @@ fn over_window(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
 impl Page for Duel {
     fn id(&self) -> PageId {
         PageId::Duel
+    }
+
+    fn takes_the_bar(&self, app: &App) -> bool {
+        answering(app)
     }
 
     /// The Shortcut window's own fields: it makes room for the keyboard by itself, and the table stays as it is.
@@ -787,7 +792,7 @@ impl Page for Duel {
             let bar = replay_bar::bar(kit, replay, &around);
             used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
             rows.push(bar);
-        } else if app.builder.form.phone() && !typing(app, duels, room) {
+        } else if app.builder.form.phone() && !answering(app) {
             rows = bar::phone_rows(kit, app, duels);
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
