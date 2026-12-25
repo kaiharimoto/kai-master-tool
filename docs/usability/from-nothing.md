@@ -66,7 +66,7 @@ stranger met "about 30,000 tokens … see your provider's pricing" beside a card
 ## Faults, not designs
 
 Three, in [the list](../rust/BUGS.md): your own open Deck could not be read (B920), the coin and the die lay over the line that says how to attack (B921), and "Opening hand in 1
-cards" (B922). B920 and B922 are mended in both apps, B921 in Rust.
+cards" (B922). All three are mended in both apps.
 
 ## What held
 
