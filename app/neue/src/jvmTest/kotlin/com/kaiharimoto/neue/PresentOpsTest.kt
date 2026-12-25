@@ -51,6 +51,8 @@ class PresentOpsTest {
         try {
             val card = Card(CardId(900_000_401), "Example Herald", "Effect Monster", "effect")
             val h = TestHolders.make(scope, cards = listOf(card), fill = { decks, _ -> decks.save("deck-a", "A deck", Deck(List(3) { card.id }, emptyList(), emptyList()), null) })
+            // A print is waited for only by somebody who has agreed to the pictures.
+            h.art.enable(true)
             fun begun(ops: String) = tools.async { h.ai.host.run(Part.ToolUse("call", "present_edit", Json.parseToJsonElement("""{"ops":[$ops]}""").jsonObject)) }
             /** [run] gone on with, its reads and writes on threads of their own, until [there]; what it answered, if it is over before. */
             fun until(run: Deferred<Part.ToolResult>, there: () -> Boolean) {
