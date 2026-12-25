@@ -1558,10 +1558,6 @@ impl Host {
         }
         // Under the companion nothing of the window's own is looked at.
         let open = self.companion.is_none();
-        if open {
-            self.say_what_was_left();
-        }
-        self.leave_standing();
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();
@@ -1608,6 +1604,11 @@ impl Host {
         }
         let companion = self.companion_tick();
         let again = self.asks_again();
+        // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
+        if open {
+            self.say_what_was_left();
+        }
+        self.leave_standing();
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
         let tick = self
@@ -1682,6 +1683,8 @@ impl Host {
             Ok(()) => {
                 self.told.0 = false;
                 self.sees();
+                // Saved, it is nothing for a crash to copy.
+                self.leave_standing();
                 self.invalidate();
             }
             Err(why) => {
