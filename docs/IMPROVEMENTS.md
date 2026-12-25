@@ -648,6 +648,11 @@ word on why, never deleted.
 - **Change**. Fix each in Kotlin with a test, move the lanes' fixtures in the same commit and the Rust port with them
   (the lanes fail until both agree).
 - **Size** S each. **Release** Both tracks: search runs on the desktop and the tablet.
+- **Mended** in both apps on 2026-12-25, waiting for a release: the first, the third and the last (B16, B18, B19). The second (B17) is
+  met by nobody, since every search says the day.
+- **Left**, small, seen as it was read: "You cannot Special Summon monsters, except…" and "cannot be Normal or Special Summoned" still count
+  as Special Summoning. An archetype in the possessive in a card's name does not count for "Cards like this". A text that writes two
+  apostrophes for a quotation mark is not met either: count those in a real pool first.
 
 ### 90. Edge cases in the cursor and the deck's layout, found porting them to Rust
 

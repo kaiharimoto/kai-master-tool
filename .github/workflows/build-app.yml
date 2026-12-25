@@ -35,6 +35,11 @@ concurrency:
   group: build-app-${{ github.ref }}-${{ inputs.soak && (startsWith(inputs.soak, 'class-archive') && 'class-archive' || 'soak') || 'build' }}
   cancel-in-progress: true
 
+# A checkout that stands still for a minute gives up, and is tried again: one stood for an hour (25 December, run 51756243612).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   core-tests:
     if: ${{ !inputs.soak }}

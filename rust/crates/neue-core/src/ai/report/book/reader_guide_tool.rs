@@ -251,7 +251,7 @@ pub fn run(book: &GuideBook, input: &Object, ctx: &Context, proofs: &Proofs) -> 
         "read_chapter" => book_writer::read_chapter(book, id, from, which == Some("prose")),
         "replace_block" => {
             let block = tool_spec::string(input, "block").unwrap_or_default();
-            book_writer::replace_block(book, id, block, tool_spec::element(input, "with"), ctx)
+            Ok(book_writer::replace_block(book, id, block, tool_spec::element(input, "with"), ctx))
         }
         "add_section" => {
             let after = tool_spec::string(input, "after");

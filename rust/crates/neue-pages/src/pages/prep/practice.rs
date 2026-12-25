@@ -377,7 +377,7 @@ fn summary(sheet: &Sheet<'_>, games: &[TestGame], odds: &Reading, width: i32) ->
         lines.push(kit.words(&words, true, false));
     }
     let played: Vec<&Row> = rows.iter().filter(|r| r.all.games > 0).take(DOTS).collect();
-    lines.push(by_turn(sheet, &played, odds));
+    lines.push(by_turn(sheet, &played, odds, width));
     sheet.column(14.0, lines)
 }
 
@@ -440,9 +440,14 @@ fn matrix(sheet: &Sheet<'_>, rows: &[Row], shares: &[(String, i32)], risk: &[&st
     sheet.column(0.0, lines)
 }
 
+/// The least the table of rates is wide with its columns whole, in dp at letters of their own size.
+const RATES_WIDE: f32 = 720.0;
+
 /// Each matchup's rates by turn with their ranges, and the roll's call (`RateDots`).
-fn by_turn(sheet: &Sheet<'_>, rows: &[&Row], odds: &Reading) -> Node {
-    let (kit, phone) = (sheet.kit, sheet.phone);
+fn by_turn(sheet: &Sheet<'_>, rows: &[&Row], odds: &Reading, width: i32) -> Node {
+    let kit = sheet.kit;
+    // The whole columns leave the names no room in a narrow page (B302): there it stands as on a phone.
+    let phone = sheet.phone || width < sheet.px(RATES_WIDE * kit.text_scale);
     let wide = sheet.px(if phone { 96.0 } else { 160.0 });
     let call_wide = sheet.px(200.0);
     let gap = sheet.px(12.0);

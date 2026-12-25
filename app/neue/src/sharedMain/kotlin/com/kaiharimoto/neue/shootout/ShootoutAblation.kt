@@ -41,7 +41,7 @@ class ShootoutAblation internal constructor(private val s: Shootouts, private va
     val running: Boolean get() = done != null
 
     private fun target(): Pair<String, String?>? {
-        val deck = s.deckId ?: h.builder.deckId ?: return null
+        val deck = s.readDeck ?: return null
         val b = s.bench ?: return null
         return deck to s.opponentId.takeIf { !b.alone }
     }

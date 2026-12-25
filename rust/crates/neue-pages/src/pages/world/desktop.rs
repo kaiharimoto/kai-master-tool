@@ -1,16 +1,14 @@
 //! The desktop (`WorldDeskPage.kt`, `docs/world/DESKTOP.md` §2.1): the page's own ground, the icons in their cells, the plate
 //! while no window is open, and the windows over them.
 
-use std::collections::BTreeMap;
-
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
-use neue_core::world::desk::desk_grid::{GAP, INSET, MADE_HEAD, TILE_H, TILE_W};
-use neue_core::world::desk::desk_model::DeskOp;
-use neue_core::world::desk::geometry::DeskArea;
+use neue_core::world::desk::desk_grid::{INSET, MADE_HEAD, TILE_H, TILE_W};
+use neue_core::world::desk::desk_model::{DeskOp, IconCell};
+use neue_core::world::desk::geometry::{DeskArea, DeskRect};
 use neue_core::world::desk::{desk_grid, world_home};
 use neue_kit::kit::{ActionStyle, Role};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -18,6 +16,7 @@ use super::view::{self, View};
 use super::{DESKTOP, ICON, NEW, PLATE_ASK, SUGGEST, WHAT, icons};
 use crate::cursor;
 use crate::shell::{App, PageId, Row};
+use crate::world::desk::WorldDesk;
 use crate::world::{Worlds, on_worlds};
 
 /// How wide the plate is at the most, dp.
@@ -28,38 +27,19 @@ pub(super) const SUGGESTIONS: [&str; 3] =
 /// Opens the Browser from the plate.
 pub(super) const BROWSER: &str = "world:plate:browser";
 
-/// `defaultCells(apps, rows)`: each icon's own cell, before the person moves any: the built-ins down the first column, Ai's
-/// apps from the second.
-pub fn default_cells(apps: &[AppManifest], rows: i32) -> Vec<(String, (i32, i32))> {
-    let built_in = BuiltInApp::ENTRIES.into_iter().zip(0..).map(|(app, i)| (app.id().to_string(), (0, i)));
-    let made = apps.iter().zip(0..).map(|(a, i)| (AppRef::Made(a.slug.clone()).key(), (1 + i / rows, i % rows)));
-    built_in.chain(made).collect()
+/// Every icon's cell on a desktop as large as `full`: the person's own where they moved it (`DesktopIcons`' `cells`).
+pub(super) fn cells(desk: &WorldDesk, full: &DeskRect) -> Vec<IconCell> {
+    let made: Vec<String> = desk.apps.iter().map(|a| AppRef::Made(a.slug.clone()).key()).collect();
+    desk_grid::cells(&made, &desk.desk.icons, full.w, full.h)
 }
 
-/// `cellAt(col, row)`: where a cell stands on the desktop, dp.
-pub(super) fn cell_at((col, row): (i32, i32)) -> (f32, f32) {
-    let head = if col >= 1 { MADE_HEAD } else { 0.0 };
-    let x = INSET + (TILE_W + GAP) * f64::from(col);
-    (x as f32, (INSET + head + TILE_H * f64::from(row)) as f32)
-}
-
-/// `cellUnder(x, y)`: the cell under a point of the desktop, dp.
-pub fn cell_under(x: f32, y: f32) -> (i32, i32) {
-    let col = kotlin_round((x - INSET as f32) / (TILE_W + GAP) as f32).max(0);
-    let top = INSET as f32 + if col >= 1 { MADE_HEAD as f32 } else { 0.0 };
-    (col, kotlin_round((y - top) / TILE_H as f32).max(0))
+/// Where an icon's cell stands on a desktop `height` dp tall, dp.
+pub(super) fn cell_at(cell: &IconCell, height: f64) -> (f32, f32) {
+    let y = desk_grid::top(cell.col, height) + TILE_H * f64::from(cell.row);
+    (desk_grid::left(cell.col) as f32, y as f32)
 }
 
 impl View<'_> {
-    /// Every icon's cell now: the person's own where they moved it.
-    pub(super) fn cells(&self, rows: i32) -> Vec<(String, (i32, i32))> {
-        let desk = &self.worlds.desk;
-        let own: BTreeMap<&str, (i32, i32)> =
-            desk.desk.icons.iter().map(|c| (c.app.as_str(), (c.col, c.row))).collect();
-        let cells = default_cells(&desk.apps, rows).into_iter();
-        cells.map(|(app, cell)| (own.get(app.as_str()).copied().unwrap_or(cell), app)).map(|(c, a)| (a, c)).collect()
-    }
-
     /// The desktop over the taskbar, `size` pixels.
     pub(super) fn desktop(&self, size: (i32, i32)) -> Node {
         let area = view::area(size, self.kit.density, self.worlds.desk.apps.len());
@@ -77,9 +57,8 @@ impl View<'_> {
             at.push((x, y));
             on.push(node);
         };
-        let rows = desk_grid::rows(area.full.h);
         if !self.worlds.desk.apps.is_empty() {
-            let (x, _) = cell_at((1, 0));
+            let x = desk_grid::left(desk_grid::built(area.full.h)) as f32;
             let label = self.kit.label("Made by Ai", false).with(Modifier::Padding(0, 0, 0, self.px(6.0)));
             let head = Node::stack((Bias::CENTER, Bias::END), vec![label]).outside(vec![
                 Modifier::Width(self.px(TILE_W as f32)),
@@ -87,11 +66,11 @@ impl View<'_> {
             ]);
             put(self.px(x), self.px(INSET as f32), head);
         }
-        for (key, cell) in self.cells(rows) {
-            let Some(app) = AppRef::parse(&key) else { continue };
-            let (x, y) = cell_at(cell);
-            let (dx, dy) = self.page.hands.icon_drag(&key);
-            put(self.px(x + dx), self.px(y + dy), self.icon(&app, &key));
+        for cell in cells(&self.worlds.desk, &area.full) {
+            let Some(app) = AppRef::parse(&cell.app) else { continue };
+            let (x, y) = cell_at(&cell, area.full.h);
+            let (dx, dy) = self.page.hands.icon_drag(&cell.app);
+            put(self.px(x + dx), self.px(y + dy), self.icon(&app, &cell.app));
         }
         let visible = self.worlds.desk.desk.visible();
         if visible.is_empty() {
@@ -219,22 +198,11 @@ pub(super) fn menu(worlds: &Worlds) -> Vec<Row> {
         Row::new("away", "Put windows away", op(DeskOp::PutAway))
             .hint("All but the kept")
             .unless(desk.windows.is_empty(), "Nothing is open"),
-        Row::new("tidy", "Tidy icons", tidy).unless(desk.icons.is_empty(), "They are in order"),
+        Row::new("tidy", "Tidy icons", op(DeskOp::TidyIcons)).unless(desk.icons.is_empty(), "They are in order"),
         Row::new("new", "New world", super::new_world).hint("Alt N").apart(true),
         Row::new("settings", "World settings", |app: &mut App| app.go(PageId::Settings, None))
             .hint("Python, typing, the avatar"),
     ]
-}
-
-/// `tidyIcons`: every icon the person moved back to its own cell, in order.
-fn tidy(app: &mut App) {
-    on_worlds(app, |w, _| {
-        for (app, (col, row)) in default_cells(&w.desk.apps, i32::MAX) {
-            if w.desk.desk.icons.iter().any(|c| c.app == app) {
-                w.desk.apply(&DeskOp::MoveIcon { app, col, row });
-            }
-        }
-    });
 }
 
 /// `iconMenu`.

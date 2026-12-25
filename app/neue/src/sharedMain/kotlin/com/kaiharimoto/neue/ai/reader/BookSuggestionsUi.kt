@@ -529,7 +529,7 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
             }
         } else {
             if (comment.on) Ask(comment, "Your comment") { s.add(BookSuggestions.COMMENT, target, it) }
-            else if (strike.on) Ask(strike, "Why strike it out") { s.add(BookSuggestions.DELETE, target, it) }
+            else if (strike.on) Ask(strike, "Why strike it out", empty = true) { s.add(BookSuggestions.DELETE, target, it) }
             Box(Modifier.height(24.dp)) {
                 if ((hot || touch) && !asking) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Word("Rename") { renaming.on = true }

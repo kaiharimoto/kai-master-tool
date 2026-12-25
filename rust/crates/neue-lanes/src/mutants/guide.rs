@@ -1398,6 +1398,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-suggestions",
         file: SUGGEST,
+        from: ".unwrap_or(y.at > x.at)",
+        to: ".map_or(y.at > x.at, |_| y.at > x.at)",
+        what: "words one device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "guide-suggestions",
+        file: SUGGEST,
+        from: "if let Some(theirs) = alone(p) {",
+        to: "if let Some(theirs) = alone(p).filter(|_| p.id.is_empty()) {",
+        what: "a pass one device alone closed left to the clocks",
+    },
+    Mutant {
+        lane: "guide-suggestions",
+        file: SUGGEST,
         from: "        if let Some(missing) = change::made(book, old)? {",
         to: "        if let Some(missing) = change::made(book, old)?.filter(|_| false) {",
         what: "a suggestion cleared on the writer's word",
@@ -1496,8 +1510,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-suggestions",
         file: SUGGEST,
-        from: "    let state = if y.state_at > x.state_at { y } else { x };",
-        to: "    let state = if y.at > x.at { y } else { x };",
+        from: ".unwrap_or(y.state_at > x.state_at)",
+        to: ".unwrap_or(y.at > x.at)",
         what: "a state taken with the words",
     },
     Mutant {

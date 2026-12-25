@@ -29,6 +29,8 @@ object Restores {
         sync = here.sync, start = here.start, window = here.window, operator = here.operator,
         world = here.world, lounge = here.lounge, mapperTrain = here.mapperTrain, record = here.record, lab = here.lab,
         renderer = here.renderer, restGiveBack = here.restGiveBack,
+        // Two gigabytes are asked about on each device: a file from another neither begins the download here nor stops it.
+        hdArt = here.hdArt,
         ai = ai(restored.ai, here.ai),
     )
 

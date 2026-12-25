@@ -168,7 +168,7 @@ fun FormatPage(
                     listOf(MenuEntry("Your library has no decks yet", enabled = false))
                 } else {
                     listOf(MenuEntry("A copy comes into the web; the library keeps its own", enabled = false)) +
-                        decks.take(30).mapIndexed { i, stored ->
+                        decks.mapIndexed { i, stored ->
                             MenuEntry(stored.entry.name, hint = "${stored.entry.deck.main.size}", separatorBefore = i == 0) {
                                 webs.addFromLibrary(into.id, stored) { neue.note = Note("Copied “${stored.entry.name}” into ${into.name}") }
                             }
@@ -184,8 +184,8 @@ fun FormatPage(
             val name = "${target.name.ifBlank { "web" }}.ydkw"
             if (share) {
                 deps.fileAccess.shareDeck(name, text)
-            } else if (deps.fileAccess.exportDeck(name, text)) {
-                neue.note = Note("Exported $name")
+            } else {
+                deps.fileAccess.exportDeck(name, text).words(name)?.let { neue.note = Note(it) }
             }
         }
     }
@@ -280,7 +280,8 @@ fun FormatPage(
 /** The webs down the left: the open one inverted, each with its count of decks. */
 @Composable
 private fun WebList(webs: Webs, open: DeckWeb?, modifier: Modifier) {
-    Column(modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    // It scrolls: a web past the window's foot could not be opened (B82).
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Label("Webs", Modifier.padding(start = 8.dp, bottom = 8.dp))
         webs.library.webs.forEach { w ->
             val on = w.id == open?.id

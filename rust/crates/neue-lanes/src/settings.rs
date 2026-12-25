@@ -26,14 +26,6 @@ fn texts(input: &Value, key: &str) -> Vec<String> {
     items.iter().map(|item| item.as_str().expect("text").to_string()).collect()
 }
 
-/// What `ParityJson.outcome` writes; every exception these ports answer is the number too long to be read.
-fn outcome<E>(answer: Result<Value, E>) -> Value {
-    match answer {
-        Ok(value) => json!({ "ok": value }),
-        Err(_) => json!({ "throws": "NumberFormatException" }),
-    }
-}
-
 /// `settings-catalogue`: the topics, and what a search finds among them.
 pub fn catalogue(input: &Value) -> Value {
     match text(input, "op") {
@@ -108,11 +100,10 @@ pub fn start_steps(input: &Value) -> Value {
             let prefs = StartPrefs { seen: text(input, "seen").to_string(), done: texts(input, "done") };
             let state = state(text(input, "state"));
             let steps = start_steps::pending(text(input, "current"), &prefs, &state, flag(input, "android"));
-            outcome(steps.map(|steps| {
-                let ids: Vec<&str> = steps.into_iter().map(StartStep::id).collect();
-                json!({"steps": ids, "new": start_steps::is_new(&prefs, &state)})
-            }))
+            let ids: Vec<&str> = steps.into_iter().map(StartStep::id).collect();
+            json!({"ok": {"steps": ids, "new": start_steps::is_new(&prefs, &state)}})
         }
+        "seen" => json!(start_steps::seen(text(input, "kept"), text(input, "current"))),
         other => panic!("no op {other:?}"),
     }
 }
@@ -179,7 +170,10 @@ pub fn offline_words(input: &Value) -> Value {
                 "percent": art.percent(),
             })
         }
-        "art" => json!(offline::art_line(&art(field(input, "art")), flag(input, "on"), maybe(input, "problem"))),
+        "art" => {
+            let on = input.get("switch").and_then(Value::as_bool).unwrap_or(true);
+            json!(offline::art_line(&art(field(input, "art")), flag(input, "on"), maybe(input, "problem"), on))
+        }
         "ready" => {
             let check = check(field(input, "check"));
             let art = art(field(input, "art"));
@@ -244,7 +238,7 @@ pub fn release_track(input: &Value) -> Value {
             json!(DesktopOs::ENTRIES.iter().position(|o| *o == os).map(|at| SYSTEMS[at]))
         }
         "arch" => json!(CpuArch::of(text(input, "name")).map(arch_name)),
-        "version" => outcome(Track::NEUE.version_of(text(input, "tag")).map(|version| json!(version))),
+        "version" => json!({"ok": Track::NEUE.version_of(text(input, "tag"))}),
         "installer" => {
             let release = release(field(input, "release"));
             let file = release_track::installer_for(&release, system(input), arch(input));
@@ -253,11 +247,12 @@ pub fn release_track(input: &Value) -> Value {
         "newest" => {
             let releases: Vec<Release> =
                 field(input, "releases").as_array().expect("releases").iter().map(release).collect();
-            outcome(Track::NEUE.newest(&releases, text(input, "current"), system(input), arch(input)).map(update))
+            let newest = Track::NEUE.newest(&releases, text(input, "current"), system(input), arch(input));
+            json!({"ok": update(newest)})
         }
         "apk" => {
             let latest = Some(field(input, "release")).filter(|r| !r.is_null()).map(release);
-            outcome(release_track::apk_update(latest.as_ref(), text(input, "current")).map(update))
+            json!({"ok": update(release_track::apk_update(latest.as_ref(), text(input, "current")))})
         }
         "name" => {
             let name = release_track::installer_name(text(input, "version"), system(input), arch(input));

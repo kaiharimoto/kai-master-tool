@@ -2,13 +2,14 @@
 //! where in it the person is. How it is drawn is [`super::chrome`] and [`super::item`].
 
 use std::any::Any;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use neue_core::ai::chat::MODE_WRITE;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory;
+use neue_core::ai::report::book::book_flow::Refs;
 use neue_core::ai::report::book::book_freshness::{self, Status};
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
@@ -320,7 +321,7 @@ pub(crate) fn saved_fitted(app: &App, id: &str, deck: &Deck, extended: Option<&O
     let groups = saved_groups(app, deck, extended);
     let on_builder = app.builder.deck_id.as_deref() == Some(id) && app.builder.deck.main == deck.main;
     let shown = if on_builder { shown_bands(app, deck, &groups) } else { None };
-    FittedDeck { deck: deck.clone(), groups, shown }
+    FittedDeck { deck: deck.clone(), groups, shown, solved: RefCell::default() }
 }
 
 /// `openBook(deckId)`: the guide of `deck` over the window, or of the deck on the builder.
@@ -521,7 +522,7 @@ impl Reader {
         (self.names, self.mentions) = (names, mentions);
         self.read_fitted(app);
         self.search = Some(Search::new(Rc::clone(&book), decks.clone()));
-        self.source = Some(Source { book, decks, covers: covers(app) });
+        self.source = Some(Source { book, decks, covers: covers(app), facts: OnceCell::new(), refs: Refs::default() });
         self.forget_layout();
     }
 
@@ -560,7 +561,7 @@ impl Reader {
             saved_groups(app, &deck, self.stored(app).and_then(|stored| stored.extended).as_ref())
         };
         let shown = if on_builder { shown_bands(app, &deck, &groups) } else { None };
-        self.fitted = Some(FittedDeck { deck, groups, shown });
+        self.fitted = Some(FittedDeck { deck, groups, shown, solved: RefCell::default() });
     }
 
     /// The deck's grids `width` dp wide, laid out once.
@@ -748,7 +749,8 @@ impl Reader {
         self.flowing(app, &list.shape, |flows| {
             let cards = |name: &str| self.card(app, name);
             let opens = |tag: &str| self.topic(app, tag).map(|topic| topic.name);
-            let look = Look { kit, faces: &app.faces, cards: &cards, names: self.names.as_ref(), opens: &opens };
+            let (names, corner) = (self.names.as_ref(), |card: &Card| app.builder.plainly(card));
+            let look = Look { kit, faces: &app.faces, cards: &cards, corner: &corner, names, opens: &opens };
             with(&Page { kit, app, reader: self, list, flows, look, bare, sheet })
         })
     }
@@ -767,6 +769,8 @@ impl Reader {
         {
             return Some(Rc::clone(list));
         }
+        // The grids of the width it had are of no more use.
+        self.grids.borrow_mut().clear();
         let shape = self.shape(width as f32 / kit.density);
         let fitted = self.has_groups();
         let knows = |name: &str| self.card(app, name).is_some();
@@ -1029,11 +1033,19 @@ impl Reader {
     /// The passage whose note or suggestion a finger is writing brought clear of the soft keyboard, its words' own foot with it:
     /// as the field takes the keys, the keyboard comes or the phone is turned, and never after, so the page may be read away
     /// from it. The rows out of sight are not made, so nothing else could find it.
-    fn follow_words(&mut self, app: &mut App, kit: &Kit, list: &List, (tops, tall): (&[i32], i32), drawn: &Drawn<'_>) {
+    fn follow_words(
+        &mut self,
+        app: &mut App,
+        kit: &Kit,
+        list: &List,
+        (tops, tall): (&[i32], i32),
+        drawn: Option<&Drawn<'_>>,
+    ) {
         let noted = self.noting.as_ref().filter(|n| !n.sheet).map(|n| (n.writing.name.clone(), n.block.clone()));
         let written = noted.or_else(|| self.suggestions.written_on().filter(|_| self.suggesting));
         let now = written.filter(|_| app.builder.form.touch()).map(|(name, block)| (name, block, self.size.get()));
         if now == self.followed_words {
+            let Some(drawn) = drawn else { return };
             // Its row is made now, so the field itself is known: the whole of it, below the head.
             let owed = now.filter(|_| std::mem::take(&mut self.words_owed));
             if let Some(field) = owed.and_then(|(name, ..)| drawn.placed.whole(&name)) {
@@ -1680,11 +1692,58 @@ impl Dialog for Reader {
         changed
     }
 
+    fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
+        let size = self.room(app, size);
+        self.size.set(size);
+        self.takes_over(app, size, None);
+    }
+
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let size = self.room(app, drawn.size);
+        let changed = self.size.replace(size) != size;
+        self.takes_over(app, size, Some(drawn)) | changed
+    }
+
+    fn wakes(&self) -> Option<i64> {
+        let glide = self.glide.as_ref().map(|g| g.began.map_or(i64::MIN, |_| g.now + 16));
+        let rest = self.resting.as_ref().filter(|_| self.preview.is_none()).map(|r| r.since + REST_MS);
+        glide.into_iter().chain(rest).min()
+    }
+
+    fn tick(&mut self, app: &mut App, time: i64) -> bool {
+        let mut changed = shelf::counted_all(&mut self.counting);
+        if changed {
+            self.others = self.other_guides(app);
+        }
+        if let Some(glide) = &mut self.glide {
+            glide.began.get_or_insert(time);
+            glide.now = time;
+            changed = true;
+            if glide.over() {
+                self.glide = None;
+            }
+        }
+        if let Some(resting) = self.resting.as_ref().filter(|r| self.preview.is_none() && time >= r.since + REST_MS) {
+            let topic = Self::tag(&resting.tag).and_then(|(_, tag)| self.topic(app, tag));
+            self.preview = topic.map(|topic| Preview { topic, on_left: resting.right });
+            changed = true;
+        }
+        changed
+    }
+}
+
+impl Reader {
+    /// What the soft keyboard leaves of a window of `size`, which is what the reader is laid out in.
+    fn room(&self, app: &App, (width, height): (i32, i32)) -> (i32, i32) {
+        let over = self.kit.borrow().as_ref().map_or(0, |kit| crate::shell::over(kit, app, height));
+        (width, height - over)
+    }
+
+    /// What the reader takes over from what the app holds since: a guide written again, a deck changed, somewhere to go; and once
+    /// it is `drawn`, what asks where things stand. Whether anything drawn changed.
+    fn takes_over(&mut self, app: &mut App, size: (i32, i32), drawn: Option<&Drawn<'_>>) -> bool {
+        let mut changed = false;
         let Some(kit) = self.kit.borrow().clone() else { return false };
-        // What the soft keyboard leaves of the window, which is what it is laid out in.
-        let size = (drawn.size.0, drawn.size.1 - crate::shell::over(&kit, app, drawn.size.1));
-        let mut changed = self.size.replace(size) != size;
         let version = app.held::<Books>().map_or(0, |b| b.version);
         if version != self.version {
             self.version = version;
@@ -1707,10 +1766,11 @@ impl Dialog for Reader {
             changed = true;
         }
         let caret = |name: &str, at: (f32, f32)| {
-            let corner = drawn.placed.press_at(name)?;
-            drawn.placed.caret_at(name, corner[0] + at.0, corner[1] + at.1)
+            let placed = drawn?.placed;
+            let corner = placed.press_at(name)?;
+            placed.caret_at(name, corner[0] + at.0, corner[1] + at.1)
         };
-        if let Some(book) = self.book.clone().filter(|_| self.suggesting)
+        if let Some(book) = self.book.clone().filter(|_| drawn.is_some() && self.suggesting)
             && self.suggestions.choose(&book, caret)
         {
             self.touch_suggested(Vec::new());
@@ -1769,38 +1829,12 @@ impl Dialog for Reader {
         }
         self.note_place(app, tall);
         changed |= app.scrolls.get(LIST).copied() != stood;
-        changed | self.follow_contents(app, drawn, &list, (&tops, by, tall))
-    }
-
-    fn wakes(&self) -> Option<i64> {
-        let glide = self.glide.as_ref().map(|g| g.began.map_or(i64::MIN, |_| g.now + 16));
-        let rest = self.resting.as_ref().filter(|_| self.preview.is_none()).map(|r| r.since + REST_MS);
-        glide.into_iter().chain(rest).min()
-    }
-
-    fn tick(&mut self, app: &mut App, time: i64) -> bool {
-        let mut changed = shelf::counted_all(&mut self.counting);
-        if changed {
-            self.others = self.other_guides(app);
-        }
-        if let Some(glide) = &mut self.glide {
-            glide.began.get_or_insert(time);
-            glide.now = time;
-            changed = true;
-            if glide.over() {
-                self.glide = None;
-            }
-        }
-        if let Some(resting) = self.resting.as_ref().filter(|r| self.preview.is_none() && time >= r.since + REST_MS) {
-            let topic = Self::tag(&resting.tag).and_then(|(_, tag)| self.topic(app, tag));
-            self.preview = topic.map(|topic| Preview { topic, on_left: resting.right });
-            changed = true;
+        if let Some(drawn) = drawn {
+            changed |= self.follow_contents(app, drawn, &list, (&tops, by, tall));
         }
         changed
     }
-}
 
-impl Reader {
     /// One of the things done with a guide rather than in it, asked of the bar or of its tools.
     fn asked(&mut self, app: &mut App, name: &str) {
         match name {

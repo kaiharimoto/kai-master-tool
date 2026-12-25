@@ -156,11 +156,19 @@ impl BuilderState {
         self.push_undo(previous, Some(identity), Some(stored));
         self.deck = deck;
         self.name = name.to_string();
-        self.deck_id = None;
+        self.stand_on(None);
         self.arrived += 1;
         self.extended = extended;
         self.apply_groups(groups);
         self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
+    }
+
+    /// The deck there is the one called `id` from now on.
+    pub(crate) fn stand_on(&mut self, id: Option<String>) {
+        if self.deck_id != id {
+            self.moved += 1;
+        }
+        self.deck_id = id;
     }
 
     /// `load`: a saved deck put on the builder, saved as it stands: nothing to undo, since nothing was edited.
@@ -168,7 +176,7 @@ impl BuilderState {
         self.arrived += 1;
         self.deck = stored.entry.deck;
         self.name = stored.entry.name;
-        self.deck_id = Some(stored.entry.id);
+        self.stand_on(Some(stored.entry.id));
         self.apply_groups(deck_groups_codec::read(stored.extended.as_ref()));
         self.extended = stored.extended;
         self.history = History::default();
@@ -193,7 +201,7 @@ impl BuilderState {
         let (identity, stored) = (self.identity(), self.stored_groups());
         self.push_undo(previous, Some(identity), Some(stored));
         self.name = "Untitled Deck".to_string();
-        self.deck_id = None;
+        self.stand_on(None);
         self.arrived += 1;
         self.extended = None;
         self.apply_groups(StoredGroups::default());
@@ -484,7 +492,7 @@ impl BuilderState {
         if let Some(identity) = entry.identity {
             self.arrived += 1;
             self.name = identity.name;
-            self.deck_id = identity.id;
+            self.stand_on(identity.id);
             self.extended = identity.extended;
         }
         if let Some(groups) = entry.groups {
@@ -497,6 +505,8 @@ impl BuilderState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::deck::deck_groups::DeckGroup;
+    use neue_core::hand::hand_goal::{Ask, HandGoal};
     use neue_core::model::deck::Deck;
 
     fn state() -> BuilderState {
@@ -530,6 +540,39 @@ mod tests {
         assert_eq!((s.name.as_str(), s.deck_id.as_deref(), s.deck.main.len()), ("deck", Some("d-1"), 2));
         s.redo();
         assert_eq!((s.name.as_str(), s.deck.main.len()), ("other", 0));
+    }
+
+    fn grouped(cards: &[(i32, &str)]) -> DeckGroups {
+        let group = |id: &str| DeckGroup { id: id.into(), name: id.into(), color: 0, order: 0 };
+        let assignments = cards.iter().map(|(card, group)| (CardId(*card), (*group).to_string())).collect();
+        DeckGroups { groups: vec![group("a"), group("b")], assignments, fitted: Vec::new() }
+    }
+
+    #[test]
+    fn a_goal_kept_with_a_deck_asks_nothing_of_a_group_that_is_gone() {
+        let mut s = state();
+        let ask = Ask::AtLeast1;
+        let asks = vec![("a".to_string(), ask), ("gone".to_string(), ask)];
+        let goal = HandGoal {
+            id: "g".into(),
+            name: "Opens".into(),
+            hand_size: 5,
+            asks: asks.clone(),
+            condition: String::new(),
+        };
+        s.apply_groups(StoredGroups { groups: grouped(&[(1, "a")]), goals: vec![goal], ..StoredGroups::default() });
+        assert_eq!(s.groups.goals[0].asks, asks[..1]);
+    }
+
+    #[test]
+    fn the_same_cards_in_the_same_groups_are_no_step_in_whatever_order() {
+        let mut s = state();
+        s.update_groups(grouped(&[(1, "a"), (2, "b")]));
+        assert_eq!(s.history.undo.len(), 1);
+        s.update_groups(grouped(&[(2, "b"), (1, "a")]));
+        assert_eq!(s.history.undo.len(), 1);
+        s.update_groups(grouped(&[(2, "a"), (1, "b")]));
+        assert_eq!(s.history.undo.len(), 2);
     }
 
     #[test]

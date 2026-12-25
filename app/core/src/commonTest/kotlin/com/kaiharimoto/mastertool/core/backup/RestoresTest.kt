@@ -50,6 +50,14 @@ class RestoresTest {
         assertFalse(Restores.toConnect(from, here))
     }
 
+    /** Two gigabytes agreed to on one device are not agreed to on another, and none under way is stopped by a file. */
+    @Test
+    fun theCardPicturesAreAskedAboutOnEachDevice() {
+        for (here in listOf(true, false)) for (there in listOf(true, false)) {
+            assertEquals(here, Restores.settings(NeuePreferences(hdArt = there), NeuePreferences(hdArt = here)).hdArt)
+        }
+    }
+
     @Test
     fun aComputerWhereAiWasNeverSetUpStaysSo() {
         val back = Restores.settings(from, NeuePreferences())

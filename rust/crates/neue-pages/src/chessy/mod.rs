@@ -315,6 +315,7 @@ mod tests {
 
     /// `draws` on paper, a byte a channel.
     fn painted(side: i32, draws: impl FnOnce(&Canvas)) -> Vec<u8> {
+        neue_kit::fonts::draws_its_fastest();
         let mut surface = skia_safe::surfaces::raster_n32_premul((side * 2, side * 2)).expect("a surface");
         surface.canvas().clear(skia_safe::Color::WHITE);
         draws(surface.canvas());

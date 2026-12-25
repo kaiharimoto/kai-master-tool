@@ -201,7 +201,7 @@ const BEHIND: &[(&str, &[&str], &str)] = &[
         "the search",
     ),
     ("solve.rs", &["effects::kit"], "a turn solved, which `solve` shuts"),
-    ("store.rs", &["tools::unknown"], "words about a file read, and a friend has no folder"),
+    ("store.rs", &["tools::unknown"], "a file read, and a friend has no folder"),
     (
         "voice.rs",
         &["ai::hearing::mic_taken", "ai::hearing::model"],

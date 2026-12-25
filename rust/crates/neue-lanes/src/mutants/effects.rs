@@ -288,4 +288,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: ".map_or(3, |l| l.speed);",
         what: "a hand-made chain link taken as spell speed 3",
     },
+    Mutant {
+        lane: "fx-codec",
+        file: SCRIPT,
+        from: "bare.filter(|bare| !matches!(bare, Element::Object(_)))",
+        to: "bare.filter(|_| false)",
+        what: "a word this build cannot read stored in a shape of the app's own",
+    },
 ];

@@ -12,6 +12,10 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignFold
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
+import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.DraftCodec
 import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
@@ -468,6 +472,9 @@ class OperatorHost(private val desk: OperatorDesk) {
             lastDigest = last,
             measures = runCatching { PairedMeasures.latest(measuresInput(decks = false, releases = 2)) { DAY.format(Instant.ofEpochMilli(it)) } }.getOrDefault(""),
             feedback = taps(),
+            reviews = campaignFolders().mapNotNull { d ->
+                forReview(d).takeIf { it.isNotEmpty() }?.let { w -> OperatorDigest.waits(d.name, CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())?.name.orEmpty(), w) }
+            },
         )
         return OperatorDigest.of(input0) { DAY.format(Instant.ofEpochMilli(it)) }
     }
@@ -538,11 +545,11 @@ class OperatorHost(private val desk: OperatorDesk) {
         }
         if (kind == null || kind == "campaign") {
             out.append("\nHeavy Swarm campaigns (ai/swarm/):\n")
-            val camps = File(ai(), "swarm").listFiles().orEmpty().filter { File(it, "campaign.json").isFile && inside(it) }.sortedByDescending { it.lastModified() }.take(20)
+            val camps = campaignFolders().take(20)
             if (camps.isEmpty()) out.append("  none\n")
             camps.forEach { d ->
                 val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
-                out.append("- ${d.name} · ${c?.name?.ifBlank { null } ?: "(unnamed)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "unreadable"} · touched ${when0(d.lastModified())}\n")
+                out.append("- ${d.name} · ${c?.name?.ifBlank { null } ?: "(unnamed)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "unreadable"} · touched ${when0(d.lastModified())}${toldOf(d)}\n")
             }
         }
         if (kind == null || kind == "study") {
@@ -611,11 +618,25 @@ class OperatorHost(private val desk: OperatorDesk) {
     /** An id as the app writes them: no separator, no `..`, nothing that leaves its folder (the review). */
     private fun safeId(id: String): Boolean = id.length in 1..128 && id != "." && id != ".." && id.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }
 
+    /** Every campaign's folder, the one touched last first. */
+    private fun campaignFolders(): List<File> =
+        File(ai(), "swarm").listFiles().orEmpty().filter { File(it, "campaign.json").isFile && inside(it) }.sortedByDescending { it.lastModified() }
+
+    /** What the campaign in [d] tells the person while too many of its drafts wait for them ([ForReview]); empty while they do not. */
+    private fun forReview(d: File): String {
+        val held = ForReview.held(File(d, "drafts").listFiles().orEmpty().filter { inside(it) }.mapNotNull { f -> DraftCodec.read(runCatching { f.readText() }.getOrNull()) })
+        if (!ForReview.full(held)) return ""
+        val log = CampaignLog.read(runCatching { File(d, "log.jsonl").readText() }.getOrNull())
+        return ForReview.words(CampaignFold.fold(log) { "" }.state, held)
+    }
+
+    private fun toldOf(d: File): String = forReview(d).let { if (it.isEmpty()) "" else " · tells kai “$it”" }
+
     private fun campaign(id: String): String? {
         val d = runCatching { resolve("ai/swarm/$id/campaign.json") }.getOrNull()?.parent?.toFile() ?: return null
         val c = CampaignCodec.read(runCatching { File(d, "campaign.json").readText() }.getOrNull())
         return buildString {
-            append("Campaign $id (ai/swarm/$id/): ${c?.name ?: "(unreadable)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "?"} · made ${when0(c?.made ?: 0)} · desk ${c?.desk ?: "?"}\n")
+            append("Campaign $id (ai/swarm/$id/): ${c?.name ?: "(unreadable)"} · deck ${c?.deck ?: "?"} · ${c?.state ?: "?"} · made ${when0(c?.made ?: 0)} · desk ${c?.desk ?: "?"}${toldOf(d)}\n")
             listOf("log.jsonl" to 40, "journal.jsonl" to 40, "gates.jsonl" to 20).forEach { (name, n) ->
                 val f = File(d, name)
                 if (f.isFile) {

@@ -70,6 +70,7 @@ pub fn step(d: &Desk, op: &DeskOp, area: &DeskArea) -> Result<DeskStep, Thrown> 
         }
         DeskOp::PutAway => d.windows.iter().filter(|w| !w.kept).fold(d.clone(), |acc, w| close(acc, &w.app, true)),
         DeskOp::MoveIcon { app, col, row } => move_icon(d, app, *col, *row),
+        DeskOp::TidyIcons => Desk { icons: Vec::new(), ..d.clone() },
         DeskOp::TurnStart => Desk {
             turn: d.turn.wrapping_add(1),
             working: true,

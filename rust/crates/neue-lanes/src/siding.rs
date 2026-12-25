@@ -2,6 +2,7 @@
 //! answers: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`, `siding-board`, `opponent-guess`,
 //! `goal-count` and `days-typed`. A float or a double is its raw bits in hexadecimal.
 
+use crate::sums::hex_text;
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::play_choice::{self, PlayChoice};
 use neue_core::hand::goal_count::{self, Odds, Over};
@@ -21,7 +22,6 @@ use neue_core::siding::opponent_guess;
 use neue_core::siding::side_chooser::{self, SideWorth};
 use neue_core::siding::side_coverage::{self, Moved};
 use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
-use neue_core::sync::sha256::hex_text;
 use neue_core::web::deck_web;
 use neue_core::web::web_codec::{WebFile, WebFileDeck};
 use neue_core::world::goals;
@@ -615,12 +615,21 @@ pub fn goal_count(input: &Value) -> Value {
         let hits = searches.iter().filter(|s| !targets.contains(&s[0]) && s[1..].iter().any(|t| targets.contains(t)));
         hits.map(|s| s[0]).collect::<Vec<_>>()
     };
-    let over = Over { main: &main, groups: &groups, name: &name, searchers: None };
+    let over = Over { main: &main, groups: &groups, name: &name, searchers: None, known: None };
     let stated: Vec<HandGoal> = list(input, "goals").iter().map(goal).collect();
     match text(input, "op") {
         "odds" => {
             let over = Over { searchers: Some(&find), ..over };
             stated.iter().map(|g| goal_count::odds(g, over).map_or_else(|e| refused(&e), odds)).collect()
+        }
+        "known" => {
+            let known = |said: &str| names.chunks(2).any(|pair| neue_core::kotlin::equals_ignore_case(pair[1], said));
+            let over = Over { searchers: Some(&find), known: Some(&known), ..over };
+            let both = |g: &HandGoal| {
+                let odds = goal_count::odds(g, over).map_or_else(|e| refused(&e), odds);
+                [odds, json!(goal_count::absent(g, over))]
+            };
+            stated.iter().flat_map(both).collect()
         }
         "problem" => stated.iter().map(|g| goal_count::problem(g, over).map_or(Value::Null, |e| refused(&e))).collect(),
         "steps" => {

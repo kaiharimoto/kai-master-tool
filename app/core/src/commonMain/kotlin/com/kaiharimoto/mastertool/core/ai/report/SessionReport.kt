@@ -91,8 +91,11 @@ object ReportLog {
     /** The file a deck's reports are kept in, under Ai's own folder. */
     fun path(deckId: String): String = "reports/${AiMemory.safeId(deckId)}.json"
 
-    fun read(text: String?): List<SessionReport> =
-        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(serializer, text) }.getOrDefault(emptyList()).sortedBy { it.at }
+    fun read(text: String?): List<SessionReport> = readOrNull(text).orEmpty()
+
+    /** [read], null for a file that does not read: for whoever goes on to write it from what it says (B145). */
+    fun readOrNull(text: String?): List<SessionReport>? =
+        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(serializer, text) }.getOrNull()?.sortedBy { it.at }
 
     fun write(reports: List<SessionReport>): String = json.encodeToString(serializer, reports.sortedBy { it.at })
 

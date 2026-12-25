@@ -364,10 +364,9 @@ impl Suggestions {
 
     /// Whether the words for `asking` may be kept.
     pub(super) fn may_keep(asking: &Asking) -> bool {
-        let (what, of) = asking.key.split_once('|').unwrap_or((&asking.key, ""));
-        // A block is struck out without a word; a chapter or a section says why.
-        let empty = matches!(what, "pass" | "rename" | "reopen") || what == DELETE && !target(of).block.is_empty();
-        empty || !kotlin::is_blank(&asking.text)
+        let what = asking.key.split_once('|').map_or(asking.key.as_str(), |(what, _)| what);
+        // Whatever is struck out may be so without a word.
+        matches!(what, "pass" | "rename" | "reopen" | DELETE) || !kotlin::is_blank(&asking.text)
     }
 
     fn done(&mut self, app: &mut App, book: &GuideBook, key: &str) {

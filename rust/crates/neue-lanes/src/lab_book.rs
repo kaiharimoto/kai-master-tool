@@ -1,5 +1,6 @@
 //! R6.5a's `lab-book`, in the shape `ParityLabBook.kt` wrote Kotlin's answers: the harness lab and the guide's book.
 
+use crate::sums::hex_text;
 use neue_core::ai::brain::{brain_measure, brain_series};
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::exam::author_exam::ExamRun;
@@ -13,7 +14,6 @@ use neue_core::ai::report::session_report::SessionReport;
 use neue_core::json;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Typed};
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Value, json};
 
 use crate::course::{field, flag, list, maybe, text};

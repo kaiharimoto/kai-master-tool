@@ -6,12 +6,15 @@ mod common;
 
 use std::path::PathBuf;
 
+use common::shortcut;
 use common::table::{MOMENT, NAMES, Table, header, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::ai::combos::{Combo, ComboBook};
+use neue_core::duel::effects::fx_samples::uid;
 use neue_core::duel::log::DuelHeader;
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
 use serde_json::{Value, json};
 
@@ -259,6 +262,65 @@ fn a_step_that_cannot_be_done_is_said_before_anything_moves() {
     run(&mut t);
     assert_eq!(t.note(), "Opening line: A replay is open on the table; close it first.");
     assert_eq!(t.log(), before);
+}
+
+/// Over an open replay the dialog's combos are the replay's deck's, and so is the turn recorded.
+#[test]
+fn a_turn_recorded_over_a_replay_is_the_replays_own() {
+    let mut t = desk();
+    t.played("main1; mill 1");
+    t.duels(|d, app| d.save_replay(app, "Kept"));
+    let milled = t.name(t.pile(0, PileKind::Gy)[0]);
+    let mut other = of_the_deck(&t, 43);
+    other.seats[0].deck_id = Some("deck-2".into());
+    t.duels(|d, app| d.start(app, &other));
+    t.played("main1; draw; draw; draw");
+    t.duels(|d, _| {
+        let id = d.library.replays[0].id.clone();
+        assert!(d.open_replay(&id, None));
+        d.seek(usize::MAX);
+    });
+    open(&mut t);
+    t.click(RECORD);
+    assert_eq!(t.note(), "Kept \u{201c}Line 1\u{201d}: 1 steps");
+    assert_eq!(kept(&t)["combos"][0]["steps"], json!([format!("{milled} from deck to gy")]));
+    assert!(!file(&t, "deck-2").exists());
+}
+
+/// A Shortcut recorded in a combo is used again when it is played, its moves and their tags as they were the first time.
+#[test]
+fn a_combo_with_a_shortcut_in_it_is_played_again() {
+    let mut t = Table::bare(Form::Desk, (1920, 1600), 1.0);
+    t.duels(|d, app| {
+        shortcut::dealt(app, d, true);
+        let mut game = d.game.clone().expect("the samples' duel");
+        game.header.seats[0].deck_id = Some(DECK.into());
+        d.changed(game);
+    });
+    let made = |t: &Table, from: usize| -> Vec<(DuelAction, bool)> {
+        let g = t.duel().game.clone().expect("a duel");
+        g.entries[from..g.cursor].iter().map(|e| (e.action.clone(), e.fx.is_some())).collect()
+    };
+    let from = t.duel().game.as_ref().expect("a duel").cursor;
+    t.duels(|d, app| {
+        assert!(d.use_shortcut(app, uid::HERALD, Some("call")));
+        shortcut::take(d, &[uid::VELL_HAND]);
+        d.confirm_choice(app);
+        assert!(d.choice_key(app, DeskAction::Shortcut4));
+    });
+    let first = made(&t, from);
+    assert!(!first.is_empty() && first.iter().all(|(_, tagged)| *tagged), "{first:?}");
+    t.window.hands.lay_out();
+    open(&mut t);
+    t.click(RECORD);
+    assert_eq!(t.note(), "Kept \u{201c}Line 1\u{201d}: 1 steps");
+    t.key("escape");
+    t.key("ctrl z");
+    assert_eq!(made(&t, from), []);
+    t.window.settled();
+    run(&mut t);
+    assert_eq!(t.note(), "Line 1: Played all 1 steps:");
+    assert_eq!(made(&t, from), first);
 }
 
 #[test]

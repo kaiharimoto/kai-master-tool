@@ -184,6 +184,17 @@ refusal is journalled.
   count. The scheduler stops starting writing units once the backlog passes `Campaign.keepBacklog` (default 40) and
   spends the lanes on engine units, which need no model. The progress chapter says "the advisor is waiting on
   <connection>; N drafts wait".
+- **When too many drafts wait for the person** (kai, 25 December 2026; `ForReview`), the campaign waits for them: with 20 of
+  its drafts held, whatever held each (a gate, an advisor, or an outside read with one maker's advisors), nothing that asks a
+  model starts: no unit, planner, advisor or exam sitting, on any lane, a unit queued before a restart included.
+  - What is under way ends and is kept as always, and a draft it leaves waits for the advisor. The engine's own checks go on.
+    A cycle that begins meanwhile has no planner: the next one asks it.
+  - It is read from the drafts at each tick and is no `PAUSED`: the campaign goes on by itself once fewer than 20 are held,
+    and the person's Keep or Undo lands while it waits. **Nothing is ever kept or thrown away to get there.** Drafts that
+    wait for the advisor count against `keepBacklog` alone. A campaign of another desk or one the person paused stays as it
+    is, and a unit started by hand is of no campaign.
+  - It says "Waiting for you: 20 drafts to review" on its page, in the phone's feed, `desk_runs` and `desk_digest`. The log's
+    `review-waits` and `review-over` mark a spell, so its one quiet note comes once a spell and not again after a restart.
 
 ### 5.5 What the keeper sees, and what it may say
 
