@@ -425,8 +425,8 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
             }
             exam = examResult(run, id, failed)
             state = readState(run)
-            // Back on the setup while it went on, the page waited for it (`followAgain`).
-            if (s.onSetup) s.followAgain()
+            // On its setup while it went on, the page waited for it (`follow`).
+            if (s.onSetup) s.follow()
         }
     }
 
