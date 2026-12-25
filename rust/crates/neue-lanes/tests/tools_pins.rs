@@ -131,7 +131,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
-    ("tools::duel", "AiDuel.kt", "14f2261b22b441249a85778a1d381332878631859be610e88bbff0b617f6843f"),
+    ("tools::duel", "AiDuel.kt", "9d37cebc540a2a5207af05516fda051afda4de6bd9b97d42038ee7edfca5fa48"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
