@@ -120,3 +120,8 @@
   in another order on another device.
 - **Tests that were red here and are mended**: `neue-runs`' `crews_played` read the day of the week, `crews_law` did not list it,
   `neue-host`'s `waits` was of talk mode before B348, and `fixtures/tools/closers.json` of a deletion before B342.
+- **The third hunt is finished** (25 December). About 580 short fortnights and 20 of fourteen days in all; the last 240 found nothing. B357 came of
+  asking which of `:neue`'s functions no Rust file names (396 of them, their names read, the ones that sounded like a behaviour looked up).
+  A function of Kotlin's that Rust has under another name is in that list too, so it proves nothing by itself. `:table` was not asked so.
+- **Not run**: the whole gate, all of `:neue`, a real model for B356, Android, a real server for sync. The guide and its suggestions were put
+  there as files and pressed at random; no model wrote them.
