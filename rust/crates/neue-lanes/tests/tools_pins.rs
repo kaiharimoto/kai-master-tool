@@ -152,7 +152,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "core/duel/search/SearchVersion.kt",
         "9c1f484cb5cb87ec1841d490ae323b8ca126e5cda8b9a0361c5849d67c07df5f",
     ),
-    ("tools::meta", "AiMeta.kt", "5fa56b207dafd9b5b435c24e12c939c9f4793677fe0ba1ca982eb35232a5266c"),
+    ("tools::meta", "AiMeta.kt", "46c189ff06b2fe2c926c93f9d41a229f6e42388cba56941ee49e8be951518a3a"),
     (
         "tools::past",
         "core/ai/meta/FieldLegality.kt",
