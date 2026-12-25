@@ -102,10 +102,10 @@ class OperatorOperate(
         return out
     }
 
-    /** [text] less every key the app holds: what is kept here, in memory or on the disk, is kept so. */
     /** The crews a new conversation would stop: a campaign's units are in no view, and go on (B812). */
     private fun inTheWay(): List<String> = h.ai.crews.working.filterNot { it.startsWith(Swarms.PREFIX) }
 
+    /** [text] less every key the app holds: what is kept here, in memory or on the disk, is kept so. */
     private fun withheld(text: String): String = OperatorKeys.withheld(text, h.operator.secrets())
 
     private val requestsFile get() = File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorRequests.FILE)

@@ -1101,11 +1101,11 @@ class CrewsTest {
     }
 
     /** A swarm that goes on by itself, as the app left it under: its root and an agent of it both at work. */
-    private suspend fun night(h: NeueHolders, id: String, last: ChatTurn): CrewEngine {
+    private suspend fun night(h: NeueHolders, id: String, last: ChatTurn, resume: Boolean = true): CrewEngine {
         val conn = AiConnection("c-night", "anthropic", model = "scripted")
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
         h.ai.agentBackends = { Three(Collections.synchronizedList(mutableListOf())) }
-        val profile = RunProfile.preset(RunProfile.OVERNIGHT)
+        val profile = RunProfile.preset(RunProfile.OVERNIGHT).copy(resume = resume)
         killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:c-night", before = listOf(
             CrewEntry(-1, 900, CrewEntry.SUPERVISOR, kind = CrewEntry.PROFILE, text = RunProfile.encode(profile)),
             CrewEntry(0, 950, CrewEntry.ROOT, kind = CrewEntry.ROOT_BUSY),
@@ -1134,6 +1134,19 @@ class CrewsTest {
     fun aRootThatHadAnsweredIsDone() = runBlocking {
         val h = TestHolders.make(scope)
         val crew = night(h, "s-done-" + UUID.randomUUID(), ChatTurn.assistant("There are three."))
+        withTimeout(30_000) { while (!crew.ended) delay(20) }
+        assertEquals(TaskState.DONE, crew.snapshot().task("t1")?.state)
+    }
+
+    /** One that does not go on by itself waits for the person's Go on, though its root had answered, and is over once that is done. */
+    @Test
+    fun oneThatWaitsForGoOnIsNotOver() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-waits-" + UUID.randomUUID()
+        val crew = night(h, id, ChatTurn.assistant("There are three."), resume = false)
+        delay(300)
+        assertEquals(false, crew.ended, "its Go on is still the person's")
+        assertEquals(null, h.ai.crews.resume(id, "t1"))
         withTimeout(30_000) { while (!crew.ended) delay(20) }
         assertEquals(TaskState.DONE, crew.snapshot().task("t1")?.state)
     }

@@ -331,12 +331,15 @@ impl Crews {
             // Before its agents go on, which may be done in a moment.
             crew.taken_up(true);
         }
+        let mut stopped = crew.snapshot().tasks;
+        stopped.retain(|t| t.state == TaskState::Stopped && t.resumable);
         if goes_on {
-            for task in crew.snapshot().tasks.iter().filter(|t| t.state == TaskState::Stopped && t.resumable) {
+            for task in &stopped {
                 let _ = self.resume(conversation, &task.id);
             }
         }
-        if cut_off == Some(false) {
+        // One that waits for the person's Go on is not over, though its root had answered.
+        if cut_off == Some(false) && (goes_on || stopped.is_empty()) {
             crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
