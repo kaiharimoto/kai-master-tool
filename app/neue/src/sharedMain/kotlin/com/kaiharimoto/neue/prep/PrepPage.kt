@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckRules
+import com.kaiharimoto.mastertool.core.deck.DeckValidation
 import com.kaiharimoto.mastertool.core.deck.DeckValidator
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
@@ -173,7 +174,7 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
                     PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
                     PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
                     PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
-                    PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue)
+                    PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue, rulesOn)
                     PrepTab.DAY -> DayTab(prep, event, webs, web, library, state, neue)
                 }
             }
@@ -424,22 +425,32 @@ private fun ReadyBox(event: PrepEvent, webs: Webs, mine: StoredDeck?, state: Dec
     }
 }
 
+/** The rules in force on the event's day, once they are known; none while they are asked for, or with no day written. */
 @Composable
-private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: DeckBuilderState, rulesOn: RulesOn?) {
+private fun dayRules(event: PrepEvent, state: DeckBuilderState, rulesOn: RulesOn?): DeckRules? {
     // As of the event's day (Phase B): a card out by then is legal there, one not yet out is not. And by the rules the
     // builder checks with (the 1.1.2 design review, finding 1): Genesys when chosen, else the list in force that day.
-    val onTheDay = event.date.takeIf { IsoDate.epochDay(it) != null }
-    val rules by produceState<DeckRules?>(null, onTheDay, state.rules, state.format) {
-        value = if (onTheDay != null) rulesOn?.invoke(onTheDay) else null
+    val rules by produceState<DeckRules?>(null, event.date, state.rules, state.format) {
+        value = if (IsoDate.epochDay(event.date) != null) rulesOn?.invoke(event.date) else null
     }
+    return rules
+}
+
+private fun checkedOn(event: PrepEvent, deck: Deck, state: DeckBuilderState, rules: DeckRules?): DeckValidation {
+    val onTheDay = event.date.takeIf { IsoDate.epochDay(it) != null }
+    return rules?.validate(deck, state.index::byId, onTheDay ?: state.today)
+        ?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)
+}
+
+@Composable
+private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: DeckBuilderState, rulesOn: RulesOn?) {
+    val rules = dayRules(event, state, rulesOn)
     val deck = webs.deckOf(mine, state)
     // Its plans and its field as they stand: Ai may write either while this is open (B776).
     val siding = webs.sidingOf(mine, state)
     val field = webs.webOf(mine.entry.id)?.entries
     val items = remember(deck, siding, state.index, state.format, webs.revision, event.tier, event.date, rules) {
-        val validation = rules?.validate(deck, state.index::byId, onTheDay ?: state.today)
-            ?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)
-        EventCheck.check(deck, validation, siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }
+        EventCheck.check(deck, checkedOn(event, deck, state, rules), siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }
     }
     // The Side Deck across the field (Phase G, G.6): one line, a warning, when copies come in against nothing.
     val coverage by produceState<EventCheck.Item?>(null, mine.entry.id, webs.revision, deck, siding, field) {
@@ -839,7 +850,7 @@ private fun Copies(title: String, ids: List<CardId>, state: DeckBuilderState, st
 // ---------------------------------------------------------------- Decklist
 
 @Composable
-private fun DecklistTab(prep: Prep, event: PrepEvent, webs: Webs, mine: StoredDeck?, state: DeckBuilderState, neue: NeueState) {
+private fun DecklistTab(prep: Prep, event: PrepEvent, webs: Webs, mine: StoredDeck?, state: DeckBuilderState, neue: NeueState, rulesOn: RulesOn?) {
     val profile = prep.doc.profile
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var making by remember { mutableStateOf(false) }
@@ -885,7 +896,22 @@ private fun DecklistTab(prep: Prep, event: PrepEvent, webs: Webs, mine: StoredDe
             }, primary = true, enabled = !making, reason = "The decklist is being made")
         }
         if (profile.name.isBlank() || profile.cardGameId.isBlank()) Words("Your name and CARD GAME ID are printed on the sheet: fill them in above, or write them in by hand.", quiet = true)
+        NotLegal(event, deck, webs.sidingOf(mine, state), state, rulesOn)
         DecklistPreview(content)
+    }
+}
+
+/** Said where the list is handed in from, and not on Plan alone: a judge finds it out at the deck check. */
+@Composable
+private fun NotLegal(event: PrepEvent, deck: Deck, siding: DeckSiding, state: DeckBuilderState, rulesOn: RulesOn?) {
+    val rules = dayRules(event, state, rulesOn)
+    val legal = remember(deck, siding, state.index, state.format, event.tier, event.date, rules) {
+        EventCheck.check(deck, checkedOn(event, deck, state, rules), siding, event.tier).first()
+    }
+    if (legal.ok) return
+    Column {
+        Words(legal.title, medium = true)
+        Words(legal.detail)
     }
 }
 
