@@ -435,13 +435,26 @@ class Swarms(private val h: NeueHolders) {
         return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck))
     }
 
+    private fun settledState(outcome: JournalOutcome): String = when (outcome) {
+        JournalOutcome.KEPT -> DraftState.KEPT
+        JournalOutcome.UNDONE -> DraftState.UNDONE
+        JournalOutcome.REFUSED -> DraftState.REFUSED
+        JournalOutcome.HELD -> DraftState.HELD
+        JournalOutcome.WAITING -> DraftState.WAITING
+    }
+
     private suspend fun judgeNow(d: Draft): String {
         if (!on()) return "Heavy Swarm is off: the draft waits."
         // Files are read off the frame thread (the X.4 review); only the stores' writes come back to it.
+        val journal = withContext(Dispatchers.IO) { journal(d.campaign) }
+        // Decided, and the app ended before its draft said so (B465): settled by that line, never judged or kept again.
+        KeepJournal.settledBy(journal, d)?.let { e ->
+            saveDraft(d.copy(state = settledState(e.outcome), entry = e.n, decided = null, waitFor = ""))
+            return "Draft ${d.id} is already ${e.outcome.word}."
+        }
         val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return waits(d, DraftState.WAITING, "the playbook of ${d.deck} could not be read: the draft waits")
         // A Keep the app stopped between its save and its journal: its entries are there, so it is checked as any Keep is (G10)
         // and settled — never applied twice, never journalled KEPT without its check.
-        val journal = journal(d.campaign)
         KeepJournal.keeping(journal, d.id)?.let { intent ->
             if (KeepApply.landed(stored, intent.undo) && !KeepJournal.givenAway(journal, intent)) {
                 // Settled as any Keep lands (the on-path review): under the playbook's claim, never during a sitting, past a

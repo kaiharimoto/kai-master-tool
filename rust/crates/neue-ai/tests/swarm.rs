@@ -802,6 +802,26 @@ fn a_keep_that_never_landed_is_not_taken_for_the_next_one_s() {
     assert_eq!(titles, ["Another's", "Hold the lantern"], "both are there");
 }
 
+/// The app ended between the journal's line and the draft's: settled by that line, and never kept a second time. The person's
+/// word on that same line is still to land.
+#[test]
+fn a_draft_the_journal_has_settled_is_not_judged_again() {
+    for (outcome, state) in
+        [(JournalOutcome::Kept, KEPT), (JournalOutcome::Refused, REFUSED), (JournalOutcome::Held, HELD)]
+    {
+        let bed = bed();
+        let c = bed.campaign("deck-settled");
+        let d = adding(&c, &principle("principle-1"));
+        let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
+        write(bed.files(), &applied.book);
+        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
+        bed.line(&JournalEntry { draft: "d1".into(), undo: applied.undo.clone(), ..entry(&c, 1, outcome) });
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."));
+        assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."), "and its draft says so now");
+    }
+}
+
 /// `thePersonWithdrawsTheirKeepOnlyBeforeItLands`.
 #[test]
 fn the_person_withdraws_their_keep_only_before_it_lands() {

@@ -170,6 +170,28 @@ class SwarmOnPathTest {
         assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
     }
 
+    /** The app ended between the journal's line and the draft's own (B465): settled by that line, never kept a second time. */
+    @Test
+    fun aDraftTheJournalHasSettledIsNotJudgedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        for ((outcome, state) in listOf(JournalOutcome.KEPT to DraftState.KEPT, JournalOutcome.REFUSED to DraftState.REFUSED, JournalOutcome.HELD to DraftState.HELD)) {
+            val deck = "deck-settled-" + UUID.randomUUID().toString().take(6)
+            val c = campaign(h, deck)
+            val d = principleDraft(c, deck)
+            val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+            AiLearn(h = h, ai = h.ai).save(applied.book)
+            val decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = DecidedBy(keepers = listOf(Who("a", "openai", "g"))))
+            h.swarm.saveDraft(d.copy(decided = decided))
+            line(h, c, decided.copy(n = 1, outcome = outcome, undo = applied.undo, items = applied.items))
+            h.swarm.judge(c.id, "d1")
+            assertEquals(state, h.swarm.draft(c.id, "d1")!!.state)
+            assertEquals(1, h.swarm.draft(c.id, "d1")!!.entry)
+            assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
+            assertEquals(1, h.swarm.journal(c.id).size, "and said once")
+        }
+    }
+
     @Test
     fun thePersonWithdrawsTheirKeepOnlyBeforeItLands() = runBlocking {
         val h = TestHolders.make(scope)
