@@ -36,6 +36,7 @@ import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
 import kotlin.coroutines.CoroutineContext
+import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -415,6 +416,120 @@ class SyncRefusalTest {
             else for (text in listOfNotNull(last(mine, "here"), last(theirs, "there"))) assertTrue(text in all, "$what: $text is gone, $held")
             File(Platform.dataDir, "world/$id").deleteRecursively()
         }
+    }
+
+    /** B1081: a file takes the name of a folder whose files are gone, or a folder that of a file. It is on both devices, whoever is first. */
+    @Test
+    fun aFileMayTakeAFoldersNameAndAFolderAFiles() = runBlocking {
+        val ways = listOf("notes/a.md" to "notes", "notes/deep/a.md" to "notes", "notes/deep/a.md" to "notes/deep", "notes" to "notes/a.md", "notes" to "notes/deep/a.md")
+        for ((was, now) in ways) for (hereFirst in listOf(true, false)) {
+            val id = world()
+            val what = "$was to $now, here first $hereFirst"
+            val store = Store()
+            val here = Here(holders(), store)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            newer.put("world/$id/files/$was", "made up")
+            repeat(3) { both() }
+            assertEquals(mapOf(was to "made up"), files(id), what)
+            newer.items.remove("world/$id/files/$was")
+            newer.put("world/$id/files/$now", "of another kind")
+            // One more than any other change: a file waits where the folder's own files go in the same sync.
+            repeat(3) { both() }
+            repeat(2) {
+                assertEquals(mapOf(now to "of another kind"), files(id), what)
+                assertEquals<Map<String, String?>>(mapOf(now to "of another kind"), newer.files(id), what)
+                both()
+            }
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1081: where the folder holds a file made here since, neither is lost: the other waits, and the rest goes on. */
+    @Test
+    fun aFileWhoseNameIsAFoldersWithFilesWaits() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val mine = File(Platform.dataDir, "world/$id/files/notes/mine.md")
+        mine.parentFile.mkdirs()
+        mine.writeText("made here")
+        newer.put("world/$id/files/notes", "a file")
+        newer.put("world/$id/files/z.md", "after it")
+        stay(here, newer, "world/$id/files/notes", "world/$id/files/z.md")
+        assertEquals(mapOf("notes/mine.md" to "made here", "z.md" to "after it"), files(id))
+        mine.delete()
+        repeat(3) { newer.sync(); here.sync() }
+        assertEquals(mapOf("notes" to "a file", "z.md" to "after it"), files(id))
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
+    }
+
+    /**
+     * B1081: a file here that nothing can take the place of, as one another program holds open on Windows. Neither its newer version nor
+     * its deletion is taken for done, and the older one here does not go out over them. Asked where `chattr` may hold a file.
+     */
+    @Test
+    fun aFileThatCannotBeReplacedHereIsNotSentOverTheNewerOne() = runBlocking {
+        fun held(file: File, on: Boolean) = runCatching {
+            ProcessBuilder("chattr", if (on) "+i" else "-i", file.path).redirectErrorStream(true).start().also { it.inputStream.readBytes() }.waitFor() == 0
+        }.getOrDefault(false)
+        val id = world()
+        val path = "world/$id/files/a.md"
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        newer.put(path, "older")
+        newer.sync()
+        here.sync()
+        val file = File(Platform.dataDir, path)
+        assertEquals("older", file.readText())
+        assumeTrue("no file can be held here", held(file, true))
+        try {
+            newer.put(path, "newer")
+            stay(here, newer, path)
+            assertEquals(mapOf("a.md" to "older"), files(id))
+            assertEquals(listOf("a.md"), file.parentFile.list().orEmpty().toList())
+            held(file, false)
+            repeat(2) { here.sync(); newer.sync() }
+            assertEquals("newer", file.readText())
+            // Nor is it brought back where its deletion could not be made here.
+            held(file, true)
+            newer.items.remove(path)
+            repeat(3) { newer.sync(); here.sync() }
+            assertNull(newer.text(path))
+            assertEquals("newer", file.readText())
+        } finally {
+            held(file, false)
+        }
+        repeat(2) { here.sync(); newer.sync() }
+        assertTrue(!file.exists())
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
+    }
+
+    /** B1081: a link in a folder leads where no sync may go. The folder it is in keeps its name, and what the link leads to is whole. */
+    @Test
+    fun aFolderWithALinkInItKeepsItsName() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val outside = Files.createTempDirectory("outside").toFile()
+        File(outside, "empty").mkdirs()
+        val folder = File(Platform.dataDir, "world/$id/files/notes").also { it.mkdirs() }
+        val link = File(folder, "link")
+        assumeTrue("this system makes no links", runCatching { Files.createSymbolicLink(link.toPath(), outside.toPath()) }.isSuccess)
+        newer.put("world/$id/files/notes", "a file")
+        newer.put("world/$id/files/z.md", "after it")
+        stay(here, newer, "world/$id/files/notes", "world/$id/files/z.md")
+        assertTrue(Files.isSymbolicLink(link.toPath()), "the link went")
+        assertTrue(File(outside, "empty").isDirectory, "a folder outside the data folder was deleted")
+        link.delete()
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        outside.deleteRecursively()
+        Unit
     }
 
     @Test
