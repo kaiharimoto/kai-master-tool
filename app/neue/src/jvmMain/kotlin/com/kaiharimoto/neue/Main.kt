@@ -248,27 +248,25 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         )
     }
     LaunchedEffect(Unit) { previousCrash?.let { h.neue.note = crashNote(it) } }
-    val saved = h.neue.prefs.window
     // In the middle of its screen: where Windows puts one, it can hang off the edge though it has the room.
     val first = remember { WindowPlace.opening(firstScreen()) }
     val windowState = rememberWindowState(
-        placement = if (first.maximised) WindowPlacement.Maximized else WindowPlacement.Floating,
         size = DpSize(first.width.dp, first.height.dp),
         position = WindowPosition(Alignment.Center),
     )
     // The stored bounds arrive a moment after the window opens (the database is
     // read off the UI thread), so they are applied once when they do.
-    var placed by remember { mutableStateOf(false) }
-    LaunchedEffect(saved) {
-        if (!placed && saved != null) {
-            // On a screen that is gone it would open where nobody can reach it (B107): the system's own place then.
+    LaunchedEffect(windowState) {
+        // Until then nothing is kept of where it stands: kept over settings not read yet, it would write the usual ones over all of them (B573).
+        snapshotFlow { h.neue.ready }.first { it }
+        val saved = h.neue.prefs.window
+        if (saved != null) {
+            // On a screen that is gone it would open where nobody can reach it (B107): the middle of the first one then.
             if (WindowPlace.reachable(saved, screensNow())) windowState.position = WindowPosition(saved.x.dp, saved.y.dp)
             windowState.size = DpSize(saved.width.dp, saved.height.dp)
-            windowState.placement = if (saved.maximised) WindowPlacement.Maximized else WindowPlacement.Floating
-            placed = true
         }
-    }
-    LaunchedEffect(windowState) {
+        // Never over all of the screen before this: a window let go of there goes back to where it was, and not to where it was left.
+        if (saved?.maximised ?: first.maximised) windowState.placement = WindowPlacement.Maximized
         snapshotFlow { Triple(windowState.position, windowState.size, windowState.placement) }
             .collectLatest { (position, size, placement) ->
                 delay(600)
