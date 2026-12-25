@@ -3760,6 +3760,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-app/src", "launch.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-pages/src", "lounge/guest.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),
