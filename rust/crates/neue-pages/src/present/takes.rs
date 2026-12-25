@@ -1028,7 +1028,7 @@ fn kept(store: &Store, mut own: Recording, camera: Option<&Camera>, now: i64, th
         while !matches!(begins.wait(), Came::Over | Came::Died(_)) {}
     }
     if let Some(camera) = camera {
-        camera.stop_recording();
+        camera.stop_recording_at(length);
     }
     if let Some(microphone) = own.microphone.take() {
         microphone.stop_recording();
