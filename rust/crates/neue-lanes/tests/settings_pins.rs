@@ -189,7 +189,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "prep?.let { h.prep.commit(it) }",
             "h.builder.deckId?.let { id -> if (!h.builder.dirty) h.builder.load(id) }",
             "val connect = if (Restores.toConnect(neue, h.neue.prefs)) \". Connect Ai again in Settings: a backup does not bring that\" else \"\"",
-            "h.neue.note = Note(\"Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$stays$connect\")",
+            "h.neue.note = Note(\"Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$open$stays$connect\")",
             "\". Its ${left.joinToString(\" and \")} could not be read, so yours stay as they were\"",
             "h.neue.note = Note(\"The backup could not be restored: ${e.message ?: e::class.simpleName}\")",
             "private val STAMP = DateTimeFormatter.ofPattern(\"yyyy-MM-dd HHmm\")",

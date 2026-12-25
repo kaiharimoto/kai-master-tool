@@ -274,7 +274,7 @@ impl Work {
         let wrote = self.root.create_dir(DIR).and_then(|()| self.root.write(&format!("{DIR}/{name}"), &bytes));
         // Why, without the long name of the file it was being written to.
         wrote.map_err(|why| match why {
-            Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
+            Refusal::Io { error, .. } | Refusal::Held { error, .. } => neue_profile::system_words(&error).to_string(),
             other => other.to_string(),
         })?;
         if trims {
@@ -379,20 +379,28 @@ fn left_out(done: &Restored) -> String {
     };
     let folded: Vec<&str> =
         done.left.iter().filter(|(_, why)| why == store::FOLDED).map(|(name, _)| name.as_str()).collect();
-    match folded.as_slice() {
-        [] => unnamed,
-        [one] => {
-            format!("{unnamed}. \u{201c}{one}\u{201d} was left out: a file here differs from it only in capitals")
-        }
+    let named = |all: &[&str]| {
+        let more = if all.len() > 3 { format!(" and {} more", all.len() - 3) } else { String::new() };
+        format!("{}{more}", all[..all.len().min(3)].join(", "))
+    };
+    let same = match folded.as_slice() {
+        [] => String::new(),
+        [one] => format!(". \u{201c}{one}\u{201d} was left out: a file here differs from it only in capitals"),
         all => {
-            let more = if all.len() > 3 { format!(" and {} more", all.len() - 3) } else { String::new() };
-            let first = all[..all.len().min(3)].join(", ");
-            let many = all.len();
-            format!(
-                "{unnamed}. {many} files were left out, each differing from one here only in capitals: {first}{more}"
-            )
+            let (many, first) = (all.len(), named(all));
+            format!(". {many} files were left out, each differing from one here only in capitals: {first}")
         }
-    }
+    };
+    let held: Vec<&str> =
+        done.left.iter().filter(|(_, why)| why == store::HELD).map(|(name, _)| name.as_str()).collect();
+    let open = match held.as_slice() {
+        [] => String::new(),
+        [one] => {
+            format!(". \u{201c}{one}\u{201d} could not be replaced, and is as it was: another program may have it open")
+        }
+        all => format!(". {} files could not be replaced, and are as they were: {}", all.len(), named(all)),
+    };
+    format!("{unnamed}{same}{open}")
 }
 
 impl Backups {
@@ -881,5 +889,12 @@ mod tests {
         done.left.extend(["ai/b.md", "ai/c.md", "ai/d.md"].map(|name| (name.to_string(), store::FOLDED.to_string())));
         let said = ". 4 files were left out, each differing from one here only in capitals: ai/a.md, ai/b.md, ai/c.md and 1 more";
         assert_eq!(left_out(&done), said);
+        done.left.clear();
+        done.left.push(("ai/a.md".into(), store::HELD.into()));
+        let one = ". \u{201c}ai/a.md\u{201d} could not be replaced, and is as it was: another program may have it open";
+        assert_eq!(left_out(&done), one);
+        done.left.extend(["ai/b.md", "ai/c.md", "ai/d.md"].map(|name| (name.to_string(), store::HELD.to_string())));
+        let all = ". 4 files could not be replaced, and are as they were: ai/a.md, ai/b.md, ai/c.md and 1 more";
+        assert_eq!(left_out(&done), all);
     }
 }

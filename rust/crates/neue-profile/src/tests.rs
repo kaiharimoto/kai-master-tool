@@ -955,6 +955,22 @@ fn a_file_is_put_in_place_as_soon_as_it_is_let_go() {
     assert!(!from.exists());
 }
 
+#[test]
+fn what_took_hours_is_tried_again_where_it_is_held_and_not_for_another_fault() {
+    let held = || Err(Refusal::Held { path: "x".into(), error: "held".into() });
+    let (mut tries, mut waits) = (0, 0);
+    let mut write = || {
+        tries += 1;
+        if tries > 5 { Ok(()) } else { held() }
+    };
+    insisted(&mut write, || waits += 1).expect("written in the end");
+    assert_eq!((tries, waits), (6, 5));
+    let mut waits = 0;
+    assert_eq!((insisted(held, || waits += 1), waits), (held(), 29));
+    let full = || Err(Refusal::Io { path: "x".into(), error: "No space left on device (os error 28)".into() });
+    assert_eq!(insisted(full, || panic!("it is given at once")), full());
+}
+
 /// Windows refuses to replace a file another program has open and shares for reading alone, as a virus scanner or a backup does.
 #[cfg(windows)]
 #[test]

@@ -85,7 +85,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val mine = if (force && loaded) sides else null",
             "val merged = if (mine == null) read else read.mapValues { (first, side) ->",
             "if (held == null || side.unreadable.isNotEmpty()) side else side.copy(library = held.merged(side.library))",
-            "if (side.library != read.getValue(first).library) atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode())",
+            "if (side.library != read.getValue(first).library) runCatching { atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode()) }",
             "if (deckId != id) return@launch",
             "if (!loaded) query = p.byId(p.chosen) ?: BoardPreset.DEFAULT",
             "if (running == null) open(deckId, force = true)",

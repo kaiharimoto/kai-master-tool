@@ -36,7 +36,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
         "lab/Labs.kt",
-        "6b0558f349e476baf7172560bc4e3b17de6704f7aa748c9dd5b3300e1466b9ad",
+        "733691b653118005a04f694a22867e37207af1d8b56ca8fd85672f1e41e6993a",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
     ("pages::settings::lab", "lab/LabSettings.kt", "f63b88b4e8aed4e75b5415b6347730b498350af746823e8808f77d23dd437286"),

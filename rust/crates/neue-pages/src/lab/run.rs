@@ -245,7 +245,7 @@ impl Walk {
     fn spends(&self, usage: &Usage, price: Option<f64>) {
         let (files, today) = (&self.bench.files, self.bench.today());
         let day = lab_budget::add(&files.day(&today), &today, usage, price);
-        if let Err(why) = files.keep(LabPaths::SPEND, &day) {
+        if let Err(why) = files.insist(LabPaths::SPEND, &day) {
             self.bench.log("error", &self.plan.id, "", &format!("the day's spend was not written: {why}"));
         }
     }
@@ -503,8 +503,10 @@ impl Run<'_> {
     /// `finish(…)`: the record, the transcript, the book and the measures written, and the day's spend counted.
     fn finish(&self, own: &Own, record: &RunRecord) -> Result<(), String> {
         let (files, dir, snap) = (&self.walk.bench.files, &self.dir, &self.walk.snap);
-        files.keep(&format!("{dir}/run.json"), record)?;
-        files.keep(&format!("{dir}/transcript.json"), &own.turns)?;
+        // What it cost first: whatever is refused after it, the money is counted (B1085).
+        self.walk.spends(&record.usage, record.cents);
+        files.insist(&format!("{dir}/run.json"), record)?;
+        files.insist(&format!("{dir}/transcript.json"), &own.turns)?;
         if !files.there(&format!("{dir}/book.json")) {
             files.write(&format!("{dir}/book.json"), &guide_book::write(&own.book).map_err(|why| why.what)?)?;
         }
@@ -524,8 +526,7 @@ impl Run<'_> {
             text: &text,
         };
         let measures = guide_measures::of(&book, record, against).map_err(|why| why.what)?;
-        files.keep(&format!("{dir}/measures.json"), &measures)?;
-        self.walk.spends(&record.usage, record.cents);
+        files.insist(&format!("{dir}/measures.json"), &measures)?;
         Ok(())
     }
 }

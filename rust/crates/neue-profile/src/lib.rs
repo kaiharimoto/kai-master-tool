@@ -292,6 +292,13 @@ pub enum Refusal {
         /// The system's words.
         error: String,
     },
+    /// A file was written and could not take its place, as where another program has the one there open: that one is as it was.
+    Held {
+        /// The one there.
+        path: String,
+        /// The system's words.
+        error: String,
+    },
 }
 
 /// Whose folder a refusal speaks of.
@@ -326,6 +333,7 @@ impl fmt::Display for Refusal {
             }
             Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
             Self::Io { path, error } => write!(f, "{path:?} cannot be used: {}", system_words(error)),
+            Self::Held { path, error } => write!(f, "{path:?} could not be replaced: {}", system_words(error)),
         }
     }
 }
@@ -727,6 +735,26 @@ impl Refusal {
 /// The system's, of the last try.
 pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
     placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
+}
+
+/// `insist`: `write`, tried again for half a minute where another program holds the file: for work that took hours or money, which must
+/// not end at one refusal. Any other fault, a full disk among them, is given at once. Never on the window's thread.
+///
+/// # Errors
+///
+/// The last try's.
+pub fn insist(write: impl FnMut() -> Result<(), Refusal>) -> Result<(), Refusal> {
+    insisted(write, || std::thread::sleep(std::time::Duration::from_secs(1)))
+}
+
+fn insisted(mut write: impl FnMut() -> Result<(), Refusal>, mut wait: impl FnMut()) -> Result<(), Refusal> {
+    for _ in 0..29 {
+        match write() {
+            Err(Refusal::Held { .. }) => wait(),
+            went => return went,
+        }
+    }
+    write()
 }
 
 fn placed(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
@@ -1456,7 +1484,7 @@ impl DataRoot {
         }
         in_its_place(&temporary, &target).map_err(|error| {
             let _ = fs::remove_file(&temporary);
-            io(&target, &error)
+            Refusal::Held { path: target.display().to_string(), error: error.to_string() }
         })?;
         let _ = names_settled(&target);
         Ok(())

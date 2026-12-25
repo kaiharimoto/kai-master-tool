@@ -317,6 +317,21 @@ fn in_the_way(root: &DataRoot, name: &str, windows: bool, names: &Names) -> Opti
     taken.then_some("something else of its name is here")
 }
 
+/// Why one was that is here and could not be replaced: another program has it open, and it is as it was (B1085).
+pub const HELD: &str = "the file here could not be replaced";
+
+/// `put`, and whether it is there now: one that is held is left out and said, and the rest comes back.
+fn put_or_leave(root: &DataRoot, name: &str, data: &[u8], done: &mut Restored) -> Result<bool, RestoreError> {
+    match put(root, name, data) {
+        Ok(()) => Ok(true),
+        Err(Refusal::Held { .. }) => {
+            done.left.push((name.to_string(), HELD.to_string()));
+            Ok(false)
+        }
+        Err(why) => Err(RestoreError::Wall(why)),
+    }
+}
+
 /// Why a file was left out ([`Restored::left`]) that this system has none of the name of.
 pub const UNNAMED: &str = "this system has no files of its name";
 
@@ -378,16 +393,16 @@ fn work_on(
                 None => done.left.push((name.to_string(), "not a deck".to_string())),
             },
             paths::Route::Ai | paths::Route::File => {
-                put(root, name, &as_put_back(name, data)).map_err(RestoreError::Wall)?;
+                let there = put_or_leave(root, name, &as_put_back(name, data), &mut done)?;
                 names.made(name);
-                done.files += 1;
+                done.files += usize::from(there);
             }
             // Its log went first.
             paths::Route::AiCampaign if log_of(name).is_some() => {}
             paths::Route::AiCampaign => {
-                put(root, name, data).map_err(RestoreError::Wall)?;
+                let there = put_or_leave(root, name, data, &mut done)?;
                 names.made(name);
-                done.files += 1;
+                done.files += usize::from(there);
             }
             paths::Route::None => {}
         }
@@ -429,9 +444,9 @@ fn put_logs(
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
         match campaign_log::paused(&was, now, campaign_log::RESTORED) {
             Ok(text) => {
-                put(root, &log, text.as_bytes()).map_err(RestoreError::Wall)?;
+                let there = put_or_leave(root, &log, text.as_bytes(), done)?;
                 names.made(&log);
-                done.files += usize::from(own);
+                done.files += usize::from(own && there);
             }
             Err(why) => done.left.push((name.to_string(), format!("its campaign could not be paused: {}", why.what))),
         }
@@ -901,6 +916,43 @@ mod tests {
             }
             assert_eq!(root.read(&format!("{at}/Here.md")).expect("still here"), b"written since");
         }
+    }
+
+    /// B1085: a file here that cannot be replaced stopped the restore: nothing after it came back, nor the settings.
+    #[test]
+    fn a_file_that_is_held_is_left_out_and_said() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (_connection, root) = store(dir.path());
+        // What no system puts a file over.
+        root.create_dir("ai/a.md/in it").expect("made");
+        let mut done = Restored::default();
+        assert!(!put_or_leave(&root, "ai/a.md", b"from the backup", &mut done).expect("it goes on"));
+        assert_eq!(done.left, [("ai/a.md".to_string(), HELD.to_string())]);
+        assert!(put_or_leave(&root, "ai/b.md", b"from the backup", &mut done).expect("written"));
+        assert_eq!((root.read("ai/b.md").expect("read"), done.left.len()), (b"from the backup".to_vec(), 1));
+    }
+
+    /// The whole of it, as Windows refuses a file another program has open.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_another_program_has_open_stays_and_the_rest_comes_back() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        put(&root, "world/w1/files/a.js", b"here").expect("written");
+        let at = root.file_path("world/w1/files/a.js").expect("its place");
+        let held = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(at).expect("held");
+        let entries: [(&str, &[u8]); 3] = [
+            ("world/w1/files/a.js", b"from the backup"),
+            ("world/w1/files/b.js", b"from the backup"),
+            ("manifest.json", br#"{"format":1}"#),
+        ];
+        let done = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 900).expect("restored");
+        drop(held);
+        assert_eq!(done.left, [("world/w1/files/a.js".to_string(), HELD.to_string())]);
+        assert_eq!(root.read("world/w1/files/a.js").expect("read"), b"here");
+        assert_eq!(root.read("world/w1/files/b.js").expect("read"), b"from the backup");
     }
 
     /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.

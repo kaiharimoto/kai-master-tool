@@ -320,7 +320,7 @@ impl Runs {
                 let game = ladder_run::play(m, &with).map_err(|thrown| stopped(thrown.what))?;
                 let Some(game) = game.filter(|_| !asked.stopped()) else { return Ok(()) };
                 book = book.with(game);
-                self.store.write(ladder_of::FILE, &ladder_of::encode(&book)).map_err(|why| stopped(&why))?;
+                self.store.insist(ladder_of::FILE, &ladder_of::encode(&book)).map_err(|why| stopped(&why))?;
                 self.judges(&book, &print)?;
                 played += 1;
                 tell.say(Told::Reads(Box::new(look(&book, versions(&self.store)))));
@@ -332,7 +332,7 @@ impl Runs {
     /// Every candidate whose deals are all played and that has no verdict yet: judged, and the verdict kept in its file.
     fn judges(&self, book: &LadderBook, print: &str) -> Result<(), String> {
         for v in ladder_words::judge(book, &versions(&self.store), print, library::now()) {
-            self.store.write(&file(v.n), &search_version::encode(&v)).map_err(|why| stopped(&why))?;
+            self.store.insist(&file(v.n), &search_version::encode(&v)).map_err(|why| stopped(&why))?;
         }
         Ok(())
     }

@@ -1421,7 +1421,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "progress = k + 1 to decisions.size",
             "problem = \"The review stopped: ${t.message ?: t::class.simpleName}\"",
             "judged.toList(), complete = !stopped && judged.size == decisions.size, steps = n,",
-            "withContext(Dispatchers.IO + NonCancellable) { write(book) }",
+            "val unkept = withContext(Dispatchers.IO + NonCancellable) { runCatching { insist { write(book) } }.exceptionOrNull() }",
             "books = books + (id to book)",
             "books = books + (b.replay to b)",
             "Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).let { \"%04d-%02d\".format(it.year, it.monthValue) }",
