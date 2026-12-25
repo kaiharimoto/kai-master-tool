@@ -995,6 +995,20 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- ai-loop -------------------------------------------------------------------------------------------------------
     Mutant {
         lane: "ai-loop",
+        file: "crates/neue-core/src/ai/kept_numbers.rs",
+        from: "Element::Primitive { content, is_string: false } if unwritable(content) => Element::string(content),",
+        to: "",
+        what: "a number no document can hold kept as it came, and the conversation never saved again",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: "crates/neue-core/src/ai/agent_loop.rs",
+        from: "(self.together)(call) && !refused.contains_key(&call.id)",
+        to: "(self.together)(call)",
+        what: "a call that is refused run all the same beside others",
+    },
+    Mutant {
+        lane: "ai-loop",
         file: LOOP,
         from: "if own_loop && stop == StopReason::MaxTokens {",
         to: "if false {",
@@ -1143,7 +1157,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: " && last.last().is_some_and(|l| (self.together)(l))",
+        from: " && last.last().is_some_and(together)",
         to: "",
         what: "a call that may run together joining one that must run alone",
     },
