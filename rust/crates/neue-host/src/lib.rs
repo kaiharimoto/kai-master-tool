@@ -23,6 +23,7 @@
 pub mod awake;
 pub mod builder;
 pub mod companion;
+mod compose;
 pub mod crash;
 pub mod crash_report;
 pub mod crash_screen;
@@ -165,6 +166,9 @@ struct Other {
     ground: WindowGround,
     /// Whether a screen reader listens to it, and was told of its page as it stands.
     heard: (bool, bool),
+    /// What a method is making in it, and what its field said as its page was last told.
+    making: Option<compose::Making>,
+    written: Option<(String, (usize, usize))>,
     redraw: bool,
     /// Whether nobody can see it: one may be covered while the other is looked at.
     hidden: bool,
@@ -204,6 +208,10 @@ pub struct Host {
     /// Whether a screen reader listens, and whether what it was last told is still so.
     read: bool,
     heard_whole: bool,
+    /// What an input method is making at the caret.
+    making: Option<compose::Making>,
+    /// What the field with the keys said as the page was last told, and what was chosen of it, the caret last.
+    written: Option<(String, (usize, usize))>,
     /// Whether nothing is to move ([`Host::keep_still`]).
     still: bool,
     /// What the window stands on.
@@ -305,6 +313,8 @@ impl Host {
             laid: None,
             read: false,
             heard_whole: false,
+            making: None,
+            written: None,
             still: false,
             ground,
             save_at: None,
@@ -352,6 +362,8 @@ impl Host {
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.read, &mut other.heard.0);
         std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
+        std::mem::swap(&mut self.making, &mut other.making);
+        std::mem::swap(&mut self.written, &mut other.written);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
         std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
@@ -386,6 +398,8 @@ impl Host {
                     laid: None,
                     ground,
                     heard: (false, false),
+                    making: None,
+                    written: None,
                     redraw: true,
                     hidden: false,
                     companion: None,
@@ -769,6 +783,7 @@ impl Host {
         }
         self.lay_out()?;
         self.heard_whole = true;
+        self.written = self.shell.written(&mut self.app).map(|(text, caret)| (text, (caret.from, caret.at)));
         Some(self.tell())
     }
 
@@ -777,11 +792,14 @@ impl Host {
         let page = self.said();
         if let Some(open) = &self.companion {
             let on = open.field.and_then(|field| reader::handled(&page, field.name()));
-            return reader::tree(&page, on, "Duel Companion");
+            return reader::tree(&page, on, "Duel Companion", None);
         }
         let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
-        let on = reader::focused(&page, on.as_deref());
-        reader::tree(&page, on, self.shell.on().title())
+        // A field being written in has the keys, however they came to it.
+        let field = self.laid.as_ref().and_then(|laid| laid.placed.caret_name());
+        let on = reader::focused(&page, field.as_deref().or(on.as_deref()));
+        let written = on.zip(self.written.clone()).map(|(id, (text, chosen))| reader::Written { id, text, chosen });
+        reader::tree(&page, on, self.shell.on().title(), written.as_ref())
     }
 
     /// The page as it is laid out, in the kit's words for a reader.
@@ -873,6 +891,7 @@ impl Host {
             let (look, high) = self.app.look();
             let look = self.companion.as_ref().map_or(look, |open| open.look(look));
             let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
+            let kit = Kit { making: self.making.as_ref().map(|making| making.words.clone()), ..kit };
             let (width, height) = (window.width as i32, window.height as i32);
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.

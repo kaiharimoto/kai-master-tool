@@ -30,6 +30,7 @@ mod shown;
 mod soak;
 mod study;
 mod system;
+mod times;
 mod versions;
 mod ways;
 mod zone;
@@ -67,7 +68,7 @@ use neue_store::start::Began;
 use neue_takes::capture::Desk;
 use neue_takes::program::Program;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
@@ -146,6 +147,10 @@ struct App {
     /// The pointer over the window, and the look and the scale the triangle was last drawn in, and whether it was Chessy's paw,
     /// pressed or not.
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    /// How long each press takes to be answered, where that is measured.
+    times: Option<times::Times>,
+    /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
+    writes: Option<(Option<String>, [i32; 4])>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -178,6 +183,7 @@ struct App {
 struct Beside {
     shown: Option<Shown>,
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    writes: Option<(Option<String>, [i32; 4])>,
     modifiers: ModifiersState,
     full: FullScreen,
     covered: bool,
@@ -208,6 +214,9 @@ impl App {
             && !self.full.waits(size_of(shown), Instant::now())
             && self.host.take_redraw()
         {
+            if let Some(times) = &mut self.times {
+                times.asks();
+            }
             shown.window.request_redraw();
         }
     }
@@ -267,14 +276,19 @@ impl App {
             // The last frame stays up; the next is drawn at the size the window is to have.
             return;
         }
+        let began = Instant::now();
         if !self.measure() || self.host.lay_out().is_none() {
             return;
         }
+        let laid_out = Instant::now();
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
         shown.present(size, |canvas| host.paint(canvas));
         crashes::drew();
+        if let Some(times) = &mut self.times {
+            times.drawn(began, laid_out, self.host.shell.on().title());
+        }
     }
 
     /// A file is held over the window, or no longer is.
@@ -411,6 +425,7 @@ impl App {
         std::mem::swap(&mut self.covered, &mut beside.covered);
         std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
         std::mem::swap(&mut self.scale, &mut beside.scale);
+        std::mem::swap(&mut self.writes, &mut beside.writes);
         self.host.swap_windows()
     }
 
@@ -455,6 +470,7 @@ impl App {
         self.beside = Some(Beside {
             shown: Some(shown),
             worn: None,
+            writes: None,
             modifiers: ModifiersState::empty(),
             full: FullScreen::default(),
             covered: false,
@@ -531,6 +547,16 @@ impl App {
 
     /// One of the windows' events: the slides' own hears its pointer, and its keys are this one's.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(times) = &mut self.times {
+            times.begins(&event, self.host.shell.on().title());
+        }
+        self.hears(event_loop, id, event);
+        if let Some(times) = &mut self.times {
+            times.done();
+        }
+    }
+
+    fn hears(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let keys = matches!(event, WindowEvent::KeyboardInput { .. } | WindowEvent::ModifiersChanged(_));
         if self.shown.as_ref().is_some_and(|shown| shown.window.id() != id) && !keys {
             if let Some(slides) = self.slides.as_mut().filter(|slides| slides.is(id)) {
@@ -554,6 +580,7 @@ impl App {
             WindowEvent::Focused(focused) => {
                 // A button let go of over another window is never told to this one.
                 if !focused {
+                    self.host.composes("");
                     self.dispatch(Input::Lost);
                 }
                 self.host.set_focused(focused);
@@ -594,6 +621,9 @@ impl App {
                     self.dispatch(Input::LetGo(Some(name)));
                 }
             }
+            // A key that goes into words being made is the input method's: no shortcut, and no letter.
+            WindowEvent::KeyboardInput { event, .. }
+                if event.state == ElementState::Pressed && self.host.is_making() => {}
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 if self.trace && !self.host.shell.hides(&mut self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
@@ -615,8 +645,43 @@ impl App {
                     self.dispatch(Input::Typed(text));
                 }
             }
+            WindowEvent::Ime(Ime::Preedit(words, _)) => self.made(|host| host.composes(&words)),
+            WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),
+            WindowEvent::Ime(Ime::Disabled) => self.made(|host| host.composes("")),
             _ => {}
         }
+    }
+
+    /// Something an input method made, put into the field.
+    fn made(&mut self, puts: impl FnOnce(&mut Host)) {
+        if self.measure() {
+            puts(&mut self.host);
+            self.ask_frame();
+        }
+    }
+
+    /// The system's input method let in while a field has the keys, its window by the caret, and kept out while none has: then a key
+    /// is an action. For another field it is put out and let in again, so it forgets the half word it had in the last.
+    fn follow_writing(&mut self) {
+        let writes = self.host.writes().map(|at| (at.field, at.caret.map(|v| v.round() as i32)));
+        let Some(shown) = &self.shown else { return };
+        if self.writes == writes {
+            return;
+        }
+        let field = |of: &Option<(Option<String>, [i32; 4])>| of.as_ref().map(|(field, _)| field.clone());
+        if field(&self.writes) != field(&writes) {
+            if self.writes.is_some() {
+                shown.window.set_ime_allowed(false);
+            }
+            if writes.is_some() {
+                shown.window.set_ime_allowed(true);
+            }
+        }
+        if let Some((_, [x, y, _, high])) = writes {
+            let size = winit::dpi::PhysicalSize::new(1, high.max(1));
+            shown.window.set_ime_cursor_area(winit::dpi::PhysicalPosition::new(x, y), size);
+        }
+        self.writes = writes;
     }
 
     /// Every event there was has been heard.
@@ -645,6 +710,9 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        if !waits {
+            self.follow_writing();
+        }
         self.follow_slides(event_loop);
         if !waits
             && let Some(reader) = &mut self.reader
@@ -657,6 +725,9 @@ impl App {
             phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
+            if phone.measure() {
+                phone.follow_writing();
+            }
             phone.ask_frame();
         });
         crashes::at(self.host.shell.page().title());
@@ -822,6 +893,8 @@ fn hosted(
         reader: None,
         proxy: proxy.clone(),
         worn: None,
+        times: times::Times::asked(),
+        writes: None,
         source,
         host,
         modifiers: ModifiersState::empty(),
@@ -1289,12 +1362,18 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
+            "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // An input method: let in where a field has the keys, its words drawn and then typed, and its keys its own.
+            "if self.writes.is_some() {\n                shown.window.set_ime_allowed(false);\n            }\n            if writes.is_some() {\n                shown.window.set_ime_allowed(true);",
+            "if phone.measure() {\n                phone.follow_writing();",
+            "WindowEvent::Ime(Ime::Preedit(words, _)) => self.made(|host| host.composes(&words)),",
+            "WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),",
+            "if event.state == ElementState::Pressed && self.host.is_making() => {}",
             // What hears and speaks, for the pages.
             "\n    sounding(app);\n",
             // A key held to speak ends as it comes up, whether the hand or the system let go of it.
