@@ -32,6 +32,7 @@ import com.kaiharimoto.mastertool.core.search.CardLikeness
 import com.kaiharimoto.mastertool.core.start.StartStep
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.neue.start.artPutOff
 import com.kaiharimoto.neue.art.ArtCropping
 import com.kaiharimoto.neue.art.CustomArt
 import com.kaiharimoto.neue.builder.BandCache
@@ -331,10 +332,10 @@ class NeueState(
     var startSteps by mutableStateOf<List<StartStep>>(emptyList())
     val starting: Boolean get() = startSteps.isNotEmpty()
 
-    /** The setup put away for now: this version counts as seen, the steps not done. */
+    /** The setup put away for now: this version counts as seen, the steps not done, and nothing fetched that was not agreed to. */
     fun startLater() {
         startEnded()
-        update { it.copy(start = it.start.copy(seen = Platform.version)) }
+        update { it.artPutOff().let { p -> p.copy(start = p.start.copy(seen = Platform.version)) } }
     }
 
     /**
