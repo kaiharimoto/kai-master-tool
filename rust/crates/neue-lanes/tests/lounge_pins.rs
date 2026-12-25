@@ -531,7 +531,9 @@ fn the_kotlin_lines_the_lounge_is_read_from_are_still_there() {
 #[test]
 fn a_page_that_is_not_let_in_asks_for_the_passcode_again() {
     assert_eq!(NOT_LET_IN, 1008);
-    assert_eq!(ASKED_AGAIN, "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.");
+    let (_, kotlin, _) = PINS.iter().find(|(port, _, _)| port.contains("lounge_auth")).expect("pinned");
+    let kotlin = fs::read_to_string(repository().join(kotlin)).expect("Kotlin's file");
+    assert!(kotlin.contains(&format!("\"{ASKED_AGAIN}\"")), "{ASKED_AGAIN}");
     assert!(asks_again(NOT_LET_IN, 401));
     for (close, status) in [(NOT_LET_IN, 0), (NOT_LET_IN, 204), (1006, 401)] {
         assert!(!asks_again(close, status), "{close} {status}");
