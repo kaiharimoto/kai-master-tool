@@ -88,6 +88,7 @@ Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the
 conversation's crew files had stayed whole; they go now, but for those writes.
 Reviewer C's two findings in it are mended (`17da28981`, `23fb8d5a6`): what a deleted conversation's tasks had read is remembered while the app runs, and one that comes back is like any other. The four commits go in together.
 - `rust-work/r78a`'s page laid out once, with its two mends and the duel's log and the guide at a new width: **yes**, at `18c3cf211`.
+- `hunt/pages`' B301, B302 and B317: **yes**, at `c55ea8218` (Kotlin) and `a79278098` (Rust).
 **When `hunt/ai`'s B458 is on the lead's branch:** make one thing of the two, in both apps. Theirs stops the crew and lets nothing of it be written again; ours keeps the record of what waits for the person
 (`CrewReviews.delete` in Kotlin, `Reviews::gone` in Rust), so their removal of the whole folder gives way to it.
 - The tools' scenes (`ToolScenes.kt`) run on the app's own thread now (`4ba63fe88`): on a pool of threads a deck half opened was edited, and "unsaved changes" went missing now and then.
