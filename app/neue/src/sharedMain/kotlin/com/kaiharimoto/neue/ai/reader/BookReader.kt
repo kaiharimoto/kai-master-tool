@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -1108,7 +1109,7 @@ private fun ItemView(
     }
     val head = b != null && item.id == b.id
     val mark = if (head) notes.of(b!!.id) else null
-    Column {
+    PassedOver { passed ->
         if (mark?.highlight == true) DrawingView(remember(f) { f.labelPiece("Highlighted") }.drawing, z, cards)
         if (inlinePhoto && head && b is Block.Text && b.imageAsset.isNotBlank()) TextPhoto(f.book.home, b, (f.bodyX * z).dp)
         when {
@@ -1151,9 +1152,17 @@ private fun ItemView(
         when {
             // While suggesting, a block's suggestions stand where the person's marks would (under it; the margin on the wide desk).
             head && suggestions != null && target != null -> BlockSuggestions(suggestions, target, b!!, f.bodyX * z)
-            head && targets == null || head && suggestions == null -> Marked(f, b!!.id, mark, z, cards, notes, keep)
+            head && targets == null || head && suggestions == null -> Marked(f, b!!.id, mark, z, cards, notes, passed, keep)
         }
     }
+}
+
+/** A block and the line its marks stand on: their words come out as the pointer passes any of it, not that line alone. */
+@Composable
+internal fun PassedOver(content: @Composable ColumnScope.(passed: Boolean) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val passed by source.collectIsHotAsState()
+    Column(Modifier.hoverable(source)) { content(passed) }
 }
 
 /** Where a reference in the book's words goes: the reader's jump to a row by its id, from any item. */
@@ -1290,16 +1299,14 @@ private fun OddsView(f: BookFlow, b: Block.Odds, z: Float, cards: (String) -> Ca
  * the pointer passes it, always on a touch screen, and always once the block is marked.
  */
 @Composable
-private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, keep: (BookNotes) -> Boolean) {
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
+private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, hot: Boolean, keep: (BookNotes) -> Boolean) {
     val touch = LocalTouchFirst.current
     var editing by remember { mutableStateOf(false) }
     val note = mark?.note.orEmpty()
     var draft by remember(block) { mutableStateOf(note) }
     var base by remember(block) { mutableStateOf(note) }
     val highlighted = mark?.highlight == true
-    Column(Modifier.fillMaxWidth().hoverable(source)) {
+    Column(Modifier.fillMaxWidth()) {
         if (editing) {
             Column(Modifier.fillMaxWidth().padding(start = (f.bodyX * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)

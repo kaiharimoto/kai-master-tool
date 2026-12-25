@@ -203,10 +203,11 @@ object OpenAiWire {
         } ?: emptyList()
     }.getOrDefault(emptyList())
 
-    /** The error a failed answer carries, in words. */
+    /** The error a failed answer carries, in words. Google sends its own inside a list of one. */
     fun errorMessage(status: Int, body: String): String {
         val said = runCatching {
-            val o = json.parseToJsonElement(body).jsonObject
+            val top = json.parseToJsonElement(body)
+            val o = ((top as? JsonArray)?.firstOrNull() ?: top).jsonObject
             val e = o["error"]
             when (e) {
                 is JsonObject -> e["message"]?.jsonPrimitive?.contentOrNull

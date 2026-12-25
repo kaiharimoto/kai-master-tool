@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.SetupSteps
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
+import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.duel.text.DuelLetters
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskContext
@@ -282,6 +283,22 @@ class AiToolsTest {
         assertEquals("claude-opus-5-5", Providers.recommended(Providers.anthropic, listOf("claude-haiku-4-5", "claude-opus-5-5", "claude-sonnet-5-5")))
         assertEquals("gpt-5.1", Providers.recommended(Providers.openai, listOf("text-embedding-3", "gpt-4o", "gpt-5.1", "whisper-1")))
         assertEquals(listOf("gpt-4o"), Providers.chatModels(listOf("gpt-4o", "text-embedding-3-small", "tts-1")))
+    }
+
+    @Test
+    fun aModelThatOnlyTalksAloudIsNeverRecommended() {
+        val listed = listOf("gemini-2.5-flash", "gemini-2.5-flash-live-preview", "gemini-3-pro-preview", "gemini-3.1-flash-live-preview", "gemini-live-9")
+        assertEquals("gemini-3-pro-preview", Providers.recommended(Providers.gemini, listed))
+        assertEquals(listOf("gemini-2.5-flash", "gemini-3-pro-preview"), Providers.chatModels(listed))
+        assertEquals(listOf("olive-7b"), Providers.chatModels(listOf("olive-7b")), "a name that only holds the letters")
+    }
+
+    @Test
+    fun aRefusalSentInAListIsStillSaidInWords() {
+        val google = """[{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}]"""
+        assertEquals("HTTP 400: API key not valid.", OpenAiWire.errorMessage(400, google))
+        assertEquals("HTTP 500: []", OpenAiWire.errorMessage(500, "[]"))
+        assertEquals("HTTP 500: [1]", OpenAiWire.errorMessage(500, "[1]"))
     }
 
     @Test
