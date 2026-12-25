@@ -844,6 +844,13 @@ impl BuilderState {
         self.rules().validate(&self.deck, |id: CardId| self.cards.by_id(id), &self.today).issues
     }
 
+    /// Why the deck cannot be judged yet, in words; none once it can (`unjudged`). With no pool every card of a good deck
+    /// fails as one nobody knows, which says nothing of the deck. A card a pool that is there does not have is an issue.
+    pub fn unjudged(&self) -> Option<&'static str> {
+        let waits = self.cards.size() == 0 && self.deck.total_cards() > 0;
+        waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
+    }
+
     /// How many issues stop the deck, and how many are notes.
     pub fn failing(&self) -> (usize, usize) {
         let issues = self.issues();
@@ -859,6 +866,9 @@ impl BuilderState {
     /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
+        if let Some(waits) = self.unjudged() {
+            return (waits.to_string(), None);
+        }
         let (rules, points) = (self.rules(), self.points());
         let words = match self.failing() {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),

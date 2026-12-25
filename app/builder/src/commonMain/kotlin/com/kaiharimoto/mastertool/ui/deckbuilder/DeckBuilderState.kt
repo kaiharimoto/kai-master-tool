@@ -410,6 +410,14 @@ class DeckBuilderState(
         rulesInForce.validate(deck, index::byId, today)
     }
 
+    /**
+     * Why the deck cannot be judged yet, in words; null once it can (B1014). With no pool every card of a good deck fails as
+     * one nobody knows, which says nothing of the deck: the bar, the menu and Legality say this in place of [validation]'s
+     * issues. A card a pool that is there does not have is an issue as before.
+     */
+    val unjudged: String?
+        get() = if (index.size > 0 || deck.totalCards == 0) null else if (isSyncing) "Fetching the card pool" else "No card pool yet"
+
     /** Today, `yyyy-MM-dd`, by the app's clock where the person is: the day a check with no day chosen is made on. */
     val today: String get() = deps.day()
 
