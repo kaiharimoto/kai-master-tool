@@ -183,7 +183,7 @@ fi
 # A phone with no room left as the new app is first opened: it says how much it needs, changes nothing, and opens once there is room.
 # The room is taken by one file of this script's, and given back whatever happens.
 full() {
-  local at=/data/data/$id filler=/data/local/tmp/neue-filler free was now words by
+  local at=/data/data/$id filler=/data/local/tmp/neue-filler free was now words shown by
   adb uninstall "$id" > /dev/null 2>&1
   adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed anew"; return; }
   adb shell am start -W -n "$door" > /dev/null
@@ -206,6 +206,14 @@ full() {
   case "$words" in
     *"MB of free space"*) say "On a full phone it says: $words" ;;
     *) fail "on a full phone it says no word of room: \`${words:-nothing}\`" ;;
+  esac
+  # The window is still up, and can be asked for its words now that there is room to write them: they are the first start's own, and
+  # not those said over another reason's.
+  shown=$(screen | sed -n 's/.*text="\([^"]*\)".*resource-id="android:id\/message".*/\1/p' | head -1)
+  case "$shown" in
+    *"It says"*) fail "the window says it over another reason's words: $shown" ;;
+    *"MB of free space"*) say "And so does the window" ;;
+    *) fail "the window does not say it: \`${shown:-no words}\`" ;;
   esac
   if [ -n "$was" ] && [ "$now" = "$was" ] && [ -z "$by" ]; then say "And the library is as the old app left it"; else fail "on a full phone something of the old app's data was changed (${by:-the library})"; fi
   press "Close" 3 > /dev/null || adb shell am force-stop "$id"
