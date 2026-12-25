@@ -19,7 +19,7 @@ const PINS: &[(&str, &[&str])] = &[
             r#"DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")"#,
             r#"File(file.parentFile, "neue.1.log")"#,
             r#"write("started · ${Platform.systemLine()}${DiagnosticSystem.process()} · memory ${DiagnosticSystem.memory()}", at)"#,
-            r#"write("closed · memory ${DiagnosticSystem.memory()}")"#,
+            r#"write("${DiagnosticSystem.ending()} · memory ${DiagnosticSystem.memory()}")"#,
             r#"write("memory ${DiagnosticSystem.memory()}" + if (now.isNotBlank()) " · $now" else "")"#,
             r#"val now = doingNow().joinToString(" · ")"#,
             r#"fun doingNow(): List<String> = TreeMap(doing).map { (k, v) -> "$k: $v" }"#,
