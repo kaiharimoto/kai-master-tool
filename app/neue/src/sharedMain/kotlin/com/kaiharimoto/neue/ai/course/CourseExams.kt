@@ -286,7 +286,7 @@ class CourseExams(private val ai: AiState) {
             at = System.currentTimeMillis(), deckId = course.deckId, course = course.id, model = connection.model, effort = effort,
             playbook = playbook, guide = guideSize, answers = answers.sortedBy { order.indexOf(it.id) }, version = version, control = control,
         )
-        val before = ExamLog.read(files.readToChange(ExamLog.path(course.deckId)))
+        val before = files.readToChange(ExamLog.path(course.deckId), ExamLog::readable)
         files.write(ExamLog.path(course.deckId), ExamLog.write(before + run))
         files.file(sitting).delete()
         // The old per-deck sitting, when it was this course's, is done with too (it never held a control).

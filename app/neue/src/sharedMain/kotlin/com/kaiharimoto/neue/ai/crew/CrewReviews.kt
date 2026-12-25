@@ -73,7 +73,7 @@ class CrewReviews(private val ai: AiState) {
     /** [book] is what `reader_guide` itself read and wrote, under the book's lock: another's chapter written beside it is never put down to it. */
     private fun wrote(crew: String, task: String, role: String, tool: String, words: String, before: Map<String, String?>, book: BookWrite?) = synchronized(lock) {
         val path = CrewReview.path(crew)
-        var all = CrewReview.read(ai.files.readToChange(path))
+        var all = ai.files.readToChange(path, CrewReview::readable)
         before.forEach { (resource, was) ->
             val (file, kind) = target(tool, resource) ?: return@forEach
             val now = if (kind == CrewWrite.BOOK) book?.after ?: return@forEach else ai.files.readToChange(file)
@@ -292,7 +292,7 @@ class CrewReviews(private val ai: AiState) {
 
     /** Write [n], to judge a Keep of it: null when there is none; [UnreadableFile] when the record is there and does not read. */
     fun toJudge(conversation: String, n: Int): CrewWrite? =
-        CrewReview.read(ai.files.readToChange(CrewReview.path(conversation))).firstOrNull { it.n == n }
+        ai.files.readToChange(CrewReview.path(conversation), CrewReview::readable).firstOrNull { it.n == n }
 
     fun waiting(conversation: String): Int = of(conversation).count { it.pending }
 
@@ -344,7 +344,7 @@ class CrewReviews(private val ai: AiState) {
 
     private fun decide(conversation: String, n: Int, state: String, why: String): String? = synchronized(lock) {
         val path = CrewReview.path(conversation)
-        val all = CrewReview.read(ai.files.readToChange(path))
+        val all = ai.files.readToChange(path, CrewReview::readable)
         val w = all.firstOrNull { it.n == n } ?: return@synchronized "This crew has no write $n."
         if (!w.pending) return@synchronized "That write is decided already."
         put(conversation, CrewReview.decide(all, n, state, why))

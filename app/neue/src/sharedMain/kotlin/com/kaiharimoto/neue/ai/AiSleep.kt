@@ -89,10 +89,13 @@ private suspend fun AiState.lightNow(deck: String): SleepRecord {
     return record
 }
 
-/** What [sleepDecide] may write over, as each says now; [UnreadableFile] when one is there and cannot be read. */
-private fun AiState.brainFiles(deck: String): List<String?> =
-    listOf(AiMemory.path(MemoryKind.GUIDE, deck), Ledger.path(deck), PlaybookPaths.of(deck), SleepPaths.marks(deck), SleepPaths.archive(deck), BrainChecks.path(deck))
-        .map(files::readToChange)
+/** What [sleepDecide] may write over, as each says now; [UnreadableFile] when one is there and cannot be read, or not by this version. */
+private fun AiState.brainFiles(deck: String): List<String?> {
+    files.readToChange(Ledger.path(deck), Ledger::readable)
+    files.readToChange(BrainChecks.path(deck), BrainChecks::readable)
+    return listOf(AiMemory.path(MemoryKind.GUIDE, deck), Ledger.path(deck), PlaybookPaths.of(deck), SleepPaths.marks(deck), SleepPaths.archive(deck), BrainChecks.path(deck))
+        .map { files.readToChange(it) }
+}
 
 /**
  * The person's Keep or Undo on op [op] of sleep [n]: held to the gate again against the brain as it is now, written whole

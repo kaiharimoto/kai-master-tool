@@ -51,8 +51,11 @@ object ReplayLibrary {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; prettyPrint = true }
 
-    fun readIndex(text: String?): List<Added> = if (text.isNullOrBlank()) emptyList() else
-        runCatching { json.decodeFromString(ListSerializer(Added.serializer()), text) }.getOrDefault(emptyList())
+    fun readIndex(text: String?): List<Added> = readableIndex(text).orEmpty()
+
+    /** [readIndex], telling a file that does not read (null) from an empty one: for whoever writes it back. */
+    fun readableIndex(text: String?): List<Added>? = if (text.isNullOrBlank()) emptyList() else
+        runCatching { json.decodeFromString(ListSerializer(Added.serializer()), text) }.getOrNull()
 
     fun writeIndex(added: List<Added>): String = json.encodeToString(ListSerializer(Added.serializer()), added)
 
