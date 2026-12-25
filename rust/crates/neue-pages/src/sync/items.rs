@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
-use neue_core::json::{self, Element};
+use neue_core::json::{self, Element, Object};
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
@@ -194,7 +194,7 @@ impl<'a> Items<'a> {
     /// What this device holds as `mine` where another's, newer in kind, came and was not kept whole: with it goes all of `item`
     /// that this device never knew, or could not hold as it was, but where that was changed or taken out here (B117). None where
     /// there is nothing to tell those apart by. Where both have a thing and neither is what was made of it, `mine_newer` says which.
-    fn carried(&self, item: &Shelved, mine: &[u8], mine_newer: bool) -> Result<Option<Vec<u8>>, SyncError> {
+    fn carried(&self, path: &str, item: &Shelved, mine: &[u8], mine_newer: bool) -> Result<Option<Vec<u8>>, SyncError> {
         let read = |bytes: &[u8]| match json::parse_strict(&neue_core::kotlin::decode_to_string(bytes)) {
             Ok(Element::Object(o)) => Some(o),
             _ => None,
@@ -203,8 +203,10 @@ impl<'a> Items<'a> {
         let came = kept.bytes(item)?;
         let made = kept.made(item).as_deref().and_then(read);
         let (Some(made), Some(mine), Some(theirs)) = (made, read(mine), read(&came)) else { return Ok(None) };
+        let sent = theirs.clone();
+        let theirs = window::made_alone(path, &came)?.map_or(theirs, |whole| filled(&whole, &mine, sent.clone()));
         let both = json_merge::three_way(Some(&made), &mine, &theirs, mine_newer, DEEP);
-        if both == theirs {
+        if both == sent {
             return Ok(Some(came));
         }
         let text = json::write(&Element::Object(both)).map_err(|why| SyncError::Fault(why.to_string()))?;
@@ -217,7 +219,7 @@ impl<'a> Items<'a> {
         let kept: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
         for (path, item) in kept.into_iter().filter(|(_, item)| !item.unread && item.by != self.version) {
             if let Some(mine) = here.get(&path)
-                && let Some(bytes) = self.carried(&item, &(mine.bytes)()?, false)?
+                && let Some(bytes) = self.carried(&path, &item, &(mine.bytes)()?, false)?
             {
                 self.set(&path, Some(&bytes))?;
             }
@@ -260,7 +262,8 @@ impl<'a> Items<'a> {
     /// `bytes` put where `path` lives, or `path` taken away; and on the shelf what cannot be, or not whole.
     fn set(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         let was = self.was(path);
-        let (held, made) = match self.route(path, bytes, was.as_deref())? {
+        let whole = bytes.map(|bytes| self.known(path, bytes)).transpose()?.flatten();
+        let (held, made) = match self.route(path, whole.as_deref().or(bytes), was.as_deref())? {
             Routed::Put(put) => {
                 if put.beside {
                     return Ok(());
@@ -284,6 +287,31 @@ impl<'a> Items<'a> {
             None => found.remove(path),
         };
         Ok(())
+    }
+
+    /// `came` with the fields its sender does not know as this device has them: a field this app writes for the document, whatever
+    /// it holds, and that is not in it. None where there is no such field. In a web an empty field is not written, so there one that
+    /// may be empty cannot be told from one emptied: a new field of a web has a value always.
+    fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        let read = |text: &str| json::parse_strict(text).ok().and_then(|e| e.as_object().cloned());
+        let (Some(whole), Some(sent)) =
+            (window::made_alone(path, came)?, read(&neue_core::kotlin::decode_to_string(came)))
+        else {
+            return Ok(None);
+        };
+        let here = self.window.here()?;
+        let ours = match path {
+            SETTINGS => Some(here.settings),
+            PREP => Some(here.prep),
+            _ => here.webs.into_iter().find(|(id, ..)| path == format!("{WEBS}{id}.json")).map(|(_, text, _)| text),
+        };
+        let Some(ours) = ours.as_deref().and_then(read) else { return Ok(None) };
+        let next = filled(&whole, &ours, sent.clone());
+        if next == sent {
+            return Ok(None);
+        }
+        let text = json::write(&Element::Object(next)).map_err(|why| SyncError::Fault(why.to_string()))?;
+        Ok(Some(text.into_bytes()))
     }
 
     fn keep(&self, path: &str, bytes: &[u8], made: Option<&str>, held: String, unread: bool) -> Result<(), SyncError> {
@@ -383,6 +411,37 @@ impl<'a> Items<'a> {
     }
 }
 
+/// `sent`, and in it from `ours` each field that is in `whole`, what this app writes of `sent` alone, and not in `sent`. One taken
+/// out of a list or a map by the person is in neither.
+fn filled(whole: &Object, ours: &Object, mut sent: Object) -> Object {
+    for (key, value) in whole.entries() {
+        let Some(mine) = ours.get(key) else { continue };
+        let next = match sent.get(key) {
+            None => mine.clone(),
+            Some(there) => within(value, mine, there.clone()),
+        };
+        sent.put(key, next);
+    }
+    sent
+}
+
+fn within(whole: &Element, ours: &Element, sent: Element) -> Element {
+    match (whole, ours, sent) {
+        (Element::Object(whole), Element::Object(ours), Element::Object(sent)) => {
+            Element::Object(filled(whole, ours, sent))
+        }
+        (Element::Array(whole), Element::Array(ours), Element::Array(sent)) if whole.len() == sent.len() => {
+            let id = |e: &Element| e.as_object().and_then(|o| o.get("id").or_else(|| o.get("deckId"))).cloned();
+            let one = |(whole, sent): (&Element, Element)| {
+                let mine = id(&sent).and_then(|was| ours.iter().find(|e| id(e).as_ref() == Some(&was)));
+                mine.map_or(sent.clone(), |mine| within(whole, mine, sent))
+            };
+            Element::Array(whole.iter().zip(sent).map(one).collect())
+        }
+        (_, _, sent) => sent,
+    }
+}
+
 /// What became of an item.
 enum Routed {
     Put(Put),
@@ -418,7 +477,7 @@ impl SyncLocal for Items<'_> {
             if item.unread || all.get(path).is_some_and(|here| here.hash == item.held) {
                 all.insert(path.clone(), aside.item(item));
             } else if let Some(here) = all.get_mut(path)
-                && let Some(bytes) = self.carried(item, &(here.bytes)()?, true)?
+                && let Some(bytes) = self.carried(path, item, &(here.bytes)()?, true)?
             {
                 *here = LocalItem::of(bytes, here.at);
             }

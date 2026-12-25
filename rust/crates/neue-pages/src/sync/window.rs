@@ -257,6 +257,19 @@ pub(super) fn web_of(bytes: &[u8]) -> Option<DeckWeb> {
     decode::<DeckWeb>(&neue_core::kotlin::decode_to_string(bytes)).ok()
 }
 
+/// What this app writes of the document `bytes` alone, where the item is one whose fields it knows and it reads here.
+pub(super) fn made_alone(path: &str, bytes: &[u8]) -> Result<Option<neue_core::json::Object>, SyncError> {
+    let text = match path {
+        SETTINGS => synced_prefs::applied(&documents::neue_ui(None).value, bytes)?
+            .map(|p| synced_prefs::extract(&p))
+            .transpose()?,
+        PREP => prep_of(bytes).map(|doc| documents::prep_text(&doc)).transpose()?,
+        _ if path.starts_with(WEBS) => web_of(bytes).as_ref().map(encode).transpose()?,
+        _ => None,
+    };
+    Ok(text.and_then(|text| neue_core::json::parse_strict(&text).ok()).and_then(|e| e.as_object().cloned()))
+}
+
 /// Whether settings read here, whatever this device's own are.
 pub(super) fn settings_read(bytes: &[u8]) -> Result<bool, SyncError> {
     Ok(synced_prefs::applied(&documents::neue_ui(None).value, bytes)?.is_some())

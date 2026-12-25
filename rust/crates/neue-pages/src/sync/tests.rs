@@ -5,6 +5,7 @@
 mod fortnight;
 mod gone;
 mod over_the_switch;
+mod three_versions;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
