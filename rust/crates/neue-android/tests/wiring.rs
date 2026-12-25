@@ -150,3 +150,12 @@ fn how_an_export_ended_is_the_hosts_to_say() {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
     }
 }
+
+/// The log begins with the app's version, which the crash journal reads there: without it a crash was put down to version "\u{b7}"
+/// (B566).
+#[test]
+fn the_logs_first_line_says_the_version() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/PreviewApplication.java");
+    let (asked, line) = ("numbered = \" \" + version(this);", "return called + numbered + \" \\u00b7 Android \"");
+    assert!(java.contains(asked) && java.contains(line), "{java}");
+}
