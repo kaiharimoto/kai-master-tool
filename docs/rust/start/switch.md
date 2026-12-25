@@ -84,6 +84,11 @@ The script ends with a look for what would break: a line that runs, in the workf
 file that went with it. It stops there and lists them, so a workflow added since says so. `switch-scripts.yml` runs both
 scripts on a copy at every push that could break them (`tools/rewrite/try-the-switch.sh`, half a minute), and goes with them.
 
+**Between the two comes `tools/rewrite/true-words.sh --do-it`**, once `switched.sh` is committed and green. Kotlin's sentences name places in Settings
+that are not there, and its pictures say them, so the tests say them too (`places::as_the_studio`, B950). The script takes that away, has the app draw
+again each picture that said one, and asks the same tests once more. `after-the-switch.sh` stops where it has not been run. The words that lanes hold
+to Kotlin's are not its business: `AFTER_THE_SWITCH` in `neue-lanes/tests/settings_places.rs` counts them, `docs/rust/bugs/B950.md` says what each should be.
+
 ## What the script leaves to be done by hand
 
 - **Before `switched.sh`: `tools/rewrite/whole-games.sh`**, committed. It keeps the engine's trace, the ladder's games and the Mapper's maps as Kotlin's last run
