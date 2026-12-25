@@ -328,19 +328,17 @@ fn board(input: &Value) -> Value {
 fn turns(input: &Value) -> Value {
     let mut c = Claims::default();
     let said = ops(input).into_iter().map(|o| {
-        match o[0].as_str() {
-            "take" => {
-                let has = c.take(&o[1], &o[2]);
-                assert_eq!(has, c.holder(&o[1]) == Some(o[2].as_str()), "whether it holds it now");
+        // Whether what it says of itself is so. Where it is not, the answer is another than Kotlin's: a lane tells a wrong port
+        // by its answers.
+        let right = match o[0].as_str() {
+            "take" => c.take(&o[1], &o[2]) == (c.holder(&o[1]) == Some(o[2].as_str())),
+            "stop" => {
+                c.give_up(&o[1], &o[2]);
+                true
             }
-            "stop" => c.give_up(&o[1], &o[2]),
-            _ => {
-                for (thing, to) in c.release_all(&o[1]) {
-                    assert_eq!(c.holder(&thing), Some(to.as_str()), "the next holds it");
-                }
-            }
-        }
-        ["browser", "other"].map(|t| c.holder(t).unwrap_or("null").to_string())
+            _ => c.release_all(&o[1]).iter().all(|(thing, to)| c.holder(thing) == Some(to.as_str())),
+        };
+        ["browser", "other"].map(|t| if right { c.holder(t).unwrap_or("null") } else { "wrong" }.to_string())
     });
     json!(said.collect::<Vec<_>>())
 }

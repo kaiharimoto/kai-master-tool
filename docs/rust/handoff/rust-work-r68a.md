@@ -330,6 +330,7 @@ The lead's second list of 25 December; the rows of `BUGS.md` say what each was. 
 - **The Mac's memory** is 130 MB of its own at first and 313 to 316 once Chessy has come, and level from then to the app's close,
   at six hours; the same again after each start. The script allows 170 more than the first half hour, measured on Linux, and the Mac came
   to 186. The bound is as it was: whether the Mac has one of its own is the lead's to say. Windows came to 145 from 26.
+- **The night, as the script stood before**, passes unhurried on Linux for six hours with B991 mended. Windows and the Mac have not been asked again.
 
 ## Critic A's two (B405, B418)
 
