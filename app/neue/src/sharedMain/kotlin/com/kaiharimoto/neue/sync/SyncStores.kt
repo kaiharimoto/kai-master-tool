@@ -91,9 +91,9 @@ internal class SyncStores(private val data: File, private val dir: File) {
      * Marks each folder in which something was agreed anew, [next] in place of [was], once the state is written. Each is written down by
      * the mark it has and by the one it is to have, then marked, then written down by its own alone: ended anywhere in between, or where a
      * mark cannot be put in it, a folder is known for what it is. Taken for another, what was edited in it since would give way to what
-     * the place has.
+     * the place has. [every]: each is marked, since a sync that ended may have left any unmarked.
      */
-    fun write(was: Map<String, Version>, next: Map<String, Version>) {
+    fun write(was: Map<String, Version>, next: Map<String, Version>, every: Boolean = false) {
         val before = agreed()
         val moved = (was.keys + next.keys).filter { was[it] != next[it] }.mapNotNullTo(mutableSetOf(), ::storeOf)
         // Each as it is to be written down at last, and those to be marked, by the mark they have.
@@ -111,7 +111,7 @@ internal class SyncStores(private val data: File, private val dir: File) {
                 has == null -> anew[folder] = null
                 else -> {
                     all[folder] = has
-                    if (folder in moved || !knows(before[folder], has)) anew[folder] = has
+                    if (every || folder in moved || !knows(before[folder], has)) anew[folder] = has
                 }
             }
         }

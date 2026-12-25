@@ -332,6 +332,21 @@ class GoneStoresTest {
         assertTrue("Second" in assertNotNull(pair.there.text("webs/w.json")))
     }
 
+    /** Ended with the library marked and no folder yet, which its two marks tell: a copy put back later is known for an older one. */
+    @Test
+    fun aQuietSyncMarksTheFoldersAnEndedOneDidNot() = runBlocking {
+        val pair = agreed(opened())
+        val library = File(pair.dir, "library.txt")
+        library.writeText("before\n" + library.readText())
+        fun marks() = STORES.values.associateWith { File(File(Platform.dataDir, it), Sync.STORE_MARK).readText() }
+        val was = marks()
+        pair.here()
+        assertEquals(1, library.readLines().size)
+        val now = marks()
+        assertEquals(emptyList(), was.keys.filter { was[it] == now[it] })
+        editsStay(pair, "marked again")
+    }
+
     /** The day the marks come: Forget everything never took Ai's own folder away. */
     @Test
     fun theWholeOfAisFolderGoneBeforeThereWereMarksDeletesNothing() = runBlocking {
