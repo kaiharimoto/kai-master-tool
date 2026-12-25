@@ -163,3 +163,17 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   effect of Spell Speed 2 may answer a Counter Trap that was put on that way.
 - A word this build cannot read is written back by `as_it_came` in Rust, in seven places: the six families of `card_script.rs` and the
   goldfish's board conditions. A new family that keeps such words writes them through it too.
+
+## An evening of whole duels, both apps
+
+- `DuelEveningTest` and `neue-core/tests/duel_evening/` play the same seeded duels, decks dealt from every reference card, by the
+  app's Search, the ladder's greedy player and a wanderer that makes any move it is offered with any answer. Each writes a line a duel;
+  twelve are held in `fixtures/duel-evening/`. Any number more: `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>`, and in Rust
+  `NEUE_EVENING_LOGS=<folder>` keeps the logs and says each step.
+- A thousand: every one ended, the longest in turn 64. No card lost or doubled, no chain left standing, every kept log tells the same
+  duel, and no move offered that no answer could make, but for one that nobody sees: before the opening roll's winner has chosen, the
+  engine lists the turn's phases, and the table refuses them.
+- `room.rs` and `RoomEvening` play each again at the Lounge's room table: moves taken back and made again, a player or a watcher
+  joining again in the middle, four screens each sent only what is theirs. Nothing was found there.
+- Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the fixture is written again, and its
+  "did not resolve" lines are the ones that should go.
