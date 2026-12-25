@@ -29,7 +29,15 @@
   ("videos that cannot be watched": a picture Kotlin keeps is missing), `settings_remote` (line 501), `ai_panel_pins`,
   `tools_pins`, and `neue-ai`'s `kotlin_pins` (line 309).
 - **B720** is mended in both apps and joined (`27012f071`).
-- **Next**: the joins of the lead's next push, read the same way.
+- **Passed on 25 December**: `usability/practice` `c6ae72008` (several decks dropped are one question, B871); `rust-work/r67b-apps`
+  `32df0f76e` and `292ccb0a5` (a Keystore that is away, on Android 8 to 11), by reading Android's own source and not on a device;
+  the lead's joins from `b44d8b3ed` to `bb350779e`, with faults planted where two met. One of those is told by no test: what is half
+  written to Ai, kept as the app closes on a desk (`Host::closing`).
+- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me), and `rust-work/r713` `97a05095c`. Its script
+  is good: with `app/` gone the workspace builds and passes on Linux. Two things in what writes the kept answers are to be mended:
+  `NEUE_ANSWERS_INTO` given the repository's own folder writes over them with Kotlin still there, and a picture the Rust app wrote is
+  held to the wide bounds made for Kotlin's. On `bb350779e` its script has also to learn of `neue-android/tests/wiring.rs`.
+- **Next**: r713's mends.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
