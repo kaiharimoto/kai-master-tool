@@ -144,6 +144,7 @@ import com.kaiharimoto.neue.pages.FormatPage
 import com.kaiharimoto.neue.pages.SettingsHost
 import com.kaiharimoto.neue.pages.SettingsPage
 import com.kaiharimoto.neue.pages.SidingPage
+import com.kaiharimoto.neue.platform.FETCH_UPDATE
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.neue.prep.PrepPage
@@ -822,7 +823,7 @@ private fun UpdateDialog(updates: NeueUpdates) {
             Action("Release page", updates::openReleasePage, goes = true)
             if (update.installer != null) {
                 Action(
-                    if (updates.downloading) "Downloading" else if (inPlace) "Install" else "Download",
+                    if (updates.downloading) "Downloading" else if (inPlace) "Install" else FETCH_UPDATE,
                     updates::install,
                     primary = true,
                     enabled = !updates.downloading,
