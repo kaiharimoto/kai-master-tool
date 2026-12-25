@@ -341,7 +341,7 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     b.hands.dispatch(Input::Key("m", false, false, false));
     b.hands.lay_out();
     assert!(b.says("is not on the Lounge's page") && !b.says("The app you have"), "{:?}", b.said());
-    b.hands.dispatch(Input::Key("/", false, false, false));
+    b.hands.dispatch(Input::Key("slash", false, false, false));
     b.hands.lay_out();
     let said = b.said();
     assert!(said.iter().any(|w| w.contains("Type a move, or ask")) && !said.iter().any(|w| w == "Speak"), "{said:?}");
