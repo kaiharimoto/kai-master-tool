@@ -867,6 +867,7 @@ fn hosted(
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
+    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
