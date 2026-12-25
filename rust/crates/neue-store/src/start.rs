@@ -139,6 +139,8 @@ pub fn begin_watched(root: &DataRoot, version: &str, watch: &Watch) -> Result<Be
     if let Some(folder) = root.file_path(DATABASE).map_err(refused)?.parent() {
         adopt::no_link_leads_out(folder)?;
     }
+    // Before a way back, which would refuse a copy with one file spoilt.
+    adopt::mend(&places(root)?.0, watch)?;
     let asking = said(root, ASKED);
     let mut asked = asking.lines();
     if let Some(place) = asked.next()

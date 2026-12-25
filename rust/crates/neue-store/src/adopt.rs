@@ -13,6 +13,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::swarm::campaign_log;
@@ -37,6 +38,12 @@ const FILES: &str = "files";
 
 /// What each file of the kept copy came to, a line each, inside it: written last, and held against them before any is put back.
 pub(crate) const SUMS: &str = "sums.txt";
+
+/// The kept copies whose files were not all waited for ([`WAITS`]), a line each: the next start looks at them ([`mend`]).
+pub(crate) const UNSETTLED: &str = "backups/unsettled.txt";
+
+/// Where [`mend`] makes a file again, outside the copy, which may hold nothing its [`SUMS`] do not name.
+const MENDING: &str = "backups/mending.tmp";
 
 /// What [`put_back`] took the place of, inside the data folder.
 const REPLACED: &str = "backups/replaced";
@@ -284,7 +291,8 @@ const AT_ONCE: usize = 16;
 
 /// How long the first start waits for the person's files in the copy. A slow disk with many could take longer than
 /// the 120 seconds after which the operator's update puts the old app back, at every try. By then the system has written most of what
-/// it was given by itself; the library and the sums are waited for whatever it takes.
+/// it was given by itself; the library and the sums are waited for whatever it takes, and where a file was not, the next start looks at
+/// the copy ([`UNSETTLED`]).
 const WAITS: Duration = Duration::from_secs(45);
 
 /// `files` on the disk, with every folder on the way to each from `within`, that one too, where a system lets a folder be waited for.
@@ -295,10 +303,18 @@ fn settled(within: &Path, files: &[&Path]) -> io::Result<()> {
 }
 
 /// [`settled`], which waits for no more files once it is `until`, nor for anything more once `watch` is told to stop: what it was asked
-/// of is then thrown away.
-fn settled_by(within: &Path, files: &[&Path], until: Instant, watch: &Watch) -> io::Result<()> {
-    files_settled(files, || watch.stopping() || Instant::now() >= until)?;
-    if watch.stopping() { Ok(()) } else { names_on_the_way(within, files) }
+/// of is then thrown away. Whether every one was waited for.
+fn settled_by(within: &Path, files: &[&Path], until: Instant, watch: &Watch) -> io::Result<bool> {
+    let left = AtomicBool::new(false);
+    files_settled(files, || {
+        let late = watch.stopping() || Instant::now() >= until;
+        left.fetch_or(late, Ordering::Relaxed);
+        late
+    })?;
+    if !watch.stopping() {
+        names_on_the_way(within, files)?;
+    }
+    Ok(!left.into_inner())
 }
 
 /// Each of `files` waited for, but those it is too `late` for.
@@ -487,9 +503,15 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
         }
         // All of it is on the disk before it has the name of a whole copy, and the name before anybody goes by it: once this app has been
         // here, no start after this one makes another.
-        sum_up(folder, &part, watch)?;
+        let settled = sum_up(folder, &part, watch)?;
         moment();
         watch.goes_on()?;
+        if !settled {
+            // Before the copy has its name: a list that names one that never came is passed over.
+            let mut places = unsettled(folder);
+            places.push(place.clone());
+            list_unsettled(folder, &places)?;
+        }
         fs::rename(&part, folder.join(&place)).map_err(said)?;
         names_settled(&part).map_err(said)?;
         moment();
@@ -517,8 +539,8 @@ fn sums(kept: &Path, watch: &Watch) -> Result<String, Stops> {
     Ok(out)
 }
 
-/// [`SUMS`] written of the copy at `kept` in `folder`, and everything in it on the disk.
-fn sum_up(folder: &Path, kept: &Path, watch: &Watch) -> Result<(), Stops> {
+/// [`SUMS`] written of the copy at `kept` in `folder`, and everything in it on the disk: whether every file was waited for.
+fn sum_up(folder: &Path, kept: &Path, watch: &Watch) -> Result<bool, Stops> {
     let file = kept.join(SUMS);
     let mut all = Vec::new();
     if kept.join(FILES).exists() {
@@ -526,9 +548,99 @@ fn sum_up(folder: &Path, kept: &Path, watch: &Watch) -> Result<(), Stops> {
     }
     let all: Vec<&Path> = all.iter().map(PathBuf::as_path).collect();
     let written = fs::write(&file, sums(kept, watch)?)
-        .and_then(|()| settled_by(folder, &all, Instant::now() + WAITS, watch))
-        .and_then(|()| settled(folder, &[&kept.join(DATABASE), &file]));
+        .and_then(|()| settled_by(folder, &all, Instant::now() + watch.waits(WAITS), watch))
+        .and_then(|whole| settled(folder, &[&kept.join(DATABASE), &file]).map(|()| whole));
     written.map_err(|error| if full(&error) { Stops::NoRoom(0) } else { refused(kept, &file, &error) })
+}
+
+/// The copies [`UNSETTLED`] names.
+fn unsettled(folder: &Path) -> Vec<String> {
+    let text = fs::read_to_string(folder.join(UNSETTLED)).unwrap_or_default();
+    text.lines().filter(|place| place.strip_prefix(KEPT).is_some_and(plain)).map(str::to_string).collect()
+}
+
+/// [`UNSETTLED`] naming `places`, on the disk; gone where there are none. It is written beside its place first, as anything is.
+fn list_unsettled(folder: &Path, places: &[String]) -> Result<(), Stops> {
+    let list = folder.join(UNSETTLED);
+    let said = |error: io::Error| refused(folder, &list, &error);
+    if places.is_empty() {
+        return match fs::remove_file(&list) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(said(error)),
+            _ => names_settled(&list).map_err(said),
+        };
+    }
+    let new = folder.join(MENDING);
+    fs::write(&new, places.join("\n")).map_err(said)?;
+    moment();
+    settled(folder, &[&new]).and_then(|()| put_over(&new, &list)).map_err(said)
+}
+
+/// The copies the start before this one named before all of their files were waited for: a power cut since may have left one of those
+/// empty, and then nothing of the copy would go back. A file that is not what [`SUMS`] says is copied again, as long as the
+/// person's own is still what it was then, and every one is waited for. One changed since cannot be made again, and stays as it is.
+///
+/// Nothing the disk refuses here stops the app from opening: the copy is no worse than it was, and the next start tries again.
+///
+/// # Errors
+///
+/// [`Stops::Asked`] alone.
+pub(crate) fn mend(folder: &Path, watch: &Watch) -> Result<(), Stops> {
+    let places = unsettled(folder);
+    if places.is_empty() {
+        return Ok(());
+    }
+    let mut left = Vec::new();
+    for place in places {
+        match mended(folder, &folder.join(&place), watch) {
+            Ok(true) => {}
+            Ok(false) => left.push(place),
+            Err(Stops::Asked) => return Err(Stops::Asked),
+            Err(why) => {
+                eprintln!("a kept copy was not looked at to its end: {why}");
+                left.push(place);
+            }
+        }
+    }
+    if let Err(why) = list_unsettled(folder, &left) {
+        eprintln!("the kept copies: {why}");
+    }
+    Ok(())
+}
+
+/// [`mend`] of the copy at `kept`: whether it is done with.
+fn mended(folder: &Path, kept: &Path, watch: &Watch) -> Result<bool, Stops> {
+    // One that never came to its name, or that somebody deleted since.
+    let Ok(sums) = fs::read_to_string(kept.join(SUMS)) else { return Ok(true) };
+    let is = |path: &Path, sum: &str| fs::read(path).is_ok_and(|bytes| sha256::hex(&bytes) == sum);
+    let files: Vec<(&str, &str)> = sums
+        .lines()
+        .filter_map(|line| line.split_once("  "))
+        .filter_map(|(sum, name)| Some((sum, name.strip_prefix(FILES)?.strip_prefix('/')?)))
+        .collect();
+    watch.counted(files.len());
+    let mut there = Vec::new();
+    for (sum, name) in files {
+        watch.goes_on()?;
+        let (from, to) = (folder.join(name), kept.join(FILES).join(name));
+        if !is(&to, sum) && is(&from, sum) {
+            let new = folder.join(MENDING);
+            let said = |error: io::Error| refused(folder, &to, &error);
+            copy(&from, &new).map_err(said)?;
+            if !is(&new, sum) {
+                return Err(said(io::Error::other("its copy did not read back as it was written")));
+            }
+            settled(folder, &[&new]).map_err(said)?;
+            to.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| put_over(&new, &to)).map_err(said)?;
+        }
+        if to.is_file() {
+            there.push(to);
+        }
+        watch.copied();
+    }
+    let all: Vec<&Path> = there.iter().map(PathBuf::as_path).collect();
+    let whole = settled_by(folder, &all, Instant::now() + watch.waits(WAITS), watch);
+    watch.goes_on()?;
+    whole.map_err(|error| refused(folder, kept, &error))
 }
 
 /// Whether `name` is a version's: letters, digits, points and dashes, and no way out of the folder.

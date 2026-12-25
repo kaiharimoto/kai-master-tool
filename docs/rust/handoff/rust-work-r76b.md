@@ -573,3 +573,16 @@ started by hand with `first_start` ticked. One file in nine is a picture; 6,000 
   forget, the script says so and goes on, and the column of a small file read shows it: near 0.1 ms is memory or a very fast disk.
 - The two columns after the last file copied tell the wait: what is left of the first once the second, the sums, is taken from it.
 - A push to a `claude/**` branch that carries the changed workflow also starts its half hour of the soak, as any change to that file does.
+
+**B1062, Rust alone: a kept copy that was called whole before all of its files were waited for.** It took a first start that needed more than 45
+seconds for the wait by itself, and the power gone before the system had written the rest. The person's data was whole. The copy was not made
+again: `taken-by.txt` said this app had been here, and nothing looked at the copy until somebody asked for the way back, which then refused
+all of it for one empty file.
+
+- **Now** such a copy is named in `backups/unsettled.txt` before it has its own name. The next start holds each file to `sums.txt`, which
+  is always waited for, copies again what is not right, from the person's own file where that is still what the sum says, and waits for all
+  of it. The line goes once every file was waited for. A start that finds no such line reads nothing more than that.
+- **What it cannot do**: a file changed since the first start cannot be made again. The way back then refuses, as before. A power cut in the first
+  minute leaves little time for that.
+- Held by three tests in `neue-store/src/ends.rs`, one of them ended at every moment and started again. Without the mend each fails.
+  `power-cut.sh` passes unchanged on a plain home; its homes never need 45 seconds, so it does not reach this by itself.

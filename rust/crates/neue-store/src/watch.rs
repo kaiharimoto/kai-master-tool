@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use crate::adopt::Stops;
 
@@ -15,6 +16,9 @@ struct Inner {
     /// How many more times it is asked before a test's person closes the window; none for never.
     #[cfg(test)]
     asks: std::sync::Mutex<Option<usize>>,
+    /// The disk is a slow one: no file is waited for.
+    #[cfg(test)]
+    slow: bool,
 }
 
 /// How far a copy has come, told from the thread that makes it to the one that waits.
@@ -68,6 +72,22 @@ impl Watch {
     #[cfg(test)]
     pub(crate) fn closed_after(asks: usize) -> Self {
         Watch(Arc::new(Inner { asks: std::sync::Mutex::new(Some(asks)), ..Inner::default() }))
+    }
+
+    /// A copy on a disk so slow that nobody waits for its files.
+    #[cfg(test)]
+    pub(crate) fn on_a_slow_disk() -> Self {
+        Watch(Arc::new(Inner { slow: true, ..Inner::default() }))
+    }
+
+    /// How long the files of a copy are waited for, where `long` is what they are given.
+    #[cfg_attr(not(test), allow(clippy::unused_self))]
+    pub(crate) fn waits(&self, long: Duration) -> Duration {
+        #[cfg(test)]
+        if self.0.slow {
+            return Duration::ZERO;
+        }
+        long
     }
 
     pub(crate) fn puts_back(&self) {

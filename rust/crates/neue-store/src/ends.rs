@@ -353,3 +353,88 @@ fn a_campaign_that_ended_since_is_put_back_paused() {
     let expected = [(1, kinds::MADE), (2, kinds::CYCLE_BEGAN), (3, kinds::PAUSED)];
     assert_eq!(said, expected.map(|(n, kind)| (n, kind.to_string())), "{text}");
 }
+
+/// What a power cut leaves of a file nobody waited for: its name, and nothing in it. Or not even that.
+fn cut_off(folder: &Path, files: &[&str]) {
+    for (n, file) in files.iter().enumerate() {
+        let path = folder.join("backups/before-1.3.3/files").join(file);
+        if n % 2 == 0 { fs::write(&path, b"").expect("emptied") } else { fs::remove_file(&path).expect("gone") }
+    }
+}
+
+/// A copy named before its files were waited for, three of them lost with the power, and the app used meanwhile.
+fn unsettled(folder: &Path) {
+    home(folder);
+    put(folder, "guide-art/g1/1.png", b"a made-up picture");
+    let root = taken(folder);
+    let slow = Watch::on_a_slow_disk();
+    assert!(matches!(start::begin_watched(&root, "2.0.0", &slow), Ok(Began::Kept(_))));
+    assert_eq!(root.read(super::UNSETTLED).expect("named"), b"backups/before-1.3.3");
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    put(folder, "ai/decks/d2.md", b"- made since\n");
+    cut_off(folder, &["ai/decks/d1.md", "present/p1/show.json", "guide-art/g1/1.png"]);
+}
+
+/// The kept copy of `folder` is what its sums say, and goes back over a library and a file that were spoilt since.
+fn goes_back(folder: &Path, at: &str) {
+    let root = taken(folder);
+    put(folder, "ai/decks/d1.md", b"- spoilt\n");
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    let began = start::begin(&root, "2.0.0");
+    assert!(matches!(began, Ok(Began::PutBack(_))), "{at}: {began:?}");
+    let now = data(folder);
+    assert_eq!(now[Path::new("ai/decks/d1.md")], b"- a made-up note\n", "{at}");
+    assert_eq!(now[Path::new("present/p1/show.json")], b"{\"made\":\"up\"}", "{at}");
+}
+
+/// B1062. Ended at every moment of the mending too, and started again.
+#[test]
+fn a_copy_not_waited_for_is_made_whole_by_the_next_start_wherever_it_ends() {
+    let was = std::cell::RefCell::new(BTreeMap::new());
+    let made = |folder: &Path| {
+        unsettled(folder);
+        *was.borrow_mut() = data(folder);
+    };
+    let untouched = |folder: &Path, at: &str| assert!(data(folder) == *was.borrow(), "{at}: the data changed");
+    at_every_moment(1, made, untouched, |folder, at| {
+        untouched(folder, at);
+        assert!(!folder.join(super::UNSETTLED).exists() && !folder.join(super::MENDING).exists(), "{at}");
+        goes_back(folder, at);
+    });
+}
+
+/// Files changed since the copy cannot be made again: the rest is, and the way back says no, as it must.
+#[test]
+fn what_was_changed_since_is_not_put_into_the_copy() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    unsettled(folder);
+    put(folder, "ai/decks/d1.md", b"- written since\n");
+    let root = taken(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    let kept = folder.join("backups/before-1.3.3/files");
+    assert_eq!(fs::read(kept.join("ai/decks/d1.md")).expect("there"), b"");
+    assert_eq!(fs::read(kept.join("present/p1/show.json")).expect("again"), b"{\"made\":\"up\"}");
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::NotPutBack(Stops::Damaged(_)))));
+    assert_eq!(data(folder)[Path::new("ai/decks/d1.md")], b"- written since\n");
+}
+
+/// The next start on the same slow disk: the files are right by then, and are looked at until they were waited for once.
+#[test]
+fn a_copy_is_looked_at_until_all_of_it_was_waited_for() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    unsettled(folder);
+    let root = taken(folder);
+    for _ in 0..2 {
+        assert!(matches!(start::begin_watched(&root, "2.0.0", &Watch::on_a_slow_disk()), Ok(Began::AsEver)));
+        assert_eq!(root.read(super::UNSETTLED).expect("named still"), b"backups/before-1.3.3");
+    }
+    // Closed while it is looked at, it is looked at again.
+    assert!(matches!(start::begin_watched(&root, "2.0.0", &Watch::closed_after(1)), Err(Stops::Asked)));
+    assert!(root.read(super::UNSETTLED).is_ok());
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    assert!(root.read(super::UNSETTLED).is_err());
+    goes_back(folder, "after");
+}
