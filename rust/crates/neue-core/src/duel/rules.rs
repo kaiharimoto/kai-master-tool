@@ -157,11 +157,14 @@ fn applied(s: &Rc<DuelState>, a: &DuelAction, by: Option<i32>) -> Applied {
             } else {
                 s.locks.clone()
             };
-            // Its card waits on the field until the chain is over.
+            // Its card waits on the field until the chain is over; one back in the hand then waits for nothing.
             next.resolved = match top.uid {
                 Some(u) if !s.resolved.contains(&u) => Rc::new([s.resolved.as_slice(), &[u]].concat()),
                 _ => s.resolved.clone(),
             };
+            if empty && next.resolved.iter().any(|u| in_hand(s, *u)) {
+                next.resolved = Rc::new(next.resolved.iter().copied().filter(|u| !in_hand(s, *u)).collect());
+            }
             next.chain = Rc::new(chain);
             ok(next)?
         }
@@ -470,15 +473,14 @@ fn do_move(s: &DuelState, a: &action::Move) -> Applied {
     ok(next)
 }
 
+fn in_hand(s: &DuelState, uid: i32) -> bool {
+    s.place_of(uid).is_some_and(|p| p.is_pile(PileKind::Hand))
+}
+
 /// `rehidden`: the chain is over; a card activated from a hand, shown while its link stood, takes a new veil.
 fn rehidden(s: &DuelState) -> DuelState {
-    let uids: Vec<i32> = s
-        .chain
-        .iter()
-        .filter_map(|l| l.uid)
-        .chain(s.resolved.iter().copied())
-        .filter(|u| s.place_of(*u).is_some_and(|p| p.is_pile(PileKind::Hand)))
-        .collect();
+    let uids: Vec<i32> =
+        s.chain.iter().filter_map(|l| l.uid).chain(s.resolved.iter().copied()).filter(|u| in_hand(s, *u)).collect();
     let mut next = s.clone();
     reveiled(&mut next, &uids);
     next
