@@ -252,7 +252,7 @@ fn one_that_went_back_to_what_stood_before_is_heard() {
                 SETTINGS => assert_eq!(held, r#"{"theme":"dark","n":2}"#),
                 DECK => assert_eq!(desk.items.borrow().len(), 2, "both versions"),
                 _ => {
-                    assert!(!desk.aside.borrow().is_empty() || !tablet.aside.borrow().is_empty(), "the other is aside")
+                    assert!(!desk.aside.borrow().is_empty() || !tablet.aside.borrow().is_empty(), "the other is aside");
                 }
             }
         }

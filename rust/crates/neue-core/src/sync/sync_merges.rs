@@ -9,13 +9,15 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
+use super::playbook_twins;
 use crate::ai::brain::sleep::sleep::{self, Archived, BrainMarks};
 use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
 use crate::ai::evidence::ledger::{self, Proven};
 use crate::ai::feedback;
 use crate::ai::memory::ai_memory::{self, MemoryDoc};
-use crate::ai::playbook::playbook::{self, Play, Playbook};
+use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
+use crate::ai::playbook::playbook_ids;
 use crate::ai::predict::predictions::{self, Prediction};
 use crate::ai::report::book::book_suggestions;
 use crate::ai::report::session_report;
@@ -123,11 +125,14 @@ pub fn feedback(mine: &str, theirs: &str) -> String {
     out
 }
 
-/// `reads(rule, bytes)`: whether they read as what `rule` merges. What does not, on either side, is never merged, written over or
-/// sent: it waits as it is, and everything else syncs (`docs/rust/BUGS.md`, B145, B146).
+/// `reads(path, rule, bytes)`: whether they read as what `rule` merges. What does not, on either side, is never merged, written
+/// over or sent: it waits as it is, and everything else syncs (`docs/rust/BUGS.md`, B145, B146). Nor does a document of the app's
+/// own that is not merged and is not whole, a presentation cut off in the middle: the newer would stand over the good one. What a
+/// person or a script wrote under that ending (a world's files, a skill's) is theirs.
 #[must_use]
-pub fn reads(rule: ConflictRule, bytes: &[u8]) -> bool {
-    if matches!(rule, ConflictRule::Newer | ConflictRule::KeepBoth) {
+pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
+    let own = path.strip_suffix(".json").is_some() && !path.starts_with("world/") && !path.starts_with("ai/skills/");
+    if rule == ConflictRule::KeepBoth || (rule == ConflictRule::Newer && !own) {
         return true;
     }
     let Ok(text) = std::str::from_utf8(bytes) else { return false };
@@ -142,6 +147,8 @@ pub fn reads(rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::Suggestions => suggestions(None, bytes, bytes).is_ok_and(|out| out.is_some()),
         ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
+        ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
+        ConflictRule::Newer => json::parse_strict(text).is_ok(),
         _ => true,
     }
 }
@@ -173,9 +180,11 @@ pub fn predictions(base: Option<&str>, mine: &str, theirs: &str) -> String {
 /// the other side merged away follows its forward.
 #[must_use]
 pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
-    let m = playbook::read(Some(mine), "")?;
-    let t = playbook::read(Some(theirs), &m.deck_id)?;
-    let b = base.and_then(|b| playbook::read(Some(b), &m.deck_id));
+    let mut m = playbook::read(Some(mine), "")?;
+    let mut t = playbook::read(Some(theirs), &m.deck_id)?;
+    let mut b = base.and_then(|b| playbook::read(Some(b), &m.deck_id));
+    // Two different entries under one id both stay.
+    playbook_twins::apart(&mut b, &mut m, &mut t);
     let base_by = b.as_ref().map(by_id).unwrap_or_default();
     let (mine_by, theirs_by) = (by_id(&m), by_id(&t));
     // Each forward three ways, as the guide's are: a merge undone on one device stays undone.
@@ -222,8 +231,7 @@ pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> 
         if e.updated_at <= s.updated_at {
             continue;
         }
-        let sources =
-            distinct_by(s.sources.iter().chain(&e.sources).cloned(), |x| kotlin::lowercase(kotlin::trim(&x.ref_)));
+        let sources = distinct_by(s.sources.iter().chain(&e.sources).cloned(), named);
         let check = e.check.clone().or_else(|| s.check.clone());
         *s = Play { id: s.id.clone(), sources, check, ..e.clone() };
     }
@@ -257,15 +265,42 @@ fn stands(base: Option<&Play>, e: &Play, other: &Play) -> Play {
     let swept = |one: &Play| base.is_some_and(|was| one.updated_at == was.updated_at);
     match one {
         Some(one) if !swept(one) => one.clone(),
-        _ => pick(e, other),
+        _ => pick(e, other, base),
     }
 }
 
-/// Of two copies of one entry: the newer edit; a tie to the one whose check proves what it holds; then the larger
-/// encoding, so every device lands on the same.
-fn pick(a: &Play, b: &Play) -> Play {
-    let written =
-        |p: &Play| kotlinx::encode(p, &Config { encode_defaults: true, ..Config::DEFAULT }).unwrap_or_default();
+/// Of two copies of one entry, `was` the one both had: learned on both in the same words, it is one with both sources; where
+/// only one of them changed its words since, that is the change, whatever the stamps say (an undo puts the old one back).
+fn pick(a: &Play, b: &Play, was: Option<&Play>) -> Play {
+    match was {
+        None if playbook_ids::same(a, b) => {
+            let newer = newer(a, b);
+            let all = newer.sources.iter().chain(&a.sources).chain(&b.sources).cloned();
+            let sources = distinct_by(all, named);
+            Play { sources, ..newer }
+        }
+        Some(was) if playbook_ids::same(a, was) != playbook_ids::same(b, was) => {
+            let changed = if playbook_ids::same(a, was) { b } else { a };
+            // No time moved is no edit: the fuller copy stands ([`stands`]).
+            if changed.updated_at == was.updated_at { newer(a, b) } else { changed.clone() }
+        }
+        _ => newer(a, b),
+    }
+}
+
+/// What a source is known by, however it is spelt.
+fn named(x: &Source) -> String {
+    kotlin::lowercase(kotlin::trim(&x.ref_))
+}
+
+/// `p` whole, as two are put in one order on every device.
+pub(super) fn written(p: &Play) -> String {
+    kotlinx::encode(p, &Config { encode_defaults: true, ..Config::DEFAULT }).unwrap_or_default()
+}
+
+/// The newer edit; a tie to the one whose check proves what it holds; then the larger encoding, so every device lands on the
+/// same.
+fn newer(a: &Play, b: &Play) -> Play {
     let order = a.updated_at.cmp(&b.updated_at).then_with(|| a.checked().cmp(&b.checked()));
     let order = order.then_with(|| kotlin::compare(&written(a), &written(b)));
     if order == Ordering::Less { b.clone() } else { a.clone() }

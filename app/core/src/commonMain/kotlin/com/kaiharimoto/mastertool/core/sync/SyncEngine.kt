@@ -137,7 +137,7 @@ class SyncEngine(
                 return
             }
             // Settings and Prep are looked at by who holds them (`takes`).
-            if (bytes != null && rule != ConflictRule.MERGE && !SyncMerges.reads(rule, bytes)) return waits(path)
+            if (bytes != null && rule != ConflictRule.MERGE && !SyncMerges.reads(path, rule, bytes)) return waits(path)
             if (!install(path, bytes)) return refuse(path)
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
@@ -185,7 +185,7 @@ class SyncEngine(
                 is SyncPlan.Step.Send -> {
                     val bytes = current(step.path)
                     val rule = local.rule(step.path)
-                    if (!SyncMerges.reads(rule, bytes)) {
+                    if (!SyncMerges.reads(step.path, rule, bytes)) {
                         waits(step.path)
                         continue
                     }
@@ -206,8 +206,8 @@ class SyncEngine(
                         continue
                     }
                     val rule = local.rule(step.path)
-                    val here = SyncMerges.reads(rule, mine)
-                    val there = SyncMerges.reads(rule, theirs)
+                    val here = SyncMerges.reads(step.path, rule, mine)
+                    val there = SyncMerges.reads(step.path, rule, theirs)
                     // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.
                     if (if (rule.isGuide) !here && !there else !here || !there) {
                         waits(step.path)

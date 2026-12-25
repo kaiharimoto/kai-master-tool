@@ -29,11 +29,22 @@ fn store_of(at: &str) -> &str {
     &at[..parts.next().filter(|_| two).unwrap_or(first)]
 }
 
+/// What stands at `at`, saying `word`: a document that reads, where one that does not would wait.
+fn made(at: &str, word: &str) -> String {
+    match at {
+        "ai/playbooks/a.json" => {
+            format!(r#"{{"deckId":"a","entries":[{{"id":"p-1","kind":"PRINCIPLE","title":"{word}"}}]}}"#)
+        }
+        "ai/evidence/a.json" => format!(r#"[{{"entry":"{word}"}}]"#),
+        _ => format!(r#"{{"made":"{word}"}}"#),
+    }
+}
+
 /// Two devices that agree on every one of [`FILES`], and on another beside each.
 fn agreed() -> Pair {
     let pair = Pair::new();
     for at in FILES {
-        pair.desk.write(at, r#"{"made":"up"}"#);
+        pair.desk.write(at, &made(at, "up"));
     }
     pair.settle();
     pair
@@ -73,7 +84,7 @@ fn an_older_copy_of_a_store_undoes_nothing_there() {
         let from = pair.desk.root.file_path(folder).expect("its place");
         let kept = pair.desk.dir.path().join("older");
         over_the_switch::copy(&from, &kept, ("", ""));
-        pair.phone.write(at, r#"{"made":"up","since":"there"}"#);
+        pair.phone.write(at, &made(at, "since there"));
         pair.settle();
         gone(&pair.desk, folder);
         over_the_switch::copy(&kept, &from, ("", ""));
@@ -155,7 +166,7 @@ fn a_store_that_goes_in_the_middle_of_a_sync_is_met_afresh_by_the_next() {
 fn forget_the_marks(device: &Device) {
     device.root.remove_file("sync/folders.json").expect("agreed");
     for at in FILES {
-        let _ = device.root.remove_file(&format!("{}/{}", store_of(at), sync::STORE_MARK));
+        let _ = device.root.remove_file(&format!("{}/{}", store_of(at), neue_profile::STORE_MARK));
     }
 }
 
@@ -193,7 +204,7 @@ fn a_mark_never_travels() {
 /// Every file of `pair`'s desk edited, and both synced: whether each edit is on both.
 fn edits_stay(pair: &Pair, when: &str) {
     for at in FILES {
-        pair.desk.write(at, r#"{"made":"up","since":"here"}"#);
+        pair.desk.write(at, &made(at, "since here"));
     }
     pair.settle();
     for device in [&pair.desk, &pair.phone] {

@@ -198,7 +198,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(rule, b)) {",
+        from: "if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {",
         to: "if false {",
         what: "what does not read is written over what does",
     },
@@ -208,5 +208,26 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if !self.snapshot.contains_key(path) {\n            self.agreed.remove(path);\n        }",
         to: "",
         what: "what waits in the store goes out as deleted",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),",
+        to: "ConflictRule::Shootout => true,",
+        what: "judged hands cut off in the middle go out over whole ones",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "ConflictRule::Newer => json::parse_strict(text).is_ok(),",
+        to: "ConflictRule::Newer => true,",
+        what: "a presentation cut off in the middle goes out over a whole one",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "&& !path.starts_with(\"world/\") && !path.starts_with(\"ai/skills/\")",
+        to: "",
+        what: "what a script wrote in a world is held to the app's own form",
     },
 ];

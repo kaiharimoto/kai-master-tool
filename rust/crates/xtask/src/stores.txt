@@ -162,6 +162,8 @@ duel/current.json | The duel in play | opened | neue-pages/src/pages/duel/duels.
   neue/world/WorldSnapshot.kt : @"duel"
   neue/backup/BackupCenter.kt : @"duel"
   neue/sync/NeueSyncLocal.kt : @"duel"
+duel/logged.txt | The duels already counted in Prep | opened | neue-pages/src/pages/duel/records.rs :: LOGGED
+  neue/duel/Duels.kt : logged.txt
 duel/lines.txt | Lines typed lately at the table | opened | neue-pages/src/pages/duel/spotlight.rs :: lines.txt
   neue/duel/Duels.kt : lines.txt
 duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/duel/duels.rs :: house_rulings::PATH

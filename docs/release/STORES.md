@@ -12,9 +12,9 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 7 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 74 |
+| The Rust app opens these | 76 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 4 |
+| This device's own workings, nothing to move | 3 |
 
 ## The Rust app cannot read these yet
 
@@ -75,6 +75,7 @@ another thing's own id.
 | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
+| `duel/logged.txt` | The duels already counted in Prep | `neue-pages/src/pages/duel/records.rs` |
 | `duel/lines.txt` | Lines typed lately at the table | `neue-pages/src/pages/duel/spotlight.rs` |
 | `duel/rulings.json` | The table's house rulings | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/replays/*.json` | Replays | `neue-pages/src/pages/duel/replays.rs` |
@@ -130,5 +131,4 @@ another thing's own id.
 | --- | --- |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
-| `operator/tunnel.txt` | Which tunnel program the app began, so that the next start can end one left running |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |

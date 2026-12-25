@@ -29,9 +29,6 @@ pub(crate) const JSON: Config =
 
 /// `Sync.DEVICES`: the folder of the devices' manifests.
 pub const DEVICES: &str = "devices";
-/// `Sync.STORE_MARK`: the file in a folder of this device's that says which folder sync last agreed with. It never travels, and whoever
-/// empties the folder leaves it.
-pub const STORE_MARK: &str = ".agreed";
 /// `Sync.BLOBS`: the folder of the items' contents.
 pub const BLOBS: &str = "blobs";
 /// `Sync.GUIDE_RECOVERY`: where the originals of a guide two edits met in are kept.

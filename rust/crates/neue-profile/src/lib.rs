@@ -56,6 +56,10 @@ pub mod lock;
 
 use lexical::{Lexical, fold};
 
+/// `Sync.STORE_MARK`: the file in a folder of this device's that says which folder sync last agreed with. It never travels, and whoever
+/// empties the folder leaves it.
+pub const STORE_MARK: &str = ".agreed";
+
 /// Names the preview's data folder, instead of the default. It passes every check the default passes.
 pub const DIR_ENV: &str = "NEUE_RS_DATA_DIR";
 

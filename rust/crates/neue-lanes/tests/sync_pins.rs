@@ -208,6 +208,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "neue_profile::STORE_MARK",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/Sync.kt",
+        &["const val STORE_MARK = \".agreed\""],
+    ),
+    (
         "neue_pages::sync::memory",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt",
         &[

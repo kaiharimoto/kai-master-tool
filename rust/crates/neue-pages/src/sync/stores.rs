@@ -10,8 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::kotlinx::Map;
-use neue_core::sync::sync::{self, STORE_MARK, SyncState, Version};
-use neue_profile::DataRoot;
+use neue_core::sync::sync::{self, SyncState, Version};
+use neue_profile::{DataRoot, STORE_MARK};
 
 use super::items::{FOLDERS, travels};
 

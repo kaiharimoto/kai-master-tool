@@ -1104,6 +1104,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/playbook/playbook.rs", "Going"),
     ("ai/playbook/playbook.rs", "Confidence"),
     ("ai/playbook/playbook_edits.rs", "playbook_edits"),
+    ("ai/playbook/playbook_ids.rs", "playbook_ids"),
     ("ai/playbook/playbook_names.rs", "playbook_names"),
     ("ai/playbook/playbook_search.rs", "playbook_search"),
     ("ai/playbook/line_hints.rs", "line_hints"),

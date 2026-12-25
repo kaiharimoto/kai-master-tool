@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutLog
 import com.kaiharimoto.mastertool.core.sync.ConflictRule
 import com.kaiharimoto.mastertool.core.sync.GuideHistory
 import com.kaiharimoto.mastertool.core.sync.GuideMerge
@@ -258,8 +260,9 @@ internal object ParitySyncEngine {
             ask("each publishes $path, one a deletion", unseen(path, texts[0], null, texts[2]), unseen(path, texts[0], texts[1], null))
         }
         // One side does not read: it waits, and what stands beside it goes on.
-        val waiting = listOf("ai/reports/a.json", "ai/predictions.json", "ai/playbooks/a.json", "ai/evidence/a.json", "ai/schedules.json", "ai/brain/a/items.json", "ai/brain/a/archive.json", "ai/guides/fox.suggestions.json", "ai/feedback.jsonl", "ai/MEMORY.md", "prefs/neue.json", BOOK, NOTES)
-        val whole = { path: String -> when { path == BOOK -> book; path.endsWith(".md") || path.endsWith(".jsonl") -> ""; path.contains("brain/a/items") || path.contains("prefs/") || path.contains("suggestions") || path.contains("predictions") || path == NOTES -> "{}"; path.contains("playbooks") -> "{\"deckId\":\"a\"}"; else -> "[]" } }
+        val waiting = listOf("ai/reports/a.json", "ai/predictions.json", "ai/playbooks/a.json", "ai/evidence/a.json", "ai/schedules.json", "ai/brain/a/items.json", "ai/brain/a/archive.json", "ai/guides/fox.suggestions.json", "ai/feedback.jsonl", "ai/MEMORY.md", "prefs/neue.json", BOOK, NOTES,
+            "shootout/a/alone.json", "present/p.json", "ai/proposals/a.json", "ai/exams/a.json", "world/a.json", "ai/skills/a/a.json", "present/p.txt")
+        val whole = { path: String -> when { path == BOOK -> book; path.startsWith("shootout/") -> ShootoutCodec.encode(ShootoutLog(deck = "a")); path.endsWith(".md") || path.endsWith(".jsonl") -> ""; path.contains("brain/a/items") || path.contains("prefs/") || path.contains("suggestions") || path.contains("predictions") || path == NOTES -> "{}"; path.contains("playbooks") -> "{\"deckId\":\"a\"}"; else -> "[]" } }
         for (path in waiting) for ((what, bad) in listOf("cut off" to "[{\"a\"", "no text" to "hex:7bff7d")) {
             ask("$path here $what, and changed there", shared(path to whole(path), "webs/w.json" to "{}"), listOf(put("desk", path, bad), put("desk", "webs/w.json", "{\"n\":1}"), sync("desk"), put("phone", path, whole(path) + " "), sync("phone")), rounds("desk", "phone"), listOf(put("desk", path, whole(path) + "  ")), rounds("desk", "phone"))
             ask("$path $what in the store", shared(path to whole(path)), listOf(plant("blobs/${sha(bad)}", bad), plant("devices/tab.json", text(Manifest("tab", "Tab", 9, mapOf(path to Version(sha(bad), 900, "tab"), "webs/t.json" to Version(sha("{}"), 900, "tab"))))), plant("blobs/${sha("{}")}", "{}"), sync("desk"), put("phone", path, whole(path) + " "), sync("phone")), rounds("desk", "phone"))

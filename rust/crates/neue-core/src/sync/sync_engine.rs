@@ -364,7 +364,7 @@ impl Pass<'_> {
             return self.send(path, &keep, now);
         }
         // Settings and Prep are looked at by who holds them, and kept on the shelf.
-        if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(rule, b)) {
+        if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {
             self.waits(path);
             return Ok(());
         }
@@ -400,7 +400,7 @@ impl Pass<'_> {
             Step::Send { path, at, .. } => {
                 let bytes = self.current(&path)?;
                 let rule = self.engine.local.rule(&path);
-                if !sync_merges::reads(rule, &bytes) {
+                if !sync_merges::reads(&path, rule, &bytes) {
                     self.waits(&path);
                     return Ok(());
                 }
@@ -431,7 +431,7 @@ impl Pass<'_> {
         let mine = self.current(path)?;
         let theirs = self.fetch(remote)?;
         let rule = self.engine.local.rule(path);
-        let (here, there) = (sync_merges::reads(rule, &mine), sync_merges::reads(rule, &theirs));
+        let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));
         // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.
         if if rule.is_guide() { !here && !there } else { !here || !there } {
             self.waits(path);

@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -151,10 +152,13 @@ object SyncMerges {
 
     /**
      * Whether [bytes] read as what [rule] merges. One that does not, on either side, is never merged, written over or sent: it
-     * waits as it is, and everything else syncs (B145, B146).
+     * waits as it is, and everything else syncs (B145, B146). Nor does a document of the app's own that is not merged and is not
+     * whole, a presentation cut off in the middle: the newer would stand over the good one. What a person or a script wrote under
+     * that ending (a world's files, a skill's) is theirs.
      */
-    fun reads(rule: ConflictRule, bytes: ByteArray): Boolean {
-        if (rule == ConflictRule.NEWER || rule == ConflictRule.KEEP_BOTH) return true
+    fun reads(path: String, rule: ConflictRule, bytes: ByteArray): Boolean {
+        val own = path.endsWith(".json") && !path.startsWith("world/") && !path.startsWith("ai/skills/")
+        if (rule == ConflictRule.KEEP_BOTH || rule == ConflictRule.NEWER && !own) return true
         val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return false
         return when (rule) {
             ConflictRule.REPORTS -> ReportLog.readOrNull(text) != null
@@ -167,6 +171,8 @@ object SyncMerges {
             ConflictRule.SUGGESTIONS -> suggestions(null, bytes, bytes) != null
             ConflictRule.GUIDE_BOOK, ConflictRule.GUIDE_NOTES -> GuideMerge.read(rule, bytes) != null
             ConflictRule.MERGE -> runCatching { Sync.json.parseToJsonElement(text) as? JsonObject }.getOrNull() != null
+            ConflictRule.SHOOTOUT -> ShootoutCodec.decode(text) != null
+            ConflictRule.NEWER -> runCatching { Sync.json.parseToJsonElement(text) }.isSuccess
             else -> true
         }
     }
@@ -191,12 +197,13 @@ object SyncMerges {
      * note on another lost one side's entries). An entry either side added stays; one either side removed since [base] goes;
      * one only one side changed is that side's, and one both changed goes to the newer `updatedAt` (a check set or removed stamps it, so a refutation beats the proof it
      * refuted), a tie to the side whose check proves what it holds, then to the larger encoding — so every device lands on
-     * the same result. Ids are never reused: `next` is the largest. Null when a side cannot be read: never merged into.
+     * the same result. Two different entries under one id both stay ([PlaybookTwins]). Ids are never reused: `next` is the
+     * largest. Null when a side cannot be read: never merged into.
      */
     fun playbook(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
-        val m = PlaybookCodec.read(mine.decodeToString(), "") ?: return null
-        val t = PlaybookCodec.read(theirs.decodeToString(), m.deckId) ?: return null
-        val b = base?.let { PlaybookCodec.read(it.decodeToString(), m.deckId) }
+        val read = PlaybookCodec.read(mine.decodeToString(), "") ?: return null
+        val other = PlaybookCodec.read(theirs.decodeToString(), read.deckId) ?: return null
+        val (b, m, t) = PlaybookTwins.apart(base?.let { PlaybookCodec.read(it.decodeToString(), read.deckId) }, read, other)
         val baseIds = b?.entries?.map { it.id }?.toHashSet().orEmpty()
         val mineById = m.entries.associateBy { it.id }
         val theirsById = t.entries.associateBy { it.id }
@@ -224,10 +231,9 @@ object SyncMerges {
             out += if (other == null || other == e) e else {
                 val was = baseById[e.id]
                 val stands = takesTheirs(was, e, other)?.let { if (it) other else e }
-                // No time moved is no edit: an older app that writes the file drops every field it does not know from every
-                // entry, and one of 1.2.5–1.2.7 swept checks away. Then the fuller copy is [pick]'s.
+                // No time moved is no edit: which copy stands is [pick]'s.
                 val swept = stands != null && was != null && stands.updatedAt == was.updatedAt
-                if (stands == null || swept) pick(e, other) else stands
+                if (stands == null || swept) pick(e, other, was) else stands
             }
         }
         t.entries.filter { it.id !in mineById && it.id !in gone && it.id !in forwards }.forEach { out += it }
@@ -292,16 +298,30 @@ object SyncMerges {
 
     private val scheduleJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    private fun pick(a: Play, b: Play): Play {
+    private fun pick(a: Play, b: Play, was: Play?): Play {
+        // Learned on both in the same words: one entry, with both sources.
+        if (was == null && PlaybookIds.same(a, b)) {
+            val newer = newer(a, b)
+            return newer.copy(sources = (newer.sources + a.sources + b.sources).distinctBy { it.ref.trim().lowercase() })
+        }
+        // Only one of them changed its words since: that is the change, whatever the stamps say (an undo puts the old one back). But no
+        // time moved is no edit: an older app that writes the file drops every field it does not know from every entry, and one of
+        // 1.2.5–1.2.7 swept checks away. Then the fuller copy stands.
+        val changed = if (was == null || PlaybookIds.same(a, was) == PlaybookIds.same(b, was)) null else if (PlaybookIds.same(a, was)) b else a
+        return changed?.takeIf { it.updatedAt != was?.updatedAt } ?: newer(a, b)
+    }
+
+    private fun newer(a: Play, b: Play): Play {
         // The newer edit wins: setting and removing a check both stamp the time (wave 1), so a check taken away because the
         // line no longer follows beats the older proof it refuted.
         if (a.updatedAt != b.updatedAt) return if (a.updatedAt > b.updatedAt) a else b
         // A tie: the side whose check proves what it holds (a device of 1.2.5–1.2.7 stripped checks without stamping).
         if (a.checked != b.checked) return if (a.checked) a else b
-        val ea = entryJson.encodeToString(Play.serializer(), a)
-        val eb = entryJson.encodeToString(Play.serializer(), b)
-        return if (ea >= eb) a else b
+        return if (written(a) >= written(b)) a else b
     }
+
+    /** [p] whole, as two are put in one order on every device. */
+    internal fun written(p: Play): String = entryJson.encodeToString(Play.serializer(), p)
 
     private val entryJson = Json { encodeDefaults = true }
     private val ledgerJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; isLenient = true; coerceInputValues = true }

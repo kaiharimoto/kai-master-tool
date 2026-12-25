@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use neue_core::sync::sync::STORE_MARK;
+use neue_profile::STORE_MARK;
 use neue_profile::{DataRoot, Refusal};
 
 use super::Files;

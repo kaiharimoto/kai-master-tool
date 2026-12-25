@@ -250,10 +250,11 @@ fn what_one_device_has_the_other_gets() {
         "present/p.json",
         "duel/replays/r.json",
         "world/w/world.json",
-        "shootout/a/x.json",
+        "shootout/a/x.priors.json",
         "deckversions/a/v.json",
     ] {
-        pair.desk.write(at, at);
+        // One that is a document has to be whole.
+        pair.desk.write(at, &if at.contains(".json") { format!("{at:?}") } else { at.to_string() });
     }
     let auto_save = {
         let app = &mut *pair.desk.app.borrow_mut();
@@ -336,7 +337,7 @@ const DEEDS: [(&str, Deed); 7] = [
             if d.name == "Desk" { "- One.\n- From the desk.\n" } else { "- One.\n- From the phone.\n" },
         );
     }),
-    ("changes a file", |d| d.write("shootout/a/x.json", d.name)),
+    ("changes a file", |d| d.write("shootout/a/x.priors.json", &format!("{:?}", d.name))),
 ];
 
 /// Every pair of deeds, the desk's sync first and the phone's first, by a clock that is right and by one an hour behind.
@@ -350,7 +351,7 @@ fn every_order_of_edits_settles_and_loses_nothing() {
                 let pair = Pair::new();
                 pair.desk.deck("a", "Moss", &[1]);
                 pair.desk.write("ai/MEMORY.md", "- One.\n");
-                pair.desk.write("shootout/a/x.json", "before");
+                pair.desk.write("shootout/a/x.priors.json", "\"before\"");
                 pair.settle();
                 desk(&pair.desk);
                 let hour = if behind { 3_600_000 } else { 0 };
@@ -825,14 +826,14 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
     pair.desk.deck("d", "Old", &[1]);
     pair.settle();
     let strange = [
-        ("newkind/x.json", "a kind of file of a later year"),
+        ("newkind/x.json", r#"["a kind of file of a later year"]"#),
         ("decks/d.json", r#"{"name":["no","longer","a","word"]}"#),
         ("decks/e.json", "[]"),
         ("webs/w.json", r#"{"id":"w","entries":"another shape"}"#),
         ("prefs/prep.json", "not a Prep"),
         ("prefs/neue.json", r#"{"theme":["no","longer","a","word"]}"#),
         ("prefs/format.json", "not a format"),
-        ("secrets/credentials.json", "never written here"),
+        ("secrets/credentials.json", r#"["never written here"]"#),
         ("../outside.txt", "nor there"),
         ("ai/../../outside.txt", "nor there"),
     ];
@@ -1060,24 +1061,27 @@ fn settings_that_cannot_be_kept_here_are_said_and_nothing_older_goes_out_over_th
 #[test]
 fn what_changes_here_while_its_newer_version_is_on_its_way_is_kept() {
     let pair = Pair::new();
-    pair.desk.write("shootout/a/x.json", "one");
+    pair.desk.write("shootout/a/x.priors.json", "\"one\"");
     pair.desk.deck("a", "Moss", &[1]);
     pair.settle();
     for (theirs, mine) in [
-        (Box::new(|d: &Device| d.write("shootout/a/x.json", "theirs")) as Box<dyn Fn(&Device)>, "file"),
+        (Box::new(|d: &Device| d.write("shootout/a/x.priors.json", "\"theirs\"")) as Box<dyn Fn(&Device)>, "file"),
         (Box::new(|d: &Device| d.deck("a", "Theirs", &[2])), "deck"),
     ] {
         theirs(&pair.phone);
         pair.sync(&pair.phone);
-        let deed: Deed =
-            if mine == "file" { |d| d.write("shootout/a/x.json", "mine") } else { |d| d.deck("a", "Mine", &[3]) };
+        let deed: Deed = if mine == "file" {
+            |d| d.write("shootout/a/x.priors.json", "\"mine\"")
+        } else {
+            |d| d.deck("a", "Mine", &[3])
+        };
         let place = pair.place();
         let place = Meanwhile { place: &place, happens: Cell::new(Some(Box::new(|| deed(&pair.desk)))) };
         assert_eq!(pair.desk.sync(&place).expect_err("stopped").to_string(), window::MOVED);
         pair.settle();
     }
     // The file's newer stands, and the decks are both there.
-    assert_eq!(pair.phone.read("shootout/a/x.json").as_deref(), Some("mine"));
+    assert_eq!(pair.phone.read("shootout/a/x.priors.json").as_deref(), Some("\"mine\""));
     let decks = pair.phone.decks();
     assert!(decks.contains(&"Mine".to_string()) && decks.iter().any(|d| d.starts_with("Theirs (from")), "{decks:?}");
 }
@@ -1226,8 +1230,8 @@ fn what_was_agreed_is_one_places_and_one_librarys() {
 fn a_folder_that_is_not_there_itself_deletes_nothing() {
     let moved = |of: &str, says: &str, make: fn(&Path)| {
         let pair = Pair::new();
-        pair.desk.write("duel/replays/r.json", "a replay");
-        pair.desk.write("deckversions/a/v.json", "a version");
+        pair.desk.write("duel/replays/r.json", "[1]");
+        pair.desk.write("deckversions/a/v.json", "[2]");
         pair.settle();
         let at = pair.desk.dir.path().join("data").join(of);
         std::fs::rename(&at, pair.desk.dir.path().join("elsewhere")).expect("moved");
@@ -1235,8 +1239,8 @@ fn a_folder_that_is_not_there_itself_deletes_nothing() {
         let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
         assert!(why.contains(says), "{why}");
         pair.sync(&pair.phone);
-        assert_eq!(pair.phone.read("duel/replays/r.json").as_deref(), Some("a replay"));
-        assert_eq!(pair.phone.read("deckversions/a/v.json").as_deref(), Some("a version"));
+        assert_eq!(pair.phone.read("duel/replays/r.json").as_deref(), Some("[1]"));
+        assert_eq!(pair.phone.read("deckversions/a/v.json").as_deref(), Some("[2]"));
     };
     moved("duel", "\u{201c}duel\u{201d}", |at| std::fs::write(at, "in the way").expect("written"));
     #[cfg(unix)]
