@@ -2,8 +2,8 @@
 //! and the window: its head, one of the seven bodies a question has, and its foot. And the strip Shift Q asks on, while a
 //! written link stands. What each press does is [`super::shortcuts`]'.
 //!
-//! What it names is what the eyes at the table's screen may see ([`Duels::names_it`]), where Kotlin asks only the seat that
-//! chooses.
+//! What it names is what the eyes at the table's screen may see ([`Duels::names_it`]), not what the seat that chooses
+//! has.
 
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{Pile, Place, Zone};
