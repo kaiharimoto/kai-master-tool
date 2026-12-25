@@ -11,7 +11,7 @@ use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::practice_plan::Kind;
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
 use neue_core::prep::prep_plan::Item;
-use neue_core::prep::{pct, policy, prep_plan};
+use neue_core::prep::{pct, policy, prep_plan, weak_spot};
 use neue_core::stored::generated::PrepEvent;
 use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_kit::kit::Role;
@@ -53,12 +53,18 @@ const METHODS: [(&str, &str); 3] =
     [(DECKLIST_PAPER, "Paper"), (DECKLIST_NEURON, "NEURON"), (DECKLIST_ONLINE, "Online")];
 /// Beside a date that is none.
 const NO_DATE: &str = "not a date: write it as 2027-01-31";
-/// Why those games: the weakest matchup is another question, and strangers took this one for it.
-pub(super) const TELL: &str = "There the app knows least of your chances, which is not where you lose most";
 /// Practising is worth naming from half a point of the range on.
 const WORTH: f64 = 0.5;
 
 // ---- what is changed --------------------------------------------------------------------------------------------------
+
+/// The same for a choice: the one in force already, pressed again, is no change.
+fn choose(app: &mut App, change: impl Fn(PrepEvent) -> PrepEvent) {
+    let now = app.held::<Kept>().and_then(|prep| prep.active());
+    if now.is_some_and(|event| change(event.clone()) != *event) {
+        put(app, change);
+    }
+}
 
 /// The event being prepared for made what `change` makes of it, written a moment after the last key.
 fn put(app: &mut App, change: impl FnOnce(PrepEvent) -> PrepEvent) {
@@ -159,7 +165,7 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
         PLAYERS => PrepEvent { attendance: number(said, 5).unwrap_or(0), ..e },
         REST => PrepEvent { other_share: percent(0), ..e },
         REST_WIN => PrepEvent { other_win: percent(50), ..e },
-        DUE => PrepEvent { deadline: some(kotlin::trim(said)), ..e },
+        DUE => PrepEvent { deadline: some(kotlin::trim_start(said)), ..e },
         CHECK_IN => PrepEvent { check_in: some(said), ..e },
         NOTES => PrepEvent { notes: said.to_string(), ..e },
         _ => e,
@@ -169,13 +175,13 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
 pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
     if let Some(tier) = at(TIER).and_then(|at| i32::try_from(at).ok()) {
-        put(app, |e| PrepEvent { tier: tier + 1, ..e });
+        choose(app, |e| PrepEvent { tier: tier + 1, ..e });
     } else if let Some(deck) = name.strip_prefix(OUT) {
         forget(app, deck);
     } else if let Some(at) = at(CLOCK) {
-        put(app, |e| PrepEvent { count_time: at == 1, ..e });
+        choose(app, |e| PrepEvent { count_time: at == 1, ..e });
     } else if let Some((method, _)) = at(METHOD).and_then(|at| METHODS.get(at)) {
-        put(app, |e| PrepEvent { decklist: (*method).to_string(), ..e });
+        choose(app, |e| PrepEvent { decklist: (*method).to_string(), ..e });
     } else {
         match name {
             WEB => app.menu = web_menu(app, drawn.under_choice(WEB)),
@@ -431,7 +437,7 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     } else if sheet.event.attendance == 0 {
         lines.push(sheet.quiet("Give the expected players for the chance of making the cut."));
     }
-    lines.extend(next_words(r, sheet.webs).map(|words| sheet.words(&format!("{words}. {TELL}."))));
+    lines.extend(practise(r, sheet.webs).iter().map(|words| sheet.words(words)));
     if let Some(o) = &r.other {
         let words = format!("{}% of the room is decks you have not named, at {}.", o.share, pct(o.match_win));
         lines.push(sheet.quiet(&words));
@@ -476,19 +482,27 @@ pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
     })
 }
 
-/// The games that narrow the range most, while they narrow it by anything.
-pub(in crate::pages) fn next_words(r: &Reading, webs: &Webs) -> Option<String> {
-    let step = r.next.as_ref().filter(|step| step.gain() >= WORTH)?;
+/// What to practise, for the two reasons there are: the turn lost most, and the games that narrow the range most, while they
+/// narrow it by anything. Said as one, the second was taken for the first, by a player who had lost twice on the other turn.
+pub(in crate::pages) fn practise(r: &Reading, webs: &Webs) -> Vec<String> {
     // A deck no practice game has named is known to the games by its id alone.
-    let deck = webs.deck(&step.opponent).filter(|_| step.name == step.opponent);
-    let name = deck.map_or(step.name.as_str(), |d| d.entry.name.as_str());
-    let kind = match step.kind {
-        Kind::G1First => "first games of a match, going first,",
-        Kind::G1Second => "first games of a match, going second,",
-        Kind::SidedFirst => "games after siding, going first,",
-        Kind::SidedSecond => "games after siding, going second,",
+    let name = |key: &str, kept: &str| {
+        let deck = webs.deck(key).filter(|_| kept == key);
+        deck.map_or_else(|| kept.to_string(), |d| d.entry.name.clone())
     };
-    Some(format!("Practise next: {} {kind} against {name}", step.games))
+    let weak = weak_spot::of(&r.rows, &r.shares)
+        .map(|spot| format!("Practise to get better: {}.", spot.words(&name(&spot.opponent, &spot.name))));
+    let step = r.next.as_ref().filter(|step| step.gain() >= WORTH).map(|step| {
+        let kind = match step.kind {
+            Kind::G1First => "Game 1s going first",
+            Kind::G1Second => "Game 1s going second",
+            Kind::SidedFirst => "games after siding, going first,",
+            Kind::SidedSecond => "games after siding, going second,",
+        };
+        let against = name(&step.opponent, &step.name);
+        format!("Practise to know your chances: {} {kind} against {against}.", step.games)
+    });
+    weak.into_iter().chain(step).collect()
 }
 
 /// Readings of Ai's code for the event's deck (`CodeReadingsBox`), beside the odds and never part of them.

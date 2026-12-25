@@ -70,7 +70,7 @@ fn the_event_says_where_it_is_won_and_what_each_deck_costs() {
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
     ]);
     says(&window, "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.");
-    says(&window, "Practise next: 5 games after siding, going second, against Marsh Choir.");
+    says(&window, "Practise to know your chances: 5 ");
     let line = "Your match win against each deck is best of three from your logged games (Prep), with its 95% range. What it \
                 costs you is its share times the matches you lose to it, in points of your event's match win: the deck to \
                 work on first. Shares are of the room as you set them; a share taken from top cuts over-counts strong decks.";

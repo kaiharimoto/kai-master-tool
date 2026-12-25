@@ -49,6 +49,11 @@ pub trait Files: Send + Sync {
     /// How long a file is, asked before it is read.
     fn size(&self, path: &str) -> Option<u64>;
 
+    /// When a file was last written; none where that is not known.
+    fn changed(&self, _path: &str) -> Option<i64> {
+        None
+    }
+
     /// The names in a folder.
     fn list(&self, folder: &str) -> Vec<String>;
 
@@ -58,6 +63,9 @@ pub trait Files: Send + Sync {
             let _ = self.write(&format!("{folder}/{name}"), None);
         }
     }
+
+    /// A folder gone, only if nothing at all is in it.
+    fn remove_empty(&self, _folder: &str) {}
 }
 
 /// A file the next writing stands on. One that is there and will not be read (another program holds it, or the disk fails) is

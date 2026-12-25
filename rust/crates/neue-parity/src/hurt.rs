@@ -425,6 +425,74 @@ pub fn told(document: &str) -> Vec<(String, String)> {
     out
 }
 
+/// How many of a list or a text a model says that says anything.
+const SAID: usize = 100_000;
+
+/// `input` with one thing in it as nobody would say it, by the tool's own `schema`: each number told as another, and each text
+/// and list of a hundred thousand. Each with the way to it.
+#[must_use]
+pub fn too_far(schema: &serde_json::Value, input: &serde_json::Value) -> Vec<(String, serde_json::Value)> {
+    let mut out = Vec::new();
+    let kind = schema["type"].as_str().unwrap_or_default();
+    match kind {
+        "integer" | "number" => out.extend(TOLD.iter().map(|n| (format!(" = {n}"), serde_json::Value::from(*n)))),
+        "string" if schema["enum"].is_null() => {
+            let word = input.as_str().filter(|s| !s.is_empty() && s.len() < 60).unwrap_or("Lantern Warden");
+            out.push((" long".into(), format!("{word}\n").repeat(SAID).into()));
+            out.push((" one word".into(), "a".repeat(SAID).into()));
+        }
+        "array" => {
+            let first = input.get(0).cloned().unwrap_or_else(|| made(&schema["items"]));
+            for (at, one) in too_far(&schema["items"], &first) {
+                let mut all = input.as_array().cloned().unwrap_or_default();
+                if all.is_empty() {
+                    all.push(one);
+                } else {
+                    all[0] = one;
+                }
+                out.push((format!("/{at}"), all.into()));
+            }
+            out.push((" many".into(), vec![first; SAID].into()));
+        }
+        "object" => {
+            for (key, of) in schema["properties"].as_object().into_iter().flatten() {
+                for (at, one) in too_far(of, &input[key]) {
+                    let mut whole = input.as_object().cloned().unwrap_or_default();
+                    whole.insert(key.clone(), one);
+                    out.push((format!("/{key}{at}"), whole.into()));
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// [`too_far`], of a schema and an input as they are written.
+///
+/// # Panics
+///
+/// One is not JSON.
+#[must_use]
+pub fn too_far_written(schema: &str, input: &str) -> Vec<(String, String)> {
+    let read = |text: &str| serde_json::from_str::<serde_json::Value>(text).expect("JSON");
+    too_far(&read(schema), &read(input)).into_iter().map(|(at, input)| (at, input.to_string())).collect()
+}
+
+/// The least a schema takes.
+fn made(schema: &serde_json::Value) -> serde_json::Value {
+    match schema["type"].as_str().unwrap_or_default() {
+        "integer" | "number" => 1.into(),
+        "boolean" => true.into(),
+        "array" => serde_json::Value::Array(Vec::new()),
+        "object" => {
+            let of = schema["properties"].as_object().into_iter().flatten();
+            serde_json::Value::Object(of.map(|(key, of)| (key.clone(), made(of))).collect())
+        }
+        _ => schema["enum"][0].as_str().unwrap_or("Lantern Warden").into(),
+    }
+}
+
 /// What the system says of this process's memory, in megabytes, where it does.
 fn held(what: &str) -> u64 {
     let told = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
@@ -460,6 +528,18 @@ mod tests {
         assert_eq!(kinds, ["/a//n = -1", "/a//m = -1", "/b/# = -1"]);
         assert_eq!(of[1].1, r#"{"a":[{"n":100000},{"m":null,"n":2}],"b":{"7":3,"8":4},"c":"5"}"#);
         assert!(told("no document").is_empty());
+    }
+
+    #[test]
+    fn a_tool_is_asked_too_much_of_everything_it_takes() {
+        let of: &str = r#"{"type":"object","properties":{"n":{"type":"integer"},"of":{"type":"string","enum":["a"]},
+            "ops":{"type":"array","items":{"type":"object","properties":{"word":{"type":"string"}}}}}}"#;
+        let all = too_far(&serde_json::from_str(of).expect("JSON"), &serde_json::json!({"of":"a"}));
+        let ways: Vec<_> = all.iter().map(|(at, _)| at.as_str()).filter(|at| !at.contains(" = ")).collect();
+        assert_eq!(ways, ["/ops//word long", "/ops//word one word", "/ops many"]);
+        assert_eq!(all.len(), 3 + TOLD.len());
+        assert!(all.iter().all(|(_, input)| input["of"] == "a"));
+        assert_eq!(all.last().expect("one").1["ops"].as_array().expect("a list").len(), SAID);
     }
 
     #[test]

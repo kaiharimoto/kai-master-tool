@@ -89,9 +89,10 @@ pub fn said(why: &Wrong) -> String {
     }
 }
 
-/// `failed(t, model)`: a failed request in words, and whether to try again.
+/// `failed(t, model)`: a failed request in words, and whether to try again. `base` is where the connection asks, which is what
+/// did not answer when the network fails (B633).
 #[must_use]
-pub fn failed(why: &Wrong, model: &str) -> BackendEvent {
+pub fn failed(why: &Wrong, model: &str, base: Option<&str>) -> BackendEvent {
     let (message, auth, retryable) = match why {
         Wrong::Service(status, body) => {
             let error = body.as_ref().and_then(Element::as_object).and_then(|o| o.get("error"));
@@ -106,7 +107,7 @@ pub fn failed(why: &Wrong, model: &str) -> BackendEvent {
         }
         Wrong::Thrown(t) if unreachable::is_network(t) => {
             let kind = t.kind.as_deref();
-            (unreachable::say(anthropic::HOME, t.message.as_deref().or(kind), kind), false, true)
+            (unreachable::say(anthropic::home(base), t.message.as_deref().or(kind), kind), false, true)
         }
         Wrong::Thrown(t) => (unreachable::unreadable("Anthropic", t), false, false),
     };
@@ -370,7 +371,7 @@ impl AnthropicStream {
     #[must_use]
     pub fn finish(&self, at: i64) -> Vec<BackendEvent> {
         let mut out = Vec::new();
-        let last = self.finished(at, &mut out).unwrap_or_else(|why| failed(&why, &self.model));
+        let last = self.finished(at, &mut out).unwrap_or_else(|why| failed(&why, &self.model, None));
         out.push(last);
         out
     }

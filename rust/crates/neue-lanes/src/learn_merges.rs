@@ -30,7 +30,7 @@ pub fn sync_merges(input: &Value) -> Value {
         json!(match text(input, "op") {
             "playbook" => sync_merges::playbook(base, mine, theirs),
             "ledger" => sync_merges::ledger(base, mine, theirs),
-            "predictions" => Some(sync_merges::predictions(mine, theirs)),
+            "predictions" => Some(sync_merges::predictions(base, mine, theirs)),
             "feedback" => Some(sync_merges::feedback(mine, theirs)),
             "marks" => sync_merges::brain_marks(base, mine, theirs),
             "archive" => sync_merges::brain_archive(base, mine, theirs),

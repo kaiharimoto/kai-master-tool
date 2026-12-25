@@ -19,7 +19,7 @@ use skia_safe::textlayout::TextAlign;
 use super::{Sheet, matchups};
 use crate::faces::Slot;
 use crate::field::{Field, Read};
-use crate::pages::prep::{self, call_words, cut_words, next_words};
+use crate::pages::prep::{self, call_words, cut_words, practise};
 use crate::parts;
 use crate::prep::{ALL_VERSIONS, Line, Prep};
 use crate::shootout::Shootouts;
@@ -160,8 +160,8 @@ fn whole(sheet: &Sheet<'_>, r: &Reading, narrow: bool) -> Node {
     let figure =
         vec![kit.label("Your match win", true), kit.title(&pct(i.point), false), kit.words(&range, false, false)];
     let figure = Node::column(0, Bias::START, figure).with(Modifier::Width(kit.px(if narrow { 140.0 } else { 220.0 })));
-    let said = [cut_words(r), next_words(r, sheet.webs).map(|words| format!("{words}."))];
-    let said = said.into_iter().flatten().map(|words| kit.words(&words, false, false)).collect();
+    let said =
+        cut_words(r).into_iter().chain(practise(r, sheet.webs)).map(|words| kit.words(&words, false, false)).collect();
     let said = Node::column(kit.px(4.0), Bias::START, said).weighted(1.0, true);
     Node::row(kit.px(16.0), Bias::CENTER, vec![figure, said]).with(Modifier::FillMaxWidth)
 }

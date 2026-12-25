@@ -15,9 +15,9 @@ and `neue-pages`' `tools_law`, `window_ways` and `decks` passed without a second
 | Kept answers | Hundreds of changed lines, and no way to tell whether they were meant | `--write` says each kind of change once, with its count |
 | Which lanes | The pages named some, and missed `crew-claims`, `desk-menu-bar`, `sync-items`, `stored-schema` | Run all, then write the ones named. The areas say what to expect |
 | Where in a list | A key in the middle of `ALL` moved 581 answers in place of 93; a tool in the middle 137 in place of 7 | New rows go at the end |
-| `stored-docs` | 928 answers moved by one setting, each a sum: nothing to read | Said, and in [switch](switch.md) to be mended while Kotlin can still write the words |
+| `stored-docs` | 928 answers moved by one setting, each a sum: nothing to read | `--words`, before the change |
 | A case of one's own | How to ask a lane something new | `"expect":null` |
 | Setting | Two lists in `--test settings` take the row, not one | Both named |
-| Setting, key | A picture moves (`settings_shots`, `frame`) and nothing can draw the new one | **Open**: a writer, in [switch](switch.md) |
-| Tool, setting | Four conversations in `--test tools` move (`agent_roles`, `context_status` twice, `get_settings`) | Said. **Open**: the same |
+| Setting, key | A picture moves (`settings_shots`, `frame`) and nothing could draw the new one | Built: `NEUE_ANSWERS_WRITE=1` |
+| Tool, setting | Four conversations in `--test tools` move (`agent_roles`, `context_status` twice, `get_settings`) | Said, and written the same way |
 | Tests to run | "The tests of the crates you touched" takes tens of minutes in `neue-pages` and `neue-lanes` | The area's page names them |

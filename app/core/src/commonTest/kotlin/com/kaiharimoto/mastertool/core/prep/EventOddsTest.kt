@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.prep
 
+import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.mastertool.core.world.MatchMath
 import kotlin.math.abs
 import kotlin.math.pow
@@ -136,5 +137,17 @@ class EventReadingTest {
         assertTrue(r.next != null)
         assertTrue(EventOdds.words(i, r.games).endsWith("10 games"))
         assertTrue("yubel" in r.calls)
+    }
+
+    /** With its shares given and no game played, "Practise next" named a deck by its id (B89). */
+    @Test
+    fun aDeckNobodyHasPlayedIsNamedAsItsWebHasIt() {
+        val entries = listOf(WebEntry("mine", mine = true), WebEntry("theirs", share = 40))
+        val event = PrepEvent("e", "", "")
+        fun next(names: Map<String, String>?) = EventOdds.read(emptyList(), entries, event, "mine", "Lab", draws = 10, names = names).next!!.name
+        assertEquals("Reeds", next(mapOf("theirs" to "Reeds")))
+        assertEquals("Untitled Deck", next(mapOf("theirs" to "")))
+        assertEquals("a deck", next(emptyMap()))
+        assertEquals("theirs", next(null))
     }
 }

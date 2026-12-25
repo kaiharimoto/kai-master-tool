@@ -349,7 +349,7 @@ impl OptimizeTable {
             condition: condition.clone(),
         };
         let name = |id: CardId| self.name(id);
-        let over = Over { main: &deck, groups: &self.groups, name: &name, searchers: None };
+        let over = Over { main: &deck, groups: &self.groups, name: &name, searchers: None, known: None };
         let problem = |why: String| format!("{why} Groups: {}.", self.group_names());
         if let Some(why) = goal_count::problem(&goal, over) {
             return Err(problem(why));

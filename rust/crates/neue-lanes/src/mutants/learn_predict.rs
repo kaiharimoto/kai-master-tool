@@ -18,6 +18,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-predict",
         file: PREDICT,
+        from: ".ok().map(|log| log.predictions),",
+        to: ".map_or(Some(Vec::new()), |log| Some(log.predictions)),",
+        what: "predictions that do not read taken for none",
+    },
+    Mutant {
+        lane: "ai-predict",
+        file: PREDICT,
         from: "ignore_unknown_keys: true, explicit_nulls: false",
         to: "explicit_nulls: false",
         what: "a newer build's predictions lost",

@@ -49,6 +49,7 @@ pub const INTERRUPTED: &str =
     "This call was interrupted when the app closed; whether it took effect is unknown. Check before repeating it.";
 /// `TRANSCRIPT`: a task's transcript in its folder.
 pub const TRANSCRIPT: &str = "session.json";
+const NO_REPORT: &str = "It ended without a report.";
 /// `TRANSCRIPT_CAP`: past this many characters a transcript is no longer kept, and its task no longer resumable.
 pub const TRANSCRIPT_CAP: usize = 2_000_000;
 
@@ -412,6 +413,14 @@ impl Crews {
         };
         held(&by.heard).clone_from(&start);
         self.keep(task, &file, &start, era, true)?;
+        // Its last words were written, and the app ended before its log said so: they are its report. Sent back to the model
+        // they would be a conversation that ends in its own words, which a provider refuses.
+        let done = |last: &&ChatTurn| agent.resumed && last.role == Role::Assistant && last.tool_uses().is_empty();
+        if let Some(last) = start.last().filter(done) {
+            let report = kotlin::trim(&assumptions::appended(&last.text(), &start)).to_string();
+            let failed = kotlin::is_blank(&last.text()).then(|| NO_REPORT.to_string());
+            return Ok(Outcome { report, failed, served: String::new() });
+        }
 
         let (name, soul) = (shared.app.name(), shared.app.soul());
         let system = format!("{}\n\n{}", prompt_builder::helper(&name, &soul), work.role.instructions);
@@ -443,7 +452,7 @@ impl Crews {
             (assumptions::appended(&words, &turns), None)
         } else if kotlin::is_blank(&report) {
             let words = assumptions::appended("", &turns);
-            (kotlin::trim(&words).to_string(), Some("It ended without a report.".to_string()))
+            (kotlin::trim(&words).to_string(), Some(NO_REPORT.to_string()))
         } else {
             (assumptions::appended(&report, &turns), None)
         };

@@ -53,6 +53,7 @@ trip of every store. What is left:
 | 32-bit phones and Macs before 11 stay on Kotlin; 2.0.0 on both tracks; 30 days of way back | R8, D1 to D5 |
 | Google Drive stands among the choices with no registration, and says so. The release's workflow stops without one | R7.10d; `.github/workflows/rust-release.yml:189` |
 | Three of the reader's 71 pictures stay out, since they would name a printed card | `docs/harness/DECISIONS.md` |
+| As the app closes, Rust tells every friend at the Lounge that kai closed it; Kotlin says nothing. Kept | The lead, 25 December; `lounge/host.rs`, `close` |
 | What a guest's page leaves out: Ai, zen, Shootout, takes, the original pictures | [LOUNGE-PAGE](LOUNGE-PAGE.md) |
 | Settings' dialogs stand over the whole window; a replay is stepped, saved and dated as R7 says, stage by stage | R7, each "Differences from Kotlin" |
 | The dimmed card at 0.354 and the zen picture `zen/drags`, each a hair from Kotlin's: listed, and may only shrink | R3; R7.11 |

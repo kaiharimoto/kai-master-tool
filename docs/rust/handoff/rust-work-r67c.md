@@ -205,9 +205,12 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   `tests/guide_walk.rs` (ignored), from `fixtures/ui/reader/browser.json`, which Kotlin's `GuideBrowserTest` writes with
   `NEUE_PARITY_WRITE=1`, and from the reader's `guide.json` through the app's own **HTML**. About ten minutes in Chromium.
 - **`tools/harness/guide.cjs`** takes `GUIDE_PAGES`, and so asks the Rust app's pages what it asks Kotlin's. The day Kotlin goes,
-  `browser.json` stays as it is, and `beside.py`, `GUIDE_KOTLIN` and the draft's job `kotlin` go.
+  `browser.json` stays as it is, and `beside.py`, `GUIDE_KOTLIN` and the workflow's job `kotlin` go.
 - **Held to Kotlin**: ten pages, byte for byte, after B890 and B891. The four `app-*` pages have no Kotlin page beside them: their
   pictures are JPEGs that each app makes with its own encoder.
-- **Run here in Chromium alone.** Firefox and WebKit are not on this machine and have never opened these pages: the draft
-  workflow, `tools/guide/guide-walk.yml`, is where they first would, and the walk may have to learn their ways. It has not run.
-- **Left**: B892. The walk lets such a name pass where the tile's label says it whole.
+- **Run here in Chromium alone.** Firefox and WebKit are not on this machine: `.github/workflows/guide-walk.yml` opens the pages in
+  them, on `claude/**` branches. Its first run (51736626119) told the walk two of Firefox's ways.
+- **Let pass**: the longest name of a card with no picture, cut in the deck's overview (B892). The rows under it say it whole.
+- **Then** B6, B7, B8, B660 and B892, in both apps: `docs/rust/BUGS.md` has each.
+- **After those** B841, B184, B12, B22, B158, B159, B893 and B894, in both apps. A refused step still stops the rest of a batch of
+  slide edits (B12), since a slide is named by its number and the later steps would land on the wrong one.

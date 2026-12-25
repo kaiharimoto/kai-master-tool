@@ -69,19 +69,24 @@ object DuelRules {
             DuelAction.ChainResolve -> {
                 val top = s.chain.lastOrNull() ?: return Outcome.Refused("There is no chain to resolve")
                 val chain = s.chain.dropLast(1)
+                // Its arrows are the ones left when the chain's cards went back unseen into the hand: never the old list, whose arrow
+                // would point at one of them again.
+                val now = if (chain.isEmpty()) s.rehidden() else s
                 ok(
-                    (if (chain.isEmpty()) s.rehidden() else s).copy(
+                    now.copy(
                         chain = chain,
-                        arrows = s.arrows.filterNot { top.uid != null && it.from == top.uid },
+                        arrows = now.arrows.filterNot { top.uid != null && it.from == top.uid },
                         locks = if (chain.isEmpty()) s.locks.filterNot { it.until == Lock.UNTIL_CHAIN } else s.locks,
-                        // Its card waits on the field until the chain is over.
-                        resolved = if (top.uid != null && top.uid !in s.resolved) s.resolved + top.uid else s.resolved,
+                        // Its card waits on the field until the chain is over; one back in the hand then waits for nothing.
+                        resolved = (if (top.uid != null && top.uid !in s.resolved) s.resolved + top.uid else s.resolved)
+                            .let { all -> if (chain.isEmpty()) all.filterNot { s.inHand(it) } else all },
                     ),
                 )
             }
             DuelAction.ChainClear -> {
                 val links = s.chain.mapNotNull { it.uid }.toSet()
-                ok(s.rehidden().copy(chain = emptyList(), arrows = s.arrows.filterNot { it.from in links }, locks = s.locks.filterNot { it.until == Lock.UNTIL_CHAIN }, resolved = emptyList()))
+                val now = s.rehidden()
+                ok(now.copy(chain = emptyList(), arrows = now.arrows.filterNot { it.from in links }, locks = s.locks.filterNot { it.until == Lock.UNTIL_CHAIN }, resolved = emptyList()))
             }
             is DuelAction.Keep -> ok(s.copy(resolved = s.resolved - a.uid))
             is DuelAction.Negate -> seatOk(s, a.seat) ?: when {
@@ -259,7 +264,9 @@ object DuelRules {
      * to being one of its owner's cards and takes a new veil, so it cannot be followed back into the hand (1.0.87).
      */
     private fun DuelState.rehidden(): DuelState =
-        reveiled((chain.mapNotNull { it.uid } + resolved).filter { u -> placeOf(u).let { it is Place.Pile && it.kind == PileKind.HAND } })
+        reveiled((chain.mapNotNull { it.uid } + resolved).filter { inHand(it) })
+
+    private fun DuelState.inHand(uid: Int): Boolean = placeOf(uid).let { it is Place.Pile && it.kind == PileKind.HAND }
 
     /**
      * [uids] take new veils, and nothing still points at them by an old one: an arrow or a chain link's target
@@ -353,11 +360,13 @@ object DuelRules {
     private fun token(s: DuelState, a: DuelAction.Token): Outcome {
         seatOk(s, a.seat)?.let { return it }
         if (a.to.kind == ZoneKind.FIELD) return Outcome.Refused("A token goes to a Monster Zone")
-        if (a.to.index !in 0 until zoneCount(a.to.kind)) return Outcome.Refused("No such zone")
+        if (a.to.seat !in 0..1 || a.to.index !in 0 until zoneCount(a.to.kind)) return Outcome.Refused("No such zone")
         if (s.at(a.to) != null) return Outcome.Refused("That zone is taken")
         // Stamped on commit (1.0.86), so a token put into the past never renumbers the ones after it; a log
         // written before has none, and takes the table's next uid as it did.
         val uid = a.uid ?: s.nextUid
+        // Past every number the table hands out, one a damaged file wrote would leave none for the next.
+        if (uid > DuelIds.LAST && uid > s.nextUid) return Outcome.Refused("No token has that number")
         if (uid in s.cards) return Outcome.Refused("That token is already on the table")
         val card = CardInst(uid, a.code, owner = a.seat, controller = a.to.seat, pos = positionFor(a.to, a.pos, null, false), token = true, name = a.name, atk = a.atk, def = a.def)
         return ok(s.copy(cards = s.cards + (uid to card), nextUid = maxOf(s.nextUid, uid + 1)).inZone(a.to, uid))
@@ -366,6 +375,7 @@ object DuelRules {
     /** A lock written down: its stamped id (1.0.86), or — in a log from before — the highest held + 1, as it was. */
     private fun lock(s: DuelState, a: DuelAction.Lock): Outcome {
         val id = a.id ?: ((s.locks.maxOfOrNull { it.id } ?: 0) + 1)
+        if (id > DuelIds.LAST && id > s.lastLock + 1) return Outcome.Refused("No lock has that number")
         if (s.locks.any { it.id == id }) return Outcome.Refused("Lock $id is already written")
         return ok(s.copy(locks = s.locks + Lock(id, a.seat, a.text.trim(), a.until), lastLock = maxOf(s.lastLock, id)))
     }

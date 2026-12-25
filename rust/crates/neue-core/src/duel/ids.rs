@@ -12,6 +12,9 @@ use super::log::{DuelEntry, DuelHeader, DuelSetup};
 use super::rules::{self, Outcome};
 use super::state::DuelState;
 
+/// `LAST`: the highest number a file may write in. The rules refuse one past it, so there is always room for the next.
+pub(crate) const LAST: i32 = 1_000_000_000;
+
 /// `DuelIds.Next`: the first token uid and lock id used nowhere in a log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Next {
@@ -44,12 +47,12 @@ impl DuelIds {
         for e in entries {
             match &e.action {
                 DuelAction::Token(t) => {
-                    if let Some(u) = t.uid {
+                    if let Some(u) = t.uid.filter(|u| *u <= LAST) {
                         uid = uid.max(u.wrapping_add(1));
                     }
                 }
                 DuelAction::Lock(l) => {
-                    if let Some(id) = l.id {
+                    if let Some(id) = l.id.filter(|id| *id <= LAST) {
                         lock = lock.max(id.wrapping_add(1));
                     }
                 }

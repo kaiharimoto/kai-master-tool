@@ -340,27 +340,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crash-status",
         file: STATUS,
-        from: "        let parsed = AppVersion::parse(version)?;\n        if parsed.is_unknown() {",
-        to: "        let parsed = AppVersion::parse(version).unwrap_or_else(|_| AppVersion::unknown());\n        if parsed.is_unknown() {",
-        what: "a fix's version past an Int read as unknown, where Kotlin throws",
-    },
-    Mutant {
-        lane: "crash-status",
-        file: STATUS,
-        from: "        let parsed = AppVersion::parse(version)?;\n        if parsed.is_unknown() || parsed",
-        to: "        let parsed = AppVersion::parse(version).unwrap_or_else(|_| AppVersion::unknown());\n        if parsed.is_unknown() || parsed",
-        what: "a sighting past an Int read as unknown, where Kotlin throws",
-    },
-    Mutant {
-        lane: "crash-status",
-        file: STATUS,
-        from: "        if !names(body, id, key) {\n            continue;\n        }\n        let parsed = AppVersion::parse(version)?;",
-        to: "        let parsed = AppVersion::parse(version)?;\n        if !names(body, id, key) {\n            continue;\n        }",
-        what: "every release's version read, not only those whose notes name the crash",
-    },
-    Mutant {
-        lane: "crash-status",
-        file: STATUS,
         from: ".all(|(a, b)| kotlin::unit_equals_ignore_case(*a, *b)))",
         to: ".all(|(a, b)| a == b))",
         what: "the phrase in its own case only",

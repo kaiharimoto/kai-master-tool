@@ -33,6 +33,8 @@ data class DigestInput(
     val measures: String = "",
     /** The person's one-tap feedback, every tap kept ([Feedback]); null where it could not be read. */
     val feedback: List<Tap>? = null,
+    /** The campaigns that wait for the person's review, each as [OperatorDigest.waits] says it. */
+    val reviews: List<String> = emptyList(),
 )
 
 /**
@@ -83,6 +85,9 @@ object OperatorDigest {
             })
             append(". [desk_decisions]\n")
         }
+
+        // A campaign with too many drafts held for the person starts nothing that asks a model until some are reviewed.
+        if (d.reviews.isNotEmpty()) append("Paused for review: ${named(d.reviews)}. [ai/swarm/]\n")
 
         // What was refused: the operator's calls by code, Ai's messages by the governor, knocks at the door.
         val calls = d.calls.filter { inWindow(it.at) }
@@ -145,6 +150,9 @@ object OperatorDigest {
             } + ". [operator/readers.json]\n")
         }
     }
+
+    /** Campaign [id] waiting for the person, [words] as the app tells them (`ForReview.words`). */
+    fun waits(id: String, name: String, words: String): String = "${OneLine.of(name.ifBlank { id }, 80)} ($id) tells kai “$words”"
 
     private fun s(n: Int) = if (n == 1) "" else "s"
 

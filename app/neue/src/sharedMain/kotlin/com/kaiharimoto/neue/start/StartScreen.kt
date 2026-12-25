@@ -80,7 +80,7 @@ fun StartScreen(h: NeueHolders, modifier: Modifier = Modifier) {
         }
         if (at < steps.lastIndex) at++ else {
             neue.startEnded()
-            neue.update { it.copy(start = it.start.copy(seen = Platform.version)) }
+            neue.update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }
         }
     }
 

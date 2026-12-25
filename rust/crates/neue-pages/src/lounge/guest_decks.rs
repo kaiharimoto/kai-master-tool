@@ -290,7 +290,7 @@ impl Decks {
     fn found(kit: &Kit, app: &App, e: &Editing) -> Node {
         let card = |(i, card): (usize, &Card)| {
             let full = e.copies(card.id) >= 3;
-            let shown = Shown { dimmed: full, ..Shown::default() };
+            let shown = Shown { dimmed: full, corner: app.builder.plainly(card), ..Shown::default() };
             let (w, h) = (kit.px(FOUND.0), kit.px(FOUND.1));
             let press = Press::new(format!("{TAKE}{i}")).caption(if full { "Three already" } else { "Add" });
             faces::face(kit, &app.faces, Slot::Picker(card.id.0), card, w, h, shown).pressing(press)

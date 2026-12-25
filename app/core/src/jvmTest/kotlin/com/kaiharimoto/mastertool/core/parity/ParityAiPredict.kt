@@ -52,7 +52,7 @@ internal object ParityAiPredict {
             "nulls written out" to """{"predictions":[{"seat":null,"happened":null,"void":null}]}""", "a null where none may be" to """{"predictions":[{"id":null}]}""", "a chance in words" to """{"predictions":[{"chance":"often"}]}""", "a whole chance" to """{"version":2,"predictions":[{"chance":1}]}""",
             "a list" to "[]", "empty" to "{}", "blank" to "\n", "none" to null, "torn" to first.dropLast(3),
         )
-        for ((what, t) in stored) a.ask("predictions kept, $what", "stored", "text" to t) { Predictions.read(t).let { listOf(said(it), Predictions.write(it), it.map { p -> p.open }) } }
+        for ((what, t) in stored) a.ask("predictions kept, $what", "stored", "text" to t) { Predictions.read(t).let { listOf(said(it), Predictions.write(it), it.map { p -> p.open }, Predictions.readOrNull(t) != null) } }
 
         val duels = listOf(
             DuelResult("r1", "d1", ended = 50, winner = 0), DuelResult("r2", "d1", ended = 90, winner = 1), DuelResult("r3", "d1", ended = 90, winner = 0), DuelResult("r4", "d1", ended = 99, winner = 0, whatIf = true),

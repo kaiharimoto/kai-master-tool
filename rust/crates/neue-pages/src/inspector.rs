@@ -377,7 +377,7 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str),
     };
     // A question asked of the pool: the card's own word for it, and nothing else asked.
     let by = match part {
-        "race" => card.race.clone().map(|race| CardFilter { races: vec![race], ..CardFilter::NONE }),
+        "race" => card.race.is_some().then(|| CardFilter::of_type(card, CardFilter::NONE.format)),
         "attribute" => Some(CardFilter { attributes: vec![card.attribute], ..CardFilter::NONE }),
         "archetype" => card.archetype.clone().map(|name| CardFilter { archetypes: vec![name], ..CardFilter::NONE }),
         _ => None,

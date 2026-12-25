@@ -434,6 +434,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/swarm/check_backoff.rs", "check_backoff"),
     ("ai/swarm/effects_plan.rs", "effects_plan"),
     ("ai/swarm/failover.rs", "failover"),
+    ("ai/swarm/failover.rs", "for_review"),
     ("ai/swarm/gap_board.rs", "gap_board"),
     ("ai/swarm/plan_admit.rs", "plan_admit"),
     ("ai/swarm/progress_chapter.rs", "progress_chapter"),
@@ -1518,6 +1519,7 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("ai/course/browse_guard.rs", "is_link", "course-guard's click reaches it through click_refusal"),
     (
         "ai/swarm/keep/keeper_verdict.rs",
         "ONE_MAKER",
@@ -1532,9 +1534,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     ("duel/ai/secrets.rs", "seen", "`secrets::names` and `secrets::redactor` read it, which duel-secrets asks"),
+    ("duel/net/duel_host.rs", "MAX_ACTIONS", "resolve refuses more moves by it, which duel-host asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    (
+        "duel/lounge/lounge_auth.rs",
+        "asks_again",
+        "a friend's page asks it as its line closes; lounge_pins puts Kotlin's own cases to it",
+    ),
+    ("duel/lounge/lounge_auth.rs", "NOT_LET_IN", "asks_again compares with it; lounge_pins holds Kotlin's number"),
+    ("duel/lounge/lounge_auth.rs", "ASKED_AGAIN", "a friend's page says it; lounge_pins holds Kotlin's words"),
     ("duel/net/duel_host.rs", "MOVED_ON", "late refuses with it"),
     ("duel/net/asked.rs", "ON_ITS_WAY", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
@@ -2538,11 +2548,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
     ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
     ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
-    (
-        "ai/swarm/campaign_log.rs",
-        "entry",
-        "every line neue-ai's campaigns write begins as one, and a restored campaign's pause",
-    ),
+    ("ai/swarm/campaign_log.rs", "REVIEW_WAITS", "for_review::turn answers with it"),
+    ("ai/swarm/campaign_log.rs", "REVIEW_OVER", "for_review::turn answers with it"),
+    ("ai/swarm/failover.rs", "MOST", "for_review::full counts to it"),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
     (
         "backup/paths.rs",
@@ -3554,9 +3562,13 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
     ("prep/still_asks.rs", "still_asks", "../neue-core/tests/still_asks.rs"),
+    ("prep/weak_spot.rs", "weak_spot", "../neue-core/tests/weak_spot.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
+    ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
+    ("ai/crew/crew_clearing.rs", "Looks", "../neue-core/tests/crew_clearing.rs"),
+    ("ai/crew/crew_clearing.rs", "EndedCrew", "../neue-core/tests/crew_clearing.rs"),
     ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
@@ -3751,6 +3763,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-app/src", "launch.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-pages/src", "lounge/guest.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),

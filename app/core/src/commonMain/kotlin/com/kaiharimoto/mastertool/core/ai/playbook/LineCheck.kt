@@ -251,13 +251,13 @@ object LineCheck {
                 val c = check ?: return Applied(book, "", false)
                 // A line the Mapper made and kept (`MapperLines`) is proven by its own moves played again: that proof stays.
                 if (e.checked && e.check?.tool != Check.ENGINE) return Applied(book, "$id is already proven by the ${e.check?.tool}: its proof is kept.", false)
-                // Stamped with the run (`updatedAt`): sync merges an entry changed on two devices by it, and a proof is a change.
-                Applied(book.with(e.copy(check = c, confidence = Play.Confidence.VERIFIED, updatedAt = maxOf(e.updatedAt, now))), "Kept on $id: verified by the engine.", true)
+                // Stamped with the run (`updatedAt`): sync merges an entry changed on two devices by it, and a proof is a change. Always later than it was, though this clock be behind.
+                Applied(book.with(e.copy(check = c, confidence = Play.Confidence.VERIFIED, updatedAt = maxOf(e.updatedAt + 1, now))), "Kept on $id: verified by the engine.", true)
             }
             is Verdict.Undecided -> Applied(book, "", false)
             else -> when {
                 e.check?.tool == Check.ENGINE ->
-                    Applied(book.with(e.copy(check = null, updatedAt = maxOf(e.updatedAt, now))), "Its earlier engine check no longer stands and is removed: $id is no longer verified.", true)
+                    Applied(book.with(e.copy(check = null, updatedAt = maxOf(e.updatedAt + 1, now))), "Its earlier engine check no longer stands and is removed: $id is no longer verified.", true)
                 // The Mapper's proof is its own moves played again, not a reading of the entry's words: it stands.
                 e.checked -> Applied(book, "$id stays proven by the ${e.check?.tool}, which played its own moves again; this check followed its words.", false)
                 else -> Applied(book, "", false)

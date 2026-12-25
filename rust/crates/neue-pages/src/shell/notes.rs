@@ -59,6 +59,11 @@ impl Note {
     pub fn words(&self) -> &str {
         &self.words
     }
+
+    /// Whether it has an action beside it.
+    pub fn acts(&self) -> bool {
+        self.action.is_some()
+    }
 }
 
 /// The notes standing, and when each goes, on the window's clock.

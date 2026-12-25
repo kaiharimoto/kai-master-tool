@@ -1,11 +1,10 @@
-//! `OldDataTest`'s documents, read out of the Kotlin test as it stands: every shape an older build stored, each handed there to the
-//! codec that reads it.
+//! Every shape an older build stored: `fixtures/old/documents.json`, a document a line. `test` says what it is a test of, `reads`
+//! what reads it ([`CODECS`]), and `refused` that it reads as nothing. Kotlin's `OldDataTest` writes the file while it is there.
 
 #![allow(dead_code, clippy::expect_used, clippy::panic)] // Each test file takes what it needs; one says what is missing by failing.
 
-use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use neue_core::ai::check::fact_check;
 use neue_core::ai::crew::run_profile::RunProfile;
@@ -73,65 +72,64 @@ fn payload(text: &str) -> bool {
         && same(Some(siding), |s| Some(deck_siding::read(deck_siding::write(Some(&old), s).as_ref())))
 }
 
-/// Kotlin's calls that read a document, and where the app keeps such a one. What stands between a call's name and the document is
-/// passed over: `decodeFromString(X.serializer(), …)` is asked for as `X.serializer(), `.
+/// What reads a document, by the name the file calls it, and where the app keeps such a one.
 const CODECS: &[(&str, Kept)] = &[
-    ("GuideBook.read(", File("ai/guides/*.book.json")),
-    ("BookNotes.read(", File("ai/guides/*.notes.json")),
-    ("BookSuggestions.read(", File("ai/guides/*.suggestions.json")),
-    ("ReportLog.read(", File("ai/reports/*.json")),
-    ("Ledger.read(", File("ai/evidence/*.json")),
-    ("PlaybookCodec.read(", File("ai/playbooks/*.json")),
-    ("ExamLog.read(", File("ai/exams/*.json")),
-    ("ExamLog.readSitting(", File("ai/exams/*.sitting.json")),
-    ("ProposalCodec.decode(", File("ai/proposals/*.json")),
-    ("ProposalBook.serializer(), ", File("ai/proposals/*.json")),
-    ("Predictions.read(", File("ai/predictions.json")),
-    ("Feedback.read(", File("ai/feedback.jsonl")),
-    ("CourseCodec.read(", File("ai/courses/*/course.json")),
-    ("ReplayLibrary.readIndex(", File("ai/replays/library.json")),
-    ("SeminarCodec.read(", File("ai/seminars/d/*.json")),
-    ("AiSession.serializer(), ", File("ai/sessions/*.json")),
-    ("CrewLog.read(", File("ai/crews/*/log-1.jsonl")),
-    ("Schedules.read(", File("ai/schedules.json")),
-    ("Schedules.readConfirmed(", File("ai/run/confirmed.json")),
-    ("TraceBook.read(", File("ai/traces/*.jsonl")),
-    ("BrainChecks.read(", File("ai/brain/*.checks.json")),
-    ("SyncMerges.brainMarks(null, ", File("ai/brain/*/items.json")),
-    ("SleepCodec.archive(", File("ai/brain/*/archive.json")),
-    ("PlaybookSeriesRecord.read(", File("ai/brain/*/playbook-series.json")),
-    ("CampaignCodec.read(", File("ai/swarm/*/campaign.json")),
-    ("CampaignLog.read(", File("ai/swarm/*/log.jsonl")),
-    ("KeepJournal.read(", File("ai/swarm/*/journal.jsonl")),
-    ("GateLedger.read(", File("ai/swarm/*/gates.jsonl")),
-    ("DraftCodec.read(", File("ai/swarm/c/drafts/*.json")),
-    ("DuelCodec.decode(", File("duel/replays/*.json")),
-    ("DuelResultCodec.decode(", File("duel/records/*.json")),
-    ("ReviewCodec.decode(", File("duel/coach/*.json")),
-    ("SeriesCodec.decode(", File("duel/series/*.json")),
-    ("SearchVersions.decode(", File("duel/search/value-*.json")),
-    ("FxCodec.decode(", File("effects/*.json")),
-    ("FxReviews.decode(", File("effects/*.review.json")),
-    ("FxAsks.decode(", File("effects/asked.json")),
-    ("GoldfishCodec.decode(", File("effects/goldfish/*.json")),
-    ("MapperPresets.decode(", File("effects/mapper/*/presets.json")),
-    ("ShootoutCodec.decode(", File("shootout/d/*.json")),
-    ("ShootoutPriorsCodec.decode(", File("shootout/d/*.priors.json")),
-    ("JudgeAblation.decode(", File("shootout/d/*.ablation.json")),
-    ("DeckVersionCodec.decode(", File("deckversions/d/*.json")),
-    ("PresentCodec.decode(", File("present/*.json")),
-    ("TakeCodec.decode(", File("present/p/takes/*/take.json")),
-    ("WorldCodec.decode(", File("world/*/world.json")),
-    ("DeskCodec.decode(", File("world/*/desk.json")),
-    ("AppCodec.decode(", File("world/w/apps/*/app.json")),
+    ("GuideBook.read", File("ai/guides/*.book.json")),
+    ("BookNotes.read", File("ai/guides/*.notes.json")),
+    ("BookSuggestions.read", File("ai/guides/*.suggestions.json")),
+    ("ReportLog.read", File("ai/reports/*.json")),
+    ("Ledger.read", File("ai/evidence/*.json")),
+    ("PlaybookCodec.read", File("ai/playbooks/*.json")),
+    ("ExamLog.read", File("ai/exams/*.json")),
+    ("ExamLog.readSitting", File("ai/exams/*.sitting.json")),
+    ("ProposalCodec.decode", File("ai/proposals/*.json")),
+    ("ProposalBook", File("ai/proposals/*.json")),
+    ("Predictions.read", File("ai/predictions.json")),
+    ("Feedback.read", File("ai/feedback.jsonl")),
+    ("CourseCodec.read", File("ai/courses/*/course.json")),
+    ("ReplayLibrary.readIndex", File("ai/replays/library.json")),
+    ("SeminarCodec.read", File("ai/seminars/d/*.json")),
+    ("AiSession", File("ai/sessions/*.json")),
+    ("CrewLog.read", File("ai/crews/*/log-1.jsonl")),
+    ("Schedules.read", File("ai/schedules.json")),
+    ("Schedules.readConfirmed", File("ai/run/confirmed.json")),
+    ("TraceBook.read", File("ai/traces/*.jsonl")),
+    ("BrainChecks.read", File("ai/brain/*.checks.json")),
+    ("SyncMerges.brainMarks", File("ai/brain/*/items.json")),
+    ("SleepCodec.archive", File("ai/brain/*/archive.json")),
+    ("PlaybookSeriesRecord.read", File("ai/brain/*/playbook-series.json")),
+    ("CampaignCodec.read", File("ai/swarm/*/campaign.json")),
+    ("CampaignLog.read", File("ai/swarm/*/log.jsonl")),
+    ("KeepJournal.read", File("ai/swarm/*/journal.jsonl")),
+    ("GateLedger.read", File("ai/swarm/*/gates.jsonl")),
+    ("DraftCodec.read", File("ai/swarm/c/drafts/*.json")),
+    ("DuelCodec.decode", File("duel/replays/*.json")),
+    ("DuelResultCodec.decode", File("duel/records/*.json")),
+    ("ReviewCodec.decode", File("duel/coach/*.json")),
+    ("SeriesCodec.decode", File("duel/series/*.json")),
+    ("SearchVersions.decode", File("duel/search/value-*.json")),
+    ("FxCodec.decode", File("effects/*.json")),
+    ("FxReviews.decode", File("effects/*.review.json")),
+    ("FxAsks.decode", File("effects/asked.json")),
+    ("GoldfishCodec.decode", File("effects/goldfish/*.json")),
+    ("MapperPresets.decode", File("effects/mapper/*/presets.json")),
+    ("ShootoutCodec.decode", File("shootout/d/*.json")),
+    ("ShootoutPriorsCodec.decode", File("shootout/d/*.priors.json")),
+    ("JudgeAblation.decode", File("shootout/d/*.ablation.json")),
+    ("DeckVersionCodec.decode", File("deckversions/d/*.json")),
+    ("PresentCodec.decode", File("present/*.json")),
+    ("TakeCodec.decode", File("present/p/takes/*/take.json")),
+    ("WorldCodec.decode", File("world/*/world.json")),
+    ("DeskCodec.decode", File("world/*/desk.json")),
+    ("AppCodec.decode", File("world/w/apps/*/app.json")),
     // The database's documents.
-    ("NeuePreferences.serializer(), ", Part(typed::<NeuePreferences>)),
-    ("PoolRecord.serializer(), ", Part(typed::<PoolRecord>)),
-    ("WebLibrary.serializer(), ", Part(typed::<WebLibrary>)),
-    ("DeckWeb.serializer(), ", Part(typed::<DeckWeb>)),
-    ("Json.parseToJsonElement(", Part(payload)),
+    ("NeuePreferences", Part(typed::<NeuePreferences>)),
+    ("PoolRecord", Part(typed::<PoolRecord>)),
+    ("WebLibrary", Part(typed::<WebLibrary>)),
+    ("DeckWeb", Part(typed::<DeckWeb>)),
+    ("DeckPayload", Part(payload)),
     (
-        "PrepCodec.decode(",
+        "PrepCodec.decode",
         Part(|t| {
             let read =
                 |text: &str| Some(documents::prep(Some(text))).filter(|read| read.readable).map(|read| read.value);
@@ -139,24 +137,21 @@ const CODECS: &[(&str, Kept)] = &[
         }),
     ),
     // Files no kind of `files` reads, each by its own reader.
-    ("BanlistCodec.decode(", Part(|t| written(t, |t| banlist_store::encode(&banlist_store::decode(t)?).ok()))),
+    ("BanlistCodec.decode", Part(|t| written(t, |t| banlist_store::encode(&banlist_store::decode(t)?).ok()))),
     (
-        "EvalLog.read(",
+        "EvalLog.read",
         Part(|t| {
             same(Some(eval::read(Some(t))).filter(|r| !r.is_empty()), |r| Some(eval::read(Some(&eval::write(r).ok()?))))
         }),
     ),
-    ("StressSuite.decode(", Part(|t| same(stress_suite::decode(t), |s| stress_suite::decode(&s.encode().ok()?)))),
-    ("TrainLadder.decode(", Part(|t| same(train_ladder::decode(t), |l| train_ladder::decode(&l.encode().ok()?)))),
+    ("StressSuite.decode", Part(|t| same(stress_suite::decode(t), |s| stress_suite::decode(&s.encode().ok()?)))),
+    ("TrainLadder.decode", Part(|t| same(train_ladder::decode(t), |l| train_ladder::decode(&l.encode().ok()?)))),
+    ("TrainState.decode", Part(|t| same(train_loop::decode_state(t), |s| train_loop::decode_state(&s.encode().ok()?)))),
+    ("GateSet.decode", Part(|t| same(gate_set::decode(t), |g| gate_set::decode(&g.encode().ok()?)))),
+    ("LadderCodec.decode", Part(|t| same(ladder::read(t), |b| ladder::read(&ladder::encode(b))))),
+    ("MapPuzzles.decode", Part(|t| written(t, |t| map_puzzle::encode(&map_puzzle::decode(t)?).ok()))),
     (
-        "TrainState.decode(",
-        Part(|t| same(train_loop::decode_state(t), |s| train_loop::decode_state(&s.encode().ok()?))),
-    ),
-    ("GateSet.decode(", Part(|t| same(gate_set::decode(t), |g| gate_set::decode(&g.encode().ok()?)))),
-    ("LadderCodec.decode(", Part(|t| same(ladder::read(t), |b| ladder::read(&ladder::encode(b))))),
-    ("MapPuzzles.decode(", Part(|t| written(t, |t| map_puzzle::encode(&map_puzzle::decode(t)?).ok()))),
-    (
-        "OperatorLog.read(",
+        "OperatorLog.read",
         Part(|t| {
             let all = operator_log::read(t);
             !all.is_empty()
@@ -165,52 +160,52 @@ const CODECS: &[(&str, Kept)] = &[
                 })
         }),
     ),
-    ("OperatorAlive.decode(", Part(|t| same(OperatorAlive::decode(t), |a| OperatorAlive::decode(&a.encode())))),
+    ("OperatorAlive.decode", Part(|t| same(OperatorAlive::decode(t), |a| OperatorAlive::decode(&a.encode())))),
     (
-        "OperatorReader.read(",
+        "OperatorReader.read",
         Part(|t| {
             let read = |text: &str| Some(operator_inbox::read_readers(Some(text))).filter(|all| !all.0.is_empty());
             same(read(t), |all| read(&operator_inbox::write_readers(all)))
         }),
     ),
-    ("box.restore(sequenceOf(", Part(typed::<operator_inbox::InboxMessage>)),
-    ("box.restore(emptySequence(), ", Part(messages)),
+    ("InboxMessage", Part(typed::<operator_inbox::InboxMessage>)),
+    ("InboxMessage.ai", Part(messages)),
     // What goes between devices.
-    ("BackupManifest.serializer(), ", Part(typed::<BackupManifest>)),
+    ("BackupManifest", Part(typed::<BackupManifest>)),
     (
-        "Manifest.serializer(), ",
+        "Manifest",
         Part(|t| {
             let read = |text: &str| syncing::decode::<syncing::Manifest>(text).ok();
             same(read(t), |m| read(&syncing::encode(m).ok()?))
         }),
     ),
     (
-        "RemoteFeed.decode(",
+        "RemoteFeed.decode",
         Part(|t| same(remote_feed::decode(t), |f| remote_feed::decode(&remote_feed::encode(f).ok()?))),
     ),
     (
-        "SwarmFeed.decodePage(",
+        "SwarmFeed.decodePage",
         Part(|t| {
             let read = |text: &str| Some(swarm_feed::decode_page(Some(text))).filter(|rows| !rows.is_empty());
             same(read(t), |rows| read(&swarm_feed::encode_page(rows).ok()?))
         }),
     ),
     (
-        "RemoteMessages.decode(",
+        "RemoteMessages.decode",
         Part(|t| same(remote_messages::decode(t), |m| remote_messages::decode(&remote_messages::encode(m).ok()?))),
     ),
     // Parts of files.
-    ("UiTree.parse(", Part(|t| !matches!(ui_tree::parse(t).problems.first(), Some(why) if why.contains("not JSON")))),
-    ("FxMemo.serializer(), ", Part(typed::<FxMemo>)),
-    ("FxAsk.serializer(), ", Part(typed::<FxAsk>)),
-    ("DuelPrefs.serializer(), ", Part(typed::<DuelPrefs>)),
-    ("Provenance.serializer(), ", Part(typed::<Provenance>)),
-    ("DecidedBy.serializer(), ", Part(typed::<DecidedBy>)),
-    ("RunProfile.serializer(), ", Part(typed::<RunProfile>)),
-    ("AiConnection.serializer(), ", Part(typed::<AiConnection>)),
-    ("FactCheck.Check.serializer(), ", Part(typed::<fact_check::Check>)),
-    ("playbook.Check.serializer(), ", Part(typed::<playbook::Check>)),
-    ("ListSerializer(Rating.serializer()), ", Part(typed::<Vec<Rating>>)),
+    ("UiTree.parse", Part(|t| !matches!(ui_tree::parse(t).problems.first(), Some(why) if why.contains("not JSON")))),
+    ("FxMemo", Part(typed::<FxMemo>)),
+    ("FxAsk", Part(typed::<FxAsk>)),
+    ("DuelPrefs", Part(typed::<DuelPrefs>)),
+    ("Provenance", Part(typed::<Provenance>)),
+    ("DecidedBy", Part(typed::<DecidedBy>)),
+    ("RunProfile", Part(typed::<RunProfile>)),
+    ("AiConnection", Part(typed::<AiConnection>)),
+    ("FactCheck.Check", Part(typed::<fact_check::Check>)),
+    ("playbook.Check", Part(typed::<playbook::Check>)),
+    ("Rating.list", Part(typed::<Vec<Rating>>)),
 ];
 
 /// Messages of the operator's inbox: each read, and the same written and read again.
@@ -219,154 +214,51 @@ fn messages(text: &str) -> bool {
     same(read(text), |all| read(&operator_inbox::encode_ai(all)))
 }
 
-/// A document of `OldDataTest`'s.
+/// One of the documents.
 pub struct Shape {
     /// The test that holds it.
     pub test: String,
     /// Where the app would keep it; the call that reads it, for one that is no file of its own.
     pub path: String,
     pub text: String,
+    /// What reads it, as the file calls it.
+    pub reads: String,
     /// Whether the test says it reads as nothing.
     pub refused: bool,
     /// What reads it, for one that is no file of its own.
     pub part: Option<Reads>,
 }
 
-pub fn kotlin_test() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/compat/OldDataTest.kt");
-    fs::read_to_string(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display())).replace("\r\n", "\n")
+/// The file.
+pub fn file() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/old/documents.json")
 }
 
-/// The values of a test that are strings, by their names.
-type Named<'a> = BTreeMap<&'a str, String>;
-
-/// `words` with each `$name` in them the value of that name; none where one is anything else. A `$` before no name is itself.
-fn filled(words: &str, named: &Named<'_>) -> Option<String> {
-    let mut parts = words.split('$');
-    let mut out = parts.next().unwrap_or_default().to_string();
-    for part in parts {
-        if !part.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_' || c == '{') {
-            out.push('$');
-            out.push_str(part);
-            continue;
-        }
-        let end = part.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(part.len());
-        out.push_str(named.get(&part[..end])?);
-        out.push_str(&part[end..]);
-    }
-    Some(out)
-}
-
-/// One string `text` begins with, and what follows it; none for one with more than a name put into it.
-fn string<'a>(text: &'a str, named: &Named<'_>) -> Option<(String, &'a str)> {
-    if let Some(inside) = text.strip_prefix("\"\"\"") {
-        // Quotes beside the last three are the string's own.
-        let mut end = inside.find("\"\"\"")?;
-        while inside[end + 3..].starts_with('"') {
-            end += 1;
-        }
-        let words = &inside[..end];
-        return Some((filled(words, named)?, &inside[end + 3..]));
-    }
-    let inside = text.strip_prefix('"')?;
-    let mut out = String::new();
-    let mut letters = inside.char_indices();
-    while let Some((at, letter)) = letters.next() {
-        match letter {
-            '"' => return Some((out, &inside[at + 1..])),
-            '$' | '\n' => return None,
-            '\\' => out.push(match letters.next()?.1 {
-                'n' => '\n',
-                't' => '\t',
-                other @ ('"' | '\\' | '$') => other,
-                _ => return None,
-            }),
-            other => out.push(other),
-        }
-    }
-    None
-}
-
-/// The strings `text` begins with, joined by `+`, and what follows them.
-fn joined<'a>(text: &'a str, named: &Named<'_>) -> Option<(String, &'a str)> {
-    let (mut out, mut after) = string(text, named)?;
-    while let Some(next) = after.trim_ascii_start().strip_prefix('+') {
-        let (more, rest) = string(next.trim_ascii_start(), named)?;
-        out.push_str(&more);
-        after = rest;
-    }
-    Some((out, after))
-}
-
-/// Whether what is read of a document is itself said to be nothing: `assertNull(X.decode(…))`, and not something of what was read.
-fn refused(before: &str, after: &str) -> bool {
-    let line = before.rsplit('\n').next().unwrap_or_default();
-    let whole = after.trim_ascii_start().trim_start_matches(',').trim_ascii_start().strip_prefix(')');
-    (line.contains("assertNull(") || line.contains("assertEquals(null"))
-        && whole.is_some_and(|rest| rest.starts_with([')', ',']))
-}
-
-/// Each test of the Kotlin file, by its name, and its body.
-pub fn tests(source: &str) -> Vec<(&str, &str)> {
-    let mut out = Vec::new();
-    for after in source.split("\n    @Test\n").skip(1) {
-        let body = after.trim_ascii_start().strip_prefix("fun ").expect("a test's function");
-        out.push((&body[..body.find('(').expect("its name")], &body[..body.find("\n    }").unwrap_or(body.len())]));
-    }
-    out
-}
-
-/// Every document of the Kotlin test handed to a codec, as a string there or as a value of the same test.
+/// Every document, in the file's order.
 pub fn shapes() -> Vec<Shape> {
-    let source = kotlin_test();
-    let mut out = Vec::new();
-    for (function, body) in tests(&source) {
-        let mut named = Named::new();
-        for (at, _) in body.match_indices("val ") {
-            let Some((name, value)) = body[at + 4..].split_once('=') else { continue };
-            if let Some((text, _)) = joined(value.trim_ascii_start(), &named) {
-                named.insert(name.split(':').next().unwrap_or_default().trim_ascii(), text);
-            }
+    let text = fs::read_to_string(file()).expect("the documents");
+    let Ok(Element::Array(all)) = json::parse(&text) else { panic!("the documents are no list") };
+    let one = |(at, said): (usize, &Element)| {
+        let said = said.as_object().expect("a document");
+        let words =
+            |key: &str| said.get(key).and_then(Element::content).unwrap_or_else(|| panic!("line {at}: no {key}"));
+        let reads = words("reads");
+        let Some((_, kept)) = CODECS.iter().find(|(name, _)| *name == reads) else {
+            panic!("{}: nothing here reads {reads}: give it a line in old_data/mod.rs", words("test"))
+        };
+        let (path, part) = match kept {
+            File(place) => (place.replace('*', &format!("s{at}")), None),
+            Part(read) => (reads.to_string(), Some(*read)),
+        };
+        let refused = said.get("refused").is_some();
+        Shape {
+            test: words("test").to_string(),
+            path,
+            text: words("text").to_string(),
+            reads: reads.to_string(),
+            refused,
+            part,
         }
-        // A call written over several lines is one with its words side by side.
-        let flat = |text: &str| text.split_ascii_whitespace().collect::<String>();
-        for (codec, kept) in CODECS {
-            let (first, _) = codec.split_once(['(', ',']).expect("a call");
-            let rest = flat(&codec[first.len()..]);
-            debug_assert!(codec.len() > first.len() && !codec.ends_with(first), "{rest}");
-            for (at, _) in body.match_indices(first) {
-                // `DuelCodec` is not the end of another codec's name.
-                if body[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) {
-                    continue;
-                }
-                let Some(given) = past(&body[at + first.len()..], &rest) else { continue };
-                let (document, after) = if let Some((text, after)) = joined(given, &named) {
-                    (text, after)
-                } else {
-                    let name = given.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or_default();
-                    match named.get(name) {
-                        Some(text) => (text.clone(), &given[name.len()..]),
-                        None => continue,
-                    }
-                };
-                let (path, part) = match kept {
-                    File(place) => (place.replace('*', &format!("s{}", out.len())), None),
-                    Part(reads) => ((*codec).to_string(), Some(*reads)),
-                };
-                let refused = refused(&body[..at], after);
-                out.push(Shape { test: function.to_string(), path, text: document, refused, part });
-            }
-        }
-    }
-    out
-}
-
-/// `text` past `words`, whatever blanks stand between their letters, and past the blanks after them.
-fn past<'a>(text: &'a str, words: &str) -> Option<&'a str> {
-    let mut left = text;
-    for letter in words.chars() {
-        left = left.trim_ascii_start().strip_prefix(letter)?;
-    }
-    Some(left.trim_ascii_start())
+    };
+    all.iter().enumerate().map(one).collect()
 }

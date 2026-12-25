@@ -14,7 +14,6 @@ use skia_safe::textlayout::TextAlign;
 use super::choice::Choice;
 use super::{BODY, LOOSE, Sheet, read};
 use crate::faces::{self, Shown, Slot};
-use crate::pages::board;
 use crate::shell::App;
 use crate::webs::Webs;
 
@@ -158,7 +157,7 @@ fn card(sheet: &Sheet<'_>, s: &SideCard, tight: bool) -> Node {
     let unasked = s.needed == 0;
     let mut row = Vec::new();
     if let Some(card) = app.builder.cards.by_id(s.card) {
-        let shown = Shown { dimmed: unasked, corner: board::corner(sheet.app, s.card), ..Shown::default() };
+        let shown = Shown { dimmed: unasked, corner: app.builder.plainly(card), ..Shown::default() };
         let size = (kit.px(FACE.0), kit.px(FACE.1));
         row.push(faces::face(kit, &app.faces, Slot::Mark(card.id.0), card, size.0, size.1, shown));
     }

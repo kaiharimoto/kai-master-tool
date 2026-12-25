@@ -89,11 +89,6 @@ pub(super) fn past(re: &Regex, text: &str) -> Option<String> {
     re.find(text).map(|f| text.chars().skip(f.end).collect())
 }
 
-/// `toInt()` of digits, thrown past an Int.
-pub(super) fn number(digits: &str) -> Result<i32, Thrown> {
-    kotlin::to_int_or_null(digits).ok_or(Thrown::NUMBER)
-}
-
 /// `find(query, …)`: the card the query names, or none, for a caller that needs only one.
 pub fn find(
     query: &str,
@@ -160,7 +155,9 @@ fn spelt(q: &mut String, s: &DuelState, seat: i32, catalog: &dyn DuelCatalog, ho
     let found = |l: Lookup| Ok(Spelt::Found(l));
     // "#17": a card by its uid, only one the seat may see (or its own deck's).
     if let Some(m) = UID.find(q) {
-        let uid = number(m.group(1))?;
+        let Some(uid) = kotlin::to_int_or_null(m.group(1)) else {
+            return found(missing(format!("No card {q} you can see")));
+        };
         let seen = s.card(uid).is_some() && (DuelSight::sees(s, uid, Some(seat)) || listed(s, uid, seat));
         return found(if seen { Lookup::One(uid) } else { missing(format!("No card #{uid} you can see")) });
     }
@@ -247,17 +244,22 @@ fn forgiven(
         let is_best = |n: f64| n.total_cmp(&best).is_eq();
         if best >= name_match::SURE {
             let top: Vec<_> = tier.iter().zip(&scored).filter(|(_, n)| is_best(**n)).map(|(c, _)| c).collect();
-            let meanings = distinct(top.iter().map(|(_, name)| name.clone()));
+            let meanings = sorted(distinct(top.iter().map(|(_, name)| name.clone())));
             return if meanings.len() == 1 { pick(&top, q, s, seat, how) } else { meant(&why, meanings, q) };
         }
         near.extend(tier.iter().zip(&scored).filter(|(_, n)| **n >= 0.45).map(|((_, name), n)| (name.as_str(), *n)));
     }
-    near.sort_by(|a, b| b.1.total_cmp(&a.1));
+    near.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| kotlin::compare(a.0, b.0)));
     let choices = distinct(near.into_iter().map(|(name, _)| name.to_string()));
     if choices.is_empty() {
         return Lookup::None(Missing { why, choices, query: Some(q.to_string()) });
     }
     meant(&why, choices, q)
+}
+
+fn sorted(mut names: Vec<String>) -> Vec<String> {
+    names.sort_by(|a, b| kotlin::compare(a, b));
+    names
 }
 
 /// "Did you mean": the first three of `names`.
@@ -271,7 +273,8 @@ fn meant(why: &str, mut names: Vec<String>, query: &str) -> Lookup {
 /// The best matches of one tier: one card, several names, or copies of one name on the field, which are different cards
 /// to a player.
 fn pick(best: &[&(i32, String)], q: &str, s: &DuelState, seat: i32, how: &Search) -> Lookup {
-    let mut names = distinct(best.iter().map(|(_, name)| name.clone()));
+    // By the alphabet: in the order found they would tell which comes first in the seat's own Deck.
+    let mut names = sorted(distinct(best.iter().map(|(_, name)| name.clone())));
     if names.len() > 1 {
         return Lookup::Many(names);
     }
