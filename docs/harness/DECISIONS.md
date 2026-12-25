@@ -1048,3 +1048,12 @@ decisions are at the top of each section, each with its date (UTC).
 - **A damaged duel in play is set aside whole, as documents are**, and an empty file counts as none. Left where it is, it would keep every later duel out.
 - **A refused step ends a change of a presentation there.** What came before it stays and what comes after it is not done, since slides are named by
   number and a slide not added would make every later number another slide's (B12).
+- **What a list says is never the disk's order.** The Kotlin app listed the fields kept by day as the disk gave them, so what was said of them changed
+  from machine to machine and stopped a release's run. It sorts now, as the Rust app did; all of Kotlin's recordings were asked with every folder read
+  the other way round, and no other changed.
+- **The switch's trial is passed on all five systems** (run 51736625909): Windows, both Macs, Linux and Android, from today's Kotlin installers to the
+  Rust app and back.
+- **The sync release has a third condition.** A device put back with "Before this Neue" and edited before its first sync made the mended engine delete, on
+  both, what was added since the kept copy. It was found by playing the fortnight with cuts, and the release waits for its mend.
+- **A base may be pushed for the others with `[skip ci]`** while a Kotlin release's run is going, once clippy, Android's lint and the build are clean: it
+  stops no run. Its own run is started by hand afterwards, and nothing of it goes to `main` before that run is green.
