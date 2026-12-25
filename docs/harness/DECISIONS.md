@@ -1221,3 +1221,13 @@ decisions are at the top of each section, each with its date (UTC).
   published as its effective date"). It is one commit on `main` that touches `site/privacy.html` alone and started the website's deploy and nothing else; the live page is that
   file byte for byte. labrynth.info/privacy.html is a copy in another repository and still says what the old one did: kai's to decide. The sync release goes out from
   `e358c9621` joined with that commit: the app's code is the one its runs tested, and only the website's file differs.
+- **How the sync release's own commit was run** (25 December, 20:50 UTC): the branch was ahead of it by then, and its runs must be of the tree that ships. So the branch
+  carried that tree byte for byte for one commit (`[skip ci]`), the four workflows were started on it by hand, and the next commit put the branch's own tree
+  back. `main` goes to `fcaddb26b`, whose tree is the one that ran, once all four are green and a reviewer who did not write it has read its last mend. Its first runs failed on
+  two tests alone: a list of file names in the Rust tree, and a test of the desktop's that did not wait long enough (one run in about 440 under load; none in 11,000 after).
+  The newest Mac had failed on two of the Rust tree's tests besides, both of a busy machine's time: the ground's (a wake that came late was not counted) and the
+  campaign's (mended before, on this branch). Both mends are in it.
+- **A made-up player in the sample guide waits for the release after** (`968f462d1`): the sample named a real one, in every release so far. It moves three pinned files and makes
+  nothing worse, so it does not hold the sync release up.
+- **One hand-over at a time** (B1114): a restart asked for while an update's script is at work is refused, in both apps.
+- **A Mac must be able to shut down with Neue open** (B1115), and *Keep Neue running* starts it again after that (B1116): both are for the Kotlin release after tonight's.
