@@ -390,8 +390,7 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     `Refusal::Held` tells a file that is held from a full disk.
 - **The pages' pictures drawn again from Kotlin at a541e168f**: setup, rules, format, siding, decks, prep, zen, frame, building,
   settings and effects show nothing new but Siding's Choose, whose names are as wide as their words (Rust has it so). Prep's and Decks' differ by the day
-  they were drawn on. Foil, takes, mapper and reader, drawn at 4e72ac436 and later, show nothing new either (the notes "Saved", dates and the
-  made-up camera apart). Still to be drawn: ai, present, ways, world, and the phone's and tablet's of settings, once r72a's B1052 to B1054 are in.
+  they were drawn on. Still to be drawn: ai, foil, mapper, present, reader, takes, ways, world.
 - **What the Kotlin app was cut off in the saving of** (B1082's old harm): the first start over its folder copies each `.x.tmp` with no
   `x` beside it to `recovered/cut-off/` (`neue-store`'s `adopt::recover`, called by `start::keep` once the kept copy is whole). Nothing is
   deleted or put in place, and both notes of that start say how many and where.
@@ -399,6 +398,5 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - `recovered/cut-off` is left out of the kept copy (`LEFT`), so a start cut off after it does not keep the data a second time.
 - **What costs an hour or money outlives a held file** (B1085, critic A's second reading): a rendered video takes a free name "(2)" and
   the note says so, in both apps; a book saved inside a lab's run, and the judge's reading and its spend, are tried again.
-- **The camera's last picture** (after B1071): the second of two that came together at a take's end was put 33 ms past it. No frame of a video
-  asks for one there, in either app, so nothing is wrong in what a person sees; Rust's file lets it go (`Writer::close_at`), and Kotlin's
-  keeps it.
+- `present_takes`' `a_take_is_the_show_as_it_was_given` fails now and then, as before: the camera's last picture can take the next
+  thirtieth's place, 33 ms past the take's end. The video ends at the take's length all the same.
