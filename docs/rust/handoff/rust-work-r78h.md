@@ -280,3 +280,13 @@ yourself" just before the turn did help: the phone was laid down both times. `am
 
 **Where it stands, 25 December.** The lead was told that the long day (ten rounds) may start on 580e8a95d; read its answer step of five minutes, its
 turns, and the paper after each step. r712 has B1060, B1061 and B1067; its Rust has one line to mend, in the shell's `follow_field`.
+
+**Walk 20n: a card's name asked for over the keyboard (B1060).** On a phone, with Android's letters at 2.0, lying down, typed in, and then upright: the
+field and the way back are whole over the keyboard. The duel and the effect that asks are made up and put in the app's folder (`walk-question`, held by
+`tests/question.rs`; `NEUE_WALK_WRITE=1` writes them again). *It goes with r712's 6837e6b3b and is red without it.* Tried on the stand-in only, whose
+`letters` and `keyboard` are new: with r712's the field ends at 372 and Back at 509 under a keyboard from 520; without, the field ends at 778.
+No emulator has run it yet.
+
+**The long day held whole.** Run 51814223203, ten rounds in 36 minutes on the lead's 330065ae5: nothing red. Put away and brought back 14 times, ended by
+Android twice, every turn made, Android's picture never seen to turn from white (the day says so only where it does; its pictures are white), 169 MB at rest once warm and 170 MB after, no frame drawn at rest, 5 wakes in a minute
+out of sight and nothing holding the phone awake. The three things that were red in 51793233106 were the script's, and are gone.
