@@ -36,7 +36,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
         "lab/Labs.kt",
-        "c83265143b6f49879209432852ddcd75e9dddd9268ffb879ca34e2fabab5a155",
+        "5d7b0cb427e8b2c82b518ccb6f066bb81f7dee981603b998d55652d6b24ab2ee",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
     ("pages::settings::lab", "lab/LabSettings.kt", "f63b88b4e8aed4e75b5415b6347730b498350af746823e8808f77d23dd437286"),
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07649bd367ddc0a5802335c21a2175fa89f953251e610dd5d5cb09d396e45db5",
     ),
-    ("tools::files", "AiFiles.kt", "f0144f9f61de6df6da662934198e2a0ce1b958c88361dfa0604a2c67b649e89d"),
+    ("tools::files", "AiFiles.kt", "95ba31f687fbf39ad20897ebb7d52062259a99dc4a503ff3d47a1014c09690d5"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
