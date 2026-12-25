@@ -46,7 +46,8 @@ fn places<'a>(all: impl IntoIterator<Item = Option<&'a ViewCard>>) -> usize {
 /// `things(v)`: how much there is on `v` to draw.
 fn things(v: &DuelView) -> usize {
     let seat = |s: &SeatView| {
-        let decks = usize::try_from(s.deck).unwrap_or_default();
+        // Told and not counted: no two of them pass the end of a number, on 32 bits either.
+        let decks = usize::try_from(s.deck).unwrap_or_default().min(MOST + 1);
         let known = places(s.deck_known.0.iter().map(|(_, c)| Some(c))) - s.deck_known.0.len();
         let zones = places(s.monsters.iter().chain(&s.spells).map(Option::as_ref)) + places(s.field.iter().map(Some));
         let piles = [&s.hand, &s.extra, &s.gy, &s.banished].into_iter().flatten().map(Some);
