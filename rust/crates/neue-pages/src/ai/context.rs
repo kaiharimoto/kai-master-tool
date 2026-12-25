@@ -7,7 +7,7 @@ use neue_core::ai::memory::memory_budget;
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::report::book::guide_facts::decimal;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -149,7 +149,8 @@ impl Context {
             does("Clear old tool results", CLEAR, !results || cleared, "No tool results to clear"),
             does("Start fresh with a summary", FRESH, busy || s.turns.is_empty(), "Answering"),
         ];
-        let ways = Node::row(kit.px((tokens().grid.unit * 2) as f32), Bias::START, ways);
+        // On a phone they go on to a second line, or the last is cut to "Start f…".
+        let ways = Node::flow(kit.px((tokens().grid.unit * 2) as f32), Along::Start, 0, ways);
         let about = "Compact summarises all but the last few exchanges. Clearing cuts old tool results short, which costs \
                      nothing. A fresh start keeps only a summary.";
         let parts = vec![
