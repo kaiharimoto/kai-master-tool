@@ -1090,8 +1090,7 @@ fn whatever_both_do_to_one_name_nothing_goes() {
                 does(&pair.phone, there);
                 (0..4).for_each(|_| _ = both(&pair));
                 assert!(both(&pair), "{what}: there is always more to say");
-                let held: Vec<String> =
-                    [&pair.desk, &pair.phone].iter().flat_map(|d| world(d).into_iter().map(|(_, text)| text)).collect();
+                let held: Vec<String> = [&pair.desk, &pair.phone].iter().flat_map(|d| world(d).into_values()).collect();
                 let last = |device: &Device, does: &str| match does {
                     "edit" => Some(format!("edited on the {}", device.name)),
                     "delete" | "nothing" => None,
