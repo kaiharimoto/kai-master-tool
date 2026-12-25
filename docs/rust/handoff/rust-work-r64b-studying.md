@@ -402,3 +402,11 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 - **The camera's last picture** (after B1071): the second of two that came together at a take's end was put 33 ms past it. No frame of a video
   asks for one there, in either app, so nothing is wrong in what a person sees; Rust's file lets it go (`Writer::close_at`), and Kotlin's
   keeps it.
+- **A guide saved while a note of Ai's is judged is not lost** (B1155, so no row): a note's judging never writes the book. `reader_guide`,
+  the lab and Heavy Swarm read the book again under its lock and write only over what they read. A note's own file is written only while it
+  still says what the note was made from, and is worked out again else (`AiFiles.writeOver`, B429; `NotesAtOnceTest` tries it 200 times). In
+  Rust a note is judged and written in one go on the window's thread.
+- **What Rust lacked beside it**: sync, on its own thread, looked at a guide, wrote the new one to the disk and only then put it in place, with
+  no lock: a save of the person's in between was gone with no word. Sync now holds the book's lock for the guide and the two files beside it
+  (`Items.books`), as do a chapter marked reviewed, marks and notes, review decisions and suggestions. `DataRoot::write_if` asks once more
+  when the new file is whole beside the old, and sync uses it for every kind of file.
