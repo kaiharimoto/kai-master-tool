@@ -462,12 +462,13 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
 }
 
 /**
- * What a file says. A crew that works writes once a minute that it does, whatever is asked meanwhile, so that line is no call's; nor is
- * a log of nothing else, begun by a crew of a scene before whose folder is cleared (a slow machine's, where the scenes take minutes).
+ * What a file says. A crew that works writes once a minute that it does, and once how much of its half an hour is gone, whatever is
+ * asked meanwhile, so those lines are no call's; nor is a log of nothing else, begun by a crew of a scene before whose folder is
+ * cleared (a slow machine's, where the scenes take minutes).
  */
 private fun said(name: String, text: String): String? {
     if (!name.startsWith("ai/crews/") || !name.endsWith(".jsonl")) return text
-    return text.lineSequence().filterNot { "\"kind\":\"alive\"" in it }.joinToString("\n").takeUnless { it.isBlank() && text.isNotBlank() }
+    return text.lineSequence().filterNot { "\"kind\":\"alive\"" in it || "\"kind\":\"budget\"" in it }.joinToString("\n").takeUnless { it.isBlank() && text.isNotBlank() }
 }
 
 private val com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState.groupsOut: Boolean
