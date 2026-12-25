@@ -549,4 +549,6 @@ B888 and B1014, improve-a's `c2c5e10f2` and `4ee7d3525`: yes. Shoulds: Prep's "i
 
 Improve-a's `861d00707` and `c48718fe3` (what Ai is told with no card pool) and `goal_count.rs` as `ca53f62f5` joined it: yes. Ai's `prep_state` shares the should on Prep.
 
-Expected: nothing.
+Yes to B1071 (rel-installs' `175da73d5`, `91314214f`, `370d26222`), to r68a's `7f0c26465` and `795f8b185` (B1101), to usability's `e431a0721` and `92f604e8a` (B1033, B1034, tried alone over `330065ae5`), and to improve-a's `2f8179e9c` and `451ae30d7`, which end B1014. A should with B1033: in Rust, Table, The card opens the drawer where the last card was left.
+
+Expected: r68a's B730, for the words of its scripts and its tests.
