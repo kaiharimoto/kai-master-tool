@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.duel
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight.Mode
+import com.kaiharimoto.mastertool.core.duel.voice.DuelAloud
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.neue.ai.askVoiceModel
@@ -17,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,6 +40,8 @@ import com.kaiharimoto.neue.platform.Mic
 import com.kaiharimoto.neue.platform.Voice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Words
@@ -107,6 +111,9 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
     private val scope = Background.scope("the duel's voice", Dispatchers.Main)
     private var job: Job? = null
     private var speakJob: Job? = null
+
+    /** Whether this device can say anything aloud: a test's way to stand in for one that can. */
+    internal var speaks: () -> Boolean = { Voice.canSpeak }
     private var warmed: VoiceModel? = null
 
     /** The desk's speech model: the one chosen for Ai's voice too (quick settings, or the setup's step). */
@@ -243,13 +250,45 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
      * through the seat's own eyes. A new line cuts off the one before.
      */
     override fun say(text: String) {
-        if (!h.neue.prefs.duel.speak || text.isBlank() || !Voice.canSpeak) return
+        if (!h.neue.prefs.duel.speak || text.isBlank() || !speaks()) return
         speakJob?.cancel()
-        speakJob = scope.launch { Voice.speak(text, h.ai.prefs.speechRate) }
+        speakJob = scope.launch { h.ai.says(text, h.ai.prefs.speechRate) }
+    }
+
+    /**
+     * The other player's moves read as they land (B617, [DuelAloud]), for as long as this runs: the Duel page's, while
+     * *Say the moves aloud* is on. Begun at the table as it stands, each move is said once; a run waits until the table is still,
+     * and nothing is said while the person speaks, anyone listens at the microphone, or something else is being read.
+     */
+    suspend fun readTheirMoves() {
+        val d = h.duel
+        if (!h.neue.prefs.duel.speak || !speaks() || d.replay != null || d.spectating) return
+        val guest = d.role == Duels.NetRole.GUEST
+        fun at(): Int = if (guest) d.remoteLines.lastOrNull()?.let { it.i + 1 } ?: 0 else d.game?.cursor ?: 0
+        var told = at()
+        snapshotFlow { at() }.collectLatest { now ->
+            // Moves taken back are not said again until others stand in their place.
+            told = minOf(told, now)
+            if (now == told) return@collectLatest
+            delay(DuelAloud.SETTLE_MS)
+            while (held || busy || Mic.owner != null || h.ai.aloud || speakJob?.isActive == true) delay(LOOK_MS)
+            val g = d.game
+            val seat = if (d.role != null) d.mySeat else 1 - h.neue.prefs.duel.aiSeat
+            val moves = when {
+                guest -> DuelAloud.sent(d.remoteLines, told, seat)
+                g == null || g.state.solo -> emptyList()
+                else -> DuelAloud.moves(g, told, seat, d.catalog, d.folds(g))
+            }
+            told = now
+            say(DuelAloud.words(moves))
+        }
     }
 
     companion object {
         const val OWNER = "duel"
+
+        /** How often it is looked whether anyone still speaks, in milliseconds. */
+        private const val LOOK_MS = 100L
     }
 }
 

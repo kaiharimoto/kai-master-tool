@@ -105,6 +105,8 @@ internal fun DuelPage(h: NeueHolders) {
     LaunchedEffect(Unit) { duels.load() }
     // The speech model read in before the first command is spoken, when voice is set up (1.0.87).
     LaunchedEffect(Unit) { h.duelVoice.prewarm() }
+    // The other player's moves said aloud, where that is asked for (B617): anew for another duel, never a replay's.
+    LaunchedEffect(prefs.speak, duels.game?.header?.id, duels.role, duels.replay == null, duels.spectating) { h.duelVoice.readTheirMoves() }
     // A refusal is said once, at the foot of the window.
     LaunchedEffect(duels.problem) { duels.problem?.let { neue.note = Note(it); duels.problem = null } }
 
