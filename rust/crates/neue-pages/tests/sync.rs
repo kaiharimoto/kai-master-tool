@@ -411,7 +411,11 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     desk.rest();
     phone.folder(folder.path());
     assert_eq!(phone.names(), ["Lantern Parade"]);
-    assert!(phone.status().contains("1 received") && phone.status().ends_with(" With Desk."), "{}", phone.status());
+    assert!(
+        phone.status().contains("1 received") && phone.status().ends_with(" With Desk (0.4.0)."),
+        "{}",
+        phone.status()
+    );
 
     assert!(!sync::follow(desk.app()) && !sync::follow(phone.app()), "at rest nothing is drawn again");
     // A save goes a second and a half after the last.
@@ -1143,7 +1147,7 @@ fn another_place_is_met_with_nothing_taken_for_there() {
     desk.folder(&first.path().join("gone"));
     assert!(desk.status().starts_with("The sync folder is not there any more."), "{}", desk.status());
     desk.folder(second.path());
-    assert!(desk.status().contains("With Phone."), "{}", desk.status());
+    assert!(desk.status().contains("With Phone (0.4.0)."), "{}", desk.status());
 }
 
 #[test]
