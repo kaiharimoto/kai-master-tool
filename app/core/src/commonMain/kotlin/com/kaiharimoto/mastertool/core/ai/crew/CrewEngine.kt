@@ -201,6 +201,8 @@ class CrewEngine(
     suspend fun takenUp(cutOff: Boolean) {
         if (!left) return
         rootOwed = cutOff
+        // Done, it waits for nobody's Go on.
+        left = cutOff
         endIfIdle()
     }
 
@@ -208,7 +210,11 @@ class CrewEngine(
     private var endedWhy: String? = null
 
     private suspend fun endIfIdle() {
-        if (over || budget == null || !rootIdle || rootOwed || snapshot().active.isNotEmpty()) return
+        if (over || budget == null || !rootIdle || rootOwed) return
+        val crew = snapshot()
+        if (crew.active.isNotEmpty()) return
+        // Left by the app and silent since: an agent that still waits for the person's Go on keeps the run open.
+        if (left && crew.tasks.any { it.state == TaskState.STOPPED && it.resumable }) return
         over = true
         ticker?.cancel()
         append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The swarm's run is over.", state = CrewEntry.OVER, why = endedWhy))

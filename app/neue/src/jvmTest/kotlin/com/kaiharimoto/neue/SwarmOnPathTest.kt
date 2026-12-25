@@ -190,6 +190,16 @@ class SwarmOnPathTest {
             assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
             assertEquals(1, h.swarm.journal(c.id).size, "and said once")
         }
+        // A journal that does not read decides nothing: the draft waits, and nothing is kept a second time.
+        val deck = "deck-torn-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val d = principleDraft(c, deck)
+        AiLearn(h = h, ai = h.ai).save(KeepApply.apply(Playbook(deck), d, 5L).getOrThrow().book)
+        h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT)))
+        File(h.ai.files.root, SwarmPaths.journal(c.id)).writeText("{torn")
+        assertTrue("could not be read" in h.swarm.judge(c.id, "d1"))
+        assertEquals(DraftState.WAITING, h.swarm.draft(c.id, "d1")!!.state)
+        assertEquals(1, h.ai.playbookStored(deck)!!.entries.size)
     }
 
     @Test

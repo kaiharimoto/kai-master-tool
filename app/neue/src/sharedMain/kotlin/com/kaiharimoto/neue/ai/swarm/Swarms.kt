@@ -446,7 +446,9 @@ class Swarms(private val h: NeueHolders) {
     private suspend fun judgeNow(d: Draft): String {
         if (!on()) return "Heavy Swarm is off: the draft waits."
         // Files are read off the frame thread (the X.4 review); only the stores' writes come back to it.
-        val journal = withContext(Dispatchers.IO) { journal(d.campaign) }
+        // One that is there and does not read says nothing of what was decided: nothing is judged on it (B465).
+        val journal = withContext(Dispatchers.IO) { runCatching { journalToJudge(d.campaign) }.getOrNull() }
+            ?: return "The campaign's journal could not be read: the draft waits."
         // Decided, and the app ended before its draft said so (B465): settled by that line, never judged or kept again.
         KeepJournal.settledBy(journal, d)?.let { e ->
             saveDraft(d.copy(state = settledState(e.outcome), entry = e.n, decided = null, waitFor = ""))

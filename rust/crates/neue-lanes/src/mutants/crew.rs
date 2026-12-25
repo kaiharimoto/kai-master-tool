@@ -111,8 +111,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
-        from: "            self.root_owed = cut_off;\n",
-        to: "",
+        from: "(self.root_owed, self.left) = (cut_off, cut_off);",
+        to: "self.left = cut_off;",
         what: "a run over with its agents though its root was cut off",
     },
     Mutant {
@@ -121,6 +121,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        if self.left {\n",
         to: "        if !self.over {\n",
         what: "a root that spoke since owed a turn",
+    },
+    Mutant {
+        lane: "crew-engine",
+        file: ENGINE,
+        from: "        if self.left && self.snapshot().tasks.iter().any(waits) {\n",
+        to: "        if false && self.snapshot().tasks.iter().any(waits) {\n",
+        what: "a run over with an agent that waits for Go on",
     },
     Mutant {
         lane: "crew-engine",

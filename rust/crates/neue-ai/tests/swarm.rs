@@ -850,6 +850,16 @@ fn a_draft_the_journal_has_settled_is_not_judged_again() {
         assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
         assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."), "and its draft says so now");
     }
+    let bed = bed();
+    let c = bed.campaign("deck-theirs");
+    let d = adding(&c, &principle("principle-1"));
+    bed.line(&entry(&c, 1, JournalOutcome::Held));
+    bed.put(&Draft {
+        decided: Some(JournalEntry { reverses: Some(1), ..entry(&c, 0, JournalOutcome::Kept) }),
+        ..d.clone()
+    });
+    assert_eq!(bed.judge(&d), "Kept.");
+    assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
 }
 
 /// `thePersonWithdrawsTheirKeepOnlyBeforeItLands`.

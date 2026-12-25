@@ -603,13 +603,19 @@ impl CrewEngine {
     /// turn, and the run does not end with its agents' before it; one that had answered is done, and the run ends with them.
     pub fn taken_up(&mut self, cut_off: bool, now: i64) {
         if self.left {
-            self.root_owed = cut_off;
+            // Done, it waits for nobody's Go on.
+            (self.root_owed, self.left) = (cut_off, cut_off);
             self.end_if_idle(now);
         }
     }
 
     fn end_if_idle(&mut self, now: i64) {
         if self.over || self.budget.is_none() || !self.root_idle || self.root_owed || self.working() {
+            return;
+        }
+        // Left by the app and silent since: an agent that still waits for the person's Go on keeps the run open.
+        let waits = |t: &TaskView| t.state == TaskState::Stopped && t.resumable;
+        if self.left && self.snapshot().tasks.iter().any(waits) {
             return;
         }
         self.over = true;
