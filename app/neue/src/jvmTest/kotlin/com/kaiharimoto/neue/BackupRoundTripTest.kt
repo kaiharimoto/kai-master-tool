@@ -344,6 +344,7 @@ class BackupRoundTripTest {
         runBlocking { h.deps.deckRepository.save("b116-" + UUID.randomUUID(), "Kept", Deck(listOf(14558127).map(::CardId), emptyList(), emptyList()), null, notes = "") }
         b.dir.mkdirs()
         val marker = File(b.dir, "last-version.txt").apply { writeText("0.0.1") }
+        val owed = File(b.dir, "owed.txt").apply { delete() }
         val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
         // A folder with something in it stands where the backup goes, which no system lets a file replace.
         val inTheWay = File(b.dir, Backups.fileName(stamp, "Before ${Platform.version} (from 0.0.1)"))
@@ -353,12 +354,14 @@ class BackupRoundTripTest {
             waitFor("it said so") { h.neue.note?.message.orEmpty().startsWith("A backup could not be made: ") }
             waitFor("it is done") { b.working == null }
             assertTrue(h.neue.note?.message.orEmpty().endsWith(". Neue tries again when it next opens"), h.neue.note?.message)
-            assertEquals("0.0.1", marker.readText(), "this version is not marked as backed up")
+            // Who was here is written all the same, since the Rust app's start goes by it; what is owed is beside it.
+            assertEquals(Platform.version, marker.readText())
+            assertEquals("0.0.1", owed.readText())
             assertTrue(b.dir.list().orEmpty().none { it.endsWith(".tmp") }, "nothing half made is left")
 
             inTheWay.deleteRecursively()
             b.onOpen()
-            waitFor("the version is marked") { marker.readText() == Platform.version }
+            waitFor("nothing is owed") { !owed.exists() }
             assertTrue(inTheWay.isFile, "after the backup was made")
         } finally {
             inTheWay.deleteRecursively()
