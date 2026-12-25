@@ -81,7 +81,8 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | `pages.yml` | Stays | Stays |
 
 The script ends with a look for what would break: a line that runs, in the workflows, the tools or the packaging, and names the Kotlin app or a
-file that went with it. It stops there and lists them, so a workflow added since says so on the day and not at the next release.
+file that went with it. It stops there and lists them, so a workflow added since says so. `switch-scripts.yml` runs both
+scripts on a copy at every push that could break them (`tools/rewrite/try-the-switch.sh`, half a minute), and goes with them.
 
 ## What the script leaves to be done by hand
 
