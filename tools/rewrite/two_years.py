@@ -240,6 +240,8 @@ class Years:
         os.makedirs(f"{self.base}/tmp")
         self.cloud = Cloud(self.r) if args.late else None
         self.updated = 0
+        # Every card's script touched in any round.
+        self.scripts = set()
         self.devices = [Copy(args, self.base, n) for n in range(len(letters))]
         for n, d in enumerate(self.devices):
             if letters[n] == "o":
@@ -532,14 +534,15 @@ class Years:
     # ---- what may have become of each thing
 
     def judged(self, base):
+        self.scripts |= {path for path in self.files if path.endswith(".js")}
         now = self.devices[0].book
         kept = {path for path, _ in self.kept}
         for path in sorted((set(base) | set(now)) - self.files):
             if base.get(path) != now.get(path) and not path.startswith(OWN):
                 if path.startswith("decks/") and path not in base:
                     continue  # The other version of a deck that two changed.
-                if path.startswith("effects/") and path[:-2] in self.files:
-                    continue  # What the app makes of a card's script, whose words were changed.
+                if path.startswith("effects/") and path[:-2] in self.scripts:
+                    continue  # What the app makes of a card's script, whose words were changed: at once, or as it next looks.
                 self.fault(f"{path}, which nobody touched, is {'gone' if path not in now else 'there' if path not in base else 'another'}")
         for path, token in sorted(self.kept):
             if now.get(path) is None or state("", now[path]) != token:
