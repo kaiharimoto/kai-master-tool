@@ -975,6 +975,16 @@ fn a_guide_or_its_proofs_that_cannot_be_read_are_not_written_over() {
         assert!(!other.exists());
         fs::remove_file(unread).expect("there");
     }
+    // Proofs that were read and say nothing this version knows are as little an empty list (B660).
+    let torn = r#"[{"entry":"It opens 40% of"#;
+    fs::write(&ledger, torn).expect("kept");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    let said = note(&window);
+    let named = format!("evidence/{}.json is there but this version of Neue cannot read what it says", window.ids()[0]);
+    assert!(said.starts_with(&named) && said.contains("from a backup"), "{said}");
+    assert_eq!(fs::read_to_string(&ledger).expect("still there"), torn);
+    assert!(!guide.exists());
 }
 
 // ---- card against card -----------------------------------------------------------------------------------------------

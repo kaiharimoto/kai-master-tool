@@ -101,10 +101,7 @@ impl Store {
             match root.read(&file).ok().map(String::from_utf8) {
                 Some(Ok(text)) if let Some(held) = parse(&text) => return Ok(Some(held)),
                 Some(_) => {
-                    return Err(format!(
-                        "{file} is there but this version of Neue cannot read what it says, so nothing was written and it \
-                         is as it was. A newer version may have written it."
-                    ));
+                    return Err(crate::tools::unknown(&file));
                 }
                 None if again < tries => std::thread::sleep(TRY_AGAIN),
                 None => {}

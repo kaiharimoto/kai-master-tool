@@ -699,8 +699,13 @@ pub fn ai_evidence(input: &Value) -> Value {
             "records": provens_json(&judge_records()),
         }),
         "ledgerRead" => {
-            let read = ledger::read(field(input, "text").as_str());
-            json!({ "read": provens_json(&read), "written": ledger::write(&read).expect("a ledger writes") })
+            let text = field(input, "text").as_str();
+            let read = ledger::read(text);
+            json!({
+                "read": provens_json(&read),
+                "written": ledger::write(&read).expect("a ledger writes"),
+                "reads": ledger::read_or_none(text).is_some(),
+            })
         }
         "paths" => {
             let ids: Vec<&str> =

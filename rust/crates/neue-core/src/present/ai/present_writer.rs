@@ -781,12 +781,18 @@ pub fn element_of(
     if let Some(cards) = o.get("cards") {
         e.cards = cards_of(Some(cards), ctx)?;
     }
+    // JSON has no such number: a presentation that held one would never be saved again.
+    let size = o.get("size").and_then(number);
+    if size.is_some_and(|size| !size.is_finite()) {
+        let said = text(o, "size").unwrap_or_default();
+        return fail(format!("size is a number of canvas units, as 48; {said} is none"));
+    }
     let font = text(o, "font").map(font_of).transpose()?;
     for style in e.paras.iter_mut().flat_map(|p| &mut p.runs).map(|r| &mut r.style) {
         if let Some(color) = text(o, "color") {
             style.color = Some(color.to_string());
         }
-        if let Some(size) = o.get("size").and_then(number) {
+        if let Some(size) = size {
             style.size = Some(size);
         }
         if let Some(bold) = flag(o, "bold") {

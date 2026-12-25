@@ -79,6 +79,12 @@ class AiFiles(val root: File) {
         throw UnreadableFile(path)
     }
 
+    /**
+     * [readToChange] as [decode] makes it, [UnreadableFile] too when that makes nothing of it: damaged, or a newer version's,
+     * it is not an empty one, and what is written from nothing would take its place (B660).
+     */
+    fun <T : Any> readToChange(path: String, decode: (String?) -> T?): T = decode(readToChange(path)) ?: throw UnreadableFile(path, again = false)
+
     /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
     fun unreadable(path: String): Boolean = try {
         readToChange(path)

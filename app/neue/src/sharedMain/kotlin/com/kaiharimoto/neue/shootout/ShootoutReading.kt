@@ -158,12 +158,13 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
                 // Both read before either is written; one that cannot be read is not an empty one (B523).
                 val guide = files.readToChange(guidePath)
                 val ledger = files.readToChange(ledgerPath)
+                val was = files.readToChange(ledgerPath, Ledger::readOrNull)
                 val doc = files.memoryToChange(MemoryKind.GUIDE, deck, s.deckName)
                 val kept = doc.entries.filterNot { ShootoutWriteUp.isOurs(it, b.opponentName) }
                 val next = doc.copy(entries = kept + chosen.map { it.text })
                 files.write(guidePath, next.render())
                 val now = System.currentTimeMillis()
-                var proven = Ledger.prune(Ledger.read(ledger), next.entries)
+                var proven = Ledger.prune(was, next.entries)
                 chosen.forEach { proven = Ledger.put(proven, it.proven(now)) }
                 files.write(ledgerPath, Ledger.write(proven))
                 guide to ledger

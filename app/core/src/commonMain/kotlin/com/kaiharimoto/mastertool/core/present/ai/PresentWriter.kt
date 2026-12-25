@@ -399,7 +399,8 @@ object PresentWriter {
         o["cards"]?.let { e = e.copy(cards = cardsOf(it, ctx)) }
         fun restyle(change: (RunStyle) -> RunStyle) { e = e.copy(paras = e.paras.map { p -> p.copy(runs = p.runs.map { r -> r.copy(style = change(r.style)) }) }) }
         o.str("color")?.let { c -> restyle { it.copy(color = c) } }
-        o.float("size")?.let { s -> restyle { it.copy(size = s) } }
+        // JSON has no such number: a presentation that held one was never saved again (B7).
+        o.float("size")?.let { s -> if (!s.isFinite()) fail("size is a number of canvas units, as 48; ${o.str("size")} is none") else restyle { it.copy(size = s) } }
         o.bool("bold")?.let { b -> restyle { it.copy(weight = if (b) 700 else 400) } }
         o.bool("italic")?.let { b -> restyle { it.copy(italic = b) } }
         o.str("font")?.let { f -> val id = fontOf(f); restyle { it.copy(font = id) } }

@@ -210,4 +210,5 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   pictures are JPEGs that each app makes with its own encoder.
 - **Run here in Chromium alone.** Firefox and WebKit are not on this machine and have never opened these pages: the draft
   workflow, `tools/guide/guide-walk.yml`, is where they first would, and the walk may have to learn their ways. It has not run.
-- **Left**: B892. The walk lets such a name pass where the tile's label says it whole.
+- **Let pass**: the longest name of a card with no picture, cut in the deck's overview (B892). The rows under it say it whole.
+- **Then** B6, B7, B8, B660 and B892, in both apps: `docs/rust/BUGS.md` has each.
