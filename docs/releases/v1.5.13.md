@@ -1,6 +1,6 @@
 If Neue is on more than one of your devices, do this before you update.
 
-First stop them syncing by themselves. On every device open Settings, type "sync" under Find a setting, press Sync, and beside By itself press Off. If Status says Syncing…, wait until it stops. On a computer, Settings is at the end of the list that opens when you press the page's name, top left; on a phone it is at the bottom of the screen. Don't press Sync now, and don't press the Off beside Sync: that one makes Neue forget your folder or your sign-in. If that Off is already the dark one, you don't use sync, so just update.
+First stop them syncing by themselves. On every device open Settings, type "sync" under Find a setting, press Sync, and beside By itself press Off. If Status says Syncing…, wait until it stops. On a computer, Settings is at the end of the list that opens when you press the page's name, top left; on a phone it is at the bottom of the screen. Don't press Sync now until every device is updated, and don't press the Off beside Sync: that one makes Neue forget your folder or your sign-in. If that Off is already the dark one, you don't use sync, so just update.
 
 Then update every device. After that, turn By itself On again, one device at a time. A device has finished when Status says "Synced at" and the time. If they share a folder, then before you turn each one on, the first too, wait until the program that keeps it (iCloud Drive, Dropbox, OneDrive, Google Drive or Syncthing) says it is up to date, on that device and on the one before.
 
