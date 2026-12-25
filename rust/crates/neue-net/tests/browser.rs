@@ -197,7 +197,7 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     let shown = b.elements().expect("what can be pressed");
     let named = |words: &str| shown.iter().find(|e| e.text == words).expect("the button");
     let course = Course { start: at("/guide"), ..course() };
-    assert_eq!(browse_guard::click_refusal(named("Show more"), &course), None);
+    assert_eq!(browse_guard::click_refusal(named("Show more"), &course, false), None);
     assert_eq!(
         b.press(named("Show more").handle, &|_| Ok(Some("Not that one.".into()))),
         Ok(Some("Not that one.".into()))

@@ -40,7 +40,8 @@
       href: typeof e.href === 'string' ? e.href : e.href ? String(e.getAttribute('href')) : '',
       type: (e.getAttribute('type') || '').toLowerCase(),
       role: (e.getAttribute('role') || '').toLowerCase(), inForm: !!(e.closest('form') || e.form),
-      download: e.hasAttribute('download'), hints: (own + ' ' + own.replace(/[-_]+/g, ' ')).toLowerCase()
+      download: e.hasAttribute('download'), hints: (own + ' ' + own.replace(/[-_]+/g, ' ')).toLowerCase(),
+      opens: e.hasAttribute('aria-expanded')
     };
   }
 })()

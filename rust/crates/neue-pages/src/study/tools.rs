@@ -581,9 +581,10 @@ impl Engine {
     }
 
     /// Why something that can be pressed never is by this study, or nothing.
-    fn never(&self, course: &Course, e: &PageElement) -> Option<String> {
+    /// `heard`: it is what the thing pressed stands in.
+    fn never(&self, course: &Course, e: &PageElement, heard: bool) -> Option<String> {
         let held = || (!kotlin::is_blank(&e.href) && self.held_out(course, &e.href)).then(|| HELD_OUT.to_string());
-        browse_guard::click_refusal(e, course).or_else(held)
+        browse_guard::click_refusal(e, course, heard).or_else(held)
     }
 
     /// Where a load or a press led, looked at: why it may not be there, having gone back to the course's start.
@@ -630,7 +631,7 @@ impl Engine {
         let one = |e: &PageElement| {
             let kind = if kotlin::is_blank(&e.kind) { String::new() } else { format!("({})", e.kind) };
             let to = if kotlin::is_blank(&e.href) { String::new() } else { format!(" \u{2192} {}", e.href) };
-            let why = self.never(course, e);
+            let why = self.never(course, e, false);
             let why = why.map(|why| format!("  (never pressed: {why})")).unwrap_or_default();
             format!("[{}] {}{kind} \u{201c}{}\u{201d}{to}{why}", e.handle, e.tag, e.text)
         };
@@ -664,14 +665,14 @@ impl Engine {
             },
             _ => return fail("Name a ref, or an x and a y."),
         };
-        if let Some(why) = self.never(course, &e) {
+        if let Some(why) = self.never(course, &e, false) {
             return fail(why);
         }
         // Asked again with the pointer over it: what stands there then, all it is in, and the page itself.
         let judge = |all: &[PageElement], here: &Loaded| {
             let of = || browse_guard::landed_refusal(&here.url, course, db_replay::is_replay(&here.url));
             let held = || self.held_out(course, &here.url).then(|| HELD_OUT.to_string());
-            all.iter().find_map(|e| self.never(course, e)).or_else(of).or_else(held)
+            all.iter().enumerate().find_map(|(at, e)| self.never(course, e, at > 0)).or_else(of).or_else(held)
         };
         if let Some(why) = self.paced(|| self.on(|b| b.press(e.handle, &judge)))? {
             return fail(why);
