@@ -376,3 +376,5 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     milliseconds longer: a test that looks right after a stop has to wait for the work's own end (`Labs.atRest`).
   - Java's `renameTo` answers false over a file that is there on Windows, and Wine 9 does the same; a rename in capitals alone is the
     one thing Wine says it did and did not.
+- **The seven dialogs a new person meets first are read through** (B1010 to B1016). B1014 (forty issues before the pool has come) is
+  improve-a's.
