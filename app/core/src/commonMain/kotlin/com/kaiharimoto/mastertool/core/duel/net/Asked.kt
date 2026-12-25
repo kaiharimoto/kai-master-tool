@@ -27,8 +27,9 @@ class Asked {
     /** What the host sent. */
     fun hears(w: Wire) {
         when (w) {
-            is Wire.Update -> { seen = w.cursor; heard = w.heard }
-            is Wire.Refused -> if (heard != null && w.seq > 0) heard = w.seq
+            // Never back below what a refusal has answered since: the table may have been sent as it stood before.
+            is Wire.Update -> { seen = w.cursor; heard = w.heard?.let { maxOf(it, heard ?: 0) } }
+            is Wire.Refused -> heard = heard?.let { maxOf(it, w.seq) }
             else -> Unit
         }
     }

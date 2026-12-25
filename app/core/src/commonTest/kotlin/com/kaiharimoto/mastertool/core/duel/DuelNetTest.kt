@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.duel
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.catalog
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.header
+import com.kaiharimoto.mastertool.core.duel.net.Asked
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
@@ -133,5 +134,23 @@ class DuelNetTest {
         val said = resolved.does(0, DuelAction.Chat(0, "a word"))
         assertNull(DuelHost.late(said, 1, listOf(DuelAction.ChainResolve), resolved.cursor))
         assertNull(DuelHost.late(said, 1, listOf(DuelAction.Draw(1)), one.cursor), "a draw is a draw whenever it comes")
+    }
+
+    /** A move refused is answered, whatever table is sent after it: the same may be asked again. */
+    @Test
+    fun aMoveThatWasRefusedMayBeAskedAgain() {
+        val draw = listOf(DuelAction.Draw(1))
+        fun table(heard: Int?) = DuelHost.update(DuelGame.start(header()), 1, 0, secret, catalog).copy(heard = heard)
+        val asked = Asked()
+        asked.hears(table(0))
+        assertNotNull(asked.intent(draw, force = false))
+        assertNull(asked.intent(draw, force = false), "it is on its way")
+        asked.hears(Wire.Refused(1, "A moment: Ai is moving"))
+        asked.hears(table(0))
+        assertEquals(2, asked.intent(draw, force = false)?.seq)
+        // A host that does not say what it heard is asked as often as the key is pressed.
+        asked.hears(table(null))
+        assertNotNull(asked.intent(draw, force = false))
+        assertNotNull(asked.intent(draw, force = false))
     }
 }

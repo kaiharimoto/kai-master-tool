@@ -333,7 +333,11 @@ internal object ParityDuelNet {
                 add(late("a move that comes late: $name, seat $seat", g, seat))
                 add(settled("a card its player does not know: $name, seat $seat", g, seat))
             }
+            // A link gone since, one more added since, and words said since, which change no chain.
+            val since = listOf("a link resolved since" to listOf(DuelAction.ChainResolve), "a link added since" to listOf(DuelAction.ChainAdd(0, null, "x")), "words said since" to listOf(DuelAction.Chat(0, "x")), "a link resolved and another added" to listOf(DuelAction.ChainResolve, DuelAction.ChainAdd(0, null, "x")))
+            for ((name, a) in since) for (seat in 0..1) add(late("a move that comes late: $name, seat $seat", A.game(T.chain, *a.toTypedArray()), seat))
             add(asked("asked twice over a slow line", listOf("waiting", "ask 0", "waiting", "ask 0", "update 5 0", "waiting", "ask 0", "ask 0", "ask 1", "ask 1", "update 6 1", "ask 0", "ask 2 force", "ask 2", "refused 0", "ask 2", "refused 7", "waiting", "ask 2", "waiting", "again", "waiting", "ask 2", "ask 2", "update 9 0", "ask 2", "bye", "ask 3", "ask 3", "ask 4", "ask 4")))
+            add(asked("a refusal, and a table sent as it stood before it", listOf("update 5 0", "ask 0", "refused 1", "update 5 0", "waiting", "ask 0", "update 5 1", "ask 0", "refused 1", "ask 0", "refused 2", "ask 0", "update 6", "ask 0", "ask 0")))
             add(asked("a host that does not say", listOf("update 5", "ask 0", "ask 0", "refused 1", "ask 0", "update 6 1", "ask 0", "ask 0")))
             val odd = A.game(T.main)
             add(resolved("a seat the table has not", odd, 2, listOf(listOf(DuelAction.Draw(0)), listOf(DuelAction.Reveal(0, listOf(1))), listOf(DuelAction.EndTurn))))
