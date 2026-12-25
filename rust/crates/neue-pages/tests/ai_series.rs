@@ -3,7 +3,7 @@
 //! deck as it is.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};

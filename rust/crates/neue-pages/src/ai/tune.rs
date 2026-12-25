@@ -11,6 +11,7 @@ use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::kotlin;
 use neue_core::prep::prep_plan;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -309,15 +310,18 @@ impl Tune {
     fn course_form(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let (said, caret) = parts::written(self.writing.as_ref(), ADDRESS, &self.address);
         let field = kit.field_typed(said, Some("The course's address"), "https://metafy.gg/\u{2026}", caret, None);
-        let about = "It only reads and follows the guide's own links: it never types, buys, posts, follows or signs out, and loads \
+        let voice = crate::places::to(SettingsTopic::Teaching, None, "Voice");
+        let about = format!(
+            "It only reads and follows the guide's own links: it never types, buys, posts, follows or signs out, and loads \
                      no more pages than a person would. A video chapter is played silently and read from its captions, or heard \
-                     through the voice model on this computer (download it in Settings \u{203a} Voice), with a picture kept at \
+                     through the voice model on this computer (download it in {voice}), with a picture kept at \
                      each new scene. The DuelingBook replays it links to are opened in the same browser and read move by move. \
-                     Every page, picture and replay is kept on this computer, so nothing is opened twice.";
+                     Every page, picture and replay is kept on this computer, so nothing is opened twice."
+        );
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
         let problem = app.held::<Studies>().and_then(|studies| studies.problem.as_deref());
         let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(ADDRESS))]);
-        let said = [field, kit.words(about, false, true)].into_iter();
+        let said = [field, kit.words(&about, false, true)].into_iter();
         let said = said.chain(problem.map(|problem| kit.words(problem, false, false))).collect();
         let form = [Node::column(0, Bias::START, said)];
         let replays = kit.action("Replays", opens).pressing(Press::new(REPLAYS)).outside(vec![kit.flush_start()]);

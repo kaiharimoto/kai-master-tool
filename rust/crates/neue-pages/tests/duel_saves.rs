@@ -1,6 +1,6 @@
 //! The duel in play kept away from the window (`Duels.save`): in order, its last move always, and why not said once.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;
