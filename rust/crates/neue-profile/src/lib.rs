@@ -720,8 +720,16 @@ impl Refusal {
 }
 
 /// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows
-/// refuses the step: it is tried again for a moment, as a virus scanner lets go of it.
-fn in_its_place(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
+/// refuses the step: it is tried again for a moment, as a virus scanner lets go of it. Nothing is deleted to make room (B1082).
+///
+/// # Errors
+///
+/// The system's, of the last try.
+pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
+    placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
+}
+
+fn placed(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
     for _ in 0..3 {
         if fs::rename(from, to).is_ok() {
             return Ok(());
@@ -1446,12 +1454,7 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             return Err(Refusal::Outside { path: relative.to_string() });
         }
-        let placed = if private {
-            in_its_place(&temporary, &target, || std::thread::sleep(std::time::Duration::from_millis(40)))
-        } else {
-            fs::rename(&temporary, &target)
-        };
-        placed.map_err(|error| {
+        in_its_place(&temporary, &target).map_err(|error| {
             let _ = fs::remove_file(&temporary);
             io(&target, &error)
         })?;
@@ -1479,7 +1482,7 @@ impl DataRoot {
     pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
         let (from, to) = (self.inside(from)?, self.inside(to)?);
         let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| file.sync_all());
-        whole.and_then(|()| fs::rename(&from, &to)).map_err(|error| io(&to, &error))?;
+        whole.and_then(|()| in_its_place(&from, &to)).map_err(|error| io(&to, &error))?;
         let _ = names_settled(&to);
         Ok(())
     }

@@ -1133,10 +1133,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::store (the files)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/FileDuelStore.kt",
         &[
-            "val temp = File(target.parentFile, \"${target.name}.tmp\")",
-            "if (!temp.renameTo(target)) {",
-            "target.parentFile?.mkdirs()",
-            "temp.writeText(text)",
+            "override suspend fun write(path: String, text: String) = withContext(Dispatchers.IO) { file(path).writeWhole(text) }",
         ],
     ),
     (
@@ -1429,8 +1426,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "books = books + (b.replay to b)",
             "Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).let { \"%04d-%02d\".format(it.year, it.monthValue) }",
             "dir.listFiles().orEmpty().filter { it.name.endsWith(\".json\") }.mapNotNull { f -> ReviewCodec.decode(f.readText()) }.associateBy { it.replay }",
-            "val target = File(dir, \"${b.replay}.json\")",
-            "val temp = File(dir, \".${target.name}.tmp\")",
+            "File(dir, \"${b.replay}.json\").writeWhole(ReviewCodec.encode(b))",
             "const val MAX_LINE = 8",
         ],
     ),

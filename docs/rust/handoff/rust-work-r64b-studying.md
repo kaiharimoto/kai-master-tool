@@ -368,3 +368,11 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - A Windows Java runs a test of `:neue` the same way through JUnit's `JUnitCore`, with `security.provider.1=SunMSCAPI`: Java's own
     seed asks Wine for something it has not. No workflow runs `:neue`'s tests on Windows, so `SecretFileHeldTest`'s part of it is
     passed over elsewhere.
+- **One way for a file to take another's place in Kotlin** (B1082, B1083), and Rust's tries again (B1084). What to know:
+  - A file is written with `File.writeWhole` (`core/files/WholeFiles.kt`), or put in place by `WholeFiles.place`; `WholeFilesLawTest`
+    names, with its count, each file that may move one otherwise. `RefusedStoresTest` calls each store's own writer with the step
+    refused: a new store of files gets a line there.
+  - The half-written one is always `.<name>.tmp` beside the file. It is on the disk before it takes the place, so a write takes some
+    milliseconds longer: a test that looks right after a stop has to wait for the work's own end (`Labs.atRest`).
+  - Java's `renameTo` answers false over a file that is there on Windows, and Wine 9 does the same; a rename in capitals alone is the
+    one thing Wine says it did and did not.

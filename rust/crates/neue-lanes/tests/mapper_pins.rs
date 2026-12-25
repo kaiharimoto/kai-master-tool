@@ -676,7 +676,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val read = dir.listFiles().orEmpty().filter { it.name.endsWith(\".json\") && !it.name.startsWith(\".\") }.mapNotNull { f ->",
             "MapPuzzles.decode(f.readText()) ?: run { bad++; null }",
             "return read.sortedByDescending { it.created } to bad",
-            "if (!temp.renameTo(target)) {",
+            "File(dir, \"${MapPuzzles.safe(p.id)}.json\").writeWhole(MapPuzzles.encode(p))",
         ],
     ),
     (
