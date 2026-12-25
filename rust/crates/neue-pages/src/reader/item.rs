@@ -155,7 +155,7 @@ impl Page<'_, '_> {
 
     /// `Word`: a control in the guide's own words, with no box; quiet when it cannot be used.
     pub fn word(&self, words: &str, enabled: bool, name: impl Into<String>) -> Node {
-        let tall = Modifier::Height(self.px(book_grid::LINE));
+        let tall = Modifier::HeightIn(self.px(book_grid::LINE), INFINITY);
         if self.bare {
             return Node::space().outside(vec![tall]);
         }
@@ -622,7 +622,7 @@ impl Page<'_, '_> {
         } else {
             Node::space()
         };
-        column.push(row.outside(vec![Modifier::Height(line)]));
+        column.push(row.outside(vec![Modifier::HeightIn(line, INFINITY)]));
         Node::column(0, Bias::START, column)
             .with(Modifier::FillMaxWidth)
             .outside(vec![Modifier::Named(format!("{MARKS}{block}"))])

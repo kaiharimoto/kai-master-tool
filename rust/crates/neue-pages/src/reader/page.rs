@@ -38,7 +38,7 @@ use super::drawing::{Look, Pictures, TAG, card_places};
 use super::editors::{HomeEditor, TaglineEditor, TextEditor};
 use super::fitted::{FittedDeck, Grid};
 use super::item::{self, Page, board_drawing};
-use super::layout::{ReaderLayout, cover_grid};
+use super::layout::{GuideBar, ReaderLayout, Told, cover_grid, guide_bar};
 use super::list::{Flows, List, Shape, Source, beside, first_at, flowing};
 use super::pass::ChapterPass;
 use super::passages::{self, Topic};
@@ -678,6 +678,12 @@ impl Reader {
     /// Whether there is anything to read.
     pub fn has_pages(&self) -> bool {
         self.book.as_ref().is_some_and(|book| !book.chapters.is_empty())
+    }
+
+    /// What its bar has room for, `width` pixels wide.
+    pub(super) fn bar(&self, kit: &Kit, width: i32) -> GuideBar {
+        let told = Told { stale: self.stale(), followed: self.trail.previous().is_some(), authoring: self.authoring() };
+        guide_bar(width as f32 / kit.density, kit.letters(14.0) / 14.0, told)
     }
 
     /// The guide marked up as its editor does, or read again.
@@ -1490,7 +1496,7 @@ impl Dialog for Reader {
                     self.scroll_to(app, 0);
                 }
             }
-            TOOLS => app.open_dialog(tools::Tools::new(app, self, drawn)),
+            TOOLS => app.open_dialog(tools::Tools::new(app, self, &kit, drawn)),
             name => self.asked(app, name),
         }
         After::Stays

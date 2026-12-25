@@ -71,7 +71,7 @@ fn strip(reader: &Reader, kit: &Kit, width: i32) -> Option<Node> {
         kit.words("Choose a heading or passage to edit.", false, true).weighted(1.0, true),
         kit.action("Edit title", opens).pressing(Press::new(HEADING)),
     ];
-    if width as f32 / kit.density >= 620.0 {
+    if !reader.bar(kit, width).compact {
         row.push(kit.action("Writing style", opens).pressing(Press::new(STYLE)));
     }
     let side = kit.px(16.0);
@@ -85,8 +85,8 @@ fn two(n: usize) -> String {
 
 /// The words of the bar, by how much room there is for them.
 fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&View<'_>>) -> Node {
-    let wide = width as f32 / kit.density;
-    let (compact, short) = (wide < 620.0, wide < 410.0);
+    let room = reader.bar(kit, width);
+    let (compact, short) = (room.compact, room.short);
     let pages = reader.has_pages();
     let (authoring, suggesting) = (reader.authoring(), reader.suggesting);
     let plain = ActionStyle::default();
@@ -94,7 +94,7 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     let opens = ActionStyle { opens: true, ..plain };
     let act = |words: &str, style: ActionStyle, press: Press| kit.action(words, style).pressing(press);
     let mut row = vec![kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close"))];
-    if pages {
+    if pages && room.contents {
         row.push(act("Contents", on(reader.contents), Press::new(INDEX)));
     }
     let mut named = Vec::new();
@@ -107,11 +107,11 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     let stale = reader.stale();
     if let (true, Some(book)) = (pages, &reader.book) {
         match (reader.trail.previous(), view.and_then(|v| v.here.0)) {
-            (Some(before), _) => {
+            (Some(before), _) if room.back => {
                 let press = Press::new(RETURN).caption(format!("Back to {}", before.title));
                 row.push(act("Back", plain, press));
             }
-            (None, Some(chapter)) if wide >= 350.0 => {
+            (None, Some(chapter)) if room.count => {
                 let count = format!("{}/{}", two(chapter + 1), two(book.chapters.len()));
                 row.push(kit.words_line(&count, true, TextAlign::Left));
             }
@@ -128,11 +128,11 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
         if !compact {
             row.push(act("Publish", opens, Press::new(PUBLISH)));
         }
-        if !short || !authoring {
+        if room.update {
             row.push(act(if stale { "Update (!)" } else { "Update" }, plain, Press::new(UPDATE)));
         }
     }
-    let more = if short && authoring && stale { "More (!)" } else { "More" };
+    let more = if !room.update && stale { "More (!)" } else { "More" };
     row.push(act(more, opens, Press::new(TOOLS)));
     let side = kit.px(if short { 4.0 } else { 12.0 });
     Node::row(kit.px(if compact { 0.0 } else { 8.0 }), Bias::CENTER, row).outside(vec![
@@ -224,6 +224,8 @@ impl<'a> View<'a> {
         let left = Bias::CENTER.place(wide, self.room.0) + self.px(self.reader.shift(lay));
         let node = head.outside(vec![
             Modifier::Width(wide),
+            // What has gone under it is out of sight, and out of reach.
+            Modifier::Press(Press::hold()),
             Modifier::Ground(Ground::Paper(self.kit.colors.paper)),
             Modifier::Padding(0, self.px(lay.grid.head_line * lay.scale), 0, self.px(lay.grid.line() * lay.scale)),
         ]);
@@ -323,7 +325,8 @@ impl<'a> View<'a> {
         if !title.excerpt.is_empty() {
             said.push(kit.nu_text(&title.excerpt, Role::Text, kit.colors.quiet, Some(2), TextAlign::Left));
         }
-        let number = words(&number, quiet, None).outside(vec![Modifier::Width(self.px(32.0))]);
+        let number = words(&number, quiet, None)
+            .outside(vec![Modifier::Width(self.px(32.0 * kit.letters(14.0).max(14.0) / 14.0))]);
         let said = Node::column(0, Bias::START, said).weighted(1.0, true);
         let least = if kit.touch {
             48.0

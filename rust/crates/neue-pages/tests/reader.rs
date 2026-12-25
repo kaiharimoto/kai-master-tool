@@ -8,6 +8,7 @@ use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::book_suggestions::{self, BookSuggestions, writer};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
@@ -475,6 +476,72 @@ fn a_note_half_written_is_there_again_however_the_reader_was_left() {
 }
 
 #[test]
+fn the_paper_of_the_running_head_presses_nothing_and_scrolls() {
+    let mut reading = Reading::phone();
+    reading.go("start/why");
+    // Until a card named in the words lies under the head, beside its words.
+    let mut under = None;
+    for _ in 0..40 {
+        reading.hands.drag((360.0, 1_000.0), (360.0, 970.0), 10);
+        reading.hands.wait(1_500);
+        let presses = reading.hands.page.presses();
+        let named = presses.iter().filter(|(p, _)| p.name.contains("start/why|") || p.name.contains("start/tip|card"));
+        let hidden = named.map(|(_, r)| *r).find(|r| r[1] >= 100.0 && r[3] <= 240.0 && r[2] - r[0] > 20.0);
+        if let Some(r) = hidden {
+            under = Some((f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
+            break;
+        }
+    }
+    let under = under.expect("a name under the head");
+    let was = reading.down();
+    reading.hands.tap(under);
+    reading.settle();
+    assert!(reading.has("reader:note:start/tip") && !reading.says("In this guide"), "a press through the head");
+    assert_eq!(reading.down(), was);
+    reading.hands.drag(under, (under.0, under.1 + 300.0), 10);
+    assert!(reading.down() < was, "a finger begun on the head still scrolls the guide");
+}
+
+#[test]
+fn each_note_half_written_keeps_its_own_words_and_its_own_guide() {
+    let mut reading = Reading::phone();
+    let other = "another-deck";
+    shelf::write(&reading.hands.app, &guide_book::path(other), GUIDE).expect("the other guide is written");
+    for (block, words) in [("start/why", "The first"), ("start/tip", "The second")] {
+        reading.go(block);
+        reading.click(&format!("reader:note:{block}"));
+        reading.typed(words);
+    }
+    // One opened and left with nothing written in it.
+    reading.go("start/lesson");
+    reading.click("reader:note:start/lesson");
+    reading.click(page::CLOSE);
+    // The other deck's guide has the same blocks, and none of these.
+    page::open(&mut reading.hands.app, Some(other));
+    reading.settle();
+    for block in ["start/why", "start/tip", "start/lesson"] {
+        reading.go(block);
+        assert!(!reading.has(&format!("reader:note-field:{block}")), "{block} in another deck's guide");
+    }
+    reading.click(page::CLOSE);
+    reading.open();
+    reading.go("start/lesson");
+    assert!(!reading.has("reader:note-field:start/lesson"), "nothing was written there");
+    // The second is taken up first: its own words go on, and the first's stay.
+    reading.go("start/tip");
+    reading.click("reader:note-field:start/tip");
+    reading.typed(" on");
+    reading.click("reader:note-keep");
+    reading.go("start/why");
+    reading.click("reader:note-of:start/why|reader:note-keep");
+    let kept = |block: &str| reading.marks().of(block).map(|m| m.note.clone());
+    assert_eq!(kept("start/why"), Some("The first".into()));
+    assert_eq!(kept("start/tip"), Some("The second on".into()));
+    assert_eq!(kept("start/lesson"), None);
+    assert_eq!(shelf::marks(&reading.hands.app, other).of("start/why"), None);
+}
+
+#[test]
 fn a_note_begun_on_a_sheet_is_gone_on_with_on_the_page() {
     let mut reading = Reading::phone();
     reading.go("start/after");
@@ -592,6 +659,57 @@ fn every_control_of_the_bar_is_in_a_window_360_dp_wide() {
         let r = reading.hands.page.press_at(name).unwrap_or_else(|| panic!("{name}"));
         assert!(r[0] >= 0.0 && r[2] <= 720.0, "{name}: {r:?}");
     }
+}
+
+#[test]
+fn the_bar_has_its_words_whole_however_large_the_letters_are() {
+    const EDIT: &str = "reader:edit";
+    let mut wrong = Vec::new();
+    for width in [320, 360, 390, 411, 480, 560, 620, 673, 712, 780, 900] {
+        for letters in [1.0_f32, 1.15, 1.3, 1.5, 1.8, 2.0] {
+            let mut reading = Reading::new(Form::Phone { tall: true }, (width, 900), 1.0, Some(GUIDE));
+            reading.hands.app.font_scale = letters;
+            reading.go("start/after");
+            for state in ["read", "followed", "written"] {
+                match state {
+                    "followed" => {
+                        let link = reading.tags("link:").into_iter().next().expect("a reference in the words");
+                        reading.click(&link);
+                        reading.click(page::SHEET_GO);
+                    }
+                    "written" => {
+                        if !reading.has(EDIT) {
+                            reading.click(page::TOOLS);
+                        }
+                        reading.click(EDIT);
+                    }
+                    _ => {}
+                }
+                reading.settle();
+                let bar = reading.hands.page.presses().into_iter().filter(|(_, r)| r[3] <= 48.0 && r[2] > r[0]);
+                let bar: Vec<_> = bar.map(|(press, r)| (press.name.clone(), r)).collect();
+                if !bar.iter().any(|(name, _)| name == page::TOOLS) || !bar.iter().any(|(name, _)| name == page::CLOSE)
+                {
+                    wrong.push(format!("{width} at {letters}, {state}: {bar:?}"));
+                }
+                let set = reading.hands.kit.clone().with_text(letters);
+                for read in
+                    reading.hands.page.readings().iter().filter(|r| r.exact[3] <= 48.0 && r.exact[2] > r.exact[0])
+                {
+                    let whole = set.width_of(&read.value, Role::Text) as f32 * 0.98;
+                    let own = ["Contents", "Back", "Done", "Edit", "Suggest", "Publish", "Update", "More"];
+                    let own = own.contains(&read.value.as_str()) || read.value.contains("/04");
+                    if read.exact[2] - read.exact[0] + 1.0 < whole && own {
+                        wrong.push(format!("{width} at {letters}, {state}: {:?} is cut", read.value));
+                    }
+                }
+                if let Some((_, r)) = bar.iter().find(|(_, r)| r[2] > width as f32) {
+                    wrong.push(format!("{width} at {letters}, {state}: {r:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
