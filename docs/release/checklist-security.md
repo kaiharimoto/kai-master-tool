@@ -55,7 +55,7 @@ registered name; several keys for one name are.
 | --- | --- | --- | --- |
 | ☑ | A first start, both apps | Run in a closed network with every request read | [The list](privacy.md#what-the-app-asks-for-by-itself), watched again on 25 December (Rust, and Kotlin 1.3.6 and 1.3.7). `tools/release/network-watch.py` holds it at every release |
 | ☑ | Full-size pictures wait for a yes | Run on both | The Rust app asks first. Kotlin does from 1.3.7; 1.3.6 was seen to begin at once, and whoever pressed *Later* there is not asked again |
-| ☐ | The four things asked by themselves are said in the app, or can be turned off | Read | Neither: [the words are ready](../rust/LATER.md#37-what-the-app-says-of-the-network) for after the switch. Only the page on the web says so, once [the new one](privacy-page.html) is up |
+| ☐ | The four things asked by themselves are said in the app, or can be turned off | Read | Neither: [the words are ready](../rust/LATER.md#37-what-the-app-says-of-the-network) for after the switch. Only [the page on the web](../../site/privacy.html) says so, since 25 December |
 | ☐ | Everything the person turns on | Read, not run: it needs accounts | [The list](privacy.md#what-the-app-asks-for-once-the-person-says-so) |
 
 ## 3. Keys and logins
@@ -106,4 +106,4 @@ This was written by a program, **not a lawyer**. Rows marked § are for one.
 | K15 | The signing key and the package's name | Above | Rotate, then register, both before the public release |
 | K16 | Guides saved as HTML or PDF | They leave out the person's own highlights and notes unless asked for each time | Done, as kai decided on 24 December 2026 (B169) |
 | K17 | Android's own backup in the Kotlin app | On. Decks and conversations go to the person's Google account; keys go too, and cannot be opened elsewhere | Off, as in the Rust app: a restore from it leaves a keys file nothing can read, and the app's own backup and sync do the same work openly |
-| K14 § | A privacy page for the EU and UK: who is responsible, and on what ground | [Changes needed](privacy.md#what-the-public-page-must-change) | Have the final page read once by a lawyer |
+| K14 § | A privacy page for the EU and UK: who is responsible, and on what ground | [The page](../../site/privacy.html) is up since 25 December, without these parts. [What waits](privacy.md#the-public-page) | Have the final page read once by a lawyer |

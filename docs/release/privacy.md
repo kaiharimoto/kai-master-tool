@@ -77,18 +77,20 @@ the synced copy or any request. Backups and the diagnostics file name the folder
   file goes too, and cannot be opened elsewhere. The Rust app turns this off.
 - **Removing the app** on a computer leaves its folder. Delete it by hand.
 
-## What the public page must change
+## The public page
 
-[The page as it should read](privacy-page.html) is written, and waits for kai: whatever is on `main` in `site/` is published. What the page of
-1 October says that is not so, or does not say:
+[site/privacy.html](../../site/privacy.html) is what people read. It is up since 25 December 2026, on kai's word, and is the only text of it. Until then the
+page of 1 October stood, which was wrong on uninstalling, on Yugipedia and on Google Drive, and left out much of the tables above.
 
-1. Uninstalling "removes them": not on a computer.
-2. Keys are "never put in a backup": true of the app's own, not of Android's.
-3. Yugipedia only "when the assistant looks up rulings": it is asked at a first start and then weekly.
-4. What Google Drive holds is "never sent to anyone else": where the person uses Ai, a deck or a note that came by Drive goes to their provider like
-   any other. Google's own rules for the permission turn on this sentence.
-5. Not named: the 2 GB of pictures, YGOResources, YouTube, DuelingBook and course sites, the phone's speech service, the Lounge and Cloudflare, duels
-   on one network, Your site, the remote and Claude at your desk, Python, and a saved guide holding the person's notes.
-6. Synced copies and backups are not encrypted.
-7. Providers have age limits of their own.
-8. The only contact is a public issue. A private address is needed (K13), and the parts for the EU and the UK (K14): neither is in the new page.
+**Whoever changes what the app sends anywhere writes the change to that page in the same work, here below. Only kai puts it up**: whatever is on `main` in
+`site/` is published.
+
+**True only once 1.3.7 (desktop) and 1.5.13 (Android) are out**: "every card's large picture, about 2 GB, if you say yes to it". 1.3.6 and 1.5.12, the
+newest on 25 December, begin without a yes. Take this paragraph out when both are released.
+
+Waiting for kai:
+
+1. Under *By itself, from the first start*, "Nothing about you or your decks is sent with these" says too much: the same list says that YGOPRODeck can tell which
+   cards were looked at. Proposed: "They see your internet address, as any website does, and nothing else about you."
+2. The only contact is a public issue. A private address is needed (K13).
+3. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
