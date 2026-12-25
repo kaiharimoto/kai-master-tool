@@ -1,6 +1,7 @@
 //! What the app costs on a slow computer (`docs/release/SLOW.md`): opened on a full-sized made-up pool in a folder of its own,
-//! drawn on the processor as every desk's window is, scrolled, a duel moved in, and hands mapped. One line of JSON of what each
-//! took, for `tools/rewrite/slow.sh`, which gives it one core and two gigabytes and holds it to `rust/budgets.json`.
+//! drawn on the processor as every desk's window is, scrolled, a card carried, the window resized, a duel moved in, the World's
+//! desktop turned through, and hands mapped. One line of JSON of what each took, for `tools/rewrite/slow.sh`, which gives it
+//! one core and two gigabytes and holds it to `rust/budgets.json`.
 //!
 //! `cargo run --release -p neue-host --example slow`
 
@@ -18,12 +19,15 @@ use neue_core::duel::mapper::mapper::{self, MapperSetup};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::state::PileKind;
 use neue_core::model::card::CardId;
+use neue_core::world::desk::app_ref::BuiltInApp;
+use neue_core::world::world::World;
 use neue_host::{Host, Pictures, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
+use neue_pages::world::{LineKind, TermLine, Worlds};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
@@ -84,6 +88,34 @@ fn carried(slow: &mut Slow, card: &str, to: &str, name: &str) -> (f64, f64) {
     slow.host.dispatch(Input::Released(from.0, from.1, Button::Primary));
     slow.whole();
     spread(times)
+}
+
+/// The World's desktop with its files, a long script in the Editor and a full terminal behind it, turned through as a wheel
+/// turns the script.
+fn world(slow: &mut Slow) -> (f64, f64) {
+    let text = (0..2_000).map(|i| format!("var line{i} = {i}; // made up")).collect::<Vec<_>>().join("\n");
+    slow.host.app.with(|worlds: &mut Worlds, app| {
+        let lines = (0..200).map(|i| TermLine::new(LineKind::Out, format!("out {i}"))).collect();
+        let files = [("README.md", "# made up\n"), ("long.js", text.as_str())];
+        worlds.seed(app, World::new("wslow", "made up"), &files, lines, Vec::new(), Some("long.js"));
+        worlds.desk.open(&BuiltInApp::Files.app());
+        worlds.desk.open(&BuiltInApp::Terminal.app());
+        worlds.desk.open(&BuiltInApp::Editor.app());
+    });
+    let Host { shell, app, .. } = &mut slow.host;
+    shell.go(app, PageId::World, None);
+    slow.host.invalidate();
+    slow.whole();
+    let r = slow.host.lay_out().expect("the World").placed.targets("world:field:code").first().expect("the script").1;
+    slow.host.dispatch(Input::Moved(f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
+    slow.whole();
+    let top = pixels(slow);
+    let took = slow.frames(40, |host, _| {
+        host.dispatch(Input::Wheel(Wheel { notches: 1.0, shift: false, system: WheelSystem::Windows, lines: 3.0 }));
+    });
+    assert_ne!(top, pixels(slow), "the wheel turned the script");
+    picture(&mut slow.surface, "world.png");
+    took
 }
 
 /// What is drawn, a number for it.
@@ -203,6 +235,8 @@ fn main() {
     let duel_drag = carried(&mut slow, &card, "duel:table", "duel-carried.png");
     let duel_resize = resized(&mut slow);
 
+    let world = world(&mut slow);
+
     let phone = phone(&root, slow);
 
     // The Mapper at the budget the page gives it, on the bench's first deck.
@@ -217,7 +251,7 @@ fn main() {
     let ms = |time: Duration| (time.as_secs_f64() * 1000.0).round();
     println!(
         "{{\"openMs\":{},\"firstFrameMs\":{},\"firstPicturesMs\":{},\"scrollMs\":{:.1},\"scrollP95Ms\":{:.1},\
-         \"searchP95Ms\":{:.1},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"dragP95Ms\":{:.1},\"duelDragP95Ms\":{:.1},\"resizeP95Ms\":{:.1},\"duelResizeP95Ms\":{:.1},\
+         \"searchP95Ms\":{:.1},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"dragP95Ms\":{:.1},\"duelDragP95Ms\":{:.1},\"resizeP95Ms\":{:.1},\"duelResizeP95Ms\":{:.1},\"worldScrollP95Ms\":{:.1},\
          \"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
         ms(opened),
         ms(first),
@@ -231,6 +265,7 @@ fn main() {
         duel_drag.1,
         resize.1,
         duel_resize.1,
+        world.1,
         ms(phone.0),
         phone.1.1,
         phone.2.1,

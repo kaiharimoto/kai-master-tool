@@ -104,7 +104,7 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   as tall at. The reader keeps its numbers, its references and its deck's bands, which no width changes; what is left is the
   guide's words broken again. Format's Event works out the match win's range, once, and keeps it. Nothing of the painting is counted.
 
-- **A drag and a resize are held now**, painting and all: four rows in `rust/budgets.json`, new ones, no old row raised.
+- **A drag and a resize are held now**, painting and all, and a wheel over the World: five rows in `rust/budgets.json`, new ones, no old row raised.
   `neue-host/examples/slow.rs` carries a card in forty moves and makes the window smaller and larger again in forty steps of 24,
   each with a drawing. One slow core, 1920 by 1080, the time 19 in 20 are under, the least of three runs on 25 December:
 
@@ -114,6 +114,9 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   | A card carried over the duel's table, a move | 7 ms | 20 |
   | The builder's window resized, a step | 60 ms | 180 |
   | The duel's window resized, a step | 11 ms | 35 |
+  | A turn of the wheel over a script of 2,000 lines, three windows open in the World | 11 ms | 35 |
 
   The builder's step is the dear one, about 17 a second on such a core: every card there has a new size, so each is drawn
   again. The builder's laying out is a small part of it (17.0 million instructions, above).
+  The World's row adds some 35 MB to the most memory held in the run (221 to 258, of 300): the words set lately, which are kept
+  up to a number. Turned through 2,400 times more, the script took no more after the first 400.
