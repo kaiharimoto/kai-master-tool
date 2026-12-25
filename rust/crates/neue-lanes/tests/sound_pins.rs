@@ -115,7 +115,7 @@ const PAGES: &[(&str, &[&str])] = &[
             "listen(send = talkMode)",
             r#"h.neue.note = com.kaiharimoto.neue.Note("The speech model could not be downloaded: ${it.message ?: "try again"}")"#,
             "notice = if (Voice.canSpeak || prefs.speakReplies == AiPrefs.SPEAK_NEVER) null",
-            "val reply = session?.turns?.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text",
+            "val reply = session?.answer()?.text",
             "says(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(host.asTheLogSays(reply)), prefs.speechRate)",
             "val open = if (reads) letGoOfMicrophone() else null",
             "if (talkMode) listen(send = true)",

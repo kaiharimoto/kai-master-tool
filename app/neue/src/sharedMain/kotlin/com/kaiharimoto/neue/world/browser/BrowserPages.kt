@@ -194,7 +194,8 @@ private fun FilePage(h: NeueHolders, path: String) {
     val world = h.world
     val w = world.open ?: return NoPage(h, WorldAddress.File(path).format(), "no world is open")
     val ext = path.substringAfterLast('.', "").lowercase()
-    val text by produceState<String?>(null, w.id, path, world.files, world.wrote) { value = withContext(Dispatchers.IO) { world.read(path) } }
+    // As the person reads it, which gives Ai no leave to write over what they changed ([Worlds.peek]).
+    val text by produceState<String?>(null, w.id, path, world.files, world.wrote) { value = withContext(Dispatchers.IO) { world.peek(path) } }
     val exists = path in world.files || WorldPaths.lang(path) != null && text != null
     PageColumn {
         PageHead("File", path) {

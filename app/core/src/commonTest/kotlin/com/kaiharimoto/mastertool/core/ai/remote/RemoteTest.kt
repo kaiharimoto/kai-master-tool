@@ -160,8 +160,9 @@ class RemoteTest {
         val full = (1..RemoteDevices.MOST).fold(emptyList<RemoteDevice>()) { l, n -> RemoteDevices.pin(l, a.copy(fingerprint = n.toString().padStart(64, '0')))!! }
         assertNull(RemoteDevices.pin(full, a))
         val line = RemoteDevices.logLine(a, accepted = false, why = "a certificate other than the pinned one")
-        assertEquals("Remote: Kai's phone: refused (a certificate other than the pinned one)", line)
+        assertEquals("Remote: a paired phone: refused (a certificate other than the pinned one)", line)
         assertTrue("cHVi" !in line && phone !in line, "never a key in the log")
+        assertTrue("Kai" !in line, "nor what its owner calls it")
     }
 
     /** The review of b68f50a8: the approval key's guard by API level, and no key at all without a screen lock. */

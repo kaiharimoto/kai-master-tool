@@ -43,7 +43,8 @@ const FILES: [&[u8]; 5] = [
     include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/mark-512.png"),
 ];
 
-const NO_TOKEN: &str = "Save a token for the repository first (Settings \u{203a} Your site).";
+const NO_TOKEN: &str =
+    "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide).";
 const UNREACHED: &str = "The site could not be reached: GitHub did not answer.";
 
 /// How the window reaches what a guide goes up with. A scene and a test that gives none reach nothing.
@@ -302,7 +303,8 @@ impl Site {
             return;
         }
         let still_up = format!(
-            "\u{201c}{}\u{201d} is still up on your site, though its deck is gone. Take it down in Settings \u{203a} Your site.",
+            "\u{201c}{}\u{201d} is still up on your site, though its deck is gone. Take it down in \
+             Settings \u{203a} Sharing & integrations \u{203a} Published guide.",
             self.state.title
         );
         if let Some(problem) = self.problem() {
@@ -323,7 +325,7 @@ impl Site {
         self.stands = Stands::Orphan;
         let words = format!(
             "\u{201c}{}\u{201d} is still up on your site, though its deck was deleted on another device. Take it down in \
-             Settings \u{203a} Your site if you want it gone.",
+             Settings \u{203a} Sharing & integrations \u{203a} Published guide if you want it gone.",
             self.state.title
         );
         self.said = Some(words.clone());
@@ -748,21 +750,23 @@ pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
     });
 }
 
-/// `setToken(token)`: kept with the app's secrets; none taken away.
-pub(crate) fn set_token(app: &mut App, token: &str) {
+/// `setToken(token)`: kept with the app's secrets; none taken away. Whether it was: why not is said.
+pub(crate) fn set_token(app: &mut App, token: &str) -> bool {
     let token = kotlin::trim(token).to_string();
     app.with(|site: &mut Site, app| {
-        let Some(secrets) = &site.secrets else { return };
+        let Some(secrets) = &site.secrets else { return false };
         let kept = if token.is_empty() {
             secrets.remove(site_publish::TOKEN)
         } else {
             secrets.put(site_publish::TOKEN, &token)
         };
+        let is_kept = kept.is_ok();
         match kept {
             Ok(()) => site.has_token = !token.is_empty(),
             Err(why) => app.note(why),
         }
-    });
+        is_kept
+    })
 }
 
 /// The person's Update, of the guide that is up.

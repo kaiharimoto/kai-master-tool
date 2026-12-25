@@ -200,12 +200,12 @@ impl Center {
         }
         if operator_lock::acts(reach) || name == names::NOTE {
             // Kotlin writes a call down once it has ended: one that brings the app down is in neither log.
-            let asked = Keys::new(&self.keys()).withhold(&json::to_text(&Element::Object(input.clone())));
-            let asked = match json::parse_strict(&asked) {
-                Ok(Element::Object(asked)) => operator_log::input_for(name, &asked),
-                _ => String::new(),
-            };
-            self.says(&format!("Claude at your desk: {name} begins ({})", take(&asked, 200)));
+            // What it was asked with is in the operator's own log: this one may be sent to somebody, and names no deck.
+            let what = ["op", "tool", "action"].into_iter().find_map(|key| trimmed(input, key));
+            // The app's own words for these are single words, so nothing else a call held there is written.
+            let plain = |what: &&str| what.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && what.len() <= 40;
+            let what = what.filter(plain).map(|what| format!(" ({what})")).unwrap_or_default();
+            self.says(&format!("Claude at your desk: {name} begins{what}"));
         }
         match name {
             names::ACTION => self.action(input),

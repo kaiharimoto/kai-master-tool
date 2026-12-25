@@ -1,7 +1,7 @@
 //! What stands on the builder is saved before another deck takes its place (B162), pressed as a window presses it, inside
 //! the wait of Auto save.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -342,6 +342,19 @@ fn an_empty_deck_never_saved_is_not_asked_about() {
         window.settled();
         assert!(!window.hands.app.dialog_open(), "{way}");
         assert_eq!(window.kept().len(), 2, "{way}");
+    }
+}
+
+/// A deck scanned from its code is on the builder, and so is the page (B934).
+#[test]
+fn a_code_scanned_on_another_page_turns_to_the_builder() {
+    for code in ["#main\n900000001\n", "https://example.com"] {
+        let mut window = changed(false);
+        window.hands.app.builder.dirty = false;
+        window.go(PageId::Decks);
+        neue_pages::imports::scanned(&mut window.hands.app, code);
+        window.settled();
+        assert_eq!(window.hands.shell.page(), PageId::Builder, "{code}");
     }
 }
 

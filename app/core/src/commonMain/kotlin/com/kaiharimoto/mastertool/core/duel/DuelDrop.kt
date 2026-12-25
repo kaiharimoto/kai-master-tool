@@ -59,6 +59,13 @@ object DuelDrop {
         val kind = if (unseen) CardKind.MONSTER else DuelVerbs.kindOf(card, catalog)
         val pendulum = !unseen && card.pendulumIn(catalog)
         val seat = if (from is Place.Zone) card.controller else card.owner
+        // An Extra Deck monster let go over a hand or the Deck goes back to the Extra Deck, as the verbs send it.
+        val back = when (spot) {
+            is DropSpot.Pile -> spot.kind == PileKind.HAND || spot.kind == PileKind.DECK
+            is DropSpot.Hand -> spot.seat == seat || !attacks(s, uid, seat)
+            else -> false
+        }
+        if (back && card.extraDeck && !unseen) return intent(s, uid, DropSpot.Pile(card.owner, PileKind.EXTRA), catalog)
         return when (spot) {
             null -> NONE
             // A card from the hand dropped on the chain is activated as the verb would: a hand trap goes to

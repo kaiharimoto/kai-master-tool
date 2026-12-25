@@ -4,7 +4,7 @@
 
 #![allow(clippy::many_single_char_names)] // Tables, stages and places, each its own letter.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{NAMES, Table, header};
 use neue_core::duel::action::{Coin, Dice, DuelAction};
@@ -185,6 +185,25 @@ fn either_button_and_a_finger_throw() {
     t.slide(at, (at.0 + 60.0, at.1 - 300.0));
     let v = thrown(&t, 0).dice[0].v;
     assert!(v.y < -5.0, "away from the hand: {v:?}");
+}
+
+/// A phone is told of what a finger does, and lying down the panel stands between the card and the log.
+#[test]
+fn a_phone_reads_a_fingers_words_between_the_rails() {
+    for (tall, size) in [(true, (1080, 2400)), (false, (2400, 1080))] {
+        let t = rolled_for(Form::Phone { tall }, size, 2.625);
+        let said = t.window.said();
+        assert!(!said.iter().any(|w| w.contains("Shift") || w.contains("click")), "tall {tall}: {said:?}");
+        assert!(!said.iter().any(|w| w == "Keys" || w.starts_with("Point at")), "tall {tall}: {said:?}");
+        let [left, _, right, _] = t.window.hands.rect("duel:opening");
+        let [table, ..] = t.window.hands.rect("duel:table");
+        let d = t.duel();
+        let layout = d.layout.borrow();
+        let l = layout.as_ref().expect("a table");
+        let (from, to) = (l.inspector.map_or(0.0, |s| s.right()), l.log.map_or(l.width, |s| s.left));
+        let (left, right) = ((left - table) / 2.625, (right - table) / 2.625);
+        assert!(left >= from && right <= to, "tall {tall}: {left} to {right} within {from} to {to}");
+    }
 }
 
 #[test]

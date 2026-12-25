@@ -2,7 +2,7 @@
 //! World's holder: one run at a time and off the window's thread, nothing left running, and a world or a desk this version
 //! cannot read left as it is.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -866,6 +866,20 @@ fn a_file_that_is_not_text_is_renamed_byte_for_byte() {
     assert_eq!(root.read(&format!("{folder}/out/hands.png")).expect("there"), picture);
     assert_eq!(root.size(&format!("{folder}/longer.txt")).expect("there"), 16 * 1024 * 1024 + 10);
     assert!(root.read(&format!("{folder}/hands.png")).is_err());
+}
+
+/// Written on a Mac, such a file could not come to the same world on a PC (B572).
+#[test]
+fn a_name_windows_has_no_files_of_is_refused_on_every_system() {
+    let mut w = made("Files");
+    for path in ["con.js", "sub/AUX/a.js", "a."] {
+        let said = Err(format!(
+            "Windows has no files named \u{201c}{path}\u{201d}, and this world may be opened there: choose another name."
+        ));
+        assert_eq!(write(&mut w, path, "1", YOU).map(|_| String::new()), said);
+        assert_eq!(world(&mut w, |x, app| x.rename(app, "README.md", path)), said);
+    }
+    write(&mut w, "console.js", "1", YOU).expect("written");
 }
 
 // ---- Files ----

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.update
 
+import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -145,6 +146,13 @@ class GitHubReleaseApi(
     )
 
     companion object {
+        /** Why GitHub gave no answer, for the person who asked: never how the request says it (B1011). */
+        fun said(why: Throwable): String = when {
+            why is IllegalStateException && !why.message.isNullOrBlank() -> why.message!!
+            Unreachable.isNetwork(why) -> Unreachable.say(DEFAULT_BASE_URL, why.message ?: why::class.simpleName, why::class.simpleName)
+            else -> "GitHub's answer could not be read"
+        }
+
         const val DEFAULT_OWNER = "kaiharimoto"
 
         /**

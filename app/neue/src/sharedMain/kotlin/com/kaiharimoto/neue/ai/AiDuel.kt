@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.duel.search.ValueProposal
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderSeeds
 import com.kaiharimoto.neue.duel.DuelCombos
 import com.kaiharimoto.neue.duel.SearchSeat
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
@@ -565,6 +566,9 @@ internal class AiDuel(private val h: NeueHolders) {
         val id = ToolArgs.string(i, "replay")?.trim()?.ifBlank { null }
         if (id == null) return ok(ReviewWords.list(books.values.toList(), reviews.months(books.values.toList()), ::name), "Read ${books.size} replay reviews")
         val b = books[id] ?: return fail("No review of '$id' is kept. duel_review with no replay lists the reviewed ones.")
+        // What the person did in a duel Ai still plays, their Set cards by name too, is theirs until it ends (B437).
+        // Asked of the review itself first: it outlives a replay that was deleted; one from before it named its duel, of the replay.
+        if (h.aiPlaysOn(b.duel) || h.replayInPlay(id)) return fail("This replay is of the duel in play, where Ai holds a seat: its review is the person's to read, not Ai's, until the duel ends.")
         return ok(ReviewWords.replay(b, name(id), ToolArgs.bool(i, "all") == true), "Read the review of ${name(id)}")
     }
 
@@ -646,3 +650,18 @@ internal class AiDuel(private val h: NeueHolders) {
 
 /** Proposals that may wait for the ladder at once (E.5b): more are refused until the person plays them. */
 private const val MAX_WAITING = 3
+
+/**
+ * Whether [duel] is the duel in play, still going, with Ai at one of its seats: what is kept of it could name the person's hidden
+ * cards. Ai's seat is what the settings say, or what the duel's own record does — turned off in the middle, Ai held it all the same.
+ */
+internal fun NeueHolders.aiPlaysOn(duel: String): Boolean {
+    val g = this.duel.game ?: return false
+    if (g.header.id != duel || g.state.solo || !neue.prefs.ai.enabled) return false
+    val seated = this.duel.aiEngaged || neue.prefs.duel.aiPlays || g.entries.any { it.by?.aiSeat != null }
+    return seated && g.state.conceded == null && g.state.seats.all { it.lp > 0 }
+}
+
+/** [aiPlaysOn] of the duel the kept replay [id] is of. */
+internal suspend fun NeueHolders.replayInPlay(id: String): Boolean =
+    duel.game != null && duel.store.read("replays/$id.json")?.let(DuelCodec::decode)?.let { aiPlaysOn(it.header.id) } == true

@@ -2,7 +2,7 @@
 //! match through the page, its thread, the referee and the agents' own loop. Everything each is sent is kept and read: neither
 //! is told a card of the other's it could not see, nor the other's guide. The person watches, and can only stop it or go back.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -17,6 +17,7 @@ use common::table::Table;
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
+use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::matches::ai_match;
@@ -31,6 +32,7 @@ use neue_core::kotlinx;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
+use neue_kit::kit::Role as Set;
 use neue_pages::ai::AiState;
 use neue_pages::builder::Form;
 use neue_pages::pages::duel::duels::{Duels, Placed};
@@ -571,11 +573,13 @@ fn whoever_watches_presses_nothing_of_the_players() {
     let eyes = t.window.hands.app.with(|d: &mut Duels, app| d.viewers(app));
     assert_eq!(eyes, [0, 1]);
     let was = t.duel().matches.live().expect("live").cursor;
-    // A key of the duel's, a verb, a letter that opens the line, and Undo: each is refused in words, or does nothing.
-    for key in ["d", "e", "x", "ctrl z", "shift s"] {
+    // A key of the duel's, a verb, a letter that opens the line, Undo, and the life pad's own (B337): each is refused in
+    // words, or does nothing.
+    for key in ["d", "e", "x", "ctrl z", "shift s", "l"] {
         t.key(key);
         assert_eq!(t.duel().matches.live().expect("live").cursor, was, "{key}");
         assert!(t.duel().spot.open.is_none(), "{key} opened the line");
+        assert!(t.duel().lp_pad.is_none(), "{key} opened a pad whose every press is refused");
     }
     assert_eq!(t.note(), ON_THE_TABLE);
     // Nor does Ai, in the panel, play into it, nor on the person's own duel under it (`Duels.act`).
@@ -695,6 +699,55 @@ fn a_series_plays_each_deal_both_ways_from_one_start() {
     let told = p.sent[1].lock().expect("whole");
     let (with, without): (Vec<_>, Vec<_>) = told.iter().partition(|r| r.system.contains("GUIDE-BETA"));
     assert!(!with.is_empty() && !without.is_empty());
+}
+
+/// Whether `words`, in `role`, stand on one line with the width they ask for.
+fn whole(t: &Table, words: &str, role: Set) -> bool {
+    let read = t.window.hands.page.readings();
+    let wide = read.iter().filter(|r| r.value == words).map(|r| r.exact[2] - r.exact[0]).fold(0.0, f32::max);
+    wide + 1.0 >= t.window.hands.kit.width_of(words, role) as f32
+}
+
+/// The way back stands before the two to read, so a window with no room for all three keeps it (B335).
+#[test]
+fn a_narrow_window_keeps_the_way_back_from_a_match() {
+    for wide in [900, 1_000, 1_200, 1_920] {
+        let mut p = within_reach(Form::Desk, (wide, 900), [Plays::Script; 2]);
+        assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules())), None);
+        over(&mut p.t);
+        p.t.window.settled();
+        assert!(whole(&p.t, "Back to your duel", Set::TextMedium), "{wide}: {:?}", p.t.window.said());
+        p.t.click("duel:match:back");
+        assert!(!p.t.duel().spectating(), "{wide}");
+    }
+}
+
+/// What a match may spend is said whole over the dialog's two words, on the narrowest phone too (B336).
+#[test]
+fn a_phone_says_what_a_match_may_spend_whole() {
+    let server = choice(rules()).connections[1].clone();
+    // The app's own search costs nothing, in more words than a model with no price does.
+    for (wide, plays, price) in [
+        (360, vec![server.clone()], prices::UNKNOWN),
+        (411, vec![server], prices::UNKNOWN),
+        (360, vec![], "at list prices"),
+        (411, vec![], "at list prices"),
+    ] {
+        let mut t = Table::new(Form::Phone { tall: true }, (wide, 915), 1.0);
+        t.window.hands.app.update_settings(|s| (s.ai.enabled, s.ai.connections) = (true, plays));
+        t.window.settled();
+        t.click("duel:bar:table");
+        t.choose("Ai vs Ai\u{2026}");
+        let kit = &t.window.hands.kit;
+        for words in ["stops at", price] {
+            let read = t.window.hands.page.readings();
+            let read = read.iter().find(|r| r.value.contains(words)).unwrap_or_else(|| panic!("{:?}", t.window.said()));
+            let (across, down) = (read.exact[2] - read.exact[0], read.exact[3] - read.exact[1]);
+            // As many lines as the words need for the width they have.
+            let room = across * (down / kit.px(20.0) as f32).round();
+            assert!(room + 1.0 >= kit.width_of(&read.value, Set::Text) as f32, "{wide}: {:?}", read.value);
+        }
+    }
 }
 
 #[test]

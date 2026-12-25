@@ -261,8 +261,8 @@ impl Sheet<'_> {
         let rows = lines(rated, drawn, self.phone);
         let across = rows.iter().map(|r| r.rated.len() + r.drawn.len()).max().unwrap_or(0).max(1) as f32;
         let apart = rows.iter().any(|r| !r.rated.is_empty() && !r.drawn.is_empty());
-        let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL } else { 0.0 };
-        let role = if how.roles { ROLE_LINE } else { 0.0 };
+        let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL * self.kit.text_scale } else { 0.0 };
+        let role = if how.roles { ROLE_LINE * self.kit.text_scale } else { 0.0 };
         let by_width = (room.0 - if apart { gap * 3.0 } else { 0.0 } - gap * (across - 1.0)) / across;
         let by_height = ((room.1 - labels - gap * (rows.len() as f32 - 1.0)) / rows.len() as f32 - role) * CARD_RATIO;
         let width = by_width.min(by_height).max(LEAST);
@@ -286,7 +286,7 @@ impl Sheet<'_> {
                 let mut apart = Vec::new();
                 if row.labelled {
                     let words = self.kit.label(if self.phone { short } else { long }, true);
-                    apart.push(words.with(Modifier::Height(self.px(DRAWN_LABEL - 2.0))));
+                    apart.push(words.with(Modifier::Height(self.px(DRAWN_LABEL * self.kit.text_scale - 2.0))));
                 }
                 apart.push(Node::row(between, Bias::START, cards(&row.drawn)));
                 parts.push(Node::column(self.px(2.0), Bias::START, apart));
@@ -301,7 +301,8 @@ impl Sheet<'_> {
         let face = self.hand_face(id, width, mark, how, place);
         let Some(role) = self.s.role_of(id).filter(|_| how.roles) else { return face };
         let role = self.kit.nu_text(role, Role::Label, self.kit.colors.quiet, Some(1), TextAlign::Center);
-        let role = role.outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(ROLE_LINE - 2.0))]);
+        let role = role
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(ROLE_LINE * self.kit.text_scale - 2.0))]);
         Node::column(self.px(2.0), Bias::START, vec![face, role]).with(Modifier::Width(self.px(width)))
     }
 

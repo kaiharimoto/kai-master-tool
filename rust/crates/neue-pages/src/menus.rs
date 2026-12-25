@@ -15,7 +15,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use crate::deck_files::{self, Which};
 use crate::library;
 use crate::rules;
-use crate::shell::{App, Menu, Row};
+use crate::shell::{App, Menu, PageId, Row};
 
 /// The builder's things to press, by what they do: `action:import`, `action:more`.
 pub const ACTION: &str = "action:";
@@ -174,11 +174,16 @@ pub fn play_menu(app: &App, at: (f32, f32), hints: bool) -> Menu {
 /// Import on a touch screen: a file, the camera, or a picture of a code (`importMenu`).
 pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
     let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask.clone()));
+    // A file is picked on the builder, as on a desk (`importFile`); a code turns to it once it is read.
+    let file = Row::new("file", "A .ydk or .ydkx file", |app: &mut App| {
+        app.asked.push(Ask::ImportFile);
+        app.go(PageId::Builder, None);
+    });
     Menu::new(
         "import",
         at,
         vec![
-            ask("file", "A .ydk or .ydkx file", Ask::ImportFile),
+            file,
             ask("camera", "Scan a QR code", Ask::ScanCamera).hint("Camera").apart(true),
             ask("picture", "A picture of a QR code", Ask::ScanPicture),
         ],
@@ -283,6 +288,7 @@ pub(crate) fn played(app: &App, at: (f32, f32)) -> Row {
 pub(crate) fn legality(app: &App) -> Row {
     let state = &app.builder;
     let hint = match state.failing() {
+        _ if state.unjudged().is_some() => state.unjudged().unwrap_or_default().to_string(),
         (1, _) => "1 issue".to_string(),
         (0, 0) => state.rules().short(None),
         (0, 1) => "1 note".to_string(),

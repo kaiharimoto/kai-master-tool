@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.duel.dice
 
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -304,10 +307,10 @@ fun shade(lit: Double, c: NuColors): Color? = when {
 @Composable
 private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, playsBoth: Boolean, settled: List<Boolean>, resting: List<Slot>) {
     val chain = l[DuelSpot.Chain] ?: return
-    val w = maxOf(PANEL_W, 0f).coerceAtMost(l.width - 16f)
-    val left = (chain.centerX - w / 2f).coerceIn(8f, (l.width - w - 8f).coerceAtLeast(8f))
+    val (left, w) = l.overTable(PANEL_W)
     val both = settled.all { it }
-    val key = DeskShortcuts.chordFor(DeskAction.DUEL_ROLL)?.let(DeskShortcuts::kbd)
+    val touch = LocalTouchFirst.current
+    val key = if (LocalHardwareKeyboard.current) DeskShortcuts.chordFor(DeskAction.DUEL_ROLL)?.let(DeskShortcuts::kbd) else null
     // Over the shared row; where the table has room above it (a phone upright), there, off the dice's way.
     val above = l.spots.values.minOfOrNull { it.top } ?: 0f
     val top = if (above >= PANEL_ROOM) (above - PANEL_ROOM) / 2f + 4f else (chain.centerY - PANEL_H / 2f).coerceAtLeast(4f)
@@ -317,7 +320,7 @@ private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, 
     val density = LocalDensity.current
     var height by remember { mutableFloatStateOf(PANEL_H) }
     val at = remember(resting, left, top, w, height, l.width, l.height) {
-        ClearOf.place(Slot(left, top, w, height), resting, within = Slot(4f, 4f, l.width - 8f, l.height - 8f))
+        ClearOf.place(Slot(left, top, w, height), resting, within = l.overTable(Float.MAX_VALUE).let { (from, room) -> Slot(from, 4f, room, l.height - 8f) })
     }
     Column(
         // Over the table on held paper, as the table's other windows (NEUE-UI §6.9): no frame.
@@ -353,8 +356,8 @@ private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, 
                 } else Words("${DuelWords.seatName(s, w0)} chooses.", quiet = true)
             }
             o.tied && both -> Words("A tie at ${o.sum(0)}: both throw again.")
-            (0..1).any { o.waitsOn(it) && duels.mayRoll(it, playsBoth) } && key != null ->
-                Words("Throw with a drag, a click, or $key", quiet = true)
+            (0..1).any { o.waitsOn(it) && duels.mayRoll(it, playsBoth) } ->
+                Words(HandWords.roll(touch, key), quiet = true)
         }
     }
 }

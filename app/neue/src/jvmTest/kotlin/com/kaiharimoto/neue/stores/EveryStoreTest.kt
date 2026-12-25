@@ -153,6 +153,8 @@ class EveryStoreTest {
     private companion object {
         /** Stores nothing is written for, and why. */
         val NOT_MADE = listOf(
+            // Written as the window's program starts, by `InstanceLockTest` in a folder of its own.
+            "neue.open",
             // Made by the whole app alone; `neue-store/tests/kotlin_backups.rs` reads one it made.
             "backups/*.nmtbackup",
         )

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.pages
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,9 +14,20 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.text.AnnotatedString
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
+import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.builder.BuilderScripts
+import com.kaiharimoto.neue.builder.Draw
+import com.kaiharimoto.neue.builder.Step
+import com.kaiharimoto.neue.effects.LocalEffectsHolders
+import com.kaiharimoto.neue.kit.LocalOverlays
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.shell.BarSlot
+import com.kaiharimoto.neue.shell.LocalBarSlot
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -24,7 +37,25 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /** A page of the app composed in a test, read as a screen reader reads it and pressed by its own controls. */
 @OptIn(ExperimentalTestApi::class)
-internal abstract class PageScript(protected val h: NeueHolders, protected val test: ComposeUiTest) {
+internal abstract class PageScript(protected val h: NeueHolders, protected val test: ComposeUiTest, n: Int) {
+    /** Whether the page is a phone's, touched by a finger: the scripts from [PHONES] on. */
+    protected val phone = n >= PHONES
+
+    /** How wide the page is, in dp. */
+    protected open val wide = if (phone) 412 else 1920
+
+    init {
+        if (phone) { h.neue.form = FormFactor.PHONE; h.neue.touchOverride = true }
+    }
+
+    /** What the window gives the page round it: its bar's [slot], none for a page that is to say all of itself, its menus, and whether it is a phone. */
+    @Composable
+    protected fun Held(slot: BarSlot?, content: @Composable () -> Unit) {
+        NuTheme(NuLook.LIGHT) {
+            CompositionLocalProvider(LocalEffectsHolders provides h, LocalBarSlot provides slot, LocalOverlays provides h.overlays, LocalPhone provides phone, LocalTouchFirst provides phone, content = content)
+        }
+    }
+
     /** The notes with an Undo said so far. */
     protected val notes = mutableListOf<Note>()
 
@@ -66,11 +97,12 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
     /** The page once nothing is being worked out behind it any more: its odds are, off the frame thread. */
     protected fun settled() {
         var still = 0
-        while (still < 3) {
+        val until = System.currentTimeMillis() + 20_000
+        while (still < 6 && System.currentTimeMillis() < until) {
             test.waitForIdle()
             val busy = Thread.getAllStackTraces().keys.any { it.name.startsWith("DefaultDispatcher-worker") && it.state == Thread.State.RUNNABLE && it.stackTrace.firstOrNull()?.methodName != "park" }
             still = if (busy) 0 else still + 1
-            Thread.sleep(1)
+            Thread.sleep(2)
         }
         look()
     }
@@ -101,6 +133,18 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
         }
         return rows.map { (if (it.chosen) "* " else "") + (if (it.enabled) "" else "- ") + it.label }
     }
+
+    /** On a phone a press may open a menu, and a row of it another: the [at]th of each chosen, of the second the first two alone. */
+    protected fun menus(at: Int): List<List<String>> {
+        if (!phone) return emptyList()
+        test.waitForIdle()
+        val first = if (h.neue.menu != null) menu(at) else return emptyList()
+        test.waitForIdle()
+        return listOf(first) + if (h.neue.menu != null) listOf(menu(at % 2)) else emptyList()
+    }
+
+    /** A press on the [at]th of what is there; on a phone with the row of the menu it may open. */
+    protected fun pressing(at: Int, d: Draw): Step = if (phone) listOf("press", at, d.below(8)) else listOf("press", at)
 
     protected fun met(id: String): String = if (!id.matches(MINTED)) id else made.getOrPut(id) { "${if (id.length == 36) "deck" else id.substringBefore('-')}-<${made.size + 1}>" }
 
@@ -151,3 +195,6 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
         val MINTED = Regex("m-[0-9a-z]{6,}|[0-9a-f]{8}-[0-9a-f-]{27}|(ev|g|r)-[0-9a-z]{6,}-[0-9a-z]+")
     }
 }
+
+/** The first script that is on a phone. */
+internal const val PHONES = 1000

@@ -163,18 +163,13 @@ internal fun VideoKey(ai: AiState, explain: Boolean = true, onSaved: () -> Unit 
     Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
         Action(if (trying) "Trying" else "Save the key", {
             if (typed.isBlank()) {
-                SecretStore.remove(AiVideo.KEY)
-                said = "Removed."
+                said = SecretStore.drop(AiVideo.KEY)?.let { "Not removed: $it" } ?: "Removed."
                 return@Action
             }
             scope.launch {
                 trying = true
                 said = AiVideo.check(typed).fold(
-                    { model ->
-                        SecretStore.put(AiVideo.KEY, typed)
-                        onSaved()
-                        "Saved: videos will be watched with $model."
-                    },
+                    { model -> AiVideo.keep(typed)?.let { "Not saved: $it" } ?: "Saved: videos will be watched with $model.".also { onSaved() } },
                     { "Not saved: ${it.message}" },
                 )
                 trying = false

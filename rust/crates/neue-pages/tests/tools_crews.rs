@@ -1,7 +1,7 @@
 //! What the policy asks of the crews and writes down for them (`AiHost.run`, `dispatch`, `CrewReviews`): under a double that
 //! remembers all it is told, over tools that only say what reached them, so that nothing but the policy is judged here.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
@@ -1791,7 +1791,7 @@ fn a_line_is_played_on_its_own_duel_alone() {
 fn a_blank_moment_is_now() {
     let mut u = dealt();
     let said = u.panel("duel_act", r#"{"ops":["say one"],"pace_ms":0,"at":" "}"#);
-    assert!(!said.is_error && said.content.contains("Played all 1 steps"), "{}", said.content);
+    assert!(!said.is_error && said.content.contains("Played all 1 step"), "{}", said.content);
 }
 
 /// A house ruling that could not be written is not said to be kept, one that could not be taken out is not said to be none, and

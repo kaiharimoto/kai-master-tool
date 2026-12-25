@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.duel
 
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.neue.ai.avatar.AiBadge
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
@@ -9,6 +11,7 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.softKeyboardVisible
 import com.kaiharimoto.neue.run
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,7 +113,11 @@ internal fun DuelPage(h: NeueHolders) {
         // On a desk or a tablet the duel's row is the window's bar (1.0.78), so it folds away in
         // immersive mode; a phone's bar is its own, so the row stays here.
         if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = reviewView(h, replay))
-        else if (phone) PhoneDuelBar(h, duels)
+        else if (phone) {
+            // An answer typed on a phone lying down has the room these rows take: the soft keyboard leaves it nothing else (B1060).
+            val lying = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+            if (duels.shortcutPart.question == null || !lying || !softKeyboardVisible()) PhoneDuelBar(h, duels)
+        }
         if (duels.role != null && phone) NetBar(h.table, duels)
         if (game == null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -317,7 +324,7 @@ internal fun RowScope.DuelBarItems(h: NeueHolders, narrow: Boolean, phone: Boole
             if (!online) Action("Redo", { duels.redo() }, enabled = !duels.spectating && game.canRedo, reason = if (duels.spectating) "Ai vs Ai is on the table" else "Nothing to put back")
             if (phone) {
                 Box(Modifier.weight(1f))
-                Action("Log", { duels.drawer = if (duels.drawer == "log") null else "log" }, toggled = duels.drawer == "log")
+                if (duels.logPlace != DuelLayout.LogPlace.RAIL) Action("Log", { duels.toggleLog() }, toggled = duels.logOpen)
             } else if (duels.spectating) {
                 // Watching Ai vs Ai, the command line's place is the match's (the design review, findings 1 and 5): nothing
                 // to type into a table no one of yours plays, and the bar no longer covers the far hand.
@@ -444,8 +451,11 @@ private fun tableMenu(h: NeueHolders, phone: Boolean = false): List<MenuEntry> {
         add(MenuEntry(if (prefs.logShown) "Hide the log and the card" else "Show the log and the card", separatorBefore = true) {
             neue.update { it.copy(duel = it.duel.copy(logShown = !it.duel.logShown)) }
         })
-        add(MenuEntry("The card", hint = "Read it large") { duels.drawer = "card" })
-        add(MenuEntry("Log and chat") { duels.drawer = "log" })
+        // Both beside the table, they are there to read already.
+        if (duels.logPlace != DuelLayout.LogPlace.RAIL) {
+            add(MenuEntry("The card", hint = "Read it large") { duels.read(log = false) })
+            add(MenuEntry("Log and chat") { duels.read(log = true) })
+        }
         // A phone's bar has no room for Replays (2026-10, the red team): it is here.
         if (phone) add(MenuEntry("Replays…", hint = "Keep this duel, or watch one again") { duels.libraryOpen = true })
         add(MenuEntry(if (neue.prefs.ai.enabled) "${h.ai.name} and combos…" else "Combos…") { duels.combosOpen = true })

@@ -24,6 +24,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.platform.FolderNames
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,7 @@ import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
 import kotlin.coroutines.CoroutineContext
+import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -93,12 +95,12 @@ class SyncRefusalTest {
         }
     }
 
-    private inner class Here(val h: NeueHolders, val store: Store) {
+    private inner class Here(val h: NeueHolders, val store: Store, val windows: Boolean = false, val folds: Boolean = false) {
         private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
         var state = SyncState("here")
         /** As `SyncCenter` runs one: what was agreed is written down once it is all on the disk. */
         suspend fun sync() {
-            val next = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first
+            val next = SyncEngine(store, NeueSyncLocal(h, seen, windows = windows, names = FolderNames(folds)), "here", "here", { now++ }).run(state).first
             h.kept()
             state = next
         }
@@ -261,6 +263,273 @@ class SyncRefusalTest {
         newer.sync()
         stays("decks/fox.json", here, newer)
         assertEquals("Fox", here.h.deps.deckRepository.byId("fox")?.entry?.name)
+    }
+
+    /** B572: written on a Mac, such a file stopped every sync on the PC; left out, it is no deletion, and the rest goes on. */
+    @Test
+    fun aFileWindowsHasNoNameForStopsNothingThereAndIsNotDeletedOnTheMac() = runBlocking {
+        val odd = arrayOf("world/w/files/con.js", "ai/what?.md", "world/w/files/lpt1/x.js", "world/w/files/a.")
+        for (windows in listOf(true, false)) {
+            val store = Store()
+            val here = Here(holders(), store, windows)
+            val newer = Newer(store)
+            odd.forEach { newer.put(it, "made up") }
+            newer.put("decks/con.json", SyncedDeck("Moss", listOf(900000001), emptyList(), emptyList()).bytes().decodeToString())
+            newer.sync()
+            stay(here, newer, *odd)
+            assertEquals(if (windows) 0 else odd.size, here.state.items.keys.count { it in odd }, "$windows")
+            assertEquals("Moss", here.h.deps.deckRepository.byId("con")?.entry?.name, "a deck is no file")
+        }
+    }
+
+    /** The files of the world [id] here, by the names the disk has. */
+    private fun files(id: String): Map<String, String> = File(Platform.dataDir, "world/$id/files").let { at -> at.walkTopDown().filter { it.isFile }.associate { it.relativeTo(at).invariantSeparatorsPath to it.readText() } }
+
+    private fun Newer.files(id: String) = items.keys.filter { it.startsWith("world/$id/files/") }.associate { it.removePrefix("world/$id/files/") to text(it) }
+
+    /** As a disk that has one file for both, and as this one is where it tells capitals apart. */
+    private val disks = File(Platform.dataDir, "Capitals").let { at ->
+        at.writeText("")
+        val one = File(Platform.dataDir, "CAPITALS").exists()
+        at.delete()
+        if (one) listOf(true) else listOf(true, false)
+    }
+
+    private fun world() = "case-" + java.util.UUID.randomUUID()
+
+    /**
+     * B1064: a PC has one file for `Readme.md` and `README.md`. One renamed so elsewhere was written over by its new name, deleted by its
+     * old one, and then reported as deleted to every device. On a disk that has both, the rename goes through at once.
+     */
+    @Test
+    fun aFileRenamedInItsCapitalsAloneIsOnBothDevices() = runBlocking {
+        val ways = listOf("Readme.md" to "README.md", "README.md" to "readme.md", "Notes/a.md" to "notes/a.md", "notes/deep/a.md" to "Notes/deep/a.md")
+        for (folds in disks) for ((was, now) in ways) for (hereFirst in listOf(true, false)) for (renamedHere in listOf(true, false)) {
+            val id = world()
+            val what = "$was to $now, folds $folds, here first $hereFirst, renamed here $renamedHere"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            newer.put("world/$id/files/$was", "made up")
+            repeat(3) { both() }
+            assertEquals(mapOf(was to "made up"), files(id), what)
+            if (renamedHere) {
+                val at = File(Platform.dataDir, "world/$id/files")
+                val (from, to) = was.substringBefore('/') to now.substringBefore('/')
+                assertTrue(File(at, from).renameTo(File(at, to)))
+            } else {
+                newer.items.remove("world/$id/files/$was")
+                newer.put("world/$id/files/$now", "made up")
+            }
+            repeat(if (folds) 3 else 2) { both() }
+            repeat(2) {
+                assertEquals(mapOf(now to "made up"), files(id), what)
+                assertEquals<Map<String, String?>>(mapOf(now to "made up"), newer.files(id), what)
+                both()
+            }
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1064: of two such files a PC holds one; the other stays where it is, whichever came first, and the rest goes on. */
+    @Test
+    fun twoFilesThatDifferInCapitalsAloneStayWhereBothAre() = runBlocking {
+        for (folds in disks) for ((one, other) in listOf("Notes.md" to "notes.md", "Notes/a.md" to "notes/b.md")) for (together in listOf(true, false)) {
+            val id = world()
+            val what = "$one and $other, folds $folds, together $together"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            val (first, second) = "world/$id/files/$one" to "world/$id/files/$other"
+            newer.put(first, "one")
+            if (!together) { newer.sync(); here.sync() }
+            newer.put(second, "other")
+            newer.put("world/$id/files/z.md", "after them")
+            stay(here, newer, first, second, "world/$id/files/z.md")
+            val all = mapOf(one to "one", other to "other", "z.md" to "after them")
+            assertEquals(if (folds) all - other else all, files(id), what)
+            // The one it holds goes on being itself, and once that is gone the other comes.
+            newer.put(first, "one, edited")
+            repeat(2) { newer.sync(); here.sync() }
+            assertEquals("one, edited", files(id)[one], what)
+            newer.items.remove(first)
+            repeat(3) { newer.sync(); here.sync() }
+            assertEquals(mapOf(other to "other", "z.md" to "after them"), files(id), what)
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1064: an app of before took both, wrote one over the other, and would have said at its next sync that the first is deleted. */
+    @Test
+    fun whatAnAppOfBeforeWroteOverIsNotDeletedElsewhere() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store, folds = true)
+        val newer = Newer(store)
+        val both = listOf("world/$id/files/Notes.md", "world/$id/files/notes.md")
+        both.forEach { newer.put(it, it.substringAfterLast('/')) }
+        newer.sync()
+        here.sync()
+        here.state = here.state.copy(items = here.state.items + newer.state.items.filterKeys { it in both })
+        val at = File(Platform.dataDir, "world/$id/files")
+        File(at, "Notes.md").delete()
+        File(at, "notes.md").writeText("notes.md")
+        stay(here, newer, *both.toTypedArray())
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
+    }
+
+    /** B1081: a file takes the name of a folder whose files are gone, or a folder that of a file. It is on both devices, whoever is first. */
+    @Test
+    fun aFileMayTakeAFoldersNameAndAFolderAFiles() = runBlocking {
+        val ways = listOf("notes/a.md" to "notes", "notes/deep/a.md" to "notes", "notes/deep/a.md" to "notes/deep", "notes" to "notes/a.md", "notes" to "notes/deep/a.md")
+        for ((was, now) in ways) for (hereFirst in listOf(true, false)) {
+            val id = world()
+            val what = "$was to $now, here first $hereFirst"
+            val store = Store()
+            val here = Here(holders(), store)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            newer.put("world/$id/files/$was", "made up")
+            repeat(3) { both() }
+            assertEquals(mapOf(was to "made up"), files(id), what)
+            newer.items.remove("world/$id/files/$was")
+            newer.put("world/$id/files/$now", "of another kind")
+            // One more than any other change: a file waits where the folder's own files go in the same sync.
+            repeat(3) { both() }
+            repeat(2) {
+                assertEquals(mapOf(now to "of another kind"), files(id), what)
+                assertEquals<Map<String, String?>>(mapOf(now to "of another kind"), newer.files(id), what)
+                both()
+            }
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1081: where the folder holds a file made here since, neither is lost: the other waits, and the rest goes on. */
+    @Test
+    fun aFileWhoseNameIsAFoldersWithFilesWaits() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val mine = File(Platform.dataDir, "world/$id/files/notes/mine.md")
+        mine.parentFile.mkdirs()
+        mine.writeText("made here")
+        newer.put("world/$id/files/notes", "a file")
+        newer.put("world/$id/files/z.md", "after it")
+        stay(here, newer, "world/$id/files/notes", "world/$id/files/z.md")
+        assertEquals(mapOf("notes/mine.md" to "made here", "z.md" to "after it"), files(id))
+        mine.delete()
+        repeat(3) { newer.sync(); here.sync() }
+        assertEquals(mapOf("notes" to "a file", "z.md" to "after it"), files(id))
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
+    }
+
+    /**
+     * B1081: a file here that nothing can take the place of, as one another program holds open on Windows. Neither its newer version nor
+     * its deletion is taken for done, and the older one here does not go out over them. Asked where `chattr` may hold a file.
+     */
+    @Test
+    fun aFileThatCannotBeReplacedHereIsNotSentOverTheNewerOne() = runBlocking {
+        fun held(file: File, on: Boolean) = runCatching {
+            ProcessBuilder("chattr", if (on) "+i" else "-i", file.path).redirectErrorStream(true).start().also { it.inputStream.readBytes() }.waitFor() == 0
+        }.getOrDefault(false)
+        val id = world()
+        val path = "world/$id/files/a.md"
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        newer.put(path, "older")
+        newer.sync()
+        here.sync()
+        val file = File(Platform.dataDir, path)
+        assertEquals("older", file.readText())
+        assumeTrue("no file can be held here", held(file, true))
+        try {
+            newer.put(path, "newer")
+            stay(here, newer, path)
+            assertEquals(mapOf("a.md" to "older"), files(id))
+            assertEquals(listOf("a.md"), file.parentFile.list().orEmpty().toList())
+            held(file, false)
+            repeat(2) { here.sync(); newer.sync() }
+            assertEquals("newer", file.readText())
+            // Nor is it brought back where its deletion could not be made here.
+            held(file, true)
+            newer.items.remove(path)
+            repeat(3) { newer.sync(); here.sync() }
+            assertNull(newer.text(path))
+            assertEquals("newer", file.readText())
+        } finally {
+            held(file, false)
+        }
+        repeat(2) { here.sync(); newer.sync() }
+        assertTrue(!file.exists())
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
+    }
+
+    /** B1081: a link in a folder leads where no sync may go. The folder it is in keeps its name, and what the link leads to is whole. */
+    @Test
+    fun aFolderWithALinkInItKeepsItsName() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val outside = Files.createTempDirectory("outside").toFile()
+        File(outside, "empty").mkdirs()
+        val folder = File(Platform.dataDir, "world/$id/files/notes").also { it.mkdirs() }
+        val link = File(folder, "link")
+        assumeTrue("this system makes no links", runCatching { Files.createSymbolicLink(link.toPath(), outside.toPath()) }.isSuccess)
+        newer.put("world/$id/files/notes", "a file")
+        newer.put("world/$id/files/z.md", "after it")
+        stay(here, newer, "world/$id/files/notes", "world/$id/files/z.md")
+        assertTrue(Files.isSymbolicLink(link.toPath()), "the link went")
+        assertTrue(File(outside, "empty").isDirectory, "a folder outside the data folder was deleted")
+        link.delete()
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        outside.deleteRecursively()
+        Unit
+    }
+
+    /** B1064: whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them. */
+    @Test
+    fun whateverBothDoToOneNameNothingGoes() = runBlocking {
+        for (folds in disks) for (hereFirst in listOf(true, false)) for (mine in listOf("Other.md", "README.md", "readme.md", "edit", "delete", "nothing")) for (theirs in listOf("README.md", "readme.md", "edit", "delete")) {
+            val id = world()
+            val what = "folds $folds, here first $hereFirst, here $mine, there $theirs"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            val at = "world/$id/files"
+            newer.put("$at/Readme.md", "made up")
+            repeat(3) { both() }
+            val file = File(Platform.dataDir, "$at/Readme.md")
+            when (mine) {
+                "edit" -> file.writeText("edited here")
+                "delete" -> assertTrue(file.delete())
+                "nothing" -> Unit
+                else -> assertTrue(file.renameTo(File(file.parentFile, mine)))
+            }
+            when (theirs) {
+                "edit" -> newer.put("$at/Readme.md", "edited there")
+                "delete" -> newer.items.remove("$at/Readme.md")
+                else -> { newer.items.remove("$at/Readme.md"); newer.put("$at/$theirs", "made up") }
+            }
+            repeat(4) { both() }
+            val held = files(id) to newer.files(id)
+            both()
+            assertEquals(held, files(id) to newer.files(id), "$what: there is always more to say")
+            fun last(does: String, where: String) = when (does) { "edit" -> "edited $where"; "delete", "nothing" -> null; else -> "made up" }
+            val all = held.first.values + held.second.values
+            // Of two edits of one file the later stands, and the other is put aside.
+            if (mine == "edit" && theirs == "edit") assertTrue(all.any { it in listOf("edited here", "edited there") }, what)
+            else for (text in listOfNotNull(last(mine, "here"), last(theirs, "there"))) assertTrue(text in all, "$what: $text is gone, $held")
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
     }
 
     @Test

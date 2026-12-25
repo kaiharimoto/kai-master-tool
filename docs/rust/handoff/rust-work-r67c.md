@@ -225,3 +225,70 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
 - **B844's *Keep* and B843's other dialogs**, after the readers' answers: `SuggestionKeptTest`, `LowDialogTest`; `tests/reader.rs`, and
   `Hands::low` for a dialog over a phone's keyboard, asked of the card picker, the replays, Memory, the Review Center and Shootout's
   substitute. The other dialogs with lists of their own were read, not asked. `:table` was not compiled for the browser here.
+
+# The first stranger to `docs/rust/start/` (25 December)
+
+**What was built**, on a branch of this machine alone, after `tools/rewrite/after-the-switch.sh`: no. 112 of `docs/IMPROVEMENTS.md`, a cover
+between turns for two people at one computer. Two stored settings, the cover on the Duel page, two rows of its Table menu, `hot_seat` in Ai's
+`duel_setup`, four tests, three pictures, the kept answers. It worked by the pages alone; the release notes were not written. About an hour and
+a half, most of it waiting, on four cores:
+
+| Step | Took |
+| --- | --- |
+| The script that takes Kotlin out | 45 s |
+| Reading the first page and three areas, and finding the places in the code | 3 min |
+| `parity --words --lane stored-docs`, with xtask's first release build | 9 min |
+| The change and its own tests, passing | 7 min |
+| Every `duel_*` test (`duel_shots` is 2 to 3 of it) | 7 min |
+| The whole of `parity`, built and asked | 12 min, and twice for nothing: a time limit of mine, and a `git stash` under it |
+| `--write` of the five lanes it named | seconds |
+| The new pictures | 3 min a run, four runs |
+| `tools`, `tools_law`, `settings`, `sync`, `ai_tools` | 4 min |
+| Five of `neue-lanes`' laws; clippy over the workspace; the pages' laws | 1, 3 and 5 min |
+
+The build grew by about 3 GB.
+
+**What stopped me**
+
+- A new line in `shots.json` could not be drawn: a scene that reads its own kept words stopped where there are none. Mended in
+  `neue-pages/tests/common/mod.rs`.
+- `NEUE_ANSWERS_WRITE=1` writes every picture that differs, and one was red before I began (`spot-wrong` of `duel_shots`): it would have been
+  accepted with mine. The pages do not say to run the test first.
+- A setting inside another (`DuelPrefs`) takes neither step 2 nor 3 of "Add a setting", and its row was in the page's own menu.
+- **Clippy over the whole workspace found that `neue-app` had not built since my B168.** I had named the crates I thought I touched. The page
+  is right to ask for all of it.
+
+The whole list went to r713, whose pages they are.
+
+No. 112 as it was built is `docs/rust/handoff/cover-between-turns.patch`; its first lines say what it applies to and what it leaves out.
+
+# The second stranger: something new that is stored (25 December)
+
+**What was built**, by the pages as r713 had mended them (`fd1f80543`): the stored half of no. 80, the decisions of a guide's review that later
+ones took the place of. A setting, `reviewHistory` (20; 0 to 100), which syncs and which Ai can set; the history itself, a key of
+`guides/<deck>.notes.json`; seven tests; two old documents; three questions of our own in two lanes. No page, no CSV, no errata. It is
+`docs/rust/handoff/review-history.patch`. **Every kept answer agreed at the end**, with no Kotlin in the tree.
+
+| Step | Took |
+| --- | --- |
+| The script, and reading the code (the pages were known) | 1 and 1 min |
+| `--words` of `stored-docs`, with its build | 9 min |
+| Tests that failed, then the stored half | 3 min |
+| Where it is saved, the old documents, six test files | 4 min |
+| The whole of `parity`: refused after a build of 9 min; then 1 min with four lanes differing | 10 min |
+| `--write` of six lanes | seconds |
+| `tools`, twice, and its answers | 7 min |
+| `coverage`, `stale`, `rest_law`; clippy over the workspace | 1 and 3 min |
+| The whole of `parity` again, agreeing | 7 min |
+
+**Where somebody could have been hurt**
+
+- **"An older build skips what it does not know" is not true of everything.** A decision of a review is read strictly: a field put into one makes
+  every older build take that decision for one it cannot read. The pages would have led me to put it there; a comment in the reader stopped me.
+  By a search, not studied, two more readers are strict: `ai/swarm/swarm_book.rs` and the remote's `LAST_MINUTES` in `neue-ai/src/remote/desk.rs`.
+- **What an older build's sync makes of a new key** is not said. It joins objects key by key, and of two lists that both changed takes one whole.
+  So the history is an object by passage and by time, and two devices' decisions both stay, whichever build joins them.
+- **No page says how to try a new document on an older build.** `xtask kept` asks the other way round. Mine is held by the reader, which did not change.
+
+**The kept answers with no Kotlin**: they can be changed, by the page alone, but for one thing. A question written into a lane's file by hand
+makes the whole run refuse at its start, since the manifest no longer fits; `--write --lane` of that lane first puts it right.

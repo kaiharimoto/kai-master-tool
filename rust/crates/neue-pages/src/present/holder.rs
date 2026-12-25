@@ -194,6 +194,10 @@ pub struct Presentations {
     reads: u64,
     /// Those deleted: once it is gone from the folder, the last read that may still have seen it.
     deleted: HashMap<String, Option<u64>>,
+    /// Those written here, as they were last, each with the last read that may not have seen it.
+    written: HashMap<String, (u64, Arc<Presentation>)>,
+    /// The last read that was taken.
+    taken: u64,
     pictures: SlidePictures,
     /// Slides painted for the page.
     pub stands: Stands,
@@ -256,6 +260,8 @@ impl Presentations {
             pending: Vec::new(),
             reads: 0,
             deleted: HashMap::new(),
+            written: HashMap::new(),
+            taken: 0,
             busy: Vec::new(),
             pictures: SlidePictures::new(SHELF),
             stands: Stands::default(),
@@ -374,7 +380,12 @@ impl Presentations {
     /// the editor follows a file that is newer than it. No Undo then: it would bring back what was there before.
     ///
     /// What was deleted since the read of this `number` began is left out: it saw the file before it went.
+    /// One begun before another that is here already is let go of.
     fn took(&mut self, number: u64, read: Read) {
+        if number < self.taken {
+            return;
+        }
+        self.taken = number;
         self.library = read.library;
         let deleted = &self.deleted;
         self.library.retain(|p| !deleted.get(&p.id).is_some_and(|gone| gone.is_none_or(|after| number <= after)));
@@ -388,6 +399,15 @@ impl Presentations {
         self.loaded = true;
         // The words and their pictures may come on different days: what was not here before may be now.
         self.without.clear();
+        // What was written while it was read is as it was written: an older copy left in the list would be opened from there, and
+        // its next edit written over the newer.
+        let since = self.written.values().filter(|(after, _)| number <= *after).map(|(_, mine)| Arc::clone(mine));
+        for mine in since.collect::<Vec<_>>() {
+            if !self.library.iter().any(|p| p.id == mine.id && p.updated_at > mine.updated_at) {
+                self.library.retain(|p| p.id != mine.id);
+                self.library.insert(0, mine);
+            }
+        }
         for mine in self.pending.iter().map(|pending| Arc::clone(&pending.of)) {
             self.library.retain(|p| p.id != mine.id);
             self.library.insert(0, mine);
@@ -450,6 +470,7 @@ impl Presentations {
     /// `delete(p)`: gone from the library and, with every write of it still on its way, from the folder.
     pub fn delete(&mut self, id: &str) {
         self.pending.retain(|pending| pending.of.id != id);
+        self.written.remove(id);
         self.saved();
         self.library.retain(|p| p.id != id);
         if self.open.as_ref().is_some_and(|open| open.id == id) {
@@ -511,7 +532,9 @@ impl Presentations {
     fn put(&mut self, next: Presentation) {
         // A camera put on a slide by an older build's paste becomes the slide's own.
         let mut next = slide_camera::fold(next);
-        next.updated_at = now();
+        // Later than what it is made of, though that came from a device whose clock is ahead: the newer of the two is the one kept.
+        let was = self.open.as_ref().map_or(0, |open| open.updated_at);
+        next.updated_at = now().max(was.saturating_add(1));
         let next = Arc::new(next);
         self.shelve(&next);
         if self.slide_id.as_deref().is_some_and(|id| next.slide(id).is_none()) {
@@ -667,7 +690,8 @@ impl Presentations {
         let at = self.pending.iter().position(|pending| pending.turn == turn)?;
         match result {
             Ok(()) => {
-                self.pending.remove(at);
+                let mine = self.pending.remove(at).of;
+                self.written.insert(mine.id.clone(), (self.reads, mine));
                 self.saved();
                 self.moved = true;
                 None

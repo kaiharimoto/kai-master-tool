@@ -283,6 +283,7 @@ pub fn search(files: &[(String, String)], query: &str, limit: usize) -> Vec<Hit>
         .map(|(path, m)| {
             let lower = kotlin::lowercase(&m.entry);
             let at = words.iter().map(|w| word_at(&lower, w)).filter(|a| *a >= 0).min().unwrap_or(0);
+            let at = context_windows::place_in(&m.entry, at);
             let len = units_of(&m.entry);
             let excerpt = if len <= 400 {
                 m.entry.clone()

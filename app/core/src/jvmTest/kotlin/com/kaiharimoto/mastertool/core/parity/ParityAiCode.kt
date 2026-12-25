@@ -136,7 +136,8 @@ internal object ParityAiCode {
             "branches" to "if (a) { b; } else { c; }\nif(a){if (b) { }}\nif a { b }\nifx (a) { b }\nif (a) b; { c; }\nif (d) { e",
             "strings and comments" to "'if (a) { return 1; }' + \"a \\\" < 1\" + `x < 2`; /* 3 < 4 */ 5 // 6 < 7\n8 /* 9 < 1",
             "a return with no mark after it" to "return a + b\n}", "an if with no bracket" to "if ok(a) { b; }", "a string never closed" to "a < 'b < c", "an escape at the end" to "1 'a\\", "a brace in a string" to "if (a) '{' + b; } { 1; } }", "a comment never closed" to "1 < 2 /*/ 3 < 4",
-            "a body behind a string" to "if (s == '{') { t(); }", "wide characters" to "'\ud83c\udccf' + \u00e9 < \ud83c\udccf 1", "nothing" to "", "no code" to "// a", "spread" to "a < b; c < d; e < f; 1; 2; g && h; return i;",
+            "a body behind a string" to "if (s == '{') { t(); }", "wide characters" to "'\ud83c\udccf' + \u00e9 < \ud83c\udccf 1", "nothing" to "", "no code" to "// a", "wrong versions that are the same" to "if (a) { } if (b) { /* c */ } if (d) { '' } return null; return  null ; return null\nreturn nulls;",
+            "names that hold a word" to "my_if (a) { b(); } if_any (a) { b(); } \$if (a) { b(); } if\$ (a) { b(); } \$return c; my_return c; return\$ c; _return", "spread" to "a < b; c < d; e < f; 1; 2; g && h; return i;",
         )
         val pieces = listOf("if (", "{", "}", "return ", ";", "&&", "||", "<", "<=", "===", "!=", "=>", "1", "0.5", "'", "\"", "`", "/*", "*/", "//", "\n", "\\", "(", ")", "a", "_1", "else ")
         for ((what, src) in codes + ParityStir.texts("codes to break", codes.map { it.second }, pieces).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("wrong versions of $what", "mutants", "src" to src, "most" to 5) { listOf(Mutants.all(src).map { listOf(it.kind, it.at, it.code, it.words) }, Mutants.pick(src, 5).map { it.code }) }
@@ -185,7 +186,7 @@ internal object ParityAiCode {
         admit(a, "a word that only looks like a return", packaged(main = "function main(args, ygo) { return_x; }"), listOf(ok, ok, answer))
         admit(a, "nothing to change", packaged(main = nothing), listOf(ok, ok, answer))
         val alone = "ygo.test.case('a', function () { ygo.test.eq(main({}).answer, 10); ygo.test.eq(ygo.comb(5, 2), 10); });"
-        for ((what, said) in listOf("a number" to """{"answer":10}""", "a number in quotes" to """{"answer":"10.5"}""", "words" to """{"answer":"ten"}""", "no number at all" to """{"answer":null}""", "a list" to """{"answer":[1]}""", "no answer" to """{"lines":[]}""")) {
+        for ((what, said) in listOf("a number" to """{"answer":10}""", "a number in quotes" to """{"answer":"10.5"}""", "no number, in quotes" to """{"answer":"NaN"}""", "words" to """{"answer":"ten"}""", "no number at all" to """{"answer":null}""", "a list" to """{"answer":[1]}""", "no answer" to """{"lines":[]}""")) {
             admit(a, "$what nobody worked out twice", packaged(main = nothing, tests = alone), listOf(ok, ok, Said(said)))
         }
         admit(a, "a number held to the app's own", packaged(main = nothing, tests = "ygo.test.near(main({}).answer, ygo.hypergeo(40, 3, 5, 1), 1e-9)"), listOf(ok, ok, answer))
@@ -196,7 +197,7 @@ internal object ParityAiCode {
         }
         val literals = packaged(main = "x = 12.5; y = 40; z = 7; w.33; v1.5; 40; 100;", tests = "ygo.stats; eq(a, 40); near(b,\n 12.5, 1); eq(c, 7); eq(f(1, 2), 40); eq(d, 33); eq(e, .100.); eq(100, 100); near(g, 1.5)")
         admit(a, "answers written in", literals, listOf(ok, ok, ok, answer))
-        val reports = listOf(OK, BAD, "[]", "{}", "[1,null,{}]", """[{"name":null,"ok":"TRUE"},{"name":3,"ok":"yes"},{"ok":null,"name":"a"}]""", null)
+        val reports = listOf(OK, BAD, "[]", "{}", "[1,null,{}]", """[{"name":null,"ok":"TRUE"},{"name":3,"ok":"yes"},{"ok":null,"name":"a"}]""", """[{"name":["a"],"ok":true},{"name":{},"ok":[true]},{"name":"b","ok":{}}]""", null)
         a.ask("a report read", "cases", "of" to reports) { reports.map { Admit.cases(Admit.Ran(data(it), "")) } }
         val tests = listOf(TESTS, "eq(a, (b)); near(c); neq(d); eq (e); eq(f", "eq((1)", "x.eq(a)near(b(c)d)", "eq(eq(a), 2)", "'\ud83c\udccf' eq(\ud83c\udccf)", "")
         a.ask("what each test compares", "assertions", "of" to tests) { tests.map { Admit.assertions(it) } }

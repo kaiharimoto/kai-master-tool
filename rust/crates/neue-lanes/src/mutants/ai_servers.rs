@@ -881,8 +881,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLI,
-        from: "t.role == Role::User && !t.is_tool_results()",
-        to: "t.role == Role::User",
+        from: "rposition(|t| t.role == Role::User && !t.is_tool_results())",
+        to: "rposition(|t| t.role == Role::User)",
         what: "a tool's result the last message",
     },
     Mutant {
@@ -891,6 +891,49 @@ pub const MUTANTS: &[Mutant] = &[
         from: "history[..current.unwrap_or(history.len())]",
         to: "history[..history.len()]",
         what: "the message carried twice",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "Role::User if turn.by.is_empty() =>",
+        to: "Role::User if true =>",
+        what: "the supervisor's words said to be the person's",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "    said.retain(|t| !t.taken);\n",
+        to: "",
+        what: "what the program had begun on told again",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CODEX,
+        from: "usize::from(str(item, \"type\") != Some(\"error\"))",
+        to: "1",
+        what: "an error taken for a beginning",
+    },
+    Mutant { lane: "ai-cli", file: CLI, from: "    said.pop();\n", to: "", what: "the message itself unheard" },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "subtype == Some(OUT_OF_TURNS)",
+        to: "false",
+        what: "out of its turns read as a failure",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "retryable: self.limited }",
+        to: "retryable: false }",
+        what: "a plan's limit read as an end",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CODEX,
+        from: "retryable: message.contains(LIMIT)",
+        to: "retryable: false",
+        what: "Codex's limit read as an end",
     },
     Mutant {
         lane: "ai-cli",
@@ -1089,8 +1132,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: " && model != Some(OWN_WORDS);",
-        to: ";",
+        from: " && model != Some(OWN_WORDS) {",
+        to: " {",
         what: "a login asked for taken for an answer",
     },
     Mutant {
@@ -1111,8 +1154,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "            self.served = model.to_string();\n        }\n        self.begun",
-        to: "        }\n        self.begun",
+        from: "            self.served = model.to_string();\n        }\n        if message",
+        to: "        }\n        if message",
         what: "the model that answered not kept",
     },
     Mutant {
@@ -1216,15 +1259,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "subtype.unwrap_or(\"Claude Code stopped with an error.\")",
+        from: "why.or(subtype).unwrap_or(\"Claude Code stopped with an error.\")",
         to: "\"Claude Code stopped with an error.\"",
         what: "a failure's kind not said",
     },
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "auth: looks_like_auth(message)",
-        to: "auth: false",
+        from: "let auth = looks_like_auth(message);",
+        to: "let auth = false;",
         what: "a login's failure any other",
     },
     Mutant {
@@ -1389,5 +1432,40 @@ pub const MUTANTS: &[Mutant] = &[
         from: "Some(\"command_execution\") if !done",
         to: "Some(\"command_execution\") if done",
         what: "a command once it ran",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "            if !self.begins {\n                self.steps += 1;\n            }\n",
+        to: "            self.steps += 1;\n",
+        what: "the end of a message taken for its beginning",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "            Some(\"user\") => self.turnings += 1,\n",
+        to: "",
+        what: "a tool's answer that settles nothing",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: ".skip(left)",
+        to: "",
+        what: "every queued word marked as read with the first",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "&& t.has_queued() && !t.taken;",
+        to: "&& t.has_queued();",
+        what: "an answer put before what it answers",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "turns.insert(turns.len() - waiting, answer);",
+        to: "turns.push(answer);",
+        what: "words never read made to pass for heard",
     },
 ];

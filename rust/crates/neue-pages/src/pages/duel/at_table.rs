@@ -531,7 +531,7 @@ fn cue_ai(app: &mut App, cue: Cue, own: &str) -> bool {
 /// `askAiToPlay`: its seat's turn, or its move.
 fn ask_to_play(app: &mut App) {
     if !app.settings().ai.enabled {
-        app.note("Ai is off. Turn it on in Settings \u{203a} Ai.");
+        app.note("Ai is off. Turn it on in Settings \u{203a} Assistant \u{203a} Connections.");
         return;
     }
     let Some(turn) = duels(app, |d, _| d.game.as_ref().map(|g| g.state.turn)) else { return };

@@ -337,6 +337,30 @@ class AgentLoopTest {
         assertEquals(listOf(true, false), backend.handed)
     }
 
+    /** An app with a loop of its own that comes to the turns it was given ends as this loop does (B467): out of steps, its words kept. */
+    @Test
+    fun anAppWithItsOwnLoopRunsOutOfStepsAsThisOneDoes() = runTest {
+        val used = Usage(input = 10, output = 5)
+        val backend = Scripted(listOf(listOf(BackendEvent.Finished(StopReason.MAX_TOKENS, turn = null, usage = used, text = "So far three."))), runsOwnLoop = true)
+        val events = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }).run(request.copy(maxTurns = 2)).toList()
+        assertEquals("So far three.", events.filterIsInstance<AgentEvent.Appended>().single().turn.text)
+        assertTrue("2 rounds" in events.filterIsInstance<AgentEvent.Notice>().single().text)
+        val done = assertIs<AgentEvent.Done>(events.last())
+        assertTrue(done.outOfSteps)
+        assertEquals(used, done.usage)
+    }
+
+    /** What a run used before it failed is counted (B468), and an app with a loop of its own is never asked the same again. */
+    @Test
+    fun whatAFailedRunUsedIsCountedAndItsToolsNeverRunTwice() = runTest {
+        val used = Usage(input = 10, output = 5)
+        val backend = Scripted(listOf(listOf(BackendEvent.Spent(used), BackendEvent.Failed("busy", retryable = true))), runsOwnLoop = true)
+        val events = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }).run(request).toList()
+        assertEquals(listOf(used), events.filterIsInstance<AgentEvent.Round>().map { it.usage })
+        assertTrue(assertIs<AgentEvent.Failed>(events.last()).retryable)
+        assertEquals(1, backend.sent.size)
+    }
+
 }
 
 class CompactionTest {
