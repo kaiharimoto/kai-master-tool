@@ -193,6 +193,9 @@ pub(crate) fn gaps(book: &GuideBook, ctx: Option<&Context>) -> Vec<String> {
     out
 }
 
+/// The most chapters one outline sets: many times a long guide's.
+const MOST_CHAPTERS: usize = 500;
+
 /// `BookWriter.setOutline(book, chapters)`: the order of the chapters and the ones still to write. None is dropped here.
 ///
 /// # Errors
@@ -201,6 +204,9 @@ pub(crate) fn gaps(book: &GuideBook, ctx: Option<&Context>) -> Vec<String> {
 pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object]) -> Answer {
     if chapters.is_empty() {
         return Ok(refused(book, "set_outline needs chapters: each a title, and a summary of what it will hold."));
+    }
+    if chapters.len() > MOST_CHAPTERS {
+        return Ok(refused(book, format!("That is too many chapters for a guide: at most {MOST_CHAPTERS}.")));
     }
     let mut placed: Vec<Chapter> = Vec::new();
     for o in chapters {

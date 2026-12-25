@@ -89,6 +89,7 @@ private fun NeueHolders.restartForMemory(data: File, gb: String, recover: Boolea
     }
     val copy = if (recover && builder.dirty) recoveryCopy(data) else null
     neue.flush()
+    webs.flush()
     prep.flush()
     flushDuel()
     flushWorld()

@@ -23,7 +23,7 @@ use neue_core::ai::tool_tiers;
 use neue_core::ai::withheld;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
-use neue_core::json::Object;
+use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -42,6 +42,7 @@ use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
 use neue_operator::desk::{Asks, CrewRuns, CrewWrites, Desk, Install, Launch, Measured, Newer, Releases};
 use neue_operator::operate::{self, Operated};
+use neue_operator::server;
 use neue_operator::sight::Shot;
 use neue_operator::tools::{Tools, Who};
 use neue_operator::window::{About, Window};
@@ -51,6 +52,7 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::phone_preview::Viewport;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::{self, Caller, Law, Operator};
+use neue_parity::hurt;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -1926,4 +1928,41 @@ fn a_crew_at_work_is_told_as_one_and_one_that_was_left_is_not() {
     let (status, live) = (asks(&mut h, names::STATUS, "{}"), asks(&mut h, names::RUNS, r#"{"id":"c1"}"#));
     assert!(status.contains("Crew c1: 1 at work\n  - t1 (scout) waiting its turn \u{b7} api:c\n"), "{status}");
     assert!(runs != live && live.contains("waiting its turn"), "{runs}\n{live}");
+}
+
+/// Every tool of the server's, asked with each number of its own told as another, and each list and text of a hundred
+/// thousand that a message can hold: it is answered soon, holds no more than that warrants, and the desk goes on.
+#[test]
+fn a_tool_asked_far_too_much_is_answered_soon() {
+    let good = |tool: &str| match tool {
+        names::READ => r#"{"path":"logs/neue.log"}"#,
+        names::FILES => r#"{"path":"logs"}"#,
+        names::NOTE => r#"{"text":"A made-up note"}"#,
+        names::ACTION => r#"{"action":"TOGGLE_KEYS"}"#,
+        names::AI_TOOL => r#"{"tool":"calculate","input":{"expression":"1+1"}}"#,
+        names::SET_PREFS => r#"{"patch":{}}"#,
+        names::WAIT => r#"{"seconds":1}"#,
+        _ => "{}",
+    };
+    let mut h = Seat::new();
+    h.write("logs/neue.log", &"2026-12-01 10:00:00 a made-up line\n".repeat(2_000));
+    let mut asked = 0;
+    for spec in names::served() {
+        let schema = json::to_text(&Element::Object(spec.schema.clone()));
+        for (at, input) in hurt::too_far_written(&schema, good(&spec.name)) {
+            // What a message cannot hold; and a wait of four minutes, which is what that number asks for.
+            if input.len() > server::MAX_BODY || (spec.name == names::WAIT && at.starts_with("/seconds")) {
+                continue;
+            }
+            let (name, given) = (spec.name.clone(), parsed(&input));
+            let ask = move |center: &Arc<Center>| {
+                let desk = Arc::clone(center) as Arc<dyn Desk>;
+                Tools::new(desk, Arc::default()).call(&called(&name, given), &here())
+            };
+            let (_, took, more) = hurt::weighed(|| h.while_open(ask));
+            assert!(took < Duration::from_secs(20) && more < 512, "{} {at}: {took:?}, {more} MB", spec.name);
+            asked += 1;
+        }
+    }
+    assert!(asked > 150, "{asked}");
 }
