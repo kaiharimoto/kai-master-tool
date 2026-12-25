@@ -34,8 +34,9 @@ object Taint {
      */
     const val UNREADABLE = "unknown: its record of outside reads could not be read"
 
-    /** The same of a record of writes that wait for a Keep: what waits in what was read is not known. */
-    const val UNREADABLE_WAITING = "unknown: a record of what waits for a Keep could not be read"
+    /** The same of [conversation]'s record of writes that wait for a Keep: what waits in what was read is not known. */
+    fun unreadableWaiting(conversation: String): String =
+        "unknown: the record of what waits for a Keep in the conversation ${OneLine.of(conversation, 60)} could not be read"
 
     /**
      * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app. Fails closed
