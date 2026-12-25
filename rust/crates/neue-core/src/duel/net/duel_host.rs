@@ -535,8 +535,8 @@ pub fn resolve(
     if actions.len() > MAX_ACTIONS {
         return Err(format!("That is too many moves at once: at most {MAX_ACTIONS}"));
     }
-    let named = |a: &DuelAction| matches!(a, DuelAction::Move(m) if duel_mirror::name_of(m.uid).is_some());
-    let names = deck.is_some() && actions.iter().any(named);
+    let takes = |a: &DuelAction| matches!(a, DuelAction::Move(m) if duel_mirror::name_of(m.uid).is_some());
+    let names = deck.is_some() && actions.iter().any(takes);
     let mut reading = Resolver { s, seat, secret, by_veil: None, problem: None, deck, named: Vec::new(), names };
     let mut active = s.active;
     let mut out: Vec<DuelAction> = actions.iter().map(|a| reading.read(a, &mut active)).collect();
