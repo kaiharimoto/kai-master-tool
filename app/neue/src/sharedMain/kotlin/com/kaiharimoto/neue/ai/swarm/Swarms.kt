@@ -1145,9 +1145,9 @@ class Swarms(private val h: NeueHolders) {
 
         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
 
-        /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
         /** Why a draft is held whose Keep the app ended in, where what stands under its entry's id reads otherwise. */
         const val NOT_AS_KEPT = "the app ended while this was being kept, and the playbook's entry under its id does not read as it was kept: it may be your own. Held for you"
+        /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
         const val CAMPAIGN_UNREADABLE = "its campaign's file could not be read, so its scope cannot be checked: its drafts are held for you"
 
         /** A unit that did not run because its draft was already settled. */
