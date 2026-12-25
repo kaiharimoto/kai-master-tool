@@ -151,6 +151,8 @@ jobs:
           - { api: 29, from: today }
           - { api: 29, from: always }
           - { api: 33, from: always }
+          - { api: 34, from: today-unsaved }
+          - { api: 34, from: mended-unsaved }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
