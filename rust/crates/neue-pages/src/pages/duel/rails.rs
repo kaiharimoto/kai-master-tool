@@ -89,12 +89,12 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
         ((spare / CARD_RATIO) as i32).clamp(least, width)
     });
     let art_h = kotlin_round(art_w as f32 * CARD_RATIO);
-    let sees = v.sees(inst.uid);
+    let sees = v.reads(inst.uid);
     let sized = vec![Modifier::Width(art_w), Modifier::Height(art_h)];
     let shown = Shown { shines: true, ..Shown::default() };
     let art = match v.card(inst).filter(|_| sees) {
         Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, shown),
-        None if sees => marks::token_face(kit, &v.name(inst), inst.token, art_w as f32 / kit.density).outside(sized),
+        None if sees => marks::token_face(kit, &v.name_of(inst), inst.token, art_w as f32 / kit.density).outside(sized),
         None => Node::space().with(Modifier::Draw(faces::back(&v.app.faces, -1))).outside(sized),
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
@@ -105,8 +105,8 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
 /// `InspectedWords`: its name, its text, the rulings agreed about it and what is under it.
 fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     let (kit, s) = (v.kit, v.state());
-    let sees = v.sees(inst.uid);
-    let title = if sees { v.name(inst) } else { "A face-down card".into() };
+    let sees = v.reads(inst.uid);
+    let title = if sees { v.name_of(inst) } else { "A face-down card".into() };
     let mut out =
         vec![kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading))];
     if sees && inst.token && (inst.atk.is_some() || inst.def.is_some()) {
