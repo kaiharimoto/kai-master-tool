@@ -265,7 +265,7 @@ impl Puzzles {
         let text = match map_puzzle::encode(puzzle) {
             Ok(text) => text,
             Err(why) => {
-                self.problem = Some(format!("The search could not begin: {why}"));
+                self.problem = Some(format!("The search failed: {why}"));
                 return;
             }
         };
