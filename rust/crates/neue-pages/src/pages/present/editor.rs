@@ -37,7 +37,7 @@ const PANES: f32 = 900.0;
 /// The panes' widths and the notes' height, in dp: a desk's and a phone's.
 const SORTER: (f32, f32) = (196.0, 132.0);
 const PROPS: (f32, f32) = (336.0, 260.0);
-const NOTES_HIGH: (f32, f32) = (112.0, 72.0);
+const NOTES_HIGH: (f32, f32) = (112.0, 120.0);
 
 /// The editor's hands.
 #[derive(Default)]

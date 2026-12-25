@@ -225,6 +225,5 @@ fn an_event_is_prepared_for_as_on_kotlin_s_page() {
 #[test]
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("prep");
-    // Lower than a finger is given in both apps (B1053).
-    by_fingers(&asked, &["prep:in:rest"], |script| Played::of(&asked, script));
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

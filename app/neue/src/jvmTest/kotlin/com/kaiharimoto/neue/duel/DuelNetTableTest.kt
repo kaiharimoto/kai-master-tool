@@ -468,4 +468,20 @@ class DuelNetTableTest {
         }
         main { other.leave() }
     }
+
+    /** The host's side of B153: a table left while it was still being opened gave out its code all the same. */
+    @Test
+    fun aTableLeftWhileItOpensGivesOutNoCode() = runBlocking {
+        main { duels.host(mine); duels.leave() }
+        delay(1_000)
+        assertNull(main { duels.netCode })
+        assertNull(main { duels.netStatus })
+        assertNull(main { duels.role })
+        // The next one is opened, and is the only one there is.
+        val table = opened()
+        val guest = Somebody(table)
+        guest.says(hello(table.secret))
+        assertIs<Wire.Welcome>(guest.hears())
+        Unit
+    }
 }

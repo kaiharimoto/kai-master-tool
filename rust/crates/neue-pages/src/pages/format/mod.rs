@@ -9,7 +9,7 @@ mod matchups;
 use neue_core::kotlin;
 use neue_core::stored::generated::DeckWeb;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -638,9 +638,17 @@ impl Sheet<'_> {
     /// The web's name, written where it stands.
     fn name(&self, web: &DeckWeb) -> Node {
         let (said, caret) = parts::written(self.page.writing.as_ref(), NAME, &web.name);
-        self.kit.typed_as(said, Role::Title, caret, None).outside(vec![
+        let mut field = self.kit.typed_as(said, Role::Title, caret, None);
+        let mut high = self.px(4.0) + (28.0 * self.kit.sp(Role::Title)).ceil() as i32;
+        if self.kit.touch {
+            // As high as a finger is given, the space under it with it (B1053).
+            let least = self.px(44.0);
+            field = Node::stack((Bias::START, Bias::CENTER), vec![field]).with(Modifier::HeightIn(least, INFINITY));
+            high = high.max(self.px(4.0) + least);
+        }
+        field.outside(vec![
             Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, self.px(4.0) + (28.0 * self.kit.sp(Role::Title)).ceil() as i32),
+            Modifier::HeightIn(0, high),
             Modifier::Clip,
             Modifier::Press(Press::field(NAME).caption("Rename")),
             Modifier::Padding(0, 0, 0, self.px(4.0)),

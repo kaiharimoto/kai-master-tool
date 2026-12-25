@@ -146,7 +146,7 @@ does not offer them in a test), and what a grid has below its sight, which Kotli
 800 by 360 lying, the bar and the tabs there: the list round a thing is scrolled to it, the finger comes down on its middle, a row's
 menu is a held finger's, and what the step answers and leaves must still be Kotlin's. Everything else to press at each step is only
 scrolled to. What is covered, cut off or under 40 dp fails by its name, but for what each page's test names, which is so in Kotlin
-too (B1052, B1053) and must still be met. The page is asked for its words at the height the fixture has, so what is only set otherwise
+too (B1052 to B1054) and must still be met; 24 drawn scripts of each page pass as well. The page is asked for its words at the height the fixture has, so what is only set otherwise
 at 360 dp is not seen here.
 
 **The World done.** `fixtures/pages/world.json`, played by `neue-pages/tests/world_asked.rs`: the desktop with a mouse and with its keys,

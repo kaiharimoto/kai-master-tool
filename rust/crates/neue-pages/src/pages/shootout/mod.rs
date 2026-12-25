@@ -33,6 +33,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::interview;
+use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
@@ -50,6 +51,8 @@ const LEAVE: &str = "shootout:leave";
 const FIELD: &str = "shootout:in:";
 /// The page's scrolling box, whichever of its views has one.
 const BODY: &str = "scroll:shootout";
+/// What is asked of a hand on a phone lying down, beside it.
+const ASKS: &str = "scroll:shootout:asks:";
 
 /// The page: what is being written on it, the finger answering a hand, and what is under the pointer.
 #[derive(Default)]
@@ -335,6 +338,11 @@ const KEYS: [DeskAction; 14] = [
 /// `runShootout`: the page's keys, and the same actions from the palette.
 fn keyed(s: &mut Shootouts, app: &mut App, action: DeskAction, answer: Option<Answer>) {
     let running = s.running();
+    // Nothing answers or marks the hand behind a note that has a phone's page.
+    let still = matches!(action, DeskAction::ShootoutStop | DeskAction::ShootoutResults);
+    if trial::note_alone(app, s) && !still {
+        return;
+    }
     let tag = |s: &mut Shootouts, tag: &str| {
         if running && (tag == reasons::BRICKED || s.stand.as_ref().is_some_and(|stand| !stand.alone())) {
             s.toggle_tag(tag);
@@ -424,6 +432,7 @@ impl Shootout {
         match name {
             DECK => app.menu = deck_menu(app, drawn.under_choice(DECK)),
             OPPONENT => app.menu = opponent_menu(app, drawn.under_choice(OPPONENT)),
+            trial::REASONS => app.menu = trial::reasons_menu(app, drawn.under_choice(trial::REASONS)),
             RESULTS => app.with(|s: &mut Shootouts, _| s.toggle_results()),
             TRUST => app.with(|s: &mut Shootouts, app| trust::open(s, app)),
             STOP => app.with(|s: &mut Shootouts, _| s.stop()),
@@ -622,6 +631,11 @@ impl<'a> Sheet<'a> {
             ai: ai.enabled,
             name: app.assistant(),
         })
+    }
+
+    /// A phone lying down, where what is asked of a hand stands beside it.
+    fn lying(&self) -> bool {
+        self.app.builder.form == Form::Phone { tall: false }
     }
 
     fn px(&self, dp: f32) -> i32 {

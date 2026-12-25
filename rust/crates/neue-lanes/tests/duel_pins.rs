@@ -929,7 +929,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (last >= 0 && (seen < 0 || seen >= last - 3)) list.scrollToItem(last, 1_000_000)",
             "if (talk != null && !live && !own) {",
             "LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {",
-            "Modifier.fillMaxWidth().padding(8.dp),",
+            "Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (LocalTouchFirst.current) 0.dp else 8.dp),",
             "else -> \"Say something · Enter\"",
             "t.startsWith(\"/\") -> when (val r = duels.runLine(t.drop(1))) {",
             "if (duels.shortcutPart.open) letGo()",
