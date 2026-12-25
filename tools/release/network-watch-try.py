@@ -20,9 +20,10 @@ def ask(host, path, method="GET", body=None, trust=True, port=443, agent="NeueMa
     return line.getresponse().read()
 
 
-def raw(words, host=HUB):
+def raw(words, host=HUB, greeting=None):
     safe = ssl.create_default_context(cafile=os.environ["SSL_CERT_FILE"])
-    with safe.wrap_socket(socket.create_connection((host, 443)), server_hostname=host) as line:
+    safe.check_hostname = greeting is None
+    with safe.wrap_socket(socket.create_connection((host, 443)), server_hostname=greeting or host) as line:
         line.sendall(words)
         line.settimeout(2)
         try:
@@ -87,6 +88,8 @@ FAULTS = {
     "a method nobody knows": ("MKCOL", lambda: raw(b"MKCOL / HTTP/1.1\r\nhost: api.github.com\r\n\r\n")),
     "bytes that are not HTTP": ("nobody could read: 400", lambda: raw(b"\x01\x02\x03 hello there\r\n")),
     "a length that is no number": ("ValueError", lambda: ask(YGO, CARDS, content_length="many")),
+    "another name in the greeting": ("greeted watched-person.example", lambda: raw(f"GET {RELEASES} HTTP/1.1\r\nhost: {HUB}\r\n\r\n".encode(), greeting=me() + ".example")),
+    "a number longer than a page's": ("asked with per_page=1234567890123", lambda: ask(HUB, RELEASES + "?per_page=1234567890123")),
     "a body": ("carried 5 bytes", lambda: ask(YGO, CARDS, "GET", b"hello")),
     "a cookie": ("said cookie", lambda: ask(HUB, RELEASES, cookie="a=b")),
     "a login": ("said authorization", lambda: ask(HUB, RELEASES, authorization="Bearer made-up")),
