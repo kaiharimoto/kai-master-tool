@@ -36,7 +36,7 @@ empty. The **pool** is every card there is, for you to choose from.
 **No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of about fourteen cards, until the **Main** number is 40 or a little over.
 About half of them monsters is a good start. The app does not know whether they go well together. You find that out by playing.
 
-- **Orange and yellow** cards are monsters, **green** ones Spells and **pink** ones Traps. These count.
+- **Orange, yellow and light blue** cards are monsters, **green** ones Spells and **pink** ones Traps. These count.
 - **Purple, white, black and dark blue** monsters go to the Extra Deck by themselves, and do not count towards the 40.
 - A few cards are no deck's at all. The app says so, and does not take them.
 
@@ -122,7 +122,7 @@ You are now in the Builder. The pool is on the left, and your deck, still empty,
 **No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of about fourteen cards, until the **Main** number is 40 or a little over.
 About half of them monsters is a good start. The app does not know whether they go well together. You find that out by playing.
 
-- **Orange and yellow** cards are monsters, **green** ones Spells and **pink** ones Traps. These count.
+- **Orange, yellow and light blue** cards are monsters, **green** ones Spells and **pink** ones Traps. These count.
 - **Purple, white, black and dark blue** monsters go to the Extra Deck by themselves, and do not count towards the 40.
 - A few cards are no deck's at all. The app says so, and does not take them.
 
