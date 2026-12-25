@@ -95,8 +95,11 @@ pub struct Suggestions {
     pub(super) writing: Option<Writing>,
     /// The parts and blocks the pointer is over.
     pub(super) hot: Vec<String>,
-    /// Where a hand is on a block's words, and where it began, in their own pixels, until they are laid out.
+    /// Where a hand is on a block's words, in their own pixels: whose they are, the letter it began at, and whether it has
+    /// just come down.
     sweep: Option<(String, usize, (f32, f32), bool)>,
+    /// Whether it is still to be read off them, laid out: once, or words rewritten since would be chosen in their place.
+    unread: bool,
     drag: Option<(String, f32, f32)>,
     /// The device's zone, for a time said.
     pub(super) zone: fn(i64) -> i64,
@@ -125,6 +128,7 @@ impl Suggestions {
             writing: None,
             hot: Vec::new(),
             sweep: None,
+            unread: false,
             drag: None,
             zone: app.zone,
             count: 0,
@@ -161,18 +165,19 @@ impl Suggestions {
     }
 
     /// The person's change put into the file as it is now, by entry: an answer that arrived meanwhile is kept. A file this
-    /// version cannot read, or that could not be read just now, is never written over.
-    fn keep(&mut self, app: &mut App, next: BookSuggestions) {
+    /// version cannot read, or that could not be read just now, is never written over. Whether the file holds the change now:
+    /// the words it was made of are let go only then.
+    fn keep(&mut self, app: &mut App, next: BookSuggestions) -> bool {
         if next == self.doc {
-            return;
+            return true;
         }
         let Some(disk) = self.load(app) else {
             app.note(BUSY);
-            return;
+            return false;
         };
         if disk.whole() || self.doc.whole() {
             app.note(NOT_WRITTEN);
-            return;
+            return false;
         }
         let write = |s: &BookSuggestions| book_suggestions::write(s).ok();
         let out = if disk == self.doc {
@@ -189,8 +194,12 @@ impl Suggestions {
             Ok(()) => {
                 self.doc = out;
                 shelf::changed(app);
+                true
             }
-            Err(why) => app.note(format!("Your suggestion could not be saved: {why}")),
+            Err(why) => {
+                app.note(format!("Your suggestion could not be saved: {why}"));
+                false
+            }
         }
     }
 
@@ -212,18 +221,18 @@ impl Suggestions {
 
     fn new_pass(&mut self, app: &mut App) {
         let id = self.id("p-");
-        self.keep(app, editor::new_pass(&self.doc, &id, "", library::now()));
-        self.pass = id;
-        self.record = false;
+        if self.keep(app, editor::new_pass(&self.doc, &id, "", library::now())) {
+            self.pass = id;
+            self.record = false;
+        }
     }
 
     /// Save: every change is written already; this stamps the pass and says so.
     pub fn save_now(&mut self, app: &mut App) {
         let at = library::now();
-        if self.doc.pass(&self.pass).is_some() {
-            self.keep(app, editor::save(&self.doc, &self.pass, at));
+        if self.doc.pass(&self.pass).is_none() || self.keep(app, editor::save(&self.doc, &self.pass, at)) {
+            self.saved = at;
         }
-        self.saved = at;
     }
 
     /// `pending`: the open one of `kind` on `target` in this pass, changed rather than another added.
@@ -243,43 +252,44 @@ impl Suggestions {
     }
 
     /// A suggestion no writer has spoken on taken back; else withdrawn.
-    fn take_back(&mut self, app: &mut App, id: &str) {
+    fn take_back(&mut self, app: &mut App, id: &str) -> bool {
         let without = editor::remove(&self.doc, id);
         let next = if without == self.doc { editor::withdraw(&self.doc, id, "", library::now()) } else { without };
-        self.keep(app, next);
+        self.keep(app, next)
     }
 
-    fn suggest(&mut self, app: &mut App, book: &GuideBook, asked: editor::Asked<'_>) {
+    /// `suggest`: made in the pass worked in, or in a new one, which is worked in once the file has it.
+    fn suggest(&mut self, app: &mut App, book: &GuideBook, asked: editor::Asked<'_>) -> bool {
         let (doc, pass) = self.working();
         let id = self.id("s-");
         let asked = editor::Asked { id: &id, pass: &pass, at: library::now(), ..asked };
-        if let Ok(next) = editor::suggest(&doc, book, &asked) {
-            self.keep(app, next);
+        let kept = editor::suggest(&doc, book, &asked).is_ok_and(|next| self.keep(app, next));
+        if kept {
             self.pass = pass;
         }
+        kept
     }
 
     /// `retitle`: a title wanted, one a part a pass, taken back where the title is put back.
-    fn retitle(&mut self, app: &mut App, book: &GuideBook, target: Target, title: &str) {
+    fn retitle(&mut self, app: &mut App, book: &GuideBook, target: Target, title: &str) -> bool {
         let title = kotlin::trim(title);
         let was = change::title(book, &target).unwrap_or_default();
         let pending = self.pending(RETITLE, &target).map(|s| s.id.clone());
         match pending {
             Some(id) if title.is_empty() || title == was => self.take_back(app, &id),
-            None if title.is_empty() || title == was => {}
+            None if title.is_empty() || title == was => true,
             Some(id) => self.keep(app, editor::edit(&self.doc, &id, None, Some(title), None, library::now())),
             None => {
                 let asked = editor::Asked { kind: RETITLE, target, title, was, ..editor::Asked::default() };
-                self.suggest(app, book, asked);
+                self.suggest(app, book, asked)
             }
         }
     }
 
     /// `add`: a comment, a part struck out with its reason, or a change wanted.
-    fn add(&mut self, app: &mut App, book: &GuideBook, kind: &str, target: Target, (text, was): (&str, &str)) {
-        if !kotlin::is_blank(text) || kind == DELETE {
-            self.suggest(app, book, editor::Asked { kind, target, text, was, ..editor::Asked::default() });
-        }
+    fn add(&mut self, app: &mut App, book: &GuideBook, kind: &str, target: Target, (text, was): (&str, &str)) -> bool {
+        (!kotlin::is_blank(text) || kind == DELETE)
+            && self.suggest(app, book, editor::Asked { kind, target, text, was, ..editor::Asked::default() })
     }
 
     /// The parts' order now, and as this pass would have it.
@@ -310,9 +320,9 @@ impl Suggestions {
         wanted.insert(to, one);
         let pending = self.pending(MOVE, &target).map(|s| s.id.clone());
         match pending {
-            Some(id) if wanted == present => self.take_back(app, &id),
+            Some(id) if wanted == present => _ = self.take_back(app, &id),
             None if wanted == present => {}
-            Some(id) => self.keep(app, editor::edit(&self.doc, &id, None, None, Some(&wanted), library::now())),
+            Some(id) => _ = self.keep(app, editor::edit(&self.doc, &id, None, None, Some(&wanted), library::now())),
             None => {
                 self.suggest(
                     app,
@@ -369,28 +379,27 @@ impl Suggestions {
         matches!(what, "pass" | "rename" | "reopen" | DELETE) || !kotlin::is_blank(&asking.text)
     }
 
+    /// The words for `key` kept, and let go once the file has them.
     fn done(&mut self, app: &mut App, book: &GuideBook, key: &str) {
         let Some(asking) = self.asked(key).filter(|a| Self::may_keep(a)).cloned() else { return };
         let (what, of) = key.split_once('|').unwrap_or((key, ""));
         let (text, now) = (asking.text.as_str(), library::now());
-        match what {
+        let kept = match what {
             "pass" => self.keep(app, editor::rename(&self.doc, &self.pass, text, now)),
             "rename" => self.retitle(app, book, target(of), text),
             "edit" => self.keep(app, editor::edit(&self.doc, of, Some(text), None, None, now)),
             "reply" => self.keep(app, editor::comment(&self.doc, of, text, now)),
-            "reopen" => {
-                if let Ok(next) = editor::reopen(&self.doc, book, of, text, now) {
-                    self.keep(app, next);
-                }
-            }
+            "reopen" => editor::reopen(&self.doc, book, of, text, now).is_ok_and(|next| self.keep(app, next)),
             kind => {
                 let target = target(of);
                 let words = block(book, &target).map(words_of).unwrap_or_default();
                 let quote = if asking.run(&words).is_some() { asking.quoted.clone() } else { String::new() };
-                self.add(app, book, kind, target, (text, &quote));
+                self.add(app, book, kind, target, (text, &quote))
             }
+        };
+        if kept {
+            self.drop(key);
         }
-        self.drop(key);
     }
 
     /// One of their controls was pressed.
@@ -522,12 +531,14 @@ impl Suggestions {
     pub fn swept(&mut self, name: &str, at: (f32, f32), down: bool) {
         let from = self.sweep.as_ref().filter(|_| !down).map_or(0, |(_, from, ..)| *from);
         self.sweep = Some((name.to_string(), from, at, down));
+        self.unread = true;
     }
 
     /// The words swept, once `caret` can say which are under the hand. Whether that changed what is chosen.
     pub fn choose(&mut self, book: &GuideBook, caret: impl Fn(&str, (f32, f32)) -> Option<usize>) -> bool {
-        let Some((name, from, at, down)) = self.sweep.clone() else { return false };
+        let Some((name, from, at, down)) = self.sweep.clone().filter(|_| self.unread) else { return false };
         let Some(to) = caret(&name, at) else { return false };
+        self.unread = false;
         let from = if down { to } else { from };
         self.sweep = Some((name.clone(), from, at, false));
         let key = name.strip_prefix(CHOOSE).map(|of| format!("{CHANGE}|{of}")).unwrap_or_default();

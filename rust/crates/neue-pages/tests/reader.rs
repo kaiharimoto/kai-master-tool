@@ -35,7 +35,7 @@ const PICTURE: &[u8] = include_bytes!("../../../../fixtures/ui/builder/art/90000
 struct Reading {
     hands: Hands,
     deck: String,
-    _dir: TempDir,
+    dir: TempDir,
 }
 
 impl Reading {
@@ -50,7 +50,7 @@ impl Reading {
         if let Some(guide) = guide {
             shelf::write(&hands.app, &guide_book::path(&deck), guide).expect("the guide is written");
         }
-        let mut reading = Reading { hands, deck, _dir: dir };
+        let mut reading = Reading { hands, deck, dir };
         reading.open();
         reading
     }
@@ -733,6 +733,155 @@ fn a_suggestion_half_written_is_there_again_however_the_reader_was_left() {
     assert!(reading.has(&format!("suggest:field:{change}")) && reading.says("Plainer"), "{:?}", reading.said());
     reading.click(&format!("suggest:keep:{change}"));
     assert!(reading.suggestions().items.iter().any(|s| s.text == "Plainer"));
+}
+
+/// A pass, First, with a comment of the person's on `start/why` and one there that the writer declined.
+fn begun(reading: &mut Reading) {
+    let doc = r#"{"version":1,"passes":[{"id":"p","name":"First","at":1,"savedAt":1}],"items":[
+        {"id":"s","pass":"p","kind":"comment","target":T,"text":"Is it?","at":1},
+        {"id":"d","pass":"p","kind":"comment","target":T,"text":"And this?","at":1,"thread":[
+        {"text":"It is.","at":2,"by":"ai","kind":"declined","name":"Ai"}]}]}"#;
+    let id = Reading::block("start/why");
+    let mut parts = id.split('|');
+    let mut next = || parts.next().expect("a part");
+    let target = format!(r#"{{"chapter":"{}","section":"{}","block":"{}"}}"#, next(), next(), next());
+    let path = book_suggestions::path(&reading.deck);
+    shelf::write(&reading.hands.app, &path, &doc.replace('T', &target)).expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+}
+
+/// Critic A's must on B844: whatever keeps the words from the file, they stay in their field and can be kept again.
+#[test]
+fn what_is_written_for_a_suggestion_is_let_go_only_once_the_file_has_it() {
+    let block = Reading::block("start/why");
+    let of = |what: &str| format!("{what}|{block}");
+    let keys = [
+        "pass".to_string(),
+        "rename|start".to_string(),
+        of("comment"),
+        of("change"),
+        of("delete"),
+        "reply|s".to_string(),
+        "edit|s".to_string(),
+        "reopen|d".to_string(),
+    ];
+    for key in keys {
+        let mut reading = Reading::desk();
+        begun(&mut reading);
+        let mut reading = marking(reading);
+        reading.go("start/why");
+        reading.over(if key == "rename|start" { "start" } else { &block });
+        reading.click(&format!("suggest:ask:{key}"));
+        let (field, keep) = (format!("suggest:field:{key}"), format!("suggest:keep:{key}"));
+        reading.click(&field);
+        reading.typed("Second words");
+        let file = reading.hands.app.folder.as_ref().expect("a folder").clone();
+        let at = format!("ai/{}", book_suggestions::path(&reading.deck));
+        let guides = reading.dir.path().join("data/ai/guides");
+        let aside = guides.with_file_name("aside");
+        let before = file.read(&at).expect("the file");
+        let mut tried = |why: &str, said: &str| {
+            reading.click(&keep);
+            let there = reading.said().iter().any(|words| words.ends_with("Second words"));
+            assert!(reading.has(&field) && there, "{key}, {why}: {:?}", reading.said());
+            assert!(reading.said().iter().any(|words| words.contains(said)), "{key}, {why}: {:?}", reading.said());
+        };
+        file.write(&at, &[0xff, 0xfe]).expect("written");
+        tried("out of reach", "could not be read just now");
+        file.write(&at, b"spoilt").expect("written");
+        tried("unknown", "cannot be read by this version of Neue");
+        file.write(&at, &before).expect("written");
+        std::fs::rename(&guides, &aside).expect("aside");
+        std::fs::write(&guides, "in the way").expect("written");
+        tried("not written", "could not be saved");
+        std::fs::remove_file(&guides).expect("away");
+        std::fs::rename(&aside, &guides).expect("back");
+        assert_eq!(file.read(&at).expect("the file"), before, "{key}");
+        reading.click(&keep);
+        assert!(!reading.has(&field), "{key}");
+        let kept = book_suggestions::write(&reading.suggestions()).expect("written");
+        assert_eq!(kept.matches("Second words").count(), 1, "{key}: {kept}");
+    }
+}
+
+/// A pass is worked in, and said to be saved, only once the file has it.
+#[test]
+fn a_pass_that_could_not_be_written_is_not_worked_in() {
+    let mut reading = Reading::desk();
+    begun(&mut reading);
+    let mut reading = marking(reading);
+    let at = format!("ai/{}", book_suggestions::path(&reading.deck));
+    let file = reading.hands.app.folder.as_ref().expect("a folder").clone();
+    file.write(&at, &[0xff, 0xfe]).expect("written");
+    reading.click("suggest:new");
+    reading.click("suggest:save");
+    assert!(reading.says("First") && !reading.has("suggest:pass:p"), "{:?}", reading.said());
+    assert!(!reading.said().iter().any(|words| words.starts_with("Saved ") && !words.starts_with("Saved as you go")));
+}
+
+/// Words half written go on in the pass they were begun in, and a run chosen is held with nothing written about it yet.
+#[test]
+fn a_suggestion_half_written_goes_on_in_its_own_pass_and_about_its_own_words() {
+    let mut reading = Reading::desk();
+    begun(&mut reading);
+    let mut reading = marking(reading);
+    reading.click("suggest:new");
+    reading.click("suggest:pass:p");
+    let block = Reading::block("start/why");
+    let change = format!("change|{block}");
+    reading.go("start/why");
+    reading.over(&block);
+    reading.click(&format!("suggest:ask:{change}"));
+    let r = reading.hands.page.press_at(&format!("grip:suggest:words:{block}")).expect("its words");
+    reading.sweep((r[0] + 150.0, r[1] + 6.0), (r[0] + 2.0, r[1] + 6.0));
+    reading.click(page::CLOSE);
+    reading.open();
+    let mut reading = marking(reading);
+    assert!(reading.says("First") && !reading.has("suggest:pass:p"), "the pass it was begun in: {:?}", reading.said());
+    reading.go("start/why");
+    reading.click(&format!("suggest:field:{change}"));
+    reading.typed("Shorter");
+    // The passage rewritten meanwhile: the run is no longer what was chosen.
+    let rewritten =
+        GUIDE.replace("[[Made-up Lantern]] is the **starter**. It", "Nothing here is as it was. The Lantern");
+    assert_ne!(rewritten, GUIDE);
+    let kept = |reading: &Reading| reading.suggestions().items.last().cloned().expect("one");
+    let path = guide_book::path(&reading.deck);
+    reading.click(&format!("suggest:keep:{change}"));
+    let one = kept(&reading);
+    let whole = suggestions::words_of(&Reading::found("start/why"));
+    assert_eq!((one.pass.as_str(), one.text.as_str()), ("p", "Shorter"));
+    assert!(!one.was.is_empty() && whole.starts_with(&one.was), "{:?}", one.was);
+    reading.over(&block);
+    reading.click(&format!("suggest:ask:{change}"));
+    let r = reading.hands.page.press_at(&format!("grip:suggest:words:{block}")).expect("its words");
+    reading.sweep((r[0] + 150.0, r[1] + 6.0), (r[0] + 2.0, r[1] + 6.0));
+    reading.click(&format!("suggest:field:{change}"));
+    reading.typed("Again");
+    shelf::write(&reading.hands.app, &path, &rewritten).expect("written");
+    shelf::changed(&mut reading.hands.app);
+    reading.settle();
+    reading.click(&format!("suggest:keep:{change}"));
+    let one = kept(&reading);
+    assert_eq!((one.text.as_str(), one.was.as_str()), ("Again", ""));
+}
+
+/// Lying down over a keyboard the strip goes, unless a pass's name is being written in it.
+#[test]
+fn the_strip_stays_while_a_pass_is_named_over_the_keyboard() {
+    let mut reading = Reading::phone();
+    begun(&mut reading);
+    let mut reading = marking(reading);
+    turn(&mut reading);
+    keyboard(&mut reading, 220.0);
+    assert!(!reading.has("suggest:new"), "no room for it");
+    keyboard(&mut reading, 0.0);
+    reading.click("suggest:ask:pass");
+    reading.click("suggest:field:pass");
+    keyboard(&mut reading, 220.0);
+    reading.typed(" and last");
+    assert!(reading.has("suggest:field:pass") && reading.has("suggest:keep:pass"), "{:?}", reading.said());
 }
 
 #[test]
