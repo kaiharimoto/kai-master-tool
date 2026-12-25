@@ -601,20 +601,17 @@ fn put_logs<'a>(
             break;
         }
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
-        match campaign_log::paused(&was, now, campaign_log::RESTORED) {
-            Ok(text) => match (system.puts)(&log, text.as_bytes()) {
-                Ok(()) => {
-                    system.names.made(&log);
-                    done.files += usize::from(own);
-                }
-                Err(why) => {
-                    unpaused.insert(id);
-                    done.refused(&log, why.is_full());
-                }
-            },
-            Err(_) => {
+        let text = campaign_log::paused(&was, now, campaign_log::RESTORED).map_err(|_| false);
+        // Whether for want of room, where it was not.
+        let written = text.and_then(|text| (system.puts)(&log, text.as_bytes()).map_err(|why| why.is_full()));
+        match written {
+            Ok(()) => {
+                system.names.made(&log);
+                done.files += usize::from(own);
+            }
+            Err(full) => {
                 unpaused.insert(id);
-                done.refused(&log, false);
+                done.refused(&log, full);
             }
         }
     }
