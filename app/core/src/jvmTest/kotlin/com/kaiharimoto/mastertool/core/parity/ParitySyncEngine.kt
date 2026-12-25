@@ -269,6 +269,10 @@ internal object ParitySyncEngine {
             ask("each publishes $path before it sees the other's", unseen(path, texts[0], texts[1], texts[2]))
             ask("each publishes $path, one a deletion", unseen(path, texts[0], null, texts[2]), unseen(path, texts[0], texts[1], null))
         }
+        // The phone sets one key twice, and the desk, which knows of the first, another: the later of the two stands (B901).
+        for ((path, x, one, two, own) in listOf(
+            listOf("prefs/neue.json", "{\"k0\":0,\"k2\":0}", "{\"k0\":0,\"k2\":3}", "{\"k0\":0,\"k2\":16}", "{\"k0\":4,\"k2\":0}"), listOf("ai/MEMORY.md", "- x\n", "- x\n- one\n", "- x\n- two\n", "- x\n- own\n"),
+        )) ask("$path set twice there, the first of it known here", shared(path to x), listOf(put("phone", path, one), sync("phone"), Step("copy", "s", listOf("t", "")), put("phone", path, two), sync("phone", store = "t"), put("desk", path, own), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
         // A device is put back to an older copy of itself, and writes one more thing before it syncs again: what the newer list of its
         // own holds was never taken out. A sync that ended as its list was in the store is the other case, and is asked below.
         fun entry(id: String) = "{\"entry\":\"$id\"}"
