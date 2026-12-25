@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -105,9 +106,13 @@ fun ScoreColumn(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
         // middle — the far seat's upward, the near seat's downward — so the turn and the phases between keep their places.
         val need = if (mark != null) SCORE_LINES else SCORE_TWO
         val grow = (need - slot.height).coerceAtLeast(0f)
-        val y = if (top) slot.top - grow else slot.top
+        // A table for one has no players to tell apart: what is asked there is which deck this is (B189). Its name takes what
+        // lines it needs: the life points keep their place, and it goes on under them.
+        val deck = duels.shown?.header?.seats?.getOrNull(seat)?.deckName?.takeIf { s.solo && it.isNotBlank() }
+        val y = if (deck != null) slot.top + slot.height + grow - need else if (top) slot.top - grow else slot.top
         Column(
-            Modifier.zIndex(30f).offset(slot.left.dp, y.dp).size(slot.width.dp, (slot.height + grow).dp)
+            Modifier.zIndex(30f).offset(slot.left.dp, y.dp).width(slot.width.dp)
+                .then(if (deck != null) Modifier.heightIn(min = need.dp) else Modifier.height((slot.height + grow).dp))
                 .then(
                     if (watching) Modifier
                     else Modifier.cursorPointer(caption = if (aimed(duels, s, seat)) "Attack directly" else "Change LP")
@@ -117,11 +122,17 @@ fun ScoreColumn(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
                             else { duels.attacking = null; duels.lpPad = if (duels.lpPad == seat) null else seat }
                         },
                 ),
-            verticalArrangement = if (top) Arrangement.Top else Arrangement.Bottom,
+            verticalArrangement = if (top || deck != null) Arrangement.Top else Arrangement.Bottom,
         ) {
             val name = DuelWords.seatName(s, seat)
             // Two lines when it must and there is room (the design review, finding 2): "Opus 5.5" is never cut to "Opus…".
-            val head: @Composable () -> Unit = { Label(name, Modifier.unbounded(), quiet = !turn, maxLines = if (mark == null && grow == 0f) 2 else 1) }
+            val head: @Composable () -> Unit = {
+                if (deck == null) Label(name, Modifier.unbounded(), quiet = !turn, maxLines = if (mark == null && grow == 0f) 2 else 1)
+                else {
+                    val room = (l.log?.left ?: l.width) - slot.left - DECK_EDGE
+                    Label(deck, Modifier.unbounded().widthIn(max = room.coerceAtLeast(slot.width).dp), quiet = !turn, maxLines = DECK_LINES)
+                }
+            }
             val foot: @Composable () -> Unit = { if (mark != null) Label(mark, Modifier.unbounded(), quiet = true) }
             if (top) head()
             Title("${st.lp}", Modifier.unbounded())
@@ -140,6 +151,10 @@ fun ScoreColumn(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
 /** Three lines of the score's block: a Label, the life points in Title and a Label; two without the mark. */
 private const val SCORE_LINES = 60f
 private const val SCORE_TWO = 44f
+
+/** A deck's name under the life points of a table for one: at most so many lines, and so far from what is beside it. */
+private const val DECK_LINES = 3
+private const val DECK_EDGE = 8f
 
 /** Words that may stand a little past the column's edge rather than be cut ("Standby" in a 52 dp column). */
 private fun Modifier.unbounded(): Modifier = wrapContentWidth(Alignment.Start, unbounded = true)
