@@ -382,3 +382,11 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   be written in unseen. In Rust the two ways on are `letting_go`.
 - **Left as they are**: B26, B27 and B28 need an Android device or its emulator's log, and this machine has neither. B173 and B187 are r713's,
   mended there (0ce5f407c).
+
+# A question at any size of letters, and over the keyboard (B1060, B1061, B1067)
+
+- **On a phone only the buttons stand still**: the question and what it asks scroll as one. Held at 640 and 740 by 360 dp, letters 1 to 2.6.
+- **A column is made** where the cards leave none (`column` of the layout), lying down alone. It is asked in `duel-layout`.
+- **The keyboard**: `Page::typing` makes a page shorter, and the table would be laid out again. A part that makes room by itself says so in
+  `typing_over`: its field is brought into sight and the page keeps its size. The shell follows the field again when its box changes size.
+- **To see on a device**: Declare in Kotlin with the keyboard up, lying down and upright.
