@@ -383,8 +383,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: HOST,
-        from: r#"self.refuse("That card has moved out of reach");"#,
-        to: "",
+        from: r#"None => self.refuse("That card has moved out of reach"),"#,
+        to: "None => {}",
         what: "an old veil taken as a card",
     },
     Mutant {
@@ -650,9 +650,30 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: HOST,
-        from: "let may = of == self.seat && ",
-        to: "let may = ",
+        from: "let may = of == self.seat;",
+        to: "let may = true;",
         what: "a card named out of the other seat's Deck",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "if names && silent(s) {",
+        to: "if false {",
+        what: "a Deck that says nothing answering what is asked beside a named card",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "} else if self.in_own(reference) {",
+        to: "} else if false {",
+        what: "a card shown in the Deck used by its number beside a named one",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "held.filter(|uid| !self.in_own(*uid) || ",
+        to: "held.filter(|uid| true || ",
+        what: "a veil in the Deck told from one that stands for nothing",
     },
     Mutant {
         lane: "duel-host",

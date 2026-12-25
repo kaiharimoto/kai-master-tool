@@ -321,8 +321,7 @@ impl Resolver<'_> {
         if self.problem.is_some() || self.named.iter().any(|(r, _)| *r == reference) {
             return;
         }
-        // A Deck that tells nothing answers nothing: before the roll is decided, what is missing would be the hand.
-        let may = of == self.seat && !silent(self.s);
+        let may = of == self.seat;
         let code = usize::try_from(i).ok().and_then(|i| told.get(i)).filter(|_| may);
         let held = self.s.seat(self.seat).ok();
         let copy = held.zip(code).and_then(|(held, code)| {
@@ -350,8 +349,7 @@ impl Resolver<'_> {
             }
             return taken.unwrap_or(reference);
         }
-        let own = |uid: i32| self.names && self.s.seat(self.seat).is_ok_and(|held| held.deck.contains(&uid));
-        if self.names && duel_mirror::deck_of(reference).is_some_and(|(seat, _)| seat == self.seat) || own(reference) {
+        if self.names && duel_mirror::deck_of(reference).is_some_and(|(seat, _)| seat == self.seat) {
             self.refuse(ONE_AT_A_TIME);
             return reference;
         }
@@ -367,17 +365,26 @@ impl Resolver<'_> {
                 self.refuse("No such card");
             } else if !DuelSight::sees(self.s, reference, Some(self.seat)) {
                 self.refuse("That card is not one you can see");
+            } else if self.in_own(reference) {
+                self.refuse(ONE_AT_A_TIME);
             }
             return reference;
         }
+        // Of a card in their Deck they are not shown, a veil says no more than one that stands for nothing.
         let held = self.veiled(reference);
-        if held.is_none() {
-            self.refuse("That card has moved out of reach");
-        } else if held.is_some_and(|uid| self.names && self.s.seat(self.seat).is_ok_and(|own| own.deck.contains(&uid)))
-        {
-            self.refuse(ONE_AT_A_TIME);
+        let held = held.filter(|uid| !self.in_own(*uid) || DuelSight::sees(self.s, *uid, Some(self.seat)));
+        match held {
+            None => self.refuse("That card has moved out of reach"),
+            Some(uid) if self.in_own(uid) => self.refuse(ONE_AT_A_TIME),
+            Some(_) => {}
         }
         held.unwrap_or(reference)
+    }
+
+    /// Whether a card lies in the Deck a message names one out of. Said only of a card its player is shown: they know every
+    /// card's number, which goes by the decklist, so it would tell which of them were drawn.
+    fn in_own(&self, uid: i32) -> bool {
+        self.names && self.s.seat(self.seat).is_ok_and(|own| own.deck.contains(&uid))
     }
 
     fn one(&mut self, reference: Option<i32>) -> Option<i32> {
@@ -537,6 +544,11 @@ pub fn resolve(
     }
     let takes = |a: &DuelAction| matches!(a, DuelAction::Move(m) if duel_mirror::name_of(m.uid).is_some());
     let names = deck.is_some() && actions.iter().any(takes);
+    // A Deck that tells nothing answers nothing, whatever else is asked beside it: before the roll is decided, what is missing
+    // from it would be the hand.
+    if names && silent(s) {
+        return Err(NOT_THERE.to_string());
+    }
     let mut reading = Resolver { s, seat, secret, by_veil: None, problem: None, deck, named: Vec::new(), names };
     let mut active = s.active;
     let mut out: Vec<DuelAction> = actions.iter().map(|a| reading.read(a, &mut active)).collect();
