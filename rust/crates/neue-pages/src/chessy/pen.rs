@@ -116,6 +116,7 @@ pub(super) mod sheet {
 
     /// Every cell of a sheet, by what draws it, held to Kotlin's.
     pub fn held(name: &str, look: Look, cells: &[&dyn Fn(&Pen<'_>)]) {
+        neue_kit::fonts::draws_its_fastest();
         let sheet =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/ai").join(format!("{name}.png"));
         let sheet = Picture::decode(&std::fs::read(&sheet).expect("Kotlin's sheet")).expect("a PNG");

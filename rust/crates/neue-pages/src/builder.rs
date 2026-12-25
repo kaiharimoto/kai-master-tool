@@ -294,9 +294,8 @@ impl Form {
 /// pool, by its passcode and its row in the results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
-    /// A card of the deck (`Selection.InDeck`): the card picked out, and its section and position. The position is
-    /// what is raised; the card is what the side column reads, as Kotlin keeps both, so the two part when the deck is
-    /// reordered under them.
+    /// A card of the deck (`Selection.InDeck`): the card picked out, which the side column reads, and its section and
+    /// position, which is what is raised. The deck changed under it, it is followed ([`BuilderState::follow_selection`]).
     InDeck(CardId, DeckSection, usize),
     /// A card of the pool (`Selection.InPool`): the card, and the row it was picked out at.
     InPool(CardId, usize),
@@ -425,6 +424,8 @@ pub struct BuilderState {
     pub ringed: Option<(DeckSection, usize)>,
     /// How many times another deck took the builder's place: what waited on the one before it is over.
     pub(crate) arrived: u64,
+    /// How many times it was another deck that stood there: one brought in again is the same.
+    pub(crate) moved: u64,
     /// What the builder is laid out for: the desk unless a window says otherwise.
     pub form: Form,
     /// Whether the window is the page and nothing else (`NeueState.immersive`): a strip of paper stands over the page
@@ -601,6 +602,7 @@ impl BuilderState {
             edits: 0,
             ringed: None,
             arrived: 0,
+            moved: 0,
             form: Form::Desk,
             immersive: false,
             composing: None,
@@ -670,6 +672,24 @@ impl BuilderState {
         match self.selection? {
             Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.cards.by_id(id),
         }
+    }
+
+    /// `Selection.InDeck.followed(deck)`: the card picked out where the deck has it now, after a drag, an Undo or a sort: its own
+    /// place while it stands there, else the nearest copy in its section, else the first in another; let go of where it is gone.
+    /// Its place kept alone, another card was raised for it, and Delete took that one out (B15).
+    pub(crate) fn follow_selection(&mut self) {
+        let Some(Selection::InDeck(card, section, at)) = self.selection else { return };
+        let pictures = self.cards.by_id(card).map_or_else(|| vec![card], Card::passcodes);
+        let mine = |id: &CardId| pictures.contains(id);
+        if self.deck.section(section).get(at).is_some_and(mine) {
+            return;
+        }
+        let others = [DeckSection::Main, DeckSection::Extra, DeckSection::Side].into_iter().filter(|s| *s != section);
+        self.selection = std::iter::once(section).chain(others).find_map(|s| {
+            let near = if s == section { at } else { 0 };
+            let cards = self.deck.section(s).iter().enumerate().filter(|(_, id)| mine(id));
+            cards.map(|(i, _)| i).min_by_key(|i| i.abs_diff(near)).map(|i| Selection::InDeck(card, s, i))
+        });
     }
 
     /// The part of a phone's pool on show: never the groups' while they are in.
@@ -1756,11 +1776,13 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         let filters = kit.action(&filters_words, filters).pressing(Press::new(FILTERS).caption(filters_does));
         let advanced = kit.action("Advanced", opens).pressing(advanced);
         // A phone's pool is put away by its dock; a tablet's Hide is first, and its Advanced under Filters.
-        let said = match state.form {
-            Form::Desk => vec![kit.keys("/"), filters, advanced, hide],
-            Form::Tablet => vec![hide, filters],
-            Form::Phone { .. } => vec![filters, advanced],
+        let slash = kit.has_keys().then(|| kit.keys("/"));
+        let (first, then) = match state.form {
+            Form::Desk => (None, vec![filters, advanced, hide]),
+            Form::Tablet => (Some(hide), vec![filters]),
+            Form::Phone { .. } => (None, vec![filters, advanced]),
         };
+        let said = first.into_iter().chain(slash).chain(then).collect();
         flow(gap, width, said)
     };
     // An input method's composing span is drawn underlined.
@@ -1808,9 +1830,9 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
     let mut at = Vec::new();
     let mut cells = Vec::new();
     // The keyboard's place in the results, while the search has the keys, is drawn as the selection; on a touch screen
-    // only with a keyboard attached (`NEUE.md` §1b, 1.3.4), which the preview does not tell yet, so never there.
+    // only with a keyboard attached (`NEUE.md` §1b, 1.3.4), and then as an outline, never a second selection.
     let cursor =
-        (state.search_focused && !state.form.touch()).then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
+        (state.search_focused && kit.has_keys()).then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
     let mut raised = None;
     let adds = if state.prefs.pool_to_side { "Add to the side deck" } else { "Add to the deck" };
     let marks = state.marks();
@@ -1818,8 +1840,8 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
         let mut x = grid.start;
         for (col, card) in results.iter().enumerate().skip(line * count).take(count).map(|(i, c)| (i % count, c)) {
             let i = line * count + col;
-            let selected =
-                matches!(state.selection, Some(Selection::InPool(id, _)) if id == card.id) || cursor == Some(i);
+            let selected = matches!(state.selection, Some(Selection::InPool(id, _)) if id == card.id)
+                || (cursor == Some(i) && !kit.touch);
             // A pool card in the air is dimmed where it was picked up from.
             let held = state.carry.as_ref().is_some_and(|c| c.from.is_none() && c.card == card.id);
             let name = format!("{TARGET}pool:{i}");
@@ -1827,7 +1849,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 copies: state.copies_in_deck(card),
                 dimmed: state.remaining(card) == 0 || held,
                 selected,
-                hovered: state.pointed.as_deref() == Some(name.as_str()),
+                hovered: state.pointed.as_deref() == Some(name.as_str()) || cursor == Some(i),
                 corner: state.corner(&marks, card, None),
                 shines: true,
                 ..Shown::default()

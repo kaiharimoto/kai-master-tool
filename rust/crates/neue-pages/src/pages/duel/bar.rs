@@ -1,6 +1,7 @@
 //! The duel's row in the window's bar (`DuelBarItems`, `PhoneDuelBar`) and the Table menu (`tableMenu`): how the table is
 //! shown, whose seat it is, undo, the way to the command line, and full screen.
 
+use neue_core::duel::lounge::lounge_wire::{LoungeWire, RoomSet};
 use neue_core::duel::state::DuelState;
 use neue_core::duel::text::words;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -14,6 +15,7 @@ use super::duels::{Drawer, Duels};
 use super::match_bar;
 use super::voice::{Phase, Voice};
 use crate::ai::hearing;
+use crate::lounge::client::Client;
 use crate::shell::{App, Menu, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
@@ -139,7 +141,7 @@ fn command(kit: &Kit, short: bool) -> Node {
     let words = if short { "Type a command" } else { "Type a command \u{b7} s h2 m3 \u{b7} a m3 om1 \u{b7} hand" };
     let words = kit.words_line(words, true, skia_safe::textlayout::TextAlign::Left);
     let mut row = vec![words.with(Modifier::FillMaxWidth).weighted(1.0, true)];
-    if !kit.touch {
+    if kit.has_keys() {
         row.push(kit.keys("/"));
     }
     Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
@@ -248,6 +250,25 @@ fn ai_rows(app: &App, duels: &Duels, online: bool, rows: &mut Vec<Row>) {
     }
 }
 
+/// At a Lounge room's table, for whoever holds the Lounge: Ai let in or kept out, as on the room's own page.
+fn room_ai(app: &App, duels: &Duels) -> Option<Row> {
+    duels.net.room.as_ref()?;
+    let client = app.held::<Client>()?;
+    let room = client.member().filter(|member| member.host).and_then(|_| client.room())?;
+    let label = if room.ai { "Keep Ai out of this room" } else { "Let Ai into this room" };
+    let set = RoomSet {
+        room: room.id.clone(),
+        ai: Some(!room.ai),
+        public_only: None,
+        best_of: None,
+        legal_only: None,
+        ai_strength: None,
+    };
+    Some(Row::new("room-ai", label, move |app: &mut App| {
+        app.with(|client: &mut Client, _| client.ask(LoungeWire::RoomSet(set.clone())));
+    }))
+}
+
 /// `tableMenu`: the switches that change how the table is shown, not what is on it.
 pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)) -> Menu {
     let prefs = &app.settings().duel;
@@ -314,8 +335,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     ai_rows(app, duels, online, &mut rows);
     let lounge = crate::lounge::center::available(app);
     if lounge {
-        rows.push(Row::new("lounge", "The Lounge\u{2026}", crate::lounge::desk::open).apart(true));
+        let label = if duels.net.room.is_some() { "The Lounge's lobby\u{2026}" } else { "The Lounge\u{2026}" };
+        rows.push(Row::new("lounge", label, crate::lounge::desk::open).apart(true));
     }
+    rows.extend(room_ai(app, duels));
     if can_concede(duels) {
         let concede = Row::new("concede", "Concede the duel", |app: &mut App| {
             app.with(|duels: &mut Duels, app| duels.run_line(app, "concede"));

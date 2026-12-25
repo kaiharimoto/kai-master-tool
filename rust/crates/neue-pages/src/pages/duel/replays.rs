@@ -48,7 +48,8 @@ pub struct ReplayInfo {
     pub entries: usize,
     /// Every step of its log, the deal's own included: what a review counts.
     pub steps: usize,
-
+    /// The print of those steps.
+    pub print: String,
     /// The decks that met, or who sat.
     pub decks: String,
     /// It was played on from another replay.
@@ -69,6 +70,8 @@ pub struct Replay {
     pub speed: f32,
     /// It is in the library.
     pub kept: bool,
+    /// The print of its steps, by which a review knows them.
+    pub print: String,
     /// Its turns, phases and notes.
     pub marks: Vec<Mark>,
     /// The entries that no longer fit the table after an edit.
@@ -106,6 +109,7 @@ impl Replay {
             playing: 0,
             speed: 1.0,
             kept,
+            print: DuelCodec::print(&record),
             marks: replays::marks(&record.entries),
             refused: replays::refused(&record)?,
             table: table(&record, &folds, at)?,
@@ -138,6 +142,7 @@ impl Replay {
         self.folds.sync(&record.entries)?;
         let at = at.min(record.entries.len());
         self.table = table(&record, &self.folds, at)?;
+        self.print = DuelCodec::print(&record);
         self.marks = replays::marks(&record.entries);
         self.refused = replays::refused(&record)?;
         self.record = Rc::new(record);
@@ -162,6 +167,8 @@ pub struct Library {
     known: HashMap<String, Known>,
     /// The library under way to being read, away from the window.
     reading: Option<Work<Read>>,
+    /// The files were changed by a sync since that began: what it read of the results and reviews is not what is there.
+    overtaken: bool,
 }
 
 /// A file as long and as old as this, and what it was read as.
@@ -219,6 +226,11 @@ impl Library {
         self.reading.is_some()
     }
 
+    /// A sync has put other files there: what is being read is of those before.
+    pub(super) fn files_came(&mut self) {
+        self.overtaken = self.is_reading();
+    }
+
     /// Begins to read it away from the window, where it is long enough to be waited for. Whether it did.
     fn begins(&mut self, store: &Store, waker: &Waker) -> bool {
         let new: Vec<Found> = store.list(FOLDER, ENDS).into_iter().filter(|file| self.knows(file).is_none()).collect();
@@ -233,6 +245,7 @@ impl Library {
             let replays = new.into_iter().take_while(going).map(one).collect();
             tell.say(Read { replays, results: records::read(&store), reviews: reviews::read(&store) });
         };
+        self.overtaken = false;
         self.reading = Work::begin("the replays", waker.clone(), reads).ok();
         self.reading.is_some()
     }
@@ -248,6 +261,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         saved: if r.saved > 0 { r.saved } else { modified },
         entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
         steps: r.entries.len(),
+        print: DuelCodec::print(r),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
     }
@@ -288,8 +302,10 @@ impl Duels {
             heard = true;
             if let Came::Found(read) = came {
                 self.library.known.extend(read.replays);
-                self.take_results(read.results);
-                self.take_reviews(read.reviews);
+                if !self.library.overtaken {
+                    self.take_results(read.results);
+                    self.take_reviews(read.reviews);
+                }
                 continue;
             }
             // Whatever was not read, or was changed meanwhile, is read here.
@@ -586,5 +602,52 @@ impl Duels {
             self.unsaid.push(format!("The replay could not be kept: {why}"));
         }
         written.is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+    use neue_profile::DataRoot;
+    use std::time::{Duration, Instant};
+
+    /// Another device's result that a sync puts here while the library is read, after its folder was looked at, is in it.
+    #[test]
+    fn what_a_sync_brings_while_the_library_is_read_is_in_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.create_dir("duel/records").expect("made");
+        let write = |id: &str| {
+            let one = format!(
+                r#"{{"id":"{id}","duel":"{id}","ended":1,"seats":[{{"name":"Nia","player":"person"}},{{"name":"Rival"}}],"winner":0}}"#
+            );
+            root.write(&format!("duel/records/{id}.json"), one.as_bytes()).expect("written");
+        };
+        (0..=MANY).for_each(|n| write(&format!("own{n}")));
+        let mut app = App::new(
+            BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15"),
+            Faces::new(),
+        );
+        app.folder = Some(root.clone());
+        app.with(|duels: &mut Duels, app| {
+            duels.open_library(&app.waker);
+            assert!(duels.library.is_reading());
+            let begun = Instant::now();
+            while !app.waker.take() {
+                assert!(begun.elapsed() < Duration::from_mins(1), "it is read");
+                std::thread::yield_now();
+            }
+            write("theirs");
+            duels.read_again(app);
+            while duels.library.is_reading() {
+                duels.hear_the_library();
+            }
+            let theirs = duels.results_read().iter().any(|r| r.id == "theirs");
+            assert!(theirs, "{} results, and not that one", duels.results_read().len());
+        });
     }
 }

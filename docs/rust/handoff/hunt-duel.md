@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B227**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B230**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -19,7 +19,8 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Known and left.** A practice game taken out of Prep by its note's Undo comes back when the app is started again while the
   finished duel still stands on the table. What an Ai's seat of a room remembers of its turn (`RoomAiMemo`) is not lowered when a
   move is taken back.
-- **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
+- **Known and left.** A table that holds one card twice never stops drawing. A damaged file no longer makes one
+  (`DuelSetup.sound`); a spoiled message from a host still can.
 - **Read, with nothing more found.** The Lounge's rules and server (Kotlin's; no server in Rust yet), Ai at a room's table, the
   match's score, the records and the ledger, the simulated series and their reading.
 - **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200 and B208. A Deck laid open at a table of two is mended in Rust alone
@@ -107,3 +108,58 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Stopped.** The last pass, over the twins' differences, brought nothing new.
 - **Decided.** Maven refuses many requests at once (429): run Gradle again until it has all it needs. A debug build of the
   workspace's tests fills the container's disk: build with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0`.
+- **The engine's memo is `Arc`, not `Rc`** (`FxTag.memo`, 24 December), so that a duel's log crosses to the thread that saves it.
+  Measured once, not to be again: release `xtask`, the old commit and the new at the same moment on a core each, the cores swapped
+  each time, new time over old. `trace-gate`, 50 pairs: median 0.95 (mean 0.98 ± 0.06). The mapper, one bench deck of 500 hands,
+  24 pairs: 0.99 (1.02 ± 0.06). `ladder-gate`, 156 games over 200 ms: 0.99 (1.02 ± 0.03), and the 48 at Strong 1.00 (1.02 ± 0.05).
+  No slowdown was seen; a machine whose single runs swing by a fifth cannot prove one of 2 %. The lead: leave it.
+- **A duel over a bad line** (`neue-pages/tests/duel_line.rs`: two whole apps, a line on the test's own clock;
+  `NEUE_LINE_MINUTES=60 … -- --ignored` for as long as it is given). Three faults, each with a test that fails without its mend: a
+  Pass on its way answered the next window, which its player had not seen; a link resolved by both at once took the one under it;
+  a key pressed again before the answer did the thing twice. Two optional fields mend them, `Intent.seen` (the cursor of the table a
+  move was made at, read by `DuelHost.late`) and `Update.heard` (the last move answered, read by `Asked`). The protocol's number
+  stays 1, since an app that does not know them skips them:
+
+  | Host | Guest | What happens |
+  |---|---|---|
+  | new | new | A late Pass or Resolve is refused in a sentence; the same move is not asked twice before it is answered; a guest whose line died is told that its last move may be lost |
+  | new | 1.3.5 or older | As in 1.3.5: the guest says no `seen`, so nothing is refused for being late, and does not read `heard` |
+  | 1.3.5 or older | new | As in 1.3.5: the host does not read `seen`, and says no `heard`, so the guest holds nothing back |
+
+  `DuelHost.settle` is the new host's alone, whatever the guest: a card Set or activated from the guest's own Deck goes where such a
+  card goes. With no room there it is done as it was asked, which says nothing of the card.
+- **A line that goes without a goodbye is ended by the system** (B212, `neue-net/src/alive.rs`, Rust alone). Both ends of a table's
+  socket, and the Lounge's door, are asked after once they are quiet for 10 seconds, every 5, three times. The other system answers, not
+  its app, so an app of any version does. On Linux and Android a word that waits for its answer is held to the same 25 seconds
+  (`TCP_USER_TIMEOUT`), since the system asks nothing while it sends again; without it a move made as the lid shuts holds the link
+  for a quarter of an hour. Windows is said to give up by itself in that case, and macOS takes minutes; neither was tried here.
+  The price: a network gone for longer than 25 seconds now ends the link, and the guest joins again with the same code.
+  Behind the tunnel the door's socket is `cloudflared`'s, on this computer, and says nothing of a friend's line.
+  `unshare -rn cargo test -p neue-net --test table -- --ignored a_line_gone --nocapture` drops every packet of a link and times it.
+- **Open:**
+  A take-back followed by another move can bring the cursor back to the number it was, and then a move on its way is not seen to be
+  late. It needs the consent of both and a move in between: left.
+
+## A hot-seat, and Ai's seat
+
+- `neue-pages/tests/duel_hot_seat.rs` plays each duel twice by the same keys, presses and lines, the cards of the seat that is not
+  looking of one kind in the first and of another in the second. While none of them was seen, the two windows are one to the pixel and
+  in every word drawn, read aloud, by the pointer or in a note; and Ai's sixteen tools at the table answer alike, as does the copy of
+  the table a script is handed. The seat across acts too while the table is turned to it, and what it leaves behind is held to the
+  same. Ai's words are given its own card's name to say. Two ignored tests go on as long as `NEUE_SEAT_MINUTES` says.
+- Found: B227, B228, B229.
+- **There is no cover between turns, in either app.** *Tab* and the seat's button turn the table at once, so the next hand is on the
+  screen before the players have changed places. Nothing is said to be hidden there, so nothing was changed: it would be new, in one
+  app or both, and is for kai to want.
+- The window's title is the app's name alone, and the duel has no picture of its own to take.
+- Not looked at: the panel's own view of the duel's conversation, which shows Ai's words whole to whoever opens it, as in 1.3.5.
+
+## Left for after the switch, because they change what the search plays
+
+- B13 and B97 (`Seen.cut` and its links), B57's "who chooses" (`FxSteps.choose`) and B58's unknown places (`Carry.carried`). Each is a few
+  lines, and each may make the app's own player choose another move. That is a new player on the ladder (`LadderPlayers`,
+  `SearchVersion`), judged by `LadderQuestion(gate = true)` against the one in use, never a mend put into it.
+- Seen beside B29 and not changed, for the same reason: a link put on by hand by a card with no script counts as Spell Speed 2, so an
+  effect of Spell Speed 2 may answer a Counter Trap that was put on that way.
+- A word this build cannot read is written back by `as_it_came` in Rust, in seven places: the six families of `card_script.rs` and the
+  goldfish's board conditions. A new family that keeps such words writes them through it too.

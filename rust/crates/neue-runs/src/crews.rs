@@ -26,6 +26,7 @@ use neue_core::ai::agent_loop::{ModelBackend, Thrown};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::crew_carry_on;
+use neue_core::ai::crew::crew_clearing::EndedCrew;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
@@ -391,9 +392,13 @@ impl Runs {
     ///
     /// `heavy`: Heavy Swarm's switch is on, and the campaigns that ran are taken up too.
     pub fn launch(&self, heavy: bool) {
-        let (crews, standing) = (self.crews.clone(), self.standing.clone());
+        let (crews, standing, root) = (self.crews.clone(), self.standing.clone(), self.window.root.clone());
         away("ai-crews-launch", move || {
             crews.reopen();
+            // Once a day, and never in a preview, whose crews are not the person's own (B814).
+            if neue_core::edition::SWITCHED {
+                crews.start_clearing(move || neue_store::start::began(&root));
+            }
             if crews.schedules().any_here() {
                 crews.start_schedules();
             }
@@ -432,6 +437,14 @@ pub fn away(name: &str, does: impl FnOnce() + Send + 'static) {
 }
 
 impl page::Engine for Runs {
+    fn with_ai(&self, on: bool, heavy: bool) {
+        if on {
+            return self.launch(heavy);
+        }
+        let standing = self.standing.clone();
+        away("ai-swarm-off", move || Campaigns::switched(&*standing, false));
+    }
+
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
     }
@@ -483,6 +496,18 @@ impl page::Engine for Runs {
         self.crews.reviews().of(conversation)
     }
 
+    fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.crews.reviews().left_behind()
+    }
+
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        // A save already on its way would bring the file back: the deletion goes in after it.
+        self.window.talks.delete(conversation);
+        self.crews.delete(conversation)?;
+        self.window.beat.changed();
+        Ok(())
+    }
+
     fn keep(&self, conversation: &str, n: i32) -> Result<(), String> {
         self.crews.reviews().keep(conversation, n, "")?;
         self.window.beat.changed();
@@ -497,6 +522,10 @@ impl page::Engine for Runs {
 
     fn elsewhere(&self, conversation: &str) -> Vec<CrewHistory> {
         self.crews.elsewhere(conversation)
+    }
+
+    fn cleared(&self, conversation: &str) -> Vec<EndedCrew> {
+        self.crews.cleared(conversation)
     }
 
     fn routed(&self) -> Option<Routed> {

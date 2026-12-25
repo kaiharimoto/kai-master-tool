@@ -119,6 +119,7 @@ mod site;
 mod sounds;
 mod store;
 mod stored;
+mod sums;
 mod swarm;
 mod swarm_keep;
 mod sync;
@@ -169,7 +170,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-proposals", at_least: 86, answer: learn_proposals::ai_proposals },
     LaneRunner { name: "ai-providers", at_least: 68, answer: ai_tools::ai_providers },
     LaneRunner { name: "ai-rules", at_least: 101, answer: learn_rules::ai_rules },
-    LaneRunner { name: "ai-session", at_least: 555, answer: ai::ai_session },
+    LaneRunner { name: "ai-session", at_least: 560, answer: ai::ai_session },
     LaneRunner { name: "ai-settings", at_least: 1218, answer: ai_tools::ai_settings },
     LaneRunner { name: "ai-skills", at_least: 78, answer: learn_skills::ai_skills },
     LaneRunner { name: "ai-sleep", at_least: 203, answer: learn_sleep::ai_sleep },
@@ -229,7 +230,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-sort", at_least: 30, answer: deck::deck_sort },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "deck-versions", at_least: 58, answer: library::deck_versions },
-    LaneRunner { name: "deck-web", at_least: 9, answer: siding::deck_web },
+    LaneRunner { name: "deck-web", at_least: 16, answer: siding::deck_web },
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2860, answer: duel::duel_codec },
     LaneRunner { name: "duel-brief", at_least: 94, answer: |i| effects::packed(duel_ai::duel_brief(i)) },

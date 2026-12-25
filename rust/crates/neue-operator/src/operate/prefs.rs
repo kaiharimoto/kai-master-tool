@@ -62,6 +62,8 @@ impl Center {
                 host.app.notes.say(Note::new(words).lasting(SHOWN_MS));
             }
             host.app.update_settings(|settings| *settings = next);
+            // Kept before it is said to be: the app may be ended by force at any moment, and what comes back goes by the disk (B567).
+            host.keep_settings();
             host.invalidate();
             Ok(decision_log::changes(&current, &back, at))
         });

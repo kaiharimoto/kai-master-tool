@@ -258,6 +258,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "anthropic-stream",
+        file: READ,
+        from: "anthropic::home(base)",
+        to: "anthropic::home(None)",
+        what: "Anthropic said not to answer where another address was asked",
+    },
+    Mutant {
+        lane: "anthropic-stream",
         file: SENT,
         from: "b' ' => out.push('+'),",
         to: "",

@@ -41,6 +41,7 @@ pub mod reader;
 pub mod seed;
 pub mod session_end;
 pub mod system;
+pub mod waiting;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -909,6 +910,9 @@ impl Host {
             let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
             let kit = Kit { making: self.making.as_ref().map(|making| making.words.clone()), ..kit };
             let (width, height) = (window.width as i32, window.height as i32);
+            if self.companion.is_none() {
+                self.shell.prepare(&mut self.app, (width, height));
+            }
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
             let failed = self.ask_pictures();
@@ -1252,6 +1256,10 @@ impl Host {
             }
         }
         let state = &self.app.builder;
+        // One with changes when Auto save is turned on is owed a save, whatever is changed next (B358).
+        if self.save_at.is_none() && state.prefs.auto_save && self.app.library.is_some() && owes_deck(&self.app) {
+            self.save_at = Some(Instant::now() + AUTO_SAVE);
+        }
         let classic = (state.format, state.prefs.search_effects);
         let changed = (self.app.take_unsaved(), std::mem::replace(&mut self.classic, classic) != classic);
         // What Prep and a web were typed waits with them, a moment from the last key.
@@ -1349,11 +1357,19 @@ impl Host {
     }
 
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,
-    /// as Kotlin's writes them.
-    /// A settings document this
-    /// build cannot read whole is not written over, and that is said.
+    /// as Kotlin's writes them. A settings document this build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
+        // One changed since the last input counts too.
+        self.owed.0 |= self.app.take_unsaved();
         self.keep_owed(true);
+    }
+
+    /// The settings something just changed kept now, and not a moment from now: for whoever is about to say that they are.
+    pub fn keep_changed(&mut self) {
+        self.follow();
+        if self.owed != (false, false) {
+            self.keep_settings();
+        }
     }
 
     /// The library opened anew where its drive went away and is back ([`neue_store::again`]). What is owed may be written to it
@@ -1523,6 +1539,9 @@ impl Host {
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();
+        if open && self.app.turn_day() {
+            self.invalidate();
+        }
         if open && self.app.follow_rules() {
             self.invalidate();
         }

@@ -11,6 +11,7 @@ use common::mapper::{
     DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, asked, asking, came, folder, mapper, on, opened, over, over_with,
     said, until,
 };
+use common::place::{meets, synced};
 use common::window::Window;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::kit;
@@ -138,7 +139,7 @@ fn a_run_stopped_half_way_keeps_what_it_mapped_and_says_how_far_it_got() {
 fn held(name: &str) -> String {
     format!(
         "effects/mapper/{DECK}/{name} is there but this version of Neue cannot read what it says, so nothing was written and \
-         it is as it was. A newer version may have written it."
+         it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
     )
 }
 
@@ -411,6 +412,8 @@ fn a_kept_line_opens_as_a_replay_that_is_not_kept() {
     // On a deck without its card the hand cannot be dealt, and that is said.
     let starter = line.starter()[0];
     app(&mut w).builder.deck.main.retain(|c| c.0 != starter);
+    // What the cut breaks is said as it is made.
+    w.settled();
     on(&mut w, |m, app, deck| m.replay(app, &line, deck));
     until(&mut w, "the refusal", |w| mapper(w).opening().is_none());
     assert!(w.mentions("The line could not be played: The hand could not be dealt again: "), "{:?}", w.said());
@@ -461,6 +464,34 @@ fn a_deck_deleted_takes_its_folder_and_its_run_with_it() {
     let left: Vec<_> =
         std::fs::read_dir(folder(&w)).map(|d| d.flatten().map(|f| f.path()).collect()).unwrap_or_default();
     assert!(left.is_empty(), "the run wrote nothing after: {left:?}");
+}
+
+/// A sync only takes the deck out of the library: a run of it goes on, and what it writes goes as it ends (B352).
+#[test]
+fn a_run_whose_deck_another_device_deleted_leaves_nothing() {
+    let place = tempfile::tempdir().expect("a folder");
+    let mut w = desk();
+    let deck = app(&mut w).builder.deck.clone();
+    let library = app(&mut w).library.as_ref().expect("a library");
+    neue_store::decks::save(library, DECK, "Example Scouts", &deck, None, "", 1).expect("kept");
+    meets(app(&mut w), "Desk", place.path());
+    let mut other = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let theirs = &mut other.hands.app;
+    meets(theirs, "Phone", place.path());
+    assert!(on(&mut w, |m, app, deck| m.start_hands(app, deck, 60, true)));
+    let library = theirs.library.as_ref().expect("a library");
+    assert!(neue_store::decks::by_id(library, DECK).expect("asked").is_some(), "it came across");
+    neue_store::decks::delete(library, DECK).expect("deleted");
+    neue_pages::sync::sync_now(theirs);
+    synced(theirs);
+    neue_pages::sync::sync_now(app(&mut w));
+    synced(app(&mut w));
+    assert_eq!(mapper(&w).running().map(|r| r.kind), Some(Kind::Hands), "it is still at it");
+    over_with(&mut w);
+    w.settled();
+    let left: Vec<_> =
+        std::fs::read_dir(folder(&w)).map(|d| d.flatten().map(|f| f.path()).collect()).unwrap_or_default();
+    assert!(left.is_empty() && mapper(&w).deck_id().is_none(), "{left:?}");
 }
 
 #[test]
@@ -765,9 +796,15 @@ fn a_check_of_a_deck_that_changed_meanwhile_is_not_kept() {
     std::fs::write(&book, format!(r#"{{"deckId":"{DECK}","entries":[{line}]}}"#)).expect("written");
     let kept = std::fs::read_to_string(&book).expect("there");
     let moved = "The deck changed while they ran: nothing was kept";
-    let waiting = asking(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
-    // Begun on the deck as it is, and answered at a later tick than this one.
-    w.hands.dispatch(Input::Tick);
+    // Begun on the deck as it is, and answered at a later tick than that one. A machine with much to do may be so slow that the
+    // engine is done within it: then nothing changed meanwhile, and it is asked again.
+    let waiting = (0..200).find_map(|_| {
+        std::fs::write(&book, &kept).expect("written");
+        let waiting = asking(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+        w.hands.dispatch(Input::Tick);
+        waiting.now().is_none().then_some(waiting)
+    });
+    let waiting = waiting.expect("a check still under way after the tick it began at");
     w.hands.app.builder.deck.main.pop();
     let (_, said) = came(&mut w, "playbook_check", &waiting);
     assert!(said.contains(moved), "{said}");

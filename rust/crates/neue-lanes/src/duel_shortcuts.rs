@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{Place, Zone};
@@ -22,7 +23,6 @@ use neue_core::duel::text::shortcut_window::{self as window, Body, Table};
 use neue_core::duel::verbs::{self, Cancels, DuelVerb, With};
 use neue_core::duel::word::Word;
 use neue_core::layout::slot::Slot;
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, int, place_word, read, record_text, text, text_of};
@@ -726,8 +726,16 @@ fn standing(input: &Value) -> Value {
         let at = slot_in(field(x, "at"));
         slot_words(&window::beside(of(x), &at, size(x, "width"), size(x, "height"), flag(x, "hand"), size(x, "gap")))
     };
+    let menus = |x: &Value| {
+        let [table, card, menu] = ["table", "card", "menu"].map(|of| slot_in(field(x, of)));
+        let stands = |hand: bool, unit: f32| {
+            slot_words(&window::menu((table.width, table.height), &card, (menu.width, menu.height), hand, unit))
+        };
+        [stands(false, 1.0), stands(false, 2.625), stands(true, 1.0), stands(true, 2.625)]
+    };
     json!({
         "place": list(input, "place").iter().map(place).collect::<Vec<_>>(),
+        "menus": list(input, "menus").iter().map(menus).collect::<Vec<_>>(),
         "beside": list(input, "beside").iter().map(beside).collect::<Vec<_>>(),
         "pairs": list(input, "pairs").iter().map(|p| bits(window::overlap(&slot_in(&p[0]), &slot_in(&p[1])))).collect::<Vec<_>>(),
     })

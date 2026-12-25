@@ -536,6 +536,7 @@ fn compare_versions(app: &mut App, i: &Object) -> Said {
         deck: &s.entry.deck,
         name: &s.entry.name,
         all: &versions,
+        zone: app.zone,
         by: matchup_ledger::by_version(&games),
         cards: &app.builder.cards,
     };
@@ -563,6 +564,7 @@ struct Versions<'a> {
     deck: &'a Deck,
     name: &'a str,
     all: &'a [DeckVersion],
+    zone: fn(i64) -> i64,
     by: Vec<ByVersion>,
     cards: &'a CardIndex,
 }
@@ -588,7 +590,7 @@ impl Versions<'_> {
         let at = deck_versions::name_of(Some(&v.print), self.all);
         let now = if v.print == self.now() { " (now)" } else { "" };
         let label = if kotlin::is_blank(&v.label) { String::new() } else { format!(" \u{2014} {}", v.label) };
-        format!("{at}{now}, saved {}{label}", library::day(v.at))
+        format!("{at}{now}, saved {}{label}", library::day_of(v.at, self.zone))
     }
 
     fn at(&self, print: Option<&str>) -> Option<&ByVersion> {

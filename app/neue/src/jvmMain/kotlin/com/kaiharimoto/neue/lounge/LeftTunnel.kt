@@ -6,6 +6,8 @@ import java.io.File
  * The tunnel this app began, written down in [file] (this computer's alone, like all of `operator/`), so that one left by a start
  * that was ended by force is ended by the next. Only where it is proved to be that very process, by its number, its program and
  * the moment it began: somebody may run a `cloudflared` of their own.
+ * On Linux that moment is reckoned from when the computer started, which moves when its clock is set right: the tunnel is then
+ * not known again and is left alone, the safe way to be wrong.
  */
 class LeftTunnel(private val file: File) {
     fun write(p: ProcessHandle) {

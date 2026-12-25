@@ -358,13 +358,20 @@ impl Page for Settings {
         Outcome::done()
     }
 
-    fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+    fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         match input {
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) if lounge::takes(app, &input) => {
                 Outcome::done()
             }
             Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
-            Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
+            Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => {
+                let outcome = self.keys(app, &input);
+                // A result that is laid out already is brought into view at once; one that is not, once it is.
+                if let Some(name) = self.bring.as_ref().filter(|name| name.starts_with(RESULT)) {
+                    bring(app, drawn, RESULTS, name);
+                }
+                outcome
+            }
             // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
                 let was = self.writing.take().is_some()

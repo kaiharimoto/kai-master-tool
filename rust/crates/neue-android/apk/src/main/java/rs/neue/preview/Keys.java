@@ -1,5 +1,6 @@
 package rs.neue.preview;
 
+import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import java.security.GeneralSecurityException;
@@ -22,6 +23,8 @@ import javax.crypto.spec.GCMParameterSpec;
 final class Keys {
     private static final String STORE = "AndroidKeyStore";
     private static final String ALIAS = "neue-ai-secrets";
+    /** A key made to learn whether the Keystore answers, and let go of at once. */
+    private static final String TRIAL = "neue-ai-trial";
     private static final String CIPHER = "AES/GCM/NoPadding";
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
@@ -33,7 +36,7 @@ final class Keys {
         try {
             SecretKey key = kept();
             Cipher cipher = Cipher.getInstance(CIPHER);
-            cipher.init(Cipher.ENCRYPT_MODE, key == null ? made() : key);
+            cipher.init(Cipher.ENCRYPT_MODE, key == null ? made(ALIAS) : key);
             byte[] iv = cipher.getIV();
             byte[] shut = cipher.doFinal(plain);
             if (iv == null || iv.length != IV_BYTES) return null;
@@ -85,19 +88,26 @@ final class Keys {
      * The app's key; {@code null} only where the Keystore answered that it holds none. Asked by {@code getKey} and never by
      * {@code getEntry}, which gives {@code null} for a Keystore that is only busy too (AOSP's {@code AndroidKeyStoreSpi}): taken
      * for a key that is gone, a new one would be made over the good one, and every key shut with it be lost.
+     *
+     * <p>Until Android 12 {@code getKey} gives {@code null} for one that is away as well. There it is believed only once the
+     * Keystore has made another key and still has none of the app's: one that is away makes none, and that throws.
      */
     private static SecretKey kept() throws Exception {
         KeyStore store = KeyStore.getInstance(STORE);
         store.load(null);
         // Something else under the name is no key that is gone: the cast throws, and nothing is made in its place.
+        SecretKey key = (SecretKey) store.getKey(ALIAS, null);
+        if (key != null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return key;
+        made(TRIAL);
+        store.deleteEntry(TRIAL);
         return (SecretKey) store.getKey(ALIAS, null);
     }
 
-    private static SecretKey made() throws GeneralSecurityException {
+    private static SecretKey made(String alias) throws GeneralSecurityException {
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE);
         generator.init(
                 new KeyGenParameterSpec.Builder(
-                                ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                                alias, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                         .setKeySize(256)

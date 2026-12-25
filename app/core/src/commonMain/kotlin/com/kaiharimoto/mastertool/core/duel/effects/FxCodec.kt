@@ -52,7 +52,8 @@ abstract class Lenient<T : Any>(
     override fun serialize(encoder: Encoder, value: T) {
         val json = encoder as? JsonEncoder
         val kept = raw(value)
-        if (kept != null && json != null) json.encodeJsonElement(kept)
+        // What was no object goes back as it was, out of the one it is kept in ([FxCodec.RAW]).
+        if (kept != null && json != null) json.encodeJsonElement(kept.takeIf { it.size == 1 }?.get(FxCodec.RAW)?.takeIf { it !is JsonObject } ?: kept)
         else encodeKnown(encoder, value)
     }
 
@@ -123,8 +124,10 @@ object FxCodec {
         val obj = element as? JsonObject ?: return FxRead.Bad("A script is one JSON object.")
         val vocab = obj["vocab"]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() } ?: FxVocab.VERSION
         if (vocab > FxVocab.VERSION) return FxRead.Newer(vocab, obj)
-        return runCatching { FxRead.Script(json.decodeFromJsonElement(CardScript.serializer(), obj)) }
-            .getOrElse { FxRead.Bad(it.message?.lineSequence()?.firstOrNull() ?: "Not a script.") }
+        val script = runCatching { json.decodeFromJsonElement(CardScript.serializer(), obj) }
+            .getOrElse { return FxRead.Bad(it.message?.lineSequence()?.firstOrNull() ?: "Not a script.") }
+        // One that could not be written again could be neither kept nor named by its hash.
+        return if (runCatching { encode(script) }.isSuccess) FxRead.Script(script) else FxRead.Bad("A number in it is out of range.")
     }
 
     /** The script, or null when it is newer or unreadable. */

@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -141,46 +142,53 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
     }
     val web = webs.library.byId(event.webId)
     val mine = library.firstOrNull { it.entry.id == event.deckId }
-    // Board `08-prep`: on the desk the event's name is the bar's subject, its tabs stand after it and New event on the
-    // right; the page starts with the event in one line.
-    val inBar = !phone && barClaim(
-        subject = event.name.ifBlank { "Untitled event" },
-        actions = { Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out") },
-        after = { Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab) },
-    )
-    Row(Modifier.fillMaxSize()) {
-        if (!phone) {
-            EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())
-        }
-        val scroll = rememberScrollState()
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (phone) {
-                    FlowRow(Modifier.flushStart()) {
-                        doc.events.forEach { e -> Action(e.name.ifBlank { "Untitled event" }, { prep.select(e.id) }, toggled = e.id == event.id, caption = "Open") }
-                        Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out")
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Board `08-prep`: on the desk the event's name is the bar's subject, its tabs stand after it and New event on the
+        // right; the page starts with the event in one line.
+        val room = maxWidth
+        val tabsInBar = !phone && room >= TABS_IN_BAR * LocalDensity.current.fontScale
+        val inBar = !phone && barClaim(
+            subject = event.name.ifBlank { "Untitled event" },
+            actions = { Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out") },
+            after = if (tabsInBar) ({ Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab) }) else null,
+        )
+        Row(Modifier.fillMaxSize()) {
+            if (!phone) {
+                EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())
+            }
+            val scroll = rememberScrollState()
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (phone) {
+                        FlowRow(Modifier.flushStart()) {
+                            doc.events.forEach { e -> Action(e.name.ifBlank { "Untitled event" }, { prep.select(e.id) }, toggled = e.id == event.id, caption = "Open") }
+                            Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out")
+                        }
+                    }
+                    EventHead(event, prep.today(), web, mine, inBar)
+                    // Five tabs run off a 360 dp phone, and off a small window's bar (B301): they stand here, and scroll sideways.
+                    if (!inBar || !tabsInBar) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
+                    }
+                    when (prep.tab) {
+                        PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
+                        PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
+                        PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
+                        PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue)
+                        PrepTab.DAY -> DayTab(prep, event, webs, web, library, state, neue)
                     }
                 }
-                EventHead(event, prep.today(), web, mine, inBar)
-                // Five tabs run off a 360 dp phone: they scroll sideways (the red team, 2026-10).
-                if (!inBar) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
-                }
-                when (prep.tab) {
-                    PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
-                    PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
-                    PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
-                    PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue)
-                    PrepTab.DAY -> DayTab(prep, event, webs, web, library, state, neue)
-                }
+                ScrollbarFor(scroll)
             }
-            ScrollbarFor(scroll)
         }
     }
 }
+
+/** The least a page is wide, in dp at letters of their own size, for the bar to hold Prep's five tabs beside its name and actions. */
+private val TABS_IN_BAR = 1060.dp
 
 /** A new event, a fortnight out, on the web and deck in view: the likeliest start. */
 private fun newEvent(prep: Prep, webs: Webs, state: DeckBuilderState) {
@@ -260,7 +268,7 @@ private fun methodName(m: String) = when (m) {
 private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, mine: StoredDeck?, library: List<StoredDeck>, state: DeckBuilderState, rulesOn: RulesOn?) {
     fun put(e: PrepEvent) = prep.putEvent(e, activate = false, typing = true)
     val ledger by rememberLedger(prep, web, mine)
-    val odds by rememberEventOdds(ledger, event, web, mine)
+    val odds by rememberEventOdds(ledger, event, web, mine, library)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 900.dp
         val form: @Composable (Modifier) -> Unit = { m -> EventForm(prep, event, webs, library, ::put, m) }
@@ -332,7 +340,8 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
         Head("Decklist", hint = if (Policy.decklistRequired(event.tier)) "required" else "not required at Tier 1")
         Choice.row(event.decklist, METHODS, ::methodName, { put(event.copy(decklist = it)) })
         Head("Decklist due", hint = "as the organiser wrote it")
-        Field(event.deadline.orEmpty(), { put(event.copy(deadline = it.trim().ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "2026-10-15")
+        // Trimmed at its start alone: a space at its end is a word about to be typed (B775).
+        Field(event.deadline.orEmpty(), { put(event.copy(deadline = it.trimStart().ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "2026-10-15")
         Head("Check-in")
         Field(event.checkIn.orEmpty(), { put(event.copy(checkIn = it.ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "Saturday 9:00, closes 9:45")
         Head("Notes")
@@ -432,13 +441,16 @@ private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: De
         value = if (onTheDay != null) rulesOn?.invoke(onTheDay) else null
     }
     val deck = webs.deckOf(mine, state)
-    val items = remember(deck, state.index, state.format, webs.revision, event.tier, event.date, rules) {
+    // Its plans and its field as they stand: Ai may write either while this is open (B776).
+    val siding = webs.sidingOf(mine, state)
+    val field = webs.webOf(mine.entry.id)?.entries
+    val items = remember(deck, siding, state.index, state.format, webs.revision, event.tier, event.date, rules) {
         val validation = rules?.validate(deck, state.index::byId, onTheDay ?: state.today)
             ?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)
-        EventCheck.check(deck, validation, webs.sidingOf(mine, state), event.tier) { id -> state.index.byId(id)?.isExtraDeck }
+        EventCheck.check(deck, validation, siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }
     }
     // The Side Deck across the field (Phase G, G.6): one line, a warning, when copies come in against nothing.
-    val coverage by produceState<EventCheck.Item?>(null, mine.entry.id, webs.revision, deck) {
+    val coverage by produceState<EventCheck.Item?>(null, mine.entry.id, webs.revision, deck, siding, field) {
         value = EventCheck.coverage(webs.coverage(mine, state)) { state.index.byId(it)?.name ?: "#${it.value}" }
     }
     (items + listOfNotNull(coverage)).forEach { item ->
@@ -498,9 +510,11 @@ private fun PracticeTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?,
         value = withContext(Dispatchers.IO) { h?.versions?.of(id).orEmpty() }
     }
     val current = remember(mine?.entry?.deck, state.index) { mine?.entry?.deck?.let { DeckVersions.print(it, state.index::byId.takeIf { state.index.cards.isNotEmpty() }) } }
-    val shown = ledger?.ofVersion(version)
+    // Made once for a version: made at every redraw it was another ledger each time, whose odds were worked out anew, whose
+    // answer redrew the page, without end (B777).
+    val shown = remember(ledger, version) { ledger?.ofVersion(version) }
     val counted = shown?.games?.filter { it.round == null } ?: games
-    val odds by rememberEventOdds(shown, event, web, mine)
+    val odds by rememberEventOdds(shown, event, web, mine, library)
     // On a phone the answer comes first and the form waits behind "Log a game" (Phase G, G.5).
     var logging by remember(event.id) { mutableStateOf(false) }
     val logForm: @Composable () -> Unit = {

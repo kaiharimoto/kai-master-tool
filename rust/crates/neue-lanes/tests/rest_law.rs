@@ -78,6 +78,11 @@ const WAKES: &[(&str, &str)] = &[
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/crews/carry_on.rs", 2, "once, before a crew's lead is asked to go on"),
+    (
+        "neue-ai/src/crews/clearing.rs",
+        2,
+        "ten minutes after a start, then an hour between two looks at the crews ended long ago, while the crews are there",
+    ),
     ("neue-ai/src/crews/hosted.rs", 1, "to when the engine says something is due, and it ends when nothing is"),
     (
         "neue-ai/src/crews/schedule_runs.rs",
@@ -90,6 +95,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-app/src/waiting.rs", 1, "once, for the first copy to be done before a window is made for it"),
     (
         "neue-core/src/duel/mapper/map_work.rs",
         1,
@@ -246,6 +252,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ),
     ("request_redraw(", "neue-app/src/report.rs", 1, "the crash report's own window, when its page changed"),
     (
+        "request_redraw(",
+        "neue-app/src/waiting.rs",
+        2,
+        "the first copy's own window, when it is further, and at another size",
+    ),
+    (
         "send_event(",
         "neue-app/src/main.rs",
         8,
@@ -253,6 +265,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
+    (
+        "set_control_flow(",
+        "neue-app/src/waiting.rs",
+        1,
+        "how far the first copy is, ten times a second until it is done",
+    ),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
     (
         "wake(",

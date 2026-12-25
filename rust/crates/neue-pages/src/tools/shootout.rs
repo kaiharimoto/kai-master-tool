@@ -63,7 +63,7 @@ fn told(app: &mut App, did: &'static str, ask: impl FnOnce(&mut Shootouts) -> Op
 fn write(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     let string = |key: &str| tool_spec::string(i, key);
     let talk = desk.talk.session.as_ref().filter(|s| s.mode == MODE_RUBRIC).map(|s| s.id.as_str());
-    let on = desk.app.with(|s: &mut Shootouts, app| s.rubric_target(app, talk));
+    let on = desk.app.with(|s: &mut Shootouts, _| s.rubric_target(talk));
     let Some(on) = on else {
         return Ok(Answer::fail("Shootout has no saved deck chosen, so there is no rubric to write."));
     };

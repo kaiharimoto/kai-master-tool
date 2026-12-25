@@ -194,12 +194,20 @@ pub struct Asks {
     given: String,
     /// Whether the clipboard's words are to be pasted where it holds no picture: into Ai's message.
     or_words: bool,
+    /// The name of the file an export was asked for by, to be said of how it ended; none in an app made again meanwhile.
+    exporting: String,
 }
 
 impl Asks {
     /// Nothing asked by this process yet; and who asked the one before it, whose answer may be on its way.
     pub fn after(root: Option<&DataRoot>) -> Self {
-        Asks { reading: None, whose: Whose::kept(root), given: String::new(), or_words: false }
+        Asks {
+            reading: None,
+            whose: Whose::kept(root),
+            given: String::new(),
+            or_words: false,
+            exporting: String::new(),
+        }
     }
 
     /// Who asks now, kept for the app Android may make in this one's place.
@@ -239,7 +247,10 @@ impl Asks {
                     self.reading = Some(Reading::default());
                     ask(app, what::SCAN_PICTURE, "", "");
                 }
-                Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
+                Ask::Keep { name, text } => {
+                    ask(app, what::CREATE_DOCUMENT, &name, &text);
+                    self.exporting = name;
+                }
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
                 Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
@@ -388,6 +399,19 @@ impl Asks {
                 video_shared(host, ended == outcome::DONE, &name, &text);
             }
             Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => installed(host, ended, &text),
+            // Said as at a desk: that it was written, or why not (B513).
+            Answer::Ended {
+                ask: what::CREATE_DOCUMENT,
+                outcome: ended @ (outcome::DONE | outcome::FAILED),
+                text,
+                ..
+            } => {
+                let name = Some(std::mem::take(&mut self.exporting)).filter(|name| !name.is_empty());
+                let name = name.unwrap_or_else(|| "The deck".to_string());
+                say(ASK, &format!("{}: {ended} {text}", source(what::CREATE_DOCUMENT)));
+                let wrote = if ended == outcome::DONE { Ok(()) } else { Err(text) };
+                host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
+            }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
                 clipboard(host, from, ended, (name, text));
             }
@@ -485,6 +509,7 @@ impl Asks {
         if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
             self.whose.taken(host.app.folder.as_ref());
         }
+        // An export put away is nothing to say.
         if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
             host.app.builder.say(said.clone());
         }

@@ -52,6 +52,20 @@ fn press(host: &mut Host, action: DeskAction) {
     assert!(host.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt)).handled, "{chord:?}");
 }
 
+/// The day a card's date is read against is the person's, and turns under an app left open (B142).
+#[test]
+fn the_day_is_the_person_s_and_turns_while_the_app_is_open() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    for zone in [(|_| 36 * 3_600_000) as fn(i64) -> i64, |_| -36 * 3_600_000] {
+        host.app.zone = zone;
+        host.tick();
+        let now = neue_pages::library::now();
+        assert_eq!(host.app.builder.today, neue_pages::library::day(now + zone(now)));
+    }
+    assert!(host.take_redraw(), "what is drawn may be of the day before");
+}
+
 /// The frame meter from the palette: it asks for every frame while it stands, writes what they took in the corner, and the
 /// window sleeps again once it is put away.
 #[test]
@@ -406,6 +420,29 @@ fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
     assert_eq!(on_disk(&mut host), "print(1);");
     host.closing();
     assert_eq!(on_disk(&mut host), "print(2);");
+}
+
+/// Auto save turned on over a deck with changes saves it a moment later, and not only once it is changed again.
+#[test]
+fn auto_save_turned_on_saves_what_was_not_saved() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.update_settings(|s| s.auto_save_on = false);
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    let changed = host.app.builder.deck.clone();
+    host.dispatch(Input::Tick);
+    std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
+    host.tick();
+    assert!(host.app.builder.dirty, "not asked for yet");
+    host.app.update_settings(|s| s.auto_save_on = true);
+    host.dispatch(Input::Tick);
+    let wake = host.tick().expect("a save is owed");
+    assert!(host.app.builder.dirty && wake > Instant::now(), "a moment later, not at once");
+    std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
+    host.tick();
+    assert!(!host.app.builder.dirty, "Auto save wrote it");
+    assert_eq!(open(&root).app.builder.deck, changed);
 }
 
 /// Closed at once, a changed deck is there next time while Auto save is on, and as it was while it is off.

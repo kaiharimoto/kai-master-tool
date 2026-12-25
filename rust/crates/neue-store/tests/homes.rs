@@ -16,6 +16,7 @@ use neue_profile::DataRoot;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
+use neue_store::watch::Watch;
 use neue_store::{check, decks, prefs, schema};
 use old_data::Shape;
 use rusqlite::Connection;
@@ -755,11 +756,20 @@ fn a_first_start_that_stopped_is_made_again_in_the_same_process() {
     let whole = fs::read(&library).expect("read");
     fs::write(&library, b"no library").expect("written");
     for _ in 0..2 {
-        assert!(start::begin_once(&root, "2.0.0", &done).is_err(), "it stops as often as it is opened");
+        assert!(
+            start::begin_once(&root, "2.0.0", &done, &Watch::default()).is_err(),
+            "it stops as often as it is opened"
+        );
     }
     fs::write(&library, whole).expect("written");
-    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::Kept(_))), "and keeps the data once it can");
-    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::AsEver)), "then it is open");
+    assert!(
+        matches!(start::begin_once(&root, "2.0.0", &done, &Watch::default()), Ok(Began::Kept(_))),
+        "and keeps the data once it can"
+    );
+    assert!(
+        matches!(start::begin_once(&root, "2.0.0", &done, &Watch::default()), Ok(Began::AsEver)),
+        "then it is open"
+    );
 }
 
 #[test]
@@ -782,6 +792,10 @@ fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
     assert!(matches!(began("2.0.1"), Began::Kept(second) if second.place == "backups/before-1.3.3-2"));
     assert_eq!(start::kept(&root).len(), 2);
     assert!(start::kept(&root).iter().all(|place| start::version_of(place) == "1.3.3"));
+    // It began over that app's data when the last of them was kept: now, by the disk's own clock.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a day").as_millis();
+    let since = i64::try_from(now).expect("a day") - start::began(&root).expect("it did");
+    assert!((-60_000..600_000).contains(&since), "{since}");
 
     // The library is the Kotlin app's own file, so that it finds what this app made.
     let library = neue_store::open(&root).expect("opened");
@@ -796,7 +810,13 @@ fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
 fn what_was_kept_is_put_back_by_the_next_start_once_it_is_asked_for() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let root = taken(dir.path(), "");
-    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    let closed = Watch::default();
+    closed.stop();
+    assert!(closed.stopping() && matches!(start::begin_watched(&root, "2.0.0", &closed), Err(Stops::Asked)));
+    assert!(start::kept(&root).is_empty(), "a window closed over it leaves nothing");
+    let watch = Watch::default();
+    let Ok(Began::Kept(kept)) = start::begin_watched(&root, "2.0.0", &watch) else { panic!("the first start") };
+    assert!(watch.far().of > 0 && watch.far().done == watch.far().of, "told to its last file: {:?}", watch.far());
     assert_eq!((kept.place.as_str(), start::version_of(&kept.place)), ("backups/before-earlier", "earlier"));
     used(&root, "2.0.0");
     put(dir.path(), "ai/MEMORY.md", b"later");
@@ -844,6 +864,7 @@ fn a_start_that_cannot_keep_the_data_stops_and_leaves_it() {
     let new = tempfile::tempdir().expect("a scratch folder");
     let root = DataRoot::open_taken_at(new.path()).expect("a made-up one");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    assert_eq!(start::began(&root), None);
 }
 
 /// What the check said was lost of a folder with everything in it, and was not: an app of a World, which is read by its folder's

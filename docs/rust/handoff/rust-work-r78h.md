@@ -178,3 +178,42 @@ round ends with half a message to Ai and the app put away; the system ends it th
   dice to be thrown have a name. Nobody sees either.
 
 **Not run**: the day on an emulator, nor the workflow. The script read the last walk's own log lines right.
+
+**The walk on bb350779e** (51705716527). The tablet passed whole. The phone's three reds:
+
+- *The app's, twice.* A double-tap opened the card and added none: the taps came 92 ms apart, the frame between them took 440 ms, and
+  the loop looked at the clock before it heard the second. What was mended for f2d8caadc heard the fingers before the frame, not after
+  it. Nothing is drawn now between hearing them and the clock (`shell.rs`, held by `tests/wiring.rs`).
+- *The walk's.* On a square screen Android boxes an upright phone's app in, 527 pixels by 840, where the walk wanted 840 across.
+
+**The day's first run** (51705716633) says little: More's Rotate laid the phone down, the script then drew its finger beside the menu,
+and the phone lay on its side for the hour, where most of what it presses stands elsewhere. It draws on the menu now, ends at once where
+the phone does not turn, and after twelve steps that could not be done. The stand-in turns as Rotate says, so the rehearsal has this too.
+Read from it all the same: at rest 0 frames in a minute, and 148 MB from round 5 to round 20. So 30 MB more is the limit, not 120.
+
+**B5, B10, B11, B135, B136 and Android 8 to 11's Keystore**, each in Kotlin and in Rust, Kotlin's commits apart.
+
+- *B10*: the study's browser presses less. One rule judges an address, a press's or the study's own, and prefers to refuse. A link is
+  opened by its address. A chapter the contents name whose address is refused is said, to Ai and to the person. Held by
+  `course-guard`, `neue-net/tests/browser.rs` and `neue-pages/tests/study.rs`.
+- *B135, B136*: `world-hands` and `world_studies`. Reviewer A's yes, as for B10.
+- The day's limits out of sight, `WAKES` and `TICKS` in `day.py`, are guesses still: they wait for the first whole day.
+
+**B178, B194, B196 and B197**, in both. The base 56fc9b34a is merged.
+
+- *B194*: a line longer than a window was searched in pieces. It is held whole now, so its words may stand anywhere on it, and its hit
+  names the line's start. A word's end is no word. The piece's overlap, and `LibraryQuery.longest` with it, are gone.
+- *B182 is left*: the phone's tabs, the duel's menu and Prep's Plan are not Ai's, and the tabs are kai's to choose.
+
+**The runs on 56fc9b34a.** The preview's walk and the trial's passed whole on the tablet and the phone. The long day (51736625833) failed 148
+times, by one fault of the script's: without 4d411330b it missed Rotate, and the phone lay down for the hour. With a keyboard up, Send
+stands under it there, so nothing was asked of Ai; Ai's panel stayed open, and the script's way home did not see it, as the page's own
+names stay listed under a panel. Presses were heard to the end (07:05:09), and then the script itself put the app away with a finger drawn
+from the screen's foot. Mended in `day.py`: the way home knows Ai's panel and another app in front, and a tie of the dice is thrown again.
+It says of the app only that it drew nothing in a minute at rest, and held 164 MB once warm. `WAKES` and `TICKS` wait for a day that was used.
+
+- *Open: a grey page.* From the moment the app was opened again after Android ended it, with Landscape chosen, Android showed the whole
+  screen 7 % darker, its corners round, for 26 minutes, while the app's own look at its page said white. It reads as a turn of the screen
+  that Android never finished. No walk's picture has it. `walk-life.sh`, 20l, does the same and asks the screen for its paper, and keeps
+  what Android's layers were if it is not as before; the day asks it after each end too. Not known: whether a real phone does it.
+- *Send, lying down*: a phone's keyboard leaves no room for it, in Kotlin as here. The keyboard's own key sends here; Back shows Send.

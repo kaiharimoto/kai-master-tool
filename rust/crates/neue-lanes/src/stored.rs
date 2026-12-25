@@ -3,10 +3,10 @@
 
 use std::collections::BTreeMap;
 
+use crate::sums as sha256;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::stored::{documents, generated};
-use neue_core::sync::sha256;
 use serde_json::{Value, json};
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {

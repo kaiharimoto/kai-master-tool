@@ -59,6 +59,11 @@ concurrency:
   group: rust-${{ github.ref }}
   cancel-in-progress: true
 
+# A checkout that stands still for a minute gives up, and is tried again: one stood for an hour (25 December, run 51756243612).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   kotlin:
     name: Kotlin reference
@@ -161,7 +166,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       - name: Where Windows keeps libclang
         run: |
@@ -216,7 +221,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           cargo --version && rustc --version
 
       # Skia's prebuilt archive links the system's FreeType and fontconfig on Linux (docs/rust/R3.md), whose
@@ -246,7 +251,13 @@ jobs:
           {
             echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><selectfont><rejectfont>'
             sed 's|.*|<glob>&</glob>|' <<< "$others"
-            echo '</rejectfont></selectfont></fontconfig>'
+            echo '</rejectfont></selectfont>'
+            # The pictures were drawn where Inter is the plain family; Ubuntu's own choice is DejaVu Sans.
+            for family in sans-serif system-ui ui-sans-serif -apple-system BlinkMacSystemFont 'SF Pro Text' 'SF Pro Display' \
+              'Segoe UI' 'Helvetica Neue'; do
+              echo "<alias><family>$family</family><prefer><family>Inter</family></prefer></alias>"
+            done
+            echo '</fontconfig>'
           } > ~/.config/fontconfig/fonts.conf
           fc-match "sans:charset=30fb" | tee /dev/stderr | grep -q "WenQuanYi Zen Hei"
           fc-match "sans:bold:charset=2661" | tee /dev/stderr | grep -q "Inter"
@@ -276,12 +287,16 @@ jobs:
         if: matrix.name == 'linux'
         run: cargo fmt --all --check
 
+      # Windows has it from the job above.
       - name: Lint
+        if: matrix.name != 'windows'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       # Every crate's own tests: the ports, the parity lanes on the committed fixtures, the wall round the Kotlin
       # app's data on this system's real folders.
       - name: Test
+        # Though the lint found fault: a line it dislikes twice cost Windows every answer it had to give.
+        if: ${{ !cancelled() }}
         # Every test program is run though one fails, so one red run says all that is wrong on its system. Linux runs every
         # test. Elsewhere the three that answer every lane are left to the next step, which answers the same lanes and
         # makes the same changes to them, on a copy it first holds to be the committed one: twenty minutes on an Intel Mac.
@@ -446,7 +461,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       - name: The Mapper against Kotlin's at the app's own budgets
         working-directory: rust
@@ -513,7 +528,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
       - name: Every wrong port fails its lane
@@ -558,7 +573,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       # Kotlin against Kotlin is exact: the same pixels and the same measures, or the committed reference is no
       # longer what the app draws and has to be shot again on purpose (fixtures/README.md).
@@ -591,7 +606,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           rustup target add wasm32-unknown-emscripten
 
       # 356 MB from Google's storage, so it is kept between runs. The version is the one docs/rust/LOUNGE-PAGE.md was tried with.

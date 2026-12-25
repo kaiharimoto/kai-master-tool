@@ -26,6 +26,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
   `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.
 - **`beside.sh <ref> <kotlin dir> <rust dir> <Name:name>...`**: a Kotlin file and its port, without comments, to read together.
+- **`unnamed.py`**: every function, member and value of the Kotlin app that no Rust file names, but those
+  [the list](../../docs/rust/start/unnamed.txt) says the reason of. It fails for one the list lacks, and for a line whose name Rust
+  has by now. `--count` says how many, `--all <part>` prints them with their reasons.
 - **`manifest-union.py`**: `fixtures/parity/manifest.json` in conflict during a merge: the lanes of both sides. Then Kotlin
   writes the answers again.
 
@@ -46,7 +49,7 @@ it as a screen reader does: first start, a deck by mouse and by keys, dragged, u
 other sizes, closed and opened again, and Korean by an input method. A failing step leaves a picture and what the window showed.
 
 ```
-cd rust && cargo build -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+cd rust && cargo build -p neue-host --example seeded && cargo build -p neue-app --bin neue-preview && cd ..
 /usr/bin/python3 tools/rewrite/window-walk.py --out /tmp/walk [--only by-keys,zen]
 ```
 
@@ -61,6 +64,9 @@ the time went (*done* the press, *laid* the page, *painted* it). `NEUE_PREVIEW_T
 long a press waited for the window before it is not in them. Both programs are started with no network at all.
 
 ```
-cd rust && cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+cd rust && cargo build --release -p neue-host --example seeded && cargo build --release -p neue-app --bin neue-preview && cd ..
 PROFILE=release /usr/bin/python3 tools/rewrite/ten-minutes.py --out /tmp/ten [--screen 3840x2160] [--rounds 3]
 ```
+
+`long-use.py` does the same thing two hundred times in that window (a page, a dialog, a pane, another deck, zen, a whole book), with a
+new start for each, and says what every ten rounds left behind: memory, threads and open files.

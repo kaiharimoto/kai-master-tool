@@ -5,8 +5,8 @@
 //! Parity lanes: `operator-scripts`, and `crash-loop` for [`crash_loop`].
 
 use super::operator_log::OperatorAlive;
+use crate::kotlin;
 use crate::kotlin::regex::Regex;
-use crate::kotlin::{self, NumberFormatError};
 use crate::kotlinx::Map;
 use crate::update::AppVersion;
 use crate::update::mac_install::{self, quote};
@@ -130,6 +130,10 @@ pub const HOLD: &str = mac_install::HOLD;
 pub const HOLD_MINUTES: i32 = 30;
 /// `WAIT_CEILING`: the longest a script waits for the old process, in seconds.
 pub const WAIT_CEILING: i32 = 60;
+
+/// What Windows Installer ends with when it installed, and is owed a restart: something the app has was held open by another program
+/// and takes its new shape then (`ERROR_SUCCESS_REBOOT_REQUIRED`).
+const RESTART_OWED: i32 = 3010;
 
 /// A wait in a Windows script. Never `timeout`, which ends at once where a script has no console: `ping` waits about a second
 /// between echoes.
@@ -255,6 +259,18 @@ pub struct WindowsUpdate<'a> {
 /// never does, puts the kept build back. Every outcome is a line of the log.
 #[must_use]
 pub fn windows(u: &WindowsUpdate<'_>) -> String {
+    update(u, false)
+}
+
+/// The same as this app runs it, otherwise than Kotlin's on purpose (the lead's word, 25 December 2026): an installer that ended with
+/// [`RESTART_OWED`] did install, and the log says that a restart is owed. Kotlin's takes any code for a failure, and says that the
+/// version before it stays.
+#[must_use]
+pub fn windows_owing(u: &WindowsUpdate<'_>) -> String {
+    update(u, true)
+}
+
+fn update(u: &WindowsUpdate<'_>, ours: bool) -> String {
     let WindowsUpdate { version, from, .. } = u;
     let seconds = alive_seconds(u.server);
     // Alive is the version, and when the server must open its stamp too, above nought.
@@ -277,12 +293,23 @@ pub fn windows(u: &WindowsUpdate<'_>) -> String {
     s.say("", &format!("{INSTALLING} {version} over {from}"));
     s.line("del /q \"%ALIVE%\" 2>nul");
     s.msi("/i", "NEW");
-    s.line("if errorlevel 1 (");
-    s.say("  ", &format!("{FAILED} {version}: the installer ended with code %ERRORLEVEL%, so {from} stays"));
+    let (code, owed) = if ours { ("%ENDED%", "%OWED%") } else { ("%ERRORLEVEL%", "") };
+    if ours {
+        s.line("set \"ENDED=%ERRORLEVEL%\"");
+        s.line("set \"OWED=\"");
+        s.line(&format!(
+            "if \"%ENDED%\"==\"{RESTART_OWED}\" set \"OWED= (Windows is owed a restart: a file was held open)\""
+        ));
+        s.line(&format!("if \"%ENDED%\"==\"{RESTART_OWED}\" set \"ENDED=0\""));
+        s.line("if not \"%ENDED%\"==\"0\" (");
+    } else {
+        s.line("if errorlevel 1 (");
+    }
+    s.say("  ", &format!("{FAILED} {version}: the installer ended with code {code}, so {from} stays"));
     s.start("  ");
     s.line("  goto end");
     s.line(")");
-    s.say("", &format!("{INSTALLED} {version}, starting it"));
+    s.say("", &format!("{INSTALLED} {version}, starting it{owed}"));
     s.start("");
     s.line(&format!("for /L %%i in (1,1,{}) do (", seconds / STEP));
     s.line(&format!("  {}", pause(STEP)));
@@ -301,7 +328,7 @@ pub fn windows(u: &WindowsUpdate<'_>) -> String {
     s.start("");
     s.line("goto end");
     s.line(":ok");
-    s.say("", &format!("{ALIVE} {version}"));
+    s.say("", &format!("{ALIVE} {version}{owed}"));
     s.line(":end");
     s.end()
 }
@@ -500,26 +527,19 @@ pub fn schema_change(notes: &str) -> Option<&str> {
 }
 
 /// `schemaChanges(notes, from, to)`: every release after one version up to another whose notes say so, with the line.
-///
-/// # Errors
-///
-/// Where Kotlin throws: a version with a number too long to be read.
-pub fn schema_changes(
-    notes: &Map<String, String>,
-    from: &str,
-    to: &str,
-) -> Result<Vec<(String, String)>, NumberFormatError> {
+#[must_use]
+pub fn schema_changes(notes: &Map<String, String>, from: &str, to: &str) -> Vec<(String, String)> {
     let mut out: Vec<(AppVersion, String, String)> = Vec::new();
     for (v, n) in &notes.0 {
-        if AppVersion::is_newer(from, v)?
-            && !AppVersion::is_newer(to, v)?
+        if AppVersion::is_newer(from, v)
+            && !AppVersion::is_newer(to, v)
             && let Some(line) = schema_change(n)
         {
-            out.push((AppVersion::parse(v)?, v.clone(), line.to_string()));
+            out.push((AppVersion::parse(v), v.clone(), line.to_string()));
         }
     }
     out.sort_by(|a, b| a.0.compare(&b.0));
-    Ok(out.into_iter().map(|(_, v, line)| (v, line)).collect())
+    out.into_iter().map(|(_, v, line)| (v, line)).collect()
 }
 
 /// `busyWords(busy)`: what runs now, for an update or a restart to wait on or refuse with.

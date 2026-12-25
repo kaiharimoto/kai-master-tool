@@ -23,6 +23,11 @@ concurrency:
   group: rust-android-${{ github.ref }}
   cancel-in-progress: true
 
+# A checkout that stands still for a minute gives up, and is tried again: one stood for an hour (25 December, run 51756243612).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   build:
     name: Lint and build the APK
@@ -53,7 +58,7 @@ jobs:
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           test -n "$channel"
-          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target aarch64-linux-android,x86_64-linux-android --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           cargo install cargo-ndk --version 4.1.2 --locked
           cargo ndk --version
 

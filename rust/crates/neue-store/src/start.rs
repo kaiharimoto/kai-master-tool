@@ -14,6 +14,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::adopt::{self, Back, Copied, Home, KEPT, Stops, moment};
 use crate::check::DATABASE;
+use crate::watch::Watch;
 use crate::{OpenError, schema};
 
 /// How often a way back that is cut off in the middle is gone on with before the app opens all the same.
@@ -121,6 +122,15 @@ pub fn busy(why: &OpenError) -> bool {
 ///
 /// The data could not be kept, so the app must not open it: it is as it was.
 pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
+    begin_watched(root, version, &Watch::default())
+}
+
+/// [`begin`], with `watch` told how far its copy is, and asked at each file whether it is to stop.
+///
+/// # Errors
+///
+/// As [`begin`]'s, and [`Stops::Asked`].
+pub fn begin_watched(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
     if !root.taken() {
         return Ok(Began::AsEver);
     }
@@ -136,7 +146,11 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     {
         let (folder, library) = places(root)?;
         let tried = asked.count();
-        let done = adopt::put_back_held(Home { folder: &folder, library: &library }, place);
+        let done = adopt::put_back_held(Home { folder: &folder, library: &library }, place, watch);
+        // Stopped by the person, it is still asked for.
+        if matches!(done, Err(Stops::Asked)) {
+            return Err(Stops::Asked);
+        }
         if let Err(why @ Stops::Midway(_)) = &done
             && tried + 1 < TRIES
         {
@@ -148,7 +162,7 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         moment();
         return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
     }
-    keep(root, version)
+    keep(root, version, watch)
 }
 
 /// [`begin`] in a process that may be opened more than once, as Android's is: once it has succeeded, `done` says so and the data is open
@@ -157,12 +171,12 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
 /// # Errors
 ///
 /// As [`begin`]'s, at every try until one succeeds.
-pub fn begin_once(root: &DataRoot, version: &str, done: &Mutex<bool>) -> Result<Began, Stops> {
+pub fn begin_once(root: &DataRoot, version: &str, done: &Mutex<bool>, watch: &Watch) -> Result<Began, Stops> {
     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
     if *done {
         return Ok(Began::AsEver);
     }
-    let began = begin(root, version)?;
+    let began = begin_watched(root, version, watch)?;
     *done = true;
     Ok(began)
 }
@@ -191,7 +205,7 @@ pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
         return Ok(());
     }
     is_there(root)?;
-    if let Began::Kept(_) = keep(root, version)? {
+    if let Began::Kept(_) = keep(root, version, &Watch::default())? {
         root.write(LAST, version.as_bytes()).map_err(refused)?;
         moment();
     }
@@ -199,7 +213,7 @@ pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
 }
 
 /// What a start does but for a way back.
-fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
+fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
     let (folder, database) = places(root)?;
     let last = said(root, LAST);
     let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
@@ -238,7 +252,7 @@ fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     let began = if ours && !gone {
         Began::AsEver
     } else {
-        Began::Kept(adopt::keep_held(Home { folder: &folder, library: &database }, &plain(&from))?)
+        Began::Kept(adopt::keep_held(Home { folder: &folder, library: &database }, &plain(&from), watch)?)
     };
     if !by.iter().any(|one| one == version) {
         by.push(version.to_string());
@@ -277,6 +291,13 @@ pub fn kept(root: &DataRoot) -> Vec<String> {
         .collect();
     found.sort();
     found.into_iter().map(|(_, place)| place).collect()
+}
+
+/// When this app last started over the Kotlin app's data for the first time, by the copy it kept of it; none where it never did.
+#[must_use]
+pub fn began(root: &DataRoot) -> Option<i64> {
+    let (_, at) = root.stamp(&format!("{}/{}", kept(root).pop()?, adopt::SUMS)).ok()?;
+    i64::try_from(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
 }
 
 /// The version that wrote what is kept at `place`, as a person knows it.

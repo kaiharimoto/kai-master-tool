@@ -4,6 +4,7 @@
 //! What a turned box gives through `sin`, `cos` and `atan2` is a double's narrowed to a float, which is the same float
 //! on every machine, so it is held exactly.
 
+use crate::sums::hex_text;
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::duel::rules::DuelRandom;
 use neue_core::kotlin::random::Random;
@@ -20,7 +21,6 @@ use neue_core::present::edit::{align, snap};
 use neue_core::present::present_model::{Element, Para, Presentation, Run, RunStyle, Slide};
 use neue_core::present::slide_layouts;
 use neue_core::present::stage::webcam_layout::Box;
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Value, json};
 
 use crate::present::{

@@ -17,6 +17,8 @@ import com.kaiharimoto.mastertool.core.present.edit.SlideZoom
 import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
 import com.kaiharimoto.mastertool.core.present.play.CompiledShow
 import com.kaiharimoto.mastertool.core.present.play.Cursor
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.platform.decodePicture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -340,11 +342,25 @@ class Presentations(
 
     private fun readAll(): List<Presentation> {
         val files = dir.listFiles { f -> f.isFile && f.extension == "json" }.orEmpty()
-        return files.mapNotNull { file ->
-            PresentCodec.decode(runCatching { file.readText() }.getOrNull())?.takeIf { it.id == file.nameWithoutExtension }
+        val read = files.associateWith { f -> read(runCatching { f.readText() }.getOrNull(), f.nameWithoutExtension) }
+        val not = read.filterValues { it == null }.keys.map { it.name }.sorted()
+        synchronized(fileLock) { known += read.values.mapNotNull { it?.id } }
+        if (not != unread) {
+            unread = not
+            if (not.isNotEmpty()) scope.launch { onFailure(unreadWords(not)) }
         }
-            .sortedByDescending { it.updatedAt }
+        return read.values.filterNotNull().sortedByDescending { it.updatedAt }
     }
+
+    /** The files of the folder that are no presentation to this version, as they were last said. */
+    @Volatile private var unread = emptyList<String>()
+
+    private fun unreadWords(files: List<String>) =
+        (if (files.size == 1) "A presentation could not be read and is not in the list" else "${files.size} presentations could not be read and are not in the list") +
+            ": ${files.joinToString(", ")} in ${dir.path}. Nothing is written over ${if (files.size == 1) "it" else "them"}. A newer version may have written ${if (files.size == 1) "it" else "them"}: " +
+            "update Neue. If ${if (files.size == 1) "it is" else "they are"} damaged, put ${if (files.size == 1) "it" else "them"} back from a backup."
+
+    private fun read(text: String?, id: String): Presentation? = PresentCodec.decode(text)?.takeIf { it.id == id }
 
     fun newId(): String = PresentIds.next("p")
 
@@ -501,13 +517,28 @@ class Presentations(
 
     private val fileLock = Any()
 
+    /** Those read or written since the app was opened: one of them another program holds for a moment is still this app's to write. */
+    private val known = HashSet<String>()
+
+    /** [UnreadableFile] where [file] is there and is no presentation to this version, which is never written over (B648). */
+    private fun leaveUnread(file: File, id: String) {
+        try {
+            FileToChange.read(file, "present/${file.name}", { read(it, id) }, tries = 1)
+        } catch (e: UnreadableFile) {
+            if (!e.again || id !in known) throw e
+        }
+    }
+
     /** Only mark this revision written after replacement succeeds. A failed write leaves the old file intact. */
     private fun writeFile(p: Presentation, n: Long) {
         synchronized(fileLock) {
             if ((written[p.id] ?: -1L) < n) {
                 require(PresentFiles.validId(p.id)) { "Invalid presentation identifier." }
-                PresentFiles.replace(File(dir, "${p.id}.json"), PresentCodec.encode(p).encodeToByteArray())
+                val file = File(dir, "${p.id}.json")
+                leaveUnread(file, p.id)
+                PresentFiles.replace(file, PresentCodec.encode(p).encodeToByteArray())
                 written[p.id] = n
+                known += p.id
             }
         }
     }

@@ -29,6 +29,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
@@ -54,7 +55,35 @@ actual object Voice {
 
     private fun fileOf(model: VoiceModel) = File(Platform.dataDir, "voice/${model.file}")
 
-    actual fun needsModel(model: VoiceModel): Boolean = fileOf(model).let { !it.isFile || it.length() != model.bytes }
+    actual fun needsModel(model: VoiceModel): Boolean = needs(fileOf(model), model.bytes)
+
+    /** The models' files whose sum was looked at since the app began, and whether each is what it should be. */
+    private val sums = ConcurrentHashMap<File, Boolean>()
+
+    /** Whether the model in [file] is not there, is not [bytes] long, or was found damaged. */
+    internal fun needs(file: File, bytes: Long): Boolean = sums[file] == false || !file.isFile || file.length() != bytes
+
+    /**
+     * [file] looked at before the speech library reads it, once while the app runs: the right length is not the right file, and
+     * the library can end the app at a damaged one (B647). One that has not the sum [sha256] is needed again.
+     */
+    internal fun whole(file: File, sha256: String) {
+        val whole = sums[file] ?: (sumOf(file) == sha256).also { sums[file] = it }
+        if (!whole) error("The speech model is damaged. Download it again.")
+    }
+
+    private fun sumOf(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 20)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     actual suspend fun download(model: VoiceModel, progress: (Long) -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -68,6 +97,7 @@ actual object Voice {
             keep(response.body(), part, model.bytes, model.sha256, { context.isActive }, progress)
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) error("The model could not be put in place.")
+            sums[target] = true
         }
     }
 
@@ -116,6 +146,8 @@ actual object Voice {
             WhisperJNI().also { whisper = it }
         }
         context?.let { (f, c) -> if (f == file) return w to c else w.free(c) }
+        context = null
+        VoiceModel.entries.firstOrNull { fileOf(it) == file }?.let { whole(file, it.sha256) }
         val c = w.init(file.toPath())
         context = file to c
         return w to c

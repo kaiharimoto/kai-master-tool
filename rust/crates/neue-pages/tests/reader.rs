@@ -8,6 +8,8 @@ use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::book_suggestions::{self, BookSuggestions, writer};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx;
+use neue_core::model::card::{BanStatus, Card};
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
@@ -18,6 +20,7 @@ use neue_pages::reader::page::{self, CONTENTS, LIST, SHEET};
 use neue_pages::reader::shelf::{self, Books};
 use neue_pages::reader::suggestions;
 use neue_pages::shell::PageId;
+use neue_parity::hurt::{self, Dice};
 use neue_profile::DataRoot;
 use tempfile::TempDir;
 
@@ -207,6 +210,30 @@ fn the_place_is_kept_when_the_window_and_the_words_change_size() {
     claim(&reading);
 }
 
+/// A link followed in the very step the window changes size stands where the same link does once the size has settled.
+#[test]
+fn a_place_gone_to_as_the_window_changes_size_is_the_place_it_is_at_that_size() {
+    let guide = guide();
+    let sections = guide.chapters.iter().flat_map(|c| c.sections.iter().map(|s| s.id.clone()));
+    let places: Vec<String> = guide.chapters.iter().map(|c| c.id.clone()).chain(sections).collect();
+    assert!(places.len() > 5);
+    let (mut once, mut after) = (Reading::desk(), Reading::desk());
+    for size in [(1_100, 900), (420, 900), (1_920, 1_080), (700, 1_000)] {
+        for place in &places {
+            for reading in [&mut once, &mut after] {
+                reading.hands.size = (1_366, 768);
+                reading.go(&places[0]);
+            }
+            once.hands.size = size;
+            once.go(place);
+            after.hands.size = size;
+            after.settle();
+            after.go(place);
+            assert_eq!(once.down(), after.down(), "{place} at {size:?}");
+        }
+    }
+}
+
 #[test]
 fn only_the_rows_in_sight_are_made() {
     let mut book = guide();
@@ -353,6 +380,22 @@ fn a_line_s_board_goes_a_step_at_a_time_and_its_cards_slide_and_rest() {
     assert!(wakes(&reading).is_some(), "the cards are on their way");
     reading.hands.wait(600);
     assert_eq!(wakes(&reading), None, "they have come");
+}
+
+#[test]
+fn a_forbidden_card_of_a_board_says_so_in_its_corner() {
+    let mut reading = Reading::desk();
+    let state = &mut reading.hands.app.builder;
+    let forbidden = |card: &Card| Card { tcg_ban_status: BanStatus::Forbidden, ..card.clone() };
+    let cards = state.cards.cards().iter().map(forbidden).collect();
+    state.renew_pool(CardIndex::build(cards));
+    // The builder under it has marks of its own, the same wherever the guide is.
+    let mut noughts = |at: &str| {
+        reading.go(at);
+        reading.said().iter().filter(|said| *said == "0").count()
+    };
+    let bare = noughts("lines/formula");
+    assert!(noughts("lines/first") > bare);
 }
 
 #[test]
@@ -1336,6 +1379,17 @@ fn a_title_wanted_is_kept_in_a_pass_and_never_changes_the_guide() {
     assert_eq!(reading.file(&guide_book::path(&reading.deck)), before);
 }
 
+/// A chapter is struck out as a block is: a reason may be given, and none is asked for (B178).
+#[test]
+fn a_chapter_is_struck_out_without_a_word_as_a_block_is() {
+    let mut reading = marking(Reading::desk());
+    reading.over("start");
+    reading.click("suggest:ask:delete|start");
+    reading.click("suggest:keep:delete|start");
+    let kept = reading.suggestions().items;
+    assert_eq!(kept.iter().map(|s| (s.kind.as_str(), s.text.as_str())).collect::<Vec<_>>(), [("delete", "")]);
+}
+
 #[test]
 fn a_chapter_is_moved_by_its_number_or_by_a_key_and_moved_back() {
     let mut reading = marking(Reading::desk());
@@ -1848,5 +1902,33 @@ fn an_edit_waits_while_the_desk_s_campaign_writes_the_guide() {
         shelf::write(&reading.hands.app, &path, &before).expect("put back");
         shelf::changed(&mut reading.hands.app);
         reading.settle();
+    }
+}
+
+/// A guide somebody else wrote, made bad: it is drawn from its first page to its last, or said not to read, within a moment.
+#[test]
+fn a_broken_guide_is_drawn_or_said_not_to_read() {
+    let mut dice = Dice(hurt::seed());
+    let mut good = hurt::documents("guide-book");
+    good.retain(|text| text.contains("chapters"));
+    good.push(GUIDE.to_string());
+    let (mut desk, mut phone) = (Reading::desk(), Reading::phone());
+    for n in 0..hurt::cases(12) {
+        let one = if n % 2 == 0 { GUIDE.to_string() } else { dice.pick(&good).clone() };
+        let bad = hurt::spoilt(&mut dice, &[one]);
+        for of in [&mut desk, &mut phone] {
+            let begun = std::time::Instant::now();
+            shelf::write(&of.hands.app, &guide_book::path(&of.deck), &bad).expect("the guide is written");
+            of.open();
+            for _ in 0..6 {
+                of.wheel(-40.0);
+            }
+            assert!(
+                begun.elapsed().as_secs() < 20,
+                "{n} took {:?}: {}",
+                begun.elapsed(),
+                bad.chars().take(300).collect::<String>()
+            );
+        }
     }
 }

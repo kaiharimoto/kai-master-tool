@@ -43,7 +43,7 @@ use crate::reader::fitted::FittedDeck;
 use crate::reader::home_page::{self, CARD_CSS, CARD_JS, Home};
 use crate::reader::page::saved_fitted;
 use crate::shell::App;
-use crate::{card_back, own_art, parts, reader};
+use crate::{card_back, faces, own_art, parts, reader};
 
 /// How wide a card's picture is, and the cover's.
 const CARD: i32 = 480;
@@ -190,7 +190,7 @@ impl Shelf<'_> {
             let drawn = card_art::show(card, choice.map(CardId));
             (self.pictures)(drawn.image_url.as_deref()?)
         })?;
-        address(&Image::from_encoded(skia_safe::Data::new_copy(&bytes))?, wide, QUALITY)
+        address(&faces::pixels(&bytes)?, wide, QUALITY)
     }
 
     /// `AiDocs.stats(card, limits)`.

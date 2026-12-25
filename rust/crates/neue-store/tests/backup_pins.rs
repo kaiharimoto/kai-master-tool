@@ -41,6 +41,7 @@ const PINS: &[(&str, &[&str])] = &[
             r"sync = here.sync, start = here.start, window = here.window, operator = here.operator,",
             r"world = here.world, lounge = here.lounge, mapperTrain = here.mapperTrain, record = here.record, lab = here.lab,",
             r"renderer = here.renderer, restGiveBack = here.restGiveBack,",
+            r"hdArt = here.hdArt,",
             r#"val GUARDS = setOf("alwaysAllow", "tiers")"#,
             r"val AI_KEPT: Set<String> = SyncedPrefs.AI_DEVICE + GUARDS",
             r"alwaysAllow = here.alwaysAllow && restored.alwaysAllow,",

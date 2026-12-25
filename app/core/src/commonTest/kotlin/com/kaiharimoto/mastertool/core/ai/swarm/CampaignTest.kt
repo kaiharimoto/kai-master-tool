@@ -108,6 +108,23 @@ class HandoverTest {
     }
 }
 
+class ForReviewTest {
+    @Test
+    fun aCampaignWaitsAtTwentyAndIsSaidOnceASpell() {
+        fun drafts(held: Int) = List(held) { Draft("h$it", resource = "playbook:d", state = DraftState.HELD) } +
+            listOf(DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.KEPT, DraftState.UNDONE, DraftState.REFUSED).map { Draft(it, resource = "playbook:d", state = it) }
+        assertFalse(ForReview.full(ForReview.held(drafts(19))))
+        assertTrue(ForReview.full(ForReview.held(drafts(20))))
+        assertEquals("", ForReview.words(Campaign.RUNNING, 19))
+        assertEquals("Waiting for you: 20 drafts to review", ForReview.words(Campaign.RUNNING, 20))
+        assertEquals("", ForReview.words(Campaign.PAUSED, 20), "one the person paused stays as it is")
+        val log = ArrayList<CampaignEntry>()
+        val told = listOf(19, 20, 23, 20, 19, 18, 20).map { n -> ForReview.turn(log, n)?.also { log += CampaignEntry(log.size + 1, 1, it) } }
+        assertEquals(listOf(null, CampaignKinds.REVIEW_WAITS, null, null, CampaignKinds.REVIEW_OVER, null, CampaignKinds.REVIEW_WAITS), told)
+        assertEquals(Campaign.RUNNING, CampaignFold.fold(log) { "" }.state, "its state is another matter")
+    }
+}
+
 class KeeperBacklogTest {
     @Test
     fun noDraftIsKeptWhileTheAdvisorIsOut() {

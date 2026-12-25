@@ -40,7 +40,8 @@ pub fn moves(t: &FxTable, seat: i32) -> Vec<FxMove> {
     let mut out = Vec::new();
     let mine = s.active == seat || s.solo;
     if mine && fx_rules::main(s.phase) && fx_rules::open(t) {
-        let side = s.seat(seat).expect("a seat of the table's");
+        // A record may say a seat no table has.
+        let Ok(side) = s.seat(seat) else { return out };
         for uid in side.hand.iter().copied() {
             if !known(t, uid) || fx_rules::normal_summon_refusal(t, seat, uid).is_some() {
                 continue;

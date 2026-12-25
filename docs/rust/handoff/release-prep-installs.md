@@ -24,11 +24,17 @@ Nothing here is released, and no workflow was started.
   disk. More than 24 are read away from it, "Reading the replays kept…" meanwhile.
 - **B832.** Decks and the reader of a deck with no guide read every guide's book whole to count its chapters, at each opening. Counted
   once until its file changes, and more than four away from the window.
-- **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it should be about 76. Android unpacks them as it installs, so a start should cost
-  the same. No build has shown either.
-- **Open, for the lead:** the first start on a slow disk makes a person wait with no window (17 seconds for 1,000 files, 80 for 6,000), and past about
-  9,000 files the operator's update, which waits 120, puts the old app back. Proposed: day 1's update is pressed by the person, never the
-  operator's, and a few words by the system's own box where the copy has more than 2,000 files. Not built.
+- **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it is 84 (CI, `bb350779e`). Android unpacks them as it installs, so a start should cost
+  the same. That is not measured.
+- **B183, both apps.** Kotlin deleted every deck on the other device when its own database was gone (`SyncAfterDamageTest`, four tests that failed
+  first, `e5e9b25fd`). It marks the library now as Rust does, by the same row and file. Rust went by an agreement whose library was lost before
+  its first start, and by one whose webs Kotlin had set aside: both mended. `stores.sh --sync` holds, Kotlin to Rust to Kotlin.
+- **B643 is closed**: `c94041bb6` and `d99f557dd` are in neue-v1.3.4 and v1.5.11, and Rust has had its own since R7.10b.
+- **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
+  `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
+  and finds the folder as it was. A screen reader is told its three lines at a desk; on Android it is not, yet. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a
+  phone's activity may go and come by itself while the copy runs.
+- Past about 6,000 files on a slow disk the operator's update, which waits 120 seconds, puts the old app back: day 1's is kai's own press.
 
 **CI should also** hold the newest Kotlin release of each track to the port, in `rust.yml`'s Linux job and in `rust-release.yml`'s
 `version` job. It passes for `neue-v1.3.3` and `v1.5.9`:

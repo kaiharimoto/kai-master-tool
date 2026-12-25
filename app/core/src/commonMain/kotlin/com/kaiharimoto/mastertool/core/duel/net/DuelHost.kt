@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.duel.net
 
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.CardInst
+import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -9,6 +10,8 @@ import com.kaiharimoto.mastertool.core.duel.DuelReach
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.DuelVerb
+import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.DuelView
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
@@ -18,10 +21,12 @@ import com.kaiharimoto.mastertool.core.duel.ResponseWindow
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.SeatState
 import com.kaiharimoto.mastertool.core.duel.ViewCard
+import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
+import com.kaiharimoto.mastertool.core.model.Deck
 
 /**
  * The host's side of a networked duel, pure: what a guest's intent comes to on the real table, and what
@@ -122,13 +127,14 @@ object DuelHost {
                 is DuelAction.Attack -> a.copy(seat = seat, attacker = uid(a.attacker), target = a.target?.let(::uid))
                 is DuelAction.Keep -> a.copy(uid = uid(a.uid))
                 is DuelAction.Negate -> a.copy(seat = seat)
-                is DuelAction.Token -> a.copy(seat = seat, name = clip(a.name))
+                // Its number is the host's to give, and a lock's.
+                is DuelAction.Token -> a.copy(seat = seat, name = clip(a.name), uid = null)
                 // Life points (the red team, 2026-10): a manual table deals the other player damage by an amount, so a
                 // change to theirs stands; set outright, theirs would be a duel won by typing 0. A seat sets only its own.
                 is DuelAction.Lp -> a.also { if (it.set != null && it.seat != seat) refuse(NOT_YOUR_LP) }
                 is DuelAction.Propose -> a.copy(seat = seat)
                 is DuelAction.Decline -> a.copy(seat = seat)
-                is DuelAction.Lock -> a.copy(seat = seat, text = clip(a.text), until = clip(a.until))
+                is DuelAction.Lock -> a.copy(seat = seat, text = clip(a.text), until = clip(a.until), id = null)
                 // The turn player moves the phase; the other player asks (Propose).
                 is DuelAction.Phase, DuelAction.EndTurn -> a.also {
                     if (active != seat) refuse("It is not your turn: ask them to move on")
@@ -162,6 +168,46 @@ object DuelHost {
             }
         }
         return if (problem != null) null to problem else out to null
+    }
+
+    /** What a move is refused with that was made for a table which has moved on since. */
+    const val MOVED_ON = "The table moved on while that was on its way. Look again, and answer what stands now."
+
+    /**
+     * Why [actions], made by [seat] at the table as it stood at entry [seen], are not made now, or null. Over a slow line the
+     * table a guest acts on is one that was: a Pass would answer a window they never saw, and a link resolved by both players at
+     * once would take the one under it too. Every other move names its cards, and is held to those.
+     */
+    fun late(game: DuelGame, seat: Int, actions: List<DuelAction>, seen: Int?): String? {
+        if (seen == null || seen == game.cursor) return null
+        val w = game.state.window
+        if (w != null && w.responder == seat && w.entry >= seen && actions.any { it is DuelAction.Answer }) return MOVED_ON
+        if (actions.none { it is DuelAction.ChainResolve || it is DuelAction.ChainClear || it is DuelAction.Negate }) return null
+        val then = if (seen in 0..game.cursor) game.stateAt(seen).chain else return MOVED_ON
+        return if (then == game.state.chain) null else MOVED_ON
+    }
+
+    /**
+     * [actions] of [seat], its own top card unseen among them, as they are made with the card known. A guest does not know a card
+     * of its own Deck, so it Sets one as if it were a monster, and activates one where it lies. The host puts it where such a card
+     * goes, as its player would across a table; with no room there it is as they asked, which says nothing of it. What the table
+     * would refuse as they asked it stays as they asked it.
+     */
+    fun settle(s: DuelState, seat: Int, actions: List<DuelAction>, catalog: DuelCatalog): List<DuelAction> {
+        val a = actions.singleOrNull() ?: return actions
+        val sets = a is DuelAction.Move && a.how == "set" && (a.to as? Place.Zone)?.kind == ZoneKind.MONSTER
+        val uid = when {
+            sets -> (a as DuelAction.Move).uid
+            a is DuelAction.ChainAdd -> a.uid ?: return actions
+            else -> return actions
+        }
+        val card = s.cards[uid] ?: return actions
+        val at = s.placeOf(uid) as? Place.Pile
+        if (at?.kind != PileKind.DECK || at.seat != seat || DuelSight.sees(s, uid, seat)) return actions
+        if (DuelRules.apply(s, a, seat) is Outcome.Refused) return actions
+        if (DuelVerbs.kindOf(card, catalog) !in setOf(CardKind.SPELL, CardKind.TRAP, CardKind.FIELD_SPELL)) return actions
+        val set = DuelVerbs.actions(s, seat, uid, DuelVerb.SET, catalog).actions.singleOrNull() as? DuelAction.Move ?: return actions
+        return if (sets) listOf(set) else listOf(set.copy(pos = CardPosition.FACE_UP_ATK, how = "activate"), a)
     }
 
     /**
@@ -253,6 +299,9 @@ object DuelMirror {
     private const val DECK_BASE = 2_000_000
     private const val DECK_SPAN = 100_000
 
+    /** The most of everything on one table: two of the largest decks that are opened, and room for tokens, counters and chains. */
+    private const val MOST = 2L * Deck.MOST + 200
+
     /** A deck's card by its place: the guest cannot see which card it is, only where. */
     fun deckRef(seat: Int, index: Int): Int = -(DECK_BASE + seat * DECK_SPAN + index)
 
@@ -260,6 +309,23 @@ object DuelMirror {
         val n = -ref - DECK_BASE
         if (ref >= 0 || n < 0 || n >= DECK_SPAN * 2) return null
         return n / DECK_SPAN to n % DECK_SPAN
+    }
+
+    /** Why [v] is no table to draw, or null for one that is: it has two seats, and no more on it than a duel has. */
+    fun refusal(v: DuelView): String? {
+        val whole = v.seats.size == 2 && v.seats.all { it.deck >= 0 && it.deckKnown.size <= it.deck } && things(v) <= MOST
+        return if (whole) null else "The host sent a table that cannot be drawn."
+    }
+
+    /** How much there is on [v] to draw: every card and place, what lies under it and on it, and every link, arrow and lock. */
+    private fun things(v: DuelView): Long {
+        fun card(c: ViewCard): Long = 1L + c.counters.size + c.under.sumOf(::card)
+        fun places(all: List<ViewCard?>): Long = all.sumOf { it?.let(::card) ?: 1L }
+        return places(v.emz) + v.seats.sumOf { s ->
+            s.deck + s.deckKnown.values.sumOf { card(it) - 1 } + places(s.monsters) + places(s.spells) + places(listOfNotNull(s.field)) +
+                listOf(s.hand, s.extra, s.gy, s.banished).sumOf(::places)
+        } + v.chain.sumOf { 1L + it.targets.size } + v.arrows.sumOf { 1L + it.to.size } + v.locks.size + v.resolved.size + v.attacks.size +
+            v.chance.size + v.thinking.size
     }
 
     fun state(v: DuelView, names: List<String> = emptyList()): DuelState {

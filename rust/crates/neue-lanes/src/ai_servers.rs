@@ -214,7 +214,7 @@ pub fn ai_library(input: &Value) -> Value {
         "query" => {
             let one = |q: LibraryQuery| {
                 let terms = q.terms.iter().map(|t| format!("Term(text={}, prefix={})", t.text, t.prefix));
-                format!("{} {}", many(terms), q.longest())
+                many(terms)
             };
             words(input, "of").iter().map(|q| or_null(LibraryQuery::parse(q).map(one))).collect()
         }
@@ -456,6 +456,18 @@ fn web(w: CliWeb) -> String {
     format!("CliWeb(search={}, fetch={})", w.search, w.fetch)
 }
 
+/// Whose web is in a turn's hands, by its provider, what it is offered and whether it is open.
+fn web_held(input: &Value) -> Value {
+    let mut out = Vec::new();
+    for m in words(input, "makers") {
+        for o in words(input, "of") {
+            let names: Vec<&str> = o.split(' ').collect();
+            out.extend([false, true].map(|on| format!("{m} {on} {o}: {}", CliWeb::in_hands(m, &names, on))));
+        }
+    }
+    json!(out)
+}
+
 /// `ai-cli`.
 pub fn ai_cli(input: &Value) -> Value {
     let own = || CliWeb { search: text(input, "search") == "true", fetch: text(input, "fetch") == "true" };
@@ -536,6 +548,8 @@ pub fn ai_cli(input: &Value) -> Value {
             out.push(web(CliWeb::default()));
             json!(out)
         }
+        "web-itself" => words(input, "of").iter().map(|m| format!("{m}: {}", CliWeb::by_itself(m))).collect(),
+        "web-held" => web_held(input),
         "config" => {
             let all = steps(input, "of");
             let mut out: Vec<String> = all.iter().map(|w| claude::mcp_config(w[0], w[1])).collect();

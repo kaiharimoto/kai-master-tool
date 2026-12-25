@@ -1,6 +1,9 @@
 //! `core/shootout/store/ShootoutLog.kt`: one file of trials, every answer kept as it was given, and what the person may
 //! change of it. Read forgivingly: a trial that will not read is dropped alone.
 
+use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
+
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Typed};
@@ -379,6 +382,59 @@ impl ShootoutLog {
         out
     }
 
+    /// `joined(base, theirs, erased)`: this log and `theirs`, both changed since `base`, as one (B681). A hand judged on either
+    /// side is kept; one that only one side answered again, marked or erased is as that side left it; one that both changed
+    /// goes to the answer changed last. `erased` is whether a hand missing from `theirs` was erased there.
+    #[must_use]
+    pub fn joined(&self, base: Option<&Self>, theirs: &Self, erased: bool) -> Self {
+        let was = by_id(base.map_or(&[], |b| &b.trials));
+        let (here, there) = (by_id(&self.trials), by_id(&theirs.trials));
+        let known = || here.keys().chain(there.keys().filter(|id| !here.contains_key(*id))).copied();
+        let left = |id: &str| {
+            let (b, m, t) = (was.get(id), here.get(id), there.get(id));
+            match (m, t) {
+                (None, _) => t.filter(|_| t != b),
+                (_, None) => m.filter(|_| !erased || m != b),
+                (Some(mine), Some(other)) => match () {
+                    () if m == t || t == b => m,
+                    () if m == b => t,
+                    () => Some(if last(mine, other) == Ordering::Less { other } else { mine }),
+                },
+            }
+            .copied()
+        };
+        let mut left: Vec<&StoredTrial> = known().filter_map(left).collect();
+        left.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| kotlin::compare(&a.id, &b.id)));
+        // An answer of Ai's, or a note, to a hand that was erased has nothing left to be about.
+        let ids: HashSet<&str> = left.iter().map(|t| t.id.as_str()).collect();
+        let ever = |id: &str| was.contains_key(id) || here.contains_key(id) || there.contains_key(id);
+        let about = |t: &&StoredTrial| t.of.as_deref().is_none_or(|of| ids.contains(of) || !ever(of));
+        let trials: Vec<StoredTrial> = left.iter().copied().filter(about).cloned().collect();
+        let stays = |id: &str| !ever(id) || trials.iter().any(|t| t.id == id);
+        let old = |n: &TrialNote| base.is_some_and(|b| b.notes.contains(n));
+        let mut notes: Vec<TrialNote> = Vec::new();
+        for n in self.notes.iter().chain(&theirs.notes) {
+            let both = self.notes.contains(n) && (!erased || theirs.notes.contains(n));
+            if stays(&n.trial) && (!old(n) || both) && !notes.contains(n) {
+                notes.push(n.clone());
+            }
+        }
+        notes.sort_by(|a, b| {
+            let trial = || kotlin::compare(&a.trial, &b.trial);
+            a.at.cmp(&b.at).then_with(trial).then_with(|| kotlin::compare(&a.text, &b.text))
+        });
+        let name = |of: &Self| of.opponent_name.clone();
+        let said = |t: &TrustSettings| kotlinx::encode(t, &CODEC).unwrap_or_default();
+        Self {
+            version: self.version.max(theirs.version),
+            opponent_name: either(base.and_then(|b| b.opponent_name.as_ref()), name(self), name(theirs), Clone::clone),
+            trials,
+            notes,
+            trust: either(base.and_then(|b| b.trust.as_ref()), self.trust, theirs.trust, said),
+            ..self.clone()
+        }
+    }
+
     /// `notesOn(trial)`, oldest first.
     #[must_use]
     pub fn notes_on(&self, trial: &str) -> Vec<&TrialNote> {
@@ -389,6 +445,37 @@ impl ShootoutLog {
     #[must_use]
     pub fn trusted(&self) -> TrustSettings {
         self.trust.unwrap_or_default()
+    }
+}
+
+/// The trials by their ids.
+fn by_id(trials: &[StoredTrial]) -> HashMap<&str, &StoredTrial> {
+    trials.iter().map(|t| (t.id.as_str(), t)).collect()
+}
+
+/// Which of two answers to a hand was changed last; of two changed at once, the one whose words come last.
+fn last(mine: &StoredTrial, theirs: &StoredTrial) -> Ordering {
+    let words = |t: &StoredTrial| kotlinx::encode(t, &CODEC).unwrap_or_default();
+    let changed = |t: &StoredTrial| t.adjusted.unwrap_or(0);
+    changed(mine).cmp(&changed(theirs)).then_with(|| kotlin::compare(&words(mine), &words(theirs)))
+}
+
+/// A setting three ways: the side that changed it, and of two that did the one whose words come last.
+fn either<T: PartialEq>(
+    base: Option<&T>,
+    mine: Option<T>,
+    theirs: Option<T>,
+    words: impl Fn(&T) -> String,
+) -> Option<T> {
+    if mine.as_ref() == base {
+        return theirs;
+    }
+    if theirs.as_ref() == base {
+        return mine;
+    }
+    match (mine, theirs) {
+        (Some(m), Some(t)) => Some(if kotlin::compare(&words(&m), &words(&t)) == Ordering::Less { t } else { m }),
+        (m, t) => m.or(t),
     }
 }
 

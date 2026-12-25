@@ -29,7 +29,10 @@ import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.text.Dates
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
+import com.kaiharimoto.mastertool.core.web.WebFile as OpenedWeb
+import com.kaiharimoto.mastertool.core.web.WebFileDeck
 import com.kaiharimoto.mastertool.core.web.WebLibrary
+import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.mastertool.core.world.Goals
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -59,7 +62,7 @@ import kotlinx.serialization.json.put
  */
 internal object ParitySiding {
     fun lanes(): List<ParityLane> = listOf(
-        ParityLane("deck-web", "com.kaiharimoto.mastertool.core: web.DeckWeb, web.WebEntry, web.WebLibrary, deck.PlayChoice", webs()),
+        ParityLane("deck-web", "com.kaiharimoto.mastertool.core: web.DeckWeb, web.WebEntry, web.WebLibrary, web.WebFile.tooMany, model.Deck.tooMany, deck.PlayChoice", webs()),
         ParityLane("siding-edits", "com.kaiharimoto.mastertool.core: siding.SidePlan, Matchup, DeckSiding, Turn, SidingMath.legalAfter, duel.lounge.LoungeMatch.check", edits()),
         ParityLane("side-coverage", "com.kaiharimoto.mastertool.core.siding.SideCoverage", coverage()),
         ParityLane("side-chooser", "com.kaiharimoto.mastertool.core.siding: SideChooser, SideWorth.fromGames", chooser()),
@@ -108,7 +111,17 @@ internal object ParitySiding {
 
     private fun text(l: WebLibrary): String = json.encodeToString(WebLibrary.serializer(), l)
 
+    /** What is opened as a deck or a web at most: [decks] of [cards] each, with one of the Side Deck. */
+    private fun limit(decks: Int, cards: Int): ParityCase {
+        val deck = Deck(main = List(cards) { CardId(1) }, side = listOf(CardId(2)))
+        val web = OpenedWeb("One", decks = List(decks) { WebFileDeck("d$it", "One", YdkDocument(deck)) })
+        return ParityCase("$decks decks of $cards", ask("limit") { put("decks", decks); put("cards", cards) }, buildJsonObject {
+            put("deck", deck.tooMany()); put("web", web.tooMany()); put("most", strings(listOf("${Deck.MOST}", "${OpenedWeb.MOST}")))
+        })
+    }
+
     private fun webs(): List<ParityCase> = buildList {
+        for ((decks, cards) in listOf(0 to 0, 1 to 60, 2 to 999, 2 to 1_000, 500 to 1, 501 to 1, 501 to 1_000)) add(limit(decks, cards))
         val field = DeckWeb("w1", "Spring", "a note", listOf(WebEntry("a", true, 30, "tops"), WebEntry("b"), WebEntry("c", share = 25), WebEntry("d", true), WebEntry("e", share = 7, shareSource = "hand")), 5)
         val all = listOf(
             "five decks" to field, "none" to DeckWeb("w2", "Empty"), "one" to DeckWeb("w3", "Alone", entries = listOf(WebEntry("a"))), "two" to DeckWeb("w4", "Pair", entries = listOf(WebEntry("a"), WebEntry("b", true))),
@@ -395,6 +408,11 @@ internal object ParitySiding {
             add(ParityCase("odds, $what", question("odds", deck, stated), buildJsonArray { stated.forEach { g -> add(tried { said(GoalCount.odds(g, deck, groups, name, finds)) }) } }))
             add(ParityCase("why not, $what", question("problem", deck, stated), buildJsonArray { stated.forEach { g -> add(GoalCount.problem(g, deck, groups, name)?.let { thrown(IllegalStateException(it)) } ?: JsonNull) } }))
         }
+        // Every card with a name could stand in the deck: one it has none of counts as nought copies, and is named (B601).
+        val known: (String) -> Boolean = { n -> names.values.any { it.equals(n, ignoreCase = true) } }
+        for ((what, deck) in decks) add(ParityCase("the pool known, $what", question("known", deck, stated), buildJsonArray {
+            stated.forEach { g -> add(tried { said(GoalCount.odds(g, deck, groups, name, finds, known)) }); add(strings(GoalCount.absent(g, deck, groups, name, known))) }
+        }))
         val stepped = listOf(1, 2, 4, 5, 7, 99)
         val few = asks.map { HandGoal("g", "", asks = it.toMap()) } + listOf("Lamps>=1 & Bells>=1", "Tin Cart>=1", "A Brick=0", "Nobody=1").map { HandGoal("g", "", condition = it) }
         for ((what, deck) in decks.filter { it.first != "sixty" }) add(ParityCase("one copy either way, $what", question("steps", deck, few) { put("cards", ints(stepped)) }, buildJsonArray {

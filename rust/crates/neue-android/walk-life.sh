@@ -117,7 +117,8 @@ if [ -n "${x:-}" ] && [ -n "${wide:-}" ]; then
   n=$(count NeueFrame)
   dpi_now=$(adb shell wm density | tr -d '\r' | sed -n 's/^Physical density: //p')
   adb shell wm size "$((dpi_now * 2))x$((dpi_now * 2))"
-  cexpect "$n" NeueFrame "drawn: $((dpi_now * 2))x" 15 "drawn in a window of 320 dp each way"
+  # A phone stands upright, so on a square screen Android boxes it in: as tall as the screen, and as slender as the phone is.
+  cexpect "$n" NeueFrame "drawn: ([0-9]+x$((dpi_now * 2))|$((dpi_now * 2))x[0-9]+) " 15 "drawn in a window of 320 dp, or a box in it"
   sleep 2
   shot 54-small
   adb shell wm size reset
@@ -237,3 +238,35 @@ if adb shell dumpsys power | grep -E 'WAKE_LOCK' | grep -q 'neue'; then fail "it
 if adb shell dumpsys activity services "$pkg" | grep -q 'isForeground=true'; then fail "a service stands with nothing at work"; else pass "no service stands"; fi
 adb shell am start -W -n "$activity" > /dev/null 2>&1
 sleep 3
+
+# 20l. Killed with the page made to lie down, and opened again from a home screen that stands upright: the long day of 25 December had the
+# whole screen 7 % grey from there on, though the app's own look at its page said white. So the screen is asked, not the app: the commonest
+# colour of what Android shows, before and after. A tablet's home screen lies down as it does, and is asked the same.
+shown() {
+  adb exec-out screencap 2> /dev/null | python3 -c '
+import collections, sys
+raw = sys.stdin.buffer.read()
+wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+seen = collections.Counter(raw[at:at + 3] for at in range(len(raw) - wide * tall * 4, len(raw) - 3, 4 * 97))
+print("#" + seen.most_common(1)[0][0].hex())'
+}
+[ "$form" = tablet ] || { rotate landscape; turned "phone lying down" "Landscape lays it down again"; }
+sleep 2
+was=$(shown)
+shot 60-lying
+adb shell input keyevent KEYCODE_HOME
+if killed_and_back killed-lying; then
+  sleep 3
+  now=$(shown)
+  shot 61-killed-lying
+  if [ -n "$was" ] && [ "$now" = "$was" ]; then
+    pass "opened again lying down, Android shows its paper as it did: $now"
+  else
+    fail "opened again lying down, Android shows its paper as ${now:-nothing}, ${was:-nothing} before"
+    # Whose layer lies over it, and what Android thinks it is still doing.
+    adb shell dumpsys SurfaceFlinger > "$out/grey-layers.txt" 2>&1
+    adb shell dumpsys window > "$out/grey-window.txt" 2>&1
+  fi
+fi
+[ "$form" = tablet ] || { rotate auto; rotate portrait; }
+sleep 2

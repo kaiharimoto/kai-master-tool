@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
@@ -77,6 +78,12 @@ class AiFiles(val root: File) {
         }
         throw UnreadableFile(path)
     }
+
+    /**
+     * [readToChange] as [decode] makes it, [UnreadableFile] too when that makes nothing of it: damaged, or a newer version's,
+     * it is not an empty one, and what is written from nothing would take its place (B660).
+     */
+    fun <T : Any> readToChange(path: String, decode: (String?) -> T?): T = decode(readToChange(path)) ?: throw UnreadableFile(path, again = false)
 
     /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
     fun unreadable(path: String): Boolean = try {
@@ -172,7 +179,7 @@ class AiFiles(val root: File) {
 
     fun addReport(report: SessionReport) = write(
         ReportLog.path(report.deckId),
-        ReportLog.write(ReportLog.add(ReportLog.read(readToChange(ReportLog.path(report.deckId))), report)),
+        ReportLog.write(ReportLog.add(readToChange(ReportLog.path(report.deckId), ReportLog::readOrNull), report)),
     )
 
     fun deleteReports(deckId: String) {
@@ -242,8 +249,20 @@ class AiFiles(val root: File) {
         delete("sessions/${AiMemory.safeId(id)}.json")
         listed.remove("${AiMemory.safeId(id)}.json")
         file("images/${AiMemory.safeId(id)}").deleteRecursively()
-        // Its crew's logs go with it (O.1's review).
-        file("${CrewLog.FOLDER}/${AiMemory.safeId(id)}").deleteRecursively()
+        // Its crew's logs go with it (O.1's review), but for the writes that wait for the person's Keep: what they put in Ai's
+        // knowledge stands there still. They go as the last of them is decided ([CrewReviews]).
+        val crew = file("${CrewLog.FOLDER}/${AiMemory.safeId(id)}")
+        val path = CrewReview.path(id)
+        val was = runCatching { readToChange(path) }
+        val left = was.map(CrewReview::left)
+        if (left.isSuccess && left.getOrNull() == null) {
+            crew.deleteRecursively()
+        } else {
+            val mark = CrewReview.deleted(id)
+            write(mark, "{}")
+            crew.listFiles().orEmpty().filter { it != file(path) && it != file(mark) }.forEach { it.deleteRecursively() }
+            left.getOrNull()?.takeIf { it != was.getOrNull() }?.let { write(path, it) }
+        }
     }
 
     // ---- pictures (1.0.55) ----------------------------------------------------

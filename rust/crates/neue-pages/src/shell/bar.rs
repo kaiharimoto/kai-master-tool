@@ -140,7 +140,10 @@ const UPDATES: ActionStyle = ActionStyle { primary: true, toggled: None, opens: 
 fn claimed(kit: &Kit, claim: Claim) -> Vec<Node> {
     let grid = tokens().grid;
     let mut said = Vec::new();
-    said.extend(claim.subject.map(|subject| kit.title(&subject, false)));
+    // What stands after a long name has its room first (B301).
+    let short = !claim.after.is_empty();
+    let subject = claim.subject.map(|subject| kit.title(&subject, false));
+    said.extend(subject.map(|title| if short { title.weighted(1.0, false) } else { title }));
     said.extend(claim.detail.map(|detail| kit.label(&detail, true)));
     said.extend(claim.after);
     let mut row = vec![Node::row(kit.px((grid.unit * 3) as f32), Bias::CENTER, said).weighted(1.0, true)];

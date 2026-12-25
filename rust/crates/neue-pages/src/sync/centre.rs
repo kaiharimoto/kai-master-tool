@@ -152,6 +152,8 @@ struct Synced {
     stamps: Option<std::collections::HashMap<String, String>>,
     /// The guides' originals that are kept.
     originals: Vec<String>,
+    /// The broken copies of a device's list that sync goes on without from now on.
+    passed: Vec<String>,
 }
 
 /// The window, as a sync's thread reaches it.
@@ -234,6 +236,8 @@ pub struct SyncCenter {
     look_at: Option<i64>,
     /// A phone's window without the keys: the other devices are not asked about until it has them again.
     rests: bool,
+    /// Whether it went by itself as this was last looked at.
+    auto: bool,
     /// The guide open in the reader.
     guide: Option<String>,
     /// How often a book changed here, how often it had when the last sync began, and which place that was with.
@@ -270,6 +274,7 @@ impl Held for SyncCenter {
             send_at: None,
             look_at: None,
             rests: false,
+            auto: true,
             guide: None,
             books: 0,
             checked: None,
@@ -340,6 +345,7 @@ impl Job {
             art: Art::default(),
             stamps: None,
             originals: Vec::new(),
+            passed: Vec::new(),
         };
         out.done = match self.prefs.service.as_str() {
             FOLDER => {
@@ -369,8 +375,8 @@ impl Job {
             clock: self.clock(),
         };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        let (done, changed, waiting, art) = run_once(place, &self.at, &who, window, Some(&mut known));
-        (out.changed, out.waiting, out.art) = (changed, waiting, art);
+        let (done, changed, waiting, art, passed) = run_once(place, &self.at, &who, window, Some(&mut known));
+        (out.changed, out.waiting, out.art, out.passed) = (changed, waiting, art, passed);
         if let (Ok(report), Some(state)) = (&done, memory::on_disk(&self.root)) {
             let within = format!("{GUIDE_RECOVERY}/");
             let kept = state.items.0.iter().filter(|(path, v)| path.starts_with(&within) && v.content().is_some());
@@ -534,6 +540,12 @@ impl SyncCenter {
 
     fn synced(&mut self, app: &mut App, ended: Synced) {
         reload(app, &ended.changed);
+        if let Some(name) = ended.passed.first() {
+            app.note(format!(
+                "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
+                 in NeueMasterTool/devices."
+            ));
+        }
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
             None => {}
@@ -680,7 +692,8 @@ pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Optio
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
         centre.watch(app);
         centre.look_at = Some((centre.clock)() + centre.looks_every(app));
-        if SyncCenter::prefs(app).auto {
+        centre.auto = SyncCenter::prefs(app).auto;
+        if centre.auto {
             centre.request(app, Request::Save);
         }
     });
@@ -704,6 +717,12 @@ pub fn follow(app: &mut App) -> bool {
         centre.watch(app);
         let now = (centre.clock)();
         let auto = SyncCenter::prefs(app).auto;
+        if auto && !std::mem::replace(&mut centre.auto, auto) {
+            // Turned on: what changed here while it was off goes now, and what the others wrote comes (B360).
+            centre.request(app, Request::Save);
+            any = true;
+        }
+        centre.auto = auto;
         if centre.send_at.is_some_and(|at| now >= at) {
             centre.send_at = None;
             if auto {

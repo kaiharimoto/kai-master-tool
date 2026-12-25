@@ -32,23 +32,25 @@ impl Redacted {
 /// `redact(text, s, opponent, aiSeat, catalog)`.
 #[must_use]
 pub fn redact(text: &str, s: &DuelState, opponent: i32, ai_seat: i32, catalog: &dyn DuelCatalog) -> Redacted {
-    Redactor::new(names(s, opponent, ai_seat, catalog)).once(text)
+    redactor(s, opponent, ai_seat, catalog).once(text)
 }
 
-fn longest_first(names: &mut [String]) {
-    names.sort_by_key(|n| std::cmp::Reverse(kotlin::length(n)));
+fn longest_first<S: AsRef<str>>(names: &mut [S]) {
+    names.sort_by_key(|n| std::cmp::Reverse(kotlin::length(n.as_ref())));
 }
 
 /// `names(s, opponent, aiSeat, catalog)`: the names that may not be said, the longest first, then their short forms. A
-/// name the opponent sees anywhere is not secret.
+/// name that lies open to both seats is not secret; one the opponent alone sees, in their own hand, would tell them of Ai's
+/// and Ai of theirs.
 #[must_use]
 pub fn names(s: &DuelState, opponent: i32, ai_seat: i32, catalog: &dyn DuelCatalog) -> Vec<String> {
     if s.solo || opponent == ai_seat {
         return Vec::new();
     }
     let visible = |uid: i32| DuelSight::sees(s, uid, Some(opponent));
-    let seen: Vec<String> =
-        s.cards.values().filter(|c| visible(c.uid)).map(|c| kotlin::lowercase(&name_of(catalog, c))).collect();
+    let known = |uid: i32| DuelSight::sees(s, uid, Some(ai_seat));
+    let open = s.cards.values().filter(|c| known(c.uid) && visible(c.uid));
+    let seen: Vec<String> = open.map(|c| kotlin::lowercase(&name_of(catalog, c))).collect();
     let mut secret = ai::distinct(
         s.cards
             .values()
@@ -57,7 +59,9 @@ pub fn names(s: &DuelState, opponent: i32, ai_seat: i32, catalog: &dyn DuelCatal
             .filter(|n| kotlin::length(n) >= 3 && !n.starts_with('#') && !seen.contains(&kotlin::lowercase(n))),
     );
     longest_first(&mut secret);
-    let every = ai::distinct(s.cards.values().filter(|c| !c.token).map(|c| name_of(catalog, c)));
+    // Of the cards Ai's seat knows: what it says is cut the same whatever the other seat hides.
+    let its = s.cards.values().filter(|c| !c.token && (c.owner == ai_seat || known(c.uid)));
+    let every = ai::distinct(its.map(|c| name_of(catalog, c)));
     let mut short = short_names(&secret, &seen, &every);
     short.retain(|n| !secret.contains(n));
     longest_first(&mut short);
@@ -68,7 +72,36 @@ pub fn names(s: &DuelState, opponent: i32, ai_seat: i32, catalog: &dyn DuelCatal
 /// `redactor(s, opponent, aiSeat, catalog)`.
 #[must_use]
 pub fn redactor(s: &DuelState, opponent: i32, ai_seat: i32, catalog: &dyn DuelCatalog) -> Redactor {
-    Redactor::new(names(s, opponent, ai_seat, catalog))
+    let names = names(s, opponent, ai_seat, catalog);
+    let over = if names.is_empty() { Vec::new() } else { over(&names, &seen(s, opponent, catalog)) };
+    Redactor::new(names, over)
+}
+
+/// `seen(s, opponent, catalog)`: the names of the cards the opponent sees.
+#[must_use]
+pub fn seen(s: &DuelState, opponent: i32, catalog: &dyn DuelCatalog) -> Vec<String> {
+    let visible = s.cards.values().filter(|c| DuelSight::sees(s, c.uid, Some(opponent)));
+    ai::distinct(visible.map(|c| name_of(catalog, c)))
+}
+
+/// `over(names, seen)`: those of `seen` that hold one of the hidden `names`. They are passed over whole, for with a hidden name
+/// cut out of it a card everyone reads would say which card that is. A hidden name itself, seen by the other seat alone, is no
+/// such one.
+#[must_use]
+pub fn over(names: &[String], seen: &[String]) -> Vec<String> {
+    let hidden: Vec<Vec<u32>> = names.iter().map(|name| folding(name)).collect();
+    let itself = |name: &str| hidden.contains(&folding(name));
+    seen.iter().filter(|name| !itself(name) && hidden.iter().any(|hidden| holds(name, hidden))).cloned().collect()
+}
+
+/// Whether a name holds a hidden one, or several of it.
+fn holds(name: &str, hidden: &[u32]) -> bool {
+    let name: Vec<char> = name.chars().collect();
+    (0..name.len()).any(|at| ends(&name, hidden, at).is_some())
+}
+
+fn folding(name: &str) -> Vec<u32> {
+    name.chars().map(folded).collect()
 }
 
 /// A code point as Java's `CASE_INSENSITIVE | UNICODE_CASE` compares it.
@@ -81,14 +114,24 @@ fn wordy(c: Option<&char>) -> bool {
     c.is_some_and(|c| kotlin::is_letter_code_point(u32::from(*c)) || kotlin::is_number_code_point(u32::from(*c)))
 }
 
-/// Where a name of these folded letters, standing as words, ends when it starts at `at`.
-fn ends(text: &[char], name: &[u32], at: usize) -> Option<usize> {
+/// Where these folded letters end when they start at `at`, with no letter before them.
+fn spelt(text: &[char], name: &[u32], at: usize) -> Option<usize> {
     if at > 0 && wordy(text.get(at - 1)) {
         return None;
     }
     let end = at + name.len();
-    let there = text.get(at..end)?;
-    (there.iter().zip(name).all(|(c, n)| folded(*c) == *n) && !wordy(text.get(end))).then_some(end)
+    text.get(at..end)?.iter().zip(name).all(|(c, n)| folded(*c) == *n).then_some(end)
+}
+
+/// Where a name of these folded letters, standing as words, one of it or more, ends when it starts at `at`.
+fn ends(text: &[char], name: &[u32], at: usize) -> Option<usize> {
+    let end = spelt(text, name, at)?;
+    // "Herons", "Foxes": more than one of a card names it as well as one does.
+    let more = |letters: &[char]| {
+        let there = text.get(end..end + letters.len())?;
+        there.iter().zip(letters).all(|(c, n)| folded(*c) == folded(*n)).then_some(end + letters.len())
+    };
+    [more(&['e', 's']), more(&['s']), Some(end)].into_iter().flatten().find(|end| !wordy(text.get(*end)))
 }
 
 const OPEN: [char; 2] = ['[', '['];
@@ -99,6 +142,8 @@ const CLOSE: [char; 2] = [']', ']'];
 pub struct Redactor {
     /// `names`.
     pub names: Vec<String>,
+    /// `over`: the names that stand as they are written ([`over`]).
+    pub over: Vec<String>,
     kept: RefCell<HashMap<String, Redacted>>,
 }
 
@@ -106,10 +151,10 @@ impl Redactor {
     /// `KEEP`: the texts whose answers are kept.
     const KEEP: usize = 512;
 
-    /// `Redactor(names)`.
+    /// `Redactor(names, over)`.
     #[must_use]
-    pub fn new(names: Vec<String>) -> Self {
-        Self { names, kept: RefCell::default() }
+    pub fn new(names: Vec<String>, over: Vec<String>) -> Self {
+        Self { names, over, kept: RefCell::default() }
     }
 
     /// `redact(text)`: [`Self::once`], its answer kept.
@@ -130,16 +175,89 @@ impl Redactor {
     /// `once(text)`: `text` with every hidden name "a card", and the names that stood in it.
     #[must_use]
     pub fn once(&self, text: &str) -> Redacted {
-        let mut out: Vec<char> = text.chars().collect();
+        let mut parts = vec![Part { text: text.chars().collect(), passed: false }];
         let mut hidden = Vec::new();
+        let mut left: Vec<&String> = self.over.iter().collect();
+        longest_first(&mut left);
         for name in &self.names {
-            let folded: Vec<u32> = name.chars().map(folded).collect();
-            if let Some(next) = without(&out, &folded) {
+            let folded = folding(name);
+            // A name to pass over comes just before the first hidden one it holds.
+            let (here, later): (Vec<_>, Vec<_>) = left.into_iter().partition(|over| holds(over, &folded));
+            left = later;
+            for over in here {
+                let over = folding(over);
+                parts = parts.into_iter().flat_map(|part| part.around(&over)).collect();
+            }
+            let mut found = false;
+            for part in parts.iter_mut().filter(|part| !part.passed) {
+                if let Some(next) = without(&part.text, &folded) {
+                    (part.text, found) = (next, true);
+                }
+            }
+            if found {
                 hidden.push(name.clone());
-                out = next;
             }
         }
-        Redacted { text: out.into_iter().collect(), hidden }
+        Redacted { text: parts.into_iter().flat_map(|part| part.text).collect(), hidden }
+    }
+
+    /// `arriving(text)`: `text` as it stands while more of it comes, redacted: a name begun at its end waits until it is told
+    /// whether it is one, so the first words of a card's name are not read before the last ones make it a secret.
+    #[must_use]
+    pub fn arriving(&self, text: &str) -> String {
+        let chars: Vec<char> = text.chars().collect();
+        let names: Vec<Vec<u32>> = self.names.iter().map(|name| folding(name)).collect();
+        let over: Vec<Vec<u32>> = self.over.iter().map(|name| folding(name)).collect();
+        let longest = names.iter().chain(&over).map(Vec::len).max().unwrap_or(0);
+        let begun = |at: &usize| {
+            let end = &chars[*at..];
+            let begins =
+                |name: &Vec<u32>| name.len() > end.len() && end.iter().zip(name).all(|(c, n)| folded(*c) == *n);
+            let first = !wordy(at.checked_sub(1).and_then(|before| chars.get(before)));
+            first && names.iter().chain(&over).any(begins)
+        };
+        if let Some(from) = (chars.len().saturating_sub(longest)..chars.len()).find(begun) {
+            let told: String = chars[..from].iter().collect();
+            return self.once(told.strip_suffix("[[").unwrap_or(&told)).text;
+        }
+        // "Foxe" is "Foxes" but for a letter: more than one of a card, one of them whole.
+        let Some((last, before)) = chars.split_last().filter(|(last, _)| folded(**last) == folded('e')) else {
+            return self.once(text).text;
+        };
+        let ends =
+            |name: &Vec<u32>| before.len().checked_sub(name.len()).is_some_and(|at| spelt(before, name, at).is_some());
+        let several = names.iter().any(ends);
+        let told: String = before.iter().chain((!several).then_some(last)).collect();
+        self.once(&told).text
+    }
+}
+
+/// Words still to be read, or a name passed over, which stands as it is.
+struct Part {
+    text: Vec<char>,
+    passed: bool,
+}
+
+impl Part {
+    /// These words with every whole `name` in them a part of its own, passed over.
+    fn around(self, name: &[u32]) -> Vec<Part> {
+        if self.passed {
+            return vec![self];
+        }
+        let (mut out, mut open) = (Vec::new(), Vec::new());
+        let mut at = 0;
+        while at < self.text.len() {
+            if let Some(end) = spelt(&self.text, name, at).filter(|end| !wordy(self.text.get(*end))) {
+                out.push(Part { text: std::mem::take(&mut open), passed: false });
+                out.push(Part { text: self.text[at..end].to_vec(), passed: true });
+                at = end;
+            } else {
+                open.push(self.text[at]);
+                at += 1;
+            }
+        }
+        out.push(Part { text: open, passed: false });
+        out
     }
 }
 

@@ -5,17 +5,20 @@
 //! that runs, as Kotlin's scripts do, waits for their port (R6.8a). How GitHub is asked is the window's to hand over
 //! ([`fetched_by`], [`installers_by`]); a scene and a test have no way to it, and it is never reached from one.
 
-use neue_core::edition::{self, NAME};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
+use neue_core::crash::crash_status::release_notes_book as notes_book;
+use neue_core::edition::{self, NAME};
 use neue_core::kotlin;
+use neue_core::operator::unattended;
 use neue_core::update::download::Wanted;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Update};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use crate::installers;
@@ -156,6 +159,7 @@ fn machine(app: &App) -> (DesktopOs, Option<CpuArch>) {
 /// and is told whatever the answer is.
 pub fn check(app: &mut App, asked: bool) {
     let (version, waker, (os, arch)) = (app.version.clone(), app.waker.clone(), machine(app));
+    let root = app.folder.clone();
     let words = app.with(|updates: &mut Updates, _| {
         if updates.checking {
             return None;
@@ -167,8 +171,10 @@ pub fn check(app: &mut App, asked: bool) {
         updates.checking = true;
         let run = move || {
             let newest = fetch().map(|release| release.into_iter().collect::<Vec<Release>>());
-            let newer = newest
-                .and_then(|all| edition::THIS.track().newest(&all, &version, os, arch).map_err(|why| why.to_string()));
+            if let (Some(root), Ok(read)) = (&root, &newest) {
+                keep_notes(root, read);
+            }
+            let newer = newest.map(|all| edition::THIS.track().newest(&all, &version, os, arch));
             // The app may have closed; then there is no one to tell.
             let _ = tell.send((asked, newer));
             waker.wake();
@@ -181,6 +187,19 @@ pub fn check(app: &mut App, asked: bool) {
     if let Some(words) = words {
         app.note(words);
     }
+}
+
+/// `ReleaseNotesFile.keep`: the notes of `releases` put with those read before, where `desk_crashes` reads which release mended a
+/// crash. A folder that cannot be written costs that alone.
+fn keep_notes(root: &DataRoot, releases: &[Release]) {
+    let said = |of: &Release| Some((edition::THIS.track().version_of(&of.tag_name)?, of.notes.clone()));
+    let fresh: Vec<(String, String)> = releases.iter().filter_map(said).collect();
+    if fresh.is_empty() {
+        return;
+    }
+    let kept = root.read(notes_book::PATH).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+    let all = notes_book::encode(&notes_book::merge(&notes_book::decode(kept.as_deref()), &fresh));
+    let _ = root.create_dir(unattended::UPDATES).and_then(|()| root.write(notes_book::PATH, all.as_bytes()));
 }
 
 /// What GitHub answered since this was last asked, put where it is shown and said. Whether there was anything.
@@ -410,6 +429,28 @@ impl Dialog for Newer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two answers' notes stand beside each other, the newer word of one version in the older's place (B359).
+    #[test]
+    fn the_notes_of_every_release_read_are_kept() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let release = |version: &str, notes: &str| Release {
+            version_name: version.into(),
+            tag_name: format!("{}{version}", edition::THIS.track().prefix),
+            notes: notes.into(),
+            html_url: String::new(),
+            pre_release: true,
+            assets: Vec::new(),
+        };
+        keep_notes(&root, &[]);
+        assert!(root.read(notes_book::PATH).is_err(), "nothing was read");
+        keep_notes(&root, &[release("0.4.1", "First"), Release { tag_name: "another-1".into(), ..release("1", "No") }]);
+        keep_notes(&root, &[release("0.4.2", "Fixes crash 1a2b"), release("0.4.1", "Said again")]);
+        let kept = String::from_utf8(root.read(notes_book::PATH).expect("kept")).expect("words");
+        let of = |version: &str, notes: &str| (version.to_string(), notes.to_string());
+        assert_eq!(notes_book::decode(Some(&kept)), [of("0.4.1", "Said again"), of("0.4.2", "Fixes crash 1a2b")]);
+    }
 
     #[test]
     fn an_address_holds_every_letter_it_was_given() {

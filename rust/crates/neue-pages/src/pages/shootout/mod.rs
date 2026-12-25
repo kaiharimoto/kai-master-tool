@@ -194,25 +194,13 @@ impl Page for Shootout {
         }
     }
 
-    fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let mut changed = app.with(|s: &mut Shootouts, app| s.follow_builder(app));
-        let Some(s) = app.held::<Shootouts>() else { return changed };
-        let on = ((s.view, s.versus.phase), s.reads);
-        if self.on != Some(on) {
-            if self.on.is_some_and(|was| was.0 != on.0) {
-                app.scrolls.remove(BODY);
-            }
-            changed |= self.on.is_some();
-            self.on = Some(on);
-            app.with(|s: &mut Shootouts, _| (s.one, s.partners) = (None, false));
-        }
-        if self.writing.as_ref().is_some_and(|w| kept(app, &w.name).is_none()) {
-            self.writing = None;
-            changed = true;
-        }
-        changed | self.hover(app, drawn)
+    fn prepare(&mut self, app: &mut App) {
+        self.follows(app);
     }
 
+    fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        self.follows(app) | self.hover(app, drawn)
+    }
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
         match input {
             Input::Moved(x, y) => {
@@ -439,6 +427,26 @@ impl Shootout {
             _ => return false,
         }
         true
+    }
+
+    /// What was chosen elsewhere since: another deck in the builder, another view, a field that is gone. Whether anything was.
+    fn follows(&mut self, app: &mut App) -> bool {
+        let mut changed = app.with(|s: &mut Shootouts, app| s.follow_builder(app));
+        let Some(s) = app.held::<Shootouts>() else { return changed };
+        let on = ((s.view, s.versus.phase), s.reads);
+        if self.on != Some(on) {
+            if self.on.is_some_and(|was| was.0 != on.0) {
+                app.scrolls.remove(BODY);
+            }
+            changed |= self.on.is_some();
+            self.on = Some(on);
+            app.with(|s: &mut Shootouts, _| (s.one, s.partners) = (None, false));
+        }
+        if self.writing.as_ref().is_some_and(|w| kept(app, &w.name).is_none()) {
+            self.writing = None;
+            changed = true;
+        }
+        changed
     }
 
     /// The card under the pointer read, and the one it left let go. Whether what is read changed.
@@ -694,7 +702,7 @@ impl<'a> Sheet<'a> {
 
     /// A key's name, where there are keys.
     fn cap(&self, words: &str) -> Option<Node> {
-        (!self.touch).then(|| self.kit.keys(words))
+        (!self.phone && self.kit.has_keys()).then(|| self.kit.keys(words))
     }
 
     fn key(&self, action: DeskAction) -> Option<Node> {

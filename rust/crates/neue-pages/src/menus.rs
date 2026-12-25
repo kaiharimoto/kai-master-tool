@@ -262,7 +262,7 @@ fn saved_versions(app: &App) -> Vec<Row> {
         let back = move |app: &mut App| {
             app.builder.set_cards(deck.clone(), &format!("Put v{n} back. Save to keep it."));
         };
-        Row::new(format!("v{n}"), format!("v{n} \u{b7} {}", library::day(version.at)), back)
+        Row::new(format!("v{n}"), format!("v{n} \u{b7} {}", library::day_of(version.at, app.zone)), back)
             .hint(if current { "Now" } else { "Put back" })
             .unless(current, "")
     };

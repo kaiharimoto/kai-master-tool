@@ -82,7 +82,7 @@ fn played(r: &DuelRecord, watch: &mut dyn FnMut(&RoomTable, usize)) {
             (Some(seat @ 0..=1), n) if n != 12 => {
                 let action = as_sent(&t, seat, &e.action);
                 let intent = Intent::new(0, vec![action], true);
-                t = t.intent(seat, &intent, 5, &Provenance::default()).expect("a table").table;
+                t = t.intent(seat, &intent, 5, &Provenance::default(), None).expect("a table").table;
                 if n == 6 {
                     t = t.ask_take_back(seat).answer_take_back(1 - seat, true).expect("a table").table;
                 }

@@ -40,16 +40,30 @@ pub struct Counted {
     /// What they were counted over: the deck, its groups, the questions and the pool.
     of: Option<(Deck, DeckGroups, Vec<HandGoal>, usize)>,
     odds: Vec<Option<Odds>>,
+    /// What each says of the cards it names that the deck has none of.
+    gone: Vec<String>,
     /// The deck the odds now are of, what they are, and what they were before it (`Since`).
     deck: Option<Deck>,
-    now: Vec<(String, Option<f64>)>,
-    before: Vec<(String, Option<f64>)>,
+    now: Vec<(HandGoal, Option<f64>)>,
+    before: Vec<(HandGoal, Option<f64>)>,
 }
 
 impl BuilderState {
     fn asking<T>(&self, ask: impl FnOnce(Over<'_>) -> T) -> T {
         let name = |id: CardId| self.cards.by_id(id).map(|card| card.name.clone());
-        ask(Over { main: &self.deck.main, groups: &self.groups.groups, name: &name, searchers: None })
+        // A Main Deck card of the pool: one the deck has lost is counted as nought copies, and named (B601).
+        let known = |said: &str| {
+            let card = self.cards.by_name(said).filter(|card| kotlin::equals_ignore_case(&card.name, said));
+            card.is_some_and(|card| card.required_section() == DeckSection::Main)
+        };
+        let known: Option<&dyn Fn(&str) -> bool> = Some(&known);
+        ask(Over { main: &self.deck.main, groups: &self.groups.groups, name: &name, searchers: None, known })
+    }
+
+    /// What a question says of the cards it names that the deck has none of (`gone`); nothing where it has them all.
+    fn gone(&self, goal: &HandGoal) -> String {
+        let gone = self.asking(|over| goal_count::absent(goal, over));
+        gone.iter().fold(String::new(), |said, name| said + " \u{b7} " + name + ": no copy in this deck")
     }
 
     /// Each question's odds over the deck as it stands, none for one whose condition no longer reads (`goalOdds`).
@@ -62,6 +76,7 @@ impl BuilderState {
         };
         if !kept.of.as_ref().is_some_and(same) {
             kept.odds = goals.iter().map(|goal| self.asking(|over| goal_count::odds(goal, over).ok())).collect();
+            kept.gone = goals.iter().map(|goal| self.gone(goal)).collect();
             kept.of = Some((self.deck.clone(), groups.clone(), goals.clone(), pool));
         }
         kept.odds.clone()
@@ -70,12 +85,16 @@ impl BuilderState {
     /// What each of `odds` was going first before the deck's last edit, while the questions have been in view.
     fn before(&self, odds: &[Option<Odds>]) -> Vec<Option<f64>> {
         let (kept, goals) = (&mut *self.counted.borrow_mut(), &self.groups.goals);
+        let now = || goals.iter().zip(odds).map(|(goal, odds)| (goal.clone(), odds.map(|o| o.first))).collect();
         if kept.deck.as_ref() != Some(&self.deck) {
-            kept.before = std::mem::take(&mut kept.now);
-            kept.now = goals.iter().zip(odds).map(|(g, odds)| (g.id.clone(), odds.map(|o| o.first))).collect();
+            kept.before = std::mem::replace(&mut kept.now, now());
             kept.deck = Some(self.deck.clone());
+        } else if !kept.now.iter().map(|(goal, _)| goal).eq(goals) {
+            // Asked, or asked otherwise, since the last edit: what it comes to now is what the next one is measured from (B602).
+            kept.now = now();
         }
-        let before = |goal: &HandGoal| kept.before.iter().find(|(was, _)| *was == goal.id).and_then(|(_, odds)| *odds);
+        // One asked otherwise since has nothing before it that is its own.
+        let before = |goal: &HandGoal| kept.before.iter().find(|(was, _)| was == goal).and_then(|(_, odds)| *odds);
         goals.iter().map(before).collect()
     }
 
@@ -162,8 +181,15 @@ pub(crate) fn strip(kit: &Kit, state: &BuilderState, trailing: Option<Node>) -> 
     let grid = tokens().grid;
     let counted = state.questions();
     let before = state.before(&counted);
-    for ((goal, odds), before) in goals.iter().zip(counted).zip(before) {
-        let mut line = vec![kit.words_line(named(goal, "A question"), false, TextAlign::Left).weighted(1.0, true)];
+    let gone = state.counted.borrow().gone.clone();
+    for (((goal, odds), before), gone) in goals.iter().zip(counted).zip(before).zip(gone) {
+        let name = named(goal, "A question");
+        let name = if gone.is_empty() {
+            kit.words_line(name, false, TextAlign::Left)
+        } else {
+            kit.words(&format!("{name}{gone}"), false, false)
+        };
+        let mut line = vec![name.weighted(1.0, true)];
         match odds {
             None => line.push(column(kit, "\u{2013}", (Role::Text, true), FIGURE * 2.0, TextAlign::Right)),
             Some(odds) => {
@@ -343,7 +369,8 @@ impl Dialog for Goal {
         form.push(match self.comes_to(&app.builder) {
             Err(why) => kit.words(&why, false, false),
             Ok(Some(odds)) if !self.asked.is_empty() => {
-                let words = format!("{} going first \u{b7} {} going second", full(odds.first), full(odds.second));
+                let gone = app.builder.gone(&self.asked);
+                let words = format!("{} going first \u{b7} {} going second{gone}", full(odds.first), full(odds.second));
                 kit.words(&words, true, false)
             }
             Ok(_) => kit.words("Ask something to see what it comes out at.", false, true),

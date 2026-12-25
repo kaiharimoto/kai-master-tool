@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use neue_core::ai::crew::crew_clearing::EndedCrew;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
@@ -24,6 +25,7 @@ pub struct Kept {
     pub tray: Vec<Row>,
     pub writes: Vec<CrewWrite>,
     pub elsewhere: Vec<CrewHistory>,
+    pub cleared: Vec<EndedCrew>,
     pub reviewed: u64,
     pub did: Vec<String>,
     pub refuses: Option<String>,
@@ -73,6 +75,10 @@ impl Acts {
 }
 
 impl Engine for Acts {
+    fn with_ai(&self, on: bool, heavy: bool) {
+        self.did(format!("with Ai {on} {heavy}"));
+    }
+
     fn shown(&self, of: &str) -> Option<CrewSnapshot> {
         self.at(|kept| kept.shown.iter().find(|(id, _)| id == of).map(|(_, crew)| crew.clone()))
     }
@@ -137,6 +143,10 @@ impl Engine for Acts {
 
     fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
         self.at(|kept| kept.elsewhere.clone())
+    }
+
+    fn cleared(&self, _: &str) -> Vec<EndedCrew> {
+        self.at(|kept| kept.cleared.clone())
     }
 
     fn routed(&self) -> Option<Routed> {

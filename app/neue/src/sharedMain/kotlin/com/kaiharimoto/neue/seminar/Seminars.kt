@@ -252,13 +252,15 @@ class Seminars(private val h: NeueHolders) {
      */
     fun transcribe(deck: String, id: String, again: Boolean = false) {
         if (!SeminarSpeech.canTranscribe || listenJob?.isActive == true || "$deck/$id" in converting) return
+        // Being deleted: its file may still stand for a moment.
+        if (synchronized(gone) { "$deck/$id" in leaving }) return
+        // Kept again since it was deleted.
+        if (files.file(SeminarPaths.path(deck, id)).exists()) comesBack(deck, id)
         val model = h.ai.voiceModel
         if (Voice.needsModel(model)) {
             h.neue.note = Note("To write a seminar out, download the voice model first (Settings › Voice)")
             return
         }
-        // Kept again since it was deleted.
-        if (files.file(SeminarPaths.path(deck, id)).exists()) comesBack(deck, id)
         listenJob = scope.launch {
             try {
                     listen(deck, id, model, again)
@@ -500,12 +502,19 @@ class Seminars(private val h: NeueHolders) {
      */
     fun delete(s: Seminar, soundOnly: Boolean) {
         if (recorder?.id == s.id) return
-        if (!soundOnly) forget(s.deck, s.id)
+        if (!soundOnly) {
+            forget(s.deck, s.id)
+            synchronized(gone) { leaving += "${s.deck}/${s.id}" }
+        }
         val running = listenJob?.takeIf { listening?.id == s.id }
         running?.cancel()
         scope.launch {
             running?.join()
-            withContext(Dispatchers.IO) { deleteFiles(s, soundOnly) }
+            try {
+                withContext(Dispatchers.IO) { deleteFiles(s, soundOnly) }
+            } finally {
+                synchronized(gone) { leaving -= "${s.deck}/${s.id}" }
+            }
             if (!soundOnly && reading?.id == s.id) reading = null
             h.neue.note = Note(if (soundOnly) "The seminar's sound is deleted; its text is kept" else "Seminar deleted")
             refresh()
@@ -518,6 +527,9 @@ class Seminars(private val h: NeueHolders) {
     /** Seminars whose sound was deleted this run ("deck/id"): one being made small then is not put back. Guarded by [gone]. */
     private val silenced = HashSet<String>()
 
+    /** Seminars whose files are being deleted now ("deck/id"). Guarded by [gone]. */
+    private val leaving = HashSet<String>()
+
     /** [id] of [deck] (every seminar of it, when [id] is null) is deleted: nothing writes it again. */
     internal fun forget(deck: String, id: String? = null) {
         synchronized(gone) { gone += if (id == null) "$deck/" else "$deck/$id" }
@@ -527,7 +539,7 @@ class Seminars(private val h: NeueHolders) {
      * [deck] is there again under its own id — by Undo, from a backup or another device (B344): its seminars are written as any
      * other's, and [id] too, where that is kept again.
      */
-    private fun comesBack(deck: String, id: String? = null) = synchronized(gone) {
+    internal fun comesBack(deck: String, id: String? = null) = synchronized(gone) {
         gone -= "$deck/"
         if (id != null) gone -= "$deck/$id"
     }
@@ -626,7 +638,7 @@ class Seminars(private val h: NeueHolders) {
             } catch (e: IOException) {
                 Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${it.message}") }
+        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${Background.kind(it)}") }
     }
 
     /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. */
@@ -672,7 +684,7 @@ class Seminars(private val h: NeueHolders) {
                     f.delete()
                     twin?.delete()
                     DiagnosticLog.event("A seminar the app closed on was kept (${working.id}, ${working.durationMs} ms)")
-                }.onFailure { DiagnosticLog.event("A seminar could not be recovered (${f.name}): ${it.message}") }
+                }.onFailure { DiagnosticLog.event("A seminar could not be recovered (${f.name}): ${Background.kind(it)}") }
             }
         }
     }
@@ -680,7 +692,7 @@ class Seminars(private val h: NeueHolders) {
     /** [s] written to its synced file: true when it was. Only [saveIfKept] calls it. */
     private fun save(s: Seminar): Boolean =
         runCatching { files.write(SeminarPaths.path(s.deck, s.id), SeminarCodec.write(s)) }
-            .onFailure { DiagnosticLog.event("A seminar could not be written: ${it.message}") }
+            .onFailure { DiagnosticLog.event("A seminar could not be written: ${Background.kind(it)}") }
             .isSuccess
 
     /** Every hook, on the frame thread, as the person's state changes. */
