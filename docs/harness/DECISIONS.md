@@ -1201,3 +1201,15 @@ decisions are at the top of each section, each with its date (UTC).
 - **A library that could not be fetched is asked for again, and an APK is signed once** (25 December): run 51829048264 lost its phone's part to a server
   with too many callers. `tools/rewrite/gradle-again.sh` asks up to three times where the fetching failed, never where the code did.
 - **Kotlin's one way to write every file waits** (B1082, B1083; critic A's three points): a refused write is thrown now where it was silent, and three callers stopped for it.
+- **The bug list says at its top what is open today** (25 December, 19:41 UTC), written from its rows by `tools/rewrite/open-bugs.py`. r67c read every row below
+  B500 against the code of both apps and r76b every row from there; where they and a row disagreed, the code's state stands in the row. 45 are open in the Rust
+  app: three serious, of which two came with B900's mend and go with it after the switch, and B105 is being mended in both.
+- **A friend may look through their own Deck in the Lounge** (B1095, 25 December): the host sends a player who opens their own Deck its cards by name, to that seat
+  alone, never their order, a place or anything a later draw could be matched to. Found by r712 on a friend's first evening; both apps, and rel-security reads it.
+- **What a conversation keeps of a tool's call can always be saved** (B1097): a number too large to be written is refused to the model in words and kept as text.
+- **A sync's mend goes into Kotlin whole or not at all** (B1088, reviewer C's play): alone, beside an app of 1.2.23 or older, it loses a chosen look 31 times in 300.
+- **The walk in other letters may build the app that takes the old one's place** (`windows-letters.yml`), as the switch trial does: neither can write to GitHub,
+  and `packaging.rs` holds both to that.
+- **What the app asks of the network before anybody agrees** (rel-security, watched in a closed network): the list of cards and small pictures, the printings and the
+  banned lists, and whether there is a newer version. Saying so in the setup and in Settings waits until after the switch, as those pages are Kotlin's. The
+  published privacy page is wrong in three places; the one that should stand is `docs/release/privacy-page.html`, and only kai puts it up.
