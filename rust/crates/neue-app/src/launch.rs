@@ -12,6 +12,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use neue_core::edition::{self, Edition};
 use neue_core::operator::{operator_log, unattended};
@@ -187,12 +188,19 @@ fn own(name: &str) -> String {
     format!("{}/{name}", operator_log::FOLDER)
 }
 
+/// The program that runs, by the path it was started at. It is asked for as the app starts and kept: once a package manager has put
+/// another version in its place, Linux gives the path of the file that is gone, and nothing starts by that.
+pub fn program() -> Option<&'static Path> {
+    static STARTED: OnceLock<Option<PathBuf>> = OnceLock::new();
+    STARTED.get_or_init(|| std::env::current_exe().ok()).as_deref()
+}
+
 impl Launches {
     /// This computer's, for the app that runs, whose data is in `root`.
     pub fn new(root: DataRoot) -> Self {
         let home = folder(if HERE == Os::Windows { "APPDATA" } else { "HOME" });
         let config = folder("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|home| home.join(".config")));
-        let exe = std::env::current_exe().ok().and_then(|exe| exe.to_str().map(str::to_string));
+        let exe = program().and_then(|exe| exe.to_str().map(str::to_string));
         // Cargo keeps what it built beside the app in `deps`, and runs a crate's tests from in there.
         let of_cargo = |own: &Path| own.ends_with("deps") || there(&own.join("deps"));
         let built = exe.as_ref().and_then(|exe| Path::new(exe).parent()).is_some_and(of_cargo);
