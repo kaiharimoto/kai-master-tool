@@ -82,6 +82,8 @@ internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = run
 private suspend fun AiState.lightNow(deck: String): SleepRecord {
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
     val n = lastSleep(deck) + 1
+    // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
+    if (files.file(SleepPaths.record(deck, n)).exists()) error("This deck's sleeps could not be read just now, so none was made. Try again.")
     val b = h.builder
     val print = if (deck == b.deckId && !b.dirty && b.deck.main.isNotEmpty()) Ledger.fingerprint(b.deck, b.index::byId) else ""
     val (v, items) = withContext(Dispatchers.Default) { read(view) }

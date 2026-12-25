@@ -1444,6 +1444,18 @@ fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
     assert_eq!(said.matches("could not be read, so it is left as it is").count(), 1, "{said}");
 }
 
+/// Words that are an object and no record of changes: left as they are too, whatever is applied (B1102).
+#[test]
+fn a_record_of_settings_that_says_nothing_known_is_not_written_over() {
+    let mut h = Seat::new();
+    let odd = r#"{"changes":3}"#;
+    h.write("operator/settings.json", odd);
+    h.host.app.update_settings(|s| s.operator.on = true);
+    h.law(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#, "is not known: operator/settings.json");
+    h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"on":false}}}"#);
+    assert_eq!(h.read("operator/settings.json").as_deref(), Some(odd));
+}
+
 /// `aChangeThatCouldNotBeWrittenDownIsKnownAndGoesWithTheNext` (B1102): held at the moment it is written down.
 #[test]
 fn a_change_that_could_not_be_written_down_is_known_and_goes_with_the_next() {

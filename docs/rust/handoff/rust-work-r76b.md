@@ -736,7 +736,7 @@ Nothing was lost but such a word. By reading: a proof's status is the one that m
 and Prep: a row with a word or a field nobody knows is **not saved over**, so what is changed on the Rust app lasts until it closes, and it says so.
 So the two Kotlin releases to come must pass `cargo xtask stored --against <tag>`, or their new fields must be in Rust first.
 
-- **Found by it: B1120**, in both apps. A Sleep that does not read lost its number and its file to the next one.
+- **Found by it: B1141**, in both apps. A Sleep that does not read lost its number and its file to the next one.
 - **The round itself had fallen behind**: it runs only when asked for, and stopped at three places where the app had moved on and the test had not (the
   studies' engine, the backup that is owed, the duel written down as logged). It passes again. Worth running before each release.
 
