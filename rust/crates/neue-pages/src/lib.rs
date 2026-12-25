@@ -62,6 +62,8 @@ pub mod backups;
 pub mod banlists;
 pub mod brain_work;
 pub mod builder;
+#[cfg(test)]
+mod builder_asked;
 mod card_back;
 mod card_menu;
 pub mod carry;

@@ -25,8 +25,7 @@ On 24 December the lead gave 13 to `hunt/platform`.
 - A stop during a summary and a slash command, by the names Kotlin's `AiQueueTest` has (`handoff/rust-work-r713.md`).
 - The full disk that ends the four threads which fetch pictures (R7.2c). Tickets, kept sessions, a let-go phone's nonces, a pairing's
   place and a closed server, in the phone's remote (R6.7f).
-- The logic of the builder that R3 lists without a lane. It is pinned (`neue-lanes/tests/builder_pins.rs`, `decks_pins.rs`) and
-  held by pictures, not asked case by case. The same for `neue_pages::phone` (R5).
+- `neue_pages::phone`, the logic of the builder on a phone (R5), pinned and held by pictures, not asked case by case.
 - Mistakes planted in review that nobody has read again: 865 in Ai's tools (R6.7c), some 816 in the Mapper's pages (R7.5) and those of
   R7.8c, where none was planted at all in the pages themselves.
 

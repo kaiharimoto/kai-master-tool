@@ -1,5 +1,3 @@
-**Never join this branch by its tip: it keeps an older tree. R7.2c is taken by its commit, which this note's last part is about.**
-
 # R7.9a, the guide's reader (`rust-work/r72a-decks`)
 
 **Done.** The reader over the window, custom homes as words and pictures, marks, the editors, Editor Suggestions, Update guide
@@ -65,3 +63,32 @@ the bar and the index, the deck's picture and a guide's files made from the orig
 
 **Not seen.** The Android part is written and has not been compiled: this session has no SDK. No real server was asked, the disk
 was never full (what the system says of it is held by a test), and nothing was run on Windows or a Mac.
+
+# The builder's own logic, asked case by case
+
+**Done.** `fixtures/builder/` holds what Kotlin's builder does with a deck, and `neue-pages/src/builder_asked.rs` plays the same
+scripts and must leave the same after every step. `BuilderFixtureTest` (`:neue`) writes them through the app's own
+`DeckBuilderState`, `NeueDrag`, `CardActions` and `run`, on made-up cards; nothing of Kotlin's app was moved.
+
+| File | What it asks |
+| --- | --- |
+| `edits.json` | every change to the deck, its groups, their sets, a group being drawn up, the questions; undo, redo, History's words, a note's Undo; copies left, and where each card may be let go |
+| `drops.json` | a card carried by a mouse and by a finger, in an even grid, in pieces and in bands; the deck changed meanwhile |
+| `hands.json` | a press on a card, both card menus with every line's words and why it is off, Delete, the arrows, the pool's keys |
+| `kept.json` | another deck in the place of one not saved: Auto save on and off, the question and its answers, a library that refuses |
+| `words.json` | the questions' odds, History's menu, the bands the groups stand in, and where each card rests |
+
+More are drawn with `NEUE_BUILDER_STIR` and asked with `NEUE_BUILDER_ASKED` (`fixtures/README.md`). 600 or more of each agree.
+
+**What to know**
+
+- The scripts are in neue-pages' own tests, not a lane: what they ask is in that crate, much of it not public.
+- A script ends early when two groups stand in one place: Kotlin orders them by ids drawn anew each time.
+- Left out: Auto save's second and a half (its timer is inside a composable; what it writes is asked), the legality line's words,
+  `DeckSized`'s columns and the dock's drag, which are private to composables and keep their pins and pictures; `DecodeSize`, the
+  model of Coil's cache, and where the cursor's caption stands, by which no card can be lost.
+
+**Kept apart from Kotlin on purpose**
+
+- *Save it* pressed while the library cannot be written: the question stays up here, to be answered again; Kotlin's goes.
+- A deleted group's Undo takes back that and nothing later (B760).

@@ -1422,7 +1422,7 @@ impl Host {
             self.told.0 = false;
             // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
             if self.write_deck() {
-                let said = format!("Saved \"{}\".", self.app.builder.name);
+                let said = neue_pages::library::saved_words(&self.app);
                 self.app.builder.say(said);
             }
         }

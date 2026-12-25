@@ -246,7 +246,7 @@ fn failed(app: &mut App, what: &str, why: &str) {
 
 /// Opening a deck replaces the one on the builder (`openDeck`), which is kept first; the one there already is as it stands,
 /// never read again over changes not saved yet.
-fn open_deck(app: &mut App, id: &str) {
+pub(crate) fn open_deck(app: &mut App, id: &str) {
     if app.builder.deck_id.as_deref() == Some(id) {
         app.go(PageId::Builder, None);
     } else {
