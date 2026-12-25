@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"871645dc45656be7c35e48c203dd01702d75370f","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"bbe52d07bc3cb18cad94b5380cea1954a42f619a","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -91,7 +91,7 @@
 "crew-profile":{"file":"crew-profile.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.RunProfile, RunBudget, CrewBudget, CrewForm","cases":235,"sha256":"9155b36037b02e6797006fead85f461f6b732c7cc219e585d63fbcad448ba980"},
 "crew-review":{"file":"crew-review.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewReview, CrewWrite, ReviewTargets","cases":411,"sha256":"a0fe1d9753e99d9958e632cce8d53833e0cbe89f6bf26718073d52fa32970739"},
 "crew-routes":{"file":"crew-routes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Routes, RoutePrefs","cases":278,"sha256":"3aea368d206142913357da1772da83319868e9051271863e60f1f00c7dd5bfd9"},
-"crew-schedules":{"file":"crew-schedules.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Schedules, Schedule","cases":63,"sha256":"a22464e557e369a03863c395512e45549a0e65f233adfcab634793340f5324b2"},
+"crew-schedules":{"file":"crew-schedules.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Schedules, Schedule","cases":81,"sha256":"9017dcbd9341a90f5f98419297c49f4e75f8548b777b39aeccef65f85bb57e78"},
 "crew-words":{"file":"crew-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Assumptions, ConsultBrief, CrewFailure, CrewCarryOn, Taint, Unwatched, CrewRules, CrewEnds","cases":376,"sha256":"31740dd4f6da9db12ed8ad192a49613f1d4edb1b4a5e07b282b775a207bb5f23"},
 "days-typed":{"file":"days-typed.json","kotlin":"com.kaiharimoto.mastertool.core.text.Dates.parseDay","cases":6,"sha256":"baca711978bb02cabc11867ea740a74db32e5132d5f141fca31d3c0aef46c7a7"},
 "deck-editor":{"file":"deck-editor.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckEditor: copyLimit, sectionAccepts, add, addAt, remove, removeAt, move, reorder, reorderTo, moveAt, setCount, removeAll, remainingCopies, isForbidden","cases":73,"sha256":"9adb51221a95c85757deb4858a45f6a48c1694cf8689b2b4e7f5571528fe2a1a"},

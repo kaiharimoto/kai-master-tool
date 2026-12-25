@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEngine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.neue.ai.rootCutOff
 import com.kaiharimoto.neue.ai.recheckMatchups
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
@@ -1188,6 +1189,59 @@ class CrewsTest {
         assertEquals(false, over(), "an app ended now is to ask for them again")
         kept.complete(Unit)
         withTimeout(5_000) { while (!over()) delay(20) }
+    }
+
+    /** A scheduled run of this desk's as the app left it: its brief alone in its conversation, and its swarm's log as given. */
+    private suspend fun scheduled(h: NeueHolders, resume: Boolean, after: List<CrewEntry>): String {
+        val conn = AiConnection("c-night", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = { Three(Collections.synchronizedList(mutableListOf())) }
+        val id = "sched-left-" + UUID.randomUUID()
+        val profile = RunProfile.preset(RunProfile.LOOK_ONLY).copy(resume = resume)
+        val s = Schedule(id = "left", brief = "read three", profile = profile, everyMinutes = Schedules.DAY, desk = h.ai.crews.schedules.desk, lastRun = 1_000, lastConversation = id)
+        h.ai.files.write(Schedules.PATH, Schedules.write(listOf(s)))
+        killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:c-night", before = listOf(
+            CrewEntry(-1, 900, CrewEntry.SUPERVISOR, kind = CrewEntry.PROFILE, text = RunProfile.encode(profile)),
+        ))
+        File(File(File(h.ai.files.root, CrewLog.FOLDER), id), "log-1000.jsonl").appendText(after.joinToString("") { CrewLog.line(it) + "\n" })
+        h.ai.files.saveSession(AiSession(id, title = "Scheduled: read three", turns = listOf(ChatTurn.user("read three").copy(by = Schedules.BY))))
+        return id
+    }
+
+    private suspend fun reported(h: NeueHolders, id: String): AiSession = withTimeout(30_000) {
+        var s = h.ai.files.loadSession(id)
+        while (s == null || s.turns.size < 2) { delay(20); s = h.ai.files.loadSession(id) }
+        s
+    }
+
+    /** B476: an app closed after a scheduled agent's end, or under it, still puts its report in its conversation, once. */
+    @Test
+    fun aScheduledRunsReportIsOwedPastTheAppsEnd() = runBlocking {
+        val h = TestHolders.make(scope)
+        val told = CrewEntry(4, 1_999, "t1", to = CrewEntry.ROOT, kind = CrewEntry.REPORT, text = "There were three.")
+        val done = CrewEntry(5, 2_000, "t1", kind = CrewEntry.ENDED, state = CrewEntry.DONE)
+        val ended = scheduled(h, resume = false, after = listOf(told, done, CrewEntry(6, 2_001, CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, state = CrewEntry.OVER)))
+        h.ai.crews.reopen(now = 3_000)
+        h.ai.crews.schedules.owed()
+        assertEquals("There were three.", reported(h, ended).turns.last().text)
+        h.ai.crews.schedules.owed()
+        delay(300)
+        assertEquals(2, h.ai.files.loadSession(ended)!!.turns.size, "told once")
+        assertEquals(1, File(File(h.ai.files.root, CrewLog.FOLDER), ended).listFiles().orEmpty().count { it.name.startsWith("log-") }, "no other swarm is begun")
+
+        // The app closed under its agent, which goes on: the report comes with its end, and the run is over then.
+        val later = TestHolders.make(scope)
+        val under = scheduled(later, resume = true, after = emptyList())
+        assertEquals(false, later.ai.rootCutOff(under), "nobody there was answering")
+        later.ai.crews.restore(under)
+        // The person has it open, and has said something there.
+        val open = later.ai.files.loadSession(under)!!
+        later.ai.session = open.copy(turns = open.turns + ChatTurn.user("Well?"))
+        later.ai.crews.takenUp.complete(Unit)
+        later.ai.crews.schedules.owed()
+        val whole = withTimeout(30_000) { while (later.ai.session!!.turns.size < 3) delay(20); later.ai.session!! }
+        assertEquals(listOf(Role.USER, Role.ASSISTANT, Role.USER), whole.turns.map { it.role }, "after its brief: ${whole.turns}")
+        withTimeout(10_000) { while (!later.ai.crews.of(under).ended) delay(20) }
     }
 
     /** B459: a root that had said its last words is done, and the run ends with its agents, not when its clock runs out. */

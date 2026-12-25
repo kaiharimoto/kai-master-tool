@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlinx.serialization.Serializable
@@ -48,6 +50,28 @@ object Schedules {
      * there, never evidence, and never the start of a thread to Claude.
      */
     const val BY = "app:schedule"
+
+    /** What a run is said to have come to when its agent left no words at all. */
+    const val NO_REPORT = "The run ended without a report."
+
+    /** Whether [run], a scheduled run's conversation, still waits for its report (B476): nothing stands after its brief. */
+    fun owed(run: AiSession): Boolean = run.turns.lastOrNull()?.by == BY
+
+    /**
+     * What [crew], a scheduled run's, came to: its agent's report, or why it ended. Null while it works, and while it stands
+     * as the app closed under it and may still go on: its report comes then.
+     */
+    fun report(crew: CrewSnapshot): String? {
+        val agent = crew.tasks.firstOrNull() ?: return NO_REPORT
+        if (!agent.state.ended || (agent.state == TaskState.STOPPED && agent.resumable && !crew.over)) return null
+        return agent.report.ifBlank { agent.why }.ifBlank { NO_REPORT }
+    }
+
+    /** [run] with its report [words] kept at [now]: after its brief, before whatever the person said there meanwhile. */
+    fun reported(run: AiSession, words: String, now: Long): AiSession {
+        val after = run.turns.indexOfLast { it.by == BY }.let { if (it < 0) run.turns.size else it + 1 }
+        return run.copy(turns = run.turns.take(after) + ChatTurn.assistant(words, now) + run.turns.drop(after), updatedAt = now)
+    }
 
     /** Under `<data>/ai/`: synced, so every device lists them; a bare array, a shape kept for good. */
     const val PATH = "schedules.json"
