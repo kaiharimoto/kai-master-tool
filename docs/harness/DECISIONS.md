@@ -1022,7 +1022,9 @@ decisions are at the top of each section, each with its date (UTC).
   that is not mended would lose games beside a switched PC.
 - **A conversation that is deleted stops its crew**, and all of the crew's goes but the writes that wait for a Keep. Two branches had each mended half of
   it; the join does both in one step, and a conversation that comes back from a backup writes its crew's log again.
-- **Clearing old crews waits for a clearer yes** (B814). It deletes for good on every device, so it is built only once kai has said yes to those words.
+- **Old crews are cleared 30 days after they end** (B814; kai, 25 December, in so many words): the full log and the agents' conversations go, and one
+  line stays of when, what for, how it ended and what it cost. A crew with a write waiting for a Keep is never cleared, and what a conversation read from
+  outside is kept. It cannot be brought back, so doubt keeps a crew. In the Rust app alone, from the switch on, and not in its first 14 days.
 - **The app asks before it downloads the 2 GB of card pictures** (kai, 24 December), starts only once the person agrees, and *Skip* means no download.
   Both apps, with no new setting: the download waits while the setup's step about it is unanswered. A device whose person has answered, or updated past
   that step, goes on as it does. In Kotlin with the release after the coming one.
