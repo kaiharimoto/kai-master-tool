@@ -47,6 +47,16 @@ pub(crate) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
     if text.is_none() && is_unread(app, path) { Err(unread(path)) } else { Ok(text) }
 }
 
+/// `files.readToChange(path, decode)`: the same as `parse` makes it, refused too when that makes nothing of it: damaged, or a
+/// newer version's, it is not an empty one, and what is written from nothing would take its place.
+pub(super) fn known_as<T>(app: &App, path: &str, parse: impl Fn(Option<&str>) -> Option<T>) -> Result<T, String> {
+    parse(known(app, path)?.as_deref()).ok_or_else(|| {
+        format!(
+            "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it."
+        )
+    })
+}
+
 /// `UnreadableFile`, in words.
 pub(crate) fn unread(path: &str) -> String {
     format!(

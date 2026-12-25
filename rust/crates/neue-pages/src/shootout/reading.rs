@@ -121,9 +121,12 @@ impl Shootouts {
         }
         let guide_path = ai(&ai_memory::path(MemoryKind::Guide, Some(&deck)));
         let ledger_path = ai(&ledger::path(&deck));
+        let unread = "The guide could not be read, so nothing is written over it.";
         let (Ok(guide), Ok(proofs)) = (to_change(app, &guide_path), to_change(app, &ledger_path)) else {
-            return app.note("The guide could not be read, so nothing is written over it.");
+            return app.note(unread);
         };
+        // Proofs that say nothing this version knows are as little an empty list.
+        let Some(was) = ledger::read_or_none(proofs.as_deref()) else { return app.note(unread) };
         let doc = guide
             .as_deref()
             .filter(|text| !neue_core::kotlin::is_blank(text))
@@ -132,7 +135,7 @@ impl Shootouts {
         next.entries.retain(|entry| !shootout_write_up::is_ours(entry, self.opponent_name()));
         next.entries.extend(chosen.iter().map(|line| line.text.clone()));
         let now = (self.clock)();
-        let mut proven = ledger::prune(&ledger::read(proofs.as_deref()), &next.entries);
+        let mut proven = ledger::prune(&was, &next.entries);
         for line in chosen {
             proven = ledger::put(&proven, line.proven(now), None);
         }
