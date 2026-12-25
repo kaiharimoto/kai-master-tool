@@ -520,3 +520,44 @@ path and is no mend. It draws as `Shell::draw` does but does not run `shell.rs`,
 
 Seen in passing, not changed: where `begin` cannot make a surface (`surface failed`), nothing tries again until Android gives another window.
 Neither the day nor its log has it.
+
+## The first start with many files, on a slow disk: measured, nothing changed yet
+
+25 December. A slow disk was made of a loop device on a file whose every request waits (FUSE, ext4 on it, nothing in memory, one core,
+2 GB): *80 a second*, one at a time, as `docs/release/SLOW.md` had it; *a laptop's drive*, 8 ms to move and none where a request goes on from the
+last, 80 MB/s; *cheap flash*, 1 ms a read and 4 a write, eight at once. Made-up files, 10 KB each in the middle, 14,000 cards. Seconds of
+`start::opens` to the library opened, without the app itself:
+
+| | Files | Folders listed | Copied and read back | Waited for | In all |
+| --- | --- | --- | --- | --- | --- |
+| 80 a second | 1,000 | 5.6 | 14.0 | 19.6 | 40 |
+| | 6,000 | 12.7 | 83.1 | 34.3 | 131 |
+| | 20,000 | 16.2 | 297.5 | 47.2 | 362 |
+| A laptop's drive | 1,000 | 3.5 | 8.4 | 10.2 | 23 |
+| | 6,000 | 8.3 | 51.5 | 31.5 | 92 |
+| | 20,000 | 10.2 | 182.1 | 37.5 | 231 |
+| Cheap flash | 1,000 | 0.6 | 1.5 | 2.5 | 5 |
+| | 6,000 | 1.4 | 8.9 | 14.3 | 25 |
+| | 20,000 | 1.6 | 28.6 | 36.9 | 68 |
+| No delay | 20,000 | 0.2 | 2.0 | 2.6 | 5 |
+
+- **Two things take the time: one read a file, one after another, and the wait for each file by itself** (1,271 writes and 260 flushes for 1,000).
+- **What is done twice costs the disk nothing.** Reading back, the sums and `start::unread` read from memory: 0.3 s each at 20,000. The library
+  read whole is 0.1 s, its opening nothing. Taking any of it out would weaken a guard for no gain.
+- The wait was measured without its limit of 45 s. At 20,000 files on 80 a second it needs 47: the limit cuts it short, and the copy is then
+  named whole with files that were not waited for.
+
+Tried at 1,000 files, by a throwaway copy of the loop (seconds, before and after):
+
+| | 80 a second | Laptop's drive | Cheap flash |
+| --- | --- | --- | --- |
+| Eight files read at once: the copy | 14.0, 13.8 | 8.5, 8.4 | 1.6, 0.2 |
+| Read in the order of their inodes: the copy | 14.0, 14.0 | 8.5, 0.9 | 1.6, 1.6 |
+| The system told to write everything (`syncfs`), then each file waited for | 19.8, 2.8 | 10.5, 2.1 | 2.5, 0.7 |
+| All files in one, waited for once | 19.8, 0.4 | 10.5, 0.4 | 2.5, under 0.1 |
+| Waiting begun while the copy goes on: both together | 33.9, 33.8 | 19.0, 19.8 | 4.0, 2.5 |
+
+The 0.9 is the best there can be: the made-up files lay one after another on a new disk, and a folder used for years does not.
+
+**Not measured: Windows and the Mac.** Everything above is ext4. Windows has no `syncfs` for a program without rights, and gives no order on
+the disk through Rust's own library; what a flush costs there is not known. Nor was the app's own opening measured.
