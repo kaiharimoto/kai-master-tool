@@ -56,6 +56,23 @@ class DuelVerbsByHandTest {
     }
 
     @Test
+    fun anExtraDeckMonsterAmongOthersTakesNoneOfTheirRows() {
+        val dealt = game()
+        val wyrm = uid(dealt.state, EXTRA)
+        val pal = uid(dealt.state, MAIN)
+        val out = dealt.with(DuelVerbs.actions(dealt.state, 0, wyrm, DuelVerb.SUMMON, catalog).actions).let { it.with(DuelVerbs.actions(it.state, 0, pal, DuelVerb.SUMMON, catalog).actions) }
+        val rows = DuelSelection.verbs(out.state, listOf(wyrm, pal), catalog, { 0 })
+        assertTrue(rows.containsAll(listOf(DuelVerb.HAND, DuelVerb.DECK_TOP, DuelVerb.DECK_BOTTOM, DuelVerb.DECK_SHUFFLE)), "$rows")
+        val back = out.with(DuelSelection.actions(out.state, listOf(wyrm, pal), DuelVerb.HAND, catalog, 0).actions).state
+        assertEquals(listOf(PileKind.EXTRA, PileKind.HAND), listOf(wyrm, pal).map { (back.placeOf(it) as Place.Pile).kind })
+        val top = DuelSelection.actions(out.state, listOf(wyrm, pal), DuelVerb.DECK_TOP, catalog, 0)
+        assertEquals(1 to listOf(wyrm), top.actions.size to top.skipped.map { it.first })
+        // By themselves they are offered the Extra Deck, as one is.
+        val two = dealt.state.cards.values.filter { it.owner == 0 && it.extraDeck }.map { it.uid }
+        assertTrue(DuelSelection.verbs(dealt.state, two, catalog, { 0 }).none { it == DuelVerb.HAND || it == DuelVerb.DECK_TOP })
+    }
+
+    @Test
     fun aPendulumMonsterPutInItsZoneByNumberMakesNoChainLink() {
         val s = game().state
         val pal = uid(s, PENDULUM)

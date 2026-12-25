@@ -298,7 +298,7 @@ object DuelVerbs {
                 if (p.kind != PileKind.HAND) add(DuelVerb.HAND)
                 if (p.kind != PileKind.GY) add(DuelVerb.GRAVE)
                 if (p.kind != PileKind.BANISHED) { add(DuelVerb.BANISH); add(DuelVerb.BANISH_DOWN) }
-                if (p.kind != PileKind.DECK && kind != CardKind.EXTRA_MONSTER) { add(DuelVerb.DECK_TOP); add(DuelVerb.DECK_BOTTOM); add(DuelVerb.DECK_SHUFFLE) }
+                if (p.kind != PileKind.DECK) { add(DuelVerb.DECK_TOP); add(DuelVerb.DECK_BOTTOM); add(DuelVerb.DECK_SHUFFLE) }
                 if (p.kind != PileKind.EXTRA && (kind == CardKind.EXTRA_MONSTER || card.pendulum(catalog))) add(DuelVerb.EXTRA)
                 add(DuelVerb.ATTACH)
                 add(DuelVerb.REVEAL)
