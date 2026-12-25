@@ -1444,6 +1444,23 @@ fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
     assert_eq!(said.matches("could not be read, so it is left as it is").count(), 1, "{said}");
 }
 
+/// `aChangeThatCouldNotBeWrittenDownIsKnownAndGoesWithTheNext` (B1102): held at the moment it is written down.
+#[test]
+fn a_change_that_could_not_be_written_down_goes_with_the_next() {
+    let mut h = Seat::new();
+    let store = h.dir.path().join("data/operator/settings.json");
+    std::fs::create_dir_all(&store).expect("a folder in its place");
+    h.host.app.update_settings(|s| s.operator.on = true);
+    // Turning the server off is never held, whatever is known.
+    h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"on":false}}}"#);
+    assert!(store.is_dir());
+    std::fs::remove_dir(&store).expect("let go");
+    h.host.app.update_settings(|s| s.operator.on = true);
+    h.ok(names::SET_PREFS, r#"{"patch":{"duel":{"facing":true}}}"#);
+    let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
+    assert_eq!(kept.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["operator.on", "duel.facing"]);
+}
+
 #[test]
 fn what_acts_waits_until_it_reads() {
     for name in ["operator/channel.json", "operator/inbox.jsonl"] {

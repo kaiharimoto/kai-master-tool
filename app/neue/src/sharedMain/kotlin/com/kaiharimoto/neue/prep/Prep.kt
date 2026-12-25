@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.PrepProfile
 import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.ui.AppDependencies
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -42,16 +43,20 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     private var reading = false
     private var early: PrepDoc? = null
 
+    /** Whether [early] is a backup's, or was made on one: it stands in the stored document's place, as anywhere else. */
+    private var putBack = false
+
     fun load() {
         reading = true
         scope.launch {
             val stored = KeepTrying.read("events and games") { deps.preferencesRepository.loadPrep() }
-            val made = early
+            val (made, whole) = early to putBack
             early = null
+            putBack = false
             reading = false
             doc = stored
             loaded = true
-            if (made != null) commit(PrepCodec.over(stored, made))
+            if (made != null) commit(if (whole) made else PrepCodec.over(stored, made))
         }
     }
 
@@ -80,6 +85,12 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
         }
     }
 
+    /** [restored], a backup's, in place of what is here and of what is still being read. */
+    fun putBack(restored: PrepDoc) {
+        putBack = reading
+        commit(restored)
+    }
+
     private suspend fun write(next: PrepDoc) = lock.withLock {
         deps.preferencesRepository.savePrep(next)
         if (pending === next) pending = null
@@ -93,7 +104,12 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     /** The last change written now: the window closing. That write, for whoever waits on it. */
     fun flush(): Job? {
         // The job that waits, or tries again, goes on: with this one written it finds nothing left to do.
-        val last = pending ?: return null
+        val last = pending
+        if (last == null) {
+            // Never written in place of what was kept and could not be read: the log alone says it was made.
+            if (early != null) DiagnosticLog.event("events and games: closed before they were read, so what was changed meanwhile was not kept")
+            return null
+        }
         return flushScope.launch { write(last) }
     }
 
