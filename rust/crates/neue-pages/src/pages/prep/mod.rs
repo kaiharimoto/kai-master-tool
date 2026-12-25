@@ -9,7 +9,7 @@ mod ledger;
 mod plan;
 mod practice;
 
-pub(super) use plan::{call_words, cut_words, next_words};
+pub(super) use plan::{call_words, cut_words, games_words, next_words};
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;
@@ -232,7 +232,7 @@ impl Prep {
         }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
-        if on.0 == Tab::Plan {
+        if matches!(on.0, Tab::Plan | Tab::Decklist) {
             plan::ask(app);
         }
         changed || drills

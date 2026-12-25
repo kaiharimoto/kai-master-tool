@@ -764,6 +764,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: ODDS,
+        from: "if n == 1 { \"1 game\"",
+        to: "if n == 0 { \"1 game\"",
+        what: "one game said as many",
+    },
+    Mutant {
+        lane: "prep-odds",
+        file: ODDS,
         from: "pct(1.0 - call.second_better)",
         to: "pct(call.second_better)",
         what: "going first as sure as going second",
