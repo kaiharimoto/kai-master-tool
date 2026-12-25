@@ -360,6 +360,12 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+        keepUnsent()
+    }
+
+    /** What is half written to Ai, kept until the app is back (B790). */
+    private fun keepUnsent() {
+        if (aiHolder.isInitialized()) ai.keepUnsent()
     }
 
     /**
@@ -392,6 +398,7 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+        keepUnsent()
         builder.owed()?.let { owed ->
             if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
