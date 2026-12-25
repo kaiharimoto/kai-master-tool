@@ -6,7 +6,7 @@ use neue_pages_common as common;
 use std::time::Duration;
 
 use common::window::Window;
-use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::proposals::proposals::{self, Proposal};
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
