@@ -783,7 +783,7 @@ impl Shootouts {
             self.end();
         }
         self.follows = (app.builder.deck_id.clone(), Pool::of(app));
-        self.leave_exam();
+        self.exam_goes_on();
         self.judging_forgets();
         self.ablation = ablation::Ablation::default();
         self.line = None;
@@ -1438,6 +1438,10 @@ impl Shootouts {
             then(self, app);
             any = true;
         }
+        while let Some(then) = self.exam_line().and_then(Line::take_exam) {
+            then(self, app);
+            any = true;
+        }
         any
     }
 
@@ -1497,8 +1501,9 @@ impl Shootouts {
     /// Everything asked for waited for and taken in: what a picture and a test have in place of a window to be woken.
     pub fn settle(&mut self, app: &mut App) {
         loop {
-            let then =
+            let own =
                 self.line.as_mut().and_then(Line::wait).or_else(|| self.versus.line.as_mut().and_then(Line::wait));
+            let then = own.or_else(|| self.exam_line().and_then(Line::wait_exam));
             let Some(then) = then else { return };
             then(self, app);
         }
@@ -1506,6 +1511,7 @@ impl Shootouts {
 
     /// A deck deleted: its hands go with it.
     pub fn forget_deck(&mut self, app: &App, id: &str) {
+        self.forget_exam(id);
         if self.deck(app) == Some(id) || self.read_deck() == Some(id) {
             *self = Shootouts { clock: self.clock, rates: std::mem::take(&mut self.rates), ..Shootouts::make(app) };
         }

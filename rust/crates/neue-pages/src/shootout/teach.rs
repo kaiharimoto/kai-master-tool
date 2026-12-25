@@ -211,7 +211,9 @@ impl Teach {
 
     /// Another deck or target: what was read of the last one goes, but for the rubric, which was just read.
     pub(super) fn forget(&mut self) {
-        *self = Teach { mode: self.mode, rubric: self.rubric.take(), ..Teach::default() };
+        // An exam under way goes on, on whichever deck.
+        let exam = self.exam.take().filter(|exam| exam.running);
+        *self = Teach { mode: self.mode, rubric: self.rubric.take(), exam, ..Teach::default() };
     }
 }
 
