@@ -142,6 +142,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   every app from 1.2.24 on a chosen setting is never lost, and a cleared one comes back only from an older app that keeps its own. Beside an app
   of before the looks it comes back as before (40 of 300), and one chosen is lost. `coverage` fails for `MAY_BE_EMPTY` and `with_unknown`.
   At `7f3f2128c` alone 31 of 300 are lost beside such an app. The play is `docs/rust/handoff/tests/cleared_beside_older_apps.rs`.
-- **Next**: that join again, with the wrong ports of the three sync lanes, and what the lead gives.
+- **`rust-work/r710a-sync`'s `98199758b` and `e00a76c82`** (B1088 in Rust alone, over B117's mend): read, played, its tests, lanes and 63 wrong ports
+  run, yes. Beside an app of before the looks a chosen look is still lost in 2 of 300 plays, by that app's own joining.
+- **`hunt/duel`'s `beb7c4765`** (B238, B239, the thousand duels anew): read; the thousand played here from Rust's code, as Kotlin's to the line;
+  without the Setting the first 160 are the base's again. Of nine faults planted in the engine the judge names seven; a battle left
+  unfinished it does not see. Yes, once the judge's tests are moved out of `neue-lanes/src`, where they never run (`stale` fails).
+- **Next**: what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
