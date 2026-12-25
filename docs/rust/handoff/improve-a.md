@@ -82,5 +82,9 @@ Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the
 
 **Built, for reviewer C:** where a waiting entry came from is said when it is read, a commit in each language. The lead has the rest by message. `sound_pins` is red on this branch alone, by its own seminar warning
 (21) not yet taken; `guest_law` is red on the base too, by five functions of Ai's face and the setup.
-**Next:** Kotlin's half of `release-prep/security`'s mend for a big deck, when it is pushed (critic A reads `r72a-decks`). Then the four of Kotlin's crews' operator tests that are not in Rust by name.
+- `release-prep/security`'s Kotlin for a deck past a thousand cards: **yes**, at `7e1c00fe4` and `f180b99f2`. Ai's `add_deck_to_web` with a text is one door still open there, in both apps.
+
+**Built, for reviewer C:** what waits for the person's Keep stays when its conversation is deleted, and is found behind the panel's More under "From a deleted conversation", a commit in each language. In Rust a deleted
+conversation's crew files had stayed whole; they go now, but for those writes.
+**Next:** what reviewer C finds in it; then the four of Kotlin's crews' operator tests that are not in Rust by name.
 Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mistake that got through there mends itself within the same input, so no test can see it; the line taken out whole is caught.
