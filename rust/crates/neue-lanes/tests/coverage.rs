@@ -2599,6 +2599,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "damaged",
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
+    ("store/lib.rs", "ROOM_ON", "the opening, a first start and a backup say with it where there is no room"),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
     ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),

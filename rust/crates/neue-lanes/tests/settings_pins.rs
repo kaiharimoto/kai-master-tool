@@ -451,7 +451,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "private val stamp = DateTimeFormatter.ofPattern(\"yyyy-MM-dd HH:mm:ss\")",
             "CrashJournal.lastRun(text) ?: File(file.parentFile, \"neue.1.log\").takeIf { it.isFile }?.let { CrashJournal.lastRun(it.readText()) }",
             "write(\"started · ${Platform.systemLine()}",
-            "write(\"closed · memory",
+            "write(\"${DiagnosticSystem.ending()} · memory",
         ],
     ),
 ];

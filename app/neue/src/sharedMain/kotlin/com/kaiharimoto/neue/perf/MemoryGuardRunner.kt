@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.perf.MemoryRise
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.operator.DeskLaunch
 import com.kaiharimoto.neue.platform.CrashJournalWriter
@@ -105,19 +106,54 @@ internal fun NeueHolders.keepForRestart(data: File, gb: String) {
     val at = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
     val said = "Neue restarted itself at $at because its memory had grown to $gb, and opened again on the deck you saved last. " +
         "It is written in the crash journal." +
-        (copy?.let { " Your unsaved deck was kept as ${it.name} in the recovered folder." } ?: "")
-    runCatching { File(data, MARKER).apply { parentFile.mkdirs() }.writeText(said) }
+        (copy?.let { " " + keptAs(it.name) } ?: "")
+    leaveWord(data, said)
     journal(data, "memory-guard: restarted", "Restarted at $gb" + (copy?.let { ", unsaved deck kept in the recovered folder" } ?: ""))
 }
 
-/** The builder's deck as `.ydkx` under `<data>/recovered/`, before a restart that cannot wait for a save. */
-private fun NeueHolders.recoveryCopy(data: File): File? = runCatching {
-    val name = builder.deckName.replace(Regex("[^A-Za-z0-9 _.-]"), "").ifBlank { "deck" }
-    val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
-    File(File(data, "recovered").apply { mkdirs() }, "$name $stamp.ydkx").apply {
-        writeText(YdkCodec.write(builder.deck, createdBy = "kai's master tool", extended = builder.extendedNow()))
-    }
-}.getOrNull()
+/**
+ * The builder's deck as it stands, to be a `.ydkx` under `<data>/recovered/` where it cannot wait for a save: before a restart,
+ * and as the app closes. Taken on the window's thread, and written on any.
+ */
+internal class Recovery(private val called: String, private val text: String) {
+    /** The copy's file, once it is written. */
+    @Volatile
+    var file: File? = null
+        private set
+
+    /** Whether [last] is this very deck, copied. */
+    fun isCopied(last: Recovery?) = last?.file != null && last.called == called && last.text == text
+
+    fun write(data: File): File? = runCatching {
+        val name = called.replace(Regex("[^A-Za-z0-9 _.-]"), "").ifBlank { "deck" }
+        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+        File(File(data, "recovered").apply { mkdirs() }, "$name $stamp.ydkx").apply { writeText(text) }
+    }.getOrNull()?.also { file = it }
+}
+
+internal fun NeueHolders.recovery() =
+    Recovery(builder.deckName, YdkCodec.write(builder.deck, createdBy = "kai's master tool", extended = builder.extendedNow()))
+
+private fun NeueHolders.recoveryCopy(data: File): File? {
+    val now = recovery()
+    copied?.takeIf { now.isCopied(it) }?.let { return it.file }
+    return now.write(data)?.also { copied = now }
+}
+
+/** The words the next start says, and reads the copy's name out of again to offer it. The Rust app's are the same. */
+private const val KEPT_AS = "Your unsaved deck was kept as "
+private const val KEPT_IN = " in the recovered folder."
+
+internal fun keptAs(name: String) = "$KEPT_AS$name$KEPT_IN"
+
+/** The copy [words] name: a file of the recovered folder's own, and nothing elsewhere. */
+private fun copyNamed(words: String): String? =
+    words.substringAfter(KEPT_AS, "").substringBefore(KEPT_IN, "").takeIf { it.endsWith(".ydkx") && '/' !in it && '\\' !in it }
+
+/** [words] left for the next start. */
+internal fun leaveWord(data: File, words: String) {
+    runCatching { File(data, MARKER).apply { parentFile.mkdirs() }.writeText(words) }
+}
 
 private fun journal(data: File, key: String, words: String) {
     DiagnosticLog.event(words)
@@ -142,14 +178,26 @@ private fun earlierRestarts(data: File): List<Long> = runCatching {
     CrashJournalWriter.entries(data).filter { it.kind == CrashEntry.GUARD && it.id == id && it.at >= since }.map { it.at }.sorted()
 }.getOrDefault(emptyList())
 
-/** The note a guard restart left for the next start, taken once. */
-private fun restartedNote(data: File): Note? = runCatching {
+/** The note the last run left for this one, taken once, with the deck it kept a copy of offered beside it. */
+internal fun NeueHolders.restartedNote(data: File): Note? = runCatching {
     val f = File(data, MARKER)
     if (!f.isFile) return null
     val text = f.readText()
     f.delete()
-    Note(text, lastsMs = 20_000)
+    val copy = copyNamed(text) ?: return Note(text, lastsMs = 20_000)
+    Note(text, action = "Open", lastsMs = 60_000, onAction = { openCopy(File(File(data, "recovered"), copy)) })
 }.getOrNull()
+
+/** The copy put on the builder as a deck of its own, under the name it had, with the one there kept first as for any import. */
+private fun NeueHolders.openCopy(file: File) {
+    val text = runCatching { file.readText() }.getOrNull()
+    if (text == null) {
+        neue.note = Note("${file.name} could not be read in the recovered folder.")
+        return
+    }
+    builder.importCopy(file.nameWithoutExtension.substringBeforeLast(' ').trim(), text)
+    neue.go(Page.BUILDER)
+}
 
 private const val EVERY_MS = 60_000L
 private const val MARKER = "operator/guard-restart.txt"
