@@ -125,7 +125,12 @@ internal class BuilderDrops : Part {
                 null
             }
             "to" -> drag.moveTo(offset(step[1]))
-            "drop" -> drag.drop()?.name
+            "drop" -> {
+                s.revealRequest = null
+                val finger = drag.held?.finger == true
+                val said = drag.drop()?.name
+                if (finger) listOf(said, s.revealRequest?.let { listOf(it.section.name, it.position) }) else said
+            }
             "cancel" -> { drag.cancel(); null }
             "undo" -> { s.undo(); null }
             "new" -> { s.newDeck(KeepFirst.NEVER); null }

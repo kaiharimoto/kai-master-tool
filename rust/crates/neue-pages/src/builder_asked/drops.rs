@@ -83,9 +83,18 @@ impl Played<'_> {
             }
             ("drop", _) => {
                 if let Some(carry) = state.carry.take() {
-                    let leaves = carry.over_pool();
-                    if carry.drop(state) {
-                        answer = if leaves { "REMOVED" } else { "DROPPED" }.into();
+                    let (leaves, finger, stands) = (carry.over_pool(), carry.finger, carry.stands());
+                    let done = carry.drop(state);
+                    answer = if !done {
+                        Value::Null
+                    } else if leaves {
+                        "REMOVED".into()
+                    } else {
+                        "DROPPED".into()
+                    };
+                    if finger {
+                        let there = stands.filter(|(section, at)| done && *at < state.deck.section(*section).len());
+                        answer = json!([answer, there.map(|(section, at)| json!([section.name(), at]))]);
                     }
                 }
             }
@@ -133,5 +142,9 @@ impl Played<'_> {
 
 /// What Kotlin says of a step, as it is felt: a card refused is felt as nothing.
 pub(super) fn felt(said: &Value) -> Value {
-    if said == "DROP_REFUSED" { Value::Null } else { said.clone() }
+    match said {
+        Value::Array(both) if both.first().is_some_and(|said| said == "DROP_REFUSED") => json!([Value::Null, both[1]]),
+        said if said == "DROP_REFUSED" => Value::Null,
+        said => said.clone(),
+    }
 }

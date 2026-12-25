@@ -283,6 +283,18 @@ impl Carry {
         format!("{name} \u{b7} {} {}", if after { "After" } else { "Before" }, card.name)
     }
 
+    /// Where the card in the air would stand once it is let go now, for a finger to see (`NeueDrag.drop`'s `revealAt`).
+    pub(crate) fn stands(&self) -> Option<(DeckSection, usize)> {
+        let landed = self.hover?;
+        let section = landed.section?;
+        let at = match &self.preview {
+            Some(Preview::Cells(_, order)) => order.iter().position(|i| usize::try_from(*i) == Ok(self.index))?,
+            Some(Preview::Sets(..)) => self.index,
+            None => usize::try_from(landed.index).ok()?,
+        };
+        Some((section, at))
+    }
+
     /// `drop`: let go, and the edit the landing promised made; whether the deck or its groups changed.
     pub fn drop(self, state: &mut BuilderState) -> bool {
         let valid = before(state) == self.before;
