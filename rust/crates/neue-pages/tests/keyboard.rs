@@ -4,7 +4,7 @@
 mod common;
 
 use common::window::Window;
-use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_pages::builder::{Form, SEARCH};
 use neue_pages::shell::PageId;
 
@@ -19,6 +19,9 @@ fn with(keyboard: bool) -> Window {
 
 #[test]
 fn a_tablet_names_keys_only_while_it_has_a_keyboard() {
+    // As the system the test runs on writes it.
+    let chord = desk_shortcuts::chord_for(DeskAction::Palette).expect("its keys");
+    let palette = desk_shortcuts::kbd(&chord, cfg!(target_os = "macos"));
     for keyboard in [false, true] {
         let mut w = with(keyboard);
         assert_eq!(w.says("/"), keyboard, "beside the search");
@@ -26,8 +29,8 @@ fn a_tablet_names_keys_only_while_it_has_a_keyboard() {
         w.settled();
         assert!(w.says("Fingers"));
         assert_eq!(w.mentions("A keyboard's shortcuts are below."), keyboard);
-        let listed = w.says(if cfg!(target_os = "macos") { "\u{2318}K" } else { "Ctrl K" });
-        assert_eq!(listed, keyboard, "their table");
+        let listed = w.says(&palette);
+        assert_eq!(listed, keyboard, "their table: {:?}", w.said());
     }
     // A desk always has one, whatever is said of a tablet's.
     let mut desk = Window::bare(Form::Desk, (1280, 800), 1.0);
