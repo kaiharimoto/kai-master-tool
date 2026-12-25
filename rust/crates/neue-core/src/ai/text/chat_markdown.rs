@@ -676,24 +676,36 @@ pub fn inline(text: &str) -> Vec<Inline> {
         let w = units(w);
         t.get(i..i + w.len()) == Some(w.as_slice())
     };
-    let close = |from: usize, marker: &str| index_of(&t, &units(marker), from);
+    // A mark that closes nowhere after one place closes nowhere after a later one: it is not looked for again.
+    let mut none: Vec<Vec<u16>> = Vec::new();
+    let mut close = |from: usize, marker: &[u16]| {
+        if none.iter().any(|m| m == marker) {
+            return None;
+        }
+        let at = index_of(&t, marker, from);
+        if at.is_none() {
+            none.push(marker.to_vec());
+        }
+        at
+    };
     let mut i = 0usize;
     while i < t.len() {
         let c = t[i];
         let star = u16::from(b'*');
         let under = u16::from(b'_');
         let mark: Option<(Inline, usize)> = if starts(i, "[[") {
-            close(i + 2, "]]").map(|end| (Inline::Card(kotlin::trim(&text_of(&t[i + 2..end])).to_string()), end + 2))
+            close(i + 2, &units("]]"))
+                .map(|end| (Inline::Card(kotlin::trim(&text_of(&t[i + 2..end])).to_string()), end + 2))
         } else if starts(i, "**") {
-            close(i + 2, "**").map(|end| (Inline::Bold(text_of(&t[i + 2..end])), end + 2))
+            close(i + 2, &units("**")).map(|end| (Inline::Bold(text_of(&t[i + 2..end])), end + 2))
         } else if c == u16::from(b'`') {
-            close(i + 1, "`").map(|end| (Inline::Code(text_of(&t[i + 1..end])), end + 1))
+            close(i + 1, &units("`")).map(|end| (Inline::Code(text_of(&t[i + 1..end])), end + 1))
         } else if (c == star || c == under)
             && t.len() - i > 1
             && !kotlin::is_whitespace(t[i + 1])
             && (i == 0 || !kotlin::is_letter_or_digit(t[i - 1]))
         {
-            index_of(&t, &[c], i + 1)
+            close(i + 1, &[c])
                 .filter(|end| *end > i + 1 && !kotlin::is_whitespace(t[end - 1]))
                 .map(|end| (Inline::Italic(text_of(&t[i + 1..end])), end + 1))
         } else {

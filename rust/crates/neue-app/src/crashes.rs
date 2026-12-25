@@ -108,7 +108,8 @@ pub fn quitting() {
     }
 }
 
-fn quit(root: &DataRoot) {
+/// The same of a run that ended before it had a log, on the folder `root`.
+pub fn quit(root: &DataRoot) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
     // As Kotlin's: a quit that cannot be written down is a quit all the same.
     let _ = root.create_dir(operator_log::FOLDER).and_then(|()| root.write(&quit_file(), now.to_string().as_bytes()));

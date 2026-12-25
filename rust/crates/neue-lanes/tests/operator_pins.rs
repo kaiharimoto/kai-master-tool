@@ -50,10 +50,12 @@ const PINS: &[(&str, &[&str])] = &[
             r#"ex.responseHeaders.add("Allow", "POST, DELETE")"#,
             "if (v.badToken) synchronized(lockout) { lockout.failed(v.address, System.currentTimeMillis()) }",
             r#"if (v.status == 401) ex.responseHeaders.add("WWW-Authenticate", "Bearer")"#,
-            r#"methods(body).filter { it != "tools/call" && !it.startsWith("notifications/") }"#,
+            r#"methods.filter { it != "tools/call" && !it.startsWith("notifications/") }"#,
             r#"ex.requestHeaders.getFirst("User-Agent").orEmpty().take(80)"#,
             r#"why = if (result.isError) result.content.take(200) else """#,
             "const val MAX_BODY = 1024 * 1024",
+            "const val MOST_CALLS = 50",
+            r#"return answer(ex, McpReply(413, "At most $MOST_CALLS calls in one message."))"#,
             "const val MAX_SESSION = 128",
             "sessions = true,",
             r#"own == null || !LoungeAddress.loopback(own) || cf.isNullOrBlank() || ex.requestMethod != "GET" -> answerText(ex, 404, "")"#,
@@ -72,6 +74,11 @@ const PINS: &[(&str, &[&str])] = &[
             r#"run("launchctl", "bootout", "gui/$uid/${Unattended.AGENT}", mayFail = true)"#,
             r#"run("launchctl", "bootstrap", "gui/$uid", plist.absolutePath)"#,
         ],
+    ),
+    // Any code of an installer's is a failure here. In this app's own script 3010 is not (`unattended::windows_owing`): meant.
+    (
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/Unattended.kt",
+        &[r#"appendLine("if errorlevel 1 (")"#],
     ),
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorUnattended.kt",
@@ -323,6 +330,7 @@ const TESTS: &[(&str, &[&str])] = &[
         "OperatorServerTest",
         &[
             "theTokenIsAsked",
+            "oneMessageHoldsSoManyCallsAndNoMore",
             "aWebPagesOriginIsRefused",
             "theTunnelIsRefusedWhileTheDoorIsShutAndOutsideClaudesRange",
             "fiveWrongTokensLockAnAddressAndOnlyThatOne",

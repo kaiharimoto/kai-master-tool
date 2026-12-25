@@ -207,8 +207,9 @@ pub(super) struct Shared {
     pub keeper: Keeper,
     /// Raised by [`Crews::forget`]: a crew or a task begun before it writes nothing after it.
     pub era: AtomicU64,
-    /// The folders of the conversations deleted since the app opened: nothing of a crew of theirs is written or shown again.
-    pub gone: Mutex<BTreeSet<String>>,
+    /// The folders of the conversations deleted since the app opened, and whose each is: nothing of a crew of theirs is written
+    /// or shown again.
+    pub gone: Mutex<BTreeMap<String, String>>,
     pub open: Mutex<BTreeMap<String, Open>>,
     /// Each conversation's crew as it stands, for the panel.
     pub shown: Mutex<BTreeMap<String, CrewSnapshot>>,
@@ -236,11 +237,11 @@ pub(super) struct Shared {
 }
 
 impl Shared {
-    /// Whether `file` is of a crew whose conversation was deleted.
+    /// Whether `file` is of a crew whose conversation was deleted, and has not come back from a backup or another device.
     pub fn is_gone(&self, file: &str) -> bool {
-        held(&self.gone)
-            .iter()
-            .any(|of| file.strip_prefix(of.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+        let of = |folder: &str| file.strip_prefix(folder).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        let whose = held(&self.gone).iter().find(|(folder, _)| of(folder)).map(|(_, whose)| whose.clone());
+        whose.is_some_and(|whose| !self.reviews.outside().is_kept(&whose))
     }
 }
 

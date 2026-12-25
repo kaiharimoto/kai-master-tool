@@ -654,20 +654,29 @@ impl Crews {
         self.0.app.changed();
     }
 
-    /// The conversation deleted, and its crew with it: its agents stopped, and its logs, transcripts and reviews gone from the disk
-    /// behind whatever of theirs is being written.
-    pub fn delete(&self, conversation: &str) {
-        held(&self.0.gone).insert(folder(conversation));
+    /// The conversation deleted, and its crew with it: its agents stopped, and its logs and transcripts gone from the disk behind
+    /// whatever of theirs is being written, but for the writes that wait for the person's Keep. Waited for.
+    ///
+    /// # Errors
+    ///
+    /// What waits could not be written down: its record stays whole.
+    pub fn delete(&self, conversation: &str) -> Result<(), String> {
+        held(&self.0.gone).insert(folder(conversation), conversation.to_string());
         if let Some(open) = held(&self.0.open).remove(conversation) {
             open.crew.close();
             open.crew.cancel_all();
         }
         held(&self.0.shown).remove(conversation);
-        let files = self.0.files.clone();
-        // The other devices' own runs of it are a conversation's that is gone too.
-        let of = [folder(conversation), crew_history::dir(conversation)];
-        self.0.keeper.put(move || of.iter().for_each(|of| files.remove_folder(of)));
+        let (shared, of) = (self.0.clone(), conversation.to_string());
+        let went = Arc::new(Mutex::new(Ok(())));
+        let how = went.clone();
+        self.0.keeper.done(move || {
+            *held(&how) = shared.reviews.gone(&of);
+            // The other devices' own runs of it are a conversation's that is gone too.
+            shared.files.remove_folder(&crew_history::dir(&of));
+        });
         self.0.app.changed();
+        std::mem::replace(&mut *held(&went), Ok(()))
     }
 
     /// `forgetCrew(conversation)`: an ended crew let go of. Its log stays, and [`Self::of`] reads it again if asked.

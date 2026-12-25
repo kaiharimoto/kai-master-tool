@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use neue_core::ai::ai_modes;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_MATCH, MODE_TUNE, Role, SESSION_JSON};
+use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::{crew_carry_on, schedules};
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::operator_words;
@@ -22,6 +23,7 @@ use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
+use super::crews::{self, block::Block};
 use super::lazy::Lazy;
 use super::seminar::bar;
 use super::state::{AiState, Writing};
@@ -58,6 +60,11 @@ pub(super) fn file(id: &str) -> String {
 pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
     let text = String::from_utf8(root.read(&file(id)).ok()?).ok()?;
     kotlinx::decode(&text, &SESSION_JSON).ok()
+}
+
+/// Whether a conversation is kept.
+pub(super) fn is_kept(root: &DataRoot, id: &str) -> bool {
+    root.file_path(&file(id)).is_ok_and(|at| at.exists())
 }
 
 /// A conversation kept as Kotlin keeps it.
@@ -225,6 +232,9 @@ pub(super) enum Scope {
     Conversations,
 }
 
+/// What stands over what waits of a deleted conversation.
+const LEFT: &str = "From a deleted conversation";
+
 /// The way out of the setup.
 pub(super) const FROM_SETUP: &str = "Back to the conversation";
 
@@ -308,7 +318,10 @@ pub(super) struct Directory {
     pub at: Option<usize>,
     /// The conversations that match; none until they have been read.
     hits: Option<Rc<Vec<Summary>>>,
-    reading: Option<Work<Vec<Summary>>>,
+    reading: Option<Work<(Vec<Summary>, Vec<Left>)>>,
+    /// What agents of conversations since deleted wrote and waits for the person, as the crews last said.
+    left: Vec<Left>,
+    told: u64,
     /// The conversation being read before it is opened, by its id.
     pub preview: Option<(String, Read)>,
     /// Where the rows, and the conversation being read, are scrolled to.
@@ -317,8 +330,12 @@ pub(super) struct Directory {
     pub confirming: bool,
 }
 
-/// One row: a tool by its place among them, or a conversation.
+/// A deleted conversation, and what waits of it.
+type Left = (String, Vec<CrewWrite>);
+
+/// One row: a tool by its place among them, or a conversation, or what waits of a deleted one.
 pub(super) enum Shown {
+    Left(Left),
     Tool(Tool),
     Conversation(Summary),
 }
@@ -328,6 +345,7 @@ impl Shown {
         match self {
             Shown::Tool(tool) => tool.section,
             Shown::Conversation(_) => "Conversations",
+            Shown::Left(_) => LEFT,
         }
     }
 }
@@ -344,6 +362,8 @@ impl Directory {
             return;
         };
         let (on, listed) = (on.cloned(), listed.clone());
+        let left = crews::left_behind(app).filter(|_| query.is_empty());
+        self.told = crews::told(app);
         self.reading = Work::begin("ai-conversations", app.waker.clone(), move |asked, tell| {
             if !query.is_empty() && waited(asked) {
                 return;
@@ -366,9 +386,14 @@ impl Directory {
                 let whole = || on.clone().filter(|on| on.id == line.id).or_else(|| load(&root, &line.id));
                 out.extend(hit(line, &query, whole));
             }
-            tell.say(out);
+            tell.say((out, left.map(|left| left()).unwrap_or_default()));
         })
         .ok();
+    }
+
+    /// Whether what waits was kept or undone since it was looked through.
+    pub fn is_behind(&self, app: &App) -> bool {
+        self.told != crews::told(app)
     }
 
     /// What was found since the last tick. Whether anything was.
@@ -389,8 +414,8 @@ impl Directory {
         }
         while let Some(came) = self.reading.as_ref().and_then(Work::next) {
             match came {
-                Came::Found(hits) => {
-                    self.hits = Some(Rc::new(hits));
+                Came::Found((hits, left)) => {
+                    (self.hits, self.left) = (Some(Rc::new(hits)), left);
                     heard = true;
                 }
                 Came::Died(_) | Came::Over => {
@@ -409,6 +434,9 @@ impl Directory {
         let mut out = Vec::new();
         // Behind the setup there is only the panel to go back to.
         let setting_up = ai.wizard_open;
+        if !setting_up && self.scope != Scope::Tools && query.is_empty() {
+            out.extend(self.left.iter().cloned().map(Shown::Left));
+        }
         if setting_up || self.scope != Scope::Conversations {
             let found = |tool: &Tool| {
                 query.matches(&format!("{} {} {} {}", tool.name, tool.detail, tool.aliases, tool.section))
@@ -458,12 +486,13 @@ fn hit(line: &Summary, query: &Query, whole: impl FnOnce() -> Option<AiSession>)
     Some(Summary { excerpt: Some(query.excerpt(&words)), ..line.clone() })
 }
 
-/// The conversation called `id` deleted, with the pictures it was sent and what its crews left. Whether it could be.
+/// The conversation called `id` deleted, with the pictures it was sent and what other devices told of its crews; what its crew
+/// left here is the crews' own to let go of, but for the writes that wait. Whether it could be.
 pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
     let of = |folder: &str| root.files(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
     let gone = root.remove_file(&file(id)).is_ok();
     if gone {
-        for left in ["images", "crews", "crewhistory"].into_iter().flat_map(of) {
+        for left in ["images", "crewhistory"].into_iter().flat_map(of) {
             let _ = root.remove_file(&left);
         }
     }
@@ -553,9 +582,15 @@ impl Drawing<'_> {
         }
         let around = kit.px(6.0);
         let line = |i: usize| {
+            if let Shown::Left((conversation, writes)) = &rows[i] {
+                let review = Block::of(kit, app, conversation).map_or_else(Node::space, |block| block.left(writes));
+                let over = Modifier::Padding(0, kit.px(8.0), 0, 0);
+                return Node::column(0, Bias::START, vec![kit.label(LEFT, true).outside(vec![over]), review]);
+            }
             let said = |row: &Shown| match row {
                 Shown::Tool(tool) => (tool.section, tool.name.clone(), tool.detail.clone(), tool.off),
                 Shown::Conversation(s) => ("Conversations", s.named().to_string(), detail(app, s), false),
+                Shown::Left(_) => (LEFT, String::new(), String::new(), true),
             };
             let (section, title, detail, off) = said(&rows[i]);
             let words = vec![kit.words(&title, directory.at == Some(i), off), kit.words(&detail, false, true)];

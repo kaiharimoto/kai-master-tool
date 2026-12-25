@@ -198,3 +198,16 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   Ai's reach for a card it cannot see. Thirteen were planted by hand against these: eight are noticed, and five change nothing, since a second place does the same (`library::gone`, `Duels::line`).
 - Not held by a test here: that a search stops when it is told to or its time is up (`learn.rs`, `measure.rs`), and what a tool is
   told of a player's page that does not read (`meta.rs`). The operator's own proofs are held in `neue-operator`'s tests.
+
+# A guide in a real browser (25 December)
+
+- **How.** `tools/guide/walk.sh`; what it asks is in `docs/guide/FORMAT.md` §13. The pages are written by `neue-pages`,
+  `tests/guide_walk.rs` (ignored), from `fixtures/ui/reader/browser.json`, which Kotlin's `GuideBrowserTest` writes with
+  `NEUE_PARITY_WRITE=1`, and from the reader's `guide.json` through the app's own **HTML**. About ten minutes in Chromium.
+- **`tools/harness/guide.cjs`** takes `GUIDE_PAGES`, and so asks the Rust app's pages what it asks Kotlin's. The day Kotlin goes,
+  `browser.json` stays as it is, and `beside.py`, `GUIDE_KOTLIN` and the draft's job `kotlin` go.
+- **Held to Kotlin**: ten pages, byte for byte, after B890 and B891. The four `app-*` pages have no Kotlin page beside them: their
+  pictures are JPEGs that each app makes with its own encoder.
+- **Run here in Chromium alone.** Firefox and WebKit are not on this machine and have never opened these pages: the draft
+  workflow, `tools/guide/guide-walk.yml`, is where they first would, and the walk may have to learn their ways. It has not run.
+- **Left**: B892. The walk lets such a name pass where the tile's label says it whole.

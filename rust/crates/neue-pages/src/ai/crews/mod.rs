@@ -73,6 +73,9 @@ pub struct Routed {
 /// Whoever runs the crews. What is said "at once" is answered from memory, on the window's thread; the rest reads or writes
 /// files, or waits, and is asked from a thread of its own.
 pub trait Engine: Send + Sync {
+    /// At once: Ai is on, at launch or from now: what the app closed under is taken up again, and the schedules' clock begins,
+    /// with the campaigns that ran where `heavy`, Heavy Swarm's switch, is on. Or it was turned off, and Heavy Swarm ends.
+    fn with_ai(&self, on: bool, heavy: bool);
     /// At once: `shown[conversation]`: its crew, as the panel shows it.
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot>;
     /// At once: `budgeted(conversation)?.shownUsed()`: how much of its budget is used; none where that cannot be measured.
@@ -97,6 +100,19 @@ pub trait Engine: Send + Sync {
     fn resume(&self, conversation: &str, task: &str) -> Option<String>;
     /// `reviews.of(conversation)`: what its agents wrote.
     fn writes(&self, conversation: &str) -> Vec<CrewWrite>;
+    /// `leftBehind()`: the deleted conversations of which a write still waits for the person, and what waits of each.
+    fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        Vec::new()
+    }
+    /// The person deleted `conversation`: its crew stops, and its files go with it, but for the writes that wait.
+    ///
+    /// # Errors
+    ///
+    /// What waits could not be written down, in words.
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        let _ = conversation;
+        Ok(())
+    }
     /// The person keeps the write `n`.
     ///
     /// # Errors
@@ -143,8 +159,6 @@ pub trait Engine: Send + Sync {
     fn confirm(&self, schedule: &str) -> Result<bool, String>;
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
-    /// A conversation was deleted: its crew stops, and what it left goes from the disk.
-    fn deleted(&self, conversation: &str);
 }
 
 /// Sleep, as a deck's brain asks it. All of it but [`Sleeps::connected`] reads or writes files, or asks a model, and is asked
@@ -305,6 +319,8 @@ pub struct Crews {
     pub(super) tray: Vec<Row>,
     /// The conversation that was in the panel when it was last looked at.
     was: Option<String>,
+    /// Whether Ai was on when it was last looked at, once what runs goes on and off with it ([`goes_with_ai`]).
+    with_ai: Option<bool>,
     pub(super) read: Read,
     reading: Option<(String, u64, Work<Read>)>,
     /// What the person pressed and is being done, by its lane, and what waits its turn there.
@@ -333,6 +349,7 @@ impl Held for Crews {
             used: None,
             tray: Vec::new(),
             was: None,
+            with_ai: None,
             read: Read::default(),
             reading: None,
             doing: Vec::new(),
@@ -380,9 +397,21 @@ pub(crate) fn told(app: &App) -> u64 {
     app.held::<Crews>().map_or(0, |crews| crews.told)
 }
 
+/// From here on the crews, the schedules and Heavy Swarm go on whenever Ai is on, at launch or turned on later, and Heavy Swarm
+/// ends with it (`NeueEffects`).
+pub fn goes_with_ai(app: &mut App) {
+    app.with(|crews: &mut Crews, _| crews.with_ai = Some(false));
+}
+
 /// Whether crews run here (`crews.here`).
 pub fn here(app: &App) -> bool {
     app.held::<Crews>().is_some_and(|crews| crews.engine.is_some())
+}
+
+/// What reads, away from the window, what waits of deleted conversations ([`Engine::left_behind`]), and can do nothing else.
+pub(in crate::ai) fn left_behind(app: &App) -> Option<impl FnOnce() -> Vec<(String, Vec<CrewWrite>)> + Send + 'static> {
+    let engine = engine(app)?;
+    Some(move || engine.left_behind())
 }
 
 /// Whoever runs them, for a screen that asks it something away from the window.

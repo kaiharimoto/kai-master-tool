@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.cli.CliWeb
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.AgentRole
@@ -787,9 +788,10 @@ class Crews(private val ai: AiState) {
         val system = PromptBuilder.helper(ai.name, ai.files.soul(ai.name)) + "\n\n" + w.role.instructions
         // The provider's own web only where the mode allows the web at all (first principles never), and under a profile only
         // where its outward tier allows it without asking (IMPROVEMENTS #74): a look-only or inside-only crew has none.
-        val serverWeb = (profile?.serverWeb(ai.prefs, judgedOn) ?: ToolTiers.serverWeb(ai.prefs, judgedOn)) && "web_search" !in barred && "web_fetch" !in barred
-        // The provider's own web never passes through the app (the red team of O.4d): a task offered it is tainted from its start.
-        if (serverWeb) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))
+        val webOpen = profile?.serverWeb(ai.prefs, judgedOn) ?: ToolTiers.serverWeb(ai.prefs, judgedOn)
+        val serverWeb = CliWeb.inHands(connection.provider, names, webOpen)
+        // The provider's own web never passes through the app (the red team of O.4d): a task that has it is tainted from its start.
+        if (serverWeb || CliWeb.byItself(connection.model)) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))
         // Going round in circles ends the run, said as a tool's answer: a throw is caught by the loop as a tool's failure,
         // and becomes an error over MCP (O.1's review: the old throw could never end anything).
         var circled = false
@@ -875,6 +877,7 @@ class Crews(private val ai: AiState) {
                         keep(w, transcript, turns, mine, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())
                     }
                     when (e) {
+                        is AgentEvent.ToolSeen -> reviews.providerRan(conversation, w.task, e.name, e.summary)
                         is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) {
                             report = e.turn.text
                             w.draft(report)

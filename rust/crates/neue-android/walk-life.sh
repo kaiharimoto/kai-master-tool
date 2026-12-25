@@ -117,7 +117,8 @@ if [ -n "${x:-}" ] && [ -n "${wide:-}" ]; then
   n=$(count NeueFrame)
   dpi_now=$(adb shell wm density | tr -d '\r' | sed -n 's/^Physical density: //p')
   adb shell wm size "$((dpi_now * 2))x$((dpi_now * 2))"
-  cexpect "$n" NeueFrame "drawn: $((dpi_now * 2))x" 15 "drawn in a window of 320 dp each way"
+  # A phone stands upright, so on a square screen Android boxes it in: as tall as the screen, and as slender as the phone is.
+  cexpect "$n" NeueFrame "drawn: ([0-9]+x$((dpi_now * 2))|$((dpi_now * 2))x[0-9]+) " 15 "drawn in a window of 320 dp, or a box in it"
   sleep 2
   shot 54-small
   adb shell wm size reset

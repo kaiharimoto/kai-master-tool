@@ -21,7 +21,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 23] = [
+const LAW: [(&str, &[&str]); 24] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -30,6 +30,8 @@ const LAW: [(&str, &[&str]); 23] = [
     ("engine.confirm(", &[RUNS]),
     ("engine.pause(", &[RUNS]),
     ("engine.delete(", &[RUNS]),
+    // A conversation's own Delete, whose crew's files go with it.
+    ("engine.gone(", &["ai/hands.rs"]),
     ("sleeps.decide(", &[SLEEP]),
     ("sleeps.light(", &[SLEEP]),
     ("sleeps.with_ai(", &[SLEEP]),
@@ -102,13 +104,14 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
 /// or start as the person does, by a name neither law looks for.
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
-    const ANSWERS: [&str; 6] = [
+    const ANSWERS: [&str; 7] = [
         "neue-runs/src/brains.rs",
         "neue-runs/src/crews.rs",
         "neue-runs/src/crews_played_tests.rs",
         "neue-runs/src/crews_tests.rs",
         "neue-runs/src/evening_tests.rs",
         "neue-runs/src/learning_tests.rs",
+        "neue-runs/src/swarm_tests.rs",
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut wrong = Vec::new();

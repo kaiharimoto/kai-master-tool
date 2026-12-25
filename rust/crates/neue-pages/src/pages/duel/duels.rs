@@ -348,6 +348,7 @@ impl Duels {
         self.rulings = fresh.rulings;
         self.unread.retain(|file| *file != house_rulings::PATH);
         self.unread.extend(fresh.unread.iter().filter(|file| **file == house_rulings::PATH));
+        self.library.files_came();
         self.load_replays();
         self.read_results_again();
         self.read_reviews_again();
@@ -1078,6 +1079,8 @@ impl Duels {
             return;
         }
         self.attacking = None;
+        // What the box shows, an answer about a hand or a line typed, was the other seat's.
+        self.close_spotlight();
         self.bottom = 1 - self.bottom;
         self.strip = None;
     }

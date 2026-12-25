@@ -139,7 +139,7 @@ fn command(kit: &Kit, short: bool) -> Node {
     let words = if short { "Type a command" } else { "Type a command \u{b7} s h2 m3 \u{b7} a m3 om1 \u{b7} hand" };
     let words = kit.words_line(words, true, skia_safe::textlayout::TextAlign::Left);
     let mut row = vec![words.with(Modifier::FillMaxWidth).weighted(1.0, true)];
-    if !kit.touch {
+    if kit.has_keys() {
         row.push(kit.keys("/"));
     }
     Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![

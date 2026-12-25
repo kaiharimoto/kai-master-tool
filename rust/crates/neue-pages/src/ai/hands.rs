@@ -38,6 +38,7 @@ use super::trust::Trust;
 use super::tune;
 use super::video_key;
 use crate::menus::Ask;
+use crate::prep::Prep;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
 
@@ -268,6 +269,8 @@ pub fn open_brain(app: &mut App, path: &str) {
     if crate::GUESTS_ALONE {
         return;
     }
+    // The games logged are what its hypotheses are held to.
+    app.with(|_: &mut Prep, _| ());
     let brain = Memory::new(app, path);
     app.open_dialog(brain);
 }
@@ -586,7 +589,7 @@ fn written(app: &mut App) {
     });
 }
 
-fn look(ai: &mut AiState, app: &App) {
+pub(super) fn look(ai: &mut AiState, app: &App) {
     let on = ai.session().cloned();
     let listed = ai.listed.clone();
     ai.directory.look(app, on.as_ref(), &listed);
@@ -871,9 +874,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
     if ai.session().is_some_and(|s| s.id == id) {
         ai.show(None);
     }
-    if let Some(engine) = crews::engine(app) {
-        engine.deleted(&id);
-    }
+    crews::does(app, "ai-crew-review", move |engine| engine.gone(&id).err());
     look(ai, app);
 }
 
@@ -945,6 +946,7 @@ pub fn open_kept(app: &mut App, id: &str) {
     app.with(|ai: &mut AiState, _| {
         if let Some(session) = kept.filter(|_| !ai.running()) {
             ai.problem = None;
+            ai.leaves_for(Some(&session.id));
             ai.show(Some(session));
             ai.come_back();
             ai.history_open = false;
@@ -973,6 +975,7 @@ impl AiState {
         }
         let Some((_, Read::Here(reading))) = self.directory.preview.take() else { return };
         self.problem = None;
+        self.leaves_for(Some(&reading.session.id));
         self.show(Some(reading.session));
         self.come_back();
         self.history_open = false;

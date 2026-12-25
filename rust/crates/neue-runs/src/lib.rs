@@ -27,6 +27,8 @@ mod model;
 mod scores;
 pub mod seats;
 #[cfg(test)]
+mod swarm_tests;
+#[cfg(test)]
 mod table_tests;
 pub mod talk;
 #[cfg(test)]

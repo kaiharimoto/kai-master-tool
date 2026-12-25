@@ -150,12 +150,12 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
             }
             text != null -> {
                 val read = DeckCodes.read(text, JvmZlib)
-                if (read != null) (ToolArgs.string(i, "name") ?: read.name ?: "Deck") to read.parsed.document else {
+                (if (read != null) (ToolArgs.string(i, "name") ?: read.name ?: "Deck") to read.parsed.document else {
                     val (deck, problems) = CardWords.deckList(text, index)
                     notes += problems
                     if (deck.totalCards == 0) return fail("No deck in that text.")
                     (ToolArgs.string(i, "name") ?: "Deck") to YdkDocument(deck)
-                }
+                }).also { (_, read) -> read.deck.tooMany()?.let { return fail(it) } }
             }
             else -> return fail("Give deck_id (a library deck) or text (a decklist).")
         }
