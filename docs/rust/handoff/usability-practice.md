@@ -17,7 +17,10 @@ go on at B1033, up to B1039. The pretend Google the strangers used is not in the
 **No network** (25 December): a fourth stranger, in the same document. The network's own namespace is started with nothing in `/etc/hosts`, and the pretend Google comes up later.
 **Three devices and an update** (25 December): `docs/usability/three-devices.md`. **B1086** (the update window's notes in plain words, `ReleaseNotesText` and `update/notes_text.rs`) is on
 this branch, both apps, for the first base after 1.3.7.
-**Next:** one duel against the app itself, on the desk and on a phone; then a stranger on the lists of changes no stranger has seen.
+**One duel against the app** (25 December): `docs/usability/duel-against-the-app.md`, a stranger on the desk before and one on a phone after. In Rust on this branch, a proposal for kai
+(277ad705f, 5bdb17eb6): *The app* in New duel (`pages/duel/setup.rs`), with a deck of plain monsters made from the pool (`plain`), so `duel_shots`' New duel and bar differ from Kotlin's on
+purpose. Apart from it, in both apps: B1033 and B1034 (e431a0721, 92f604e8a). My numbers go on at B1035.
+**Next:** a stranger on the lists of changes no stranger has seen: *Ask again*, the key let go, and the app's turns at *Slow*.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
