@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B358.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B362 (to B369, then ask the lead).
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -115,7 +115,7 @@
   the weekly backups and the schedules' own runs.
 - **Where the faults were**: not in the runs but beside them, in what Kotlin does by itself and Rust did not. `NeueEffects.kt`,
   `SyncCenter.reload`, `BackupCenter.restore`, `NeueHolders`' hooks and `AiRun.finish` are read beside Rust: B350, B351, B353 to B356.
-  B352 is open in both. Not read so: what the tablet does by itself, and the pages' own `LaunchedEffect`s.
+  B352's Mapper half is mended in Rust, and is not to be in Kotlin.
 - **As it should be in both**: the deck on the builder, deleted on another device, stays on show until the app is closed; webs come
   in another order on another device.
 - **Tests that were red here and are mended**: `neue-runs`' `crews_played` read the day of the week, `crews_law` did not list it,
@@ -123,5 +123,7 @@
 - **The third hunt is finished** (25 December). About 580 short fortnights and 20 of fourteen days in all; the last 240 found nothing. B357 came of
   asking which of `:neue`'s functions no Rust file names (396 of them, their names read, the ones that sounded like a behaviour looked up).
   A function of Kotlin's that Rust has under another name is in that list too, so it proves nothing by itself. `:table` was not asked so.
+- **What Kotlin starts by itself** is one table now, [by-itself](../start/by-itself.md), with the test that holds each: B358 to B360 came of it,
+  mended here, and B361. Not read so: the pages' own `LaunchedEffect`s, which mostly read a page's files as it is opened.
 - **Not run**: the whole gate, all of `:neue`, a real model for B356, Android, a real server for sync. The guide and its suggestions were put
   there as files and pressed at random; no model wrote them.
