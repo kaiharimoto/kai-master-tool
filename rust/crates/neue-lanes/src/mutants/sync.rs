@@ -371,4 +371,32 @@ pub const MUTANTS: &[Mutant] = &[
         to: "let line: Vec<String> = name(path, v).into_iter().chain(bases).collect();",
         what: "a content gone back to told where it stood first",
     },
+    Mutant {
+        lane: "sync-json-merge",
+        file: JSON,
+        from: "ours == **a || theirs == **a",
+        to: "ours.is_some_and(|o| **a == Some(o)) && theirs == **a",
+        what: "a setting a side never touched taken for its edit",
+    },
+    Mutant {
+        lane: "sync-json-merge",
+        file: JSON,
+        from: "return Some(Element::Object(shared(&held, o, t, depth - 1)));",
+        to: "return Some(Element::Object(shared(&held, o, t, depth)));",
+        what: "what two came from looked at deeper than what is made of them",
+    },
+    Mutant {
+        lane: "sync-json-merge",
+        file: JSON,
+        from: "return Some(Element::Array(stood_by_id(held, &o, &t, depth)));",
+        to: "let _ = stood_by_id(held, &o, &t, depth);",
+        what: "a list of things two came from taken as one value",
+    },
+    Mutant {
+        lane: "sync-json-merge",
+        file: JSON,
+        from: "ancestors.iter().map(|a| a.get(k)).collect();",
+        to: "ancestors.iter().map(|a| a.get(k)).filter(Option::is_some).collect();",
+        what: "a setting taken out told as if it had never been",
+    },
 ];

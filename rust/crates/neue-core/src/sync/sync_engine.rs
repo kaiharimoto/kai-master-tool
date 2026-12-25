@@ -473,7 +473,8 @@ impl Pass<'_> {
                 self.newer(path, (&mine, &theirs), local, remote, local_wins, base.is_some() || apart)
             }
             _ => {
-                let began = if apart { self.beginning(path, rule, remote)? } else { self.began(base)? };
+                let began =
+                    if apart { self.beginning(path, rule, remote, (&mine, &theirs))? } else { self.began(base)? };
                 // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
                 let turned = apart && !local_wins;
                 let (one, other) = if turned { (&theirs, &mine) } else { (&mine, &theirs) };
@@ -527,19 +528,27 @@ impl Pass<'_> {
 
     /// What two edits that each device published unseen both began from. They may have several ancestors in common, neither of
     /// which holds the other's: what any of them held was in both, so all of them made one is what tells what was taken out.
-    fn beginning(&mut self, path: &str, rule: ConflictRule, remote: &Version) -> Result<Option<Vec<u8>>, SyncError> {
+    fn beginning(
+        &mut self,
+        path: &str,
+        rule: ConflictRule,
+        remote: &Version,
+        (mine, theirs): (&[u8], &[u8]),
+    ) -> Result<Option<Vec<u8>>, SyncError> {
         let Some(ours) = self.base.get(path) else { return Ok(None) };
         let mut held = Vec::new();
         for hash in guide_history::common(path, ours, remote) {
             held.extend(self.began(Some(&Version { hash, ..Version::default() }))?);
         }
-        let mut held = held.into_iter().peekable();
-        let mut out = held.next();
-        while let (Some(newer), Some(older)) = (&out, held.next()) {
-            // Which of the two changed a thing, the one before them says; and what either held was in both, whoever took it out since.
-            let told = joined(rule, held.peek().map(Vec::as_slice), newer, &older, true)?;
-            let told = told.as_deref().unwrap_or(newer);
-            out = Some(joined(rule, None, told, &older, true)?.unwrap_or_else(|| told.to_vec()));
+        if rule == ConflictRule::Merge {
+            return settings_shared(&held, mine, theirs);
+        }
+        let mut out: Option<Vec<u8>> = None;
+        for older in held {
+            out = Some(match out {
+                None => older,
+                Some(newer) => joined(rule, None, &newer, &older, true)?.unwrap_or(newer),
+            });
         }
         Ok(out)
     }
@@ -614,15 +623,26 @@ pub fn joined(
     Ok(out.map(String::into_bytes))
 }
 
+/// What two documents of settings both came from, key by key ([`json_merge::shared`]).
+fn settings_shared(held: &[Vec<u8>], mine: &[u8], theirs: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+    let object = |bytes: &[u8]| document(&kotlin::decode_to_string(bytes));
+    let (Some(o), Some(t)) = (object(mine), object(theirs)) else { return Ok(None) };
+    let held: Vec<Object> = held.iter().filter_map(|b| object(b)).collect();
+    let held: Vec<&Object> = held.iter().collect();
+    let out = json_merge::shared(&held, &o, &t, json_merge::DEPTH);
+    json::write(&Element::Object(out)).map(|s| Some(s.into_bytes())).map_err(|e| SyncError::Fault(e.to_string()))
+}
+
+fn document(text: &str) -> Option<Object> {
+    match json::parse_strict(text) {
+        Ok(Element::Object(o)) => Some(o),
+        _ => None,
+    }
+}
+
 /// `SyncEngine.merge`: a document of settings, key by key.
 fn settings(base: Option<&str>, mine: &str, theirs: &str, mine_newer: bool) -> Result<Option<String>, SyncError> {
-    let object = |text: &str| -> Option<Object> {
-        match json::parse_strict(text) {
-            Ok(Element::Object(o)) => Some(o),
-            _ => None,
-        }
-    };
-    let (Some(l), Some(r)) = (object(mine), object(theirs)) else { return Ok(None) };
-    let merged = json_merge::three_way(base.and_then(object).as_ref(), &l, &r, mine_newer, json_merge::DEPTH);
+    let (Some(l), Some(r)) = (document(mine), document(theirs)) else { return Ok(None) };
+    let merged = json_merge::three_way(base.and_then(document).as_ref(), &l, &r, mine_newer, json_merge::DEPTH);
     json::write(&Element::Object(merged)).map(Some).map_err(|e| SyncError::Fault(e.to_string()))
 }

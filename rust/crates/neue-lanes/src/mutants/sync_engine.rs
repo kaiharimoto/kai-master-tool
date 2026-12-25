@@ -170,7 +170,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if apart { self.beginning(path, rule, remote)? } else { self.began(base)? }",
+        from: "if apart { self.beginning(path, rule, remote, (&mine, &theirs))? } else { self.began(base)? }",
         to: "self.began(base)?",
         what: "only one of the versions two edits came from is asked what was taken out",
     },
@@ -254,8 +254,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "joined(rule, held.peek().map(Vec::as_slice), newer, &older, true)?",
-        to: "Some(newer.clone())",
-        what: "a setting only the older of two ancestors changed told as the newer has it",
+        from: "if rule == ConflictRule::Merge {",
+        to: "if false {",
+        what: "what two settings came from told by the newest ancestor alone",
     },
 ];

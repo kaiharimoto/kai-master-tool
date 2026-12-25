@@ -44,6 +44,62 @@ pub fn three_way(base: Option<&Object>, local: &Object, remote: &Object, local_n
     out
 }
 
+/// `JsonMerge.shared(ancestors, ours, theirs, depth)`: what two edits both came from, of the contents both were made of, the newest first
+/// where it is known. They may be of two lines, neither of which held the other's, so it is told thing by thing: where a side has what
+/// one of them had, that side has not touched it since, and the first such is where it stood. To lack a thing is to have it so too, but
+/// for one of a list of things with ids: an id does not come again by itself, and what any of them held was in both.
+#[must_use]
+pub fn shared(ancestors: &[&Object], ours: &Object, theirs: &Object, depth: i32) -> Object {
+    let mut out = Object::default();
+    for k in distinct(ancestors.iter().flat_map(|a| a.keys())) {
+        let held: Vec<Option<&Element>> = ancestors.iter().map(|a| a.get(k)).collect();
+        if let Some(value) = stood(&held, ours.get(k), theirs.get(k), depth) {
+            out.put(k, value);
+        }
+    }
+    out
+}
+
+/// Where one thing stood in what both came from, of what it was in each.
+fn stood(held: &[Option<&Element>], ours: Option<&Element>, theirs: Option<&Element>, depth: i32) -> Option<Element> {
+    if let (true, Some(Element::Object(o)), Some(Element::Object(t))) = (depth > 1, ours, theirs) {
+        let held: Vec<&Object> = held.iter().flatten().filter_map(|a| a.as_object()).collect();
+        return Some(Element::Object(shared(&held, o, t, depth - 1)));
+    }
+    if let (Some(Element::Array(o)), Some(Element::Array(t))) = (ours, theirs)
+        && let (Some(o), Some(t)) = (ids(o), ids(t))
+    {
+        return Some(Element::Array(stood_by_id(held, &o, &t, depth)));
+    }
+    let untouched = held.iter().find(|a| ours == **a || theirs == **a);
+    untouched.or(held.first()).and_then(|a| a.cloned())
+}
+
+/// The same of a list of things with ids, each by its own.
+fn stood_by_id(
+    held: &[Option<&Element>],
+    ours: &HashMap<&str, &Object>,
+    theirs: &HashMap<&str, &Object>,
+    depth: i32,
+) -> Vec<Element> {
+    let mut lists: Vec<&Vec<Element>> = Vec::new();
+    for a in held.iter().flatten() {
+        if let Element::Array(list) = a
+            && ids(list).is_some()
+        {
+            lists.push(list);
+        }
+    }
+    let name = |one: &Element| one.as_object().and_then(id_of).unwrap_or_default().to_string();
+    let one = |id: &String| {
+        let was: Vec<Option<&Element>> =
+            lists.iter().filter_map(|list| list.iter().find(|one| name(one) == *id)).map(Some).collect();
+        let of = |side: &HashMap<&str, &Object>| side.get(id.as_str()).map(|o| Element::Object((*o).clone()));
+        stood(&was, of(ours).as_ref(), of(theirs).as_ref(), depth)
+    };
+    distinct(lists.iter().flat_map(|list| list.iter().map(name))).iter().filter_map(one).collect()
+}
+
 fn id_of(one: &Object) -> Option<&str> {
     match one.get("id") {
         Some(Element::Primitive { content, is_string: true }) => Some(content),
