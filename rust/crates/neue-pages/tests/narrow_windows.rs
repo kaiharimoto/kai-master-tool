@@ -151,3 +151,16 @@ fn whoever_plays_on_a_phone_can_answer_and_leave() {
         }
     }
 }
+
+/// The second list a deck is checked against goes under the first where a phone has no room for both (B967).
+#[test]
+fn genesys_can_be_read_on_a_phone() {
+    let mut scene = scene("rules", "genesys-drawer-phone");
+    for letters in [1.0, 1.3] {
+        let window = &mut scene.framed;
+        (window.size, window.density, window.app.font_scale) = ((360, 780), 1.0, letters);
+        settle(window);
+        let at = window.lay_out().press_at("rules:genesys").expect("Genesys");
+        assert!(at[2] - at[0] >= 60.0 * letters && at[2] <= 360.0, "letters {letters}: {at:?}");
+    }
+}
