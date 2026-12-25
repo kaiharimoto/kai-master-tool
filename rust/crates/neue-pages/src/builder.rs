@@ -564,6 +564,11 @@ impl BuilderState {
         self.dirty && (self.deck_id.is_some() || self.deck.total_cards() > 0 || named)
     }
 
+    /// Which deck stands here and every change to it: the same twice is a deck nothing was done to between (`stands`).
+    pub fn stamp(&self) -> (Option<&str>, u64, &str) {
+        (self.deck_id.as_deref(), self.edits, &self.name)
+    }
+
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {

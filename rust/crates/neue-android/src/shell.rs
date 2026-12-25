@@ -244,6 +244,10 @@ pub fn run(app: &AndroidApp) {
     host.app.memory = Some(Arc::new(crashes::health));
     backups::began(&mut host.app, &began);
     given(&mut host, root.as_ref());
+    if let Some(root) = &root {
+        host.restarted(root);
+        crashes::copies(host.standing());
+    }
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());

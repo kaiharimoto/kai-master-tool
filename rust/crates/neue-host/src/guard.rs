@@ -43,6 +43,7 @@ use neue_pages::{backups, deck_files, imports, library, present, site, sync, upd
 use neue_profile::DataRoot;
 
 use crate::crash;
+use crate::crash_copy::{Standing, Whole};
 use crate::health::Memory;
 use crate::log::{self, Log};
 use crate::{Host, Leaves, owes_deck};
@@ -189,7 +190,7 @@ fn mb(n: u64) -> i64 {
 }
 
 /// `yyyyMMdd-HHmmss` and `HH:mm` of `ms` where the clock is `ahead` of UTC.
-fn stamps(ms: i64, ahead: i64) -> (String, String) {
+pub(crate) fn stamps(ms: i64, ahead: i64) -> (String, String) {
     let here = ms.saturating_add(ahead);
     let (year, month, day) = civil(here.div_euclid(86_400_000));
     let s = here.rem_euclid(86_400_000) / 1_000;
@@ -288,7 +289,7 @@ impl Host {
              last. It is written in the crash journal.{}",
             copy.as_ref().map(kept).unwrap_or_default()
         );
-        let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+        leave_word(&root, &words);
         // The log and the journal are sent, and hold none of the person's words: where the copy is, never what it is called.
         let kept = if copy.is_some() { ", unsaved deck kept in the recovered folder" } else { "" };
         let running = blockers(&self.app);
@@ -317,7 +318,7 @@ impl Host {
         let now = log::now();
         let (stamp, _) = stamps(now, (self.app.zone)(now));
         if let Some((name, true)) = self.recovered(&root, &stamp) {
-            let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, kept_as(&name).as_bytes()));
+            leave_word(&root, &kept_as(&name));
         }
     }
 
@@ -328,15 +329,32 @@ impl Host {
         if let Some(last) = self.copied.as_ref().filter(|last| last.text == text && last.called == called) {
             return Some((last.file.clone(), false));
         }
-        root.create_dir(RECOVERED).ok()?;
-        // Its own name, in whatever letters: the deck is called by it again.
-        let own = file_names::safe(&format!("{called}.ydkx"));
-        let file = [own.strip_suffix(".ydkx").unwrap_or("deck"), "deck"]
-            .into_iter()
-            .map(|name| format!("{name} {stamp}.ydkx"))
-            .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())?;
+        let file = write_copy(root, &called, &text, stamp)?;
         self.copied = Some(Copied { text, called, file: file.clone() });
         Some((file, true))
+    }
+
+    /// Where the deck nobody saved is left for a crash's hook to copy.
+    pub fn standing(&self) -> Standing {
+        self.standing.clone()
+    }
+
+    /// The deck left there as it stands now, where it was changed since: between two inputs, so it is whole.
+    pub(crate) fn leave_standing(&mut self) {
+        let owed = owes_deck(&self.app);
+        let stamp = owed.then(|| {
+            let (id, edits, name) = self.app.builder.stamp();
+            (id.map(str::to_string), edits, name.to_string())
+        });
+        if stamp == self.stood {
+            return;
+        }
+        let whole = self.app.folder.clone().filter(|_| owed).and_then(|root| {
+            let (text, called) = (deck_files::whole(&self.app)?, self.app.builder.name.clone());
+            Some(Whole { root, called, text, ahead: (self.app.zone)(log::now()) })
+        });
+        self.standing.is(whole);
+        self.stood = stamp;
     }
 
     /// What the last run left for this one (`sayWhatWasLeft`), with the deck it kept a copy of offered beside it.
@@ -392,7 +410,24 @@ pub(crate) struct Copied {
 /// app's are the same.
 const KEPT_AS: (&str, &str) = ("Your unsaved deck was kept as ", " in the recovered folder.");
 
-fn kept_as(file: &str) -> String {
+/// `text`, the deck called `called`, written in the recovered folder: its file's name. One whose name the folder will not take is
+/// called "deck".
+pub(crate) fn write_copy(root: &DataRoot, called: &str, text: &str, stamp: &str) -> Option<String> {
+    root.create_dir(RECOVERED).ok()?;
+    // Its own name, in whatever letters: the deck is called by it again.
+    let own = file_names::safe(&format!("{called}.ydkx"));
+    [own.strip_suffix(".ydkx").unwrap_or("deck"), "deck"]
+        .into_iter()
+        .map(|name| format!("{name} {stamp}.ydkx"))
+        .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())
+}
+
+/// `words` left for the next start.
+pub(crate) fn leave_word(root: &DataRoot, words: &str) {
+    let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+}
+
+pub(crate) fn kept_as(file: &str) -> String {
     format!("{}{file}{}", KEPT_AS.0, KEPT_AS.1)
 }
 
