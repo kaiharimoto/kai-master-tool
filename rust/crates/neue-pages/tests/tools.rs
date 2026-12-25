@@ -668,63 +668,6 @@ fn held(name: &str) {
 }
 
 /// The text of the `input` object of a call's line.
-/// What a number is said to be by a model that says anything, and how many of a list or a text it says.
-const TOLD: [i64; 6] = [-1, 100_000, 10_000_000, 2_147_483_647, -2_147_483_648, i64::MAX];
-const MANY: usize = 100_000;
-
-/// `input` with one thing in it as nobody would say it, by the tool's own `schema`: each number told as another, and each text
-/// and list of a hundred thousand. Each with the way to it.
-fn too_far(schema: &Value, input: &Value) -> Vec<(String, Value)> {
-    let mut out = Vec::new();
-    let kind = schema["type"].as_str().unwrap_or_default();
-    match kind {
-        "integer" | "number" => out.extend(TOLD.iter().map(|n| (format!(" = {n}"), Value::from(*n)))),
-        "string" if schema["enum"].is_null() => {
-            let word = input.as_str().filter(|s| !s.is_empty() && s.len() < 60).unwrap_or("Lantern Warden");
-            out.push((" long".into(), format!("{word}\n").repeat(MANY).into()));
-            out.push((" one word".into(), "a".repeat(MANY).into()));
-        }
-        "array" => {
-            let first = input.get(0).cloned().unwrap_or_else(|| made(&schema["items"]));
-            for (at, one) in too_far(&schema["items"], &first) {
-                let mut all = input.as_array().cloned().unwrap_or_default();
-                if all.is_empty() {
-                    all.push(one)
-                } else {
-                    all[0] = one
-                }
-                out.push((format!("/{at}"), all.into()));
-            }
-            out.push((" many".into(), vec![first; MANY].into()));
-        }
-        "object" => {
-            for (key, of) in schema["properties"].as_object().into_iter().flatten() {
-                for (at, one) in too_far(of, &input[key]) {
-                    let mut whole = input.as_object().cloned().unwrap_or_default();
-                    whole.insert(key.clone(), one);
-                    out.push((format!("/{key}{at}"), whole.into()));
-                }
-            }
-        }
-        _ => {}
-    }
-    out
-}
-
-/// The least a schema takes.
-fn made(schema: &Value) -> Value {
-    match schema["type"].as_str().unwrap_or_default() {
-        "integer" | "number" => 1.into(),
-        "boolean" => true.into(),
-        "array" => Value::Array(Vec::new()),
-        "object" => {
-            let of = schema["properties"].as_object().into_iter().flatten();
-            Value::Object(of.map(|(key, of)| (key.clone(), made(of))).collect())
-        }
-        _ => schema["enum"][0].as_str().unwrap_or("Lantern Warden").into(),
-    }
-}
-
 /// `call` asked with `raw`, everything it asks said yes to: whether it was done, and how long the window was held at once.
 fn asked_too_far(w: &mut Window, call: &Value, raw: &str) -> (bool, Duration) {
     let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
@@ -751,7 +694,7 @@ fn asked_too_far(w: &mut Window, call: &Value, raw: &str) -> (bool, Duration) {
     }
 }
 
-/// Every tool of the scenes `name` asked what no model should: what is wrong with how each went.
+/// Every tool of the scenes `name` asked what no model should: what is wrong with how each went, in a build that is optimised.
 fn hunted(name: &str) -> Vec<String> {
     static KNOWN: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
@@ -764,7 +707,15 @@ fn hunted(name: &str) -> Vec<String> {
             (spec.name.clone(), serde_json::from_str(&schema).expect("JSON"))
         })
         .collect();
-    let says = std::env::var("NEUE_HURT_NOW").ok();
+    let reads = |tool: &str, input: &str| {
+        let spec = neue_core::ai::ai_tools::all().iter().find(|spec| spec.name == tool).expect("offered");
+        neue_core::ai::tool_tiers::reads_only(spec, Some(&object(input)))
+    };
+    let now = |what: &str| {
+        if let Ok(to) = std::env::var("NEUE_HURT_NOW") {
+            std::fs::write(to, format!("{name} {what}")).expect("written");
+        }
+    };
     let skip = std::env::var("NEUE_HURT_SKIP").unwrap_or_default();
     let mut wrong = Vec::new();
     for scene in fixture["scenes"].as_array().expect("scenes") {
@@ -784,6 +735,7 @@ fn hunted(name: &str) -> Vec<String> {
             let tool = text(call, "tool");
             let Some(schema) = schemas.get(tool) else { continue };
             let input: Value = serde_json::from_str(&today(&call["input"].to_string())).expect("JSON");
+            now(&format!("as it was, {tool} {input}"));
             asked_too_far(&mut w, call, &input.to_string());
             let which: Vec<&str> = schema["properties"]
                 .as_object()
@@ -792,24 +744,23 @@ fn hunted(name: &str) -> Vec<String> {
                 .filter(|(_, of)| of["enum"].is_array())
                 .filter_map(|(key, _)| input[key].as_str())
                 .collect();
-            for (at, input) in too_far(schema, &input) {
+            for (at, input) in hurt::too_far(schema, &input) {
                 let kind = format!("{tool} {} {at}", which.join(" "));
                 if !KNOWN.lock().expect("whole").insert(kind.clone())
                     || skip.split(';').any(|s| !s.is_empty() && kind.contains(s))
                 {
                     continue;
                 }
-                if let Some(says) = &says {
-                    std::fs::write(says, format!("{name} {kind}")).expect("written");
-                }
+                now(&kind);
                 let raw = input.to_string();
                 let ((done, longest), took, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
-                if longest > Duration::from_secs(3) || took > Duration::from_secs(20) || more > 400 {
+                if longest > Duration::from_millis(700) || took > Duration::from_secs(5) || more > 400 {
                     let line = format!("{name} {kind}: done {done}, held {longest:.1?}, took {took:.1?}, {more} MB");
                     println!("{line}");
                     wrong.push(line);
                 }
-                if done {
+                if done && !reads(tool, &raw) {
+                    now(&format!("opened again after {kind}"));
                     w = open(n + 1);
                 }
             }

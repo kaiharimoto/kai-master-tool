@@ -21,6 +21,7 @@ use neue_pages::desk::{Button, Input};
 use neue_pages::remote::{self, Desk, Letters, Live, Now, Paired, Phone};
 use neue_pages::shell::PageId;
 use neue_pages::sync;
+use neue_parity::hurt::{self, Dice};
 use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 
@@ -1031,4 +1032,67 @@ fn a_phone_with_its_desk_open_looks_for_what_came_every_ten_seconds() {
     opened(&mut window);
     sync::follow(&mut window.hands.app);
     assert!(sync::wait(&window.hands.app).is_some_and(|wait| wait <= ten));
+}
+
+/// Whatever a desk's feed says, the phone draws it within a moment, on each of its tabs, and holds no more than it warrants:
+/// numbers told as others, one spoilt anywhere, and as much as a line of the desk's can hold of any of its lists.
+#[test]
+fn a_feed_made_to_hurt_is_drawn_or_left() {
+    let mut texts: Vec<(String, String)> = [FEED, SWARM].iter().flat_map(|feed| hurt::told(feed)).collect();
+    let mut dice = Dice(hurt::seed());
+    texts.extend((0..hurt::cases(400)).map(|n| {
+        let (one, other) = if n % 2 == 0 { (FEED, SWARM) } else { (SWARM, FEED) };
+        (format!("spoilt {n}"), hurt::bad(&mut dice, one, other))
+    }));
+    // Each list of either, its first said until the line is full.
+    for feed in [FEED, SWARM] {
+        let whole: serde_json::Value = serde_json::from_str(feed).expect("JSON");
+        for at in ["/questions", "/reviews", "/crews", "/crews/0/tasks", "/schedules", "/profiles"].into_iter().chain([
+            "/swarm/campaigns",
+            "/swarm/journal",
+            "/swarm/drafts",
+            "/swarm/classes",
+            "/swarm/campaigns/0/targets",
+        ]) {
+            let Some(one) = whole.pointer(at).and_then(|list| list.get(0)) else { continue };
+            let mut feed = whole.clone();
+            let many = remote_feed::BYTES_MOST / one.to_string().len();
+            *feed.pointer_mut(at).expect("a list") = vec![one.clone(); many].into();
+            texts.push((format!("{at} {many} times"), feed.to_string()));
+        }
+        for at in ["/crews/0/title", "/questions/0/detail", "/swarm/campaigns/0/name", "/swarm/journal/0/title"] {
+            let mut feed = whole.clone();
+            let Some(place) = feed.pointer_mut(at) else { continue };
+            *place = "made-up ".repeat(remote_feed::BYTES_MOST / 8).into();
+            texts.push((format!("{at} long"), feed.to_string()));
+        }
+    }
+    let mut drawn = 0;
+    let (mut window, pocket) = with_feed(SWARM);
+    opened(&mut window);
+    for (what, text) in texts {
+        let ((), took, more) = hurt::weighed(|| {
+            let feed = remote_feed::decode(&text);
+            assert!(feed.is_some() || !(what.ends_with(" times") || what.ends_with(" long")), "{what} is a feed");
+            let Some(feed) = feed else { return };
+            drawn += 1;
+            held(&pocket.live).feed = Some(feed);
+            for tab in 0..3 {
+                window.hands.dispatch(Input::Tick);
+                window.hands.lay_out();
+                let tab = format!("swarm:tab:{tab}");
+                if there(&window, &tab) {
+                    window.click(&tab);
+                }
+            }
+        });
+        assert!(took < Duration::from_secs(20) && more < 512, "{what}: {took:?}, {more} MB");
+        if took > Duration::from_secs(2) {
+            println!("{what}: {took:?}, {more} MB");
+        }
+    }
+    assert!(drawn > 100, "{drawn}");
+    held(&pocket.live).feed = remote_feed::decode(SWARM);
+    settled(&mut window);
+    assert!(says(&window, "First: running") || there(&window, "swarm:tab:0"));
 }
