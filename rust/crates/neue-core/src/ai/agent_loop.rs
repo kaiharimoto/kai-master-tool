@@ -91,6 +91,8 @@ pub enum BackendEvent {
     },
     /// Words the person queued, taken in by a backend that runs its own loop.
     Delivered(ChatTurn),
+    /// An app with a loop of its own has begun on what it was sent so far, the queued words too: it is never sent again.
+    Taken,
     /// What a run that then failed had used, where it says: spent all the same.
     Spent(Usage),
     /// It could not answer.
@@ -166,6 +168,8 @@ pub enum AgentEvent {
     Appended(ChatTurn),
     /// The round is asked again after a stumble.
     Retrying,
+    /// What the person said so far has been taken up.
+    Taken,
     /// A tool is being run.
     ToolRunning(ToolUse),
     /// A tool has run, and this is what it said.
@@ -344,6 +348,7 @@ impl AgentLoop {
                         failed = Some((message, auth, retryable));
                         ControlFlow::Continue(())
                     }
+                    BackendEvent::Taken => emit(AgentEvent::Taken),
                     BackendEvent::Spent(used) => {
                         usage = usage.plus(&used);
                         let measured = !own_loop;

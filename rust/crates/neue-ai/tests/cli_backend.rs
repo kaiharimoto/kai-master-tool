@@ -305,8 +305,8 @@ fn a_lost_conversation_is_begun_again_once_and_only_before_a_word() {
     let mut one = One::claude(&["count runs", "args args", NOTED, lost, "exit 1"]);
     let events = one.turn(&asks);
     assert_eq!(one.app.read("runs"), "x");
-    assert_eq!(events[0], BackendEvent::TextDelta("Noted.".into()));
-    assert_eq!(events.len(), 2);
+    assert_eq!(events[..2], [BackendEvent::Taken, BackendEvent::TextDelta("Noted.".into())]);
+    assert_eq!(events.len(), 3);
     assert_eq!(after(&one.args(), "--resume").as_deref(), Some("x"));
 
     asks.resume = Some(" ".into());
@@ -501,6 +501,6 @@ fn it_ends_where_whoever_listens_says() {
         told.push(event);
         if words { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
     });
-    assert_eq!((end, told.len()), (ControlFlow::Break(()), 2));
+    assert_eq!((end, told.len()), (ControlFlow::Break(()), 3));
     eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
 }

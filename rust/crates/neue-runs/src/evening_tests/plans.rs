@@ -375,6 +375,10 @@ impl One {
             if n == 1 && !self.troubled() {
                 return false;
             }
+            // The first of a message is there as the model begins it, long before what it asks for is run.
+            if self.claude {
+                out(&json!({ "type": "stream_event", "event": { "type": "message_start" } }));
+            }
             let (words, calls, used) = round(&self.at, &self.system, &kept.messages, tools);
             self.used = (self.used.0 + used.0, self.used.1 + used.1);
             let mut said = json!({ "role": "assistant", "content": words });
@@ -409,6 +413,8 @@ impl One {
                     &json!({ "type": "item.started", "item": { "id": "item_1", "type": "mcp_tool_call", "server": "neue", "tool": c["function"]["name"], "status": "in_progress" } }),
                 );
             }
+            // The app has read of a call before it is made. Ended by force between the two, it would send the message again.
+            thread::sleep(Duration::from_millis(15));
             if !words.is_empty() {
                 out(
                     &json!({ "type": "item.completed", "item": { "id": "item_2", "type": "agent_message", "text": words } }),
@@ -416,7 +422,6 @@ impl One {
             }
             return;
         }
-        out(&json!({ "type": "stream_event", "event": { "type": "message_start" } }));
         for piece in words.split_inclusive(' ') {
             out(
                 &json!({ "type": "stream_event", "event": { "type": "content_block_delta", "delta": { "type": "text_delta", "text": piece } } }),
@@ -478,6 +483,23 @@ impl One {
             _ => return true,
         }
         false
+    }
+}
+
+/// Of what the person said, the program was told again only what nothing had come of: said twice in its conversation, no call after
+/// the first was answered before the next. One it was ended in before it had said a word of it may stand there.
+fn nothing_begun_is_told_again(models: &Models, words: &str) {
+    let last = models.asked.lock().expect("asked").last().cloned().expect("asked");
+    let asked: Value = serde_json::from_str(&last).expect("JSON");
+    let messages = asked["messages"].as_array().expect("messages");
+    let told: Vec<usize> = (0..messages.len())
+        .filter(|n| messages[*n]["role"] == "user" && messages[*n]["content"].to_string().contains(words))
+        .collect();
+    assert!(!told.is_empty(), "it was never told {words}");
+    for between in told.windows(2) {
+        let came = |m: &&Value| m["role"] == "tool" && m["content"] != "Interrupted.";
+        let came = messages[between[0]..between[1]].iter().find(came);
+        assert!(came.is_none(), "told again though it was at work on it: {words}: {came:?}");
     }
 }
 
@@ -549,6 +571,7 @@ fn whatever_becomes_of_the_program_the_conversation_goes_on() {
             // It is the same conversation of the program's: what was said before is before it.
             let last = models.asked.lock().expect("asked").last().cloned().expect("asked");
             assert!(last.contains("How many lanterns, time 0?"), "{on}, {trouble}");
+            nothing_begun_is_told_again(&models, &format!("How many lanterns, time {n}?"));
             models.refused_nothing();
         }
         app.nobody_is_left_at_work();
@@ -665,12 +688,11 @@ fn stop_at_any_moment_leaves_a_conversation_on_a_plan_that_goes_on() {
         models.refused_nothing();
         app.nobody_is_left_at_work();
         // Whatever it was stopped in, what was said is said once, and the program has heard of it.
-        let last = models.asked.lock().expect("asked").last().cloned().expect("asked");
         for n in 0..24 {
             let words = format!("How many lanterns, time {n}?");
             let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
             assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}: {words}");
-            assert!(last.contains(&words), "{on}: it was never told {words}");
+            nothing_begun_is_told_again(&models, &words);
         }
         plans.left_nothing(folder.root());
     }
@@ -772,6 +794,9 @@ fn the_app_ended_by_force_leaves_no_program_behind() {
             let went = app.answered();
             assert!(went.id == session.id && went.turns.len() > session.turns.len(), "round {round}");
             models.refused_nothing();
+            for words in session.turns.iter().flat_map(ChatTurn::person_words) {
+                nothing_begun_is_told_again(&models, &words);
+            }
         }
         app.nobody_is_left_at_work();
         app.host.closing();

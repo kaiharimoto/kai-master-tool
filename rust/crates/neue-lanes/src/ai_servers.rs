@@ -436,6 +436,7 @@ fn heard(e: &BackendEvent) -> String {
         }
         BackendEvent::Failed { message, auth, retryable } => format!("failed {auth} {retryable} {message}"),
         BackendEvent::Delivered(_) => "delivered".to_string(),
+        BackendEvent::Taken => "taken".to_string(),
         BackendEvent::Spent(u) => format!("spent {}", usage(u)),
     }
 }
@@ -448,11 +449,11 @@ fn turn(w: &[&str]) -> ChatTurn {
         "A" => (Role::Assistant, vec![Part::Reasoning(Reasoning { text: "hm".to_string() }), said()]),
         "AA" => (Role::Assistant, vec![said(), said()]),
         "T" => (Role::User, vec![Part::ToolResult(ToolResult::new("t", "look", w[1]))]),
-        "S" => (Role::User, vec![said()]),
+        "S" | "K" => (Role::User, vec![said()]),
         _ => (Role::User, vec![seen(w[1])]),
     };
     let by = if w[0] == "S" { "app:crew" } else { "" }.to_string();
-    ChatTurn { by, ..ChatTurn::new(role, parts, 0) }
+    ChatTurn { by, taken: w[0] == "K", ..ChatTurn::new(role, parts, 0) }
 }
 
 fn web(w: CliWeb) -> String {
@@ -520,14 +521,19 @@ pub fn ai_cli(input: &Value) -> Value {
                 out.push(told + if s.begun() { " begun" } else { "" });
             }
             let used = or_null(s.used().map(usage));
-            out.push(format!("{} {} used {used}", or_null(s.finished().map(heard)), s.model_served()));
+            out.push(format!(
+                "{} {} used {used} steps {}",
+                or_null(s.finished().map(heard)),
+                s.model_served(),
+                s.steps()
+            ));
             json!(out)
         }
         "codex" => {
             let mut s = CodexStream::default();
             let lines = words(input, "lines");
             let mut out: Vec<String> = lines.iter().map(|l| many(s.line(l).iter().map(heard))).collect();
-            out.push(or_null(s.finished().as_ref().map(heard)));
+            out.push(format!("{} steps {}", or_null(s.finished().as_ref().map(heard)), s.steps()));
             json!(out)
         }
         "claude-login" => words(input, "of").iter().map(|t| or_null(claude::logged_in(t))).collect(),
@@ -565,6 +571,9 @@ pub fn ai_cli(input: &Value) -> Value {
             let history: Vec<ChatTurn> = steps(input, "history").iter().map(|w| turn(w)).collect();
             let mut said = vec![cli::carried(&history, text(input, "message"), count(text(input, "cap")))];
             said.extend(cli::unheard(&history).iter().map(|t| t.text()));
+            let mut marked = history.clone();
+            cli::taken(&mut marked);
+            said.push(marked.iter().map(|t| if t.taken { 't' } else { '-' }).collect());
             json!(said)
         }
         op => panic!("no such question {op}"),

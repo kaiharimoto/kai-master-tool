@@ -927,6 +927,20 @@ pub const MUTANTS: &[Mutant] = &[
         to: "Role::User if true =>",
         what: "the supervisor's words said to be the person's",
     },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "    said.retain(|t| !t.taken);\n",
+        to: "",
+        what: "what the program had begun on told again",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CODEX,
+        from: "usize::from(str(item, \"type\") != Some(\"error\"))",
+        to: "1",
+        what: "an error taken for a beginning",
+    },
     Mutant { lane: "ai-cli", file: CLI, from: "    said.pop();\n", to: "", what: "the message itself unheard" },
     Mutant {
         lane: "ai-cli",
@@ -1146,8 +1160,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: " && model != Some(OWN_WORDS);",
-        to: ";",
+        from: " && model != Some(OWN_WORDS) {",
+        to: " {",
         what: "a login asked for taken for an answer",
     },
     Mutant {
@@ -1168,8 +1182,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "            self.served = model.to_string();\n        }\n        self.begun",
-        to: "        }\n        self.begun",
+        from: "            self.served = model.to_string();\n        }\n        if message",
+        to: "        }\n        if message",
         what: "the model that answered not kept",
     },
     Mutant {

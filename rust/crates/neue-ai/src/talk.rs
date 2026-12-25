@@ -21,7 +21,7 @@ use neue_core::ai::agent_loop::{
     self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, ToolRunner, TurnRequest,
 };
 use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
-use neue_core::ai::cli::CliWeb;
+use neue_core::ai::cli::{self, CliWeb};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::{study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
@@ -410,6 +410,12 @@ impl Shared {
                 AgentEvent::Retrying => heard.thought.clear(),
                 AgentEvent::Session(id) => {
                     heard.session.resume = Some(id.clone());
+                    this.commit(heard);
+                    return;
+                }
+                // Kept at once: a Stop, or the app's end, a moment later must find it so.
+                AgentEvent::Taken => {
+                    cli::taken(&mut heard.session.turns);
                     this.commit(heard);
                     return;
                 }

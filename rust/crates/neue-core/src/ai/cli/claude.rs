@@ -156,6 +156,7 @@ pub struct ClaudeStream {
     served: String,
     spent: Option<Usage>,
     begun: bool,
+    steps: usize,
     /// The plan said no more for now: its own word, never the model's.
     limited: bool,
 }
@@ -177,6 +178,12 @@ impl ClaudeStream {
     #[must_use]
     pub fn used(&self) -> Option<&Usage> {
         self.spent.as_ref().filter(|_| matches!(self.result, Some(BackendEvent::Failed { .. })))
+    }
+
+    /// `steps`: how often the model has begun on something: a message of its own, whether words or a call.
+    #[must_use]
+    pub fn steps(&self) -> usize {
+        self.steps
     }
 
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
@@ -205,7 +212,9 @@ impl ClaudeStream {
             Some("system") if str(&o, "subtype") == Some("init") => self.opened(&o, &mut out),
             Some("rate_limit_event") => {
                 let info = o.get("rate_limit_info").and_then(Element::as_object);
-                self.limited = info.and_then(|i| str(i, "status")) == Some("rejected");
+                self.limited = info.and_then(|i| str(i, "status")) == Some("rejected")
+                    // Going on by what the person pays beyond the plan: it is not held up.
+                    && info.is_none_or(|i| truth(i.get("isUsingOverage")) != Some(true));
             }
             Some("stream_event") => {
                 self.begun = true;
@@ -239,7 +248,10 @@ impl ClaudeStream {
 
     fn streaming(&mut self, event: &Object, out: &mut Vec<BackendEvent>) {
         match str(event, "type") {
-            Some("message_start") => self.streamed_this_message = false,
+            Some("message_start") => {
+                self.streamed_this_message = false;
+                self.steps += 1;
+            }
             Some("content_block_delta") => {
                 let Some(delta) = event.get("delta").and_then(Element::as_object) else { return };
                 let some = |key| str(delta, key).filter(|w| !w.is_empty());
@@ -265,7 +277,10 @@ impl ClaudeStream {
         if let Some(model) = model.filter(|m| !kotlin::is_blank(m) && *m != OWN_WORDS) {
             self.served = model.to_string();
         }
-        self.begun |= message.is_some() && model != Some(OWN_WORDS);
+        if message.is_some() && model != Some(OWN_WORDS) {
+            self.begun = true;
+            self.steps += 1;
+        }
         if let Some(Element::Array(content)) = message.and_then(|m| m.get("content")) {
             for block in content.iter().filter_map(Element::as_object) {
                 match str(block, "type") {
