@@ -29,6 +29,7 @@ use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::lounge::client::Client;
 use neue_pages::lounge::guest::{self, Answer, Asks, Guest, NICK, Screen, TOKEN};
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::line::Ran;
 use neue_store::secrets::Secrets;
 
 thread_local! {
@@ -1436,4 +1437,109 @@ fn a_duel_that_is_over_is_left_without_a_question() {
     b.click("lounge:back");
     b.runs(&mut t);
     assert!(!b.says("Leave?") && b.client().room().is_none(), "{:?}", b.said());
+}
+
+/// A friend's own Deck, opened, is its cards by name, and one of them goes to the hand (B1095): every one was "a set card".
+#[test]
+fn a_friend_searches_their_own_deck() {
+    use neue_core::duel::net::duel_mirror;
+    use neue_core::duel::state::PileKind;
+    // What a hand does is asked at the next moment, and answered after it.
+    let settles = |b: &mut Browser, t: &mut Table| {
+        b.hands.dispatch(Input::Tick);
+        b.runs(t);
+    };
+    for shape in [DESK, (Form::Phone { tall: true }, (720, 1280), 2.0)] {
+        let (mut t, _door, mut b, ash) = dealt(shape);
+        // Before anybody chose, what is missing from it would be the hand they may not look at yet.
+        let open = |b: &mut Browser, t: &mut Table| {
+            b.hands.app.with(|duels: &mut Duels, _| duels.open_pile(1, PileKind::Deck));
+            settles(b, t);
+        };
+        let codes = |b: &Browser| {
+            let s = b.duels().state().unwrap().clone();
+            s.seats[1].deck.iter().map(|uid| s.cards.get(*uid).unwrap().code).collect::<Vec<_>>()
+        };
+        open(&mut b, &mut t);
+        assert!(codes(&b).iter().all(|code| *code == 0), "nothing is told before the roll");
+        open(&mut b, &mut t);
+        roll(&mut t, &mut b, &ash);
+        let _ = ash.told();
+        open(&mut b, &mut t);
+        let told = codes(&b);
+        assert!(told.iter().all(|code| *code != 0), "{shape:?}: {told:?}");
+        let name = |b: &Browser, code: i32| {
+            b.hands.app.builder.cards.by_id(neue_core::model::card::CardId(code)).unwrap().name.clone()
+        };
+        let names: Vec<String> = told.iter().map(|code| name(&b, *code)).collect();
+        assert!(names.is_sorted(), "by name, which says nothing of its order: {names:?}");
+        let first = b.duels().state().unwrap().seats[1].deck[0];
+        assert!(duel_mirror::name_of(first).is_some() && b.duels().shows(&b.hands.app, first));
+        // The top of it is not the first by name.
+        b.hands.app.with(|duels: &mut Duels, app| {
+            assert_eq!(duels.run_line(app, "mill 1"), Ran::Refused(duel_mirror::OPEN.into()));
+        });
+        // The other player is told that a card went to the hand, and no more than they are of anybody's.
+        let theirs = ash.told().0.into_iter().filter_map(|w| match w {
+            LoungeWire::Table(lounge_wire::Table { wire: Wire::Update(update) }) => Some(update.deck),
+            _ => None,
+        });
+        let theirs: Vec<_> = theirs.collect();
+        assert!(!theirs.is_empty() && theirs.iter().all(Option::is_none), "to that seat alone");
+        let hand = b.duels().state().unwrap().seats[1].hand.len();
+        b.hands.app.with(|duels: &mut Duels, _| duels.inspected = Some(first));
+        mine(
+            &mut b,
+            DuelAction::Move(neue_core::duel::action::Move {
+                uid: first,
+                to: neue_core::duel::action::Place::pile(1, PileKind::Hand, None),
+                pos: None,
+                how: Some("search".into()),
+                over: false,
+            }),
+        );
+        settles(&mut b, &mut t);
+        let s = b.duels().state().unwrap().clone();
+        assert_eq!(
+            (s.seats[1].hand.len(), s.seats[1].deck.len()),
+            (hand + 1, told.len() - 1),
+            "{:?}",
+            b.duels().problem
+        );
+        assert!(s.seats[1].hand.iter().any(|uid| s.cards.get(*uid).unwrap().code == told[0]));
+        assert_eq!(codes(&b), told[1..], "it lies open still, with that one gone");
+        // Shut, it is backs.
+        b.hands.app.with(|duels: &mut Duels, _| duels.close_strip());
+        settles(&mut b, &mut t);
+        assert!(codes(&b).iter().all(|code| *code == 0));
+        // Typed, a card of it is found with the Deck shut, which stays shut.
+        let line = format!("add {}", names[1]);
+        let before = b.duels().state().unwrap().seats[1].hand.len();
+        b.hands.app.with(|duels: &mut Duels, app| assert!(duels.run_line(app, &line).ok()));
+        settles(&mut b, &mut t);
+        let s = b.duels().state().unwrap().clone();
+        assert_eq!(s.seats[1].hand.len(), before + 1, "{line}: {:?}", b.duels().problem);
+        assert!(b.duels().strip.is_none() && codes(&b).iter().all(|code| *code == 0));
+        // As the line is typed, the box already knows it.
+        b.hands.app.with(|duels: &mut Duels, _| {
+            duels.open_spotlight(&line, neue_core::duel::text::spotlight::Mode::Typing);
+        });
+        settles(&mut b, &mut t);
+        let view = b.duels().spot_view(&b.hands.app).unwrap();
+        assert!(view.choosable().first().is_some_and(|row| row.makes), "{view:?}");
+        b.hands.app.with(|duels: &mut Duels, _| duels.close_spotlight());
+        settles(&mut b, &mut t);
+        assert!(codes(&b).iter().all(|code| *code == 0), "and forgets it with the box");
+        // A line that drops while it lies open is told of it again once it is back.
+        open(&mut b, &mut t);
+        b.cut(true);
+        b.runs(&mut t);
+        b.told(Answer::Time);
+        settles(&mut b, &mut t);
+        assert!(b.duels().in_room() && codes(&b).iter().all(|code| *code != 0), "{:?}", b.said());
+        // The Extra Deck is one's own to look into as ever, and a duel that is over tells nothing.
+        mine(&mut b, DuelAction::Concede(Concede { seat: 1 }));
+        settles(&mut b, &mut t);
+        assert!(b.duels().state().unwrap().conceded.is_some() && codes(&b).iter().all(|code| *code == 0));
+    }
 }

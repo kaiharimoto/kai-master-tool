@@ -393,3 +393,23 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   down, typed in, then upright, photographed as `question-*.png`. Its first run (c32ef5a17) found
   the field with no room: Android's keyboard takes 686 of 1080 pixels lying down, and the Rust test had taken half. A test of a keyboard on
   a phone lying down takes that much.
+
+# A friend's first evening in the Lounge, and searching one's own Deck (B1095)
+
+- **Walked** in Chromium with two friends, a phone of 360 by 640 and a desk of 1366 by 768. From the first press to the table: 8 presses on
+  the phone and 7 at the desk; 30 and 16 for the evening. Where they stopped is mended, each with its row in BUGS.
+- **`Wire.Look` and `Update.deck`** (`OpenDeck`): a guest's Deck is told while it lies open on their screen, or while a line that names a
+  card in it stands. On the guest's table those cards are `DuelMirror.nameRef`s in the order of their names, so nothing may read the top of
+  that Deck off it (`OPEN`). `Intent.deck` goes with a move, since a name is read by the list its player saw. A card named is moved
+  before anything else is done with it: a reveal where it lies would send its place.
+- **Another build**: a message it does not know is passed by. A host says `looks` in its Welcome; a guest of one that does not say it asks
+  nothing, and tells its player why the cards are backs.
+- **The log says nothing** of a guest who opens their Deck, as at one computer: they are shown no order. The host's own look is still said,
+  and the Deck shuffled after it.
+- **Kotlin's browser page was not compiled here** (one of its libraries cannot be fetched): `GuestApp.kt` and `DecksPage.kt` want CI's `web` job.
+- **Not mended**: a guest never has the chip that applies a battle's damage, in either app. Their table has no log to read the attack from,
+  so the host would have to send it: a new part of the table, for after the switch.
+- **Taste, for after the switch**: ready alone, nothing says that the duel starts once both are. A deck brought while seated takes two presses to
+  use. On a phone no Undo is drawn, whose turn it is is only a name in Medium, and a monster shows no ATK or DEF. Delete wraps to a line of
+  its own under a deck. "Type a name first" stays a moment after joining. The row that says a player is away has "Online" beside it.
+- **Not walked**: a match with siding, a watcher, a deck built on the page, WebKit and Firefox.

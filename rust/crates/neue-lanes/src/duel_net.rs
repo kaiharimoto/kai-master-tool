@@ -7,16 +7,18 @@ use crate::sums::hex_text;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction};
-use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord};
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::net::asked::Asked;
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, Refused, Update, Wire};
 use neue_core::duel::net::hello_gate::{self, HelloGate};
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::net::{duel_host, duel_mirror, net_replay};
+use neue_core::duel::opening::Opening;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::past;
 use neue_core::duel::replay::replays::{self, ReplayUnit};
 use neue_core::duel::state::DuelState;
+use neue_core::duel::text::command;
 use neue_core::duel::view::DuelView;
 use neue_core::kotlin;
 use serde_json::{Value, json};
@@ -183,7 +185,11 @@ pub fn duel_wire(input: &Value) -> Value {
         "message" => {
             // An intent is made again as a guest's page makes one.
             let encode = |w: &Wire| match w {
-                Wire::Intent(i) => duel_wire::encode(&Wire::Intent(Intent::new(i.seq, i.actions(), i.force))).ok(),
+                Wire::Intent(i) => {
+                    let mut made = Intent::new(i.seq, i.actions(), i.force);
+                    (made.seen, made.deck) = (i.seen, i.deck.clone());
+                    duel_wire::encode(&Wire::Intent(made)).ok()
+                }
                 other => duel_wire::encode(other).ok(),
             };
             let (again, same) = message(text(input, "text"), &duel_wire::decode, &encode);
@@ -259,6 +265,40 @@ pub fn duel_wire(input: &Value) -> Value {
 
 // ---- duel-host ------------------------------------------------------------------------------------------------------
 
+/// What is told of a Deck laid open, and the table drawn with it.
+fn opened(input: &Value) -> Result<Value, Thrown> {
+    let g = game(field(input, "game"));
+    let cards = Cards::of(input);
+    let header = DuelHeader { id: "remote".into(), ..DuelHeader::default() };
+    let [mut rolls, mut ended] = [(*g.state).clone(), (*g.state).clone()];
+    (rolls.opening, ended.conceded) = (Some(Opening::default()), Some(1));
+    let mut out = Vec::new();
+    for seat in 0..2 {
+        let view = DuelView::of(&g.state, Some(seat), g.header.seed)?;
+        let told = duel_host::deck(&g.state, seat, &cards);
+        out.extend([&*g.state, &rolls, &ended].map(|s| json!(duel_host::deck(s, seat, &cards))));
+        for deck in [&told[..], told.get(1..).unwrap_or_default(), &[]] {
+            let drawn = duel_mirror::opened(&view, &header, Some(deck))?;
+            out.push(json!(hex_text(&text_of(&*drawn.state))));
+        }
+        for deck in [Some(&told[..]), None] {
+            let drawn = duel_mirror::opened(&view, &header, deck)?;
+            let mut asks = Vec::new();
+            for line in words(input, "lines") {
+                let read = command::parse(&line, &drawn.state, seat, &cards, 0, false)?;
+                asks.push(duel_mirror::asks_of_deck(&read, seat).to_string());
+            }
+            out.push(json!(asks));
+        }
+    }
+    Ok(json!(out))
+}
+
+/// What the seat was told is in its Deck, where the case says.
+fn told(input: &Value) -> Option<Vec<i32>> {
+    input.get("deck").map(|_| list(input, "deck").iter().map(small).collect())
+}
+
 /// `duel-host`.
 pub fn duel_host(input: &Value) -> Value {
     match text(input, "op") {
@@ -270,6 +310,7 @@ pub fn duel_host(input: &Value) -> Value {
                 int(input, "seat"),
                 secret,
                 &actions_in(&plain(ask)),
+                told(input).as_deref(),
             ) {
                 Ok(made) => json!(held(&made.iter().map(text_of).collect::<Vec<_>>().join("\n"))),
                 Err(why) => json!({ "no": why }),
@@ -280,6 +321,7 @@ pub fn duel_host(input: &Value) -> Value {
         "settle" => settled(input),
         "asked" => asked(input),
         "update" => or(updates(input)),
+        "opened" => or(opened(input)),
         "refs" => {
             let places: Vec<i32> = list(input, "places").iter().map(small).collect();
             let made: Vec<i32> =
@@ -340,7 +382,7 @@ fn asked(input: &Value) -> Value {
         match p[0] {
             "ask" => {
                 let at = usize::try_from(number(1).expect("which")).expect("a place");
-                let intent = a.intent(&moves[at], p.len() > 2);
+                let intent = a.intent(&moves[at], p.len() > 2, None);
                 return intent.map(|w| duel_wire::encode(&Wire::Intent(w)).expect("writes"));
             }
             "update" => {
@@ -353,6 +395,7 @@ fn asked(input: &Value) -> Value {
                     waiting_for: None,
                     take_back_from: None,
                     heard: number(2),
+                    deck: None,
                 }));
             }
             "refused" => a.hears(&Wire::Refused(Refused { seq: number(1).expect("which"), reason: "No".into() })),

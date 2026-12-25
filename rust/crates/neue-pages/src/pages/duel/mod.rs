@@ -54,6 +54,7 @@ mod match_dialog;
 pub mod matches;
 pub mod net;
 mod online;
+mod open_deck;
 mod opening;
 mod picking;
 mod picks;
@@ -241,6 +242,7 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.keep_look(app);
+        duels.looks_in_the_deck(app);
         duels.look_at_the_end(app);
         if self.on {
             duels.poke_the_search(app, false);

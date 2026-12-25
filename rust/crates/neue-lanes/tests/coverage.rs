@@ -1543,6 +1543,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/net/duel_host.rs", "MAX_ACTIONS", "resolve refuses more moves by it, which duel-host asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
+    (
+        "duel/net/duel_host.rs",
+        "TAKE_IT_OUT",
+        "duel_host::resolve refuses a card named where it lies in an open Deck with it",
+    ),
+    ("duel/net/duel_mirror.rs", "name_ref", "duel_mirror::opened lays an open Deck out by it"),
+    ("duel/net/duel_mirror.rs", "name_of", "duel_host::resolve reads a card named out of an open Deck by it"),
+    ("duel/net/duel_mirror.rs", "OPEN", "duel_pins holds Kotlin's words, and lounge_guest says when"),
+    ("duel/text/command.rs", "NO_CARD", "a line that names a card nobody finds is refused with it"),
+    ("duel/lounge/rooms.rs", "AWAY", "Room::absent says it"),
+    ("duel/lounge/rooms.rs", "LEFT", "Room::absent says it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
     (
         "duel/lounge/lounge_auth.rs",

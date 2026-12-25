@@ -158,7 +158,10 @@ impl Client {
             return duels.leaves_room();
         }
         let same = was.is_some_and(|was| was.room == w.room && was.seat == w.seat);
-        if !(same && duels.in_room()) {
+        if same && duels.in_room() {
+            // The host has forgotten this page's side of the table: a connection that came back.
+            duels.looks_again();
+        } else {
             let name = self.room().map(|room| room.name.clone()).unwrap_or_default();
             duels.enters_room(w.seat, &name);
         }
