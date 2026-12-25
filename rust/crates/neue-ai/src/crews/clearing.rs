@@ -99,7 +99,9 @@ impl Crews {
             .filter(|id| files.is_folder(&format!("{}/{id}", swarm_paths::ROOT)))
             .map(|id| (id.clone(), files.read(&swarm_paths::campaign(&id))))
             .collect();
-        for folder in files.list(crew_log::FOLDER) {
+        let mut folders = files.list(crew_log::FOLDER);
+        folders.sort_unstable();
+        for folder in folders {
             if stop.stopped() || self.0.era.load(Ordering::SeqCst) != era {
                 break;
             }
