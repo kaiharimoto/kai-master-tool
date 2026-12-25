@@ -1984,6 +1984,7 @@ dependencies = [
  "hmac",
  "miniz_oxide 0.8.9",
  "pbkdf2",
+ "rustix 1.1.6",
  "sha2",
  "subtle",
 ]
