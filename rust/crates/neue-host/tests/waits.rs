@@ -585,6 +585,7 @@ fn works(desk: &mut Desk, tasks: usize, units: usize) {
 const NEVER: &str = "nobody asks it";
 
 impl crews::Engine for Busy {
+    fn with_ai(&self, _: bool, _: bool) {}
     fn shown(&self, _: &str) -> Option<CrewSnapshot> {
         None
     }
