@@ -28,7 +28,7 @@ const PRETTY: Config = Config { pretty_print: true, ..JSON };
 
 /// `GuideBook.VIEWS`: the ids of the chapters the app writes whole from a campaign's state, never exported. The ids themselves
 /// and never the `swarm-` they begin with: the person's own "Swarm of Herons" begins so too (B419).
-pub const VIEWS: &[&str] = &["swarm-regional", "swarm-progress"];
+pub(crate) const VIEWS: &[&str] = &["swarm-regional", "swarm-progress"];
 
 /// `guideNameKey(name)`: how guide names are compared, their spelling left alone.
 #[must_use]
