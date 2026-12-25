@@ -12,10 +12,11 @@ use std::rc::Rc;
 
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
+use neue_core::json::{self, Element};
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
-use neue_core::sync::{sync_engine, synced_deck};
+use neue_core::sync::{json_merge, sync_engine, synced_deck};
 use neue_profile::DataRoot;
 
 use super::art::{self, Art};
@@ -35,6 +36,9 @@ pub(super) trait Window {
     /// The library marked anew: whether it is still the one marked `was`.
     fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError>;
 }
+
+/// How deep two documents are compared where one is of a newer app: as deep as they go.
+const DEEP: i32 = 16;
 
 /// Where the older of two versions of a file is put when both were changed and it can be only one of them: on this device alone.
 pub(crate) const ASIDE: &str = "sync/kept";
@@ -187,10 +191,46 @@ impl<'a> Items<'a> {
         conversation && self.root.read(at).is_ok_and(|bytes| is_seat_text(&String::from_utf8_lossy(&bytes)))
     }
 
+    /// What this device holds as `mine` where another's, newer in kind, came and was not kept whole: with it goes all of `item`
+    /// that this device never knew, or could not hold as it was, but where that was changed or taken out here (B117). None where
+    /// there is nothing to tell those apart by. Where both have a thing and neither is what was made of it, `mine_newer` says which.
+    fn carried(&self, item: &Shelved, mine: &[u8], mine_newer: bool) -> Result<Option<Vec<u8>>, SyncError> {
+        let read = |bytes: &[u8]| match json::parse_strict(&neue_core::kotlin::decode_to_string(bytes)) {
+            Ok(Element::Object(o)) => Some(o),
+            _ => None,
+        };
+        let shelf = self.shelf.borrow();
+        let came = shelf.bytes(item)?;
+        let made = shelf.made(item).as_deref().and_then(read);
+        let (Some(made), Some(mine), Some(theirs)) = (made, read(mine), read(&came)) else { return Ok(None) };
+        let both = json_merge::three_way(Some(&made), &mine, &theirs, mine_newer, DEEP);
+        if both == theirs {
+            return Ok(Some(came));
+        }
+        let text = json::write(&Element::Object(both)).map_err(|why| SyncError::Fault(why.to_string()))?;
+        Ok(Some(text.into_bytes()))
+    }
+
+    /// What an app brought up to date knows now of the documents it could not keep whole: what was this version's own word for a
+    /// thing the last one never knew is no edit of the person's, and what came stands (B117).
+    fn known_now(&self, here: &HashMap<String, LocalItem>) -> Result<(), SyncError> {
+        let kept: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
+        for (path, item) in kept.into_iter().filter(|(_, item)| !item.unread && item.by != self.version) {
+            if let Some(mine) = here.get(&path)
+                && let Some(bytes) = self.carried(&item, &(mine.bytes)()?, false)?
+            {
+                self.set(&path, Some(&bytes))?;
+            }
+            self.shelf.borrow_mut().looked_at(&path, &self.version);
+        }
+        Ok(())
+    }
+
     /// What is on the shelf that this version of the app can put in its place, put there. What was changed here since it came
     /// is settled with it as any two edits are, this device's the later: a deck is kept beside it, what merges is merged, and
     /// anything else stands and goes out.
     fn unshelve(&self, here: &HashMap<String, LocalItem>) -> Result<(), SyncError> {
+        self.known_now(here)?;
         let waiting: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
         for (path, item) in waiting.into_iter().filter(|(_, item)| item.unread && item.by != self.version) {
             let bytes = self.shelf.borrow().bytes(&item)?;
@@ -220,20 +260,22 @@ impl<'a> Items<'a> {
     /// `bytes` put where `path` lives, or `path` taken away; and on the shelf what cannot be, or not whole.
     fn set(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         let was = self.was(path);
-        let held = match self.route(path, bytes, was.as_deref())? {
+        let (held, made) = match self.route(path, bytes, was.as_deref())? {
             Routed::Put(put) => {
                 if put.beside {
                     return Ok(());
                 }
-                put.held
+                (put.held, put.text)
             }
             Routed::Unread => {
                 let bytes = bytes.unwrap_or_default();
-                return self.keep(path, bytes, was.unwrap_or_default(), true);
+                return self.keep(path, bytes, None, was.unwrap_or_default(), true);
             }
         };
         match (bytes, &held) {
-            (Some(bytes), Some(held)) if *held != sha256::hex(bytes) => self.keep(path, bytes, held.clone(), false)?,
+            (Some(bytes), Some(held)) if *held != sha256::hex(bytes) => {
+                self.keep(path, bytes, made.as_deref(), held.clone(), false)?;
+            }
             _ => self.shelf.borrow_mut().take_off(path),
         }
         let mut found = self.found.borrow_mut();
@@ -244,10 +286,10 @@ impl<'a> Items<'a> {
         Ok(())
     }
 
-    fn keep(&self, path: &str, bytes: &[u8], held: String, unread: bool) -> Result<(), SyncError> {
+    fn keep(&self, path: &str, bytes: &[u8], made: Option<&str>, held: String, unread: bool) -> Result<(), SyncError> {
         let hash = sha256::hex(bytes);
         let item = Shelved { hash, held, at: (self.clock)(), unread, by: self.version.clone() };
-        self.shelf.borrow_mut().put(path, bytes, item)
+        self.shelf.borrow_mut().put(path, bytes, made, item)
     }
 
     fn route(&self, path: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<Routed, SyncError> {
@@ -288,7 +330,7 @@ impl<'a> Items<'a> {
         if [SETTINGS, FORMAT, PREP].contains(&path) {
             // These are never away: one another device took out is still here.
             let Some(bytes) = bytes else {
-                return Ok(Routed::Put(Put { held: was.map(str::to_string), beside: false }));
+                return Ok(Routed::Put(Put { held: was.map(str::to_string), ..Put::default() }));
             };
             let came = match path {
                 SETTINGS => window::settings_read(bytes)?.then(|| Came::Settings(bytes.to_vec())),
@@ -337,7 +379,7 @@ impl<'a> Items<'a> {
         }
         self.seen.borrow_mut().forget(path);
         self.change(path.split('/').next().unwrap_or(path));
-        Ok(Put { held: bytes.map(sha256::hex), beside: false })
+        Ok(Put { held: bytes.map(sha256::hex), ..Put::default() })
     }
 }
 
@@ -362,12 +404,12 @@ impl SyncLocal for Items<'_> {
         let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
         let mut all = self.everything()?;
         *self.found.borrow_mut() = hashes(&all);
-        if self.shelf.borrow().items().iter().any(|(_, item)| item.unread && item.by != self.version) {
+        if self.shelf.borrow().items().iter().any(|(_, item)| item.by != self.version) {
             self.unshelve(&all)?;
             all = self.everything()?;
             *self.found.borrow_mut() = hashes(&all);
         }
-        // What came whole stands for what this device made of it, until that is changed here; and what it could make nothing of
+        // What came whole stands for what this device made of it, until that is changed here, and goes on with the change; and what it could make nothing of
         // stands until it can.
         let aside = self.shelf.borrow();
         let mut waiting = 0;
@@ -375,6 +417,10 @@ impl SyncLocal for Items<'_> {
             waiting += usize::from(item.unread && all.get(path).is_some_and(|here| here.hash != item.held));
             if item.unread || all.get(path).is_some_and(|here| here.hash == item.held) {
                 all.insert(path.clone(), aside.item(item));
+            } else if let Some(here) = all.get_mut(path)
+                && let Some(bytes) = self.carried(item, &(here.bytes)()?, true)?
+            {
+                *here = LocalItem::of(bytes, here.at);
             }
         }
         self.waiting.set(waiting);
