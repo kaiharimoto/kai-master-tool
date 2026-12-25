@@ -99,4 +99,10 @@ class PrepPageTest {
         }
         assertEquals(1, still.takeLast(10).distinct().size, "the page is drawn on and on: $still")
     }
+
+    /** The sheet a judge is handed was made of a deck that is not legal, and only Plan said so. */
+    @Test
+    fun theDecklistSaysTheDeckIsNotLegal() = prepared(PrepTab.DECKLIST) {
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("The deck is not legal").fetchSemanticsNodes().isNotEmpty() }
+    }
 }

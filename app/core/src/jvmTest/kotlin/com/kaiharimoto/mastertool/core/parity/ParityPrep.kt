@@ -481,8 +481,8 @@ internal object ParityPrep {
         listOf(TestStats.TurnCall(0.8, 3), TestStats.TurnCall(0.7999, 3), TestStats.TurnCall(1 - 0.8, 9), TestStats.TurnCall(0.21, 9), TestStats.TurnCall(0.5, 0), TestStats.TurnCall(0.05, 1)).forEachIndexed { i, c ->
             add(case("call/$i", "call", { put("better", bits(c.secondBetter)); put("games", c.games) }, buildJsonObject { put("choice", c.choice()); put("sure", c.choice(0.95)); put("words", EventOdds.callWords(c)) }))
         }
-        val steps = listOf(PracticePlan.Step("k", "Made-up One", PracticePlan.Kind.G1_FIRST, 5, 20.0, 16.4), PracticePlan.Step("k", "Made-up One", PracticePlan.Kind.SIDED_SECOND, 5, 20.0, 20.7), PracticePlan.Step("k", "Made-up One", PracticePlan.Kind.G1_SECOND, 1, 20.0, 17.5))
-        steps.forEachIndexed { i, s -> add(case("step/$i", "step", { put("kind", s.kind.ordinal); put("games", s.games); put("before", bits(s.before)); put("after", bits(s.after)) }, buildJsonObject { put("words", PracticePlan.words(s)); put("gain", bits(s.gain)) })) }
+        val steps = listOf(PracticePlan.Step("k", "Made-up One", PracticePlan.Kind.G1_FIRST, 5, 20.0, 16.4), PracticePlan.Step("k", "Made-up One", PracticePlan.Kind.SIDED_SECOND, 5, 20.0, 20.7), PracticePlan.Step("k", "Made-up One", PracticePlan.Kind.G1_SECOND, 1, 20.0, 17.5), PracticePlan.Step("k", "k", PracticePlan.Kind.G1_SECOND, 1, 20.0, 17.5))
+        steps.forEachIndexed { i, s -> add(case("step/$i", "step", { put("name", s.name); put("kind", s.kind.ordinal); put("games", s.games); put("before", bits(s.before)); put("after", bits(s.after)) }, buildJsonObject { put("words", PracticePlan.words(s)); put("named", s.named { "Made-up Two" }.name); put("gain", bits(s.gain)) })) }
         listOf(MatchMath.Interval(0.49, 0.411, 0.584) to 37, MatchMath.Interval(0.495, 0.0, 1.0) to 1, MatchMath.Interval(0.5, 0.405, 0.505) to 0).forEachIndexed { i, (iv, n) ->
             add(case("odds-words/$i", "odds-words", { put("point", bits(iv.point)); put("low", bits(iv.low)); put("high", bits(iv.high)); put("games", n) }, buildJsonObject { put("words", EventOdds.words(iv, n)) }))
         }

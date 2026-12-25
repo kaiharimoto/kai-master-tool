@@ -232,6 +232,7 @@ internal class AiPrep(private val h: NeueHolders) {
         val read = h.ledger(e.deckId, web)
         val reading = withContext(Dispatchers.Default) { EventOdds.read(read.games, web.entries, e, e.deckId, mine?.entry?.name) }
         val rows = reading.rows
+        val nextName = reading.next?.let { deck(it.opponent)?.entry?.name }
         val total = reading.interval?.point ?: TestStats.expected(rows, shares)
         val text = buildString {
             appendLine(
@@ -242,7 +243,7 @@ internal class AiPrep(private val h: NeueHolders) {
             reading.other?.let { appendLine("The rest of the room (${it.share}%, decks the web does not hold) is counted at ${EventOdds.pct(it.matchWin)}, as the person set it.") }
             if (e.countTime) appendLine("A match too long for the round is counted as the loss it is (§V.B).")
             reading.cut?.let { appendLine("Top ${reading.swiss?.topCut}: ${EventOdds.pct(it)} at this rate (${reading.cutRecord}); rounds read as independent, a planning number.") }
-            reading.next?.let { appendLine("Practise next: ${PracticePlan.words(it)} — the games that narrow the range most, not the weakest matchup.") }
+            reading.next?.let { appendLine("Practise next: ${PracticePlan.words(it.named { nextName })} — the games that narrow the range most, not the weakest matchup.") }
             appendLine("Per opponent (share · games · best-of-three win):")
             shares.entries.sortedByDescending { it.value }.forEach { (id, share) ->
                 val row = rows.firstOrNull { it.opponent == id }
