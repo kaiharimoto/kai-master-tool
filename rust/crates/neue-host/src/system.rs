@@ -439,7 +439,7 @@ impl Host {
                 webs::file(&mut self.app, into.as_deref(), &name, &deck_file::text(&bytes));
             }
             Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
-            Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
+            Answer::Opened(Opens::Backup, name, Ok(bytes)) => backups::restore(&mut self.app, name, bytes),
             Answer::Folder(folder) => match folder.to_str() {
                 Some(folder) => sync::folder_chosen(&mut self.app, folder),
                 None => self.app.note("That folder's name cannot be kept. Choose another."),

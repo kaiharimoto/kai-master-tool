@@ -227,6 +227,15 @@ fn failed(why: impl std::fmt::Display) -> String {
     format!("The backup could not be restored: {why}")
 }
 
+/// What is said of the decks of a backup that were not put back (`BackupCenter.without`).
+fn without(decks: usize) -> String {
+    match decks {
+        0 => String::new(),
+        1 => ". One of its decks could not be read, and was left out".to_string(),
+        many => format!(". {many} of its decks could not be read, and were left out"),
+    }
+}
+
 impl Work {
     fn say(&self, told: Told) {
         // The app may have closed; then there is no one to tell.
@@ -235,14 +244,19 @@ impl Work {
 
     /// `write(reason)`: one made and put in the folder, the oldest let go past ten. Its name.
     fn write(&self, reason: &str) -> Result<String, String> {
+        self.write_sparing(reason, None)
+    }
+
+    /// [`Work::write`] that never lets go of `spare`, the one being put back (B1000).
+    fn write_sparing(&self, reason: &str, spare: Option<&str>) -> Result<String, String> {
         self.say(Told::Working(Some(BACKING_UP)));
-        let made = self.made(reason);
+        let made = self.made(reason, spare);
         self.say(Told::Working(None));
         self.say(Told::Changed);
         made
     }
 
-    fn made(&self, reason: &str) -> Result<String, String> {
+    fn made(&self, reason: &str, spare: Option<&str>) -> Result<String, String> {
         let at = (self.clock)();
         let connection = neue_store::open(&self.root).map_err(|why| why.to_string())?;
         let made = Made { version: &self.version, reason, device: &self.device, at };
@@ -259,7 +273,7 @@ impl Work {
             other => other.to_string(),
         })?;
         let all: Vec<String> = files(&self.root);
-        for old in rules::to_delete(&all, KEPT) {
+        for old in rules::to_delete(&all, KEPT).into_iter().filter(|old| Some(old.as_str()) != spare) {
             let _ = self.root.remove_file(&format!("{DIR}/{old}"));
         }
         Ok(name)
@@ -312,11 +326,12 @@ impl Work {
         }
     }
 
-    /// `restore(bytes)`: everything `bytes` hold put back, after a backup of how things are now. The settings documents are
+    /// `restore(bytes, name)`: everything `bytes` hold put back, after a backup of how things are now, which never lets go of
+    /// the one of this `name`. The settings documents are
     /// left to the window, which holds them and may change them meanwhile (Kotlin's `withContext(Dispatchers.Main)`).
-    fn restore(&self, bytes: &[u8]) {
+    fn restore(&self, name: &str, bytes: &[u8]) {
         self.say(Told::Working(Some(RESTORING)));
-        let done = self.put_back(bytes);
+        let done = self.put_back(name, bytes);
         self.say(match done {
             Ok((backup, said)) => Told::Restored(Box::new(backup), said),
             Err(said) => Told::Note(said),
@@ -325,20 +340,20 @@ impl Work {
         self.say(Told::Changed);
     }
 
-    fn put_back(&self, bytes: &[u8]) -> Result<(Backup, String), String> {
+    fn put_back(&self, name: &str, bytes: &[u8]) -> Result<(Backup, String), String> {
         let backup = store::read(bytes).map_err(|why| match why {
             store::ReadError::NotABackup => "That file is not a Neue Master Tool backup".to_string(),
             store::ReadError::Zip(why) => failed(why),
         })?;
         // Without one of how things are, nothing is put over them.
-        self.write("Before restoring").map_err(failed)?;
+        self.write_sparing("Before restoring", Some(name)).map_err(failed)?;
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|why| failed(why.to_string()))?;
         let now = (self.clock)();
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let done = done.map_err(|why| failed(format!("{why:?}")))?;
         let made = date(backup.manifest.at, self.zone, now);
-        Ok((backup, format!("Restored {} decks from {made}", done.decks)))
+        Ok((backup, format!("Restored {} decks from {made}{}", done.decks, without(done.decks_left()))))
     }
 }
 
@@ -562,12 +577,12 @@ fn at_a_table(app: &mut App) -> bool {
     open
 }
 
-/// The backup in `bytes`, a file the person chose, put back.
-pub fn restore(app: &mut App, bytes: Vec<u8>) {
+/// The backup in `bytes`, a file called `name` the person chose, put back.
+pub fn restore(app: &mut App, name: String, bytes: Vec<u8>) {
     if at_a_table(app) {
         return;
     }
-    begin(app, Some(RESTORING), move |work| work.restore(&bytes));
+    begin(app, Some(RESTORING), move |work| work.restore(&name, &bytes));
 }
 
 /// The one in the folder called `file` put back.
@@ -576,7 +591,7 @@ fn restore_kept(app: &mut App, file: String) {
         return;
     }
     begin(app, Some(RESTORING), move |work| match work.root.read(&format!("{DIR}/{file}")) {
-        Ok(bytes) => work.restore(&bytes),
+        Ok(bytes) => work.restore(&file, &bytes),
         Err(why) => {
             work.say(Told::Note(failed(why)));
             work.say(Told::Working(None));
