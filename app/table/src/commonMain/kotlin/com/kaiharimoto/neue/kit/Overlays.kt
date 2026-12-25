@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,8 @@ import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +62,7 @@ import com.kaiharimoto.neue.cursor.LocalCursor
 import com.kaiharimoto.neue.cursor.cursorTip
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuMotion
+import kotlin.math.roundToInt
 
 /**
  * A tip (§6.9): words about what is under the pointer. On the desk it is **the cursor's caption** — one place beside the
@@ -250,6 +256,12 @@ private fun Modifier.blockClicks() = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent() }
 }
 
+/** The room under which a dialog's words have none left between its title and its actions. */
+private val LOW = 260.dp
+
+/** What a body that scrolls itself is given there, about what a phone lying down gives it with no keyboard. */
+private val LOW_BODY = 240.dp
+
 /**
  * A dialog (§6.10): **words on a paper field** over the veil. The page recedes behind it and the dialog stands on an
  * opaque field of the paper colour a margin wider than its words (kai, 2026-12-08) — no edge, no shadow, no radius, no
@@ -257,9 +269,10 @@ private fun Modifier.blockClicks() = pointerInput(Unit) {
  * at the foot on the right, the one to press last and in Medium. Five modules of words wide by default.
  *
  * It fits any window (the phone, v1.3.5): never wider than the window less a margin each side, never taller than it; the
- * body scrolls between the title and the footer, which always stay on screen, and the footer's actions wrap onto a second
+ * body scrolls between the title and the footer, which stay on screen, and the footer's actions wrap onto a second
  * line rather than run off the edge. [scrolls] is false for a body that scrolls itself (a lazy grid) at a height it sets;
- * that height is capped by the window all the same.
+ * that height is capped by the window all the same. In a window under [LOW] all of it scrolls, title and footer too, and a
+ * body that scrolls itself has [LOW_BODY] at the most.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -295,8 +308,21 @@ fun NuDialog(
         val field = margin
         // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round:
         // between them its words had no room at all on a phone lying down.
-        val low = scrolls && maxHeight < 260.dp
+        val low = maxHeight < LOW
         val rows = rememberScrollState()
+        // The field with the keys is brought back into sight as the dialog turns low, where a keyboard comes in one step (Android
+        // before 11): what scrolls is another box from then on, which keeps no field in sight that it did not show before.
+        val held = remember { arrayOfNulls<LayoutCoordinates>(2) }
+        LaunchedEffect(low) {
+            if (!low) return@LaunchedEffect
+            withFrameNanos { }
+            val (field, all) = held
+            if (field?.isAttached == true && all?.isAttached == true) {
+                val at = all.localBoundingBoxOf(field, clipBounds = false)
+                val to = rows.value.toFloat().coerceIn(minOf(at.bottom - rows.viewportSize, at.top), at.top)
+                rows.scrollTo(to.roundToInt())
+            }
+        }
         Column(
             modifier
                 .width(fitted + field * 2)
@@ -304,15 +330,21 @@ fun NuDialog(
                 // A press on the dialog's own words is the dialog's, never the veil's.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .hold()
-                .padding(field)
-                .then(if (low) Modifier.verticalScroll(rows) else Modifier),
+                // By its margins it is scrolled past a list of its own, which has no end a finger soon comes to.
+                .then(if (low) Modifier.verticalScroll(rows) else Modifier)
+                .onPlaced { held[1] = it }
+                .onFocusedBoundsChanged { held[0] = it }
+                .padding(field),
         ) {
             Title(title, maxLines = 2)
             Column(
                 if (low) Modifier else Modifier.weight(1f, fill = false).let { if (scrolls) it.verticalScroll(rows) else it },
             ) {
                 if (description != null) Words(description, Modifier.padding(top = NuGrid.unit * 2), maxLines = 6)
-                Column(Modifier.padding(top = NuGrid.line), content = content)
+                Column(
+                    Modifier.padding(top = NuGrid.line).then(if (low && !scrolls) Modifier.heightIn(max = LOW_BODY) else Modifier),
+                    content = content,
+                )
             }
             if (footer != null) {
                 FlowRow(
