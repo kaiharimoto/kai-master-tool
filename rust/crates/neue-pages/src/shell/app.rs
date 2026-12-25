@@ -688,10 +688,10 @@ impl App {
         self.each_dialog(|dialog, app| dialog.settle(app, drawn))
     }
 
-    /// Before the window is laid out: what each dialog takes over from the app ([`Dialog::prepare`]).
-    pub(super) fn prepare_dialogs(&mut self) {
+    /// Before the window is laid out at `size`: what each dialog takes over from the app ([`Dialog::prepare`]).
+    pub(super) fn prepare_dialogs(&mut self, size: (i32, i32)) {
         self.each_dialog(|dialog, app| {
-            dialog.prepare(app);
+            dialog.prepare(app, size);
             false
         });
     }

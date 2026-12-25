@@ -910,7 +910,7 @@ impl Host {
             let kit = Kit { making: self.making.as_ref().map(|making| making.words.clone()), ..kit };
             let (width, height) = (window.width as i32, window.height as i32);
             if self.companion.is_none() {
-                self.shell.prepare(&mut self.app);
+                self.shell.prepare(&mut self.app, (width, height));
             }
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.

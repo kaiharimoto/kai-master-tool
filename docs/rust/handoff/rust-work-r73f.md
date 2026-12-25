@@ -82,3 +82,24 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
 
   Twice still, where the first tells what the second needs: a caret that leaves the sight of a field of many lines, a list of the
   World's Library gone to in a document just opened, a window just opened in the World, and a topic of Settings brought to its row.
+
+- **The pages left, a card carried and a window resized**, on 25 December, counted the same way. Everything lays its page out once;
+  of these, three cost more than 40 million, and two were mended. Millions of instructions for one:
+
+  | | A press | A notch | A letter | A resize |
+  | --- | --- | --- | --- | --- |
+  | Builder, a pool of 14,000 | 34.0 (Groups) | 1.4 | 19.1 | 17.0 |
+  | Decks, 300 of them | 0.3 | 10.8 | 14.2 | 8.0 |
+  | Siding | 10.6 | 10.8 | 12.5 | 9.6 |
+  | Format | 50.2 (Event, the first time) | 3.5 | 3.6 | 3.1 |
+  | Mapper | 21.0 | 10.2 | 9.0 | 21.0 |
+  | Effects | 9.7 | 9.6 | 9.6 | 8.8 |
+  | Duel, a log of 1,000 lines | 11.2 | 11.7 | 10.8 | 157.7, now 9.9 |
+  | Ai's panel, 400 messages | 26.2 | 21.3 | 21.4 | 19.3 |
+  | Settings' search | 0.1 | 3.7 | 2.3 | 3.4 |
+  | Prep, Shootout, World, Settings | | | | 10.6, 36.3, 6.5, 3.2 |
+  | The reader | | | | 113.9, now 48.0 |
+
+  A card carried lays the page out once a move: 23.8 on the Builder, 10.9 at the table. The duel's log keeps the widths a line is
+  as tall at. The reader keeps its numbers, its references and its deck's bands, which no width changes; what is left is the
+  guide's words broken again. Format's Event works out the match win's range, once, and keeps it. Nothing of the painting is counted.

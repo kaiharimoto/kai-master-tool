@@ -2,7 +2,7 @@
 //! where in it the person is. How it is drawn is [`super::chrome`] and [`super::item`].
 
 use std::any::Any;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -39,6 +39,8 @@ use super::editors::{HomeEditor, TaglineEditor, TextEditor};
 use super::fitted::{FittedDeck, Grid};
 use super::item::{self, Page, board_drawing};
 use super::layout::{ReaderLayout, cover_grid};
+use neue_core::ai::report::book::book_flow::Refs;
+
 use super::list::{Flows, List, Shape, Source, beside, first_at, flowing};
 use super::pass::ChapterPass;
 use super::passages::{self, Topic};
@@ -312,7 +314,7 @@ pub(crate) fn saved_fitted(app: &App, id: &str, deck: &Deck, extended: Option<&O
     let groups = saved_groups(app, deck, extended);
     let on_builder = app.builder.deck_id.as_deref() == Some(id) && app.builder.deck.main == deck.main;
     let shown = if on_builder { shown_bands(app, deck, &groups) } else { None };
-    FittedDeck { deck: deck.clone(), groups, shown }
+    FittedDeck { deck: deck.clone(), groups, shown, solved: RefCell::default() }
 }
 
 /// `openBook(deckId)`: the guide of `deck` over the window, or of the deck on the builder.
@@ -506,7 +508,7 @@ impl Reader {
         (self.names, self.mentions) = (names, mentions);
         self.read_fitted(app);
         self.search = Some(Search::new(Rc::clone(&book), decks.clone()));
-        self.source = Some(Source { book, decks, covers: covers(app) });
+        self.source = Some(Source { book, decks, covers: covers(app), facts: OnceCell::new(), refs: Refs::default() });
         self.forget_layout();
     }
 
@@ -545,7 +547,7 @@ impl Reader {
             saved_groups(app, &deck, self.stored(app).and_then(|stored| stored.extended).as_ref())
         };
         let shown = if on_builder { shown_bands(app, &deck, &groups) } else { None };
-        self.fitted = Some(FittedDeck { deck, groups, shown });
+        self.fitted = Some(FittedDeck { deck, groups, shown, solved: RefCell::default() });
     }
 
     /// The deck's grids `width` dp wide, laid out once.
@@ -746,6 +748,8 @@ impl Reader {
         {
             return Some(Rc::clone(list));
         }
+        // The grids of the width it had are of no more use.
+        self.grids.borrow_mut().clear();
         let shape = self.shape(width as f32 / kit.density);
         let fitted = self.has_groups();
         let knows = |name: &str| self.card(app, name).is_some();
@@ -1570,8 +1574,9 @@ impl Dialog for Reader {
         changed
     }
 
-    fn prepare(&mut self, app: &mut App) {
-        self.takes_over(app, self.size.get(), None);
+    fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
+        self.size.set(size);
+        self.takes_over(app, size, None);
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
