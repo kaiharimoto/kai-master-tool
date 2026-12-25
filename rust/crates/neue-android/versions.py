@@ -253,6 +253,32 @@ class Versions(day.Day):
         if phone.page()["viewing"] == "nothing":
             raise Gone("the pool's card did not open large")
 
+    def takes_out(self):
+        """A card out of the deck: what brings it back is Undo, which only the app that goes on running knows."""
+        phone = self.phone
+        for _ in range(3):
+            l, t, r, b = phone.named("card:main:0")
+            phone.double((l + r) // 2, (t + b) // 2)
+            phone.wait(2)
+            if phone.page()["viewing"] == "nothing":
+                break
+            # Two taps too far apart for one double-tap opened it: the emulator's doing.
+            phone.back()
+            phone.wait(1)
+        if phone.page()["total"] != self.cards - 1:
+            raise Gone(f"no card was taken out: the deck holds {phone.page()['total']} cards, and held {self.cards}")
+
+    def undoes(self, when):
+        phone = self.phone
+        less = phone.page()["total"]
+        if "action:undo" in phone.page()["boxes"]:
+            phone.tap("action:undo", 2)
+        else:
+            phone.more("undo")
+            phone.wait(2)
+        back = phone.page()["total"]
+        self.held(less == self.cards - 1 and back == self.cards, f"{when} it holds {less} cards, and Undo makes them {back}")
+
     def backs(self, how, does):
         """Back closes what is open and the app stays; with nothing open it is the system's, and the app is left as it was."""
         phone = self.phone
@@ -269,7 +295,9 @@ class Versions(day.Day):
             phone.front()
             phone.wait(4)
             return
+        self.takes_out()
         if self.here:
+            self.undoes("a card taken out,")
             return
         was, since = phone.pid(), phone.mark()
         does()
@@ -281,8 +309,10 @@ class Versions(day.Day):
             kept = not phone.says("NeueLife", "destroyed", since, 3)
             self.held(kept, "the app is kept behind as it was" if kept else "the activity ended with it: Undo, the place and Ai's answer are gone")
         phone.front()
-        self.held(phone.stands("card:main:0", 20) and phone.page()["total"] == self.cards,
-                  f"opened again it holds {phone.page()['total']} cards")
+        phone.named("card:main:0")
+        phone.wait(2)
+        self.undoes("opened again")
+        self.comes_home()
 
     def one_at_a_time(self, how, does):
         """Two things open, and each Back closes one of them: the new duel's dialog over the Duel page, then the page."""

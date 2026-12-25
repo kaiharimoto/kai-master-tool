@@ -403,3 +403,4 @@ is none of the app's, in both apps. And in the Rust app Back with nothing to clo
 place and an answer of Ai's under way; in Kotlin those live in the process. The activity goes behind now (`moveTaskToBack`; on 16 Android's own
 `moveTaskToBackCallback`, which keeps the preview of home). `walk.sh` and `versions.py` fail where it is destroyed. *By critic A:* only a frame that was
 put on the screen is told to Android, and the page over the first start's copy tells of its own.
+The versions walk takes a card out before the last Back, and asks Undo for it after the return: only the app that went on running can give it.
