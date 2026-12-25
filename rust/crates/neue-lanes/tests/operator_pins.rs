@@ -392,6 +392,7 @@ const TESTS: &[(&str, &[&str])] = &[
             "theLogReadsEveryStoreAndTheLawRefusesAReversalOfKais",
             "aRecordThatIsThereAndDoesNotReadHoldsWhatItWouldJudge",
             "aCrewsWriteWhoseRecordDidNotReadIsNeverKeptUnjudged",
+            "aChangeThatCouldNotBeWrittenDownIsKnownAndGoesWithTheNext",
         ],
     ),
     ("OperatorLooksTest", &["everyLookChangesNothingStored"]),

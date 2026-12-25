@@ -1458,7 +1458,7 @@ fn a_record_of_settings_that_says_nothing_known_is_not_written_over() {
 
 /// `aChangeThatCouldNotBeWrittenDownIsKnownAndGoesWithTheNext` (B1102): held at the moment it is written down.
 #[test]
-fn a_change_that_could_not_be_written_down_goes_with_the_next() {
+fn a_change_that_could_not_be_written_down_is_known_and_goes_with_the_next() {
     let mut h = Seat::new();
     let store = h.dir.path().join("data/operator/settings.json");
     std::fs::create_dir_all(&store).expect("a folder in its place");
