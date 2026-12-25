@@ -2203,7 +2203,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let on = state.groups_on;
     // A narrow deck gives up the set's long name first, then the long words, and never a word (`narrow`, `tight`).
     let row = (width - 2 * inset) as f32 / kit.density;
-    let (narrow, tight) = (row < 860.0, row < 720.0);
+    let (narrow, tight) = (row < 860.0 * kit.text_scale, row < 720.0 * kit.text_scale);
     let gap = px(if tight { 8.0 } else { 12.0 });
     let set_width = if tight {
         72.0

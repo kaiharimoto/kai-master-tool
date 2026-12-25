@@ -15,7 +15,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "pages/shootout/{mod,setup,trial,hands}",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPage.kt",
         &[
-            "!s.running -> PageHeader(numeral = 9, title = \"Shootout\", subtitle = subtitle(s), barRoom = BAR_ROOM) { HeaderActions(h, phone) }",
+            "!s.running -> PageHeader(numeral = 9, title = \"Shootout\", subtitle = subtitle(s), barRoom = barRoom(h)) { HeaderActions(h, phone) }",
             "phone -> PhoneSessionRow(h)",
             "Box(Modifier.weight(1f).fillMaxWidth()) {",
             "Shootouts.View.SETUP -> SetupView(h)",
