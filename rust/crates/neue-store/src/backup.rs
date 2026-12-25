@@ -806,15 +806,17 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let (connection, root) = store(dir.path());
         let begun = campaign_log::line(&campaign_log::entry(1, 5, campaign_log::kinds::RESUMED, "")).expect("a line");
-        let entries: [(&str, &[u8]); 3] = [
+        // No system takes a name this long, so the disk refuses the first file that is put back.
+        let first = format!("ai/decks/{}.md", "d".repeat(300));
+        let entries: [(&str, &[u8]); 4] = [
+            (&first, b"what Ai kept"),
             ("ai/swarm/c1/campaign.json", b"{}"),
             ("ai/swarm/c1/log.jsonl", begun.as_bytes()),
             ("manifest.json", br#"{"format":1}"#),
         ];
-        // A folder stands where the campaign's own file goes.
-        root.create_dir("ai/swarm/c1/campaign.json").expect("a folder");
         let stopped = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 900);
         assert!(matches!(stopped, Err(RestoreError::Wall(_))), "the restore stops there");
+        assert!(root.read("ai/swarm/c1/campaign.json").is_err(), "nothing after it was put back");
         let log = root.read("ai/swarm/c1/log.jsonl").expect("its log is down");
         let all = campaign_log::read(Some(&String::from_utf8_lossy(&log)));
         assert_eq!(campaign_log::fold(&all, &|_| String::new()).state, campaign::PAUSED);
