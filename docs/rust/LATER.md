@@ -29,6 +29,23 @@ On 24 December the lead gave 13 to `hunt/platform`.
 - Mistakes planted in review that nobody has read again: some 816 in the Mapper's pages (R7.5) and those of
   R7.8c, where none was planted at all in the pages themselves.
 
+## Mended together after the switch: how the app's own players are cued and play
+
+B13, B57's "who chooses", B58's unknown places, B97, B174 and B230 to B233 each make a player of ours play another way, or the
+referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each one's
+mend. What judges them is an evening of whole duels, which both apps play alike:
+
+```bash
+cd app && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/k.txt ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*DuelEveningTest'
+cd rust && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/r.txt cargo test --release -p neue-core --test duel_evening -- --ignored
+diff <(sort -n /tmp/k.txt) <(sort -n /tmp/r.txt)
+```
+
+Take an old file away first: each run adds to it. A line is a duel: its number, its players (S the search, G the greedy one, W one
+that makes any move it is offered), how it ended, the print of its log, and after the last bar what it was refused. Before the mends some
+sixth of the duels between S and G say "did not resolve its link"; after them none should. `NEUE_EVENING_LOGS=<folder>`, in Rust,
+keeps the logs. Twelve duels are played at every commit against `fixtures/duel-evening/`, written again with `NEUE_PARITY_WRITE=1`.
+
 ## Being built
 
 Nearly all of what stood here on the afternoon of 24 December has joined: the operator both ways, the ladder, speaking and seminars, a
