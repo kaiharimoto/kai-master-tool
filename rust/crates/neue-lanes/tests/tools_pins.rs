@@ -19,7 +19,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "1028f89a6d854c0b9c4c5ca1061519f54abe7546dcb6aa78cf807e473fcbcb6d",
+        "1c1ae84c01c3d70630259b49e8fa2dad0b7249bd8eb4c1d76f5ad391cd2f9721",
     ),
     ("tools::webs", "AiWebs.kt", "95b88072931a198e6104aaa1164ab319934e58409cd682f114be526a8452c8e4"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
