@@ -316,8 +316,6 @@ impl Shot {
             // Where a control's part is not here yet, a line says so.
             "cards" => vec![[1416, 216, 1896, 240]],
             "start-art" => vec![[866, 236, 1370, 260]],
-            // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
-            "exam" => vec![[32, 72, 204, 100]],
             // Its day is the one it was shot on.
             "library" if self.page == "present" => vec![[24, 364, 199, 384]],
             "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],
@@ -423,7 +421,7 @@ impl Shot {
             || self.page == "world"
             || self.page == "effects"
             || self.name.starts_with("drills")
-            || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
+            || ["event-unplayed", "cards", "start-art"].contains(&self.name.as_str())
     }
 
     /// The studio's shot of what stands behind this one, whose words are read with it and are not judged here: a phone's

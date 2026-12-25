@@ -10,6 +10,8 @@ mod app_hands;
 mod app_window;
 mod apps;
 mod avatar;
+pub(crate) use avatar::wears;
+pub(crate) use phone::face_home;
 pub mod boards;
 mod browser;
 mod desktop;
@@ -118,7 +120,7 @@ const DOCK: &str = "world:dock:";
 /// A row of the phone's switcher, and what closes it.
 const ROW: &str = "world:row:";
 const LEAVE: &str = "world:leave:";
-const AVATAR: &str = "world:avatar";
+const AVATAR: &str = crate::ai::face::IN_THE_WORLD;
 const FILE: &str = "world:file:";
 const NEW_FILE: &str = "world:files:new";
 const RUN: &str = "world:editor:run";
