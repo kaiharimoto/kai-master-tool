@@ -193,7 +193,7 @@ gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
          "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
-         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py"}
+         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
     to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "slow.sh") else "walk" if name in WALKS else None
