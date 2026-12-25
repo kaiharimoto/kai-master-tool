@@ -111,9 +111,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "effect-kinds",
         file: KINDS,
-        from: "lit(s, at, \"cannot\")",
-        to: "lit(s, at, \"cannot be\")",
-        what: "\"cannot be Special Summoned\" taken for a summoning condition, which the pattern never removes",
+        from: "lit(s, at, \"cannot be\")",
+        to: "lit(s, at, \"cannot\")",
+        what: "\"cannot be Special Summoned\" read as a card that Special Summons",
     },
     Mutant {
         lane: "effect-kinds",
@@ -165,6 +165,13 @@ pub const MUTANTS: &[Mutant] = &[
         to: "!self.properties.is_empty() && race_in(&self.properties)",
         what: "a property let through a monster whose type has the same word",
     },
+    Mutant {
+        lane: "card-filter",
+        file: FILTER,
+        from: "!self.races.is_empty() && card.category() == CardCategory::Monster && race_in(&self.races);",
+        to: "!self.races.is_empty() && race_in(&self.races);",
+        what: "a monster's type let through a Spell whose property has the same word",
+    },
     // card-index: ranking ties, the question asked while searching, and names.
     Mutant {
         lane: "card-index",
@@ -215,6 +222,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    likes.sort_by(|a, b| b.score.total_cmp(&a.score));\n",
         to: "    likes.sort_by(|a, b| a.score.total_cmp(&b.score));\n    likes.reverse();\n",
         what: "the most alike first by sorting up and turning round, which turns ties round too",
+    },
+    Mutant {
+        lane: "card-likeness",
+        file: LIKENESS,
+        from: "text.split('\"').skip(1).step_by(2)",
+        to: "text.split('\"')",
+        what: "an archetype met in what a text does not say in quotation marks",
     },
     Mutant {
         lane: "card-likeness",

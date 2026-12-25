@@ -79,6 +79,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r68a`'s B400 at `3d77434b9`** (two devices that each learn about a deck): read, **not yet**. Adds alone lose nothing. An entry
   deleted, or merged by Sleep, on one device after another's merge gave it a new id takes the other device's entry with it; so, rarely, does
   one edited on both. A source and a pin can be left behind. The cases went to its builder. The Rust half is read, not run.
+- **The lead's push `56fc9b34a` as one difference from `bb350779e`**: the hand-made part of each of its 22 joins read. Nothing was lost.
+  One join left a function that Windows' lint refuses (`names_on_the_way` in `neue-store/src/adopt.rs`); told.
+- **Built here, for somebody else to read: B16, B18 and B19**, in both apps, on `56fc9b34a`. B17 is met by nobody and is left. The Kotlin tests
+  failed first. Run: Kotlin's search tests and the parity fixtures (three lanes move), 17 of the app's own tests; in Rust the lanes, coverage,
+  stale, drift, the tools' and builder's pins, `viewer`, `lists`, `rules`, Clippy of three crates, and the three lanes' 18 wrong ports. Not
+  run: the whole gate, Android, a browser.
 - **Next**: B400's mend, read alone, with the random test again (devices that add, edit, delete and sync to one cloud); the campaign's pause
   when `rust-work/r68a` sends it; the lead's next push as one difference from `bb350779e`.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the

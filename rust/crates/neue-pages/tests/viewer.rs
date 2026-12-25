@@ -5,6 +5,7 @@ mod common;
 
 use common::window::Window;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
+use neue_core::model::card::{CardCategory, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_core::update::release_track::{Release, Update};
 use neue_kit::tokens::{Look, tokens};
@@ -173,6 +174,16 @@ fn a_card_filed_under_a_kind_searches_the_pool_by_it() {
     let mut w = opened(DESK, DeckSection::Main);
     press(&mut w, "viewer:race");
     assert_eq!(w.hands.app.builder.filter.races, ["Spellcaster"]);
+    // A Spell's is its property, which the filters keep apart from the monsters' types.
+    let state = &w.hands.app.builder;
+    let own = |id: &CardId| state.cards.by_id(*id).filter(|c| c.category() == CardCategory::Spell).cloned();
+    let spell = state.deck.main.iter().find_map(own).expect("a Spell in the deck");
+    w.hands.app.desk.viewing = Some(spell.id);
+    w.hands.lay_out();
+    press(&mut w, "viewer:race");
+    let filter = &w.hands.app.builder.filter;
+    assert_eq!((filter.races.len(), filter.properties.clone()), (0, vec![spell.race.clone().expect("its property")]));
+    assert!(filter.matches(&spell));
 }
 
 #[test]
