@@ -1,0 +1,166 @@
+package com.kaiharimoto.neue.shootout
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.layout.Posture
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
+import com.kaiharimoto.mastertool.core.shootout.select.Proposal
+import com.kaiharimoto.mastertool.core.siding.DeckSiding
+import com.kaiharimoto.mastertool.core.siding.Matchup
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * On a phone lying down Shootout shows every hand it asks about (B105). Until 2026-12-23 what it asked, the five answers
+ * and the card being read took the page's whole height on a phone lying down: the hands had none, and an answer given to cards
+ * nobody saw was kept and moved their ratings. The real page is composed there, one hand, two to choose from and against an
+ * opponent, and every card of every hand is on show whole.
+ */
+@OptIn(ExperimentalTestApi::class)
+class ShootoutLyingTest {
+    private val mainIds = listOf(14558127, 27204311, 23434538, 10045474, 55144522, 12580477)
+    private val names = setOf(
+        "Ash Blossom & Joyous Spring", "Nibiru, the Primal Being", "Maxx \"C\"", "Infinite Impermanence", "Pot of Greed", "Raigeki",
+    )
+
+    private fun saved(h: NeueHolders, from: Int): String = runBlocking {
+        val before = h.builder.deckId
+        h.builder.newDeck()
+        h.builder.setCards(Deck(main = List(40) { CardId(mainIds[(it + from) % mainIds.size]) }))
+        h.builder.save()
+        withTimeout(10_000) { while (h.builder.deckId == null || h.builder.deckId == before) delay(20) }
+        assertNotNull(h.builder.deckId)
+    }
+
+    /** The page on a phone's window under the bar and beside the tabs, as [set] leaves it. */
+    private fun page(phone: Lying, against: Boolean, set: (NeueHolders, String, String?) -> Unit, look: (NeueHolders, List<SemanticsNode>) -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            runSkikoComposeUiTest(phone.size, Density(phone.density)) {
+                mainClock.autoAdvance = false
+                val h = TestHolders.make(scope)
+                val opponent = if (against) saved(h, 2) else null
+                val mine = saved(h, 0)
+                // The deck's own siding says who it is judged against.
+                if (opponent != null) runBlocking {
+                    h.webs.saveSiding(mine, DeckSiding(listOf(Matchup(id = "m", name = "Theirs", deckId = opponent))), h.builder)
+                    withTimeout(10_000) {
+                        while (h.deps.deckRepository.byId(mine)?.let { h.webs.sidingOf(it, h.builder).matchups.isEmpty() } != false) delay(20)
+                    }
+                }
+                h.neue.formOverride = FormFactor.PHONE
+                h.neue.form = FormFactor.PHONE
+                h.neue.posture = Posture.WIDE
+                h.neue.touchOverride = true
+                set(h, mine, opponent)
+                setContent {
+                    CompositionLocalProvider(LocalPhone provides true) {
+                        NuTheme(NuLook.LIGHT) {
+                            Box(Modifier.fillMaxSize().padding(start = 56.dp, top = 56.dp)) { ShootoutPage(h) }
+                        }
+                    }
+                }
+                mainClock.advanceTimeBy(2_000)
+                waitForIdle()
+                look(h, onAllNodes(SemanticsMatcher("every node") { true }, useUnmergedTree = true).fetchSemanticsNodes())
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun SemanticsNode.whole() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
+
+    /** Nothing round it cuts [node] short. */
+    private fun shownWhole(node: SemanticsNode, phone: Lying, what: String) {
+        val whole = node.whole()
+        val shown = node.boundsInRoot
+        val cut = maxOf(abs(whole.top - shown.top), abs(whole.bottom - shown.bottom), abs(whole.left - shown.left), abs(whole.right - shown.right))
+        assertTrue(cut < 1f && whole.bottom <= phone.size.height, "$what shows $shown of $whole")
+    }
+
+    private fun trial(against: Boolean, compares: Boolean) = PHONES.forEach { trial(it, against, compares) }
+
+    private fun trial(phone: Lying, against: Boolean, compares: Boolean) = page(
+        phone, against,
+        set = { h, mine, opponent ->
+            for (answers in (if (compares) 20 else 0)..90) {
+                h.shootout.demo(mine, opponent, answers, Shootouts.View.TRIAL)
+                if ((h.shootout.proposal is Proposal.Compare) == compares) break
+            }
+            val proposal = assertNotNull(h.shootout.proposal)
+            assertEquals(compares, proposal is Proposal.Compare)
+            assertEquals(against, h.shootout.theirShown(proposal) != null, "their hand is asked about too")
+        },
+    ) { h, nodes ->
+        val asked = "$phone, against $against, two $compares"
+        val hands = when (val p = assertNotNull(h.shootout.proposal)) {
+            is Proposal.Rate -> h.shootout.myShown(p).let { it.opening.size + (if (it.draw != null) 1 else 0) }
+            is Proposal.Compare -> h.shootout.myPair(p).toList().sumOf { it.opening.size + (if (it.draw != null) 1 else 0) }
+        } + (h.shootout.theirShown(h.shootout.proposal!!)?.let { it.opening.size + (if (it.draw != null) 1 else 0) } ?: 0)
+        val cards = nodes.filter { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() in names }.distinctBy { it.whole() }
+        assertEquals(hands, cards.size, "every card of every hand asked about is drawn ($asked)")
+        cards.forEach { card ->
+            val name = card.config[SemanticsProperties.ContentDescription].first()
+            shownWhole(card, phone, "$name ($asked)")
+            assertTrue(card.whole().height >= 34 * phone.density && card.whole().width >= 24 * phone.density, "$name is ${card.whole()} ($asked)")
+        }
+        if (!compares) {
+            ShootoutWords.SCALE.map { ShootoutWords.label(it, !against) }.forEach { label ->
+                shownWhole(nodes.first { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true }, phone, "$label ($asked)")
+            }
+        }
+    }
+
+    @Test
+    fun theOneHandAskedAboutIsOnShow() = trial(against = false, compares = false)
+
+    @Test
+    fun theirHandAndYoursAreOnShow() = trial(against = true, compares = false)
+
+    @Test
+    fun bothHandsToChooseFromAreOnShow() = trial(against = false, compares = true)
+
+    @Test
+    fun bothHandsToChooseFromAndTheirsAreOnShow() = trial(against = true, compares = true)
+
+    private companion object {
+        val PHONES = listOf(Lying(640, 360, 2f), Lying(800, 360, 2f), Lying(915, 412, 2.625f))
+    }
+}
+
+/** A phone lying down, [wide] by [high] in dp. */
+private data class Lying(val wide: Int, val high: Int, val density: Float) {
+    val size = Size(wide * density, high * density)
+}
