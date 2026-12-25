@@ -421,4 +421,11 @@ B348: Talk pressed while the model is fetched for the duel leaves talk mode on w
 back. It is B810 mended a second time, without B811: a unit that names no deck is given the one open in the builder, and refused. Keep r68a's
 code and hunt/ai's test. Should: a test with another deck open.
 
-Expected: B456 to B460 (hunt/ai), then B870 and B873 (usability) and B880 (r76b).
+**r72a-decks `9942ddac0`** (the builder's logic asked step by step): yes. Each mend is what Kotlin's classes do. Twelve pieces taken out one at
+a time: the committed scripts catch six, 600 fresh ones four more, and two nothing catches. **`5aee6f239` with `dd4351b34`** (B760 to B762):
+yes, together, for the fixtures.
+**hunt/duel `1c4a151e5`** (a duel over a slow line): not yet. A move refused while Ai moves in the Lounge can never be asked again, because the
+next update brings back the older number heard.
+**usability `aad5a262b`** (B870, B873), **r76b `da2b260ee`** (B880), **r67b-apps `e82c3654f`** (B791) and **`a01da7655`** (B793): yes.
+
+Expected: hunt/ai's B456 to B460 and B462, hunt/duel's cure, r68a's small ones.
