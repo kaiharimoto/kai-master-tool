@@ -337,8 +337,11 @@ object ExamLog {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; prettyPrint = true }
 
-    fun read(text: String?): List<ExamRun> = if (text.isNullOrBlank()) emptyList() else
-        runCatching { json.decodeFromString(ListSerializer(ExamRun.serializer()), text) }.getOrDefault(emptyList())
+    fun read(text: String?): List<ExamRun> = readOrNull(text).orEmpty()
+
+    /** [read], telling a file that does not read (null) from an empty one: for whoever writes it back. */
+    fun readOrNull(text: String?): List<ExamRun>? = if (text.isNullOrBlank()) emptyList() else
+        runCatching { json.decodeFromString(ListSerializer(ExamRun.serializer()), text) }.getOrNull()
 
     fun write(runs: List<ExamRun>): String = json.encodeToString(ListSerializer(ExamRun.serializer()), runs)
 

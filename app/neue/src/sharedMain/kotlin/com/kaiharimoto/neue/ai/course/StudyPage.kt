@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai.course
 
 import com.kaiharimoto.mastertool.core.ai.course.BrowseGuard
+import com.kaiharimoto.mastertool.core.ai.course.Chapters
 import com.kaiharimoto.mastertool.core.ai.course.Course
 import com.kaiharimoto.mastertool.core.ai.course.DbReplays
 import com.kaiharimoto.mastertool.core.ai.course.PageElement
@@ -44,18 +45,19 @@ internal class StudyPage(
         return was
     }
 
-    /** Why [e] is never pressed, or null when it may be. */
-    fun never(e: PageElement): String? =
-        BrowseGuard.clickRefusal(e, course) ?: CourseStudies.HELD_OUT.takeIf { e.href.isNotBlank() && heldOut(e.href) }
+    /** Why [e] is never pressed, or null when it may be; [heard], why nothing that stands in it is. */
+    fun never(e: PageElement, heard: Boolean = false): String? =
+        BrowseGuard.clickRefusal(e, course, heard) ?: CourseStudies.HELD_OUT.takeIf { e.href.isNotBlank() && heldOut(e.href) }
 
-    /** [e] pressed, when it and everything the press would reach may be, on a page the study may be on; where that came to. */
+    /** [e] pressed, or opened by its address where it is a link, when it and everything the press would reach may be, on a page the study may be on; where that came to. */
     suspend fun press(e: PageElement): WebSurface.Loaded {
         now()
         never(e)?.let { throw OffCourse(it) }
+        if (BrowseGuard.isLink(e)) return open(Chapters.absolute(e.href, course.start) ?: e.href)
         pace.paced {
             s.press(e.ref) { all ->
                 val here = s.here().url
-                all.firstNotNullOfOrNull(::never) ?: CourseStudies.HELD_OUT.takeIf { heldOut(here) } ?: BrowseGuard.landedRefusal(here, course, DbReplays.isReplay(here))
+                all.withIndex().firstNotNullOfOrNull { (at, one) -> never(one, heard = at > 0) } ?: CourseStudies.HELD_OUT.takeIf { heldOut(here) } ?: BrowseGuard.landedRefusal(here, course, DbReplays.isReplay(here))
             }
         }?.let { throw OffCourse(it) }
         return now()

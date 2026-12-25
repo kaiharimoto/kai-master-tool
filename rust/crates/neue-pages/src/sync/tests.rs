@@ -2,6 +2,7 @@
 //! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
+mod fortnight;
 mod over_the_switch;
 
 use std::cell::{Cell, RefCell};
@@ -9,6 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
+use neue_core::ai::crew::crew_clearing;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
@@ -441,6 +443,116 @@ impl SyncStore for Meanwhile<'_> {
     }
 }
 
+/// What a cloud's folder leaves beside a device's list, empty or cut short for good (B809).
+#[test]
+fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    let devices = pair.folder.path().join("NeueMasterTool/devices");
+    let lists = |own: bool| {
+        let all = std::fs::read_dir(&devices)
+            .expect("the lists")
+            .map(|f| f.expect("one").file_name().into_string().expect("a name"));
+        let mut all: Vec<String> = all.filter(|name| name.contains(' ') != own).collect();
+        all.sort();
+        all
+    };
+    let (list, held) = (lists(true)[0].clone(), std::fs::read(devices.join(&lists(true)[0])).expect("read"));
+    let copy = devices.join(list.replace(".json", " (conflicted copy).json"));
+    for broken in [&b""[..], &held[..held.len() / 2]] {
+        std::fs::write(&copy, broken).expect("left");
+        pair.desk.deck("b", "Reed", &[i32::try_from(broken.len()).expect("small")]);
+        for _ in 0..3 {
+            assert!(
+                pair.desk.sync(&pair.place()).is_err_and(|why| why.to_string().contains("Could not read devices/"))
+            );
+        }
+        let first = |device: &Device| {
+            let clock = Rc::new(now);
+            let who = Who { switched: false, name: device.name, root: &device.root, version: "1", clock };
+            run_once(&pair.place(), "here", &who, device, None)
+        };
+        let (done, .., passed) = first(&pair.desk);
+        assert_eq!((done.expect("it goes on").sent, passed), (1, lists(false)));
+        assert_eq!(first(&pair.desk).4, Vec::<String>::new(), "it is said once");
+        // An hour is enough too, for a device that seldom syncs.
+        assert!(pair.phone.sync(&pair.place()).is_err());
+        NOW.with(|now| now.set(now.get() + 3_600_000));
+        pair.settle();
+        assert_eq!(pair.phone.decks(), ["Moss", "Reed"]);
+        assert_eq!(std::fs::read(&copy).expect("never deleted"), broken);
+    }
+
+    // Whole at last, it is read as any copy is; and a device's own list that does not read stops every sync as ever.
+    std::fs::write(&copy, &held).expect("whole");
+    pair.settle();
+    std::fs::write(&copy, b"{").expect("broken");
+    let own = std::fs::read(devices.join(&list)).expect("read");
+    std::fs::write(devices.join(&list), b"").expect("broken");
+    for device in [&pair.desk, &pair.phone].into_iter().cycle().take(12) {
+        NOW.with(|now| now.set(now.get() + 3_600_000));
+        assert!(device.sync(&pair.place()).is_err(), "nothing vouches for what the list held");
+    }
+    std::fs::write(devices.join(&list), own).expect("back");
+    pair.desk.drop_deck("a");
+    for _ in 0..3 {
+        let _ = (pair.desk.sync(&pair.place()), pair.phone.sync(&pair.place()));
+    }
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["Reed"], "and what was deleted meanwhile stays deleted");
+}
+
+/// The Kotlin app names a device in letters and figures of any kind, and fewer of them now and then.
+#[test]
+fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
+    use neue_core::kotlinx::Map;
+    use neue_core::sync::sync::{FORMAT, Manifest, encode};
+    for (id, passed) in [("d7pvlys5lxtkm", true), ("dx0y4k9qz", true), ("rowan", false)] {
+        let mut pair = Pair::new();
+        // As the app itself after the switch: a preview touches no place of Kotlin's.
+        pair.desk.switched = true;
+        let list =
+            Manifest { device: id.into(), name: "Tablet".into(), at: now(), items: Map::default(), format: FORMAT };
+        let place = pair.place();
+        let whole = encode(&list).expect("words");
+        place.write(&format!("devices/{id}.json"), whole.as_bytes()).expect("sent");
+        place.write(&format!("devices/{id} 2.json"), b"").expect("left");
+        for _ in 0..3 {
+            assert!(pair.desk.sync(&place).is_err_and(|why| why.to_string().contains("Could not read devices/")));
+        }
+        let done = pair.desk.sync(&place);
+        assert_eq!(done.is_ok(), passed, "{id}: {done:?}");
+        // One that is not of the device it is named after vouches for nothing.
+        place.write(&format!("devices/{id}.json"), whole.replace(id, "another-one").as_bytes()).expect("sent");
+        assert!(pair.desk.sync(&place).is_err(), "{id}");
+    }
+}
+
+/// B814: old crews cleared on one device are cleared on the other, each device's lines a file of its own that only it writes.
+#[test]
+fn what_one_device_cleared_of_its_crews_goes_on_the_other_and_both_keep_every_line() {
+    let pair = Pair::new();
+    let history = |of: &str| format!("ai/{}/{of}/log-5.json", crew_clearing::FOLDER);
+    let line = |of: &str| format!("ai/{}/ended-{of}-600.jsonl", crew_clearing::FOLDER);
+    pair.desk.write(&history("s-1"), "{}");
+    pair.phone.write(&history("s-2"), "{}");
+    pair.settle();
+    // Each clears its own, before either has heard of the other's.
+    for (device, conversation, of) in [(&pair.desk, "s-1", "abc"), (&pair.phone, "s-2", "def")] {
+        NOW.with(|now| now.set(now.get() + 1_000));
+        device.write(&line(of), &format!("{{\"id\":\"{conversation}/log-5\"}}\n"));
+        device.root.remove_file(&history(conversation)).expect("cleared");
+    }
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        assert!(device.read(&history("s-1")).is_none() && device.read(&history("s-2")).is_none(), "{}", device.name);
+        for of in ["abc", "def"] {
+            assert!(device.read(&line(of)).is_some_and(|text| text.contains("log-5")), "{} {of}", device.name);
+        }
+    }
+}
+
 #[test]
 fn a_sync_cut_off_anywhere_leaves_the_place_readable_and_is_made_good() {
     for after in [false, true] {
@@ -780,7 +892,7 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     let waiting = |desk: &Device, place: &dyn SyncStore| {
         let who =
             Who { switched: false, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
-        let (done, _, waiting, _) = run_once(place, "here", &who, desk, None);
+        let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
         waiting
     };
@@ -1022,7 +1134,7 @@ fn what_was_agreed_is_one_places_and_one_librarys() {
     let fresh = memory::read(root, "folder:/a", "m1", false);
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
-    memory::write(root, &state, "folder:/a", "m1").expect("written");
+    memory::write(root, &state, "folder:/a", "m1", &[]).expect("written");
     assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
         let other = memory::read(root, place, mark, false);

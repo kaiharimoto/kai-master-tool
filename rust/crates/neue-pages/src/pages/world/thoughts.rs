@@ -416,11 +416,13 @@ pub(super) struct FollowEnd {
     most: f32,
     /// It opens at its end, as the Terminal does; Thoughts is read from its top.
     from_end: bool,
+    /// It was sent on to its new end before it was laid out.
+    ahead: bool,
 }
 
 impl Default for FollowEnd {
     fn default() -> Self {
-        FollowEnd { follow: ChatFollow::new(true), shown: None, ends: 0.0, most: 0.0, from_end: false }
+        FollowEnd { follow: ChatFollow::new(true), shown: None, ends: 0.0, most: 0.0, from_end: false, ahead: false }
     }
 }
 
@@ -430,12 +432,31 @@ impl FollowEnd {
         FollowEnd { from_end: true, ..FollowEnd::default() }
     }
 
+    /// Before the list called `list` is laid out showing `now`: a reader at its end is laid out at the new one, for
+    /// [`FollowEnd::keep`] to find there.
+    pub fn ahead(&mut self, app: &mut App, list: &str, now: &(Option<String>, usize)) {
+        let at = app.scrolls.get(list).copied().unwrap_or(0.0);
+        let same = self.shown.as_ref().is_some_and(|was| was.0 == now.0 && was.1 != now.1);
+        if same && now.1 > 0 && (at - self.ends).abs() < 1.0 && self.follow.should_follow(false) {
+            app.scrolls.insert(list.into(), super::THE_END);
+            self.ahead = true;
+        }
+    }
+
     /// The list called `list`, which shows `now`. Whether it moved.
     pub fn keep(&mut self, app: &mut App, drawn: &Drawn<'_>, list: &str, now: (Option<String>, usize)) -> bool {
-        let Some((_, most)) = drawn.placed.scroll(list) else {
+        let ahead = std::mem::take(&mut self.ahead);
+        let Some((stands, most)) = drawn.placed.scroll(list) else {
+            if ahead {
+                app.scrolls.remove(list);
+            }
             self.shown = None;
             return false;
         };
+        if ahead {
+            app.scrolls.insert(list.into(), stands as f32);
+            self.ends = stands as f32;
+        }
         let (most, at) = (most as f32, app.scrolls.get(list).copied().unwrap_or(0.0));
         if self.shown.is_none() && self.from_end {
             self.follow = ChatFollow::new(true);

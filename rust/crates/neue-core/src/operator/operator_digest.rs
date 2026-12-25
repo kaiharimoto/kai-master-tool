@@ -64,6 +64,8 @@ pub struct DigestInput {
     pub measures: String,
     /// kai's taps; none where they could not be read.
     pub feedback: Option<Vec<Tap>>,
+    /// The campaigns that wait for the person's review, each as [`waits`] says it.
+    pub reviews: Vec<String>,
 }
 
 /// `NAMED`: items named in one line at most.
@@ -109,6 +111,10 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
     ran(&mut out, d, &runs);
     ended(&mut out, d);
     decided(&mut out, d);
+    // A campaign with too many drafts held for the person starts nothing that asks a model until some are reviewed.
+    if !d.reviews.is_empty() {
+        let _ = writeln!(out, "Paused for review: {}. [ai/swarm/]", named(&d.reviews));
+    }
     refused(&mut out, d, &calls);
     channel(&mut out, d, &calls);
     spent(&mut out, &runs);
@@ -125,6 +131,13 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
     }
     contact(&mut out, d);
     out
+}
+
+/// `waits(id, name, words)`: campaign `id` waiting for the person, `words` as the app tells them (`ForReview.words`).
+#[must_use]
+pub fn waits(id: &str, name: &str, words: &str) -> String {
+    let name = one_line::of(if kotlin::is_blank(name) { id } else { name }, 80, false);
+    format!("{name} ({id}) tells kai \u{201c}{words}\u{201d}")
 }
 
 fn ran(out: &mut String, d: &DigestInput, runs: &[&RunTrace]) {

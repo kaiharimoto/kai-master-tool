@@ -340,14 +340,10 @@ impl Hands {
                 w.desk.apply(&DeskOp::DragEnd { app, pointer: place.point(at) });
             }
             On::Icon(app) => {
-                let rows = desk_grid::rows(w.desk.area.full.h);
-                let own = w.desk.desk.icons.iter().find(|c| c.app == app).map(|c| (c.col, c.row));
-                let cells = desktop::default_cells(&w.desk.apps, rows);
-                let Some(cell) = own.or_else(|| cells.iter().find(|(a, _)| *a == app).map(|(_, cell)| *cell)) else {
-                    return;
-                };
-                let (x, y) = desktop::cell_at(cell);
-                let (col, row) = desktop::cell_under(x + dx, y + dy);
+                let full = w.desk.area.full;
+                let Some(cell) = desktop::cells(&w.desk, &full).into_iter().find(|c| c.app == app) else { return };
+                let (x, y) = desktop::cell_at(&cell, full.h);
+                let (col, row) = desk_grid::under(f64::from(x + dx), f64::from(y + dy), full.w, full.h);
                 w.desk.apply(&DeskOp::MoveIcon { app, col, row });
             }
             On::Avatar => w.desk.avatar.let_go(),

@@ -140,7 +140,7 @@ private fun filled(text: String): String = text.replace(Regex("<ago (\\d+)>")) {
 internal fun inDays(n: Int): String = LocalDate.now(ZoneOffset.UTC).plusDays(n.toLong()).toString()
 
 /** [text]'s days near today said by how far they are, as they are written and as they are read. */
-private fun near(text: String): String = (-60..60).filter { it != 0 }.fold(text.replace(inDays(0), "<today>")) { said, n ->
+internal fun near(text: String): String = (-60..60).filter { it != 0 }.fold(text.replace(inDays(0), "<today>")) { said, n ->
     val by = if (n > 0) "+$n" else "$n"
     said.replace(inDays(n), "<today$by>").replace(Regex("\\b" + Regex.escape(Legality.readable(inDays(n)))), "<the day$by>")
 }
@@ -456,14 +456,20 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
         // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = said(name, runCatching { f.readText() }.getOrDefault(""))
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") said(name, runCatching { f.readText() }.getOrDefault(""))?.let { out["file $name"] = it }
     }
     return out
 }
 
-/** What a file says. A crew that works writes once a minute that it does, whatever is asked meanwhile, so that line is no call's. */
-private fun said(name: String, text: String) =
-    if (name.startsWith("ai/crews/") && name.endsWith(".jsonl")) text.lineSequence().filterNot { "\"kind\":\"alive\"" in it }.joinToString("\n") else text
+/**
+ * What a file says. A crew that works writes once a minute that it does, and once how much of its half an hour is gone, whatever is
+ * asked meanwhile, so those lines are no call's; nor is a log of nothing else, begun by a crew of a scene before whose folder is
+ * cleared (a slow machine's, where the scenes take minutes).
+ */
+private fun said(name: String, text: String): String? {
+    if (!name.startsWith("ai/crews/") || !name.endsWith(".jsonl")) return text
+    return text.lineSequence().filterNot { "\"kind\":\"alive\"" in it || "\"kind\":\"budget\"" in it }.joinToString("\n").takeUnless { it.isBlank() && text.isNotBlank() }
+}
 
 private val com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState.groupsOut: Boolean
     get() = lens == com.kaiharimoto.mastertool.core.deck.Lens.ROLES

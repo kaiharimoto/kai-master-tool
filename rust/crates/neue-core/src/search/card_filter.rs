@@ -297,6 +297,17 @@ impl CardFilter<'static> {
     };
 }
 
+impl CardFilter<'static> {
+    /// `CardFilter.ofType(card, format)`: every card of `card`'s own type: a monster's race, or a Spell's or Trap's property.
+    #[must_use]
+    pub fn of_type(card: &Card, format: Format) -> Self {
+        let own: Vec<String> = card.race.iter().cloned().collect();
+        let monster = card.category() == CardCategory::Monster;
+        let (races, properties) = if monster { (own, Vec::new()) } else { (Vec::new(), own) };
+        CardFilter { races, format, properties, ..CardFilter::NONE }
+    }
+}
+
 impl<'a> CardFilter<'a> {
     /// `activeFacetCount`: the facets in use, for the "Filters (3)" badge. The order, the list and the rules are none.
     #[must_use]
@@ -348,7 +359,7 @@ impl<'a> CardFilter<'a> {
             return false;
         }
         if !self.races.is_empty() || !self.properties.is_empty() {
-            let monster = !self.races.is_empty() && race_in(&self.races);
+            let monster = !self.races.is_empty() && card.category() == CardCategory::Monster && race_in(&self.races);
             let spell_trap =
                 !self.properties.is_empty() && card.category() != CardCategory::Monster && race_in(&self.properties);
             if !monster && !spell_trap {

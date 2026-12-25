@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.neue.ai.avatar.AiBadge
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
@@ -220,7 +221,8 @@ private fun reviewView(h: NeueHolders, replay: Replay): ReviewView? {
     LaunchedEffect(Unit) { reviews.load() }
     val all = reviews.books[replay.id]
     // A replay edited since its review (a step cut, a note put in) has moved its steps: its marks would point at the wrong ones.
-    val book = all?.takeIf { it.fits(replay.record.entries.size) }
+    val print = remember(replay.record) { DuelCodec.print(replay.record) }
+    val book = all?.takeIf { it.fits(replay.record.entries.size, print) }
     val mine = reviews.running == replay.id
     val judged = book?.decisions.orEmpty()
     val marks = remember(book) { judged.mapNotNull { j -> j.mark?.let { m -> runCatching { Mark.valueOf(m) }.getOrNull()?.let { j.at to it } } }.toMap() }

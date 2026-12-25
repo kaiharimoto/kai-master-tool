@@ -4,6 +4,7 @@ use super::pct;
 use super::policy::{self, Swiss};
 use super::practice_plan::{self, Step};
 use super::test_stats::{Other, Row, SURE, TurnCall, field as field_of, matrix, mirrored, turn_call};
+use crate::kotlin;
 use crate::shootout::double;
 use crate::stored::generated::{PrepEvent, TestGame, WebEntry};
 use crate::world::match_math::{self, FieldDraws, Interval};
@@ -68,6 +69,21 @@ pub fn read(
         calls: rows.iter().map(|r| (r.opponent.clone(), turn_call(Some(r), 200))).collect(),
         rows,
         shares,
+    }
+}
+
+impl Reading {
+    /// The same with a deck nobody has played yet called as `named` has it by its id, where the next games are against one (B89).
+    #[must_use]
+    pub fn named(mut self, named: impl Fn(&str) -> Option<String>) -> Self {
+        if let Some(step) = self.next.as_mut().filter(|step| step.name == step.opponent) {
+            step.name = match named(&step.opponent) {
+                Some(name) if kotlin::is_blank(&name) => "Untitled Deck".into(),
+                Some(name) => name,
+                None => "a deck".into(),
+            };
+        }
+        self
     }
 }
 

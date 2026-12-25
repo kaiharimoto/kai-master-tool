@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.Failover
+import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
 import com.kaiharimoto.mastertool.core.ai.swarm.Handover
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
@@ -45,6 +46,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import androidx.compose.runtime.mutableStateOf
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.platform.KeepAwake
 import com.kaiharimoto.neue.platform.LoginStart
@@ -396,7 +398,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         // Once a cycle, remembered in the log, so a restart does not ask the planner again (the X.4 review).
         val planned = log(c.id).any { it.kind == CampaignKinds.PLANNED && it.cycle == v.cycle + 1 }
         // The step's own model when it pins one (the provider mix): the order says which model decides, not only where.
-        val planner = step?.takeIf { !planned }?.let { s -> ai.prefs.connections.firstOrNull { it.id == s.conn.id }?.let { cn -> if (s.step.model.isNotBlank()) cn.copy(model = s.step.model) else cn } }
+        val planner = step?.takeIf { !planned && !swarms.reviewing(c.id) }?.let { s -> ai.prefs.connections.firstOrNull { it.id == s.conn.id }?.let { cn -> if (s.step.model.isNotBlank()) cn.copy(model = s.step.model) else cn } }
         val admission = planner?.let { p -> runCatching { scheduler.plan(c, parts, ratings, board, p) { u, measured -> spentOn(c.id, p, u, !measured, "the planner") } }.getOrNull() }
         if (admission != null && admission.estimates.isNotEmpty()) ratings = scheduler.rate(c, parts, admission.estimates.associate { it.part to (it.value to it.why) })
         parts.forEach { p -> ratings[p.id]?.let { r -> append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.RATED, part = p.id, why = "${r.kind} ${r.low}–${r.high}", cycle = v.cycle + 1) } } }
@@ -416,12 +418,23 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     /** Whether [c]'s quiet hours hold now: no model is asked in them (§7.9) — not a unit, the advisor or the planner. */
     private fun quiet(c: Campaign): Boolean = c.quiet?.quiet(Instant.now().atZone(ZoneId.systemDefault()).hour) == true
 
+    /** [c] begins to wait for the person's review, or goes on ([ForReview]): a line of its log, and one quiet note as it begins. */
+    private fun reviewTurn(c: Campaign) {
+        val held = ForReview.held(swarms.draftsOf(c.id))
+        val turn = ForReview.turn(log(c.id), held) ?: return
+        val words = ForReview.words(Campaign.RUNNING, held)
+        append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), turn, why = words) }
+        DiagnosticLog.event("heavy-swarm campaign ${c.id} " + if (words.isEmpty()) "goes on: fewer than ${ForReview.MOST} drafts wait for review" else "waits: $held drafts to review")
+        if (words.isNotEmpty()) ai.h.neue.note = Note("${c.name}. $words. It starts nothing new until fewer than ${ForReview.MOST} wait.")
+    }
+
     /** The gate ledger and the sealed exam (X.5). */
     internal val measures by lazy { SwarmMeasures(swarms, ai) }
 
-    private suspend fun tick(scope: CoroutineScope, c: Campaign, v: CampaignView) {
+    internal suspend fun tick(scope: CoroutineScope, c: Campaign, v: CampaignView) {
         // Quiet hours first (the X.4 review): no model is asked in them — not a unit, the advisor or the planner.
         if (quiet(c)) return
+        reviewTurn(c)
         val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
         if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L) cycle(c)
         // After a restart the open cycle is taken up as it was (the X.4 review): its parts and ratings read again, and nothing
@@ -439,11 +452,12 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val lanes = c.lanes.perConnection * maxOf(1, ai.prefs.connections.size)
         if (running >= lanes) return
         val waiting = Backlog.waiting(swarms.draftsOf(c.id))
+        val reviewing = swarms.reviewing(c.id)
         // Past the advisor's backlog only units that need no model start (§5.4); while the sealed exam is due or sitting,
         // the deck's writers drain first (§14.2).
-        val sitting = runCatching { measures.exam(c) }.getOrDefault(false)
+        val sitting = !reviewing && runCatching { measures.exam(c) }.getOrDefault(false)
         // A sitting the person started by hand on this deck holds the swarm's writing too: the exam reads what it would write.
-        val writing = Backlog.writingAllowed(waiting, c) && !sitting && !swarms.sitting(c.deck)
+        val writing = Backlog.writingAllowed(waiting, c) && !reviewing && !sitting && !swarms.sitting(c.deck)
         val (parts, ratings) = cycleRead[c.id] ?: return
         // The seminar first (§16): while any part of it is unread, a seminar-read unit goes ahead of the allocation.
         if (writing && v.queued.none { it.kind == SwarmScheduler.SEMINAR_READ }) {

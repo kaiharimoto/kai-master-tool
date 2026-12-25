@@ -308,6 +308,7 @@ object MemoryToolScenes {
         calls = badly("reader_guide", "action" to "outline") + listOf(
             call("reader_guide", "action" to "facts"),
             call("reader_guide", "action" to "set_outline", "chapters" to listOf(input("title" to "How it opens", "summary" to "The first turn."), input("title" to "In numbers"))),
+            call("reader_guide", "action" to "set_outline", "chapters" to (1..501).map { input("title" to "Part $it") }),
             call("reader_guide", "action" to "set_front", "title" to "Lanterns", "subtitle" to "At the regional", "big_idea" to "Hold the light until dawn."),
             call("reader_guide", "action" to "write_chapter", "chapter" to chapter),
             call("reader_guide", "action" to "write_chapter", "chapter" to chapter),

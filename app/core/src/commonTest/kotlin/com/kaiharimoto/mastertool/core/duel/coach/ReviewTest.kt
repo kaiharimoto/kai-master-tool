@@ -2,7 +2,11 @@ package com.kaiharimoto.mastertool.core.duel.coach
 
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.duel.DuelEntry
+import com.kaiharimoto.mastertool.core.duel.DuelFixtures
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
@@ -15,6 +19,7 @@ import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersions
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -199,6 +204,20 @@ class ReviewTest {
         val count = MarkCount.of(books[0])
         assertEquals(2, count.blunders)
         assertEquals("1 ?? · 1 ? · 1 ?! in 4 decisions", MarkCount.of(books[0], Provenance.PERSON).words)
+    }
+
+    /** As many steps with another among them are not the steps reviewed. */
+    @Test
+    fun aReviewFitsTheStepsItWasMadeOf() {
+        val g = DuelGame.start(DuelFixtures.header())
+        val reviewed = DuelRecord(g.header, g.entries + DuelEntry(g.entries.size, 1L, 0, 9, DuelAction.Chat(0, "a word")))
+        val edited = reviewed.copy(entries = g.entries + DuelEntry(g.entries.size, 1L, 0, 9, DuelAction.Note("a note", 0)))
+        val book = ReviewBook("r1", steps = reviewed.entries.size, print = DuelCodec.print(reviewed))
+        assertTrue(book.fits(reviewed.entries.size, DuelCodec.print(DuelCodec.decode(DuelCodec.encode(reviewed))!!)), "read again from its file")
+        assertTrue(book.fits(reviewed.entries.size, DuelCodec.print(reviewed.copy(name = "Another name"))))
+        assertFalse(book.fits(edited.entries.size, DuelCodec.print(edited)))
+        assertFalse(book.fits(reviewed.entries.size + 1, DuelCodec.print(reviewed)))
+        assertTrue(book.copy(print = "").fits(edited.entries.size, DuelCodec.print(edited)), "a review from before goes by the count")
     }
 
     @Test

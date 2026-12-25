@@ -767,7 +767,8 @@ impl Sheet<'_> {
                 let high = neue_kit::layout::kotlin_round(wide as f32 / CARD_RATIO);
                 let each = all.iter().map(|(card, on, act)| {
                     let slot = Slot::Slide(stand::Place::Dialog as u8, card.id.0);
-                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, Shown::default());
+                    let shown = Shown { corner: self.app.builder.listed(card), ..Shown::default() };
+                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, shown);
                     let face = if *on { face } else { face.outside(vec![Modifier::Alpha(0.45)]) };
                     face.pressing(Press::labelled(self.name_of(*act), card.name.clone()))
                 });
@@ -778,7 +779,8 @@ impl Sheet<'_> {
                 let high = neue_kit::layout::kotlin_round(wide as f32 / CARD_RATIO);
                 let each = all.iter().map(|(card, mark, act)| {
                     let slot = Slot::Slide(stand::Place::Dialog as u8, card.id.0);
-                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, Shown::default());
+                    let shown = Shown { corner: self.app.builder.listed(card), ..Shown::default() };
+                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, shown);
                     let face = if mark.is_some() { face } else { face.outside(vec![Modifier::Alpha(0.82)]) };
                     let name = &card.name;
                     let said = mark.as_ref().map_or(name.clone(), |mark| format!("{mark} \u{b7} {name}"));

@@ -84,6 +84,7 @@ class DuelReplays(private val d: Duels) {
                         r.header.seats.mapNotNull { it.deckName.ifBlank { null } }.joinToString(" v ").ifBlank { r.header.seats.joinToString(" v ") { it.name } },
                         r.parent,
                         steps = r.entries.size,
+                        print = DuelCodec.print(r),
                     )
                 }.sortedByDescending { it.saved }
             }

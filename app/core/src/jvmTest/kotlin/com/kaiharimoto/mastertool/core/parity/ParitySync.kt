@@ -316,7 +316,8 @@ internal object ParitySync {
             Triple("a run at one time on both", base, list(s("a", ",\"lastRun\":50,\"lastConversation\":\"c5\""), s("b")) to list(s("a", ",\"lastRun\":50,\"lastConversation\":\"c4\""), s("b"))),
             Triple("paused on one side", base, list(s("a", ",\"paused\":true"), s("b")) to base), Triple("paused since the start, let go on one side", list(s("a", ",\"paused\":true")), list(s("a")) to list(s("a", ",\"paused\":true"))),
             Triple("paused on one side, no base", null, list(s("a", ",\"paused\":true")) to list(s("a", ",\"lastRun\":5"))), Triple("paused on both", base, list(s("a", ",\"paused\":true"), s("b")) to list(s("a", ",\"paused\":true,\"lastRun\":3"), s("b"))),
-            Triple("a brief of its own on each", base, list(s("a", brief = "Zeal"), s("b")) to list(s("a", ",\"lastRun\":8", "Alpha"), s("b"))), Triple("one id twice", base, list(s("a"), s("a", brief = "Again"), s("b")) to list(s("a", brief = "First"), s("a", brief = "Last"), s("b"))),
+            Triple("a brief of its own on each", base, list(s("a", brief = "Zeal"), s("b")) to list(s("a", ",\"lastRun\":8", "Alpha"), s("b"))), Triple("a brief changed on one side alone", list(s("a", brief = "Zeal"), s("b")), list(s("a", brief = "Alpha"), s("b")) to list(s("a", ",\"lastRun\":8,\"paused\":true", "Zeal"), s("b"), s("c"))),
+            Triple("one id twice", base, list(s("a"), s("a", brief = "Again"), s("b")) to list(s("a", brief = "First"), s("a", brief = "Last"), s("b"))),
             Triple("a side that does not read", base, "{}" to base), Triple("an entry that does not read", base, list(s("a"), "{\"id\":\"c\"}") to base), Triple("a base that does not read", "x", list(s("a")) to list(s("b"))), Triple("a newer build's words", base, list(s("a", ",\"later\":[1]"), s("b")) to list(s("a", ",\"deskName\":\"Desk\""))),
             Triple("nothing", null, "[]" to "[]"),
         )

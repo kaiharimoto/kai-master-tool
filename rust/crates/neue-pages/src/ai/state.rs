@@ -197,6 +197,8 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
 pub struct AiState {
+    /// When it was first asked for in this run of the app, before anything ran.
+    pub(super) opened_at: i64,
     /// How many runs are over, for talk mode to follow ([`super::hearing`]).
     pub(super) ends: Ends,
     session: Option<AiSession>,
@@ -327,7 +329,8 @@ impl Held for AiState {
         let mut unsent = Unsent::read(app.folder.as_ref());
         // It opens on no conversation, and what was written to none is back at once.
         let draft = Field::new(unsent.take(None).unwrap_or_default());
-        AiState { asked: FxAsked::decode(kept.as_deref()), draft, unsent, ..AiState::default() }
+        let opened_at = crate::library::now();
+        AiState { asked: FxAsked::decode(kept.as_deref()), draft, unsent, opened_at, ..AiState::default() }
     }
 }
 

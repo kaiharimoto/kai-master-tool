@@ -114,14 +114,14 @@ ai/replays/ | The person's own DuelingBook replays | opened | neue-pages/src/ai/
 ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/src/seminars/files.rs :: seminar::FOLDER
   core/ai/seminar/Seminar.kt : */*.json
   neue/seminar/Seminars.kt : *.json
-ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | opened | neue-ai/src/crews/reviews.rs :: core::path
+ai/crews/*/ | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
   core/ai/crew/CrewReview.kt : */*/wrote.json */*/deleted.json
   neue/ai/crew/CrewReviews.kt : */*/outside.json
   neue/ai/crew/Crews.kt : session.json
   neue/operator/OperatorDecisions.kt : ai/crews/*/wrote.json wrote.json
   neue/operator/OperatorHost.kt : session.json
-ai/crewhistory/*/*.json | Crews that ended, for the other devices | opened | neue-ai/src/crews/running.rs :: crew_history::path
+ai/crewhistory/*/*.json | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | opened | neue-ai/src/crews/running.rs :: crew_history::path
   core/ai/crew/CrewHistory.kt : */*.json
 ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
   core/ai/crew/Schedules.kt : schedules.json
@@ -161,6 +161,8 @@ duel/current.json | The duel in play | opened | neue-pages/src/pages/duel/duels.
   neue/world/WorldSnapshot.kt : @"duel"
   neue/backup/BackupCenter.kt : @"duel"
   neue/sync/NeueSyncLocal.kt : @"duel"
+duel/logged.txt | The practice game last logged from the duel in play | opened | neue-pages/src/pages/duel/records.rs :: store.read(LOGGED
+  neue/duel/Duels.kt : logged.txt
 duel/lines.txt | Lines typed lately at the table | opened | neue-pages/src/pages/duel/spotlight.rs :: lines.txt
   neue/duel/Duels.kt : lines.txt
 duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/duel/duels.rs :: house_rulings::PATH
@@ -258,13 +260,13 @@ seminar-audio/*/ | The sound of a seminar, and one not finished | opened | neue-
 lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: LabPaths::LOG
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
-backups/*.nmtbackup | Backups, and the version last seen | opened | neue-pages/src/backups.rs :: last-version.txt
-  neue/backup/BackupCenter.kt : @"backups" last-version.txt
+backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
+  neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json @"backups/unread" told.txt
-sync/state.json, seen.json, place.txt | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
+sync/state.json, seen.json, place.txt, copies.txt | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
   neue/sync/SyncCenter.kt : *.json @"sync" seen.json
-  neue/sync/SyncMemory.kt : aside.txt place.txt state.json
+  neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt place.txt state.json
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE

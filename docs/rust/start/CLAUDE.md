@@ -43,6 +43,7 @@ Everything is in `rust/crates/`. A rule goes as far down this list as it can.
 | The Lounge and two devices at a table | [lounge](areas/lounge.md) |
 | Android | [android](areas/android.md) |
 | Claude at your desk | [operator](areas/operator.md) |
+| What kai decided, that no test says | [decisions](areas/decisions.md) |
 
 ## Build, run, test, see
 
@@ -54,14 +55,15 @@ cargo run -p neue-app                                  # the app, on a data fold
 NEUE_RS_DATA_DIR=/some/empty/folder cargo run -p neue-app
 cargo run -p neue-app -- --scene ../fixtures/ui/builder  # a made-up pool and deck; nothing is kept, nobody is asked
 cargo test -p neue-pages --test settings               # one file of tests; most work needs two or three
-cargo test -p neue-core && cargo xtask parity          # the rules, then every kept answer (a few minutes)
+cargo test -p neue-core                                # the rules
+cargo xtask parity                                     # every kept answer: ten minutes or more; --lane <name> asks one
 cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 - **Never build with `--features switched` to try something.** That is the app itself: it opens the person's real data folder.
-- **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo xtask parity` runs
-  much faster than the same check inside `cargo test -p neue-lanes`, which also takes tens of minutes in a debug build: name the test files
-  you want.
+- **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo test -p neue-lanes`
+  takes tens of minutes: name the test files you want of it. `cargo run --release -p xtask -- parity` answers every lane in a few minutes,
+  after a long first build. Ask by lane while you work, and the whole before you push.
 - **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
   writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
   `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
@@ -82,13 +84,22 @@ guess. One setting moves five, one key two or three, one tool of Ai's three. The
 
 - **Put a new row at the end of its list** (a key, a tool). Some lanes ask by place in the list, so a row in the middle moves every answer
   after it, and nobody can read what changed.
-- **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. The diff shows
-  that they changed and not how. A test of your own says what you meant.
+- **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. Keep their words
+  first, on the commit before your change: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
+  difference and `--write` both say what changed in words.
 - **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write` it.
 
-**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept answers too, and nothing writes them yet: a page or a
-tool's words changed on purpose cannot be made green. [What must be built before the switch](switch.md#what-has-to-be-built-before-the-switch)
-names it, and this paragraph goes when it is. Never widen a bound or drop a state to pass.
+**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept the same way, and the test that holds them writes them:
+
+```bash
+NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test settings_shots   # only the pictures that differ, with the words on them
+NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the calls that are answered otherwise
+```
+
+Run the test again without it: it has to pass. **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
+a line in its `shots.json`, and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
+answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
+`tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
 
 A new public function of `neue-core` or `neue-store` is asked by a lane or stands in a list with the reason
 (`neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
@@ -129,6 +140,7 @@ Installed apps find their next version, their data and their shortcuts by these.
 | Windows | Upgrade code `4E7A1C52-9B3D-4F0E-8A6B-2D51C0E3F7A9`; `%LOCALAPPDATA%\NeueMasterTool\NeueMasterTool.exe` |
 | Mac | `com.kaiharimoto.neue`, in `NeueMasterTool.app` |
 | Linux | Package `neue-master-tool`, in `/opt/neue-master-tool` |
+| What a device needs | macOS 11, 64-bit, Android 8, and never more: the last Kotlin app holds back from less, and from nothing else |
 | Android | `com.kaiharimoto.mastertool`, launcher `com.kaiharimoto.mastertool.MainActivity`; version code `100000 + major × 10000 + minor × 100 + patch`; signed with the one certificate the workflow checks |
 | Data | The folder `NeueMasterTool`, `kai_master_tool.db`, its schema's number (4, and only up) |
 | At start-up | The names in `neue_core::edition::NEUE` |
@@ -139,10 +151,12 @@ People's decks, guides and settings were written by older builds, and other devi
 [storage](areas/storage.md); the rules:
 
 - **A stored field is only ever added**, with a default. Never renamed, never removed, never given another meaning. An older build skips what
-  it does not know. Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one there in the same commit.
+  it does not know. Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one to
+  `fixtures/old/documents.json` in the same commit.
 - **What cannot be read is left alone and said**, never written over. Held by `neue-host/tests/faults.rs`.
 - **A document that is a bare list stays a bare list.** Wrapped in an object, an older device reads nothing and writes its own over it.
 - **The database's schema rises by a new migration**; one that shipped is never edited. Held by `neue-store/src/schema/tests.rs`.
+- **What the last release stores, this one reads**: `cargo xtask kept <its tag>`, run by `rust.yml` and by the release.
 - **Every setting is sorted**: does it travel to the person's other devices, or stay? Held by `neue-core/tests/sync.rs`.
 - **Every old backup restores.** Held by `neue-store/tests/kotlin_backups.rs`. None is ever removed.
 

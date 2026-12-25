@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.prep
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -60,7 +61,7 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
         saveJob?.cancel()
         saveJob = scope.launch {
             if (typing) delay(TYPING_MS)
-            write(next)
+            KeepTrying.written("events and games") { if (pending === next) write(next) }
         }
     }
 
@@ -71,8 +72,8 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     /** The last change written now: the window closing. That write, for whoever waits on it. */
     fun flush(): Job? {
+        // The job that waits, or tries again, goes on: with this one written it finds nothing left to do.
         val last = pending ?: return null
-        saveJob?.cancel()
         return flushScope.launch { write(last) }
     }
 

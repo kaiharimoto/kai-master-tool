@@ -871,6 +871,19 @@ fn a_file_of_hands_torn_while_a_session_goes_on_is_not_written_over() {
 }
 
 #[test]
+fn a_file_of_nothing_is_a_deck_with_no_hands_judged() {
+    for nothing in ["", " \n", "\0\0\0"] {
+        let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+        let path = file(&window, Some(1));
+        fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+        fs::write(&path, nothing).expect("written");
+        let window = on(window, Some(1));
+        never(&window, "The hands kept for this deck are in a file this version cannot read. It is left as it is.");
+        assert_eq!(s(&window).judged(), 0);
+    }
+}
+
+#[test]
 fn an_answer_that_cannot_be_written_is_said() {
     let mut window = desk(Some(1));
     press(&mut window, "shootout:begin");
@@ -1209,6 +1222,16 @@ fn a_guide_or_its_proofs_that_cannot_be_read_are_not_written_over() {
         assert!(!other.exists());
         fs::remove_file(unread).expect("there");
     }
+    // Proofs that were read and say nothing this version knows are as little an empty list (B660).
+    let torn = r#"[{"entry":"It opens 40% of"#;
+    fs::write(&ledger, torn).expect("kept");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    let said = note(&window);
+    let named = format!("evidence/{}.json is there but this version of Neue cannot read what it says", window.ids()[0]);
+    assert!(said.starts_with(&named) && said.contains("from a backup"), "{said}");
+    assert_eq!(fs::read_to_string(&ledger).expect("still there"), torn);
+    assert!(!guide.exists());
 }
 
 // ---- card against card -----------------------------------------------------------------------------------------------

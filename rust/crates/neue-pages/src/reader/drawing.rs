@@ -23,7 +23,7 @@ use skia_safe::{
 };
 
 use crate::card_back;
-use crate::faces::{self, Faces, Shown, Slot, skia_rect};
+use crate::faces::{self, Corner, Faces, Shown, Slot, skia_rect};
 
 /// `GuideLinkMark`: a link's own mark, 24 by 17 in its own measure, 16 dp wide and 12 tall in ink.
 pub fn link_mark(kit: &Kit, mark: &str) -> Node {
@@ -221,6 +221,8 @@ pub struct Look<'a> {
     pub faces: &'a Faces,
     /// Which card a name is.
     pub cards: &'a dyn Fn(&str) -> Option<Card>,
+    /// What a card wears in its corner.
+    pub corner: &'a dyn Fn(&Card) -> Option<Corner>,
     /// The names its words are matched against, where they can be touched.
     pub names: Option<&'a GuideNames>,
     /// The name of the card or archetype a tag opens, where it opens one.
@@ -388,7 +390,8 @@ fn tile(
             let (at, (w, h)) = tile_bounds(kit, points(*area), zoom);
             let (w, h) = held(w, h);
             let node = if let Some(card) = (look.cards)(name) {
-                faces::face(kit, look.faces, slot, &card, w, h, Shown::default())
+                let shown = Shown { corner: (look.corner)(&card), ..Shown::default() };
+                faces::face(kit, look.faces, slot, &card, w, h, shown)
             } else {
                 // A card the pool does not know: its name in its place, quiet.
                 let words = kit.nu_text(name, Role::Text, kit.colors.quiet, Some(5), TextAlign::Left);

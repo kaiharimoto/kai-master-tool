@@ -34,11 +34,14 @@ object BookUpgrade {
      * words or is held by them; else the one sharing at least half the asked words. An id works too. Null when none does.
      */
     fun find(book: GuideBook, title: String): GuideBook.Chapter? {
+        if (title.isBlank()) return null
+        book.chapters.firstOrNull { it.id == title }?.let { return it }
+        book.chapters.firstOrNull { it.title.trim().equals(title.trim(), ignoreCase = true) }?.let { return it }
+        // Words in Latin letters from here on: a title that has none holds, and is held by, every other (B22).
         val asked = norm(title)
         if (asked.isEmpty()) return null
-        book.chapters.firstOrNull { it.id == title }?.let { return it }
         book.chapters.firstOrNull { norm(it.title) == asked }?.let { return it }
-        book.chapters.firstOrNull { norm(it.title).contains(asked) || asked.contains(norm(it.title)) }?.let { return it }
+        book.chapters.firstOrNull { c -> norm(c.title).let { it.isNotEmpty() && (it.contains(asked) || asked.contains(it)) } }?.let { return it }
         val words = asked.split(' ').filter { it.length > 2 }.toSet()
         if (words.isEmpty()) return null
         return book.chapters.map { c -> c to norm(c.title).split(' ').count { it in words } }
@@ -111,7 +114,7 @@ object BookUpgrade {
             if (kinds.none { it is Block.Chart && it.kind == "copies" }) first?.let { add(Step(it.id, it.blocks.lastOrNull()?.id ?: it.id, "chart (copies)", "For the deck's key card: one copy to three (its limit on the list in force), what each copy adds.", "")) }
             if (kinds.none { it is Block.Chart && it.kind == "distribution" }) first?.let { add(Step(it.id, it.blocks.lastOrNull()?.id ?: it.id, "chart (distribution)", "How many of a role a hand holds, nought to five: the shape behind \"at least one\".", "")) }
         }
-        if (cannons) {
+        if (cannons && first != null) {
             val last = c.sections.last()
             if (kinds.none { it is Block.Formula } && !planned("formula")) add(Step(last.id, first?.blocks?.lastOrNull()?.id ?: last.id, "formula", "F + 2R = N and F + R = T, then R = N − T and F = 2T − N, the step between them in words.", ""))
             if (kinds.none { it is Block.Lookup && it.of == Lookups.CANNONS } && !planned("lookup (cannons)")) add(Step(last.id, last.blocks.lastOrNull()?.id ?: last.id, "lookup (cannons)", "Every total from this Extra Deck: the Fusion's Level by the Rank of the two Xyz, a total no pair makes said in words.", ""))

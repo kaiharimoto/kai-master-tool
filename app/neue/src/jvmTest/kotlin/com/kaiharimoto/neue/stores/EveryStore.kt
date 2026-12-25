@@ -296,6 +296,7 @@ internal object EveryStore {
         put("ai/cache/made-up.txt", "A made-up page.\n", hand)
         put("cli-run/made-up.txt", "made up", hand)
         put("browser/made-up.txt", "made up", hand)
+        put("duel/logged.txt", "duel-one", hand)
         put("duel/lines.txt", "0\tdraw\n0\ts h2 m3", hand)
         put("duel/net/seat-made-up.txt", "a-made-up-seat", hand)
         put("effects/$CARD.js", "// A made-up effect.\n", hand)

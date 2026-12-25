@@ -96,6 +96,7 @@ private fun NeueHolders.restartForMemory(data: File, gb: String) {
 internal fun NeueHolders.keepForRestart(data: File, gb: String) {
     val copy = if (builder.dirty && (builder.deckId != null || builder.deck.totalCards > 0)) recoveryCopy(data) else null
     neue.flush()
+    webs.flush()
     prep.flush()
     flushDuel()
     flushWorld()

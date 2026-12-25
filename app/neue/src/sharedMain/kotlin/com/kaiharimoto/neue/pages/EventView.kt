@@ -107,14 +107,14 @@ internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilde
     // The event this web is the field of, for the rest of the room and the clock; else none.
     val event = h.prep.doc.events.firstOrNull { it.webId == web.id && it.deckId == me.entry.id } ?: h.prep.doc.events.firstOrNull { it.webId == web.id }
     val doc = h.prep.doc
-    val reading by produceState<EventOdds.Reading?>(null, doc.games, doc.sources, doc.earlier, web.entries, event, me.entry.id, h.versions.revision) {
+    val names = remember(decks) { decks.associate { it.entry.id to it.entry.name } }
+    val reading by produceState<EventOdds.Reading?>(null, doc.games, doc.sources, doc.earlier, web.entries, event, me.entry.id, h.versions.revision, names) {
         // The deck's games from the one ledger (Phase G, G.8), as Prep reads them.
         val games = h.ledger(me.entry.id, web, h.prep.doc).games
         value = withContext(Dispatchers.Default) {
-            EventOdds.read(games, web.entries, event ?: PrepEvent("", "", ""), me.entry.id, me.entry.name)
+            EventOdds.read(games, web.entries, event ?: PrepEvent("", "", ""), me.entry.id, me.entry.name, names = names)
         }
     }
-    val names = decks.associate { it.entry.id to it.entry.name }
     val siding = webs.sidingOf(me, state)
     val scroll = rememberScrollState()
     BoxWithConstraints(modifier) {

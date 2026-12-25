@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.world.RunLog
 import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.WorldHost
 import com.kaiharimoto.mastertool.core.world.WorldPrefs
+import com.kaiharimoto.mastertool.core.world.apps.AppLimits
 import com.kaiharimoto.mastertool.core.world.apps.AppManifest
 import com.kaiharimoto.mastertool.core.world.apps.AppPaths
 import com.kaiharimoto.mastertool.core.world.apps.UiEvent
@@ -38,6 +39,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -128,6 +131,62 @@ class WorldAppsTest {
         val words = UiWords.describe(h.tree!!.root)
         assertTrue("button “Add one” [add]" in words, words)
         assertTrue("stat: 3" in words, words)
+    }
+
+    /** B841: an answer still on its way as another world is opened is that world's no more: not its state, its files or its log. */
+    @Test
+    fun anAnswerIsNeverWrittenIntoTheWorldOpenedNext() = runBlocking {
+        val asked = CountDownLatch(1)
+        val answer = CountDownLatch(1)
+        val slow = object : WorldHost by host {
+            override fun search(query: String, limit: Int): List<Card> {
+                asked.countDown()
+                answer.await(5, TimeUnit.SECONDS)
+                return emptyList()
+            }
+        }
+        val w = worlds().also { it.host = { slow } }
+        val code = counter.replace("if (e.id === 'add')", "if (e.id === 'slow') { ygo.search('Starter'); s.n = 99; ygo.show.stat({ value: '99', label: 'Late' }, { id: 'late' }); }\n          else if (e.id === 'add')")
+        val next = made(w)
+        main { w.apps.send(next, "add", UiEvent.PRESS, JsonPrimitive(true)) }
+        until("one press") { next.answered == 1 && next.idle }
+        val nextId = w.open!!.id
+        val first = made(w, code = code)
+        val firstId = w.open!!.id
+        assertTrue(first !== next && firstId != nextId)
+        main { w.apps.send(first, "slow", UiEvent.PRESS, JsonPrimitive(true)) }
+        withContext(Dispatchers.IO) { assertTrue(asked.await(10, TimeUnit.SECONDS)) }
+        main { w.openWorld(nextId) }
+        val files = File(w.dir, nextId).walkTopDown().filter { it.isFile }.map { it.path }.toSet()
+        answer.countDown()
+        until("the call over") { first.idle }
+        delay(AppLimits.SAVE_AFTER_MS + 500)
+        val state = File(w.dir, "$nextId/${AppPaths.state("counter")}").readText().replace(" ", "")
+        assertTrue("\"n\":1" in state, state)
+        assertEquals(files, File(w.dir, nextId).walkTopDown().filter { it.isFile }.map { it.path }.toSet())
+        assertTrue(w.open!!.boards.none { it.id == "late" }, w.open!!.boards.toString())
+        // And the app of that name there goes on from its own.
+        val again = main { w.apps.host("counter") }
+        until("its screen") { again.tree != null }
+        assertEquals("1", stat(again))
+    }
+
+    /** The same of *Start fresh*, pressed as another world is opened: the app of that name there keeps its state. */
+    @Test
+    fun startFreshNeverReachesTheWorldOpenedNext() = runBlocking {
+        val w = worlds()
+        val next = made(w)
+        main { w.apps.send(next, "add", UiEvent.PRESS, JsonPrimitive(true)) }
+        until("one press") { next.answered == 1 && next.idle }
+        val folder = File(w.dir, w.open!!.id)
+        made(w)
+        main {
+            w.apps.startFresh("counter")
+            w.apps.load(folder)
+        }
+        delay(AppLimits.SAVE_AFTER_MS + 500)
+        val state = File(folder, AppPaths.state("counter"))
+        assertTrue(state.isFile && "\"n\":1" in state.readText().replace(" ", ""), "the state there is gone")
     }
 
     @Test
