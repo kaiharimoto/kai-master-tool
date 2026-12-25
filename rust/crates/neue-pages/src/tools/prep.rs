@@ -144,8 +144,8 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
     items.into_iter().map(one).collect()
 }
 
-/// `nobodys(text, games)`: `text` with no number in a name anybody gave: an event's, a web's, a deck's or an opponent's proves
-/// none.
+/// `nobodys(text, games)`: `text` with no number in a name anybody gave: an event's, a web's, a deck's, a siding matchup's or
+/// an opponent's proves none.
 fn nobodys(app: &mut App, text: &str, games: &[TestGame]) -> Result<String, String> {
     let events = prep(app, |p, _| p.doc().events.clone());
     let webs = app.with(|webs: &mut Webs, _| webs.library().webs.clone());
@@ -153,7 +153,10 @@ fn nobodys(app: &mut App, text: &str, games: &[TestGame]) -> Result<String, Stri
         events.iter().map(|e| e.name.clone()).chain(webs.iter().map(|w| w.name.clone())).collect();
     let decks = webs.iter().flat_map(|w| w.entries.iter().map(|e| e.deck_id.clone()));
     for id in decks.chain(events.iter().filter_map(|e| e.deck_id.clone())).collect::<Vec<_>>() {
-        names.extend(deck(app, Some(&id))?.map(|d| d.entry.name));
+        if let Some(d) = deck(app, Some(&id))? {
+            names.extend(webs::siding_of(app, &d).matchups.into_iter().map(|m| m.name));
+            names.push(d.entry.name);
+        }
     }
     names.extend(games.iter().flat_map(|g| [g.opponent_name.clone(), g.opponent.clone()]));
     Ok(evidence::unproved(text, &names))

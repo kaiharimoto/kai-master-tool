@@ -365,4 +365,4 @@ B471	Mended in both	Small	neue/ai/CliBackend.kt:129; neue-ai/src/cli_backend.rs:
 B472	Mended in both	Small	neue/remote/PhoneRemote.kt:154; neue-ai/src/remote/phone_remote.rs:268	The place is there; its mend was not followed line by line in Rust
 B473	Mended in both	Small	neue/ai/AiRun.kt:253; neue-pages/src/ai/notice.rs:14	The place is there; its mend was not followed line by line in Rust
 B474	Mended in both	Small	neue/ai/crew/Crews.kt:324; neue-ai/src/crews/asked.rs:172	The place is there; its mend was not followed line by line in Rust
-B475	Open in both	Small	neue/ai/AiPrep.kt:133; neue-pages/src/tools/prep.rs:149	The matchups' names are not among those whose numbers prove nothing
+B475	Mended in both	Small	neue/ai/AiPrep.kt (nobodys); neue-pages/src/tools/prep.rs (nobodys)	It was open in both when this list was first written. Mended on rust-work/r67c: the matchups' names of every deck prep_state may name are among those whose numbers prove nothing, held in both by the scene "names that state a rate" of fixtures/tools/prep.json
