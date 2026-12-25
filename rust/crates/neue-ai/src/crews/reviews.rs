@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::crew::crew_log::FOLDER;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
-use neue_core::ai::crew::knowledge_reach::{self, KnowledgeReach, UNREADABLE_WAITING};
+use neue_core::ai::crew::knowledge_reach::{self, KnowledgeReach};
 use neue_core::ai::crew::review_targets;
 use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::playbook::playbook::{self, Playbook};
@@ -258,11 +258,11 @@ impl Reviews {
     pub fn launder(&self, conversation: &str, task: &str, reach: &KnowledgeReach) -> Result<String, String> {
         kept(&*self.files, &core::path(conversation))?;
         let mine = safe_id(conversation);
-        let (mut given, mut told, mut unreadable) = (Vec::new(), Vec::new(), false);
+        let (mut given, mut told, mut unreadable) = (Vec::new(), Vec::new(), Vec::new());
         for (of, waiting) in self.waiting_writes() {
             let own = of == mine;
             let Some(waiting) = waiting else {
-                unreadable = true;
+                unreadable.extend((own || !reach.is_empty()).then_some(of));
                 continue;
             };
             for w in waiting.into_iter().filter(|w| !own || w.task != task) {
@@ -273,9 +273,9 @@ impl Reviews {
                 told.extend(held.then_some(w));
             }
         }
-        given.extend(unreadable.then(|| UNREADABLE_WAITING.to_string()));
+        given.extend(unreadable.iter().map(|of| knowledge_reach::unreadable_waiting(of)));
         self.outside.taint(conversation, task, &given)?;
-        Ok(knowledge_reach::words(&told, unreadable))
+        Ok(knowledge_reach::words(&told, &unreadable))
     }
 
     /// Every conversation's tainted writes that wait, by its folder's name; none for a record that does not read. One that has

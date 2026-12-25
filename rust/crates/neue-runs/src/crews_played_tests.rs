@@ -79,6 +79,9 @@ impl Scene {
     fn text(&self, raw: &str) -> Value {
         let crew = self.crew.lock().unwrap().clone();
         let raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
+        // The day of the week it is told: another tomorrow.
+        let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+        let raw = days.iter().fold(raw, |raw, day| raw.replace(&format!("({day})"), "(<weekday>)"));
         said::plain(&mut said::Same::new(day(library::now()), Vec::new()), &Value::String(raw))
     }
 

@@ -662,6 +662,37 @@ fn what_is_kept_of_a_deck_is_its_own_seats_alone() {
     assert!(!results(&room.talk().expect("a talk"))[0].content.contains(refused));
 }
 
+/// With full knowledge a deck not named is still the one Ai plays there: a write of it that waits is told of, whatever the builder
+/// shows.
+#[test]
+fn a_write_that_waits_in_the_deck_ai_plays_is_told_of() {
+    let (mut room, _) = table(|body| {
+        if heard(body) == 0 { Says::Calls("playbook_search", r#"{"query":"kept"}"#) } else { Says::Words("So.") }
+    });
+    room.host.app.update_settings(|s| s.duel.ai_knowledge = "full".into());
+    room.host.app.builder.deck_id = Some("deck-other".into());
+    for (path, text) in [
+        (
+            "ai/playbooks/deck-1.json",
+            r#"{"deckId":"deck-1","entries":[{"id":"l1","kind":"LINE","title":"Kept here"}]}"#,
+        ),
+        (
+            "ai/crews/first/wrote.json",
+            r#"[{"n":1,"task":"root","role":"root","tool":"playbook_write","resource":"playbook:deck-1","words":"","at":1,"path":"playbooks/deck-1.json","kind":"playbook","entries":[{"id":"l1"}],"outside":["a made-up page"]}]"#,
+        ),
+    ] {
+        room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+        room.root.write(path, text.as_bytes()).expect("kept");
+    }
+    key(&mut room, "y", false);
+    idle(&mut room);
+    let said = results(&room.talk().expect("a talk"))[0].content.clone();
+    assert!(
+        said.starts_with("(Part of what follows waits") && said.contains("playbook l1") && said.contains("Kept here"),
+        "{said}"
+    );
+}
+
 /// A seat that plays no saved deck reads nothing kept of any, and is not given the builder's instead.
 #[test]
 fn a_seat_with_no_saved_deck_reads_nothing_kept() {

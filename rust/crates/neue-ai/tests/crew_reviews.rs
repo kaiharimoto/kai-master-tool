@@ -7,7 +7,7 @@ use crew_room::Room;
 use neue_ai::crews::reviews::{BookWrite, Follows, Writer};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
-use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, UNREADABLE_WAITING};
+use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, unreadable_waiting};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 const BOOK: &str = "../guides/d-1.book.json";
@@ -172,6 +172,6 @@ fn a_torn_record_is_a_source_of_its_own() {
     writes(&room, WORKER, "guide:d-1", "- Mine.\n");
     room.put("s/wrote.json", "[{\"n\":1,");
     let told = reviews.launder("next", ROOT, &KnowledgeReach::named(["guide:d-1".into()])).expect("written");
-    assert!(told.contains(UNREADABLE_WAITING), "{told}");
-    assert_eq!(reviews.outside().of("next", ROOT), [UNREADABLE_WAITING]);
+    assert!(told.contains(&unreadable_waiting("s")), "{told}");
+    assert_eq!(reviews.outside().of("next", ROOT), [unreadable_waiting("s")]);
 }
