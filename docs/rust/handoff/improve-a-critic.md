@@ -509,4 +509,9 @@ One should: a Rust test that a line kept under another library's mark is passed 
 **Also yes**: r64b's B626 (`9ddbedf2d`), so all seven of theirs; r67c's B893 (`02ec0fe7d` with `4c46f999e`, `82ffef9b7` with
 `e12393719`); r76b's `2d7721bf4`, `8c08e373d`, `b4f967806` and `98d88675f`, which mends the test of Chessy's pictures that failed by chance.
 
-Expected: hunt/ai's mend of B470.
+**Later on 25 December.** Yes to hunt/ai's B467 to B474 whole at `c6ac2d0bf`; to r67c's B895 to B898 at `ac2bf43c5`; to sync's join at
+`9e48e2717`, in place of `dc1559641`. Of r68a's seven (`a8ad8f520`, `d1d53ccb6`): yes to B93, B663, B666, B819 and B828; not yet to B418
+(a clock that stands far behind for a moment starts each schedule once more) and B405 (one file spelt two ways has two writers).
+Reviewer C said yes to `4cc8ee17f` and `1906802ee`.
+
+Expected: r68a's mend of B418 and B405.
