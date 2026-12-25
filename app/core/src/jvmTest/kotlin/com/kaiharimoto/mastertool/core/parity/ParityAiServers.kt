@@ -403,11 +403,13 @@ internal object ParityAiServers {
             "A" -> ChatTurn(Role.ASSISTANT, listOf(Part.Reasoning("hm"), Part.Text(t[1])))
             "AA" -> ChatTurn(Role.ASSISTANT, listOf(Part.Text(t[1]), Part.Text(t[1])))
             "T" -> ChatTurn(Role.USER, listOf(Part.ToolResult("t", "look", t[1])))
+            "S" -> ChatTurn(Role.USER, listOf(Part.Text(t[1])), by = "app:crew")
             else -> ChatTurn(Role.USER, listOf(Part.Context(t[1])))
         }
         fun carry(name: String, history: List<List<String>>, message: String, cap: Int) = add(case(name, "carry", "history" to steps(history), "message" to p(message), "cap" to p(cap), expect = words(listOf(CliCarry.message(history.map(::turn), message, cap)) + CliCarry.unheard(history.map(::turn)).map { it.text })))
         val talk = listOf(listOf("P", "Build me newts."), listOf("A", " Done. "), listOf("T", "a result"), listOf("AA", "Two parts"), listOf("P", " "), listOf("C", "only a page"), listOf("P", "I go second \ud835\udd52."), listOf("A", "Good."), listOf("P", "Now side it"))
         for (n in 0..talk.size) carry("the first $n turns", talk.take(n), "Now side it", CliCarry.CAP)
+        carry("the supervisor's words", listOf(listOf("P", "Build it"), listOf("S", "Carry on"), listOf("A", "Yes"), listOf("P", "go")), "go", CliCarry.CAP)
         for (cap in listOf(0, 20, 33, 34, 8, 9, 10, 35, 36, 37, 60, 100)) carry("within $cap", talk, "go", cap)
         for (i in 0 until 12) carry("made up $i", List(r.below(9)) { listOf(listOf("P", "A", "T", "C", "AA")[r.below(5)], listOf("a", "bb cc", " ", "a longer line of words \u00e9")[r.below(4)]) }, "m", 20 + r.below(80))
     }

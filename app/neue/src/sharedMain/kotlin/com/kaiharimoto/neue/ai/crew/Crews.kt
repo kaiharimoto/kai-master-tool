@@ -73,6 +73,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -319,6 +320,9 @@ class Crews(private val ai: AiState) {
     /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
     fun rootDone(conversation: String?, why: String? = null) {
         val engine = conversation?.let { budgeted(it) } ?: return
+        // The root's last words are on the disk before the log says that it is done (B474): an app ended between the two would
+        // take the run for over and never ask for them again. The log's one thread is held, or a later line would go first.
+        writer.launch { runBlocking { withTimeoutOrNull(SAVES_MS) { ai.saved() } } }
         work.launch { engine.rootDone(why) }
     }
 
@@ -953,6 +957,9 @@ class Crews(private val ai: AiState) {
 
         /** A task's transcript file in its folder (O.2b). */
         const val TRANSCRIPT = "session.json"
+
+        /** How long a crew's log waits at most for its conversation to be on the disk. */
+        const val SAVES_MS = 5_000L
 
         /** Past this many characters a transcript is no longer kept, and its task no longer resumable. */
         const val TRANSCRIPT_CAP = 2_000_000

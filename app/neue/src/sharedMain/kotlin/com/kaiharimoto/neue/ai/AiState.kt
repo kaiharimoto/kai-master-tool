@@ -1100,6 +1100,9 @@ class AiState(internal val h: NeueHolders) {
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
 
+    /** Waits until every conversation saved so far is on the disk; a test may hold it. */
+    internal var saved: suspend () -> Unit = { withContext(Dispatchers.Main) { saves.settle() } }
+
     /** A saved conversation, the newest copy: one still on its way to the disk before the file. */
     internal fun stored(id: String): AiSession? = if (saves.has(id)) saves.pending(id) else files.loadSession(id)
 

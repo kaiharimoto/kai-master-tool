@@ -102,13 +102,13 @@ object CliCarry {
 
     /**
      * [message] with the words of [history] before it: the person's and Ai's text only, no tool traffic or
-     * context, newest kept within [cap]. Only [message] when nothing was said before.
+     * context, newest kept within [cap]. What the supervisor, a schedule or Claude said is by their name, never the person's. Only [message] when nothing was said before.
      */
     fun message(history: List<ChatTurn>, message: String, cap: Int = CAP): String {
         val current = history.indexOfLast { it.role == Role.USER && !it.isToolResults }
         val earlier = (if (current >= 0) history.take(current) else history)
             .filter { !it.isToolResults && it.text.isNotBlank() }
-            .map { (if (it.role == Role.USER) "Person: " else "Ai: ") + it.text.trim() }
+            .map { (if (it.role != Role.USER) "Ai" else it.by.ifEmpty { "Person" }) + ": " + it.text.trim() }
         val kept = ArrayDeque<String>()
         var size = 0
         for (line in earlier.asReversed()) {
