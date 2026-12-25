@@ -36,6 +36,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
@@ -103,6 +104,9 @@ class Labs(
 
     val busyRunning: Boolean get() = job?.isActive == true
 
+    /** Whether all of the last run is written: one that was stopped is no longer running, and keeps what it has a moment after. */
+    internal val atRest: Boolean get() = job?.isCompleted != false
+
     // ---- files ----------------------------------------------------------------------------------------------------------
 
     internal fun file(rel: String) = File(root, rel)
@@ -111,14 +115,7 @@ class Labs(
 
     /** Written whole, through a temporary file: a run cut short never leaves half a record. */
     internal fun write(rel: String, text: String) {
-        val f = file(rel)
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            tmp.renameTo(f)
-        }
+        file(rel).writeWhole(text)
     }
 
     private fun log(kind: String, trial: String = "", run: String = "", words: String = "") {

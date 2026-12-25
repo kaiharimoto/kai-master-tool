@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.shootout
 
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutPatterns
 import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.mastertool.core.async.Background
@@ -832,14 +833,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
             writing.withLock {
                 withContext(Dispatchers.IO) {
                     // Written whole, then put in place, as the trials are: sync never reads half a rubric.
-                    val f = File(dataDir, ShootoutPaths.rubric(t.deck, t.opponent))
-                    f.parentFile?.mkdirs()
-                    val temp = File(f.parentFile, ".${f.name}.tmp")
-                    temp.writeText(text)
-                    if (!temp.renameTo(f)) {
-                        f.delete()
-                        temp.renameTo(f)
-                    }
+                    File(dataDir, ShootoutPaths.rubric(t.deck, t.opponent)).writeWhole(text)
                 }
             }
         }
@@ -1142,13 +1136,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
             val target = File(dataDir, path)
             val there = handsIn(target)
             val log = if (there == null || there.trials == before?.trials && there.notes == before.notes && there.trust == before.trust) log else log.joined(before, there, erased = false)
-            target.parentFile?.mkdirs()
-            val temp = File(target.parentFile, ".${target.name}.tmp")
-            temp.writeText(ShootoutCodec.encode(log))
-            if (!temp.renameTo(target)) {
-                target.delete()
-                temp.renameTo(target)
-            }
+            target.writeWhole(ShootoutCodec.encode(log))
             log
         }
     }

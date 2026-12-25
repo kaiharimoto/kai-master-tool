@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.MapperPaths
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDoc
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishResult
 import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -603,18 +604,7 @@ class Effects(val dir: File, val cacheDir: File) {
 
     private fun file(name: String) = File(dir, name)
 
-    private fun write(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            if (!tmp.renameTo(f)) {
-                f.writeText(text)
-                tmp.delete()
-            }
-        }
-    }
+    private fun write(f: File, text: String) = f.writeWhole(text)
 
     private fun host(index: CardIndex) = FxHost(
         byId = { index.byId(CardId(it)) },

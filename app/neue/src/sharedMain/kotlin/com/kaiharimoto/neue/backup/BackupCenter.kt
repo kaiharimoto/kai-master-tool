@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.backup
 
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.async.Background
@@ -45,8 +47,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -380,7 +380,7 @@ class BackupCenter(private val h: NeueHolders) {
             return withContext(Dispatchers.IO) {
                 // A backup that never came to its place was not made, and a rename only says so by its answer.
                 try {
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    WholeFiles.place(temp, target)
                 } catch (e: IOException) {
                     temp.delete()
                     throw e
@@ -447,8 +447,7 @@ class BackupCenter(private val h: NeueHolders) {
 
     private suspend fun put(target: File, data: ByteArray) = withContext(Dispatchers.IO) {
         if (!target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) return@withContext
-        target.parentFile?.mkdirs()
-        target.writeBytes(data)
+        target.writeWhole(data)
     }
 
     /** A name inside its own folder: nothing in a backup may write outside the app's. */

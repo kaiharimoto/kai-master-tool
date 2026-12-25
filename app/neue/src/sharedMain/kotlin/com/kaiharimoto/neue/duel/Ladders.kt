@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderMatch
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderReading
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRoster
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRun
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
@@ -248,13 +249,5 @@ class Ladders(private val dir: File) {
 
     private fun writeVersion(v: SearchVersion) = atomically(File(versionsDir, SearchVersions.file(v.n)), SearchVersions.encode(v))
 
-    private fun atomically(target: File, text: String) {
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, ".${target.name}.tmp")
-        temp.writeText(text)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            temp.renameTo(target)
-        }
-    }
+    private fun atomically(target: File, text: String) = target.writeWhole(text)
 }

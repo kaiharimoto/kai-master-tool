@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.duel.coach.ReviewCodec
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import com.kaiharimoto.mastertool.core.duel.search.SearchWords
 import com.kaiharimoto.mastertool.core.duel.search.TurnLine
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.effects.goldfishKit
@@ -162,14 +163,7 @@ class Reviews internal constructor(private val h: NeueHolders) {
         dir.listFiles().orEmpty().filter { it.name.endsWith(".json") }.mapNotNull { f -> ReviewCodec.decode(f.readText()) }.associateBy { it.replay }
 
     private fun write(b: ReviewBook) {
-        dir.mkdirs()
-        val target = File(dir, "${b.replay}.json")
-        val temp = File(dir, ".${target.name}.tmp")
-        temp.writeText(ReviewCodec.encode(b))
-        if (!temp.renameTo(target)) {
-            target.delete()
-            temp.renameTo(target)
-        }
+        File(dir, "${b.replay}.json").writeWhole(ReviewCodec.encode(b))
     }
 
     private companion object {

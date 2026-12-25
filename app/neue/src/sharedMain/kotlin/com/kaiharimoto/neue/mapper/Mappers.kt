@@ -44,6 +44,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
@@ -876,18 +877,7 @@ class Mappers(private val effectsDir: File) {
         }
 
     /** [text] written to [f] through a file beside it, so a reader never sees half a file. */
-    private fun atomic(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            if (!tmp.renameTo(f)) {
-                f.writeText(text)
-                tmp.delete()
-            }
-        }
-    }
+    private fun atomic(f: File, text: String) = f.writeWhole(text)
 
     /** The seed typed, or 1. */
     val seed: Long get() = seedText.trim().toLongOrNull() ?: 1L

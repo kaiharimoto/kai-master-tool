@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.record.Chapters
@@ -140,14 +142,7 @@ class TakeLibrary(private val presentDir: File) {
 
     internal suspend fun write(take: Take) = io.withLock {
         withContext(Dispatchers.IO) {
-            val dir = folderOf(take).apply { mkdirs() }
-            val temp = File(dir, "${Take.FILE}.tmp")
-            temp.writeText(TakeCodec.encode(take))
-            val target = File(dir, Take.FILE)
-            if (!temp.renameTo(target)) {
-                target.delete()
-                temp.renameTo(target)
-            }
+            File(folderOf(take), Take.FILE).writeWhole(TakeCodec.encode(take))
         }
         if (shownFor == take.presentationId) takes = (listOf(take) + takes.filterNot { it.id == take.id }).sortedByDescending { it.startedAt }
     }
@@ -290,12 +285,10 @@ class TakeLibrary(private val presentDir: File) {
                 val dir = folderOf(task.take)
                 val named = File(dir, TakePaths.fileName(task.take.name, result.file.extension))
                 withContext(Dispatchers.IO) {
-                    // The video rendered before goes: a take keeps one.
-                    video(task.take)?.takeIf { it != named }?.delete()
-                    if (result.file != named) {
-                        named.delete()
-                        if (!result.file.renameTo(named)) result.file.copyTo(named, overwrite = true).also { result.file.delete() }
-                    }
+                    val before = video(task.take)
+                    if (result.file != named) WholeFiles.place(result.file, named)
+                    // The video rendered before goes, now that the new one is there: a take keeps one.
+                    before?.takeIf { it != named }?.delete()
                 }
                 val done = task.take.copy(rendered = named.name, renderedCodec = result.codec, renderedAt = System.currentTimeMillis())
                 write(done)
