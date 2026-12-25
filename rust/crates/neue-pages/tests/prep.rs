@@ -1555,6 +1555,21 @@ fn a_deck_s_versions_say_the_games_played_at_each_and_whether_the_change_moved_t
     says(&window, "Each version's games are its own, against whatever opponents came up");
 }
 
+/// A duplicate's first version has its source's print, and so its own parent's: it is never measured against itself (B74).
+#[test]
+fn a_duplicate_with_games_is_not_measured_against_itself() {
+    let mut window = on(Tab::Practice);
+    demo::ledger(&mut window.hands.app);
+    let id = window.ids()[0].clone();
+    let copy = neue_pages::library::duplicate(&mut window.hands.app, &id).expect("a copy");
+    let dialog = neue_pages::versions::Versions::open(&window.hands.app, &copy, "Lantern Parade copy");
+    window.hands.app.open_dialog(dialog);
+    window.hands.lay_out();
+    says(&window, "The list it was duplicated as.");
+    says(&window, "Games: 67% (");
+    never(&window, "Against v");
+}
+
 // ---- where it all stands -------------------------------------------------------------------------------------------------
 
 /// What the pointer is told of the thing to press called `name`.
