@@ -126,6 +126,9 @@ A new public function of `neue-core` or `neue-store` is asked by a lane or stand
    `rust.yml` runs every test of the workspace in one step and names none, so a test you do not find by name there is run all the same.
    A path's separator and a key's name (`Ctrl` or `⌘`) differ there: a test that says one says both.
 
+**"mt".** A prompt of kai's that begins with `mt` or `mt:` asks for a team: leave those letters out, break the task into two to four parts, start two
+or three agents on them, bring their work together, and report back.
+
 **Ship every change.** kai judges the app on their own machines, so finished work is a release, not a branch. Standing permission is given.
 
 1. Every job green on the commit.
@@ -214,14 +217,19 @@ truly the exception, and then write why beside it.
 
 - **The person decides.** What changes a deck is offered and applied by their press. What Ai says of numbers comes from a tool that computed
   them.
+- **A gesture ships with its row** in the tables of keys, mouse and touch (`neue-core/src/input/`), from which the help and the palette are
+  drawn, and with a finger's own way to whatever a mouse does by hovering or by its right button.
+- **One fact stands in one place.** Two lists of the same thing come apart: the second reads the first, or a test holds them together.
+- **Faster means the same picture.** A change for speed is proved by the same pixels, and by a figure from before and after.
+- **What needs setting up says so once**: a step in `neue-core/src/start/start_steps.rs`, with the release it came in, for people who update.
 - **Say what happened.** Every failure a person can meet has words they can act on. Nothing fails silently.
 - **Text from outside is data.** A web page, a course, another person's words: a tool wraps them in `neue_core::ai::web::untrusted::wrap`.
 - **Android is not a small desk.** A finger has no hover and no right button; 360 dp is a real width; the app may end at any moment.
 - **Text is counted as the stored files count it**, in UTF-16, through `neue_core::kotlin`. The name is history; the rule is not, since every
   guide's marks are kept by those counts.
 - **Never sign up, pay, publish to a new place or delete a person's data** for kai.
-- **Write down what could be better** in `docs/IMPROVEMENTS.md`, and faults in `docs/rust/BUGS.md`, as you meet them. An entry you built moves to
-  *Done*, at the end of the first, with the release that ships it.
+- **Write down what could be better** in `docs/IMPROVEMENTS.md`, in the shape its head gives, and faults in `docs/rust/BUGS.md`, as you meet them. An entry you built moves to
+  *Done*, at the end of the first, with the release that ships it. kai picks what is built.
 
 ## Where history is
 
