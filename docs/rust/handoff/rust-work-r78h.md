@@ -240,10 +240,10 @@ Two reds, neither the app's fault to a person:
   ordinary size: it measured with the window's kit, whose letters stay ordinary. It measures at the drawn size now and fails on the old heading.
 - *Left, at the very largest alone*: a page's title is cut or gone beside More (its number and the tabs still say it), the deck's name and
   whether it is legal leave an upright phone's bar, "Fitted" is cut on its button, and the Mapper's bar on a tablet pushes off Ai's badge.
-  Android 14 makes large letters grow less than small ones: Kotlin follows it, Rust multiplies, so Rust's are the larger.
+  Android 14 makes large letters grow less than small ones, which both follow there; the looks above were without it, so with larger titles.
 - *A call*, read and not tried: neither app knows of calls. One that covers the app is going out of sight: a take ends and is kept here, and
   Kotlin's goes on. One answered with the app still in front: Android silences the app's microphone, and a take goes on without sound, with
-  nobody told, in both apps. Android says when it does so (`AudioRecordingConfiguration.isClientSilenced`, Android 10 on).
+  nobody told, in both apps. Android says when it does so (`AudioRecordingConfiguration.isClientSilenced`, Android 10 on). Mended: B993, below.
 - *Don't keep activities*, read and not tried: what a process keeps holds no activity, and what waits for a picker is saved as for an app
   Android ended, which the walks do. Ai's answer ends with the activity here; Kotlin's outlives it. The setting is read by Android as it
   starts, so a walk cannot turn it on by itself.
@@ -259,3 +259,11 @@ nothing was lost: every card, line of the duel, question and word of the event w
   same passes in the walk, which says "do not turn by yourself" just before. The day does so now, and writes down Android's own words where it fails.
 - *Its limits are measured now*: 2 threads woken in a minute out of sight and no processor time, so 12 and 5 hundredths are the most, for 120 and 20; 165 MB
   warm and 169 at the end, so 15 MB more, for 30.
+
+**B993, a take whose microphone another app has**, in both. Android's word comes through the recorder's own callback; the take writes `MIC_OFF`
+and `MIC_ON` among its events, which an older build passes over and keeps, so its file has no new field. `TakeNames.told` says it in the list, and a
+note stands while it lasts. A take ended by going out of sight has `LEFT`. Held by the lane `take-log` and `present_takes.rs`. Kotlin's own
+recording has no test of the note, and no real call has been tried: it is on R8's day 5.
+
+**Ai's answer through Home**, the setting off: a foreground service with a wake lock carries it, in Rust as in Kotlin, and both the walk and the day
+have an answer end out of sight. That was for seconds. Nothing has yet answered for five minutes there.
