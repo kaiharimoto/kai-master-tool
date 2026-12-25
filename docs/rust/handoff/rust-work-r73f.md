@@ -120,3 +120,25 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   again. The builder's laying out is a small part of it (17.0 million instructions, above).
   The World's row adds some 35 MB to the most memory held in the run (221 to 258, of 300): the words set lately, which are kept
   up to a number. Turned through 2,400 times more, the script took no more after the first 400.
+
+- **How long a change takes to prove**, 25 December, on four cores with CI's settings (level 1, no debug information, nothing
+  incremental). CI's Linux job (run 51769543936) tested for 60 minutes: 26 building, 34 running.
+
+  | | Before, at b5721386f | With the two changes |
+  | --- | --- | --- |
+  | Everything built after a line changed in neue-core | 1,820 s | 1,055 s, on 233f49192 |
+  | The same in neue-pages | 1,106 s | 798 s |
+  | Of that, neue-pages' test programs, all added up | 2,449 to 2,678 s | 708 to 914 s |
+  | Every test run | 2,647 s | 2,739 s, more tests |
+
+  **Linking is not it**: 531 links take 275 s of 6,900 s of work, 0.6 s each, by the lld that Rust brings. It is less than was thought
+  because nothing has debug information; at level 0 a program is 228 MB and takes 2 s, and all of them do not fit in 49 GB.
+
+  What was dear was `neue-pages/tests/common`, compiled as a part of each of 196 programs: it is a crate now, `neue-pages-common`,
+  over the same files. And the parity lanes were built a second time for one unit test, which is in `tests/stale.rs` now. Every test of
+  before is there after, by name (`--list`, both sorted): only that one moved, and the three tests in `common`, which ran 196 times,
+  run once.
+
+  What is left, by size: `parity.rs`, 13 of the 44 minutes of running, on one core for most of it (`a_changed_answer_is_noticed_every_time`,
+  810 s; two others answer all lanes twice over, about 200 s each); neue-pages and its 411 unit tests, each a build of its own of five
+  minutes; and 441 programs run one after another, which keep the four cores busy 42 % of the time.

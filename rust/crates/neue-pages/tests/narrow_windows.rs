@@ -2,7 +2,7 @@
 //! wide as it is in a large one. What a fixed width decided did not know how large the letters are (B951 to B955).
 #![cfg(target_os = "linux")]
 
-mod common;
+use neue_pages_common as common;
 
 use common::decks::{Scene, settle, shots_of};
 use neue_kit::layout::Placed;
