@@ -285,7 +285,7 @@ impl Dialog for Setup {
 
     fn describes(&self, _: &App) -> Option<String> {
         let words = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the \
-                     window loses nothing.";
+                     window loses nothing. The one on the table now goes to Replays.";
         Some(words.into())
     }
 

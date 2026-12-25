@@ -562,6 +562,7 @@ impl Duels {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
         };
+        self.keep_left(app);
         // A match of Ai's that is over and being read is put away for the new duel; one under way stays on the table.
         self.close_match();
         self.replay = None;

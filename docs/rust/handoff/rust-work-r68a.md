@@ -308,3 +308,22 @@ The lead's list of 25 December, a test first in Kotlin for each; what each was a
 - **The names held to 1,000 characters** are a list of fields (`ToolArgs.NAMES`) and whatever ends in `_id`: a new tool whose
   name or search goes by another word adds it there. What a tool is given to keep, a note or code, is not among them.
 - **Rust had two already**: `hand_odds`' 1,000 cards, and Stop read at the door of a World's script.
+
+## Work lost, in Kotlin (B9, B172, B628, B649, B655, B661)
+
+The lead's second list of 25 December; the rows of `BUGS.md` say what each was. B702 was mended already, with B2.
+
+- **B172 is in both apps**: `DuelGame.begun` and `NetReplay.keepsLeft` decide, `keepLeft` writes, named for the moment it was left.
+  The same steps already in the library are not written twice. The duel goes on being replaced where the file could not be
+  written, and the app says it was not kept.
+- **B661's order was lost in Rust too**, which its row did not say: `DeckGroups::remove` left it out as Kotlin did.
+- **B9 is not tried on Android**: `MainActivity` builds only where an SDK is. Its rule is in `:core` with a test (`LaunchIntentTest`);
+  the emulator's walk should open a deck file, turn the screen and see the builder's deck stand.
+- **A merge of mine did not compile** (`aa5bcaa156`: `Swarms.reviewing` stood twice). Take the commit after it as well.
+
+## The operator's walk of 25 December (run 51769543945)
+
+- **Windows walks whole** with B818's mend. Its night failed in the walk's own script: a `desk_wait` whose client is gone keeps
+  its place, of three, for the four minutes it asked for, and only the client is hurried there, so those minutes were hours of the
+  night. `operator-night.py` asks for five seconds where the app's clock is this computer's.
+- **The Intel Mac was not walked**: GitHub gave it no machine.

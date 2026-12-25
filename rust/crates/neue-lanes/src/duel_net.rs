@@ -229,7 +229,9 @@ pub fn duel_wire(input: &Value) -> Value {
         "networked" => {
             let read = |r: &Value| {
                 let record = DuelCodec::decode(r.as_str().expect("a record")).expect("a record");
-                net_replay::networked(&DuelGame::of(&record).expect("a game")).to_string()
+                let g = DuelGame::of(&record).expect("a game");
+                let [all, none] = [0, g.cursor].map(|from| net_replay::keeps_left(&g, from));
+                format!("{} {all} {none}", net_replay::networked(&g))
             };
             let mut out: Vec<String> = list(input, "records").iter().map(read).collect();
             out.extend([net_replay::LEFT.to_string(), net_replay::id(1_790_000_000_000)]);
