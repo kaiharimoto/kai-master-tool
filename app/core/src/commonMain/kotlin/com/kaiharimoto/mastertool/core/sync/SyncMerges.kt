@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -229,14 +230,13 @@ object SyncMerges {
     private val scheduleJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun pick(a: Play, b: Play, was: Play?): Play {
-        // Learned on both in the same words: one entry, with both sources.
-        if (was == null && PlaybookIds.same(a, b)) {
-            val newer = newer(a, b)
-            return newer.copy(sources = (newer.sources + a.sources + b.sources).distinctBy { it.ref.trim().lowercase() })
-        }
         // Only one of them changed its words since: that is the change, whatever the stamps say (an undo puts the old one back).
-        if (was != null && PlaybookIds.same(a, was) != PlaybookIds.same(b, was)) return if (PlaybookIds.same(a, was)) b else a
-        return newer(a, b)
+        val one = if (was != null && PlaybookIds.same(a, was) != PlaybookIds.same(b, was)) (if (PlaybookIds.same(a, was)) b else a) else newer(a, b)
+        if (was == null && !PlaybookIds.same(a, b)) return one
+        // Both sides' sources, but for one a side took away: a source added here outlives new words there.
+        fun ref(s: Source) = s.ref.trim().lowercase()
+        val taken = was?.sources.orEmpty().map(::ref).filter { r -> a.sources.none { ref(it) == r } || b.sources.none { ref(it) == r } }
+        return one.copy(sources = (one.sources + a.sources + b.sources).filter { ref(it) !in taken }.distinctBy(::ref))
     }
 
     private fun newer(a: Play, b: Play): Play {

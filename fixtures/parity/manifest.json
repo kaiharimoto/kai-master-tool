@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"3d77434b9315e96340cacfe8c644d03481353c81","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"5d7750eafb2037c4dff58a390e87c23ae8bde203","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -349,7 +349,7 @@
 "sync-guide-merge":{"file":"sync-guide-merge.json","kotlin":"com.kaiharimoto.mastertool.core.sync: GuideMerge.read and merge","cases":347,"sha256":"bdc57d684f683788dd7942098af2816ae0c3f7fd87ae87b84d4eb5a25c53b96e"},
 "sync-items":{"file":"sync-items.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncedPrefs, SyncPrefs' services and SyncedDeck","cases":80,"sha256":"267a7867ec2c5edbdc318180d7e25e7414480ebf16106d5c64c04c399ccc3537"},
 "sync-json-merge":{"file":"sync-json-merge.json","kotlin":"com.kaiharimoto.mastertool.core.sync: JsonMerge.threeWay","cases":36,"sha256":"1b0dc219889730c3aa9d1c8375f1361852defe9aba6f9e0e7996af8924f49e1a"},
-"sync-merges":{"file":"sync-merges.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncMerges' playbook, ledger, predictions, feedback, brainMarks and brainArchive, and Sync.rule's paths to them","cases":191,"sha256":"ee49dbaaffd0ff102fbb50c15e09d02ee26c3c06416db291fa075117f3ce3742"},
+"sync-merges":{"file":"sync-merges.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncMerges' playbook, ledger, predictions, feedback, brainMarks and brainArchive, and Sync.rule's paths to them","cases":223,"sha256":"f005cce10327802bbb67c5c3dfb6b25d85d010c7ac9cf859319dbdcd1b6a5f27"},
 "sync-plan":{"file":"sync-plan.json","kotlin":"com.kaiharimoto.mastertool.core.sync: Sync.rule and latest, Version, Manifest, SyncState, SyncPlan, GuideHistory, ManifestCache, InboundPath.guideDeck","cases":132,"sha256":"29f4df080f7c3c3ed5709a839b762c963fe1564b010e2d8378ec4321450f4350"},
 "table-cue":{"file":"table-cue.json","kotlin":"core/duel/search/TableCue.kt","cases":163,"sha256":"42299028b273d6517b8139faeab339fb3fee2dc4f9b7e7b0f5cdbd1fe57129b2"},
 "take-log":{"file":"take-log.json","kotlin":"com.kaiharimoto.mastertool.core.present.record: Take, TakeCodec, TakeTimeline, TakeLog, RenderPlan, Chapters, TakePaths, TakeNames, RecordPrefs","cases":168,"sha256":"cc292958547318fbecb013160a34b26f17866eca49546e68a8c7fa0dbde08150"},
