@@ -40,7 +40,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -59,6 +63,9 @@ import java.util.zip.ZipOutputStream
 class BackupCenter(private val h: NeueHolders) {
     val dir = File(Platform.dataDir, "backups")
     private val marker = File(dir, "last-version.txt")
+
+    /** The version a backup is owed from, for as long as one is: a first that could not be made, or was cut off. */
+    private val owed = File(dir, "owed.txt")
     private val lock = Mutex()
     private val scope = Background.scope("backups", Dispatchers.Default)
 
@@ -89,18 +96,34 @@ class BackupCenter(private val h: NeueHolders) {
         return Entry(f, manifest ?: BackupManifest(at = modified, reason = f.nameWithoutExtension.substringAfter(' ')))
     }
 
-    /** As the app opens: a backup first, when this is a new version over existing work, or a week has passed. */
+    /**
+     * As the app opens: which version is here, and then a backup, when this is a new version over existing work, or a week has
+     * passed. The version is written first and whatever comes of the backup: the Rust app's start tells by it whose data the
+     * folder holds. What is owed is kept beside it, and tried again at the next opening (B116).
+     */
     fun onOpen() {
         scope.launch {
             lock.withLock {
-                val last = runCatching { marker.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
-                val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
-                // Only the newest is read: the others' manifests are not needed to decide.
-                val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
-                val reason = Backups.due(last, Platform.version, lastAt, h.deps.now(), hasData)
-                if (reason != null) runCatching { write(reason) }
+                fun said(file: File) = runCatching { file.readText().trim() }.getOrNull()
+                val from = (said(owed) ?: said(marker))?.takeIf { it.isNotBlank() }
                 dir.mkdirs()
-                runCatching { marker.writeText(Platform.version) }
+                fun owes() { if (from != Platform.version) runCatching { owed.writeText(from.orEmpty()) } }
+                owes()
+                runCatching { marker.writeText(Platform.version) }.onFailure {
+                    // The last room there was went to what is owed, and who is here matters more.
+                    owed.delete()
+                    runCatching { marker.writeText(Platform.version) }
+                    owes()
+                }
+                runCatching {
+                    val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
+                    // Only the newest is read: the others' manifests are not needed to decide.
+                    val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
+                    Backups.due(from, Platform.version, lastAt, h.deps.now(), hasData)?.let { write(it) }
+                }.onSuccess { owed.delete() }.onFailure { e ->
+                    val why = e.message ?: e::class.simpleName
+                    h.neue.note = Note("A backup could not be made: $why. Neue tries again when it next opens", lastsMs = 30_000)
+                }
             }
         }
     }
@@ -125,6 +148,13 @@ class BackupCenter(private val h: NeueHolders) {
             withContext(Dispatchers.Main) { deliverFile(file.name, "application/zip", file.readBytes())?.let { h.neue.note = Note(it) } }
         }
     }
+
+    /**
+     * What a restore does, said before one. What it puts back counts as changed now, so with sync on it goes to the other
+     * devices over what they have, which a backup made here does not hold (B184).
+     */
+    val restores: String
+        get() = RESTORES + if (h.neue.prefs.sync.service == SyncPrefs.OFF) "" else RESTORES_AND_SYNCS
 
     /** A backup file the person picks, restored. */
     fun restoreFromFile() {
@@ -249,7 +279,8 @@ class BackupCenter(private val h: NeueHolders) {
         try {
             val now = h.deps.now()
             dir.mkdirs()
-            val target = File(dir, Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason))
+            val named = Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason)
+            val target = File(dir, Backups.freeName(named, dir.listFiles { f -> f.isFile }.orEmpty().map { it.name }))
             val temp = File(dir, ".${target.name}.tmp")
             var decks = 0
             var files = 0
@@ -313,7 +344,13 @@ class BackupCenter(private val h: NeueHolders) {
                 }
             }
             return withContext(Dispatchers.IO) {
-                temp.renameTo(target)
+                // A backup that never came to its place was not made, and a rename only says so by its answer.
+                try {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: IOException) {
+                    temp.delete()
+                    throw e
+                }
                 Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).forEach { File(dir, it).delete() }
                 revision++
                 target
@@ -383,6 +420,8 @@ class BackupCenter(private val h: NeueHolders) {
         /** A manifest is a few lines. */
         private const val MANIFEST_MOST = 1024 * 1024
         private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
+        private const val RESTORES = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first."
+        private const val RESTORES_AND_SYNCS = " Sync is on: your other devices get what is put back too, as your newest changes."
         private const val NEUE = "prefs/neue.ui.json"
         private const val LAYOUT = "prefs/deckbuilder.ui.json"
         private const val WEBS = "prefs/neue.webs.json"

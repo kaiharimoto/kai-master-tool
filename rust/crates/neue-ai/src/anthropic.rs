@@ -153,7 +153,7 @@ impl AnthropicBackend {
             Wrong::Thrown(t) if t.illegal_state && t.message.is_some() => {
                 BackendEvent::Failed { message: t.message.clone().unwrap_or_default(), auth: false, retryable: false }
             }
-            _ => anthropic_stream::failed(why, model),
+            _ => anthropic_stream::failed(why, model, self.base.as_deref()),
         };
         self.safe(failed)
     }
@@ -198,7 +198,7 @@ impl AnthropicBackend {
                             }
                         }
                     }
-                    Err(why) => return Some(self.safe(anthropic_stream::failed(&why, model))),
+                    Err(why) => return Some(self.safe(anthropic_stream::failed(&why, model, self.base.as_deref()))),
                 },
                 Got::End => {
                     let mut told = stream.finish((self.now)());

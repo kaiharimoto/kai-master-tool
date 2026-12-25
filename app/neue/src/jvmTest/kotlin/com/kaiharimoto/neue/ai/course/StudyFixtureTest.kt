@@ -102,6 +102,14 @@ class StudyFixtureTest {
         Play(scene, null).losesItsDeckOnceDone()
     }
 
+    /** Codex chosen while a study runs (B225): the study stops there and waits for the person, whatever step it was at. */
+    @Test
+    fun aStudyStopsWhereItsConnectionBecomesOneItIsNotStudiedOver() {
+        val given = Json.parseToJsonElement(File(folder, "courses.json").readText()).jsonObject
+        val scene = given.getValue("scenes").jsonArray.map { it.jsonObject }.first { it.str("start").contains("short") && it["cuts"] != null }
+        for (at in listOf(2, 5, 12)) Play(scene, null).goesOverToCodex(at)
+    }
+
     private fun scene(scene: JsonObject): String {
         val run = Play(scene, null).played()
         val lines = run.log.map { it.toString() }
@@ -209,6 +217,40 @@ class StudyFixtureTest {
                 server.stop(0)
             }
             return Ran(log.toList(), files(), points.get())
+        }
+
+        /** The study with Codex chosen as a model answers, [at] or later: nothing more is asked of the browser or a model, until another is chosen. */
+        fun goesOverToCodex(at: Int) {
+            turns = at to "codex"
+            val data = Platform.dataDir
+            listOf("ai", "logs").forEach { File(data, it).deleteRecursively() }
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            server.executor = Executors.newCachedThreadPool()
+            server.createContext("/v1/chat/completions") { ex -> runCatching { answer(ex) }.onFailure { ex.close() } }
+            server.start()
+            try {
+                runBlocking {
+                    val h = opens(server.address.port)
+                    val c = h.ai.courses
+                    withContext(Dispatchers.Main) { c.prepare(scene.str("start")) ?: error("not prepared: ${c.problem}") }
+                    settle { c.awaitingLogin && log.any { "opened the browser" in it.toString() } }
+                    withContext(Dispatchers.Main) { c.begin() }
+                    settle { points.get() >= at }
+                    withContext(Dispatchers.Main) { h.neue.update { p -> p.copy(ai = p.ai.copy(connections = p.ai.connections.map { it.copy(provider = "codex") })) } }
+                    turns = null
+                    settle { !c.running }
+                    val left = c.courses().single()
+                    assertEquals(Course.State.BLOCKED to CourseStudies.CODEX.take(300), left.state to left.note, "at $at")
+                    val asked = points.get()
+                    withContext(Dispatchers.Main) { c.resume(); c.reopen() }
+                    delay(200)
+                    settle { !c.running }
+                    assertEquals(asked, points.get(), "it went on, at $at")
+                    h.scopes.forEach { it.cancel() }
+                }
+            } finally {
+                server.stop(0)
+            }
         }
 
         /** The study cut at [cut], its deck deleted there. Whether anything of the deck had been written by then. */

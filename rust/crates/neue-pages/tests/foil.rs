@@ -357,6 +357,29 @@ fn a_card_is_not_shaded_again_for_a_page_laid_out_again() {
     assert_eq!(shaded(&hands), settled, "the ones an edge cuts too");
 }
 
+/// Nor is one that is out of sight, as most of a long list is.
+#[test]
+fn a_card_out_of_sight_is_not_shaded() {
+    let mut hands = desk();
+    let first = painted(&mut hands);
+    let shaded = |hands: &Hands| hands.app.faces.lights().shaded_anew();
+    // Another foil, so that nothing kept is of use, and an opening the deck alone shows in.
+    hands.app.update_settings(|s| s.foil = "classic".into());
+    hands.lay_out();
+    let once = shaded(&hands);
+    let deck = hands.page.targets("card:main:");
+    let [left, top, right, foot] = deck[0].1;
+    let mut surface = skia_safe::surfaces::raster_n32_premul(hands.size).expect("a surface");
+    surface.canvas().clip_rect(skia_safe::Rect::new(left, top, right, foot), None, false);
+    hands.page.paint(surface.canvas());
+    let seen = shaded(&hands) - once;
+    assert!((1..=9).contains(&seen), "the one in the opening and what touches it, of {}: {seen}", deck.len());
+    // Seen, they are all there.
+    let whole = painted(&mut hands);
+    assert!(differs(&hands, &first, &whole).is_some());
+    assert!(shaded(&hands) - once > 40);
+}
+
 /// A card that is raised, as the one chosen is, is drawn in a layer that scales it: kept as it came out there too.
 #[test]
 fn a_raised_card_is_not_shaded_again_either() {

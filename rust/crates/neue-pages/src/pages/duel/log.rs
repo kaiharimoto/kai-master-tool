@@ -18,8 +18,9 @@ use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_kit::kit::ActionStyle;
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Placed, measure};
 use neue_kit::press::Press;
+use skia_safe::textlayout::Paragraph;
 
 use super::at_table::{Cue, Want};
 use super::chrome::{action, key_of};
@@ -53,6 +54,8 @@ const RESPOND: &str = "duel:log:respond";
 const BADGE: f32 = 28.0;
 /// A log with no more lines than this out of sight below follows its end.
 const FOLLOWS: i32 = 3;
+/// The room either side of a line, dp.
+const EDGE: f32 = 12.0;
 /// Each line of it, by its place.
 const ROW: &str = "duel:log:row:";
 
@@ -87,6 +90,8 @@ pub(super) struct Kept {
     talk: Option<Talked>,
     /// How many lines it had when it was last laid out to its end, and how far down that was; none where it stood higher.
     end: Option<(i32, i32)>,
+    /// The duel whose lines were last laid out: another's, or a log just opened, stands at its end (B121).
+    duel: Option<String>,
 }
 
 /// Ai's lines as they were read: of which conversation, on which table, by which seat's eyes, and whether with its thinking.
@@ -96,19 +101,58 @@ struct Talked {
     said: Vec<(i64, Said)>,
 }
 
+/// How tall a line is, and how narrow and how wide the rail may be for it to be as tall.
+///
+/// Words are broken where the next does not fit. A rail narrower than the one they were broken in, and no narrower than their
+/// longest line, breaks them at the same places; and words on one line are on one line in any wider.
+#[derive(Clone, Copy)]
+struct Tall {
+    height: i32,
+    least: i32,
+    most: i32,
+}
+
+impl Tall {
+    /// `line` measured in a rail `width` pixels wide.
+    fn of(v: &View<'_>, line: &Line, width: i32) -> Self {
+        let placed = measure(&row(v, line, width), Constraints::up_to(width, INFINITY));
+        let height = placed.bounds.height;
+        // What Ai says is more than words.
+        let words = if matches!(line, Line::Ai(_) | Line::Answered(_)) { None } else { words_of(&placed) };
+        let Some(words) = words else { return Tall { height, least: width, most: width } };
+        // A pixel more than the longest line, whose width is said to a hundredth.
+        let longest = asked_width(words) + 1 + 2 * v.kit.px(EDGE);
+        Tall { height, least: longest.min(width), most: if words.line_number() == 1 { INFINITY } else { width } }
+    }
+
+    fn stands_in(self, width: i32) -> bool {
+        (self.least..=self.most).contains(&width)
+    }
+}
+
+/// The words laid out in a row.
+fn words_of(placed: &Placed) -> Option<&Paragraph> {
+    placed.paragraph.as_ref().map(|(words, ..)| &**words).or_else(|| placed.children.iter().find_map(words_of))
+}
+
+/// How many whole pixels the longest line of `words` takes.
+fn asked_width(words: &Paragraph) -> i32 {
+    words.longest_line().ceil() as i32
+}
+
 /// How tall each line of the log is, measured as it comes and kept: only the lines in view are laid out again in a frame.
 #[derive(Default)]
 struct Heights {
-    /// What they were measured for: the rail's width, and the pixels a dp and the size words are set at, as bits.
-    at: (i32, u32, u32),
+    /// What they were measured for: the pixels a dp and the size words are set at, as bits.
+    at: (u32, u32),
     /// Each line as it was measured, and whether it was picked, which sets it in medium.
-    of: Vec<(Line, bool, i32)>,
+    of: Vec<(Line, bool, Tall)>,
 }
 
 impl Heights {
     /// The heights of `lines` in a rail `width` pixels wide, each with whether it is picked.
     fn of(&mut self, v: &View<'_>, lines: &[Line], width: i32) -> Vec<i32> {
-        let at = (width, v.kit.density.to_bits(), v.kit.text_scale.to_bits());
+        let at = (v.kit.density.to_bits(), v.kit.text_scale.to_bits());
         if self.at != at {
             *self = Heights { at, of: Vec::new() };
         }
@@ -116,14 +160,13 @@ impl Heights {
         for (i, line) in lines.iter().enumerate() {
             // A line of Ai's that is folded or opened by hand is measured again as a picked one is.
             let picked = is_picked(v, line) || matches!(line, Line::Ai(said) if ais::opened(v.app, said));
-            if self.of.get(i).is_some_and(|(was, had, _)| was == line && *had == picked) {
+            if self.of.get(i).is_some_and(|(was, had, tall)| was == line && *had == picked && tall.stands_in(width)) {
                 continue;
             }
-            let tall = measure(&row(v, line, width), Constraints::up_to(width, INFINITY)).bounds.height;
-            let now = (line.clone(), picked, tall);
+            let now = (line.clone(), picked, Tall::of(v, line, width));
             if let Some(kept) = self.of.get_mut(i) { *kept = now } else { self.of.push(now) }
         }
-        self.of.iter().map(|(_, _, tall)| *tall).collect()
+        self.of.iter().map(|(_, _, tall)| tall.height).collect()
     }
 }
 
@@ -403,7 +446,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let heights = v.log.borrow_mut().heights.of(v, &lines, width);
     // A reader at the end goes on to the end of what has come since, at once: laid out where it was, all of the page would be
     // laid out again to take it there ([`follow`]).
+    let fresh = v.log.borrow().duel.as_ref() != v.duels.shown().map(|g| &g.header.id);
     let by = match (v.log.borrow().end, v.app.scrolled(LIST)) {
+        _ if fresh => heights.iter().sum(),
         (Some((was, most)), by) if by >= most && count > was && count - was <= FOLLOWS => heights.iter().sum(),
         (_, by) => by,
     };
@@ -456,7 +501,7 @@ fn is_picked(v: &View<'_>, line: &Line) -> bool {
 
 fn row(v: &View<'_>, line: &Line, width: i32) -> Node {
     let kit = v.kit;
-    let x = kit.px(12.0);
+    let x = kit.px(EDGE);
     let spaced = |node: Node, top: f32, bottom: f32| {
         node.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, kit.px(top), x, kit.px(bottom))])
     };
@@ -667,19 +712,21 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
 }
 
 /// After the log is laid out again: where lines have come since, a reader who still sees one of its last few goes on to its
-/// end. More of them at once than that, or a log opened with more than it shows, stay where they are. Whether the list moved.
+/// end. More of them at once than that stay where they are. Whether the list moved.
 pub(super) fn follow(
     app: &mut App,
     drawn: &Drawn<'_>,
     (read, kept): (&mut Option<(i32, usize)>, &RefCell<Kept>),
 ) -> bool {
-    let end = &mut kept.borrow_mut().end;
+    let kept = &mut *kept.borrow_mut();
+    let end = &mut kept.end;
     let Some((at, most)) = drawn.placed.scroll(LIST) else {
-        (*read, *end) = (None, None);
+        (*read, *end, kept.duel) = (None, None, None);
         app.scrolls.remove(LIST);
         return false;
     };
     let lines = app.held::<Duels>().map_or(0, |d| d.log_lines.get());
+    kept.duel = app.held::<Duels>().and_then(Duels::shown).map(|g| g.header.id.clone());
     *end = (at >= most).then_some((lines, most));
     // Laid out at its end already, its scroll is said to be there.
     if at >= most && app.scrolled(LIST) < most {

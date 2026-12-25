@@ -148,7 +148,7 @@ pub(super) fn follow(app: &mut App) -> bool {
         None | Some(Came::Over) => {}
         Some(Came::Died(why) | Came::Found(Err(why))) => wrong = Some(why),
         Some(Came::Found(Ok(Pressed::Whole(name, bytes)))) => {
-            app.asked.push(Ask::KeepDocument { name, bytes });
+            app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 });
             app.shut::<Exporting>();
             return true;
         }

@@ -87,6 +87,8 @@ pub enum Ask {
         name: String,
         /// What it holds.
         bytes: Vec<u8>,
+        /// How many cards it draws that had no picture: said once it is kept.
+        missing: usize,
     },
     /// A copy of a file of the app's own kept where the person says, called `name` until they say otherwise (`deliverCopy`): for
     /// one too large to be held whole.

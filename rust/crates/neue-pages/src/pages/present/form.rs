@@ -192,6 +192,8 @@ pub(super) struct Part {
 pub(super) struct Form {
     pub parts: Vec<Part>,
     acts: Vec<Act>,
+    /// The parts from this one stand under what is beside the form.
+    beneath: Option<usize>,
 }
 
 fn action(label: &str, style: ActionStyle, act: usize) -> Word {
@@ -291,6 +293,21 @@ impl Form {
         action(label, ActionStyle::default(), act)
     }
 
+    /// What comes after stands under what is beside the form, not in it.
+    pub(super) fn beneath(&mut self) {
+        self.beneath = Some(self.parts.len());
+    }
+
+    /// The form's own parts.
+    fn own(&self) -> &[Part] {
+        &self.parts[..self.beneath.unwrap_or(self.parts.len())]
+    }
+
+    /// Those under what is beside it.
+    pub(super) fn under(&self) -> &[Part] {
+        &self.parts[self.beneath.unwrap_or(self.parts.len())..]
+    }
+
     /// A glyph to press, called `label`.
     pub(super) fn glyph(&mut self, glyph: &str, label: &str, deed: impl Fn(&mut App) + 'static) -> Word {
         Word { glyph: true, ..self.word(glyph, deed).caption(label) }
@@ -338,19 +355,14 @@ impl Form {
         put: impl Fn(&mut App, f32) + 'static,
     ) -> Hold {
         let put = Rc::new(put);
-        // On the steps between the ends, as a slider of so many of them stands on one.
-        let to = |by: f32| {
-            let at = ((value - least) / step + by).round();
-            (least + at * step).clamp(least, most)
-        };
-        let (less, more) = (to(-1.0), to(1.0));
+        // On the steps between the ends (`Amount`): so many of them, each an equal share of the way, whatever `step` came to.
+        let span = most - least;
+        let step = span / (span / step).round().max(1.0);
+        let snap = move |to: f32| least + ((to.clamp(least, most) - least) / step).round_ties_even() * step;
+        let (less, more) = (snap(value - step), snap(value + step));
         let (down, up) = (Rc::clone(&put), Rc::clone(&put));
         let acts = (self.does(move |app| down(app, less)), self.does(move |app| up(app, more)));
-        let across = move |app: &mut App, to: f32| {
-            let at = ((to.clamp(least, most) - least) / step).round_ties_even();
-            put(app, (least + at * step).clamp(least, most));
-        };
-        let slides = self.act(Act::Slide(value, most - least, Rc::new(across)));
+        let slides = self.act(Act::Slide(value, span, Rc::new(move |app: &mut App, to| put(app, snap(to)))));
         let acts = (acts.0, acts.1, slides);
         Hold::Step { name: name.to_string(), shown, ends: (value <= least, value >= most), acts }
     }
@@ -432,10 +444,10 @@ impl Form {
     }
 
     /// Cards to press, the ones that are not on faded.
-    pub(super) fn cards(&mut self, cards: Vec<(Card, bool)>, put: impl Fn(&mut App, i32) + 'static) -> Hold {
+    pub(super) fn cards(&mut self, cards: Vec<(i32, Card, bool)>, put: impl Fn(&mut App, i32) + 'static) -> Hold {
         let put = Rc::new(put);
-        let each = cards.into_iter().map(|(card, on)| {
-            let (put, id) = (Rc::clone(&put), card.id.0);
+        let each = cards.into_iter().map(|(id, card, on)| {
+            let put = Rc::clone(&put);
             (card, on, self.does(move |app| put(app, id)))
         });
         Hold::Cards(each.collect())
@@ -444,12 +456,12 @@ impl Form {
     /// Cards to press with their names, each with the mark it has.
     pub(super) fn gallery(
         &mut self,
-        cards: Vec<(Card, Option<String>)>,
+        cards: Vec<(i32, Card, Option<String>)>,
         put: impl Fn(&mut App, i32) + 'static,
     ) -> Hold {
         let put = Rc::new(put);
-        let each = cards.into_iter().map(|(card, mark)| {
-            let (put, id) = (Rc::clone(&put), card.id.0);
+        let each = cards.into_iter().map(|(id, card, mark)| {
+            let put = Rc::clone(&put);
             (card, mark, self.does(move |app| put(app, id)))
         });
         Hold::Gallery(each.collect())
@@ -563,7 +575,12 @@ impl Sheet<'_> {
 
     /// The parts, a line apart.
     pub(super) fn draw(&self, form: &Form) -> Node {
-        let parts = form.parts.iter().map(|part| self.part(part)).collect();
+        self.column(form.own())
+    }
+
+    /// `parts`, a line apart.
+    pub(super) fn column(&self, parts: &[Part]) -> Node {
+        let parts = parts.iter().map(|part| self.part(part)).collect();
         Node::column(self.kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::Width(self.width))
     }
 
@@ -767,7 +784,8 @@ impl Sheet<'_> {
                 let high = neue_kit::layout::kotlin_round(wide as f32 / CARD_RATIO);
                 let each = all.iter().map(|(card, on, act)| {
                     let slot = Slot::Slide(stand::Place::Dialog as u8, card.id.0);
-                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, Shown::default());
+                    let shown = Shown { corner: self.app.builder.listed(card), ..Shown::default() };
+                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, shown);
                     let face = if *on { face } else { face.outside(vec![Modifier::Alpha(0.45)]) };
                     face.pressing(Press::labelled(self.name_of(*act), card.name.clone()))
                 });
@@ -778,7 +796,8 @@ impl Sheet<'_> {
                 let high = neue_kit::layout::kotlin_round(wide as f32 / CARD_RATIO);
                 let each = all.iter().map(|(card, mark, act)| {
                     let slot = Slot::Slide(stand::Place::Dialog as u8, card.id.0);
-                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, Shown::default());
+                    let shown = Shown { corner: self.app.builder.listed(card), ..Shown::default() };
+                    let face = faces::face(kit, &self.app.faces, slot, card, wide, high, shown);
                     let face = if mark.is_some() { face } else { face.outside(vec![Modifier::Alpha(0.82)]) };
                     let name = &card.name;
                     let said = mark.as_ref().map_or(name.clone(), |mark| format!("{mark} \u{b7} {name}"));

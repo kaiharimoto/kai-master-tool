@@ -219,10 +219,11 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **How it is held**: `neue-core/tests/sync_apart.rs` and Kotlin's `SyncApartTest` (plays from a seed, with undo and syncs cut off), the
   six sync lanes, and `tools/rewrite/two-years.sh`: a made-up year on two or three devices, their folders late and out of order.
   It plays r62-book's own devices (`FortnightDevice` and its twin).
-- **Joined** at `a972fd842` with the lead's 56fc9b34a, Shootout's hands (B681), B809, B183, B834 and B400. `reads` goes by the path
-  too; `pick` takes no edit whose time did not move; Kotlin's `sync/taken.jsonl` names the library's mark, as Rust's does. Nine lanes,
-  0 differing. The year was whole at `4594a38e3`; it is being played on this one.
-- **Next**: B901.
+- **Joined** at `9e48e2717`, with the yes of reviewer B, critic A and r62-book, and with rel-installs' `98c45d895` on this branch. The year on
+  it (rr, kk, rk, rkr): 178 rounds, nothing lost. 191 of 191 wrong ports caught in four lanes.
+- **B902**: a list is noted in `sync/lists.txt` before it goes up, and let go once the state is saved; only such a list is gone on from.
+- **B901**, after the join: `GuideHistory.of` tells each ancestor before what it was made of, and `beginning` joins two shared ancestors by
+  the next older one. 48 of 3,000 plays before, 4 after. To be read by reviewer B and critic A; the year is not played on it.
 - **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
   come back.
 

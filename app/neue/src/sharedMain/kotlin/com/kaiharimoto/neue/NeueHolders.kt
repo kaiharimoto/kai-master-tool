@@ -478,7 +478,7 @@ class NeueHolders(
             StartSteps.pending(Platform.version, neue.prefs.start, state, android)
         }
         if (steps.isEmpty()) {
-            if (neue.prefs.start.seen != Platform.version) neue.update { it.copy(start = it.start.copy(seen = Platform.version)) }
+            if (neue.prefs.start.seen != Platform.version) neue.update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }
         } else {
             neue.startSteps = steps
         }
@@ -645,7 +645,7 @@ class NeueHolders(
     private val amieOpen: Boolean get() = neue.prefs.ai.persona == com.kaiharimoto.mastertool.core.prefs.AiPrefs.PERSONA_CHESSY && ai.amie != null
 
     /** Chessy's takeover is playing (read without making the assistant when it never played). */
-    private val takeoverPlaying: Boolean get() = neue.prefs.ai.enabled && ai.takeovers.run != null
+    internal val takeoverPlaying: Boolean get() = neue.prefs.ai.enabled && ai.takeovers.run != null
 
     private fun takeoverBack() {
         if (ai.takeovers.now() < com.kaiharimoto.mastertool.core.ai.chessy.Takeover.AI_ON) ai.takeovers.skip() else ai.takeovers.dismiss()

@@ -224,6 +224,38 @@ class GoldfishRuns(private val effects: Effects) {
         }
     }
 
+    /** The deck the pane last stood on. */
+    private var deck: String? = null
+
+    /**
+     * The pane stands on [id]'s file. An end board being made is the deck's it was begun on (B684); one begun on no deck yet
+     * goes with the deck that is saved.
+     */
+    fun on(id: String?) {
+        if (id == deck) return
+        if (deck != null) editing = null
+        deck = id
+    }
+
+    /** A deck deleted: kept from here on, a result of it would make its file again (B683), and so would an end board. */
+    fun forgetDeck(id: String) {
+        if (deck == id) {
+            deck = null
+            editing = null
+        }
+        if (running?.deck?.id == id) {
+            val j = job
+            job = null
+            running = null
+            progress = null
+            j?.cancel()
+        }
+        if (shown?.deckId == id) {
+            shown = null
+            picked = null
+        }
+    }
+
     /** A target let go of: the pane forgets it was chosen. */
     fun forgetTarget(id: String) {
         if (targetId == id) targetId = null

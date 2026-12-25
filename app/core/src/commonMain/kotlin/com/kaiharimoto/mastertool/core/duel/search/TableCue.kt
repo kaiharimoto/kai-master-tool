@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.duel.search
 
+import com.kaiharimoto.mastertool.core.duel.DuelEntry
+import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxTable
@@ -23,4 +25,12 @@ object TableCue {
         }
         return if (s.active == seat) CueKind.PLAY else null
     }
+
+    /**
+     * A table as it was looked at: the duel, every move made in it, and what it asked. How far the log has come would not do: a
+     * move taken back and another made in its place leaves a log as long as before, and another table.
+     */
+    data class Looked(val duel: String, val played: List<DuelEntry>, val kind: CueKind)
+
+    fun looked(g: DuelGame, kind: CueKind): Looked = Looked(g.header.id, g.played, kind)
 }

@@ -1,14 +1,18 @@
 //! What ran, and what runs: Ai's crews, Heavy Swarm's campaigns and the courses studied, read off their own files.
 
 use neue_core::ai::chat::Usage;
+use neue_core::ai::crew::crew_clearing::{self, EndedCrew, Looks};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::swarm::campaign;
+use neue_core::ai::swarm::campaign_log;
+use neue_core::ai::swarm::failover::for_review;
+use neue_core::ai::swarm::keep::draft;
 use neue_core::ai::tool_spec;
-use neue_core::ai::web::untrusted;
+use neue_core::ai::web::{one_line, untrusted};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
-use neue_core::operator::{operator_files, runs_brief};
+use neue_core::operator::{operator_digest, operator_files, runs_brief};
 use neue_pages::library::fixed;
 
 use super::{Tools, or_none, safe_id, said};
@@ -90,6 +94,24 @@ impl Tools {
         self.crew_logs(files, conversation).into_iter().filter(of).map(|log| log.read(files)).collect()
     }
 
+    /// The crews that were cleared, or `conversation`'s, by the line kept of each, the newest first: those whose log is gone. All of them
+    /// began and ended thirty days ago or more ([`crew_clearing::AFTER_MS`]), so they are read only where the logs do not reach so
+    /// far. This desk's alone, as the logs are: what another device tells of its crews is nobody's to read but the person's.
+    fn cleared(files: &Files, conversation: Option<&str>) -> Vec<EndedCrew> {
+        let looks = files.text(&format!("ai/{}", crew_clearing::LOOKS)).and_then(|text| Looks::read(&text));
+        let Some(looks) = looks else { return Vec::new() };
+        let mut found = files.inside(&format!("ai/{}", crew_clearing::FOLDER));
+        found.retain(|f| !f.folder && crew_clearing::is_of(f.name(), &looks.whose));
+        let texts: Vec<String> = found.iter().filter_map(|f| files.text(&f.rel)).collect();
+        let mut all = crew_clearing::all(texts.iter().map(String::as_str));
+        all.retain(|crew| {
+            let log = format!("ai/{}/{}/{}.jsonl", crew_log::FOLDER, crew.conversation, crew.run);
+            conversation.is_none_or(|of| of == crew.conversation) && files.resolve(&log).is_err()
+        });
+        all.sort_by_key(|crew| std::cmp::Reverse(crew.began));
+        all
+    }
+
     /// `lastEnds(n)`: the last tasks to end anywhere, with their reasons. A task's end is in its log by the time the log was last
     /// written, so once `n` ends are later than that of the next one, no more are read.
     pub(super) fn last_ends(&self, files: &Files, n: usize) -> String {
@@ -108,17 +130,23 @@ impl Tools {
             crews.push((at, run));
         }
         crews.sort_by_key(|(at, _)| *at);
+        let old = self.desk.now().saturating_sub(crew_clearing::AFTER_MS);
+        let short = latest.len() < n || latest.last().is_some_and(|end| *end <= old);
+        let cleared = if short { Self::cleared(files, None) } else { Vec::new() };
+        let cleared: Vec<(&str, CrewSnapshot)> =
+            cleared.iter().map(|crew| (crew.conversation.as_str(), crew.snapshot())).collect();
+        let crews = crews.iter().map(|(_, r)| (r.conversation.as_str(), &r.snapshot));
         let mut ends: Vec<_> = crews
-            .iter()
-            .flat_map(|(_, r)| r.snapshot.tasks.iter().filter(|t| t.state.ended()).map(move |t| (r, t)))
+            .chain(cleared.iter().map(|(of, snapshot)| (*of, snapshot)))
+            .flat_map(|(of, s)| s.tasks.iter().filter(|t| t.state.ended()).map(move |t| (of, t)))
             .collect();
         ends.sort_by_key(|(_, t)| std::cmp::Reverse(t.ended_at.unwrap_or(0)));
         let lines: Vec<String> = ends
             .iter()
             .take(n)
-            .map(|(r, t)| {
+            .map(|(crew, t)| {
                 let why = if kotlin::is_blank(&t.why) { String::new() } else { format!(": {}", take(&t.why, 200)) };
-                let (when, crew) = (self.when(t.ended_at.unwrap_or(0)), &r.conversation);
+                let when = self.when(t.ended_at.unwrap_or(0));
                 format!("- {when} \u{b7} crew {crew} \u{b7} {} ({}) {}{why}\n", t.id, t.role, t.state.word())
             })
             .collect();
@@ -143,6 +171,13 @@ impl Tools {
                         out.push_str(&format!("{}\n", runs_brief::crew(id, &newest.snapshot, now)));
                     }
                     _ => runs.iter().for_each(|r| out.push_str(&format!("{}\n", self.crew_in_full(&files, r)))),
+                }
+                if !brief || runs.is_empty() {
+                    for crew in Self::cleared(&files, Some(id)) {
+                        let line = self.run_line(&crew.conversation, crew.began, &crew.snapshot());
+                        let what = one_line::quoted(&crew.what, one_line::MAX);
+                        out.push_str(&format!("Cleared 30 days after it ended, one line kept (for {what}):\n{line}\n"));
+                    }
                 }
             }
             if of("campaign")
@@ -170,12 +205,16 @@ impl Tools {
         }
         let mut out = String::new();
         if of("crew") {
-            let lines: String = self
-                .crew_logs(&files, None)
-                .into_iter()
-                .take(20)
-                .map(|log| self.crew_line(&log.read(&files)))
-                .collect();
+            let logs: Vec<CrewLog> = self.crew_logs(&files, None).into_iter().take(20).collect();
+            let old = now.saturating_sub(crew_clearing::AFTER_MS);
+            let short = logs.len() < 20 || logs.last().is_some_and(|log| log.started <= old);
+            let cleared = if short { Self::cleared(&files, None) } else { Vec::new() };
+            let mut lines: Vec<(i64, String)> =
+                logs.into_iter().map(|log| (log.started, self.crew_line(&log.read(&files)))).collect();
+            let kept = cleared.iter().take(20);
+            lines.extend(kept.map(|c| (c.began, self.run_line(&c.conversation, c.began, &c.snapshot()))));
+            lines.sort_by_key(|(began, _)| std::cmp::Reverse(*began));
+            let lines: String = lines.into_iter().take(20).map(|(_, line)| line).collect();
             out.push_str(&format!("Crews (ai/crews/), newest first:\n{}", or_none(&lines)));
         }
         if of("campaign") {
@@ -189,7 +228,10 @@ impl Tools {
     }
 
     pub(super) fn crew_line(&self, r: &CrewRun) -> String {
-        let s = &r.snapshot;
+        self.run_line(&r.conversation, r.started, &r.snapshot)
+    }
+
+    fn run_line(&self, conversation: &str, started: i64, s: &CrewSnapshot) -> String {
         let mut by: Vec<(&str, usize)> = Vec::new();
         for t in &s.tasks {
             match by.iter_mut().find(|(word, _)| *word == t.state.word()) {
@@ -203,8 +245,8 @@ impl Tools {
         let last = ends.rev().max_by_key(|t| t.ended_at.unwrap_or(0));
         let mut out = format!(
             "- {} \u{b7} began {} \u{b7} {} tasks ({by}) \u{b7} {}",
-            r.conversation,
-            self.when(r.started),
+            conversation,
+            self.when(started),
             s.tasks.len(),
             cost(&s.spent)
         );
@@ -228,6 +270,37 @@ impl Tools {
         folders.filter_map(held).collect()
     }
 
+    /// `forReview(d)`: what the campaign in folder `at` tells the person while too many of its drafts wait for them; empty while
+    /// they do not.
+    fn for_review(files: &Files, at: &str) -> String {
+        let drafts = files.inside(&format!("{at}/drafts"));
+        let drafts: Vec<_> = drafts.iter().filter_map(|f| draft::read(files.text(&f.rel).as_deref())).collect();
+        let held = for_review::held(&drafts);
+        if !for_review::full(held) {
+            return String::new();
+        }
+        let log = campaign_log::read(files.text(&format!("{at}/log.jsonl")).as_deref());
+        for_review::words(campaign_log::fold(&log, &|_| String::new()).state, held)
+    }
+
+    /// `toldOf(d)`: the same, as a campaign's line ends with it.
+    fn told_of(files: &Files, at: &str) -> String {
+        let words = Self::for_review(files, at);
+        if words.is_empty() { words } else { format!(" \u{b7} tells kai \u{201c}{words}\u{201d}") }
+    }
+
+    /// The campaigns that wait for the person's review, as the digest names them, the last touched first.
+    pub(super) fn reviews(files: &Files) -> Vec<String> {
+        let mut all = Self::holding(files, "ai/swarm", "campaign.json");
+        all.sort_by_key(|(d, _)| std::cmp::Reverse(d.changed));
+        let one = |(d, f): &(Found, Found)| {
+            let words = Self::for_review(files, &d.rel);
+            let name = campaign::read(files.text(&f.rel).as_deref()).map(|c| c.name).unwrap_or_default();
+            (!words.is_empty()).then(|| operator_digest::waits(d.name(), &name, &words))
+        };
+        all.iter().filter_map(one).collect()
+    }
+
     pub(super) fn campaigns(&self, files: &Files) -> String {
         let mut all = Self::holding(files, "ai/swarm", "campaign.json");
         all.sort_by_key(|(d, _)| std::cmp::Reverse(d.changed));
@@ -236,8 +309,8 @@ impl Tools {
             let named = c.as_ref().map(|c| c.name.as_str()).filter(|n| !kotlin::is_blank(n)).unwrap_or("(unnamed)");
             let deck = c.as_ref().map_or("?", |c| c.deck.as_str());
             let state = c.as_ref().map_or("unreadable", |c| c.state.as_str());
-            let touched = self.when(d.changed);
-            format!("- {} \u{b7} {named} \u{b7} deck {deck} \u{b7} {state} \u{b7} touched {touched}\n", d.name())
+            let (touched, told) = (self.when(d.changed), Self::told_of(files, &d.rel));
+            format!("- {} \u{b7} {named} \u{b7} deck {deck} \u{b7} {state} \u{b7} touched {touched}{told}\n", d.name())
         };
         all.iter().take(20).map(line).collect()
     }
@@ -314,12 +387,13 @@ impl Tools {
         let c = campaign::read(Some(&files.text(&format!("{at}/campaign.json"))?));
         let or = |words: Option<&String>, none: &str| words.cloned().unwrap_or_else(|| none.to_string());
         let mut out = format!(
-            "Campaign {id} ({at}/): {} \u{b7} deck {} \u{b7} {} \u{b7} made {} \u{b7} desk {}\n",
+            "Campaign {id} ({at}/): {} \u{b7} deck {} \u{b7} {} \u{b7} made {} \u{b7} desk {}{}\n",
             or(c.as_ref().map(|c| &c.name), "(unreadable)"),
             or(c.as_ref().map(|c| &c.deck), "?"),
             or(c.as_ref().map(|c| &c.state), "?"),
             self.when(c.as_ref().map_or(0, |c| c.made)),
-            or(c.as_ref().map(|c| &c.desk), "?")
+            or(c.as_ref().map(|c| &c.desk), "?"),
+            Self::told_of(files, &at)
         );
         for (name, n) in [("log.jsonl", 40), ("journal.jsonl", 40), ("gates.jsonl", 20)] {
             let Some(found) = files.resolve(&format!("{at}/{name}")).ok().filter(|f| !f.folder) else { continue };

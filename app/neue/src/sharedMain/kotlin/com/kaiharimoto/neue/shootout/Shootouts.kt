@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
 import com.kaiharimoto.mastertool.core.shootout.bench.Fatigue
 import com.kaiharimoto.mastertool.core.shootout.bench.PatternSorter
@@ -72,6 +73,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /**
  * Shootout's holder (1.1.2, Phase S stage 2): which deck and which target — the deck alone, or an opponent of its web —
@@ -323,7 +325,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
             try {
                 load(chosen, opponent)
             } catch (e: Exception) {
-                problem = if (e is UnreadableFile) e.message else "The deck could not be read: ${e.message ?: e::class.simpleName}"
+                problem = if (e is UnreadableFile || e is UnreadHands) e.message else "The deck could not be read: ${e.message ?: e::class.simpleName}"
                 bench = null
                 // The hands of the deck read before are not this one's: a note, or a comparison, would be kept with them.
                 input = null
@@ -343,18 +345,20 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     fun chooseOpponent(id: String?) = prepare(deckId, id)
 
     /**
-     * The page opened, or something it stands on saved: what follows the builder is read afresh, and a deck chosen by hand is
-     * when its cards, its groups or its plans are no longer the ones read (B128). Never under a session's feet.
+     * The page opened, or something it stands on saved: the deck — the builder's, or one chosen by hand — is read afresh when it
+     * is another, or its cards, its groups, its plans or the pool are no longer the ones read (B128). When nothing has changed nothing is
+     * put away, the results on the page least of all (B129). Never under a session's feet.
      */
     fun follow() {
         if (running || versus.running || loading) return
-        if (deckId == null || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
-        val (deck, opponent) = deckId!! to opponentId
+        val deck = deckId ?: h.builder.deckId
+        if (deck == null || deck != readDeck || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
+        val (chosen, opponent) = deckId to opponentId
         scope.launch {
             val now = runCatching { gathered(withContext(Dispatchers.IO) { h.deps.deckRepository.all() }, deck, opponent) }.getOrNull()
             // The page may have gone on to another deck, or a session begun, while this was read.
-            if (now?.print == dealtFrom || deckId != deck || opponentId != opponent || running || versus.running || loading) return@launch
-            prepare(deck, opponent, shows = true)
+            if (now?.print == dealtFrom || deckId != chosen || opponentId != opponent || running || versus.running || loading) return@launch
+            prepare(chosen, opponent, shows = true)
         }
     }
 
@@ -362,6 +366,8 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     private data class DealtFrom(
         val name: String, val deck: Deck, val groups: DeckGroups, val opponent: Opponent?, val mine: Map<Turn, SidePlan>, val theirs: Map<Turn, SidePlan>,
         val others: List<OpponentChoice>, val sidingTarget: String?,
+        /** The pool it was read with: by it an artwork is known for its card. */
+        val pool: CardIndex,
     )
 
     private var dealtFrom: DealtFrom? = null
@@ -394,7 +400,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         return Gathered(
             DealtFrom(
                 me.entry.name, myDeck, groups, them?.let { Opponent(it.entry.id, it.entry.name, h.webs.deckOf(it, state)) }, mine, theirs,
-                others.map { OpponentChoice(it.entry.id, it.entry.name) }, target,
+                others.map { OpponentChoice(it.entry.id, it.entry.name) }, target, state.index,
             ),
         )
     }
@@ -417,9 +423,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         if (opponent != null && them == null) opponentId = null
         sidingTarget = from.sidingTarget
         val path = ShootoutPaths.file(deck, them?.id)
-        val kept = readToChange(path)
+        // Where hands are there and none of them can be read, nothing is dealt that would be written over them ([prepare] says it).
+        val kept = withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) }
         val log = (kept ?: ShootoutLog(deck = deck, opponent = them?.id)).copy(opponentName = them?.name)
-        val index = h.builder.index
+        val index = from.pool
         // Ai's reading of the deck (S4.3): where the ratings start, when there is one.
         val priors = deckReading.read(deck, them?.id)
         deckReading.priors = priors
@@ -763,10 +770,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** The person's note on a trial, kept beside the trials. */
     internal fun addNote(note: TrialNote) = amend { it.copy(notes = it.notes + note) }
 
-    /** The gate's settings for this matchup. */
-    internal fun setTrust(settings: TrustSettings) = amend { it.copy(trust = settings) }
+    /** The gate's settings for this matchup; [then] once they stand in the log, which is not yet as this returns. */
+    internal fun setTrust(settings: TrustSettings, then: () -> Unit) = amend(then) { it.copy(trust = settings) }
 
-    private fun amend(change: (ShootoutLog) -> ShootoutLog) {
+    private fun amend(then: () -> Unit = {}, change: (ShootoutLog) -> ShootoutLog) {
         val r = run
         scope.launch {
             val next = if (r != null) {
@@ -776,6 +783,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
                 log?.let(change) ?: return@launch
             }
             log = next
+            then()
             try {
                 save(next, r)
             } catch (e: Exception) {
@@ -1082,10 +1090,6 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         if (view == View.TRIAL) view = View.SETUP
     }
 
-    /** The hands at [path], to be added to: null where there are none, and [UnreadableFile] for those that do not read, which stay (B102). */
-    internal suspend fun readToChange(path: String): ShootoutLog? =
-        withContext(Dispatchers.IO) { FileToChange.read(File(dataDir, path), path, ShootoutCodec::decode) }
-
     /**
      * [next], the hands of [r]'s session or of the page's own, kept: with what a sync has put in the file since it was last read
      * or written, which the session and the page then hold too (B681).
@@ -1117,13 +1121,26 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     }
 
     /**
+     * The hands kept in [file], null where there is none. One that is there and does not read (torn, a newer version's, or held by
+     * another program) is thrown, never taken for none: it would be written over, and it is every hand judged of a deck (B102).
+     */
+    internal fun handsIn(file: File): ShootoutLog? = try {
+        FileToChange.read(file, file.relativeTo(dataDir).invariantSeparatorsPath, ShootoutCodec::decode)
+    } catch (e: UnreadableFile) {
+        throw if (e.again) e else UnreadHands()
+    }
+
+    /** Hands that are there and say nothing this version knows, in the page's words. */
+    internal class UnreadHands : IOException("The hands kept for this deck are in a file this version cannot read. It is left as it is.")
+
+    /**
      * [log] written whole to [path] (under the data folder), then put in place: a crash mid-write leaves the last one. With it goes
      * what the file holds beyond [before], what was last read from it or written to it (B681); what was written.
      */
     internal suspend fun write(path: String, log: ShootoutLog, before: ShootoutLog?): ShootoutLog = writing.withLock {
         withContext(Dispatchers.IO) {
             val target = File(dataDir, path)
-            val there = target.takeIf { it.isFile }?.let { ShootoutCodec.decode(it.readText()) }
+            val there = handsIn(target)
             val log = if (there == null || there.trials == before?.trials && there.notes == before.notes && there.trust == before.trust) log else log.joined(before, there, erased = false)
             target.parentFile?.mkdirs()
             val temp = File(target.parentFile, ".${target.name}.tmp")

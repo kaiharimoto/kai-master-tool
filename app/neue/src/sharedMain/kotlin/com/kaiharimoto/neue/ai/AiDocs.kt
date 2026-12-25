@@ -8,6 +8,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
+import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.table.res.Res
 import com.kaiharimoto.mastertool.core.ai.report.book.BookType
 import com.kaiharimoto.mastertool.core.ai.report.book.CardStats
@@ -113,6 +115,8 @@ object AiDocs {
     suspend fun bookBytes(
         h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(), slides: Boolean = false,
         extra: List<String>? = null, side: List<String>? = null,
+        /** Told the cards it draws that have no picture here, whose places are grey. */
+        without: MutableSet<String> = mutableSetOf(),
     ): ByteArray {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, PdfImage>()
@@ -131,11 +135,13 @@ object AiDocs {
         val marks = bookMarks(h)
         val back = cardBack()
         // A deck named in the words is drawn with its cover: its picture fetched with the cards'.
+        val mentioned = mentionedPictures(h, book, marks)
         withContext(Dispatchers.Default) {
-            mentionedPictures(h, book, marks).forEach { (name, card) ->
+            mentioned.forEach { (name, card) ->
                 if (name !in pictures) GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures[name] = it }
             }
         }
+        without += lacks(h, drawn(book, extra, side) + mentioned.map { it.first }, pictures.keys)
         return withContext(Dispatchers.Default) {
             // The slides (2026-12): the same book, kept chapters only, on 16 : 9 pages — and never the person's notes.
             if (slides) BookSlides.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, marks, back = back, extra = extra, side = side)
@@ -143,30 +149,50 @@ object AiDocs {
         }
     }
 
+    /** The cards of [names] that have no picture in [pictures], each once, by its printed name. */
+    private fun lacks(h: NeueHolders, names: List<String>, pictures: Set<String>): Set<String> =
+        names.filter { it !in pictures }.mapNotNullTo(mutableSetOf()) { h.builder.index.byName(it)?.name }
+
+    /** What is said of a file kept or handed on, and how many of its cards had no picture: a file nobody kept, or that could not be, says no more. */
+    internal fun lacking(said: String?, without: Int, shared: Boolean = Platform.os == DesktopOs.ANDROID): String? = when {
+        without == 0 -> said
+        said == null -> if (shared) "The guide is ready · $without without a picture" else null
+        said.startsWith("Saved ") -> "$said · $without without a picture"
+        else -> said
+    }
+
+    private suspend fun deliver(h: NeueHolders, name: String, mime: String, bytes: ByteArray, without: Set<String>) {
+        lacking(deliverFile(name, mime, bytes), without.size)?.let { h.neue.note = Note(it) }
+    }
+
     /** Whether a file of [book] has any of the person's highlights or notes to ask about. */
     fun hasMarks(h: NeueHolders, deckId: String, book: GuideBook): Boolean = notesOf(h, deckId).onExport(GuideBook.forExport(book))
 
     /** The guide as its PDF is saved: the person's highlights and notes are in it only where they asked for them ([marks]). */
-    internal suspend fun bookFile(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean): ByteArray =
-        bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId).forExport(marks), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
+    internal suspend fun bookFile(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean, without: MutableSet<String> = mutableSetOf()): ByteArray =
+        bookBytes(h, SwarmBook.shared(book), deck, notesOf(h, deckId).forExport(marks), extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE), without = without)
+
+    /** The guide as its slides are saved: what a campaign wrote for its owner alone stays home, as from every other file. */
+    internal suspend fun slidesFile(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, without: MutableSet<String> = mutableSetOf()): ByteArray =
+        bookBytes(h, SwarmBook.shared(book), deck, slides = true, extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE), without = without)
 
     suspend fun deliverBook(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId), marks: Boolean = false) {
-        val bytes = runCatching { bookFile(h, deckId, book, deck, marks) }.getOrElse {
+        val without = mutableSetOf<String>()
+        val bytes = runCatching { bookFile(h, deckId, book, deck, marks, without) }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }
-        deliverFile("${safe(book.title)} · player's guide.pdf", "application/pdf", bytes)?.let { h.neue.note = Note(it) }
+        deliver(h, "${safe(book.title)} · player's guide.pdf", "application/pdf", bytes, without)
     }
 
     /** A reader's guide as desktop slides (2026-12): 16 : 9 pages to present from, offered beside the phone's PDF. */
     suspend fun deliverBookSlides(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
-        val bytes = runCatching {
-            bookBytes(h, book, deck, slides = true, extra = deckNames(h, deckId, DeckSection.EXTRA), side = deckNames(h, deckId, DeckSection.SIDE))
-        }.getOrElse {
+        val without = mutableSetOf<String>()
+        val bytes = runCatching { slidesFile(h, deckId, book, deck, without) }.getOrElse {
             h.neue.note = Note("The slides could not be made")
             return
         }
-        deliverFile("${safe(book.title)} · slides.pdf", "application/pdf", bytes)?.let { h.neue.note = Note(it) }
+        deliver(h, "${safe(book.title)} · slides.pdf", "application/pdf", bytes, without)
     }
 
     /**
@@ -177,7 +203,7 @@ object AiDocs {
     suspend fun bookHtml(
         h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(),
         extra: List<String>? = null, side: List<String>? = null,
-        preview: Boolean = false, fit: GuideDeckFit? = null,
+        preview: Boolean = false, fit: GuideDeckFit? = null, without: MutableSet<String> = mutableSetOf(),
     ): String {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, String>()
@@ -199,13 +225,15 @@ object AiDocs {
         val kind = kind(h)
         val marks = bookMarks(h)
         val back = cardBack()?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
+        val mentioned = mentionedPictures(h, book, marks)
         withContext(Dispatchers.Default) {
-            mentionedPictures(h, book, marks).forEach { (name, card) ->
+            mentioned.forEach { (name, card) ->
                 if (name !in pictures) GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 480, jpeg = true)?.jpeg?.let {
                     pictures[name] = "data:image/jpeg;base64," + Base64.encode(it)
                 }
             }
         }
+        without += lacks(h, drawn(book, extra, side) + deck.orEmpty() + mentioned.map { it.first }, pictures.keys)
         if (book.home.enabled && book.home.problem() == null) {
             return withContext(Dispatchers.Default) {
                 GuideHomePage.render(
@@ -243,18 +271,19 @@ object AiDocs {
     }
 
     /** The guide as its page is saved, by the same rule as [bookFile]. */
-    internal suspend fun bookPage(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean): String {
+    internal suspend fun bookPage(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, marks: Boolean, without: MutableSet<String> = mutableSetOf()): String {
         val shared = SwarmBook.shared(book)
         val list = guideHtmlDeck(h, deckId, shared, deck)
-        return bookHtml(h, shared, list.main, notesOf(h, deckId).forExport(marks), list.extra, list.side, fit = list.fit)
+        return bookHtml(h, shared, list.main, notesOf(h, deckId).forExport(marks), list.extra, list.side, fit = list.fit, without = without)
     }
 
     suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId), marks: Boolean = false) {
-        val text = runCatching { bookPage(h, deckId, book, deck, marks) }.getOrElse {
+        val without = mutableSetOf<String>()
+        val text = runCatching { bookPage(h, deckId, book, deck, marks, without) }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return
         }
-        deliverFile("${safe(book.title)} · player's guide.html", "text/html", text.encodeToByteArray())?.let { h.neue.note = Note(it) }
+        deliver(h, "${safe(book.title)} · player's guide.html", "text/html", text.encodeToByteArray(), without)
     }
 
     /** Include deck covers and cards mentioned only in prose such as a table cell. Skip design code. */

@@ -5,17 +5,21 @@
 mod common;
 
 use common::window::Window;
+use neue_core::cards::banlist_store::BanlistDoc;
+use neue_core::cards::banlists::LimitationList;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::kotlinx;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{BanStatus, Card, CardId, Format};
+use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::siding_guide::GuideContent;
 use neue_core::stored::generated::{PrepDoc, TestGame};
+use neue_pages::banlists::Banlists;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
-use neue_pages::shell::PageId;
+use neue_pages::shell::{App, PageId};
 use neue_pages::siding_guide;
 use neue_pages::webs::Webs;
 
@@ -66,10 +70,13 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
     cards[at]
 }
 
-/// What is wrong with the board on a tablet `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
+/// What is wrong with the board in a window `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
 /// over the cards.
-fn board_faults(wide: i32, tall: i32) -> Vec<String> {
-    let window = over(Form::Tablet, (wide * 2, tall * 2), 2.0, 1);
+fn board_faults(form: Form, (wide, tall): (i32, i32), letters: f32) -> Vec<String> {
+    let least = if form.touch() { 27.5 } else { 19.5 };
+    let mut window = over(form, (wide * 2, tall * 2), 2.0, 1);
+    window.hands.app.font_scale = letters;
+    window.settled();
     let at = |name: &str| window.hands.page.press_at(name).unwrap_or_default().map(|v| v / 2.0);
     let first = at("siding:card:main:0");
     let mut out = Vec::new();
@@ -83,7 +90,7 @@ fn board_faults(wide: i32, tall: i32) -> Vec<String> {
     }
     for name in ["groups", "arranged:0", "arranged:1", "arranged:2", "extra"] {
         let switch = at(&format!("siding:{name}"));
-        if switch[3] - switch[1] < 27.5 || switch[2] > wide as f32 || switch[3] > first[1] + 0.5 {
+        if switch[3] - switch[1] < least || switch[2] > wide as f32 || switch[3] > first[1] + 0.5 {
             out.push(format!("{wide} x {tall}: {name} at {switch:?}, the first card at {first:?}"));
         }
     }
@@ -93,7 +100,15 @@ fn board_faults(wide: i32, tall: i32) -> Vec<String> {
 #[test]
 fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_cards_at_every_width() {
     let sizes = (760..=1_320).step_by(20).flat_map(|wide| [(wide, 800), (wide, 1_280)]);
-    let out: Vec<String> = sizes.flat_map(|(wide, tall)| board_faults(wide, tall)).collect();
+    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Tablet, size, 1.0)).collect();
+    assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
+}
+
+#[test]
+fn a_desktop_s_board_shows_them_too_down_to_the_least_window() {
+    let sizes = (1_024..=1_600).step_by(24).flat_map(|wide| [(wide, 680), (wide, 900)]);
+    let each = |size| [1.0, 1.3].into_iter().flat_map(move |letters| board_faults(Form::Desk, size, letters));
+    let out: Vec<String> = sizes.flat_map(each).collect();
     assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
 }
 
@@ -391,6 +406,113 @@ fn the_deck_sided_is_chosen_from_the_web_and_the_way_back_goes_to_it() {
     assert_eq!(window.hands.shell.page(), PageId::Format);
 }
 
+fn webs<R>(window: &mut Window, does: impl FnOnce(&mut Webs, &mut App) -> R) -> R {
+    let done = window.hands.app.with(does);
+    window.settled();
+    done
+}
+
+/// The page is against the web's deck at `at`.
+fn against(window: &Window, at: usize) {
+    let name = window.deck(&window.ids()[at]).entry.name;
+    says(window, &format!("vs {name}"));
+}
+
+/// The web's deck at `from` put first in it.
+fn first(window: &mut Window, from: usize) {
+    let id = window.ids()[from].clone();
+    webs(window, |webs, app| {
+        let web = webs.selected().expect("the web").id.clone();
+        webs.move_to(app, &web, &id, 0);
+    });
+}
+
+#[test]
+fn the_way_back_goes_to_the_web_of_the_deck_sided_whichever_was_open() {
+    let mut window = siding(1);
+    let of = |window: &Window| window.hands.app.held::<Webs>().and_then(Webs::selected).expect("a web").id.clone();
+    let its = of(&window);
+    webs(&mut window, |webs, app| webs.create(app, "Another"));
+    assert_ne!(of(&window), its);
+    window.click("siding:back");
+    window.settled();
+    assert_eq!((window.hands.shell.page(), of(&window)), (PageId::Format, its));
+}
+
+#[test]
+fn it_stays_against_whoever_it_is_on_though_another_comes_before_them() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], None));
+    against(&window, 0);
+    first(&mut window, 4);
+    let name = window.deck(&ids[0]).entry.name;
+    says(&window, &format!("vs {name}"));
+    // As it does once a matchup was removed, on the first of those left.
+    let mut window = siding(1);
+    window.click("siding:to:m:m-river");
+    window.click("siding:remove");
+    window.settled();
+    against(&window, 1);
+    let name = window.deck(&window.ids()[1]).entry.name;
+    first(&mut window, 4);
+    says(&window, &format!("vs {name}"));
+}
+
+#[test]
+fn a_matchup_brought_back_leaves_the_page_on_the_deck_it_went_to() {
+    let mut window = siding(1);
+    window.click("siding:to:m:m-river");
+    window.click("siding:remove");
+    window.settled();
+    let ids = window.ids();
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], Some(&ids[3])));
+    against(&window, 3);
+    window.click("shell:note");
+    window.settled();
+    assert!(kept(&window).by_id(Some("m-river")).is_some());
+    against(&window, 3);
+}
+
+#[test]
+fn escape_lets_go_of_the_deck_asked_for_and_of_whom_it_was_against() {
+    let mut window = siding(2);
+    window.key("escape");
+    window.settled();
+    let asked = &window.hands.app.held::<Webs>().expect("webs").asked;
+    assert_eq!((&asked.deck, &asked.against), (&None, &None));
+}
+
+#[test]
+fn the_deck_asked_for_outlives_the_builder_s_own_read_again_and_not_another() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let load = |window: &mut Window, at: usize| {
+        let deck = window.deck(&ids[at]);
+        window.hands.app.builder.load(deck);
+        window.settled();
+        let asked = window.hands.app.held::<Webs>().and_then(|webs| webs.asked.deck.clone());
+        ids.iter().position(|id| Some(id) == asked.as_ref())
+    };
+    load(&mut window, 0);
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], Some(&ids[3])));
+    assert_eq!(load(&mut window, 0), Some(2), "its own, as a sync brings it");
+    assert_eq!(load(&mut window, 1), None);
+}
+
+#[test]
+fn the_builder_s_way_to_the_web_lets_go_of_the_deck_and_not_of_whom_it_was_against() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    window.hands.app.builder.load(window.deck(&ids[0]));
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], Some(&ids[3])));
+    window.go(PageId::Builder);
+    window.click("action:web");
+    choose(&mut window, "web", "format");
+    let asked = &window.hands.app.held::<Webs>().expect("webs").asked;
+    assert_eq!((&asked.deck, asked.against.as_ref()), (&None, Some(&ids[3])));
+}
+
 #[test]
 fn an_opponent_is_made_from_a_name_and_three_cards() {
     let mut window = siding(1);
@@ -412,7 +534,6 @@ fn an_opponent_is_made_from_a_name_and_three_cards() {
     window.typed("Made-up Lantern");
     says(&window, "Suggested for \u{201c}Made-up Lantern\u{201d}");
     says(&window, "Its cards, 0 of 3");
-    window.key("enter");
     window.click("opponent:find");
     window.typed("Kettle");
     let cards = &window.hands.app.builder.cards;
@@ -457,6 +578,23 @@ fn an_opponent_is_made_from_a_name_and_three_cards() {
     // Sided like any other.
     window.click("siding:card:main:0");
     assert_eq!(kept(&window).by_id(Some(&made.id)).map(|m| m.first.out.len()), Some(1));
+}
+
+/// B706: a new opponent's window opened with the keys in no field, and Enter after the name added nobody.
+#[test]
+fn an_opponents_name_is_typed_at_once_and_enter_adds_them() {
+    let mut window = siding(1);
+    let had = kept(&window).matchups.len();
+    window.click("siding:new");
+    window.key("enter");
+    assert!(window.hands.app.dialog_open(), "nobody has no name");
+    window.typed("Made-up Lantern");
+    window.key("enter");
+    window.settled();
+    assert!(!window.hands.app.dialog_open());
+    let made = kept(&window).matchups;
+    assert_eq!((made.len(), made.last().expect("one").name.as_str()), (had + 1, "Made-up Lantern"));
+    assert!(!made.last().expect("one").covers.is_empty(), "what its name suggests");
 }
 
 #[test]
@@ -544,6 +682,50 @@ fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
     window.is_set(&[("tq", &asked.against.join(" \u{b7} "))]);
     window.click("siding:plan:0");
     says(&window, &format!("vs {}", coverage.unplanned[0].split(',').next().expect("a name")));
+}
+
+#[test]
+fn a_forbidden_side_card_wears_its_mark_in_the_coverage() {
+    let mut window = siding(1);
+    let side = window.deck(&window.ids()[0]).entry.deck.side[0];
+    window.click("siding:to:coverage");
+    let noughts = |window: &Window| window.said().iter().filter(|said| *said == "0").count();
+    let before = noughts(&window);
+    let cards = window.hands.app.builder.cards.cards().iter().cloned();
+    let forbid =
+        |card: Card| if card.id == side { Card { tcg_ban_status: BanStatus::Forbidden, ..card } } else { card };
+    let cards = CardIndex::build(cards.map(forbid).collect());
+    window.hands.app.builder.renew_pool(cards);
+    window.hands.lay_out();
+    assert_eq!(noughts(&window), before + 1);
+}
+
+#[test]
+fn a_card_whose_copies_are_all_out_is_not_sided_out_once_more() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let deck = window.deck(&ids[0]).entry.deck;
+    let card =
+        *deck.main.iter().find(|id| deck.main.iter().filter(|other| other == id).count() == 1).expect("a single");
+    for _ in 0..2 {
+        window.go(PageId::Builder);
+        webs(&mut window, |webs, app| {
+            webs.siding_out = Some((Turn::Second, card));
+            webs.side(app, &ids[0], Some(&ids[4]));
+        });
+        assert_eq!(plan(&window, 4, Turn::Second).out.iter().filter(|id| **id == card).count(), 1);
+    }
+}
+
+/// An older build wrote a matchup by its name alone; one that is of another deck is that deck's, whatever it is called.
+#[test]
+fn a_matchup_is_found_by_its_name_only_where_it_is_of_no_deck() {
+    let named = |deck: Option<&str>| {
+        let of =
+            Matchup { id: "m".into(), name: " Reeds ".into(), deck_id: deck.map(String::from), ..Matchup::default() };
+        DeckSiding { matchups: vec![of] }.against(Some("reeds"), Some("reeds")).is_some()
+    };
+    assert_eq!((named(None), named(Some("another"))), (true, false));
 }
 
 /// Games against a deck with a card in hand or not, won as `won` says.
@@ -1166,7 +1348,7 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
     window.settled();
     says(window, "Siding guide \u{b7} PDF");
     let asked = window.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     (name.clone(), bytes.clone())
 }
 
@@ -1262,4 +1444,45 @@ fn the_siding_guide_is_made_once_and_offered_by_the_decks_name() {
     window.settled();
     let (again, bytes) = printed(&mut window, "format:guide");
     assert!(again == name && bytes == list, "{again}");
+}
+
+/// The number the first copy on the board wears in its corner: a list's, or its points.
+fn worn(window: &Window) -> Option<String> {
+    let [left, top, right, foot] = window.hands.page.press_at("siding:card:main:0").expect("a card");
+    let on = |r: &[f32; 4]| r[0] >= left && r[1] >= top && r[2] <= right && r[3] <= foot;
+    let numbers = |r: &neue_kit::layout::Reading| r.value.parse::<i32>().is_ok() && on(&r.exact);
+    window.hands.page.readings().into_iter().find(numbers).map(|r| r.value)
+}
+
+/// The board marked its cards by the region's list whatever the builder checked against, so one allowed there failed on the
+/// builder, and the other way round (B83).
+#[test]
+fn the_board_marks_a_card_by_the_rules_in_force() {
+    let mut window = siding(1);
+    let id = card(&window, "main", 0);
+    let mut cards = window.hands.app.builder.cards.cards().to_vec();
+    let mine = cards.iter_mut().find(|c| c.id == id).expect("a card");
+    (mine.tcg_ban_status, mine.genesys_points) = (BanStatus::Forbidden, Some(33));
+    let name = mine.name.clone();
+    window.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let list = |title: &str, start: &str, on: Vec<(String, BanStatus)>| {
+        LimitationList::new(Format::Tcg, title, start, None, on)
+    };
+    let lists = vec![
+        list("January 2025 Lists (TCG)", "2025-01-01", Vec::new()),
+        list("June 2025 Lists (TCG)", "2025-06-01", vec![(name, BanStatus::Limited)]),
+    ];
+    let doc = BanlistDoc { lists, ..BanlistDoc::default() };
+    window.hands.app.with(|kept: &mut Banlists, _| kept.hold(Format::Tcg, doc));
+    window.hands.app.update_settings(|s| s.limit_marks = true);
+    window.settled();
+    assert_eq!(worn(&window).as_deref(), Some("0"), "by today's list");
+    for (day, mark) in [("2025-02-01", None), ("2025-07-04", Some("1")), ("", Some("0"))] {
+        window.hands.app.update_settings(|s| s.legal_as_of = day.into());
+        window.settled();
+        assert_eq!(worn(&window).as_deref(), mark, "by the list of {day:?}");
+    }
+    window.hands.app.update_settings(|s| s.genesys = true);
+    window.settled();
+    assert_eq!(worn(&window), None, "Genesys has no list, and the board says no points");
 }

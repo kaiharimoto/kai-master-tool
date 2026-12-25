@@ -374,7 +374,7 @@ here: Chromium, Firefox and WebKit, or those named after the command. It does so
 - the cover's pulse moves with motion reduced, or goes on once the picture has come;
 - the page printed in Chromium has lost a chapter's title, or its first or last words.
 
-Before that it spoils a page in eighteen ways and has to notice each (`walk.js --prove`), and in Chromium it asks
+Before that it spoils a page in twenty-three ways and has to notice each (`walk.js --prove`), and in Chromium it asks
 `guide.cjs` of the Rust app's pages too. A page is black on white whatever the system's scheme is, so in the dark it has to
 be the same picture. With `GUIDE_KOTLIN=app/neue/build/guide-browser` each page is held to Kotlin's, byte for byte.
 After a change to those made-up guides, run `GuideBrowserTest` with `NEUE_PARITY_WRITE=1` and commit `browser.json`.

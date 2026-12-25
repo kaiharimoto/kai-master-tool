@@ -203,6 +203,10 @@ impl Duels {
         let me = whose.unwrap_or_else(|| ai_sat.map_or(self.bottom, |seat| 1 - seat));
         let (Some(mine), Some(theirs)) = (seat(me), seat(1 - me)) else { return };
         let Some(deck_id) = mine.deck_id.as_deref() else { return };
+        // One deck in both the person's hands is nobody's win: it would count as a loss, or a win, of the deck against itself (B705).
+        if ai_sat.is_none() && theirs.deck_id == mine.deck_id {
+            return;
+        }
         let foe = theirs.deck_name.as_str();
         let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect();
         let deck = Deck { main: ids(&mine.main), extra: ids(&mine.extra), ..Deck::default() };

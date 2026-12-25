@@ -802,6 +802,15 @@ pub(super) fn lenient<T>(
     }))
 }
 
+/// What a newer build wrote, written back: what was no object goes out of the one it is kept in ([`super::fx_codec::RAW`]).
+pub(crate) fn as_it_came(raw: &Object) -> Element {
+    let bare = raw.get(super::fx_codec::RAW).filter(|_| raw.keys().count() == 1);
+    match bare.filter(|bare| !matches!(bare, Element::Object(_))) {
+        Some(bare) => bare.clone(),
+        None => Element::Object(raw.clone()),
+    }
+}
+
 kotlinx_class! {
     /// A `"?"`: a newer build's word, kept as written.
     #[derive(Debug, Clone, PartialEq)]
@@ -889,7 +898,7 @@ impl Typed for Opt {
             Self::ByName(o) => written("name", o.write(config)?, config),
             Self::PerCopy => written("copy", no_fields(), config),
             Self::PerDuel => written("duel", no_fields(), config),
-            Self::Unknown(raw) => Ok(Element::Object(raw.clone())),
+            Self::Unknown(raw) => Ok(as_it_came(raw)),
         }
     }
 
@@ -1140,7 +1149,7 @@ impl Typed for Filter {
             Self::AnyOf(f) => ("any-of", f.write(config)?),
             Self::Not(f) => ("not", f.write(config)?),
             Self::Declared(f) => ("declared", f.write(config)?),
-            Self::Unknown(raw) => return Ok(Element::Object(raw.clone())),
+            Self::Unknown(raw) => return Ok(as_it_came(raw)),
         };
         written(kind, fields, config)
     }
@@ -1239,7 +1248,7 @@ impl Typed for Num {
             Self::Const(n) => Ok(Element::literal(n.to_string())),
             Self::Count(c) => written("count", c.write(config)?, config),
             Self::Of(o) => written("of", o.write(config)?, config),
-            Self::Unknown(raw) => Ok(Element::Object(raw.clone())),
+            Self::Unknown(raw) => Ok(as_it_came(raw)),
         }
     }
 
@@ -1449,7 +1458,7 @@ impl Typed for Cond {
             Self::All(c) => ("all", c.write(config)?),
             Self::AnyOf(c) => ("any-of", c.write(config)?),
             Self::Not(c) => ("not", c.write(config)?),
-            Self::Unknown(raw) => return Ok(Element::Object(raw.clone())),
+            Self::Unknown(raw) => return Ok(as_it_came(raw)),
         };
         written(kind, fields, config)
     }
@@ -1572,7 +1581,7 @@ impl Typed for Proc {
             Self::Link(p) => ("link", p.write(config)?),
             Self::Ritual => ("ritual", no_fields()),
             Self::Inherent(p) => ("inherent", p.write(config)?),
-            Self::Unknown(raw) => return Ok(Element::Object(raw.clone())),
+            Self::Unknown(raw) => return Ok(as_it_came(raw)),
         };
         written(kind, fields, config)
     }
@@ -2015,7 +2024,7 @@ impl Typed for Op {
             Self::If(o) => ("if", o.write(config)?),
             Self::Restrict(o) => ("restrict", o.write(config)?),
             Self::Declare(o) => ("declare", o.write(config)?),
-            Self::Unknown(raw) => return Ok(Element::Object(raw.clone())),
+            Self::Unknown(raw) => return Ok(as_it_came(raw)),
         };
         written(kind, fields, config)
     }

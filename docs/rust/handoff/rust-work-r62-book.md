@@ -15,6 +15,7 @@ For `BUGS.md`:
 | B807 | Two Kotlin apps that hold the same settings in another order (the same art choices made in another order on each) send them back and forth at every sync, without end. Nothing is lost. With a Rust app on either side it ends after one pass, so the switch ends it | `SyncedPrefs.kt`: `bytes` puts only the top keys in order, and what arrives equal is not taken in place of what is there | Left as it is, by the lead's word |
 | B808 | What one device alone changed of an entry lost to the other's untouched copy where that had the later time, as one written by a clock that ran ahead has: a playbook's entry, a proof's standing, a suggestion's words, state and pass. A schedule's brief went to the longer writing of the two, and a prediction settled again to whoever merged. Seed 518 | `SyncMerges.kt`, `BookSuggestions.kt`; `sync_merges.rs`, `book_suggestions.rs` | Mended in both, `takesTheirs`: held by `SyncMergesTest` and three lanes. Kotlin's to go out before the last release |
 | B809 | A cloud folder's copy of a device's list ("… (conflicted copy).json", "… 2.json") that stays empty or cut short stopped every sync for good | `neue-pages/src/sync/copies.rs` and `SyncCopies.kt`, a layer over the place, the engine untouched. After three tries or an hour of the same bytes sync goes on without it and says so once; it is never deleted, and only while a list it is a copy of is there, reads and is the one of the device it is named after. Both keep the same lines in `sync/copies.txt`, this device's alone. The first Rust mend knew only names in hex, as Rust makes them, and so no copy of a Kotlin device's list; Kotlin's own test found it | Mended in both |
+| B850 | A file the Rust app had half written when it was ended ("x.json.writing-7-0") was taken by the Kotlin app's sync for one of the person's, after a way back, and sent to every device. Seed 912 with cuts | `neue-profile/src/lib.rs`, `write_as` | Mended: its name ends in `.tmp`, which Kotlin's sync passes over |
 
 # rust-work/r62-book: the data's move in a power cut (R8)
 
@@ -210,3 +211,123 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
 - **Left for later**: a choice of the person's inside a search's move (the Shortcut window), the deck Ai named as the other
   seat's (`duel_opponent`), its own deck's checked lines at the table (W.5d), Ai itself there (R7.8), series (R7.5), and a
   script whose source changed since it was compiled (R7.6).
+
+# rust-work/r62-book: old crews cleared (B814, D7)
+
+- **Where.** `neue-core/src/ai/crew/crew_clearing.rs` judges and holds no file; `neue-ai/src/crews/clearing.rs` is the only one that deletes;
+  `Runs::launch` begins it, in the switched app alone. Tests: `neue-core/tests/crew_clearing.rs` (each thing that keeps a crew),
+  `neue-ai/tests/crew_clearing.rs` (two hundred crews byte for byte, the app ended at every step), one in the sync's tests and one of *desk_runs*.
+- **Smaller choices.** When a write was decided is not in its record, so the record's own time on the disk is taken: every Keep and Undo writes it.
+  A task that stopped and could still be taken up again keeps its crew for good.
+- **Heavy Swarm, by the unit** (critic A and hunt/ai). A unit's crew never says that its run is over, and what it wrote is a draft in its campaign's
+  folder. So its campaign's log says when it ended (or that the campaign was stopped), and every draft of its must be kept, undone or refused, thirty
+  days ago or more by the draft's file and the journal. An open, waiting or held draft, one that is gone, and any record of the campaign that does not
+  read keep it. A campaign that runs for months has its ended units cleared all the same. A unit started by hand has no line in a log, and stays.
+- **One conversation is judged whole.**
+  The last crew of a conversation goes only with all before it, or an earlier one would be taken for it. One log that does not read keeps the
+  whole conversation.
+- **A clock that jumped clears nothing**: a look may clear only when the last was one to fourteen days before.
+- **A phone** keeps no logs: its histories go by sync. A history that comes back from a device that had not heard goes at the next look.
+- *desk_digest* reaches back seven days at most, so nothing it tells of can have been cleared.
+- **Left alone, on the safe side** (hunt/ai): a unit started by hand stays for good, since no campaign tells of it, and so does one a Stop cut off
+  with its draft still open.
+
+# rust-work/r62-book: a way back and the first sync after it
+
+- **Lost by the engine of `f369eedd5`, in both apps.** A device put back by *Before this Neue*, where one more thing is written in a list before
+  its first sync, takes its own newer list in the store for where it stood (`GuideHistory.resume`). What the put-back file lacks then goes out as
+  taken out: games, Ai's memory, chapters of a guide. Seeds 950, 951 and 960 of the pair undo, each 1 wrong; with that step off, each 0.
+  `a972fd842` (the joined work) still does it: 7 of 10 seeds of undo (912, 950, 951, 960, 985, 990, 991; not 980 to 982). The other four pairs: 100 meetings each, 0 wrong.
+- `tools/rewrite/fortnight.py` now writes in every list between the way back and the first sync, so every seed of undo asks for it.
+
+# rust-work/r62-book: the open rows of BUGS.md against the code (begun, for the lead's next base)
+
+- 257 open rows are nobody's. 89 of them have a mend in some branch's commits, so those are read on the next base.
+- Of the other 168, 54 cite code that has not changed since the row was written; Rust's half of "Open in both" is still to be looked at.
+- Read so far, in Kotlin as it stands here. Mended without the row saying so: B1 (settings, webs and Prep: `data/Unread.kt`, `PreferencesRepository`'s
+  `held`; B102's kind of file is apart) and B659, which is B627 written twice (`cb12d7ae9`). B655 and B628 are one fault too.
+  Still open as told: B9, B109, B112, B113, B141, B214, B221, B682, B683.
+
+# rust-work/r62-book: the rows Kotlin had alone (nine mended; B117 is left)
+
+- Mended with a test each: B141, B133, B138, B125, B76 (`5acae481f`); B164, B180, B860, B881 (`c181a05dc`). Rust changed for B76 (it draws the
+  diagram too) and B180. No page is drawn anew by any of them.
+- **Not seen here**: the browser page's half of B860 (`GuestApp.kt`) is not compiled on this machine, whose packages have none for the browser. CI's
+  `web` job compiles it. What decides is `SeatAway`, tested in `:core`.
+- **B117** is left: it changes the sync files of the release under way, and wants a fortnight run after.
+- Two wrong ports of `guide-ink` (what a clip holds when it moves) are let through by it, with this work or without: no
+  case here touches a clip. By reading, not run: `5565cba90` gave the painters a way past the code they spoil.
+
+# rust-work/r62-book: B901's seven plays (for r710a, as ignored tests)
+
+Two devices, `two` and `both` of `sync_apart.rs`: three contents, each settled on both; then, unseen, the desk's change at 5000 and the
+tablet's at 6000; then settled, whichever syncs first. All right at `bef986f82`, all wrong at `b201689ab`. No seeds: they are these steps.
+
+```rust
+fn r62_the_later_of_two_stands_though_it_was_so_before() {
+    let mut wrong = Vec::new();
+    let mut ask = |what: &str, path: &str, was: [&str; 3], desk_says: &str, tablet_says: &str, want: &str| {
+        for tablet_first in [false, true] {
+            let (desk, tablet) = two(path, was[0]);
+            for next in &was[1..] {
+                desk.now.set(desk.now.get() + 100);
+                desk.put(path, Some(next));
+                settled(&[&desk, &tablet]);
+            }
+            both(&desk, &tablet, path, Some(desk_says), Some(tablet_says));
+            carried(&[&desk, &tablet]);
+            if tablet_first {
+                tablet.sync().expect("a sync");
+            }
+            settled(&[&desk, &tablet]);
+            let held = desk.holds(path).expect("there");
+            if held != want {
+                wrong.push(format!("{what}, tablet first {tablet_first}: {held}, not {want}"));
+            }
+        }
+    };
+    let k = |k: u8| format!(r#"{{"k":{k}}}"#);
+    ask("a setting", SETTINGS, [&k(0), &k(1), &k(2)], &k(3), &k(1), &k(1));
+    let d = |k: u8| format!(r#"{{"duel":{{"k":{k}}}}}"#);
+    ask("one level down", SETTINGS, [&d(0), &d(1), &d(2)], &d(3), &d(1), &d(1));
+    let l = |k: &str| format!(r#"{{"covers":[{k}]}}"#);
+    ask("a list with no ids", SETTINGS, [&l("1"), &l("1,2"), &l("1,2,3")], &l("4"), &l("1,2"), &l("1,2"));
+    let g = |k: u8| format!(r#"{{"games":[{{"id":"a","k":{k}}},{{"id":"b"}}]}}"#);
+    ask("a game's score", PREP, [&g(0), &g(1), &g(2)], &g(3), &g(1), &g(1));
+    let gone = r#"{"games":[{"id":"b"}]}"#;
+    ask("a game taken out there, put right here", PREP, [&g(0), &g(1), &g(2)], gone, &g(1), &g(1));
+    ask("a game put right there, taken out here", PREP, [&g(0), &g(1), &g(2)], &g(1), gone, &g(1));
+    let w = |k: u8| format!(r#"{{"webs":[{{"id":"a","name":"n","decks":[{{"id":"d","share":{k}}}]}}]}}"#);
+    ask("a web's share", "prefs/webs.json", [&w(0), &w(1), &w(2)], &w(3), &w(1), &w(1));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+```
+
+# rust-work/r62-book: the engine that ships (`bef986f82`) against 1.3.6's
+
+- 1.3.6's engine is the Rust port's at `1eed51af7`: Kotlin's sync files there are the tag's, but for `WebDavStore.kt`. The same random plays
+  on both: two and three devices, three things in one document, 2 to 7 steps unseen (changes, syncs, carrying), 2,000 plays each.
+  "Right" is what was last said of each thing by the clock.
+
+| | 1.3.6 right | ships right | right before, wrong now | wrong before, right now |
+|---|---|---|---|---|
+| Settings, 2 / 3 devices | 1825 / 1798 | 1860 / 1813 | 14 / 16 | 49 / 31 |
+| Prep, 2 / 3 | 1348 / 1152 | 1809 / 1747 | 68 / 62 | 529 / 657 |
+| `MEMORY.md`, 2 / 3 | 1945 / 1953 | 1957 / 1962 | 5 / 3 | 17 / 12 |
+
+  Prep's are mostly (106 of 130) an edit that beats a later deletion, as is meant. Counted by the thing over all plays, one that is there with
+  1.3.6 alone, and with this engine alone: Prep 37 and 521, settings 12 and 25, memory 11 and 15.
+  With the tablet's clock 200 ms slow, 700 plays each: the same picture. No play was unsettled or ended apart.
+- **Worse than 1.3.6, first**: a thing taken out and seen so by both, then put back just as it was on one device while the other, unseen,
+  changes something else, is always lost. 1.3.6 kept it where that device was the later (and dropped the other's change). So for a line of
+  memory, a game by its id and a key of the settings. Cause: `beginning` lays in all that any shared ancestor held, so what came back reads
+  as never touched, and the other's lack of it as a deletion.
+- **Worse than 1.3.6, second**: `k` changed on the desk and sent; the tablet sends another change, then sets `k` later still and has not
+  sent it as the desk syncs first. The desk's merge is stamped with the time it was made, later than the tablet's change, and the desk's
+  `k` stands. Where the tablet syncs first it is right.
+- These two are B1006 and B1007.
+- **An older app beside this one, whole files and cuts**: two devices, each with either engine, 300 plays for each pair of a deck, a file
+  that is one thing (`SOUL.md`), settings, Prep and memory, with syncs cut off and without: 12,000. Nothing written is gone in a mixed pair, or with
+  ours on both, that two of 1.3.6 kept. Every version of a deck and of a whole file is there with ours on both (300 of 300, in the file, a copy or put
+  aside); with two of 1.3.6 a deck's was gone in 18 of 300 and a whole file's in 171, and with one of each in 18 and in 91 or 101.
+- Not played: a deck deleted, the playbook, the ledger and Shootout, three devices of two versions.

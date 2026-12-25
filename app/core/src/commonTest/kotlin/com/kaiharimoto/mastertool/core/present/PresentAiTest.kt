@@ -181,6 +181,27 @@ class PresentAiTest {
         }
     }
 
+    /** B12: a value of the wrong kind threw past the batch, which was lost whole, and nothing said which it was. */
+    @Test
+    fun aValueOfTheWrongKindIsRefusedInWordsAndWhatCameBeforeStays() {
+        val p = profile()
+        val slide = p.slides.first().id
+        val wrong = mapOf(
+            """{"action":"set_props","colors":{"accent":["#FF3366"]}}""" to "accent",
+            """{"action":"set_steps","steps":[{"title":"One","groups":[["Starters"]]}]}""" to "group",
+            """{"action":"edit_slide","slide":"$slide","background":{"kind":"solid","stops":"none"}}""" to "fill",
+            """{"action":"add_element","slide":"$slide","element":{"type":"shape","fill":{"angle":"steep"}}}""" to "fill",
+        )
+        for ((op, named) in wrong) {
+            val r = PresentWriter.apply(p, ops("""[{"action":"set_props","name":"Kept"},$op]"""), ctx)
+            assertFalse(r.ok, op)
+            assertEquals("Kept", r.presentation.name, op)
+            assertEquals(p.slides, r.presentation.slides, op)
+            assertEquals(2, r.lines.size, op)
+            assertTrue(r.lines.last().startsWith("Operation 2 (") && named in r.lines.last(), r.lines.last())
+        }
+    }
+
     @Test
     fun theRestyleBriefKeepsToTheLook() {
         val whole = RestyleBrief("p1", "Match my channel: black and lime", picture = true).message()

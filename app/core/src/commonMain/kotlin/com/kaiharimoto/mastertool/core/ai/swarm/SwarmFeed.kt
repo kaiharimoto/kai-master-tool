@@ -1,6 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.swarm
 
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -42,6 +44,8 @@ data class SwarmFeed(
         val print: String = "",
         /** What a steer mark may name (the X.4 review): the campaign's parts, by id and in words. The desk refuses any other. */
         val targets: List<Target> = emptyList(),
+        /** "Waiting for you: 20 drafts to review" ([ForReview.words]), or empty. */
+        val review: String = "",
     )
 
     /** A part a steer mark may be put on. */
@@ -112,12 +116,34 @@ data class SwarmFeed(
 
         fun print(c: ClassCard): String = Sha256.hex((listOf(c.cls, c.words, c.paused) + if (c.campaign.isNotBlank()) listOf(c.campaign) else emptyList()).joinToString("\n"))
 
-        /** [f] bounded: the newest rows and drafts first, fewer until the whole fits [BYTES_MOST]. */
+        /** Whether [r] is held for the person still: what the Held tab lists. */
+        fun awaits(r: Row): Boolean = r.outcome == JournalOutcome.HELD.word && !r.reversed && (r.standing == 0 || r.standing == r.n)
+
+        /**
+         * Of a campaign's [decisions], those a phone is sent: the newest [MOST_ROWS], and the oldest still held for the person,
+         * as many as one signature covers, however long ago each was held (B819).
+         */
+        fun shown(decisions: List<JournalEntry>, standing: Map<String, JournalEntry>, reversed: Set<Int>): List<JournalEntry> {
+            val held = decisions.filter { it.outcome == JournalOutcome.HELD && it.n !in reversed && standing[it.draft]?.n == it.n }
+            return (held.sortedBy { it.n }.take(RemoteMessages.SWARM_BATCH) + decisions.takeLast(MOST_ROWS)).distinctBy { it.n }.sortedBy { it.n }
+        }
+
+        /** [rows] in the order they are left out from the end: what waits for the person first, each campaign's oldest in turn, then the newest. */
+        private fun wanted(rows: List<Row>): List<Row> {
+            val held = rows.filter(::awaits).groupBy { it.campaign }.values
+                .flatMap { its -> its.sortedBy { it.n }.take(RemoteMessages.SWARM_BATCH).withIndex() }
+                .sortedBy { it.index }.map { it.value }
+            val first = held.toHashSet()
+            return held + rows.filter { it !in first }.sortedByDescending { it.n }
+        }
+
+        /** [f] bounded: what waits for the person, then the newest rows and drafts, fewer until the whole fits [BYTES_MOST]. */
         fun encode(f: SwarmFeed): String {
+            val rows = wanted(f.journal)
             var most = MOST_ROWS
             while (true) {
                 val clipped = f.copy(
-                    journal = f.journal.sortedByDescending { it.n }.take(most),
+                    journal = rows.take(most).sortedByDescending { it.n },
                     drafts = f.drafts.takeLast(minOf(MOST_DRAFTS, most * 4)),
                     campaigns = f.campaigns.take(10),
                 )

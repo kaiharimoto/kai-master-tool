@@ -36,7 +36,7 @@ pub struct VersusRun<'b, 'c> {
     pub bench: &'b Bench<'c>,
     /// `pinned`: the pin carried onto what the model can deal.
     pub pinned: Option<Stratum>,
-    /// `strata`: those this session deals in, a pin as it was asked.
+    /// `strata`: those this session deals in, a pin as it was carried (B78).
     pub strata: Vec<Stratum>,
     swap: &'b Swap,
     focus: f64,
@@ -57,10 +57,8 @@ impl<'b, 'c> VersusRun<'b, 'c> {
     ) -> Result<Self, Thrown> {
         let swap =
             bench.swap.as_ref().ok_or_else(|| Thrown::argument("card against card needs a bench with a swap"))?;
-        // Kotlin's initialiser of `strata` reads the constructor's `pinned`, not the property carried beside it: a pin
-        // the decks cannot deal stays what the session deals in, and fails at its first hand.
-        let strata = pinned.map_or_else(|| bench.spec.strata.clone(), |s| vec![s]);
         let (pinned, _) = shootout_pin::carry(pinned, &bench.spec.strata, &[]);
+        let strata = pinned.map_or_else(|| bench.spec.strata.clone(), |s| vec![s]);
         let model: Vec<Trial> = log.trials.iter().filter_map(|t| bench.trial(t)).collect();
         let fit = fit(&bench.spec, &model, None)?;
         Ok(Self { bench, pinned, strata, swap, focus, log, model, fit, random: Random::new(seed) })

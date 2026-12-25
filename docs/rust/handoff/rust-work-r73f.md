@@ -65,3 +65,58 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   holds it, pixel for pixel. What is left of a move is the duel's file written whole (LATER's row 7).
 - **The pointer over the deck at 4K** is the foil of the few cards that lean (93 %), so it goes by how large a card is drawn:
   `foil_speed` draws at twice the size, `large` at one and a half.
+- **How often a page is laid out** (asked by the lead). Each of the five was laid out twice after many inputs, now once, but for
+  what is said below. What did it: the words by the pointer had the page laid out again, though they are drawn over it (now they
+  only have it painted); and what a page takes over from what the app holds was asked once it had been laid out (`Page::prepare` and
+  `Dialog::prepare` ask it before, and `settle` again after). The World's Terminal and editor go to where they are to be before they
+  are laid out (`goes_ahead`, `FollowEnd::ahead`), and Settings brings a result into view from where it stood.
+  Millions of instructions for one, before and after (`tests/laid_once.rs` holds the count and the pixels, and says how to measure):
+
+  | | A press | A notch | A letter |
+  | --- | --- | --- | --- |
+  | Prep | 23.1, 23.1 | 11.4, 11.4 | 11.3, 11.3 |
+  | Shootout | 13.0, 10.4 | 76.5, 39.3 | 5.4, 5.4 |
+  | World | 17.0, 9.1 | 6.8, 6.9 | 11.8, 11.8 |
+  | The reader | 51.5, 32.6 | 42.1, 22.1 | 21.5, 21.5 |
+  | Settings | 4.1, 4.1 | 3.6, 3.6 | 3.0, 3.1 |
+
+  Twice still, where the first tells what the second needs: a caret that leaves the sight of a field of many lines, a list of the
+  World's Library gone to in a document just opened, a window just opened in the World, and a topic of Settings brought to its row.
+
+- **The pages left, a card carried and a window resized**, on 25 December, counted the same way. Everything lays its page out once;
+  of these, three cost more than 40 million, and two were mended. Millions of instructions for one:
+
+  | | A press | A notch | A letter | A resize |
+  | --- | --- | --- | --- | --- |
+  | Builder, a pool of 14,000 | 34.0 (Groups) | 1.4 | 19.1 | 17.0 |
+  | Decks, 300 of them | 0.3 | 10.8 | 14.2 | 8.0 |
+  | Siding | 10.6 | 10.8 | 12.5 | 9.6 |
+  | Format | 50.2 (Event, the first time) | 3.5 | 3.6 | 3.1 |
+  | Mapper | 21.0 | 10.2 | 9.0 | 21.0 |
+  | Effects | 9.7 | 9.6 | 9.6 | 8.8 |
+  | Duel, a log of 1,000 lines | 11.2 | 11.7 | 10.8 | 157.7, now 9.9 |
+  | Ai's panel, 400 messages | 26.2 | 21.3 | 21.4 | 19.3 |
+  | Settings' search | 0.1 | 3.7 | 2.3 | 3.4 |
+  | Prep, Shootout, World, Settings | | | | 10.6, 36.3, 6.5, 3.2 |
+  | The reader | | | | 113.9, now 48.0 |
+
+  A card carried lays the page out once a move: 23.8 on the Builder, 10.9 at the table. The duel's log keeps the widths a line is
+  as tall at. The reader keeps its numbers, its references and its deck's bands, which no width changes; what is left is the
+  guide's words broken again. Format's Event works out the match win's range, once, and keeps it. Nothing of the painting is counted.
+
+- **A drag and a resize are held now**, painting and all, and a wheel over the World: five rows in `rust/budgets.json`, new ones, no old row raised.
+  `neue-host/examples/slow.rs` carries a card in forty moves and makes the window smaller and larger again in forty steps of 24,
+  each with a drawing. One slow core, 1920 by 1080, the time 19 in 20 are under, the least of three runs on 25 December:
+
+  | | Measured | Budget |
+  | --- | --- | --- |
+  | A card carried over the deck, a move | 11 ms | 35 |
+  | A card carried over the duel's table, a move | 7 ms | 20 |
+  | The builder's window resized, a step | 60 ms | 180 |
+  | The duel's window resized, a step | 11 ms | 35 |
+  | A turn of the wheel over a script of 2,000 lines, three windows open in the World | 11 ms | 35 |
+
+  The builder's step is the dear one, about 17 a second on such a core: every card there has a new size, so each is drawn
+  again. The builder's laying out is a small part of it (17.0 million instructions, above).
+  The World's row adds some 35 MB to the most memory held in the run (221 to 258, of 300): the words set lately, which are kept
+  up to a number. Turned through 2,400 times more, the script took no more after the first 400.

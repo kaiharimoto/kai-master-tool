@@ -121,7 +121,7 @@ class UnreadStoresTest {
             onPage { s.addNote(TrialNote("n", "A note", 1L)) }
             delay(100)
             assertEquals(text, file.readText(), "written over")
-            assertTrue("cannot read" in s.problem.orEmpty() && "it is as it was" in s.problem.orEmpty(), "${s.problem}")
+            assertTrue("cannot read" in s.problem.orEmpty() && "It is left as it is" in s.problem.orEmpty(), "${s.problem}")
             assertNull(s.log, "and none of another deck's hands stand in for them")
         }
         // Put back, it is read, and added to.
@@ -237,6 +237,86 @@ class UnreadStoresTest {
         other.renamed("Over it")
         assertTrue(Files.isSymbolicLink(file.toPath()), "written over")
         assertTrue("could not be read just now" in other.saveProblem.orEmpty(), "${other.saveProblem}")
+    }
+
+    /** A change whose save failed is tried again once another is edited, and is in the list meanwhile (B649). */
+    @Test
+    fun aChangeThatCouldNotBeSavedIsNotGivenUp() = runBlocking {
+        val dir = File(root, "present")
+        val present = Presentations(dir)
+        onPage { present.create(Presentation(id = "p-first", name = "First")) }
+        present.renamed("Written")
+        val file = File(dir, "p-first.json")
+        val whole = file.readText()
+        file.writeText("{ not this version's")
+        present.renamed("Not saved")
+        onPage { present.create(Presentation(id = "p-second", name = "Second")) }
+        present.renamed("Of its own")
+        assertEquals("Of its own", PresentCodec.decode(File(dir, "p-second.json").readText())?.name)
+        assertTrue(present.saving && present.saveProblem != null, "still said")
+        onPage { present.reload() }
+        delay(300)
+        assertEquals(setOf("Not saved", "Of its own"), present.library.map { it.name }.toSet())
+        file.writeText(whole)
+        present.renamed("Again")
+        assertEquals("Not saved", PresentCodec.decode(file.readText())?.name)
+        assertTrue(!present.saving && present.saveProblem == null)
+    }
+
+    /** Deleted, the presentation that could not be saved leaves no word behind it, which stops every sync (B994); another's stays. */
+    @Test
+    fun aDeletedPresentationLeavesNoWordOfItsSave() = runBlocking {
+        val dir = File(root, "present")
+        val present = Presentations(dir)
+        fun broken(id: String) = File(dir, "$id.json").writeText("{ not this version's")
+        onPage { present.create(Presentation(id = "p-first", name = "First")) }
+        present.renamed("Written")
+        broken("p-first")
+        present.renamed("Not saved")
+        assertTrue(present.saving && present.saveProblem != null, "said")
+        // Left for another that cannot be saved either: the word is the second's too.
+        onPage { present.create(Presentation(id = "p-second", name = "Second")) }
+        present.renamed("Written")
+        broken("p-second")
+        present.renamed("Not saved either")
+        onPage { present.delete(present.library.first { it.id == "p-first" }) }
+        assertTrue(present.saving && "p-second" in present.saveProblem.orEmpty(), "the other is still unsaved")
+        onPage { present.create(Presentation(id = "p-third", name = "Third")) }
+        present.renamed("Not saved")
+        onPage { present.delete(present.library.first { it.id == "p-third" }) }
+        onPage { present.flushNow() }
+        assertTrue(present.saving && "p-second" in present.saveProblem.orEmpty(), "${present.saveProblem}")
+        onPage { present.delete(present.library.first { it.id == "p-second" }) }
+        assertTrue(!present.saving)
+        assertNull(present.saveProblem)
+        until("taken out") { dir.listFiles().orEmpty().none { it.name.endsWith(".json") } }
+        assertNull(present.saveProblem)
+    }
+
+    /** One deleted while the folder is being read does not come back into the list (B649). */
+    @Test
+    fun aPresentationDeletedWhileTheFolderIsReadStaysGone() = runBlocking {
+        val dir = File(root, "present").apply { mkdirs() }
+        for (n in 1..300) File(dir, "p-$n.json").writeText(PresentCodec.encode(Presentation(id = "p-$n", name = "Made up $n")))
+        val present = Presentations(dir)
+        present.ensureLoaded()
+        val gone = HashSet<String>()
+        repeat(20) { k ->
+            onPage {
+                present.reload()
+                present.reload()
+                gone += "p-${k + 1}"
+                present.delete(present.library.first { it.id == "p-${k + 1}" })
+                present.reload()
+            }
+            repeat(15) {
+                delay(4)
+                assertEquals(emptyList(), onPage { present.library.map { it.id }.filter { it in gone } }, "back in the list")
+            }
+        }
+        until("taken out") { (1..20).none { File(dir, "p-$it.json").exists() } }
+        delay(300)
+        assertEquals(280, onPage { present.library.size })
     }
 
     // ---- the duel left in play ------------------------------------------------------------------------------------------------

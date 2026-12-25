@@ -3,6 +3,7 @@
 
 use neue_core::ai::calc::calc;
 use neue_core::ai::card_words::{self, Resolved};
+use neue_core::ai::crew::run_profile;
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::{deck_groups_codec, legality};
@@ -62,8 +63,11 @@ fn calculate(expression: &str) -> Answer {
     }
 }
 
+/// The most items a plan keeps: every part a crew may be given, and room for its own.
+pub(crate) const PLAN_MAX: usize = run_profile::PARTS_MAX + 20;
+
 fn todo(desk: &mut Desk<'_>, items: &[String]) -> Answer {
-    let kept = items.iter().map(|i| kotlin::trim(i)).filter(|i| !i.is_empty()).take(20);
+    let kept = items.iter().map(|i| kotlin::trim(i)).filter(|i| !i.is_empty()).take(PLAN_MAX);
     let todos: Vec<String> = kept.map(String::from).collect();
     let done = todos.iter().filter(|t| t.get(..3).is_some_and(|t| kotlin::equals_ignore_case(t, "[x]"))).count();
     let all = todos.len();
@@ -258,7 +262,7 @@ fn counted(cards: &CardIndex, asked: &Asked<'_>, mut main: Vec<CardId>) -> Reply
         };
         let named = |id: CardId| cards.by_id(id).map(|c| c.name.clone());
         let searchers = |targets: &[CardId]| odds::searchers(&main, cards, targets);
-        let over = Over { main: &main, groups: asked.groups, name: &named, searchers: Some(&searchers) };
+        let over = Over { main: &main, groups: asked.groups, name: &named, searchers: Some(&searchers), known: None };
         if let Some(why) = goal_count::problem(&goal, over) {
             return Answer::fail(format!("{why} Groups: {}.", asked.group_names())).into();
         }

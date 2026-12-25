@@ -468,6 +468,9 @@ pub fn fusion_sets(
             let fit = filters::among(&m.where_, &left, &self.scope);
             let size = i32::try_from(fit.len()).expect("a few");
             for pick in subsets(fit, m.least(), m.most().min(size), self.budget.clone()) {
+                if self.found.is_some() || self.out.len() >= MOST {
+                    return;
+                }
                 if !pick.is_empty() || m.least() == 0 {
                     let more: Vec<i32> = used.iter().chain(&pick).copied().collect();
                     self.assign(i + 1, &more);

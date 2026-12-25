@@ -51,6 +51,8 @@ pub struct Profile {
     pub shingles: HashSet<i64>,
     /// Its name, lowered whole.
     pub name: String,
+    /// What its text says in quotation marks, as cards print an archetype or a name: each one's words between spaces.
+    pub quoted: Vec<String>,
 }
 
 /// `CardLikeness.profile`.
@@ -69,6 +71,7 @@ pub fn profile(card: &Card) -> Profile {
         archetype: card.archetype.as_deref().map(kotlin::lowercase).filter(|a| !kotlin::is_blank(a)),
         shingles: shingles(&text),
         name: kotlin::lowercase(&card.name),
+        quoted: text.split('"').skip(1).step_by(2).map(spaced).collect(),
     }
 }
 
@@ -113,8 +116,8 @@ pub fn score(a: &Profile, b: &Profile) -> f64 {
     };
     let archetype = match (&a.archetype, &b.archetype) {
         (Some(x), Some(y)) if x == y => 1.0,
-        (Some(x), _) if !b.shingles.is_empty() && names(b, x) => 0.6,
-        (_, Some(y)) if !a.shingles.is_empty() && names(a, y) => 0.6,
+        (Some(x), _) if names(b, x) => 0.6,
+        (_, Some(y)) if names(a, y) => 0.6,
         _ => 0.0,
     };
     let text = jaccard(a.shingles.intersection(&b.shingles).count(), a.shingles.len(), b.shingles.len(), 0.0);
@@ -190,10 +193,21 @@ pub fn similar<'a>(targets: &[&Card], pool: &'a [Card], room: &Room<'_>, limit: 
     likes
 }
 
-/// Whether `p`'s text names `word` (an archetype) as a run of its words.
-fn names(p: &Profile, word: &str) -> bool {
-    let wanted = shingles(word);
-    !wanted.is_empty() && wanted.iter().all(|shingle| p.shingles.contains(shingle))
+/// Whether `p`'s text names `archetype`, alone or in a card's name.
+fn names(p: &Profile, archetype: &str) -> bool {
+    let run = spaced(archetype);
+    !kotlin::is_blank(&run) && p.quoted.iter().any(|said| said.contains(&run))
+}
+
+/// The words of `lowered`: its runs of `a` to `z`, `0` to `9` and `'`.
+fn words(lowered: &str) -> impl Iterator<Item = &str> {
+    lowered.split(|c: char| !matches!(c, 'a'..='z' | '0'..='9' | '\'')).filter(|word| !word.is_empty())
+}
+
+/// `spaced`: `text`'s words, a space before and after each, so that a run of them is met whole.
+fn spaced(text: &str) -> String {
+    let lowered = kotlin::lowercase(text);
+    format!(" {} ", words(&lowered).collect::<Vec<_>>().join(" "))
 }
 
 /// `String.hashCode`: each UTF-16 unit added to 31 times the hash, wrapping.
@@ -207,10 +221,7 @@ fn hash_code(text: &str) -> i32 {
 #[must_use]
 pub fn shingles(text: &str) -> HashSet<i64> {
     let lowered = kotlin::lowercase(text);
-    let words: Vec<&str> = lowered
-        .split(|c: char| !matches!(c, 'a'..='z' | '0'..='9' | '\''))
-        .filter(|word| !word.is_empty() && !STOP.contains(word))
-        .collect();
+    let words: Vec<&str> = words(&lowered).filter(|word| !STOP.contains(word)).collect();
     let n = words.len().min(3);
     if n == 0 {
         return HashSet::new();

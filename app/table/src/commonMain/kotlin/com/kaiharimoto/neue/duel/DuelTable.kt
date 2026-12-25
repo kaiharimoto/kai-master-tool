@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.board.DuelPhase
@@ -56,7 +57,6 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelDrop
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelSeats
-import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.DuelVerb
 import com.kaiharimoto.mastertool.core.duel.DuelVerbs
@@ -1136,7 +1136,12 @@ private fun Pings(game: DuelGame, l: DuelLayout, shown: State<List<CardFrame>>) 
         slot?.let { p to it }
     }.forEach { (p, slot) ->
         Box(Modifier.zIndex(80f).offset((slot.left - 5).dp, (slot.top - 5).dp).size((slot.width + 10).dp, (slot.height + 10).dp).border(3.dp, c.ink))
-        Box(Modifier.zIndex(81f).offset(slot.left.dp, (slot.bottom + 6).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+        // On the foot of a card there is no room under, as in the near hand (B124).
+        val under = Modifier.layout { word, room ->
+            val p = word.measure(room.copy(minWidth = 0, minHeight = 0))
+            layout(p.width, p.height) { p.place(0, minOf((slot.bottom + 6).dp.roundToPx(), l.height.dp.roundToPx() - p.height)) }
+        }
+        Box(Modifier.zIndex(81f).offset(slot.left.dp, 0.dp).then(under).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
             Label(when (p.kind) { DuelAction.PING_OK -> "OK?"; DuelAction.PING_NO -> "No"; DuelAction.PING_WAIT -> "Wait"; else -> "Look" })
         }
     }
@@ -1173,6 +1178,17 @@ private fun boxOf(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFr
     }
 }
 
+/** The card the arrows stand on, in words: its name where the person reads it ([readBy]), else how it lies. */
+fun focusName(s: DuelState, uid: Int, viewers: Set<Int>, strip: Pair<Int, PileKind>?, catalog: DuelCatalog): String {
+    val at = s.placeOf(uid)
+    return when {
+        readBy(s, uid, viewers, strip) -> catalog.nameOf(s.cards.getValue(uid))
+        at is Place.Pile && at.kind == PileKind.HAND -> "in hand"
+        at is Place.Zone -> "set"
+        else -> "face-down"
+    }
+}
+
 /**
  * The focus (1.0.87): a ring in ink outside the card or the place — 2 dp of paper, then 2 dp of ink, so it
  * reads on any art and never touches the card — and its tag above it: the coordinate, and the card's name
@@ -1187,15 +1203,7 @@ private fun FocusRing(duels: Duels, s: DuelState, l: DuelLayout, frames: List<Ca
     val box = boxOf(duels, s, l, frames, focus) ?: return
     val uid = DuelFocus.uidAt(s, focus, duels.eyes)
     val coord = DuelFocus.label(focus, duels.bottom)
-    val what = uid?.let { u ->
-        val inst = s.cards.getValue(u)
-        when {
-            viewers.any { DuelSight.sees(s, u, it) } -> duels.catalog.nameOf(inst)
-            s.placeOf(u).let { it is Place.Pile && it.kind == PileKind.HAND } -> "in hand"
-            s.placeOf(u) is Place.Zone -> "set"
-            else -> "face-down"
-        }
-    }
+    val what = uid?.let { focusName(s, it, viewers, duels.strip, duels.catalog) }
     val count = (focus as? DuelFocus.Slot.Pile)?.let { s.seats[it.seat].pile(it.kind).size }
     // What Enter does here, when something waits to be put down or aimed.
     val waiting = duels.picked ?: duels.attacking

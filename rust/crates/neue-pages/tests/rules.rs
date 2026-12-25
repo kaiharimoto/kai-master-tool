@@ -99,6 +99,8 @@ fn what_is_played_is_chosen_in_the_bar_and_genesys_is_tcg_cards_by_points() {
     assert_eq!(app.builder.rules().genesys_cap, Some(100));
     says(&window, "Genesys\u{2026}");
     says(&window, "1 issue");
+    let tip = window.does("action:legality").concat();
+    assert!(tip.contains("An issue stops this deck being played in"), "{tip}");
     window.click("action:play");
     assert_eq!(window.chosen(), ["Genesys"]);
     choose(&mut window, "play", "tcg");

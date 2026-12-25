@@ -149,8 +149,9 @@ fun Field(
     // Focused by a key or by code (the search's `/`), the caret goes to the end as it always has; focused by a press, it is
     // where the press put it.
     val pressing = remember { BooleanArray(1) }
+    val keys = LocalTextFocus.current
     LaunchedEffect(focused) {
-        if (focused && !pressing[0]) field = TextFieldValue(value, TextRange(value.length))
+        if (focused && !pressing[0] && keys?.returned != true) field = TextFieldValue(value, TextRange(value.length))
         // Spent by this change of focus: a press that focused nothing (the field was already focused) counts for no later one.
         pressing[0] = false
     }

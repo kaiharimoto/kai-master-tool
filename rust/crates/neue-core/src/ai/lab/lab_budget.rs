@@ -4,6 +4,7 @@
 //! Parity lane: `harness-lab`.
 
 use crate::ai::chat::Usage;
+use crate::ai::memory::memory_budget::grouped_long as grouped;
 use crate::ai::{double_to_long, long_to_double};
 use crate::kotlinx_class;
 use crate::stored::generated::LabPrefs;
@@ -106,12 +107,6 @@ pub fn on(day: &Day, today: &str) -> Day {
 }
 
 /// Thousands parted by commas, a minus sign counted as a digit, as Kotlin's `chunked(3)` counts it.
-fn grouped(n: i64) -> String {
-    let digits: Vec<char> = n.to_string().chars().rev().collect();
-    let parts: Vec<String> = digits.chunks(3).map(|c| c.iter().collect()).collect();
-    parts.join(",").chars().rev().collect()
-}
-
 fn dollars(cents: f64) -> String {
     let d = cents.round_ties_even() / 100.0;
     let whole = double_to_long(d);

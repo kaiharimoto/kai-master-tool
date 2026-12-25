@@ -8,6 +8,7 @@
 use std::cmp::Ordering;
 
 use super::sync_merges::written;
+use crate::ai::distinct;
 use crate::ai::playbook::playbook::{Play, Playbook};
 use crate::ai::playbook::{playbook_edits, playbook_ids};
 use crate::kotlin;
@@ -67,6 +68,12 @@ pub(super) fn apart(base: &mut Option<Playbook>, mine: &mut Playbook, theirs: &m
 /// or merged away on one side meanwhile, that is said of it and never of the other. Gives the ids it no longer has.
 fn follow(base: &mut Playbook, mine: &mut Playbook, theirs: &mut Playbook) -> Vec<String> {
     let had = base.clone();
+    let (ours, others) = (strangers(&had, mine, theirs), strangers(&had, theirs, mine));
+    for (side, ids) in [(&mut *theirs, ours), (&mut *mine, others)] {
+        for (id, to) in ids {
+            rename(side, &id, &to);
+        }
+    }
     let mut follows = Vec::new();
     for was in had.entries.iter().filter(|e| playbook_ids::shared(&e.id)) {
         let id = &was.id;
@@ -95,6 +102,16 @@ fn follow(base: &mut Playbook, mine: &mut Playbook, theirs: &mut Playbook) -> Ve
         follows.push(id.clone());
     }
     follows
+}
+
+/// The entries of `other` that `one` cannot mean by its forwards, each with an id of its own to have: Sleep merged away there
+/// what never left that device, or into it, and what has its old id here is another's. Told of the base both started from.
+fn strangers(base: &Playbook, one: &Playbook, other: &Playbook) -> Vec<(String, String)> {
+    let forwards = |book: &Playbook, id: &str| book.forwards.0.iter().any(|(of, _)| of == id);
+    let known = |id: &str| at(base, id).is_some() || at(one, id).is_some() || forwards(base, id) || forwards(other, id);
+    let named = one.forwards.0.iter().map(|(of, _)| of).chain(one.forwards.0.iter().map(|(_, into)| into));
+    let ids = distinct(named.filter(|id| playbook_ids::shared(id) && !known(id)).cloned());
+    ids.into_iter().filter_map(|id| at(other, &id).map(|e| (id.clone(), playbook_ids::apart(e)))).collect()
 }
 
 /// Whether `own`, what one side has under the id of `was`, is that entry still and not the `other` side's; or is none at all.

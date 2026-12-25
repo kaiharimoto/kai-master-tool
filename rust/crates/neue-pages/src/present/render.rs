@@ -35,6 +35,7 @@ use super::pictures::{self, SlidePictures};
 use super::show::Playing;
 use super::stand::{self, Place};
 use crate::faces::Faces;
+use crate::rules::ListWorn;
 use crate::work::{Asked, Tell};
 
 /// The video's pictures (`RenderRequest`): full HD.
@@ -55,6 +56,8 @@ pub struct Props {
     pub art: Vec<(i32, Option<Image>)>,
     /// Whose picture is another's, by the card's passcode.
     pub worn: HashMap<i32, i32>,
+    /// The list they wear in their corners.
+    pub(crate) list: ListWorn,
 }
 
 /// How far a video is.
@@ -137,6 +140,7 @@ struct Held {
     faces: Faces,
     cards: HashMap<i32, Card>,
     arts: Vec<(i32, i32)>,
+    list: ListWorn,
     files: Files,
     pictures: SlidePictures,
     without: RefCell<HashSet<String>>,
@@ -165,7 +169,8 @@ impl Shows for Held {
 
     fn card(&self, canvas: &Canvas, id: i32, size: (i32, i32)) {
         if let Some(card) = self.cards.get(&id) {
-            stand::face(canvas, (&self.kit, &self.faces), card, (&self.arts, Place::Out), size);
+            let worn = (card, self.list.corner(card));
+            stand::face(canvas, (&self.kit, &self.faces), worn, (&self.arts, Place::Out), size);
         }
     }
 }
@@ -337,6 +342,7 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
         faces,
         cards: props.cards,
         arts,
+        list: props.list,
         files: order.files.clone(),
         pictures: SlidePictures::new(pictures::SHELF),
         without: RefCell::default(),
@@ -348,7 +354,7 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
     let (mut video, codec) = order.studio.video(&place(HALF)?, &shape, sound.as_deref(), &wanted)?;
     let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).ok_or("there is no room to draw it")?;
-    let walk = render_plan::walk(take, take.fps, Cursor::new(0, 0)).map_err(|_| "it has no frames a second")?;
+    let walk = render_plan::walk(take, take.fps, Cursor::new(0, 0));
     let (begun, mut camera, mut last) = (Instant::now(), None, None::<(TakeState, i64)>);
     let mut pixels = Arc::new(Vec::new());
     for frame in walk {

@@ -5,7 +5,7 @@
 
 use std::cmp::Ordering;
 
-use crate::kotlin::{self, NumberFormatError};
+use crate::kotlin;
 use crate::stored::generated::StartPrefs;
 use crate::update::AppVersion;
 
@@ -151,36 +151,25 @@ impl Default for StartState {
 /// `current` is this build's version on its track (`android` says which). A new install, nothing seen and no decks, gets
 /// everything that is not done; an update gets what arrived after `prefs.seen`, everything when that is empty. Opening the
 /// same version again offers nothing.
-///
-/// # Errors
-///
-/// Where Kotlin throws: a version with a number too long to be read ([`AppVersion::parse`]).
-pub fn pending(
-    current: &str,
-    prefs: &StartPrefs,
-    state: &StartState,
-    android: bool,
-) -> Result<Vec<StartStep>, NumberFormatError> {
+#[must_use]
+pub fn pending(current: &str, prefs: &StartPrefs, state: &StartState, android: bool) -> Vec<StartStep> {
     pending_in(current, prefs, state, |step| Some(if android { step.apk() } else { step.desk() }))
 }
 
 /// [`pending`] on a track of its own: `arrived` says which of its versions brought a step, and none for one it has not got
 /// yet, which only somebody new is told of. The preview's versions are not Kotlin's, so its steps arrive in others.
-///
-/// # Errors
-///
-/// Where [`pending`] does.
+#[must_use]
 pub fn pending_in(
     current: &str,
     prefs: &StartPrefs,
     state: &StartState,
     arrived: impl Fn(StartStep) -> Option<&'static str>,
-) -> Result<Vec<StartStep>, NumberFormatError> {
-    let now = AppVersion::parse(current)?;
-    let seen = AppVersion::parse(&prefs.seen)?;
+) -> Vec<StartStep> {
+    let now = AppVersion::parse(current);
+    let seen = AppVersion::parse(&prefs.seen);
     let never_seen = kotlin::is_blank(&prefs.seen);
     if !never_seen && seen.compare(&now) != Ordering::Less {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let new = is_new(prefs, state);
     let mut steps = Vec::new();
@@ -188,7 +177,7 @@ pub fn pending_in(
         let offered = match arrived(step) {
             None => new,
             Some(arrived) => {
-                let arrived = AppVersion::parse(arrived)?;
+                let arrived = AppVersion::parse(arrived);
                 let since = never_seen || arrived.compare(&seen) == Ordering::Greater;
                 new || (!step.new_only() && since && arrived.compare(&now) != Ordering::Greater)
             }
@@ -197,7 +186,16 @@ pub fn pending_in(
             steps.push(step);
         }
     }
-    Ok(steps)
+    steps
+}
+
+/// `StartSteps.seen`: what the version last seen becomes once `current` has opened: it only rises, so that an older version
+/// opened over newer settings leaves the newer one's setup as it was (B110).
+#[must_use]
+pub fn seen(kept: &str, current: &str) -> String {
+    let newer =
+        !kotlin::is_blank(kept) && AppVersion::parse(kept).compare(&AppVersion::parse(current)) == Ordering::Greater;
+    if newer { kept } else { current }.to_string()
 }
 
 /// `StartSteps.isNew`: whether this is a new install: no version ever opened here, and no decks.

@@ -589,6 +589,18 @@ internal object ParityGoldfish {
         val twice = "Example Scout, Example Call"; val spring = "Example Call: activate: Special Summon from the Deck"
         on("its trigger before its next step", line(twice, "2 Example Scout on the field; Example Lamp in hand", "Example Scout: Normal Summon", spring, "Example Scout: Special Summoned"), shelf, d); on("its effect after another step", line("$twice, Example Lamp", "Example Scout on the field", "Example Call: activate: Special Summon Example Scout", "Example Lamp: Normal Summon", "Example Scout: activate its effect"), shelf, d)
         on("many moves between", line("Pond Net, Pond Net, Pond Net", "Pond Sage on the field", net, net, net, call, call, call), budget = 3_000); on("no Fusion Summon", line("Pond Caller", sage, "Pond Caller: Fusion Summon Pond Sage")); on("a Fusion Summon of what comes", line("Pond Caller", sage, "Pond Sage: Fusion Summon"))
+        // A Fusion or a Ritual Summon is one, of the card or by its effect.
+        val fuses = deck(r.SCOUT to 3, r.LAMP to 3, r.FUSION to 3, r.RITE to 3, r.ORACLE to 3, STONE to 25)
+        val fused = GoldfishDeck(fuses, listOf(r.CHIMERA), id = "fuses")
+        val fusing = shelfFor(fuses + fused.extra)
+        val chimera = "Example Chimera on the field"; val oracle = "Example Oracle on the field"
+        val toFuse = "Example Fusion, Example Scout, Example Lamp"; val toRite = "Example Rite, Example Oracle, Example Scout, Example Lamp"
+        for ((n, steps) in listOf(
+            "of the card" to listOf("Example Fusion: activate", "Example Chimera: Fusion Summon"), "by the card" to listOf("Example Fusion: Fusion Summon Example Chimera"), "of the card alone" to listOf("Example Chimera: Fusion Summon"),
+            "by the card, then come" to listOf("Example Fusion: Fusion Summon", "Example Chimera: it comes"), "said twice" to listOf("Example Fusion: Fusion Summon", "Example Chimera: Fusion Summon"), "called a Ritual Summon" to listOf("Example Fusion: activate", "Example Chimera: Ritual Summon"), "with no kind" to listOf("Example Fusion: activate", "Example Chimera: comes out"),
+        )) on("a Fusion Summon $n", line(toFuse, chimera, *steps.toTypedArray()), fusing, fused)
+        for ((n, steps) in listOf("of the card" to listOf("Example Rite: activate", "Example Oracle: Ritual Summon"), "by the card" to listOf("Example Rite: Ritual Summon Example Oracle"), "called a Fusion Summon" to listOf("Example Rite: activate", "Example Oracle: Fusion Summon"))) on("a Ritual Summon $n", line(toRite, oracle, *steps.toTypedArray()), fusing, fused)
+        on("a spell on the field is no Fusion Summon", line("Pond Net, Pond Caller", sage, "Pond Net: Fusion Summon", call)); on("a Ritual Summon of what comes", line("Pond Caller", sage, call, "Pond Sage: Ritual Summon"))
         // Lines of cards put in any order, most of them wrong.
         val m = SplitMix(63)
         repeat(50) { i ->

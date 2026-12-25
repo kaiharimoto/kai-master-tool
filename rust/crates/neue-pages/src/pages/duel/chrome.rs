@@ -7,6 +7,7 @@ use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::record::duel_results::{self, ending};
 use neue_core::duel::seats::DuelSeats;
 use neue_core::duel::state::{DuelState, PileKind};
+use neue_core::duel::text::shortcut_window;
 use neue_core::duel::text::words;
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::{self, DeskAction};
@@ -42,6 +43,8 @@ const BATTLE_CHIP_W: f32 = 176.0;
 const VERB_STRIP_W: f32 = 168.0;
 /// The verb strip's layer: over everything the table draws but a card being carried and the drop's highlight.
 const VERB_Z: f32 = 85.0;
+/// The band over the near hand: over the coin and the die too, whose home at a desk reaches into it (B921).
+const BAND_Z: f32 = super::dice::DICE_Z + 1.0;
 const LP_PAD_W: f32 = 340.0;
 const LP_PAD_H: f32 = 92.0;
 /// A finger's pad: a line's × and changes a line high.
@@ -278,7 +281,7 @@ pub(super) fn band(v: &View<'_>, out: &mut Layers<'_>, words: &str, cancel: (&st
     }
     row.push(action(kit, cancel.0, "Cancel", ActionStyle::default(), Some(cancel.1)));
     out.put(
-        Z_STRIP + 3.0,
+        BAND_Z,
         (l.field.left, hand.top),
         Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
             Modifier::Width(kit.px(l.field.width)),
@@ -501,7 +504,7 @@ pub(super) fn verb_menu(app: &App, duels: &Duels, uid: i32, both: bool) -> Optio
 }
 
 /// `VerbStrip`: what the selected card can do, standing beside it: right of the card where there is room, else left; above a
-/// card in the hand.
+/// card in the hand, or below it, and never over it.
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
@@ -529,26 +532,22 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let px = kit.density;
     let down = kit.px(4.0);
     let name = "scroll:duel:verbs";
-    let strip = Node::column(0, Bias::START, rows).outside(vec![
-        Modifier::HeightIn(0, ((l.height - 8.0) * px).max(0.0) as i32),
+    let inside = Node::column(0, Bias::START, rows).with(Modifier::Padding(0, down, 0, down));
+    let size = measure(&inside, Constraints::up_to(kit.px(VERB_STRIP_W), INFINITY)).bounds;
+    let anchor = seen_box(f);
+    let in_hand = matches!(s.place_of(uid), Some(Place::Pile(p)) if p.kind == PileKind::Hand);
+    let [left, top, width, height] = [anchor.left, anchor.top, anchor.width, anchor.height].map(|v| v * px);
+    let menu = (kit.px(VERB_STRIP_W) as f32, size.height as f32);
+    let table = (l.width * px, l.height * px);
+    let slot = shortcut_window::menu(table, &Slot { left, top, width, height }, menu, in_hand, px);
+    let at = (slot.left as i32, slot.top as i32);
+    let strip = inside.outside(vec![
+        Modifier::HeightIn(0, slot.height as i32),
         Modifier::Width(kit.px(VERB_STRIP_W)),
         over(kit),
         Modifier::Named(name.into()),
         Modifier::VerticalScrolled(0, v.app.scrolled(name)),
-        Modifier::Padding(0, down, 0, down),
     ]);
-    let size = measure(&strip, Constraints::up_to(INFINITY, INFINITY)).bounds;
-    let anchor = seen_box(f);
-    let in_hand = matches!(s.place_of(uid), Some(Place::Pile(p)) if p.kind == PileKind::Hand);
-    let (w, h, gap) = (size.width as f32, size.height as f32, 6.0 * px);
-    let (most_w, most_h) = (l.width * px, l.height * px);
-    let (x, y) = if in_hand {
-        (anchor.center_x() * px - w / 2.0, anchor.top * px - h - gap)
-    } else {
-        let (right, left) = (anchor.right() * px + gap, anchor.left * px - gap - w);
-        (if right + w <= most_w - 4.0 * px || left < 0.0 { right } else { left }, anchor.top * px)
-    };
-    let at = (x.clamp(0.0, (most_w - w).max(0.0)) as i32, y.clamp(0.0, (most_h - h).max(0.0)) as i32);
     // It is read with the card it is of, not after the whole table.
     let nth = v.scene.frames.iter().position(|own| own.uid == uid);
     let strip = strip.outside(nth.map(|nth| Modifier::Read(super::table::read(nth) + 1)).into_iter().collect());
@@ -610,6 +609,11 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
             Modifier::Padding(pad, pad, pad, pad),
         ]),
     );
+}
+
+/// Whether the duel has ended, whichever way.
+pub(super) fn is_over(s: &DuelState) -> bool {
+    s.conceded.is_some() || ending(s).is_some()
 }
 
 /// `Duels.canConcede`: a duel of two that is still on.

@@ -228,8 +228,8 @@
     else if (trigger) restore(trigger);
   }
   window.addEventListener('popstate', event => {
-    const hit = document.getElementById(event.state?.guideCard || '');
-    const focus = document.getElementById(event.state?.guideFocus || '');
+    const hit = event.state?.guideCard ? document.getElementById(event.state.guideCard) : null;
+    const focus = event.state?.guideFocus ? document.getElementById(event.state.guideFocus) : null;
     // The browser finishes restoring the previous fragment's focus after popstate.
     setTimeout(() => {
       if (trigger) restore(trigger);

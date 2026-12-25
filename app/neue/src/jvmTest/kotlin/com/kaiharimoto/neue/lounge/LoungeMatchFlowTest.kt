@@ -47,7 +47,13 @@ class LoungeMatchFlowTest {
         keep = { _, g -> kept += g },
         record = { recorded += it },
         legality = { LoungeLegality("TCG") { d -> if (CardId(666) in d.main) listOf("Forbidden Card is Forbidden") else emptyList() } },
+        endStands = STANDS,
     )
+
+    private companion object {
+        /** How long a game's end stands here: long enough for a slip to be taken back on a slow machine. */
+        const val STANDS = 3_000L
+    }
 
     private inner class Member {
         val heard = LinkedBlockingQueue<LoungeWire>()
@@ -157,6 +163,16 @@ class LoungeMatchFlowTest {
         assertEquals(1, two.active)
         assertEquals(1, recorded.size)
         assertEquals(DuelResult.LOUNGE, recorded.single().kind)
+        // A slip of Ash's own life points to 0 is no game lost while it can be taken back (B211).
+        ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Lp(0, set = 0)))))
+        mira.next<LoungeWire.Said> { "The game is over" in it.text }
+        ash.say(LoungeWire.Table(Wire.TakeBack(ask = true)))
+        mira.say(LoungeWire.Table(Wire.TakeBack(ask = false, yes = true)))
+        ash.table { (it.seats.getOrNull(0)?.lp ?: 0) > 0 }
+        Thread.sleep(STANDS + 500)
+        assertEquals(1, recorded.size)
+        assertEquals(listOf(0, 1), main { host.lounge.room(room)!!.match!!.wins })
+        assertTrue(main { host.lounge.room(room)!!.playing })
         // Ash concedes again: Mira wins the match, two games to none.
         ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Concede(0)))))
         eventually { host.lounge.room(room)!!.match?.over == true }

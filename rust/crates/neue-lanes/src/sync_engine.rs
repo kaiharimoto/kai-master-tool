@@ -5,8 +5,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use crate::sums as sha256;
 use neue_core::sync::hash_order::HashOrdered;
-use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, LocalItem, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_parity::{from_hex, to_hex};

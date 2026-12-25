@@ -13,7 +13,9 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.mapper.train.MapperTrainPrefs
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
 import com.kaiharimoto.mastertool.core.backup.BackupRoom
+import com.kaiharimoto.mastertool.core.backup.Backups
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.start.StartPrefs
@@ -37,6 +39,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.zip.ZipFile
 import kotlin.test.Test
@@ -160,6 +165,23 @@ class BackupRoundTripTest {
         if (memoryWas != null) memory.writeText(memoryWas) else memory.delete()
         trials.parentFile.deleteRecursively()
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
+    }
+
+    /** B184: what is put back counts as changed now, so it goes to the other devices: said before it is, and only where they are. */
+    @Test
+    fun whoSyncsIsToldThatTheOtherDevicesGetItToo() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        fun sync(service: String) = h.neue.update { it.copy(sync = it.sync.copy(service = service)) }
+        val before = h.neue.prefs.sync.service
+        try {
+            sync(SyncPrefs.OFF)
+            assertTrue(h.backups.restores.endsWith("backed up first."), h.backups.restores)
+            sync(SyncPrefs.FOLDER)
+            assertTrue("your other devices get what is put back too" in h.backups.restores, h.backups.restores)
+        } finally {
+            sync(before)
+        }
     }
 
     /** B514: a document this version cannot read went into a backup as an empty one, and an unreadable Prep was put back over a good one. */
@@ -364,5 +386,63 @@ class BackupRoundTripTest {
         System.getenv("NEUE_BACKUP_SAID")?.let { File(it).writeText("backup: $said\n") }
     }
 
+    /** B116: it failed without a word, and the version was marked as backed up, so it was never tried again. */
+    @Test
+    fun aBackupThatCannotBeMadeBeforeANewVersionSaysSoAndIsTriedAgain() {
+        if (!inTestsFolder()) return
+        // A day of its own, before every other backup in this folder, so it takes none of their places.
+        val at = 86_400_000L * 400
+        val h = TestHolders.make(scope, clock = { at })
+        val b = h.backups
+        runBlocking { h.deps.deckRepository.save("b116-" + UUID.randomUUID(), "Kept", Deck(listOf(14558127).map(::CardId), emptyList(), emptyList()), null, notes = "") }
+        b.dir.mkdirs()
+        val marker = File(b.dir, "last-version.txt").apply { writeText("0.0.1") }
+        val owed = File(b.dir, "owed.txt").apply { delete() }
+        val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        // A folder with something in it stands where the backup goes, which no system lets a file replace.
+        val inTheWay = File(b.dir, Backups.fileName(stamp, "Before ${Platform.version} (from 0.0.1)"))
+        File(inTheWay, "held").apply { parentFile.mkdirs(); writeText("x") }
+        try {
+            b.onOpen()
+            waitFor("it said so") { h.neue.note?.message.orEmpty().startsWith("A backup could not be made: ") }
+            waitFor("it is done") { b.working == null }
+            assertTrue(h.neue.note?.message.orEmpty().endsWith(". Neue tries again when it next opens"), h.neue.note?.message)
+            // Who was here is written all the same, since the Rust app's start goes by it; what is owed is beside it.
+            assertEquals(Platform.version, marker.readText())
+            assertEquals("0.0.1", owed.readText())
+            assertTrue(b.dir.list().orEmpty().none { it.endsWith(".tmp") }, "nothing half made is left")
+
+            inTheWay.deleteRecursively()
+            b.onOpen()
+            waitFor("nothing is owed") { !owed.exists() }
+            assertTrue(inTheWay.isFile, "after the backup was made")
+        } finally {
+            inTheWay.deleteRecursively()
+        }
+    }
+
     private fun File.readTextOrNull(): String? = takeIf { it.isFile }?.readText()
+
+    /** B109: the second took the first one's name and its place. */
+    @Test
+    fun twoBackupsForOneReasonInOneMinuteAreBothKept() {
+        if (!inTestsFolder()) return
+        // The oldest of all in this folder, so two others may have to go for them: a folder of its own ten years on.
+        val at = 86_400_000L * 36_500
+        val b = TestHolders.make(scope, clock = { at }).backups
+        val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        fun made() = b.dir.listFiles().orEmpty().filter { it.name.startsWith(stamp) }.sortedBy { it.name }
+        try {
+            b.backUpNow()
+            waitFor("the first") { made().size == 1 && b.working == null }
+            val first = made().single().readBytes()
+            b.backUpNow()
+            waitFor("the second") { made().size == 2 && b.working == null }
+            assertEquals(listOf("$stamp By hand.nmtbackup", "$stamp By hand_2.nmtbackup"), made().map { it.name })
+            assertTrue(first.contentEquals(made().first().readBytes()), "the first is as it was")
+            assertEquals(listOf("By hand", "By hand"), b.list().filter { it.file.name.startsWith(stamp) }.map { it.manifest.reason })
+        } finally {
+            made().forEach(File::delete)
+        }
+    }
 }

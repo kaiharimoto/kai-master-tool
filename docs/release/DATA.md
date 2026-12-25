@@ -145,6 +145,28 @@ byte there changes. What the app itself does on the person's own data is written
   devices have comes back, and nothing they wrote since is undone. One single file that is gone is still read as deleted, since
   nothing tells it from one that was.
 
+### A year of use on several devices
+
+`tools/rewrite/two-years.sh`, on 25 December 2026, over the sync of `9e48e2717`. Made-up data: 1,540 files a device, a synced folder whose files
+arrive late and out of order, two devices that change one thing at once, edits during a sync, syncs cut short. After every round all
+devices have to hold the same, with everything in it that anybody wrote and nobody took out.
+
+| Devices | Rounds | Edits | Lost |
+| --- | --- | --- | --- |
+| Rust, Rust | 44 | 757 | 0 |
+| Kotlin, Kotlin | 53 | 906 | 0 |
+| Kotlin, Rust | 52 | 908 | 0 |
+| Three devices, both apps | 29 | 551 | 0 |
+| A Kotlin app from before this sync, beside Rust | 35 | 666 | 7 |
+| The same, three devices | 24 | 494 | 6 |
+
+**So every device is updated before two are used at once.** Each of the 13 is one of two changes made to the same thing before either device had seen the
+other's: a file of a deck another device deleted, a line of Ai's memory, a list of Prep's games. An app from before says nothing of what
+its change was made from, so the newer stands alone, as it did between two of those apps (`docs/rust/BUGS.md`, B900).
+
+The Kotlin, Rust play counted one file as changed by nobody. It was a card's effect, which the app makes again when its script
+is changed; the play had changed the script.
+
 ### What was only opened over
 
 The others were found as they were, which shows that opening the app harms none of them. It does not show that the Rust app
@@ -186,7 +208,7 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 | Store | What the test does |
 | --- | --- |
 | `ai/crews/*/log.jsonl`, `wrote.json` | **Done.** A write that waits is kept, and one taken back. A crew Kotlin was cut off in goes on, and its scout ends with a report |
-| `ai/crewhistory/*/*.json` | A second crew ends beside the first |
+| `ai/crewhistory/*/*.json` | A second crew ends beside the first. Thirty days after its end it is deleted with its log, and `ended-*.jsonl` beside it keeps a line of it (B814) |
 | `ai/schedules.json`, `ai/run/confirmed.json` | **Done** for one turned off. One confirmed under Kotlin is not asked about again: not tried |
 | `ai/run/routes-seen.json` | A new route is said once, and an old one not again |
 | `ai/swarm/*/` but the journal | **Done.** A campaign goes on from its log with the unit that was at work queued again, and a draft held for the person is kept by them |

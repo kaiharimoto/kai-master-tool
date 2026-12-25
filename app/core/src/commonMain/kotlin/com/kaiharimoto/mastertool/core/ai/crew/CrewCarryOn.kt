@@ -73,21 +73,41 @@ object CrewCarryOn {
         val words = when {
             outOfSteps -> "You ran out of rounds mid-work and the swarm's budget is not spent: carry on where you were." +
                 if (open.isNotEmpty()) " Still open: $todo." else ""
-            else -> "Not done yet — still open: $todo. Carry on, and mark each part [x] in your plan (todo_write) once it is done."
+            else -> "Not done yet — still open: $todo. Carry on, and mark each part [x] in your plan (todo_write), in its own words, once it is done."
         }
         return Next.Cue(lead(words), next)
     }
 
     /** The profile's parts not marked done in [plan], then the plan's own open items, each once. */
     fun open(parts: List<String>, plan: List<String>): List<String> {
-        val done = plan.filter { done(it) }.map { body(it).lowercase() }
-        val partsOpen = parts.map { it.trim() }.filter { it.isNotEmpty() }.filter { p -> done.none { d -> p.lowercase() in d } }
+        val own = parts.map { it.trim() }.filter { it.isNotEmpty() }
+        val keys = own.map(::key)
+        // An item is one part's: the one it says the most of, so "Siding - going second" is not "Siding" where both are parts.
+        val done = plan.filter { done(it) }.mapNotNull { item ->
+            key(body(item)).let { d -> keys.filter { k -> d == k || TAILS.any { d.startsWith(k + it) } }.maxByOrNull { it.length } }
+        }.toSet()
+        val partsOpen = own.filter { key(it) !in done }
         val planOpen = plan.filter { !done(it) }.map { body(it) }.filter { it.isNotEmpty() }
         return (partsOpen + planOpen).distinctBy { it.lowercase() }
     }
 
     /** The plan a run begins with when its profile has parts: each part to do. */
     fun seed(parts: List<String>): List<String> = parts.map { it.trim() }.filter { it.isNotEmpty() }.map { "[ ] $it" }
+
+    /**
+     * What an item or a part says, however it is written: its case, its number ("2. ") and its closing stop aside. An item is
+     * a part's own when it says the same, alone or with what came of it after a dash or in brackets ([TAILS]) — never when it
+     * only holds the part's words: "[x] Read the siding notes" ended a crew whose part "Siding" was never begun (B417).
+     */
+    private fun key(words: String): String {
+        val said = words.replace("*", "").trim().lowercase()
+        val number = said.takeWhile { it in '0'..'9' }
+        val rest = said.drop(number.length)
+        val bare = if (number.isNotEmpty() && (rest.startsWith(". ") || rest.startsWith(") "))) rest.drop(2).trim() else said
+        return bare.trimEnd('.', ':', ';', ',').trim().ifEmpty { said }
+    }
+
+    private val TAILS = listOf(" \u2014 ", " \u2013 ", " - ", " (")
 
     private fun done(item: String): Boolean = item.trimStart().let { it.startsWith("[x]", ignoreCase = true) }
 

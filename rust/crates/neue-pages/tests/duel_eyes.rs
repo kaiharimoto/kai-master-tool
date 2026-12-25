@@ -13,6 +13,7 @@ use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
+use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -253,6 +254,41 @@ fn a_card_carried_from_a_hidden_hand_says_nothing_of_what_it_is() {
     }
 }
 
+/// One's own Deck laid open is read card by card, by the pointer and by the keys, as its faces are drawn there; closed, the
+/// same card says nothing. The other seat's Deck laid open says nothing at all, nor does a card never told to this table (B920).
+#[test]
+fn ones_own_open_deck_is_read_and_nobody_elses() {
+    let (mut t, theirs, ours) = apart(Form::Desk, (1920, 1080), 1.0);
+    // Nothing of the near seat's stands on the table to be named by: its hand goes back on top, where it is remembered.
+    for uid in t.hand(0) {
+        t.put(uid, onto(0, PileKind::Deck));
+    }
+    let read = |t: &mut Table, uid: i32| {
+        t.duels(|d, _| d.inspected = Some(uid));
+        t.window.hands.lay_out();
+    };
+    let (mine, other) = (t.pile(0, PileKind::Deck)[20], t.pile(1, PileKind::Deck)[20]);
+    t.duels(|d, _| d.open_pile(0, PileKind::Deck));
+    read(&mut t, mine);
+    assert!(t.window.says(&ours) && !t.window.says("A face-down card"), "{:?}", t.window.said());
+    let slot = FocusSlot::PileCard(0, PileKind::Deck, 20);
+    t.duels(|d, app| d.focus_on(app, Some(slot)));
+    t.window.hands.lay_out();
+    assert!(!t.window.mentions("face-down"), "the keys' tag names it too: {:?}", t.window.said());
+    // Theirs, read while one's own lies open.
+    t.duels(|d, _| d.clear_focus());
+    read(&mut t, other);
+    assert!(t.window.says("A face-down card"));
+    silent(&t, &theirs, "theirs read, one's own open");
+    t.duels(|d, _| d.close_strip());
+    read(&mut t, mine);
+    assert!(t.window.says("A face-down card") && !t.window.says(&ours), "closed: {:?}", t.window.said());
+    t.duels(|d, _| d.open_pile(1, PileKind::Deck));
+    read(&mut t, other);
+    assert!(t.window.says("A face-down card"));
+    silent(&t, &theirs, "their Deck open and read");
+}
+
 /// A material is on the table for both to read, as Kotlin's `DuelSight` has it, its monster set or not.
 #[test]
 fn a_material_is_everyones_and_its_set_monster_is_not() {
@@ -328,7 +364,7 @@ fn replayed(form: Form, size: (i32, i32), density: f32) {
     t.duels(|d, _| d.delete_step());
     t.duels(|d, _| d.annotate("a word here"));
     silent(&t, &theirs, "a step cut and a note written");
-    t.duels(|d, _| d.branch());
+    t.duels(|d, app| d.branch(app));
     silent(&t, &theirs, "played on from");
 }
 
@@ -371,10 +407,41 @@ fn a_guests_table_names_nothing_the_host_has_not_shown() {
             t.duels(|d, _| d.open_pile(0, kind));
             silent(&t, &hosts, "a pile of theirs open");
         }
+        // Its own Deck open: the host never told it what lies there, so each card is a face-down one and no unknown one.
+        t.window.hands.dispatch(Input::Left);
+        t.duels(|d, _| d.open_pile(1, PileKind::Deck));
+        let deck = t.pile(1, PileKind::Deck);
+        assert!(!deck.is_empty() && t.state().card(deck[0]).is_some_and(|c| c.code == 0));
+        for uid in deck.into_iter().take(3) {
+            t.duels(|d, _| d.inspected = Some(uid));
+            assert!(t.window.says("A face-down card"), "{:?}", t.window.said());
+        }
         t.window.hands.app.update_settings(|s| s.duel.two_sided = false);
         t.duels(|_, _| ());
         silent(&t, &hosts, "one side of the table");
     }
+}
+
+/// A card read in one's own open Deck is the other seat's to read neither as the table is turned nor as their own is open.
+#[test]
+fn a_card_read_in_an_open_deck_is_shut_as_the_table_is_turned() {
+    let (mut t, theirs, ours) = apart(Form::Desk, (1920, 1080), 1.0);
+    let top = t.pile(0, PileKind::Deck)[0];
+    t.duels(|d, _| {
+        d.open_pile(0, PileKind::Deck);
+        d.inspected = Some(top);
+    });
+    let panel = |t: &Table| t.window.said().iter().filter(|w| **w == "A face-down card").count();
+    assert_eq!(panel(&t), 0, "it is read");
+    t.duels(|d, app| d.swap(app));
+    assert_eq!((t.bottom(), panel(&t)), (1, 1));
+    silent(&t, &ours, "the table turned");
+    t.duels(|d, _| d.open_pile(1, PileKind::Deck));
+    silent(&t, &ours, "their own Deck open");
+    assert!(t.everything().iter().any(|w| w.contains(&theirs)));
+    t.duels(|d, app| d.swap(app));
+    silent(&t, &theirs, "turned back");
+    assert_eq!(panel(&t), 1, "and it is shut there too");
 }
 
 /// What the near seat does to cards it has not seen, kept as a combo from the dialog and from the log's own lines, and played

@@ -114,6 +114,13 @@ object DeckVersions {
 
     const val UNKNOWN = "an unknown version"
 
+    /**
+     * The version of the same deck that [v] was changed from, with its number; null for the first kept. A duplicate's first
+     * came from another deck's, whose print is its own too: it was changed from none of this deck's (B74).
+     */
+    fun changedFrom(v: DeckVersion, versions: List<DeckVersion>): Pair<Int, DeckVersion>? =
+        if (v.parentDeck != null) null else numbered(versions).firstOrNull { it.second.print == v.parent }
+
     /** One card's change between two versions: [section], [card] by its canonical passcode, and copies (+ in, − out). */
     data class Change(val section: DeckSection, val card: CardId, val delta: Int)
 

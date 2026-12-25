@@ -126,7 +126,9 @@ impl Shootouts {
             return app.note(unread);
         };
         // Proofs that say nothing this version knows are as little an empty list.
-        let Some(was) = ledger::read_or_none(proofs.as_deref()) else { return app.note(unread) };
+        let Some(was) = ledger::read_or_none(proofs.as_deref()) else {
+            return app.note(crate::tools::unknown(&ledger::path(&deck)));
+        };
         let doc = guide
             .as_deref()
             .filter(|text| !neue_core::kotlin::is_blank(text))
@@ -143,7 +145,7 @@ impl Shootouts {
             Ok(text) => {
                 worker::write(&root, &guide_path, &next.render()).or_else(|| worker::write(&root, &ledger_path, &text))
             }
-            Err(why) => Some(format!("{why:?}")),
+            Err(why) => Some(format!("{why}")),
         };
         if let Some(why) = failed {
             put_back(&root, &guide_path, guide.as_deref());

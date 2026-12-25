@@ -161,8 +161,7 @@ impl Center {
             unattended::ALIVE_SECONDS
         );
         // The way back puts the build back and never the database, which only ever goes up.
-        let schema = unattended::schema_changes(&Map(read), &current, &version)
-            .map_err(|why| format!("Not installed: {why}"))?;
+        let schema = unattended::schema_changes(&Map(read), &current, &version);
         let schema_words = if schema.is_empty() {
             String::new()
         } else {

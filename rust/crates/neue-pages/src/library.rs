@@ -268,7 +268,7 @@ pub fn save(library: &Database, state: &mut BuilderState) -> Result<(), String> 
     let notes = decks::by_id(library, &id).map_err(|why| why.to_string())?;
     let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
     decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| why.to_string())?;
-    state.deck_id = Some(id);
+    state.stand_on(Some(id));
     state.extended = extended;
     state.dirty = false;
     Ok(())
@@ -379,7 +379,7 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
 #[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
-    if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
+    if app.library.is_none() || !state.unkept() {
         return true;
     }
     match save_builder(app) {

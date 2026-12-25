@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.prep
 
+import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.mastertool.core.world.MatchMath
 import kotlin.math.abs
 import kotlin.math.pow
@@ -88,6 +89,45 @@ class EventOddsTest {
     }
 
     @Test
+    fun oneGameIsNotSaidAsMany() {
+        val one = TestStats.turnCall(row("y", preFirst = TestStats.Rate(1, 1)))
+        assertEquals("too close to call (1 game)", EventOdds.callWords(one))
+        assertEquals("0 games, 1 game, 2 games", (0..2).joinToString { EventOdds.gamesWords(it) })
+    }
+
+    /**
+     * B985: with Game 1s alone logged, sided games were named, and five Game 1s took twice as much off the range the page shows.
+     * The step named is held to that range itself, every outcome of its games weighed by its chance.
+     */
+    @Test
+    fun theStepNamedNarrowsTheRangeThatIsShown() {
+        val none = TestStats.Rate.NONE
+        val logs = listOf(
+            listOf(TestStats.Rate(1, 1), TestStats.Rate(0, 2), none, none),
+            listOf(TestStats.Rate(2, 6), TestStats.Rate(1, 2), none, none),
+            listOf(none, none, TestStats.Rate(1, 2), TestStats.Rate(2, 3)),
+            listOf(TestStats.Rate(3, 6), TestStats.Rate(1, 1), TestStats.Rate(1, 3), none),
+        )
+        val shares = mapOf("heron" to 50)
+        for (log in logs) {
+            fun width(rates: List<TestStats.Rate>) = MatchMath.field(listOf(row("heron", rates[0], rates[1], rates[2], rates[3])), shares, draws = 20_000, seed = 5).let { (it.high - it.low) * 100 }
+            val rows = listOf(row("heron", log[0], log[1], log[2], log[3]))
+            val at = TestStats.smoothed(rows.single())
+            val now = width(log)
+            val gains = PracticePlan.Kind.entries.associateWith { kind ->
+                val p = at[kind.ordinal]
+                now - (0..5).sumOf { won ->
+                    val ways = listOf(1, 5, 10, 10, 5, 1)[won]
+                    ways * p.pow(won) * (1 - p).pow(5 - won) * width(log.mapIndexed { i, r -> if (i == kind.ordinal) r + TestStats.Rate(won, 5) else r })
+                }
+            }
+            val named = PracticePlan.next(rows, shares)!!.kind
+            assertTrue(gains.getValue(named) > gains.values.max() - 1.0, "$log: $named of $gains")
+        }
+        assertEquals(PracticePlan.Kind.G1_FIRST, PracticePlan.next(listOf(row("heron", logs[0][0], logs[0][1])), shares)!!.kind)
+    }
+
+    @Test
     fun theFieldsIntervalCoversTheTruthInSimulation() {
         // Two opponents with true game rates; games logged at those rates; the field's 95 % interval holds the true expected
         // match win in most of the logs.
@@ -131,5 +171,17 @@ class EventReadingTest {
         assertTrue(r.next != null)
         assertTrue(EventOdds.words(i, r.games).endsWith("10 games"))
         assertTrue("yubel" in r.calls)
+    }
+
+    /** With its shares given and no game played, "Practise next" named a deck by its id (B89). */
+    @Test
+    fun aDeckNobodyHasPlayedIsNamedAsItsWebHasIt() {
+        val entries = listOf(WebEntry("mine", mine = true), WebEntry("theirs", share = 40))
+        val event = PrepEvent("e", "", "")
+        fun next(names: Map<String, String>?) = EventOdds.read(emptyList(), entries, event, "mine", "Lab", draws = 10, names = names).next!!.name
+        assertEquals("Reeds", next(mapOf("theirs" to "Reeds")))
+        assertEquals("Untitled Deck", next(mapOf("theirs" to "")))
+        assertEquals("a deck", next(emptyMap()))
+        assertEquals("theirs", next(null))
     }
 }

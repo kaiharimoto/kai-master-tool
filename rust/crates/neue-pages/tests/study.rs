@@ -1828,6 +1828,22 @@ fn a_press_is_judged_by_what_stands_there_then() {
     assert!(pressed(&log) == 0 && !said[2].contains("Pressed"), "{said:?}");
 }
 
+/// A link is opened by its address and never pressed; one that is a button for all that is judged as a button.
+#[test]
+fn a_link_is_opened_and_never_pressed() {
+    let did = |log: &[Value], what: &str| log.iter().filter(|l| l["did"] == what).count();
+    let press = [call("browser_elements", &json!({})), call("browser_click", &json!({ "ref": 1 }))];
+    let link = json!([{ "ref": 1, "tag": "a", "text": "Ordering your end board", "href": TWO }]);
+    let (_, before, _) = read_two(&json!({ "elements": link }), &press[..1]);
+    let (said, log, _) = read_two(&json!({ "elements": link }), &press);
+    assert_eq!((did(&log, "pressed"), did(&log, "opened")), (0, did(&before, "opened") + 1), "{said:?}");
+    assert!(said[2].contains("Pressed \u{201c}Ordering your end board\u{201d}"), "{said:?}");
+    let button = json!([{ "ref": 1, "tag": "a", "text": "Ordering your end board", "href": TWO, "acts": true }]);
+    let (said, log, _) = read_two(&json!({ "elements": button }), &press);
+    assert_eq!((did(&log, "pressed"), did(&log, "opened")), (0, did(&before, "opened")), "{said:?}");
+    assert!(said[2].contains("is not known to only show more"), "{said:?}");
+}
+
 /// The pictures a chapter was kept with stay until its page is known to be one that may be kept.
 #[test]
 fn a_page_that_leaves_as_it_is_kept_takes_the_place_of_nothing() {

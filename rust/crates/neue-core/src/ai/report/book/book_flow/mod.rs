@@ -12,7 +12,7 @@ mod tables;
 mod textbook;
 mod words;
 
-use std::cell::LazyCell;
+use std::cell::{LazyCell, OnceCell};
 use std::rc::Rc;
 
 use super::book_grid::{self, BookGrid, Type};
@@ -242,6 +242,10 @@ pub type CardKind<'a> = Rc<dyn Fn(&str) -> Option<char> + 'a>;
 /// copies of a card, and its facts deal them all.
 pub type Facts<'a> = Rc<LazyCell<GuideFacts, Box<dyn FnOnce() -> GuideFacts + 'a>>>;
 
+/// A guide's references with its chapters by number, and by name: each read off the book once, by the first flow that is laid
+/// out with it.
+pub type Refs = Rc<[OnceCell<Rc<BookRefs>>; 2]>;
+
 /// What a guide is laid out knowing: the deck's numbers, its cards and who the names are.
 #[derive(Clone)]
 pub struct Known<'a> {
@@ -259,6 +263,8 @@ pub struct Known<'a> {
     pub side: Option<&'a [String]>,
     /// The main deck.
     pub main: Option<&'a [String]>,
+    /// The book's references, for whoever lays the same book out again.
+    pub refs: Refs,
 }
 
 /// The deck a guide is drawn for, by name, every copy: what [`Known::of`] is told.
@@ -308,6 +314,7 @@ impl<'a> Known<'a> {
             extra: decks.extra,
             side: decks.side,
             main: decks.main,
+            refs: Refs::default(),
         }
     }
 }
@@ -328,7 +335,7 @@ pub struct BookFlow<'a> {
     pub scroll: Option<Scroll>,
     measure_to: i32,
     /// `refs`: the apparatus read off the book as it is drawn.
-    pub refs: BookRefs,
+    pub refs: Rc<BookRefs>,
     /// `hierarchy`: a custom home's screen treatment.
     pub hierarchy: bool,
     wide: Option<Box<BookFlow<'a>>>,
@@ -362,8 +369,16 @@ impl<'a> BookFlow<'a> {
             (None, Some(_)) => nested(book_grid::MARGIN, Scroll { hang: false, ..Scroll::DESK })?,
             _ => None,
         };
+        let named = reading.is_some();
+        let kept = &known.refs[usize::from(named)];
+        let refs = if let Some(refs) = kept.get() {
+            Rc::clone(refs)
+        } else {
+            let read = Rc::new(BookRefs::new(book, named)?);
+            Rc::clone(kept.get_or_init(|| read))
+        };
         Ok(Self {
-            refs: BookRefs::new(book, reading.is_some())?,
+            refs,
             hierarchy: scroll.is_some() && book.home.enabled,
             measure_to: grid.columns,
             faces,
@@ -403,7 +418,7 @@ impl<'a> BookFlow<'a> {
     #[must_use]
     pub fn pen(&self) -> Pen<'_> {
         let mut pen = Pen::new(self.faces, &self.book.title, self.grid);
-        pen.marks = self.known.marks.with_refs(&self.refs);
+        pen.marks = self.known.marks.with_refs(&*self.refs);
         pen
     }
 

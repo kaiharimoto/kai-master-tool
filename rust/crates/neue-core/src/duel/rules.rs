@@ -19,6 +19,7 @@ use super::Thrown;
 use super::action::{self, DuelAction, Pile, Place, Zone};
 use super::dice::throw::DiceThrow;
 use super::dice::toss::Toss;
+use super::ids::LAST;
 use super::opening;
 use super::state::{
     Arrow, Attack, CardInst, ChainLink, Chance, DuelState, Lock, PileKind, Proposal, SeatState, UNTIL_CHAIN,
@@ -147,19 +148,24 @@ fn applied(s: &Rc<DuelState>, a: &DuelAction, by: Option<i32>) -> Applied {
             let Some(top) = s.chain.last() else { return refused("There is no chain to resolve") };
             let chain: Vec<ChainLink> = s.chain[..s.chain.len() - 1].to_vec();
             let empty = chain.is_empty();
+            // Its arrows are the ones left when the chain's cards went back unseen into the hand: never the old list, whose arrow
+            // would point at one of them again.
             let mut next = if empty { rehidden(s) } else { (**s).clone() };
             next.arrows =
-                Rc::new(s.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());
+                Rc::new(next.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());
             next.locks = if empty {
                 Rc::new(s.locks.iter().filter(|l| l.until != UNTIL_CHAIN).cloned().collect())
             } else {
                 s.locks.clone()
             };
-            // Its card waits on the field until the chain is over.
+            // Its card waits on the field until the chain is over; one back in the hand then waits for nothing.
             next.resolved = match top.uid {
                 Some(u) if !s.resolved.contains(&u) => Rc::new([s.resolved.as_slice(), &[u]].concat()),
                 _ => s.resolved.clone(),
             };
+            if empty && next.resolved.iter().any(|u| in_hand(s, *u)) {
+                next.resolved = Rc::new(next.resolved.iter().copied().filter(|u| !in_hand(s, *u)).collect());
+            }
             next.chain = Rc::new(chain);
             ok(next)?
         }
@@ -167,8 +173,9 @@ fn applied(s: &Rc<DuelState>, a: &DuelAction, by: Option<i32>) -> Applied {
             let links: Vec<i32> = s.chain.iter().filter_map(|l| l.uid).collect();
             let mut next = rehidden(s);
             next.chain = Rc::default();
-            next.arrows =
-                Rc::new(s.arrows.iter().filter(|ar| !ar.from.is_some_and(|f| links.contains(&f))).cloned().collect());
+            next.arrows = Rc::new(
+                next.arrows.iter().filter(|ar| !ar.from.is_some_and(|f| links.contains(&f))).cloned().collect(),
+            );
             next.locks = Rc::new(s.locks.iter().filter(|l| l.until != UNTIL_CHAIN).cloned().collect());
             next.resolved = Rc::default();
             ok(next)?
@@ -467,15 +474,14 @@ fn do_move(s: &DuelState, a: &action::Move) -> Applied {
     ok(next)
 }
 
+fn in_hand(s: &DuelState, uid: i32) -> bool {
+    s.place_of(uid).is_some_and(|p| p.is_pile(PileKind::Hand))
+}
+
 /// `rehidden`: the chain is over; a card activated from a hand, shown while its link stood, takes a new veil.
 fn rehidden(s: &DuelState) -> DuelState {
-    let uids: Vec<i32> = s
-        .chain
-        .iter()
-        .filter_map(|l| l.uid)
-        .chain(s.resolved.iter().copied())
-        .filter(|u| s.place_of(*u).is_some_and(|p| p.is_pile(PileKind::Hand)))
-        .collect();
+    let uids: Vec<i32> =
+        s.chain.iter().filter_map(|l| l.uid).chain(s.resolved.iter().copied()).filter(|u| in_hand(s, *u)).collect();
     let mut next = s.clone();
     reveiled(&mut next, &uids);
     next
@@ -664,7 +670,7 @@ fn token(s: &DuelState, a: &action::Token) -> Applied {
     if a.to.kind == ZoneKind::Field {
         return refused("A token goes to a Monster Zone");
     }
-    if !(0..zone_count(a.to.kind)).contains(&a.to.index) {
+    if !(0..=1).contains(&a.to.seat) || !(0..zone_count(a.to.kind)).contains(&a.to.index) {
         return refused("No such zone");
     }
     if s.at(&a.to)?.is_some() {
@@ -673,6 +679,10 @@ fn token(s: &DuelState, a: &action::Token) -> Applied {
     // Stamped on commit, so a token put into the past never renumbers the ones after it; a log written before has
     // none, and takes the table's next uid as it did.
     let uid = a.uid.unwrap_or(s.next_uid);
+    // Past every number the table hands out, one a damaged file wrote would leave none for the next.
+    if uid > LAST && uid > s.next_uid {
+        return refused("No token has that number");
+    }
     if s.cards.contains(uid) {
         return refused("That token is already on the table");
     }
@@ -702,6 +712,9 @@ fn token(s: &DuelState, a: &action::Token) -> Applied {
 /// `lock`: its stamped id, or in a log from before the highest held + 1.
 fn lock(s: &DuelState, a: &action::Lock) -> Applied {
     let id = a.id.unwrap_or_else(|| s.locks.iter().map(|l| l.id).max().unwrap_or(0).wrapping_add(1));
+    if id > LAST && id > s.last_lock.wrapping_add(1) {
+        return refused("No lock has that number");
+    }
     if s.locks.iter().any(|l| l.id == id) {
         return refused(format!("Lock {id} is already written"));
     }

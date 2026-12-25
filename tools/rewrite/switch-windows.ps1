@@ -108,8 +108,8 @@ function Closed-By-Its-Window {
   foreach ($one in Running) { $asked += [Seen]::Close($one.Id) }
   (Gone) -and $asked -gt 0
 }
-# Whether the app's log ends as one that was closed and not ended does.
-function Said-Closed { @(Get-Content "$data\logs\neue.log" -Tail 3 | Where-Object { $_ -match '\bclosed$' }).Count -gt 0 }
+# Whether the app's log ends as one that was closed and not ended does: the day, the time, "closed", and the memory it had.
+function Said-Closed { @(Get-Content "$data\logs\neue.log" -Tail 3 | Where-Object { $_ -match '^\S+ \S+\s+closed(\s|$)' }).Count -gt 0 }
 function Check($version, $isKotlin, $what) {
   $held = @(Products)
   if ($held.Count -ne 1) { Fail "$what`: Windows Installer holds $($held.Count) of it" }

@@ -141,7 +141,8 @@ class UnreadableFilesTest {
         for (torn in listOf("""[{"entry":"It opens 40% of""", """{"version":9,"proofs":[]}""")) {
             files.write(path, torn, whole = true)
             val said = ask(h, "memory", "action" to s("add"), "scope" to s("guide"), "text" to s("Go second."))
-            assertTrue(said.isError && "cannot read what it says" in said.content, said.content)
+            assertTrue(said.isError && "$path is there but this version of Neue cannot read what it says" in said.content, said.content)
+            assertTrue("update Neue" in said.content && "from a backup" in said.content, said.content)
             assertEquals(torn, files.read(path))
             // Neither half was written.
             assertNull(files.read(AiMemory.path(MemoryKind.GUIDE, deck)))

@@ -70,6 +70,7 @@ pub fn step(d: &Desk, op: &DeskOp, area: &DeskArea) -> Result<DeskStep, Thrown> 
         }
         DeskOp::PutAway => d.windows.iter().filter(|w| !w.kept).fold(d.clone(), |acc, w| close(acc, &w.app, true)),
         DeskOp::MoveIcon { app, col, row } => move_icon(d, app, *col, *row),
+        DeskOp::TidyIcons => Desk { icons: Vec::new(), ..d.clone() },
         DeskOp::TurnStart => Desk {
             turn: d.turn.wrapping_add(1),
             working: true,
@@ -346,9 +347,8 @@ fn move_icon(d: &Desk, app: &str, col: i32, row: i32) -> Desk {
     let mine = d.icons.iter().find(|i| i.app == app);
     let there = d.icons.iter().find(|i| i.col == col && i.row == row && i.app != app);
     let mut icons: Vec<IconCell> = d.icons.iter().filter(|i| i.app != app && Some(*i) != there).cloned().collect();
-    if let Some(there) = there {
-        let (col, row) = mine.map_or((there.col, there.row.wrapping_add(1)), |m| (m.col, m.row));
-        icons.push(IconCell { app: there.app.clone(), col, row });
+    if let (Some(there), Some(mine)) = (there, mine) {
+        icons.push(IconCell { app: there.app.clone(), col: mine.col, row: mine.row });
     }
     icons.push(IconCell { app: app.to_string(), col, row });
     Desk { icons, ..d.clone() }

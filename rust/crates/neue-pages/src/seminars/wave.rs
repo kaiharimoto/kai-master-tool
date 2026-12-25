@@ -39,7 +39,7 @@ impl Wave {
         let long = i64::try_from(file.metadata().ok()?.len()).ok()?;
         let mut head = Vec::new();
         (&mut file).take(4096).read_to_end(&mut head).ok()?;
-        let info = wav::read(&head, long).ok()??;
+        let info = wav::read(&head, long)?;
         file.seek(SeekFrom::Start(u64::try_from(info.data_start).ok()?)).ok()?;
         let left = u64::try_from(info.data_bytes).ok()?;
         Some(Self { file, rate: info.rate, channels: info.channels.max(1), left })

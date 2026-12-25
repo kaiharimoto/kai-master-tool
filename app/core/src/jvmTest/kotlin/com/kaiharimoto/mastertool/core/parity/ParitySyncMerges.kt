@@ -169,6 +169,11 @@ internal object ParitySyncMerges {
         val before = snare.copy(body = "Before.", updatedAt = 4)
         ask("taken out before it met the other", there, old, told)
         ask("merged away before it met the other", there, book(one, forwards = mapOf("p-2" to "p-1", "p-7" to "p-2")), told)
+        // Merged away, or merged into and taken out, before any other device had it.
+        ask("merged away before it ever synced", old, book(one, forwards = mapOf("p-2" to "p-1")), there)
+        ask("merged into and taken out before it ever synced", old, book(forwards = mapOf("p-1" to "p-2")), there)
+        ask("merged away before it ever synced, and there too", old, book(one, forwards = mapOf("p-2" to "p-1")), book(one, snare, forwards = mapOf("p-2" to "p-1")))
+        ask("merged into, and there still", old, book(lamp, forwards = mapOf("p-1" to "p-2")), there)
         ask("taken out here, and changed where it moved", there, old, since)
         ask("taken out here, and dropped by an older build there", there, old, here)
         ask("changed here, and the other taken out there", there, book(one, more), without(told, "p-2"))

@@ -138,14 +138,16 @@ kotlinx_class! {
         "priorPrint" => pub prior_print: String = String::new(),
         /// `priorDay`.
         "priorDay" => pub prior_day: Option<String> = None,
+        /// `print`: the steps' own then; empty for one written before it was kept.
+        "print" => pub print: String = String::new(),
     }
 }
 
 impl ReviewBook {
-    /// `fits(entries)`: whether it still lines up with a replay of so many steps.
+    /// `fits(entries, now)`: whether it still lines up with a replay of so many steps, whose print is `now`.
     #[must_use]
-    pub fn fits(&self, entries: i32) -> bool {
-        self.steps == 0 || self.steps == entries
+    pub fn fits(&self, entries: i32, now: &str) -> bool {
+        (self.steps == 0 || self.steps == entries) && (self.print.is_empty() || self.print == now)
     }
 }
 

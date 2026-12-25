@@ -84,6 +84,7 @@ class DuelReplays(private val d: Duels) {
                         r.header.seats.mapNotNull { it.deckName.ifBlank { null } }.joinToString(" v ").ifBlank { r.header.seats.joinToString(" v ") { it.name } },
                         r.parent,
                         steps = r.entries.size,
+                        print = DuelCodec.print(r),
                     )
                 }.sortedByDescending { it.saved }
             }
@@ -114,6 +115,24 @@ class DuelReplays(private val d: Duels) {
         val record = g.record(name.ifBlank { "Duel of ${duelStamp(Duels.now())}" }, origin?.first, origin?.second, Duels.now())
         d.scope.launch {
             writeReplay(id, record)
+            loadReplays()
+        }
+    }
+
+    /**
+     * The duel in play kept as a replay as another takes its place: New duel, Test hand, Ai's own deal, a what-if (B172: only the
+     * newest was kept, and the one before was gone). One nobody played, and one that is a replay already, is left.
+     */
+    fun keepLeft() {
+        val g = d.game ?: return
+        if (!NetReplay.keepsLeft(g, origin?.second ?: 0)) return
+        val now = Duels.now()
+        val record = g.record("Duel of ${duelStamp(now)}", origin?.first, origin?.second, now)
+        d.scope.launch {
+            val print = DuelCodec.print(record)
+            val there = withContext(Dispatchers.Default) { d.store.list(replayDir, ".json").any { f -> DuelCodec.decode(f.text)?.let(DuelCodec::print) == print } }
+            if (there) return@launch
+            writeReplay("r$now", record)
             loadReplays()
         }
     }
@@ -285,6 +304,7 @@ class DuelReplays(private val d: Duels) {
     /** "What if": the duel as it stood here, as the duel in play, to play on from. */
     fun branch() {
         val r = replay ?: return
+        keepLeft()
         // Another duel than the one Ai was reading: its side of the log begins again, and reads this one whole.
         d.aiWatch.otherDuel()
         d.newTopic()

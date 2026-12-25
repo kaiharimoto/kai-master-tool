@@ -170,6 +170,20 @@ fn an_entry_taken_out_takes_no_other_of_its_id_with_it() {
     }
 }
 
+/// `oneMergedAwayBeforeItEverSyncedForwardsNoOther`: Sleep merged away what no other device ever had.
+#[test]
+fn an_entry_merged_away_before_it_synced_forwards_no_other() {
+    let (old, c) = (learned("principle-1", "Old", 1, "b"), learned("principle-2", "Compass first", 6, "b"));
+    let base = book(std::slice::from_ref(&old));
+    let mut slept = base.clone();
+    slept.forwards.0.push(("principle-2".into(), "principle-1".into()));
+    let there = book(&[old, c]);
+    for out in [merged(&base, &slept, &there), merged(&base, &there, &slept)] {
+        assert_eq!(titles(&out), ["Compass first", "Old"]);
+        assert_eq!(out.forward("principle-2"), "principle-1");
+    }
+}
+
 /// `threeDevicesLoseNothingAndBringNothingBack`: whatever three devices add, change and take away in whatever order, nothing is
 /// lost that nobody took away, nothing comes back but what another had changed since, and all agree.
 #[test]

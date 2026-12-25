@@ -205,9 +205,23 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   `tests/guide_walk.rs` (ignored), from `fixtures/ui/reader/browser.json`, which Kotlin's `GuideBrowserTest` writes with
   `NEUE_PARITY_WRITE=1`, and from the reader's `guide.json` through the app's own **HTML**. About ten minutes in Chromium.
 - **`tools/harness/guide.cjs`** takes `GUIDE_PAGES`, and so asks the Rust app's pages what it asks Kotlin's. The day Kotlin goes,
-  `browser.json` stays as it is, and `beside.py`, `GUIDE_KOTLIN` and the draft's job `kotlin` go.
+  `browser.json` stays as it is, and `beside.py`, `GUIDE_KOTLIN` and the workflow's job `kotlin` go.
 - **Held to Kotlin**: ten pages, byte for byte, after B890 and B891. The four `app-*` pages have no Kotlin page beside them: their
   pictures are JPEGs that each app makes with its own encoder.
-- **Run here in Chromium alone.** Firefox and WebKit are not on this machine and have never opened these pages: the draft
-  workflow, `tools/guide/guide-walk.yml`, is where they first would, and the walk may have to learn their ways. It has not run.
-- **Left**: B892. The walk lets such a name pass where the tile's label says it whole.
+- **Run here in Chromium alone.** Firefox and WebKit are not on this machine: `.github/workflows/guide-walk.yml` opens the pages in
+  them, on `claude/**` branches. Its first run (51736626119) told the walk two of Firefox's ways.
+- **Let pass**: the longest name of a card with no picture, cut in the deck's overview (B892). The rows under it say it whole.
+- **Then** B6, B7, B8, B660 and B892, in both apps: `docs/rust/BUGS.md` has each.
+- **After those** B841, B184, B12, B22, B158, B159, B893 and B894, in both apps. A refused step still stops the rest of a batch of
+  slide edits (B12), since a slide is named by its number and the later steps would land on the wrong one.
+- **A guide read on a phone** by drawn steps: 360 and 411 dp upright, lying down, letters to 200 %; the contents, the search, a
+  reference's sheet, a card, notes, ticks, a hand's answer, turning, Back. B895 to B898 are mended; B899 is kai's to choose.
+  Then what a finger writes, with 300 dp of keyboard upright and 220 lying down: B842 to B844, mended.
+  Not looked at: a real phone, a real keyboard, and Kotlin's window (its code was read, its parts are tested).
+- **The walk in Firefox and WebKit** (run 51769544029, before the mends): 6,865 things asked in each. Firefox gave one warning
+  129 times (B845, mended). WebKit gave 24 faults of one kind: it goes on listing the pulse of a cover's place-holder that is no
+  longer drawn. The walk now asks whether it is drawn. Both wait for the next run on a `claude/**` branch.
+- **B165 and B168**, mended in both apps. Android's note of the pictures missing is compiled and not run.
+- **B844's *Keep* and B843's other dialogs**, after the readers' answers: `SuggestionKeptTest`, `LowDialogTest`; `tests/reader.rs`, and
+  `Hands::low` for a dialog over a phone's keyboard, asked of the card picker, the replays, Memory, the Review Center and Shootout's
+  substitute. The other dialogs with lists of their own were read, not asked. `:table` was not compiled for the browser here.

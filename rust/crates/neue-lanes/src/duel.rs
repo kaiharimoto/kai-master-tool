@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
@@ -26,7 +27,6 @@ use neue_core::duel::view::{DuelSight, DuelView};
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::{self, Typed};
 use neue_core::stored::generated::DuelPrefs;
-use neue_core::sync::sha256::hex_text;
 use neue_parity::double_bits;
 use serde_json::{Map, Value, json};
 
@@ -103,7 +103,10 @@ pub fn duel_codec(input: &Value) -> Value {
             let logged = record.pointer("/entries/0/action").cloned().unwrap_or(Value::Null);
             json!({ "alone": alone, "logged": if logged == alone { json!("alone") } else { logged } })
         }
-        "record" => json!({ "read": read_record(source) }),
+        "record" => match DuelCodec::decode(source) {
+            Some(record) => json!({ "read": read_record(source), "print": DuelCodec::print(&record) }),
+            None => json!({ "read": null }),
+        },
         "state" => {
             json!({ "read": kotlinx::decode::<DuelState>(source, &DuelCodec::JSON).map_or(Value::Null, |s| written(&s)) })
         }
@@ -361,7 +364,7 @@ fn game_answer(g: &DuelGame, problem: Option<&str>, catalog: &dyn DuelCatalog) -
     json!({
         "cursor": g.cursor,
         "floor": g.floor,
-        "can": [g.can_undo(), g.can_redo(), g.can_undo_move()],
+        "can": [g.can_undo(), g.can_redo(), g.can_undo_move(), g.begun(0), g.begun(g.cursor.saturating_sub(1))],
         "problem": problem,
         "state": sha(&text_of(&*g.state)),
         "record": sha(&record_text(g)),

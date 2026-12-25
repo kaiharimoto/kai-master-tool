@@ -533,6 +533,8 @@ class Years:
             if base.get(path) != now.get(path) and not path.startswith(OWN):
                 if path.startswith("decks/") and path not in base:
                     continue  # The other version of a deck that two changed.
+                if path.startswith("effects/") and path[:-2] in self.files:
+                    continue  # What the app makes of a card's script, whose words were changed.
                 self.fault(f"{path}, which nobody touched, is {'gone' if path not in now else 'there' if path not in base else 'another'}")
         for path, token in sorted(self.kept):
             if now.get(path) is None or state("", now[path]) != token:

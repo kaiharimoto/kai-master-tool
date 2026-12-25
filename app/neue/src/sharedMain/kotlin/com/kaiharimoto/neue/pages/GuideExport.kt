@@ -107,7 +107,7 @@ object GuideExport {
         }
         val loose = siding.matchups
             .filter { m -> opponents.none { siding.against(it.entry.id, it.entry.name) == m } }
-            .filter { it.first.sided || it.second.sided || it.note.isNotBlank() }
+            .filter { it.started }
             .map { m -> GuideMatchup(m.name, null, m.note, m.covers, Turn.entries.map { t -> GuideTurn(t, printed(m.plan(t)), null) }) }
         val content = GuideContent(
             deckName = me.entry.name,

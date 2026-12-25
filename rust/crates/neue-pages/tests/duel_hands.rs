@@ -3,13 +3,14 @@
 
 mod common;
 
-use common::table::{Table, onto, zone};
-use neue_core::duel::action::Zone;
+use common::table::{Table, header, onto, zone};
+use neue_core::duel::action::{self, DuelAction, Zone};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::search::card_index::CardIndex;
+use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::Aim;
@@ -386,6 +387,30 @@ fn an_attack_is_aimed_at_what_is_clicked_and_let_go_by_anything_else() {
     assert_eq!(t.duel().lp_pad, None, "and not a press for the pad");
 }
 
+/// The coin and the die at home reach into the band that says what an attack waits for: the band is over them, and its words are
+/// drawn the same with the two thrown out onto the table (B921).
+#[test]
+fn what_an_attack_waits_for_is_said_over_the_coin_and_the_die() {
+    let mut t = Table::bare(Form::Desk, (1600, 980), 1.0);
+    let mut header = header(&t.window);
+    (header.solo, header.seats) = (true, header.seats[..1].to_vec());
+    t.duels(|d, app| d.start(app, &header));
+    let mine = t.held(0, true, 1);
+    t.put(mine, zone(0, ZoneKind::Monster, 2));
+    t.duels(|d, _| d.attacking = Some(mine));
+    t.still();
+    let cancel = t.window.hands.page.whole("duel:attack:cancel").expect("a way out");
+    let left = t.felt()[0] + t.duel().layout.borrow().as_ref().expect("a layout").field.left;
+    let words = [left as i32 + 2, cancel[1] as i32, cancel[0] as i32, cancel[3] as i32];
+    let home = t.window.cut(words);
+    for coin in [false, true] {
+        t.duels(|d, app| d.throw_chance(app, 0, coin, None));
+        t.still();
+        t.still();
+    }
+    assert!(home == t.window.cut(words), "something lies over the words");
+}
+
 #[test]
 fn alt_and_a_click_point_at_a_card_and_do_nothing_to_it() {
     let mut t = Table::desk();
@@ -422,7 +447,7 @@ fn a_piles_click_opens_it_and_its_cards_are_carried_out() {
 fn a_finger_reads_holds_drags_and_double_taps() {
     for opened in [Table::tablet, Table::phone] {
         let mut t = opened();
-        // Upright on a phone the verbs of a card in the hand lie over its neighbours, so the other card stands on the field.
+        // The verbs of a card in the hand may lie over its neighbours, so the other card stands on the field.
         let (uid, two) = (t.held(0, true, 0), t.held(0, true, 1));
         t.put(two, zone(0, ZoneKind::Spell, 4));
         t.tap_at(t.card(uid));
@@ -440,15 +465,36 @@ fn a_finger_reads_holds_drags_and_double_taps() {
         assert_eq!(t.duel().selection, vec![uid, two]);
         t.tap("duel:sel:clear");
         assert!(t.duel().selection.is_empty() && !t.duel().selecting);
-        // Upright on a phone the verbs a first tap brings lie over the card, so its second would be a verb's.
-        if t.window.hands.app.builder.form.phone() {
-            t.tap_at(t.card(uid));
-            let summon = t.verb("Summon");
-            t.tap(&summon);
-        } else {
-            t.double_tap(t.card(uid));
-        }
+        t.double_tap(t.card(uid));
         assert!(t.stands(0, uid));
+    }
+}
+
+/// The menu a tap brings never lies over its card, wherever it is and whichever way the phone is held, so a second tap there is
+/// the card's.
+#[test]
+fn a_cards_menu_is_never_over_it() {
+    let screens = [(true, (1080, 2400)), (true, (945, 1680)), (false, (2400, 1080)), (false, (1680, 945))];
+    for (tall, size) in screens {
+        let mut t = Table::new(Form::Phone { tall }, size, 2.625);
+        for (n, index) in [0, 2, 4].into_iter().enumerate() {
+            t.put(t.held(0, true, n % 2), zone(0, ZoneKind::Monster, index));
+        }
+        t.duels(|d, app| d.act(app, &[DuelAction::Draw(action::Draw { seat: 0, n: 3 })], Some(0)));
+        let field = [0, 2, 4].map(|i| t.zone(0, ZoneKind::Monster, i).expect("there"));
+        for uid in t.hand(0).into_iter().chain(field) {
+            t.tap_at(t.card(uid));
+            assert!(t.duel().verbs_shown(), "{size:?} {uid} at {:?}, {:?}", t.card(uid), t.duel().inspected);
+            let menu = t.window.hands.page.whole("scroll:duel:verbs").expect("its menu");
+            let (x, y) = t.card(uid);
+            assert!(
+                !(menu[0] < x && x < menu[2] && menu[1] < y && y < menu[3]),
+                "{size:?} {uid}: {menu:?} over {x} {y}"
+            );
+            assert!(menu[1] >= 0.0 && menu[3] <= size.1 as f32 && menu[3] - menu[1] >= 200.0, "{size:?}: {menu:?}");
+            t.key("escape");
+            assert!(!t.duel().verbs_shown());
+        }
     }
 }
 

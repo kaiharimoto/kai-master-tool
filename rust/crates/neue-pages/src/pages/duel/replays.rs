@@ -13,6 +13,7 @@ use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::folds::DuelFolds;
 use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
+use neue_core::duel::net::net_replay;
 use neue_core::duel::replay::replays::{self, Mark, ReplayUnit};
 use neue_core::duel::rules::{self, DuelRandom};
 use neue_core::kotlin;
@@ -48,7 +49,8 @@ pub struct ReplayInfo {
     pub entries: usize,
     /// Every step of its log, the deal's own included: what a review counts.
     pub steps: usize,
-
+    /// The print of those steps.
+    pub print: String,
     /// The decks that met, or who sat.
     pub decks: String,
     /// It was played on from another replay.
@@ -69,6 +71,8 @@ pub struct Replay {
     pub speed: f32,
     /// It is in the library.
     pub kept: bool,
+    /// The print of its steps, by which a review knows them.
+    pub print: String,
     /// Its turns, phases and notes.
     pub marks: Vec<Mark>,
     /// The entries that no longer fit the table after an edit.
@@ -106,6 +110,7 @@ impl Replay {
             playing: 0,
             speed: 1.0,
             kept,
+            print: DuelCodec::print(&record),
             marks: replays::marks(&record.entries),
             refused: replays::refused(&record)?,
             table: table(&record, &folds, at)?,
@@ -138,6 +143,7 @@ impl Replay {
         self.folds.sync(&record.entries)?;
         let at = at.min(record.entries.len());
         self.table = table(&record, &self.folds, at)?;
+        self.print = DuelCodec::print(&record);
         self.marks = replays::marks(&record.entries);
         self.refused = replays::refused(&record)?;
         self.record = Rc::new(record);
@@ -256,6 +262,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         saved: if r.saved > 0 { r.saved } else { modified },
         entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
         steps: r.entries.len(),
+        print: DuelCodec::print(r),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
     }
@@ -327,6 +334,32 @@ impl Duels {
         kept
     }
 
+    /// `keepLeft()`: the duel in play kept as a replay as another takes its place. One nobody played, and one that is a replay
+    /// already, is left.
+    pub(super) fn keep_left(&mut self, app: &App) {
+        let origin = self.origin.as_ref();
+        let from = origin.map_or(0, |(_, at)| usize::try_from(*at).unwrap_or(0));
+        let Some(g) = self.game.as_ref().filter(|g| net_replay::keeps_left(g, from)) else { return };
+        let now = self.now();
+        let name = format!("Duel of {}", stamp(app, now));
+        let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
+        self.load_replays();
+        let print = DuelCodec::print(&record);
+        if !self.library.replays.iter().any(|r| r.print == print) {
+            self.write_replay(&self.free_id(now), &record);
+            self.load_replays();
+        }
+    }
+
+    /// The id a replay kept now has, which no file there has.
+    fn free_id(&self, now: i64) -> String {
+        let mut at = now;
+        while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
+            at += 1;
+        }
+        format!("r{at}")
+    }
+
     /// `keepReplay(name, g)`: a duel kept that was never this table's.
     pub(crate) fn keep_replay(&mut self, name: &str, game: &DuelGame) {
         let now = self.now();
@@ -372,11 +405,7 @@ impl Duels {
     /// `keepReplay(name, game)`: a game that was never the person's kept in the library.
     pub(super) fn keep_game(&mut self, name: &str, game: &DuelGame) {
         let now = self.now();
-        let mut at = now;
-        while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
-            at += 1;
-        }
-        self.write_replay(&format!("r{at}"), &game.record(name, None, None, now));
+        self.write_replay(&self.free_id(now), &game.record(name, None, None, now));
         self.load_replays();
     }
 
@@ -568,11 +597,12 @@ impl Duels {
     }
 
     /// `branch()`: "what if": the duel as it stood here is the duel in play, to play on from.
-    pub fn branch(&mut self) {
+    pub fn branch(&mut self, app: &App) {
         let Some(r) = &self.replay else { return };
         let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
         match replays::branch(&r.record, at) {
             Ok(game) => {
+                self.keep_left(app);
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;

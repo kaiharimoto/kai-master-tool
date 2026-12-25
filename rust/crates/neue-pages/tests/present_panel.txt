@@ -62,7 +62,7 @@ Bottom: one.elements/words.vAlign nothing > "BOTTOM"
 No list: 
 • List: one.elements/words.paras/0.list nothing > "BULLET"
 1. List: one.elements/words.paras/0.list nothing > "NUMBER"
-Less Line height: one.elements/words.paras/0.lineHeight nothing > 1.15
+Less Line height: one.elements/words.paras/0.lineHeight nothing > 1.1500001
 More Line height: one.elements/words.paras/0.lineHeight nothing > 1.25
 Shrink to fit the box: one.elements/words.fit nothing > "NONE"
 Colour: a colour or none; one.elements/words.fill nothing > there; one.elements/words.fill.color nothing > "#E5383B"
@@ -292,7 +292,7 @@ Bottom: one.elements/code.vAlign nothing > "BOTTOM"; one.elements/faded.vAlign n
 No list: 
 • List: one.elements/words.paras/0.list nothing > "BULLET"
 1. List: one.elements/words.paras/0.list nothing > "NUMBER"
-Less Line height: one.elements/words.paras/0.lineHeight nothing > 1.15
+Less Line height: one.elements/words.paras/0.lineHeight nothing > 1.1500001
 More Line height: one.elements/words.paras/0.lineHeight nothing > 1.25
 Shrink to fit the box: one.elements/code.fit nothing > "NONE"; one.elements/faded.fit nothing > "NONE"; one.elements/words.fit nothing > "NONE"
 Colour: a colour or none; one.elements/faded.fill.color "#112233" > "#E5383B"; one.elements/faded.fill.kind "LINEAR" > nothing; one.elements/faded.fill.stops# 0,1 > nothing; one.elements/faded.fill.stops/0 "#111111" > nothing; one.elements/faded.fill.stops/1 "#222222" > nothing; one.elements/code.fill nothing > there; one.elements/code.fill.color nothing > "#E5383B"; one.elements/words.fill nothing > there; one.elements/words.fill.color nothing > "#E5383B"
