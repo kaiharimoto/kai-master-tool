@@ -29,6 +29,8 @@ final class TakeMicrophone {
     private final int rate;
     private final Thread thread = new Thread(this::read, "the microphone");
     private volatile boolean running = true;
+    /** What Android tells of who has the microphone, until it is taken back: a recorder released does not take it back by itself. */
+    private volatile AudioManager.AudioRecordingCallback watching;
 
     private TakeMicrophone(long number, String name, AudioRecord record, int rate) {
         this.number = number;
@@ -127,8 +129,7 @@ final class TakeMicrophone {
     /** Android gives an app silence while another has the microphone, and says so (Android 10 on); before, it cannot be known. */
     @RequiresApi(29)
     private void watch() {
-        // It is let go of with the recorder.
-        record.registerAudioRecordingCallback(Runnable::run, new AudioManager.AudioRecordingCallback() {
+        AudioManager.AudioRecordingCallback own = new AudioManager.AudioRecordingCallback() {
             @Override
             public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
                 for (AudioRecordingConfiguration config : configs) {
@@ -137,10 +138,25 @@ final class TakeMicrophone {
                     }
                 }
             }
-        });
+        };
+        record.registerAudioRecordingCallback(Runnable::run, own);
+        watching = own;
         AudioRecordingConfiguration now = record.getActiveRecordingConfiguration();
         if (now != null) {
             silenced(now);
+        }
+    }
+
+    @RequiresApi(29)
+    private void unwatch() {
+        AudioManager.AudioRecordingCallback own = watching;
+        watching = null;
+        if (own != null) {
+            try {
+                record.unregisterAudioRecordingCallback(own);
+            } catch (RuntimeException e) {
+                Say.line(Takes.TAG, "the microphone was watched no more already: " + e);
+            }
         }
     }
 
@@ -164,6 +180,9 @@ final class TakeMicrophone {
                 thread.join(1_000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                unwatch();
             }
             record.release();
         }, "the microphone is let go of").start();
