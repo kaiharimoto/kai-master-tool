@@ -68,7 +68,7 @@ class FortnightDevice {
     /** What was changed a moment ago is in the library. */
     private suspend fun kept() {
         delay(30)
-        h.neue.flush().join()
+        h.neue.flush()?.join()
         h.prep.flush()?.join()
         h.deps.preferencesRepository.saveWebs(h.webs.library)
     }

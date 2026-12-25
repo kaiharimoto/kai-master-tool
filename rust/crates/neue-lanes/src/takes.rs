@@ -187,6 +187,24 @@ fn chaptered(input: &Value) -> Value {
     json!([of(100_000), of(99_999), of(4_000_000), of(0)])
 }
 
+/// The parts without sound, and what is said of them.
+fn parts(events: &[TakeEvent], ms: i64) -> Vec<String> {
+    let parts = take::silences(events, ms).into_iter().map(|(from, to)| format!("{from}-{to}"));
+    parts.chain(take_paths::told(events, ms)).collect()
+}
+
+/// Another app that takes the microphone (`+`) and lets go of it (`-`), and the app gone out of sight (`!`), written down.
+fn silent(said: &str) -> Value {
+    let mut log = TakeLog::default();
+    for one in said.split(' ').filter(|one| !one.is_empty()) {
+        let (at, what) = one.split_at(one.len() - 1);
+        let at = at.parse().expect("a moment");
+        if what == "!" { log.left(at) } else { log.silenced(at, what == "+") }
+    }
+    let read = [100_000, 4_000_000, 0].map(|ms| parts(log.events(), ms));
+    json!({ "events": log.events().iter().map(event_line).collect::<Vec<_>>(), "read": read })
+}
+
 /// `take-log`: a take's file, its log and its replay, its chapters and where it lives.
 pub fn take_log(input: &Value) -> Value {
     let reread = |text: Option<&str>| json!(take::decode(text).map(|t| take::encode(&t).expect("a take writes")));
@@ -202,6 +220,9 @@ pub fn take_log(input: &Value) -> Value {
             TakeEvent::INK.to_string(),
             TakeEvent::INK_CLEAR.to_string(),
             TakeEvent::MARK.to_string(),
+            TakeEvent::MIC_OFF.to_string(),
+            TakeEvent::MIC_ON.to_string(),
+            TakeEvent::LEFT.to_string(),
             Take::FILE.to_string(),
             Take::PRESENTATION.to_string(),
             Take::CAMERA.to_string(),
@@ -211,6 +232,7 @@ pub fn take_log(input: &Value) -> Value {
             chapters::MIN_MS.to_string(),
             chapters::MIN_COUNT.to_string(),
             take_paths::FOLDER.to_string(),
+            take_paths::TAKEN.to_string(),
         ]),
         "property" => {
             let file = text(input, "file");
@@ -225,6 +247,11 @@ pub fn take_log(input: &Value) -> Value {
         "show" => show(input),
         "frames" => frames(input),
         "odd" => odd(input),
+        "silent" => silent(text(input, "said")),
+        "stray" => {
+            let t = take::decode(Some(text(input, "take"))).expect("a take");
+            json!(parts(&t.events, t.duration_ms))
+        }
         "arithmetic" => json!(texts(input, "lengths").into_iter().map(arithmetic).collect::<Vec<_>>()),
         "camera" => camera(input),
         "chapters" => chaptered(input),

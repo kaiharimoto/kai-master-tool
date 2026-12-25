@@ -1,9 +1,8 @@
 //! `core/deck/GroupMarks.kt`: two letters a group, `EN`, `ST`, `EX`, `NE`, `BR`, `HA`, distinct within a deck, so
 //! which group a piece is can be read and not guessed from its colour.
 //!
-//! Kotlin cuts a name by UTF-16 unit, and so does this: a word's first unit may be half of an emoji, and two marks
-//! that differ only in such halves are two marks. A mark is handed out as text with each half pair as U+FFFD, the
-//! one place a Rust string cannot follow Kotlin's; which marks are taken is decided on Kotlin's units.
+//! Kotlin cuts a name by UTF-16 unit, and so does this, an emoji's two halves always together (B45): no mark holds half of
+//! one, so what is shown tells two marks apart as well as their units do.
 //!
 //! One initial has 36 marks of two characters. Past them the counter goes on, `G10`, `G11`, so the search for a free one
 //! ends whatever number of groups a deck has.

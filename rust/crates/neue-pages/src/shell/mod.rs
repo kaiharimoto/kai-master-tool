@@ -858,9 +858,11 @@ fn writes(key: &str, ctrl: bool) -> bool {
     PLAIN.contains(&key) || ctrl && ["a", "v", "x", "y", "z"].contains(&key)
 }
 
-/// The dialogs that stand so, each by its place among them all, the newest last.
+/// The dialogs that stand so, each by its place among them all, the newest last; not one another stands in the place of.
 fn standing(app: &App, so: impl Fn(Stands) -> bool) -> impl Iterator<Item = (usize, &dyn Dialog)> {
-    app.dialogs.iter().map(AsRef::as_ref).enumerate().filter(move |(_, dialog)| so(dialog.stands()))
+    let gone = |at: usize| app.dialogs.get(at + 1).is_some_and(|next| next.replaces());
+    let all = app.dialogs.iter().map(AsRef::as_ref).enumerate();
+    all.filter(move |(at, dialog)| so(dialog.stands()) && !gone(*at))
 }
 
 /// `node` with its corner at `at`, over the whole window.

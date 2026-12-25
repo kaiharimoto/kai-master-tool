@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +14,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
@@ -35,17 +37,12 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.builder.BuilderScripts
 import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import com.kaiharimoto.neue.kit.LocalOverlays
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.present.PresentPage
 import com.kaiharimoto.neue.run
 import com.kaiharimoto.neue.shell.BarSlot
-import com.kaiharimoto.neue.shell.LocalBarSlot
-import com.kaiharimoto.neue.theme.NuLook
-import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.tools.card
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
@@ -67,9 +64,12 @@ import kotlinx.serialization.json.JsonPrimitive
  * and the presentation as it stands.
  */
 @OptIn(ExperimentalTestApi::class)
-internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test) {
+internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test, n) {
     private val d = Draw("PresentScript".hashCode() * 1_000_003L + n)
     private var shown by mutableStateOf(true)
+
+    /** A phone lies down for Present, and its index stands beside the page. */
+    override val wide = PresentScripts.wide(n)
     private val present get() = h.present
     private lateinit var focus: FocusManager
 
@@ -85,7 +85,9 @@ internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUi
         if (h.overlays.isOpen) return page.drop(end + 1)
         val page = page.take(end)
         if (!h.overlays.dialogOpen) return page
-        val from = page.indexOfLast { node -> !node.pressed() && !node.field() && words(listOf(node)).singleOrNull()?.let(::title) == true }
+        // The check has a tab called as a dialog of its own is.
+        val check = page.indexOfLast { words(listOf(it)) == listOf("Presentation check") }
+        val from = if (check >= 0) check else page.indexOfLast { node -> !node.pressed() && !node.field() && words(listOf(node)).singleOrNull()?.let(::title) == true }
         check(from >= 0) { "no dialog in ${words(page)}" }
         return page.drop(from)
     }
@@ -167,10 +169,11 @@ internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUi
                 look()
                 val node = page.first { it.id == id }
                 val words = if (h.overlays.dialogOpen) own(node) else bare(under(node))
-                press(node)
+                // A finger on a slide's row adds it to those picked while several are being selected.
+                if (phone && words.singleOrNull()?.matches(ROW) == true) test.onNode(SemanticsMatcher("it") { it.id == id }, useUnmergedTree = true).performTouchInput { click() } else press(node)
                 test.waitForIdle()
                 val rows = when {
-                    h.neue.menu != null -> menu(minOf(int(2), h.neue.menu!!.entries.lastIndex)).map { it.removePrefix("* ") }
+                    h.neue.menu != null -> menu(one(h.neue.menu!!.entries.map { it.label }, int(2))).map { it.removePrefix("* ") }
                     // A value's list; a colour's stays open.
                     words.singleOrNull()?.endsWith("…") == true && h.overlays.isOpen -> {
                         look()
@@ -181,7 +184,10 @@ internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUi
                     }
                     else -> null
                 }
-                return listOf(words, rows) + went()
+                // On a phone a row of More's opens another menu.
+                test.waitForIdle()
+                val more = if (h.neue.menu != null) listOf(menu(one(h.neue.menu!!.entries.map { it.label }, int(2) % 3)).map { it.removePrefix("* ") }) else emptyList()
+                return listOf(words, rows) + more + went()
             }
             // Pressed, written and left: a number is taken as it is left, and what is looked for is looked for a moment after.
             "write" -> {
@@ -213,7 +219,7 @@ internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUi
         val over = inside()
         val from = page.indexOfFirst { it.id == over.firstOrNull()?.id }.let { if (it < 0) page.size else it }
         // A slide shown in a dialog says no more of its cards than one on the page.
-        val slide = present.composingProfile
+        val slide = present.composingProfile || over.firstOrNull()?.let { words(listOf(it)) } == listOf("Card choices")
         val under = bare(page.take(from))
         return (under + words(over).filterNot { slide && it.startsWith("[") } + words(page.drop(from + over.size))).filterNot { it == END }.map { DAY.replace(it, "<day>") }
     }
@@ -264,17 +270,15 @@ internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUi
         val slot = BarSlot()
         test.setContent {
             focus = LocalFocusManager.current
-            NuTheme(NuLook.LIGHT) {
-                CompositionLocalProvider(LocalEffectsHolders provides h, LocalBarSlot provides slot, LocalOverlays provides h.overlays) {
-                    Box(Modifier.requiredSize(1920.dp, HIGH.dp)) {
-                        // What the window's bar holds of the page, before it.
-                        Column {
-                            slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
-                            Box(Modifier.weight(1f)) { if (shown) PresentPage(h) }
-                        }
-                        Words(END)
-                        OverlayLayer(h.overlays)
+            Held(slot) {
+                Box(Modifier.requiredSize(wide.dp, HIGH.dp)) {
+                    // What the window's bar holds of the page, before it.
+                    Column {
+                        slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
+                        Box(Modifier.weight(1f)) { if (shown) PresentPage(h) }
                     }
+                    Words(END)
+                    OverlayLayer(h.overlays)
                 }
             }
         }
@@ -289,11 +293,14 @@ internal class PresentScript(private val n: Int, h: NeueHolders, test: ComposeUi
             lines += BuilderScripts.json(listOf(step, answer, said, changed(was, now))).toString()
             was = now
         }
-        return "{\"script\":$n,\"on\":$on,\"open\":$open,\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
+        return "{\"script\":$n${if (phone) ",\"phone\":true" else ""},\"on\":$on,\"open\":$open,\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
     }
 
     private companion object {
         const val STEPS = 40
+
+        /** A slide in the list, called by its number. */
+        val ROW = Regex("\\d\\d")
 
         /** Written after the page, before what is laid over it. */
         const val END = "¶"
@@ -318,6 +325,9 @@ private const val HIGH = 3000
 
 /** The presentations there are, and a file of scripts. */
 internal object PresentScripts {
+    /** How wide the page is, in dp. */
+    fun wide(n: Int) = if (n >= PHONES) 860 else 1920
+
     private const val BEGAN = 1_700_000_000_000L
 
     private fun made(n: Int, id: String, name: String, style: String, webcam: WebcamZone): Presentation {
@@ -356,7 +366,7 @@ internal object PresentScripts {
             }
             BuilderScripts.waited { h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
             lateinit var out: String
-            runDesktopComposeUiTest(width = 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = PresentScript(n, h, this).played() }
+            runDesktopComposeUiTest(width = wide(n), height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = PresentScript(n, h, this).played() }
             return out
         } finally {
             scope.cancel()

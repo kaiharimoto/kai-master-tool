@@ -55,6 +55,10 @@ internal fun saveKeyTagline(files: AiFiles, deckId: String, original: KeyTagline
     }
 }
 
+/** Whether anything written here is not kept: in the template chosen, or in another one written in before it. */
+internal fun taglineChanged(original: KeyTagline, template: String, drafts: Collection<KeyTagline>): Boolean =
+    template != original.template || drafts.any { it != if (it.template == original.template) original else KeyTagline(template = it.template) }
+
 @Composable
 internal fun KeyTaglineEditor(ai: AiState, deckId: String, original: KeyTagline, facts: GuideFacts, close: () -> Unit) {
     var template by remember { mutableStateOf(original.template) }
@@ -64,33 +68,45 @@ internal fun KeyTaglineEditor(ai: AiState, deckId: String, original: KeyTagline,
     val preview = remember(draft, facts) { draft.resolve(facts) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    fun cancel() {
+        if (saving) return
+        if (taglineChanged(original, template, drafts.values)) confirm = true else close()
+    }
 
     NuDialog(
         title = "Key tagline",
-        onDismiss = { if (!saving) close() },
+        onDismiss = ::cancel,
         footer = {
-            Action("Cancel", close, enabled = !saving)
-            Action("Save", {
-                saving = true
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching {
-                            check(!swarmWritesOnDesk(ai, deckId)) { "Your desk is updating this guide. Edit its tagline on the desk or pause that campaign." }
-                            saveKeyTagline(ai.files, deckId, original, draft)
+            if (confirm) {
+                Action("Discard draft", close)
+                Action("Keep editing", { confirm = false }, primary = true)
+            } else {
+                Action("Cancel", ::cancel, enabled = !saving)
+                Action("Save", {
+                    saving = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                check(!swarmWritesOnDesk(ai, deckId)) { "Your desk is updating this guide. Edit its tagline on the desk or pause that campaign." }
+                                saveKeyTagline(ai.files, deckId, original, draft)
+                            }
                         }
+                        saving = false
+                        result.fold(
+                            onSuccess = { ai.bookChanged(); close() },
+                            onFailure = { error = it.message ?: "The tagline could not be saved. Try again." },
+                        )
                     }
-                    saving = false
-                    result.fold(
-                        onSuccess = { ai.bookChanged(); close() },
-                        onFailure = { error = it.message ?: "The tagline could not be saved. Try again." },
-                    )
-                }
-            }, primary = true, enabled = !saving && problem == null, reason = problem)
+                }, primary = true, enabled = !saving && problem == null, reason = problem)
+            }
         },
     ) {
         if (saving) {
             Words("Saving…")
+        } else if (confirm) {
+            Words("Discard your unsaved changes?")
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
                 Column {

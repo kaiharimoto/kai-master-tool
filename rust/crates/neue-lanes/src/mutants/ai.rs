@@ -996,6 +996,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
+        from: "if own_loop && stop == StopReason::MaxTokens {",
+        to: "if false {",
+        what: "a command-line app out of its turns not said to be",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "!said && !own_loop && attempt",
+        to: "!said && attempt",
+        what: "a command-line app's run begun again by the loop",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "usage = usage.plus(&used);",
+        to: "",
+        what: "what a failed run used not counted",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
         from: "                        said = true;\n",
         to: "",
         what: "words gone out not noticed, so a stumble after them is tried again",
@@ -1164,8 +1185,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "out_of_steps: true",
-        to: "out_of_steps: false",
+        from: "StopReason::MaxTokens, usage, out_of_steps: true",
+        to: "StopReason::MaxTokens, usage, out_of_steps: false",
         what: "a run out of steps said to be finished",
     },
     Mutant {

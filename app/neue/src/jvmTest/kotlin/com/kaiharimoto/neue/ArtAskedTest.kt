@@ -48,10 +48,11 @@ class ArtAskedTest {
                 waitUntil(timeoutMillis = 20_000) { h.neue.ready }
                 h.neue.update { it.copy(start = start) }
                 h.neue.startSteps = steps
-                scope.launch { h.followArt() }
                 h.art.start()
                 val at = "http://${server.address.hostString}:${server.address.port}"
                 h.art.catalogue(List(5) { Card(CardId(900_000_001 + it), "Made-up $it", "Normal Monster", "normal", imageUrl = "$at/$it.jpg") })
+                // Once it has its cards: let run before them, the library sleeps until a card on screen wakes it, which is a fault (B888), and none is on one here.
+                scope.launch { h.followArt() }
                 setContent { NuTheme(NuLook.LIGHT) { if (h.neue.starting) StartScreen(h) } }
                 then(h, asked)
             }

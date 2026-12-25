@@ -139,8 +139,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: KEEP,
-        from: "kotlin::equals_ignore_case(&start, evidence::PERSON)",
-        to: "start == evidence::PERSON",
+        from: "    said_by_person(reference)\n",
+        to: "    reference.starts_with(evidence::PERSON)\n",
         what: "the person named in capitals let through",
     },
     Mutant {

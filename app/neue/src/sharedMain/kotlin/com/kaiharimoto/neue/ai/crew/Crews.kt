@@ -74,6 +74,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -320,6 +321,9 @@ class Crews(private val ai: AiState) {
     /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
     fun rootDone(conversation: String?, why: String? = null) {
         val engine = conversation?.let { budgeted(it) } ?: return
+        // The root's last words are on the disk before the log says that it is done (B474): an app ended between the two would
+        // take the run for over and never ask for them again. The log's one thread is held, or a later line would go first.
+        writer.launch { runBlocking { withTimeoutOrNull(SAVES_MS) { ai.saved() } } }
         work.launch { engine.rootDone(why) }
     }
 
@@ -621,7 +625,8 @@ class Crews(private val ai: AiState) {
             val deadline = if (profileOf(agent.crew) != null) TRAY_DEADLINE_MS else null
             yes = if (deadline == null) row.answer.await() else withTimeoutOrNull(deadline) { row.answer.await() } ?: run {
                 val words = "No answer in ${deadline / 60_000} minutes to ${agent.label}'s question ${OneLine.quoted(title)}: taken as no."
-                DiagnosticLog.event("crew ${agent.crew}: $words")
+                // The log may be sent to somebody, and the question names what it is about (B1040): Claude at the desk hears it whole.
+                DiagnosticLog.event("crew ${agent.crew}: no answer in ${deadline / 60_000} minutes to a question of ${agent.label}: taken as no")
                 ai.h.operator.tell(OperatorInbox.NOTICE, words, listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
                 false
             }
@@ -846,7 +851,8 @@ class Crews(private val ai: AiState) {
         keep(w, transcript, turns, mine, durable = true)
         try {
             // Its last words were written, and the app ended before its log said so (B466): they are its report. Sent back to the
-            // model they would be a conversation that ends in its own words, which a provider refuses.
+            // model they would be a conversation that ends in its own words, which a provider refuses. A turn a provider had only
+            // paused (its own web search, cut off in that moment) is not told apart: its half answer is taken too.
             start.last().takeIf { resumed && it.role == Role.ASSISTANT && it.toolUses.isEmpty() }?.let { last ->
                 return CrewEngine.Outcome(Assumptions.appended(last.text, turns).trim(), if (last.text.isBlank()) "It ended without a report." else null)
             }
@@ -953,6 +959,9 @@ class Crews(private val ai: AiState) {
 
         /** A task's transcript file in its folder (O.2b). */
         const val TRANSCRIPT = "session.json"
+
+        /** How long a crew's log waits at most for its conversation to be on the disk. */
+        const val SAVES_MS = 5_000L
 
         /** Past this many characters a transcript is no longer kept, and its task no longer resumable. */
         const val TRANSCRIPT_CAP = 2_000_000

@@ -102,13 +102,13 @@ object CliCarry {
 
     /**
      * [message] with the words of [history] before it: the person's and Ai's text only, no tool traffic or
-     * context, newest kept within [cap]. Only [message] when nothing was said before.
+     * context, newest kept within [cap]. What the supervisor, a schedule or Claude said is by their name, never the person's. Only [message] when nothing was said before.
      */
     fun message(history: List<ChatTurn>, message: String, cap: Int = CAP): String {
         val current = history.indexOfLast { it.role == Role.USER && !it.isToolResults }
         val earlier = (if (current >= 0) history.take(current) else history)
             .filter { !it.isToolResults && it.text.isNotBlank() }
-            .map { (if (it.role == Role.USER) "Person: " else "Ai: ") + it.text.trim() }
+            .map { (if (it.role != Role.USER) "Ai" else it.by.ifEmpty { "Person" }) + ": " + it.text.trim() }
         val kept = ArrayDeque<String>()
         var size = 0
         for (line in earlier.asReversed()) {
@@ -119,6 +119,30 @@ object CliCarry {
         if (kept.isEmpty()) return message
         return "<earlier_conversation>\nWhat was said before this message, carried over from an earlier session:\n\n" +
             kept.joinToString("\n\n") + "\n</earlier_conversation>\n\n" + message
+    }
+
+    /**
+     * What the person said before the last message that the program never took up (B470): the run was stopped, or ended, before.
+     * Its own conversation may not hold it, so it goes with the next message. One it had begun on ([taken]) never does, though
+     * Ai had said no word yet: it may have carried it out.
+     */
+    fun unheard(history: List<ChatTurn>): List<ChatTurn> =
+        history.takeLastWhile { it.role != Role.ASSISTANT }.filter { !it.isToolResults }.dropLast(1).filter { !it.taken }
+
+    /** [turns] with what was said since Ai's last word marked as taken up by the program, but for the last [left] of it. */
+    fun taken(turns: List<ChatTurn>, left: Int = 0): List<ChatTurn> {
+        val since = turns.indexOfLast { it.role == Role.ASSISTANT } + 1
+        val up = (since until turns.size).filter { !turns[it].isToolResults }.dropLast(left).toSet()
+        return turns.mapIndexed { i, t -> if (i in up && !t.taken) t.copy(taken = true) else t }
+    }
+
+    /**
+     * [turns] with Ai's [answer] in its place (B470): before the queued words at the end that the program never took up, since
+     * it was said without them. After them, they would pass for heard, and nobody would ever tell the program.
+     */
+    fun answered(turns: List<ChatTurn>, answer: ChatTurn): List<ChatTurn> {
+        val waiting = turns.takeLastWhile { it.role == Role.USER && !it.isToolResults && it.hasQueued && !it.taken }.size
+        return turns.dropLast(waiting) + answer + turns.takeLast(waiting)
     }
 }
 
@@ -246,6 +270,26 @@ class ClaudeStream {
     /** The usage so far: a message taken after a `result` starts another turn with a `result` of its own (2026-12). */
     private var spent: Usage? = null
 
+    /** What it used, where it ended in an error: its result says so all the same (B468). */
+    val used: Usage? get() = spent?.takeIf { result is BackendEvent.Failed }
+
+    /** How often the model has begun on something: a message of its own, whether words or a call. */
+    var steps: Int = 0
+        private set
+
+    /** Its messages are told as they begin: the whole of one, told as it ends, is no beginning then. */
+    private var begins = false
+
+    /**
+     * How often what it reads next was settled anew: a tool's answer, or the end of an answer. Words written to it are read
+     * with the first message that begins after one of these, and never by the message under way (B470).
+     */
+    var turnings: Int = 0
+        private set
+
+    /** The plan said no more for now (`rate_limit_event`, `rejected`): its own word, never the model's. */
+    private var limited = false
+
     val finished: BackendEvent? get() = result
 
     /**
@@ -282,11 +326,18 @@ class ClaudeStream {
                     out += BackendEvent.Status("The app's tools did not connect to Claude Code ($status). The assistant can talk but not act.")
                 }
             }
+            "rate_limit_event" -> limited = (o["rate_limit_info"] as? JsonObject)?.str("status") == "rejected" &&
+                // Going on by what the person pays beyond the plan: it is not held up.
+                (o["rate_limit_info"] as? JsonObject)?.get("isUsingOverage")?.let { (it as? JsonPrimitive)?.booleanOrNull } != true
             "stream_event" -> {
                 begun = true
                 val event = o["event"] as? JsonObject
                 when (event?.str("type")) {
-                    "message_start" -> streamedThisMessage = false
+                    "message_start" -> {
+                        streamedThisMessage = false
+                        begins = true
+                        steps++
+                    }
                     "content_block_delta" -> {
                         val delta = event["delta"] as? JsonObject
                         // Its thinking as it thinks, for the chat (1.0.47).
@@ -304,7 +355,10 @@ class ClaudeStream {
                 val message = o["message"] as? JsonObject
                 message?.str("model")?.takeIf { it.isNotBlank() && it != OWN_WORDS }?.let { served = it }
                 val content = message?.get("content") as? JsonArray
-                if (message != null && message.str("model") != OWN_WORDS) begun = true
+                if (message != null && message.str("model") != OWN_WORDS) {
+                    begun = true
+                    if (!begins) steps++
+                }
                 content?.mapNotNull { it as? JsonObject }?.forEach { block ->
                     when (block.str("type")) {
                         "text" -> block.str("text")?.takeIf { it.isNotBlank() }?.let { whole ->
@@ -326,7 +380,9 @@ class ClaudeStream {
                 needsBreak = true
                 streamedThisMessage = false
             }
+            "user" -> turnings++
             "result" -> {
+                turnings++
                 val isError = o["is_error"]?.jsonPrimitive?.booleanOrNull == true || o.str("subtype")?.startsWith("error") == true
                 val said = o.str("result").orEmpty()
                 val usage = (o["usage"] as? JsonObject)?.let { u ->
@@ -340,9 +396,13 @@ class ClaudeStream {
                 // Tokens are each turn's own, the cost the process's so far (2.1.336): summed, and the latest cost.
                 }?.let { u -> spent?.let { (it + u).copy(costUsd = u.costUsd ?: it.costUsd) } ?: u }
                 if (usage != null) spent = usage
-                result = if (isError) {
-                    val message = said.ifBlank { o.str("subtype") ?: "Claude Code stopped with an error." }
-                    BackendEvent.Failed(message, auth = looksLikeAuth(message))
+                // Out of the turns it was given (B467): what it said until then stands, and is said to be cut short.
+                result = if (o.str("subtype") == OUT_OF_TURNS) {
+                    BackendEvent.Finished(StopReason.MAX_TOKENS, turn = null, usage = usage, text = this.said.toString().ifBlank { text.toString().trim() }.ifBlank { said }, served = served)
+                } else if (isError) {
+                    val why = (o["errors"] as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+                    val message = said.ifBlank { why ?: o.str("subtype") ?: "Claude Code stopped with an error." }
+                    BackendEvent.Failed(message, auth = looksLikeAuth(message), retryable = limited)
                 } else {
                     BackendEvent.Finished(StopReason.END, turn = null, usage = usage, text = this.said.toString().ifBlank { text.toString().trim() }.ifBlank { said }, served = served)
                 }
@@ -354,6 +414,9 @@ class ClaudeStream {
     companion object {
         /** The model Claude Code names for what it says itself, where no model answered. */
         private const val OWN_WORDS = "<synthetic>"
+
+        /** How it says that it came to `--max-turns`; it gives no words of its own then. */
+        private const val OUT_OF_TURNS = "error_max_turns"
 
         fun looksLikeAuth(message: String): Boolean {
             val m = message.lowercase()
@@ -433,6 +496,11 @@ class CodexStream {
     private var result: BackendEvent? = null
     private var lastError: String? = null
 
+    /** How often it has begun on something: words, a thought or a call. Not at `turn.started`: nothing has come of what it was sent yet, and
+     * whether its thread holds it is not known. */
+    var steps: Int = 0
+        private set
+
     val finished: BackendEvent? get() = result ?: lastError?.let { BackendEvent.Failed(it, auth = ClaudeStream.looksLikeAuth(it)) }
 
     fun line(raw: String): List<BackendEvent> {
@@ -445,6 +513,7 @@ class CodexStream {
             "item.started", "item.updated", "item.completed" -> {
                 val item = o["item"] as? JsonObject ?: return out
                 val done = o.str("type") == "item.completed"
+                if (item.str("type") != "error") steps++
                 when (item.str("type")) {
                     "agent_message" -> if (done) item.str("text")?.takeIf { it.isNotBlank() }?.let {
                         if (text.isNotEmpty()) {
@@ -478,10 +547,15 @@ class CodexStream {
             }
             "turn.failed" -> {
                 val message = (o["error"] as? JsonObject)?.str("message") ?: lastError ?: "Codex stopped with an error."
-                result = BackendEvent.Failed(message, auth = ClaudeStream.looksLikeAuth(message) || "401" in message)
+                result = BackendEvent.Failed(message, auth = ClaudeStream.looksLikeAuth(message) || "401" in message, retryable = LIMIT in message)
             }
         }
         return out
+    }
+
+    private companion object {
+        /** How Codex says that the plan's limit is met: its own error's words, never the model's. */
+        const val LIMIT = "hit your usage limit"
     }
 }
 

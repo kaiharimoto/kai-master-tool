@@ -597,6 +597,7 @@ fn event_json(e: &AgentEvent) -> Value {
         AgentEvent::ToolDone(r) => {
             json!({ "k": "ToolDone", "result": part_written(&Part::ToolResult(r.clone())), "pictures": r.pictures.len() })
         }
+        AgentEvent::Taken(left) => json!({ "k": "Taken", "left": left }),
         AgentEvent::ToolSeen { name, summary } => json!({ "k": "ToolSeen", "name": name, "summary": summary }),
         AgentEvent::Round { usage, measured, served } => {
             json!({ "k": "Round", "usage": usage_written(usage), "measured": measured, "served": served })
@@ -633,6 +634,10 @@ fn backend_event(o: &Value) -> BackendEvent {
             auth: flag(o, "auth"),
             retryable: flag(o, "retryable"),
         },
+        "taken" => {
+            BackendEvent::Taken(o.get("left").and_then(Value::as_u64).map_or(0, |n| usize::try_from(n).unwrap_or(0)))
+        }
+        "spent" => BackendEvent::Spent(kotlinx::decode(text(o, "usage"), &SESSION_JSON).expect("usage reads")),
         "delivered" => BackendEvent::Delivered(kotlinx::decode(text(o, "turn"), &SESSION_JSON).expect("a turn reads")),
         other => panic!("no backend event {other:?}"),
     }
@@ -865,6 +870,7 @@ pub(crate) fn backend_json(e: &BackendEvent) -> Value {
             "text": text,
             "served": served,
         }),
+        BackendEvent::Spent(_) | BackendEvent::Taken(_) => panic!("no provider's stream says it"),
         BackendEvent::Delivered(t) => json!({ "k": "Delivered", "turn": turn_written(t) }),
         BackendEvent::Failed { message, auth, retryable } => {
             json!({ "k": "Failed", "message": message, "auth": auth, "retryable": retryable })

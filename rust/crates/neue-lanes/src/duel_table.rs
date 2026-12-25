@@ -131,6 +131,10 @@ fn solved(asked: &str) -> Value {
         "phases": joined(&l.phase_boxes(), ";", phase),
         "asked": joined(asked, ";", rect),
         "at": joined(points(&l), ";", |(x, y)| spot_word(l.spot_at(x, y))),
+        "over": format!("{};{}", screaming(&l.log_place()), joined([(300.0, 4.0), (f32::MAX, 4.0), (120.0, 30.0)], ";", |(wide, edge)| {
+            let (left, wide) = l.over_table(wide, edge);
+            format!("{} {}", w(left), w(wide))
+        })),
     })
 }
 

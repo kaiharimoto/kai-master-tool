@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Yes to the runner of whole duels. Reads r67b-apps' nine, then mends what it found in restoring a backup (B1000 to B1004) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, and builder | Yes to r64b's five. Reads r712's one hash, then r76b's three | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | Yes to r713's five and to B844. Draws thirty of the mended bugs and asks whether each mend is held; then B901's cure and B74 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | Mistakes planted in Format, Decks, Shootout and Present, then narrow pages, the World last | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | All are joined. The duel's and Shootout's pictures from today's Kotlin | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | A call during a take (B993) is with reviewer A. Which layer of Android lies over the grey page (B999), then reads B998 | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | Its dialogs are with critic A, B844 has its yes. The first stranger to docs/rust/start/ | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | The cure of B901, then the five hours on Windows, then a year with one device a release behind | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | All are joined. Reads B901's cure, then B117 on the next base | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | All are joined. Reads hunt/platform's seven, then a night of the operator on the next base | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | Measures where the tests' time goes, before the pages' 211 test programs become a few; joins last | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | What Chessy keeps of memory is with reviewer C. Where the first start of a full folder spends its time | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | All are joined, the short notes of the sync release too. Cuts docs/rust/start/, then the switch script on the next base | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | A second start, a deck handed over and a duel on a phone lying down are with reviewer C. Now B998 | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter | The runner of whole duels is joined. Gives it the game's own rules, so that it judges a duel without Kotlin; then a gate of it | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | B951 to B957 are joined. B74's last two places, then pages at 1,000 dp with words at 130 % | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | B435, B436 and B697 once more for critic A, then B470 with reviewer C | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | Seven bugs of the platform in their last checks, then names Windows cannot have (B572) | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | Yes to B106. Reads r78a's programs when they come | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Reads r67c's dialogs, then hunt/ai's last three | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | "Practise next" named the wrong games to nearly everybody (B985): mended, its pictures being drawn. Then strangers who write a guide, and who use Ai with a key and without | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Reads B901's cure and B572, then the sample guide's made-up names on the next base | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | Reads the restoring of a backup, then the next trials | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | The backup taken before a restore lets go of none: written in both apps, being read. Then what is left of restoring (B1001, B1002, B1004) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | Yes to names that differ in capitals alone (B1064), 150 made-up histories. Reads the mend of its slow listing, then how the Rust app keeps a field an older one leaves out | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | Checks every line of the sync release's notes against the code. Then Shootout's name of the wrong deck (B1080) | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | Ai World is held to Kotlin's, 40 scripts drawn. Mistakes planted in Shootout and Present, then a phone's pages by touch | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | The keys and the dead network (B1011 to B1013) are joined. A keys file held open by another program, on Windows | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | The grey page on Android is found and mended (B999). Reads the walk that is to show it, then ten rounds of the long day | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | A second stranger to docs/rust/start/ | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | Reads the picker that found no guide (B117) and the soak on Windows. A year of syncs is played over the release's tree | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | Reads settings changed before they are read (B573). Then the Rust app keeps a field an older one leaves out | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | Present's lost edits (B1063) with what r76b found in the mend, then the operator's night | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | What the pages' tests share as a crate, built once, in two commits; joins after the sync release | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | Read B1063 and sent it back. Reads the window's place on a small screen (B569) | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | The notes of the sync release, cut to a page each. Then the three states after the switch, as scripts | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | The largest letters (B1060, B1061, B1067) | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder and hunter | A gate of whole duels judged without Kotlin | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | Room for a deck's tags and counts (B958) in both apps, being read a second time. The places Ai's sentences name (B950) in Rust | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | A campaign's test that failed once under load | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | Names Windows has none of (B572) are joined. The window's place on a small screen (B569) in Kotlin waits for the release after | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | Four of Kotlin's tests that failed by luck are mended. One more (DeckGoneTest), then r78a's programs | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Yes to the keys (B1011 to B1013). Reads B958 in Rust, then Ai World | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | The release's first paragraph given to a stranger with three devices, then a stranger with no network | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | Names that differ in capitals alone (B1064) are joined in both. Its slow listing, then B1081 | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | Reads reviewer A's change to backups. Then the Sync page says which app each device runs | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.
