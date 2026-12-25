@@ -133,6 +133,7 @@ internal object ParityDuelMatch {
         T.crowd.plus("South's own link in the Battle Phase", DuelAction.ChainAdd(0, T.uid(0, 5)), DuelAction.ChainAdd(1, T.uid(1, 5))),
         T.crowd.plus("a monster taken", DuelAction.Move(T.uid(1, 5), T.zone(0, ZoneKind.MONSTER, 4))),
         T.crowd.plus("an attack made", DuelAction.Attack(0, T.uid(0, 5), T.uid(1, 5))),
+        T.crowd.plus("the monster attacked put among the Spells", DuelAction.Attack(0, T.uid(0, 5), T.uid(1, 5)), DuelAction.Move(T.uid(1, 5), T.zone(1, ZoneKind.SPELL, 4))),
         T.crowd.plus("an attacker taken", DuelAction.Attack(0, T.uid(0, 5), T.uid(1, 5)), DuelAction.Move(T.uid(0, 5), T.zone(1, ZoneKind.MONSTER, 3))),
         T.crowd.plus("South's turn, in the Battle Phase", DuelAction.EndTurn, DuelAction.Phase(DuelPhase.BATTLE)),
     )

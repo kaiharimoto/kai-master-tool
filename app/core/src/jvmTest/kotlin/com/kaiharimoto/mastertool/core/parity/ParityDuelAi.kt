@@ -452,6 +452,14 @@ internal object ParityDuelAi {
                     )
                 }, pool = cards))
             }
+            // Two cards of one head, one hidden in each seat: the head is cut from either's words, as if the other held none.
+            val headed = rich + (T.VESPER to DuelCardInfo("Harbour Choir - Vesper", CardKind.MONSTER)) + (T.EMBLEM to DuelCardInfo("Harbour Choir - Emblem", CardKind.MONSTER))
+            add(W.atTable("one head in two hands", T.leak, (0..1).flatMap { other ->
+                listOf(
+                    ParityDuelText.Ask("names", other, listOf(line { put("ai", 1 - other) })) { s, l -> T.words(Secrets.names(s, other, l.jsonObject.int("ai"), DuelCatalog { headed[it] })) },
+                    ParityDuelText.Ask("redact", other, listOf(JsonPrimitive("The Harbour Choir sings, Harbour Choir - Vesper first, Harbour Choir - Emblem last"))) { s, l -> Secrets.redact(l.string, s, other, 1 - other, DuelCatalog { headed[it] }).let { r -> buildJsonObject { put("text", r.text); if (r.changed) put("hidden", T.words(r.hidden)) } } },
+                )
+            }, pool = headed))
             // A copy of the one's hidden card where the other sees it, in their hand, Set, in their Deck, and open to both.
             val copied = T.leak
             for ((name, moves) in listOf(

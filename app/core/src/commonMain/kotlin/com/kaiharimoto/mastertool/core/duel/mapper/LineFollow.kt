@@ -343,9 +343,6 @@ internal class LineFollow(
         else -> null
     }
 
-    /** The cards on seat 0's field, each as many times as it is there. */
-    private fun field(t: FxTable): Map<Int, Int> = BoardCheck.field(t, 0).mapNotNull { t.code(it) }.groupingBy { it }.eachCount()
-
     /**
      * Every way [m] can be made on [t] (the mapper's tape: the engine run again with one more answer changed each time), one
      * per table it leads to, with the cards whose effects were activated inside it (its own activation aside) and the cards it
@@ -356,7 +353,7 @@ internal class LineFollow(
         val keys = HashSet<TableKey.Key>()
         val stack = ArrayDeque<List<List<Int>>>()
         stack.addLast(emptyList())
-        val before = field(t)
+        val here = BoardCheck.field(t, 0).toSet()
         while (stack.isNotEmpty()) {
             if (spent >= budget || cancelled()) throw Stop()
             val prefix = stack.removeLast()
@@ -373,16 +370,11 @@ internal class LineFollow(
             val acts = p.tags.filter { it.part == FxTag.ACTIVATE }.map { Triple(it.uid, it.effect, it.link) }.distinct().toMutableList()
             if (m is FxMove.Activate) acts.indexOfFirst { it.first == m.uid && it.second == m.effect }.takeIf { it >= 0 }?.let { acts.removeAt(it) }
             val inside = acts.mapNotNull { (uid, _, _) -> next.code(uid) ?: t.code(uid) }
-            val after = field(next)
-            val here = BoardCheck.field(t, 0).toSet()
             // The one whose effect summoned each card, by the engine's tags, one an action.
             val made = p.actions.zip(p.tags).mapNotNull { (a, tag) -> (a as? DuelAction.Move)?.let { it.uid to tag } }.toMap()
-            val came = BoardCheck.field(next, 0).filter { it !in here }.mapNotNull { u ->
+            val arrived = BoardCheck.field(next, 0).filter { it !in here }.mapNotNull { u ->
                 next.code(u)?.let { Arrival(it, next.fx.summoned[u], made[u]?.takeIf { tag -> tag.part == FxTag.RESOLVE }?.let { tag -> next.code(tag.uid) ?: t.code(tag.uid) }) }
             }
-            // As many of a card as there are more of it, one summoned first.
-            val more = after.mapValuesTo(HashMap()) { (c, n) -> n - (before[c] ?: 0) }
-            val arrived = came.sortedBy { it.kind == null }.filter { a -> (more[a.card] ?: 0).let { n -> more[a.card] = n - 1; n > 0 } }
             val step = LineStep(seat, m, tape.taken.toList(), cardOf(t, m), effects = usedBy(p, t, next, kit))
             val spare = p.actions.mapNotNull { a -> (a as? DuelAction.Move)?.uid?.takeIf { it in fodder } }.toSet()
             out += Leaf(next, step, inside, arrived, tape.leaned, spare)

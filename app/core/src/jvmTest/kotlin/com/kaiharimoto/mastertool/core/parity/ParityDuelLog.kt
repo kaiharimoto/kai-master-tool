@@ -434,7 +434,7 @@ internal object ParityDuelLog {
         )
         val after = listOf(DuelAction.Chat(0, "x"), DuelAction.Move(b, Place.Pile(0, PileKind.GY)), DuelAction.EndTurn)
         return tables.map { (name, t) -> "a table $name" to DuelCodec.encode(DuelRecord(h.copy(start = t), after.mapIndexed { i, x -> DuelEntry(i, 0L, 0, i, x) })) }.toMap() + ("numbers past the last" to
-            DuelCodec.encode(DuelRecord(h, listOf(DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = 1_000_000_001), DuelAction.Lock(0, "x", id = Int.MAX_VALUE), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = 1_000_000_000), DuelAction.Lock(0, "y", id = 1_000_000_000)).mapIndexed { i, x -> DuelEntry(i, 0L, 0, i, x) })))
+            DuelCodec.encode(DuelRecord(h, listOf(DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = 1_000_000_001), DuelAction.Lock(0, "x", id = Int.MAX_VALUE), DuelAction.Lock(0, "x", id = 1_000_000_002), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = 1_000_000_000), DuelAction.Lock(0, "y", id = 1_000_000_000)).mapIndexed { i, x -> DuelEntry(i, 0L, 0, i, x) })))
     }
 
     /** The duel files `duel-codec` reads, folded: each build's log played as a duel. */
