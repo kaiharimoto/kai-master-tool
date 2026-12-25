@@ -29,6 +29,7 @@ mod waker;
 
 use std::cell::Cell;
 
+use neue_core::input::back_chain::Unwind;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::edge_reveal::Revealed;
@@ -102,6 +103,8 @@ pub struct Shell {
     revealed: Revealed,
     /// The index held out by its place in the bar (`railHeld`).
     held: bool,
+    /// Whether a field of Ai's had the keys when an input was last answered (`one_field`).
+    ai_wrote: bool,
     /// How tall the bar was when it last came out over the page, in pixels (`FoldedBars.top`): 0 until it has.
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
@@ -160,6 +163,7 @@ impl Shell {
             on,
             revealed: Revealed::NONE,
             held: false,
+            ai_wrote: false,
             folded: Cell::new(0),
             echo: ActionEcho::new(),
             passed_by: None,
@@ -480,10 +484,25 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         face::hand(app, drawn, &input, time);
+        // Ai's box may have taken the keys since the last input, by a thread's word.
+        let took = self.one_field(app);
         let mut outcome = self.answer(app, drawn, input, time);
+        outcome.redraw |= took | self.one_field(app);
         outcome.redraw |= crate::start::follow(app);
         outcome.with(face::follow(app, drawn, self.hands.pointer(), time));
         outcome
+    }
+
+    /// One field has the keys: where Ai's box has just taken them, however it was opened, the page's lets go of them, as it does
+    /// for a press in the box (B788). Whether it had them.
+    fn one_field(&mut self, app: &mut App) -> bool {
+        let writes = crate::ai::hands::field(app).is_some();
+        let took = writes && !self.ai_wrote && self.shown().field(app).is_some();
+        if took {
+            self.shown_mut().unwind(app, Unwind::Focus);
+        }
+        self.ai_wrote = writes;
+        took
     }
 
     fn answer(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
@@ -545,6 +564,7 @@ impl Shell {
         app.run(action);
         let mut outcome = Outcome::default();
         self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= self.one_field(app);
         outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         if before != deck(app) {
             outcome.edited = true;
