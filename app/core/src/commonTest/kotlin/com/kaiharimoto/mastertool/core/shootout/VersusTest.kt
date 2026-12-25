@@ -85,6 +85,15 @@ class VersusTest {
         assertEquals("An Extra Deck card never opens in a hand.", Bench.problem(BenchInput(deck, lookup, swap = CardSwap(CardId(card), CardId(3001)))))
     }
 
+    /** B78: a pin its decks cannot deal, its siding plan deleted since, is let go or carried, never dealt in. */
+    @Test
+    fun aPinThatCannotBeDealtIsCarried() {
+        val run = VersusRun(bench(), ShootoutLog(deck = "d"), pinned = Stratum.G1_SECOND, seed = 9)
+        assertEquals(Stratum.ALONE_SECOND, run.pinned)
+        assertEquals(listOf(Stratum.ALONE_SECOND), run.strata)
+        assertEquals(Stratum.ALONE_SECOND, run.next().proposal.stratum)
+    }
+
     @Test
     fun aPinDealsOnlyItsTurnAndBothDecksAboutHalfEach() {
         val b = bench()
