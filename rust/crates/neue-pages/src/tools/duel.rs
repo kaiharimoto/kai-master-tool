@@ -23,6 +23,7 @@ use neue_core::duel::ai::duel_triggers::{self, Watch};
 use neue_core::duel::ai::secrets;
 use neue_core::duel::coach::review_words;
 use neue_core::duel::log::{DuelCodec, DuelGame, SeatSetup};
+use neue_core::duel::net::duel_host::MAX_ACTIONS;
 use neue_core::duel::record::duel_results::{AI_VS_AI, CONCEDE, DuelResult, LIMIT, ROLL};
 use neue_core::duel::record::duel_scores;
 use neue_core::duel::replay::past;
@@ -563,6 +564,9 @@ fn act(app: &mut App, i: &Object) -> Reply {
         let ops: Vec<String> = given.map(said).collect();
         if ops.is_empty() {
             return fail("No ops to play.");
+        }
+        if ops.len() > MAX_ACTIONS {
+            return fail(format!("That is too many moves at once: at most {MAX_ACTIONS}"));
         }
         let g = table(d)?;
         if d.replay.is_some() {

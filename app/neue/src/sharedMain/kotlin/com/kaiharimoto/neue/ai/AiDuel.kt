@@ -31,6 +31,7 @@ import com.kaiharimoto.neue.duel.DuelCombos
 import com.kaiharimoto.neue.duel.SearchSeat
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.duel.nameOf
+import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.replay.Past
@@ -195,6 +196,7 @@ internal class AiDuel(private val h: NeueHolders) {
             } else op
         }
         if (ops.isEmpty()) return fail("No ops to play.")
+        if (ops.size > DuelHost.MAX_ACTIONS) return fail("That is too many moves at once: at most ${DuelHost.MAX_ACTIONS}")
         if (duels.game == null) return fail("There is no duel on the table: ask the person to start one (New duel).")
         if (duels.replay != null) return fail("A replay is open on the table; the person must close it first.")
         val seat = seat(i)
