@@ -1079,3 +1079,19 @@ decisions are at the top of each section, each with its date (UTC).
 - **Two tests that are held to a pace never run side by side**: the release's camera is asked for thirty pictures a second while an hour's video is made
   beside it on three cores, and that says nothing of the camera. They run one after the other; neither bound moved.
 - **A real player's name does not stand in the reader's sample guide**, though nothing about it was secret. Made-up words take its place in both apps.
+- **The sums of a release's files are taken by one script on every system** (`tools/release/sums.sh`): the shell that GitHub's Windows has holds no
+  `shasum`, and a release's run stopped there.
+- **A release that is only tried keeps its files for thirty days**, seven where it is published: kai's trial of the switch takes them from the run.
+- **A Mac that never comes is asked for again, and nothing else is.** The operator's walk on the Intel Mac and the update walk on the Apple Mac ended
+  without a machine on 25 December; the update walk's was run again, all others of it having passed.
+- **Trial 51769696511 of the release was stopped by the lead**: it would have met again only what was mended by then, and it held the releases' queue.
+- **B230 to B233 wait for after the switch** with B13 and B97: they change what the search or the referee chooses.
+- **The event redesigned stays on its branch** and is the first thing joined after the switch.
+- **A named deck without a card asks when Auto save is off** and is kept when it is on (B983).
+- **The Rust app goes on stopping a whole sync for one item that moved**, and tries again by itself, until after the switch ([LATER](../rust/LATER.md),
+  22). Kotlin passes the item by and takes the rest.
+- **Kotlin's app tests have 2 GB**: a thousand and two hundred of them in one program ran out of Gradle's 512 MB, and tests that wait failed by it.
+- **A connection that ends while Claude waits gives its place back** (B991): the night on Windows and on the Apple Mac found that it was held for the
+  whole wait. The night's script stays as strict as it is.
+- **How Windows starts for a stranger is not told to anybody until it is known**: in the window's walk the app stood still for two minutes after its
+  first picture. The Windows files of the trial wait for the answer.
