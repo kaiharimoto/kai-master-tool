@@ -107,7 +107,7 @@ class InsideOnlyCrewStartTest {
     private class Run(val h: NeueHolders, val id: String, val text: String, val root: List<TurnRequest>, val rootAnswers: List<String>, val scout: List<TurnRequest>, val scoutAnswers: List<String>)
 
     /** A crew started through desk_crew as Claude starts one, under a person who lets the outside in without asking. */
-    private suspend fun started(start: String, reach: Boolean = true): Run {
+    private suspend fun started(start: String, reach: Boolean = true, conn: AiConnection = this.conn): Run {
         val h = TestHolders.make(scope)
         withContext(Dispatchers.Main) {
             h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id, tiers = it.ai.tiers.copy(write = TierPrefs.ALLOW, outward = TierPrefs.ALLOW))) }
@@ -166,6 +166,15 @@ class InsideOnlyCrewStartTest {
         assertTrue("rulings" in names(run.root.first()))
         assertTrue(run.scout.first().serverWeb)
         assertTrue(run.h.ai.crews.reviews.outsideOf(run.id, "t1").any { Taint.PROVIDER_WEB in it }, run.h.ai.crews.reviews.outsideOf(run.id, "t1").toString())
+    }
+
+    /** Marked from its start only where the provider's own web is in its hands: a connection with none reads what it is given. */
+    @Test
+    fun anAgentWhoseProviderHasNoWebIsNotMarkedForOne() = runBlocking {
+        val run = started("""{"op":"start","brief":"Find what beats the deck.","preset":"free-hand","minutes":25}""", reach = false, conn = AiConnection("c-inside", "custom", model = "scripted", baseUrl = "http://127.0.0.1:9/v1"))
+        assertFalse(run.scout.first().serverWeb)
+        assertTrue("web_search" in names(run.scout.first()), "the app's own web stays, and marks what it reads")
+        assertTrue(run.h.ai.crews.reviews.outsideOf(run.id, "t1").isEmpty(), run.h.ai.crews.reviews.outsideOf(run.id, "t1").toString())
     }
 
     @Test
