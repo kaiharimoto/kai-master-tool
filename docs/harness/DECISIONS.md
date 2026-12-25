@@ -1034,3 +1034,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **A Heavy Swarm campaign waits when too many drafts wait for the person** (kai, 25 December), so that it stops writing and spending until some are
   reviewed. The mark is 20 drafts held for them. At the mark nothing starts that asks a model; what is under way ends, and the campaign goes on by itself
   once fewer wait. No draft is ever kept or thrown away for it. Both apps, no new setting; in Kotlin with the release after the coming one.
+- **A synced folder that is gone, or older, on one device deletes nothing on the others** (B834): a hidden mark in each folder tells it from a deletion.
+  It goes out with sync's mend, and day 1 of the switch waits for that release on every device.
+- **The four mends that touch the sync engine are joined by the one who wrote it**, over the lead's batch, and the join itself is read by reviewer B and
+  critic A. Two of them would build when joined wrongly, and merge wrongly.
+- **What goes wrong in the background is written in the log by its kind and by the app's own first frames**, never by the error's own words, which can
+  hold a name, a path or a key.
