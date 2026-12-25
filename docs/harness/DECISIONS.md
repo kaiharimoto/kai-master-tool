@@ -1186,3 +1186,11 @@ decisions are at the top of each section, each with its date (UTC).
   that code goes to `main` before its runs are green, so the one line that held a test of Android's log to an old form (already read) went on top of it, and
   `rust.yml` and `rust-android.yml` are asked again whole. `app/` is the same to the byte, so the build and the walks of `ead288a3a` stand for it. 1.3.6 went out over a
   red `rust.yml`; that is no precedent.
+- **A test that asked what a crew leaves behind asks it over twelve crews now, not six** (25 December, 19:05 UTC). Build 51826351881 of the sync release failed on it: 8.0 MB a
+  crew against a bound of 8.0, though nothing was left from the third crew on. It was not run again for a green result and its bound was not touched. Sixty crews,
+  three times, level off at some 0.3 MB a crew. The figure over six crews wandered up to 7.0 with nothing leaking, over twelve up to 3.2, so the longer one also
+  tells a small leak apart. It goes to `main` only once somebody else has read it, and the build and the emulator's walks are asked on that very commit (`e358c9621`).
+- **The lead's run of every crate's tests was thrown away and begun again** (25 December, 18:55 UTC): a script had laid a newer tree under it at 18:48. The
+  script refuses now while anything runs in that folder.
+- **The World's recorded scripts begin with none of Ai's files** (25 December): its Library counted what other tests of the same run had left, 13 documents or none by
+  the order they ran in.
