@@ -121,6 +121,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`docs/rust/start/` at `fd1f80543`**, tried against `233f49192`: paths, links, tests and names checked by script, `after-the-switch.sh` run
   whole and its tree compiled. Six things sent to `rust-work/r713`: the days between the switch and the end of the way back, the workflows
   that run what the script takes out, eight workflows the pages do not name, and three smaller.
-- **Next**: the security branch's B1064, its Rust half.
+- **`rust-work/r76b`'s `81aa845e0`** (B1062, names held to the data folder's wall): read, yes.
+- **`release-prep/security`'s `9169070ea`** (B1064, the Rust half): read, its tests run and one of my own
+  (`docs/rust/handoff/tests/names_that_fold.rs`, for the end of `neue-pages/src/sync/tests.rs`), yes. Asked for: a folder whose capitals alone
+  changed is listed once for each of its files, 31 seconds for 1,000 in an unoptimised build. Older: a file that takes an emptied folder's name
+  stops the other device's sync.
+- **Next**: what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
