@@ -555,6 +555,46 @@ fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
     assert!(!comes_back(&mut b, (0, 200_000), &idle, None));
 }
 
+/// Its line went first, and it was put to sleep while it tried: ten minutes later it had tried for ten minutes, and gave up at once.
+#[test]
+fn a_phone_that_slept_while_it_tried_tries_as_long_as_any() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.cut(true);
+    pass(600_000);
+    b.told(Answer::Closed(600_000));
+    assert!(!b.says("Join again"), "{:?}", b.said());
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.socket.is_some() && !b.says("Join again"), "{:?}", b.said());
+}
+
+/// The app was opened anew, or kai changed the passcode: the page knocked for three minutes and then said that the connection closed.
+#[test]
+fn a_page_whose_passcode_is_no_longer_known_asks_for_it_at_once() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.cut(true);
+    // Refused while the door knows it after all: a line like any other, tried again.
+    b.told(Answer::NotLetIn);
+    b.runs(&mut t);
+    assert!(b.says("Table") && !b.says("asks for the passcode again"), "{:?}", b.said());
+    let opened = |b: &Browser| b.asked.iter().filter(|ask| **ask == Asks::Open).count();
+    b.cut(true);
+    b.let_in = false;
+    b.told(Answer::NotLetIn);
+    let before = opened(&b);
+    b.runs(&mut t);
+    assert!(b.says("asks for the passcode again") && !b.says("Join again"), "{:?}", b.said());
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!(opened(&b), before, "it knocks no more");
+    b.types("made-up");
+    b.click("guest:enter");
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Your name here"), "{:?}", b.said());
+}
+
 #[test]
 fn a_browser_that_was_here_before_needs_no_name() {
     let (mut t, door) = opened();
