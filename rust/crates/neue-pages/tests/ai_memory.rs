@@ -361,6 +361,12 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     for (path, text) in others {
         put(&w, path, text);
     }
+    // What sync put aside of Ai's own files goes with them, and of nobody else's.
+    let aside = ["sync/kept/ai/SOUL (from Desk) 1a2b3c4d.md", "sync/kept/present/p (from Desk) 1a2b3c4d.json"];
+    for path in aside {
+        root(&w).create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+        root(&w).write(path, b"the other version").expect("written");
+    }
     common::ai::show(&mut w, common::ai::long(1));
     common::ai::send(&mut w, "Go");
     for (path, text) in files {
@@ -377,6 +383,7 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     press(&mut w, "ai:forget:everything");
     assert_eq!((there(&w), w.hands.app.settings().ai.connections.len()), (0, 1));
     assert!(ai(&w).session().is_none() && w.says("Ai forgot everything"), "{:?}", w.said());
+    assert_eq!(aside.map(|path| root(&w).read(path).is_ok()), [false, true]);
     assert_eq!(made.0.borrow().forgets, [1], "stopped, and then nothing of it is kept any more");
     for (path, text) in others {
         assert_eq!(get(&w, path), text, "{path}");

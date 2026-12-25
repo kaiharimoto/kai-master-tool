@@ -140,6 +140,10 @@ byte there changes. What the app itself does on the person's own data is written
 - **Both apps mark the library** once the Kotlin release with B183's mend is on the device: a random word in the database (`neue.sync.library`)
   and in `sync/library.txt`, new with each agreement. Then there is nothing to take over: both go by the same mark and the same list of
   what was set aside, in either direction. A database that is gone, or an older one, has not that mark, and deletes nothing anywhere.
+- **Both apps mark each folder that travels** the same way: a hidden file `.agreed` in it, and `sync/folders.json` beside the state.
+  A folder that is gone, made again empty, or an older copy (Ai's playbooks, say, or the replays) is met afresh: what the other
+  devices have comes back, and nothing they wrote since is undone. One single file that is gone is still read as deleted, since
+  nothing tells it from one that was.
 
 ### What was only opened over
 

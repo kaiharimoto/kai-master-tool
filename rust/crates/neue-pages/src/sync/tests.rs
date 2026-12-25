@@ -3,6 +3,7 @@
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
 mod fortnight;
+mod gone;
 mod over_the_switch;
 
 use std::cell::{Cell, RefCell};
@@ -15,7 +16,7 @@ use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::sync::http::Http;
-use neue_core::sync::sync::{self, BLOBS, SyncError, SyncReport, SyncState, SyncStore};
+use neue_core::sync::sync::{self, BLOBS, SyncError, SyncReport, SyncState, SyncStore, Version};
 use neue_core::sync::synced_deck::SyncedDeck;
 use neue_profile::DataRoot;
 use neue_store::folder_place::FolderPlace;
@@ -53,6 +54,10 @@ struct Device {
     switched: bool,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
+    /// Its library cannot be marked, or the app is ended before it is.
+    unmarkable: std::cell::Cell<bool>,
+    /// The app is ended once its library is marked, before what was agreed is written.
+    marked_alone: std::cell::Cell<bool>,
 }
 
 impl Window for Device {
@@ -73,7 +78,11 @@ impl Window for Device {
         window::mark(&self.app.borrow())
     }
     fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError> {
-        window::mark_again(&self.app.borrow(), was, next)
+        if self.unmarkable.get() {
+            return Err(SyncError::said("ended here"));
+        }
+        let marked = window::mark_again(&self.app.borrow(), was, next)?;
+        if self.marked_alone.get() { Err(SyncError::said("ended here")) } else { Ok(marked) }
     }
 }
 
@@ -95,7 +104,17 @@ impl Device {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let app = RefCell::new(app(&root));
-        Device { name, dir, root, app, version: "1".into(), switched: false, meanwhile: RefCell::default() }
+        Device {
+            name,
+            dir,
+            root,
+            app,
+            version: "1".into(),
+            switched: false,
+            meanwhile: RefCell::default(),
+            unmarkable: std::cell::Cell::new(false),
+            marked_alone: std::cell::Cell::new(false),
+        }
     }
 
     /// Closed and opened again, as it is on the disk.
@@ -236,10 +255,11 @@ fn what_one_device_has_the_other_gets() {
         "present/p.json",
         "duel/replays/r.json",
         "world/w/world.json",
-        "shootout/a/x.json",
+        "shootout/a/x.priors.json",
         "deckversions/a/v.json",
     ] {
-        pair.desk.write(at, at);
+        // One that is a document has to be whole.
+        pair.desk.write(at, &if at.contains(".json") { format!("{at:?}") } else { at.to_string() });
     }
     let auto_save = {
         let app = &mut *pair.desk.app.borrow_mut();
@@ -322,7 +342,7 @@ const DEEDS: [(&str, Deed); 7] = [
             if d.name == "Desk" { "- One.\n- From the desk.\n" } else { "- One.\n- From the phone.\n" },
         );
     }),
-    ("changes a file", |d| d.write("shootout/a/x.json", d.name)),
+    ("changes a file", |d| d.write("shootout/a/x.priors.json", &format!("{:?}", d.name))),
 ];
 
 /// Every pair of deeds, the desk's sync first and the phone's first, by a clock that is right and by one an hour behind.
@@ -336,7 +356,7 @@ fn every_order_of_edits_settles_and_loses_nothing() {
                 let pair = Pair::new();
                 pair.desk.deck("a", "Moss", &[1]);
                 pair.desk.write("ai/MEMORY.md", "- One.\n");
-                pair.desk.write("shootout/a/x.json", "before");
+                pair.desk.write("shootout/a/x.priors.json", "\"before\"");
                 pair.settle();
                 desk(&pair.desk);
                 let hour = if behind { 3_600_000 } else { 0 };
@@ -627,6 +647,81 @@ fn what_came_in_a_sync_that_was_cut_off_is_not_taken_for_an_edit_made_here() {
     panic!("it never ends");
 }
 
+/// So it is where the next sync ends with the library marked and nothing written down yet, and the one after it.
+#[test]
+fn what_came_before_a_cut_is_known_though_the_library_was_marked_anew() {
+    let pair = Pair::new();
+    let desk_has = |name: &str| ["a", "b"].iter().for_each(|id| pair.desk.deck(id, &format!("{id} {name}"), &[1]));
+    desk_has("one");
+    pair.settle();
+    pair.phone.marked_alone.set(true);
+    for name in ["two", "three", "four"] {
+        desk_has(name);
+        pair.sync(&pair.desk);
+        if name == "four" {
+            pair.phone.marked_alone.set(false);
+            assert_eq!(pair.sync(&pair.phone).copies, 0, "{:?}", pair.phone.decks());
+        } else {
+            assert!(pair.phone.sync(&pair.place()).is_err());
+            assert!(pair.phone.decks().contains(&format!("a {name}")), "it came");
+        }
+    }
+    pair.settle();
+    assert_eq!(pair.phone.decks().len(), 2);
+}
+
+/// A device put back to a copy of its folder (Before this Neue) that writes one more thing before it syncs again: what stands in the
+/// newer list of its own was never taken out (`docs/rust/BUGS.md`, B902).
+#[test]
+fn a_device_put_back_to_an_older_copy_takes_nothing_out() {
+    let mut pair = Pair::new();
+    pair.desk.write("ai/MEMORY.md", "- One.\n");
+    pair.desk.deck("a", "one", &[1]);
+    pair.settle();
+    let (data, kept) = (pair.desk.dir.path().join("data"), pair.desk.dir.path().join("kept"));
+    pair.desk.app.borrow_mut().library = None;
+    over_the_switch::copy(&data, &kept, ("", ""));
+    pair.desk.restart();
+    pair.desk.write("ai/MEMORY.md", "- One.\n- Since.\n");
+    pair.desk.deck("b", "since", &[2]);
+    pair.settle();
+    pair.desk.app.borrow_mut().library = None;
+    std::fs::remove_dir_all(&data).expect("set aside");
+    over_the_switch::copy(&kept, &data, ("", ""));
+    pair.desk.root = DataRoot::open_at(&data).expect("a data folder");
+    pair.desk.restart();
+    pair.desk.write("ai/MEMORY.md", "- One.\n- Back.\n");
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        let memory = device.read("ai/MEMORY.md").expect("there");
+        assert!(["One", "Since", "Back"].iter().all(|word| memory.contains(word)), "{}: {memory}", device.name);
+        assert_eq!(device.decks(), ["one", "since"], "{}", device.name);
+        assert!(device.read("sync/lists.txt").is_none(), "a sync that ends leaves no list to be known by");
+    }
+}
+
+/// A line is a word on the library whose mark it says, and on no other; and one older than the state is no word on it.
+#[test]
+fn a_line_under_another_librarys_mark_is_passed_over() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "one", &[1]);
+    pair.settle();
+    let (root, mark) = (&pair.phone.root, pair.phone.read("sync/library.txt").expect("a mark"));
+    let kept = memory::on_disk(root).expect("a state");
+    let was = kept.items.0.iter().find(|(path, _)| path == "decks/a.json").expect("agreed").1.clone();
+    let version = |at: i64| Version { hash: "f".repeat(64), at, ..was.clone() };
+    memory::took(root, "another", "decks/a.json", &version(was.at + 9));
+    memory::took(root, &mark, "decks/a.json", &version(was.at - 1));
+    let resumed = |state: &SyncState| {
+        let mut state = state.clone();
+        assert!(memory::resume(root, &mut state, "here", &mark));
+        state.items.0
+    };
+    assert_eq!(resumed(&kept), kept.items.0);
+    memory::took(root, &mark, "decks/a.json", &version(was.at + 1));
+    assert!(resumed(&kept).contains(&("decks/a.json".to_string(), version(was.at + 1))));
+}
+
 /// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.
 #[test]
 fn a_journal_of_another_library_is_passed_over() {
@@ -710,6 +805,95 @@ fn a_sync_folder_emptied_here_or_there_loses_nothing() {
     assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Moss".to_string()], vec!["Moss".to_string()]));
 }
 
+/// Each device's own copy of the place, and what each wrote carried to the other: a folder that some program keeps in sync.
+fn unseen(pair: &Pair, one: impl FnOnce(&Device), other: impl FnOnce(&Device)) {
+    let copy = tempfile::tempdir().expect("a folder");
+    let carried = |from: &Path, to: &Path, but: &str| {
+        for folder in ["blobs", "devices"] {
+            let (from, to) = (from.join("NeueMasterTool").join(folder), to.join("NeueMasterTool").join(folder));
+            std::fs::create_dir_all(&to).expect("a folder");
+            for file in std::fs::read_dir(from).expect("a folder").flatten() {
+                if !file.file_name().to_string_lossy().contains(but) {
+                    std::fs::copy(file.path(), to.join(file.file_name())).expect("carried");
+                }
+            }
+        }
+    };
+    carried(pair.folder.path(), copy.path(), "nothing");
+    one(&pair.desk);
+    other(&pair.phone);
+    pair.sync(&pair.desk);
+    let phones = pair.phone.sync(&FolderPlace::new(copy.path())).expect("a sync");
+    assert!(phones.sent > 0);
+    let desks = super::memory::on_disk(&pair.desk.root).expect("a state").device;
+    carried(copy.path(), pair.folder.path(), &desks);
+}
+
+#[test]
+fn two_versions_neither_had_seen_are_both_kept() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.write("ai/SOUL.md", "a voice");
+    pair.settle();
+    unseen(
+        &pair,
+        |desk| {
+            desk.deck("a", "Moss", &[1, 2]);
+            desk.write("ai/SOUL.md", "the desk's");
+        },
+        |phone| {
+            phone.deck("a", "Moss", &[1, 3]);
+            phone.write("ai/SOUL.md", "the phone's");
+        },
+    );
+    let report = pair.sync(&pair.desk);
+    assert_eq!((report.copies, report.aside), (1, vec!["ai/SOUL.md".to_string()]));
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["Moss", "Moss (from Desk)"], "one copy, though both settled it");
+    assert_eq!(pair.desk.read("ai/SOUL.md").as_deref(), Some("the phone's"));
+    let kept = pair.desk.root.files("sync/kept").expect("a folder");
+    let [kept] = kept.as_slice() else { panic!("{kept:?}") };
+    assert!(kept.starts_with("sync/kept/ai/SOUL (from Desk) "), "{kept}");
+    assert_eq!(pair.desk.read(kept).as_deref(), Some("the desk's"));
+    assert!(!pair.phone.holds().keys().any(|path| path.contains("kept")), "it stays on the device it was put aside on");
+}
+
+#[test]
+fn what_was_put_aside_is_said_by_its_name() {
+    let said = super::centre::aside;
+    assert_eq!(
+        said("ai/SOUL.md", 1),
+        "Ai's voice was changed on two devices. The newer is in use. The other is in sync/kept in the data folder."
+    );
+    assert!(
+        said("ai/skills/made-up/SKILL.md", 2).starts_with("Ai's skill \u{201c}made-up\u{201d} and one other file were")
+    );
+    assert!(said("present/p1.json", 4).starts_with("A presentation and 3 other files were changed on two devices."));
+    assert!(said("duel/ladder.json", 1).starts_with("\u{201c}duel/ladder.json\u{201d} was"));
+}
+
+#[test]
+fn what_does_not_read_waits_and_the_rest_goes_on() {
+    let pair = Pair::new();
+    pair.desk.write("ai/reports/a.json", "[]");
+    pair.desk.write("ai/guides/a.book.json", r#"{"title":"Moss","chapters":[]}"#);
+    pair.settle();
+    // Cut off on the desk, by a disk that was full.
+    pair.desk.write("ai/reports/a.json", "[{\"at\"");
+    pair.desk.write("ai/guides/a.book.json", "{\"title\"");
+    pair.desk.deck("a", "Moss", &[1]);
+    let report = pair.sync(&pair.desk);
+    assert_eq!(report.unread, ["ai/guides/a.book.json", "ai/reports/a.json"]);
+    pair.sync(&pair.phone);
+    assert_eq!(pair.phone.decks(), ["Moss"], "the deck went all the same");
+    assert_eq!(pair.phone.read("ai/reports/a.json").as_deref(), Some("[]"));
+    // Mended by hand, it goes on.
+    pair.desk.write("ai/reports/a.json", "[ ]");
+    pair.desk.write("ai/guides/a.book.json", r#"{"title":"Reed","chapters":[]}"#);
+    pair.settle();
+    assert_eq!(pair.phone.read("ai/reports/a.json").as_deref(), Some("[ ]"));
+}
+
 /// The place written to as a device with a newer app would write.
 fn newer(pair: &Pair, items: &[(&str, &str)]) {
     use neue_core::kotlinx::Map;
@@ -746,14 +930,14 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
     pair.desk.deck("d", "Old", &[1]);
     pair.settle();
     let strange = [
-        ("newkind/x.json", "a kind of file of a later year"),
+        ("newkind/x.json", r#"["a kind of file of a later year"]"#),
         ("decks/d.json", r#"{"name":["no","longer","a","word"]}"#),
         ("decks/e.json", "[]"),
         ("webs/w.json", r#"{"id":"w","entries":"another shape"}"#),
         ("prefs/prep.json", "not a Prep"),
         ("prefs/neue.json", r#"{"theme":["no","longer","a","word"]}"#),
         ("prefs/format.json", "not a format"),
-        ("secrets/credentials.json", "never written here"),
+        ("secrets/credentials.json", r#"["never written here"]"#),
         ("../outside.txt", "nor there"),
         ("ai/../../outside.txt", "nor there"),
     ];
@@ -981,24 +1165,27 @@ fn settings_that_cannot_be_kept_here_are_said_and_nothing_older_goes_out_over_th
 #[test]
 fn what_changes_here_while_its_newer_version_is_on_its_way_is_kept() {
     let pair = Pair::new();
-    pair.desk.write("shootout/a/x.json", "one");
+    pair.desk.write("shootout/a/x.priors.json", "\"one\"");
     pair.desk.deck("a", "Moss", &[1]);
     pair.settle();
     for (theirs, mine) in [
-        (Box::new(|d: &Device| d.write("shootout/a/x.json", "theirs")) as Box<dyn Fn(&Device)>, "file"),
+        (Box::new(|d: &Device| d.write("shootout/a/x.priors.json", "\"theirs\"")) as Box<dyn Fn(&Device)>, "file"),
         (Box::new(|d: &Device| d.deck("a", "Theirs", &[2])), "deck"),
     ] {
         theirs(&pair.phone);
         pair.sync(&pair.phone);
-        let deed: Deed =
-            if mine == "file" { |d| d.write("shootout/a/x.json", "mine") } else { |d| d.deck("a", "Mine", &[3]) };
+        let deed: Deed = if mine == "file" {
+            |d| d.write("shootout/a/x.priors.json", "\"mine\"")
+        } else {
+            |d| d.deck("a", "Mine", &[3])
+        };
         let place = pair.place();
         let place = Meanwhile { place: &place, happens: Cell::new(Some(Box::new(|| deed(&pair.desk)))) };
         assert_eq!(pair.desk.sync(&place).expect_err("stopped").to_string(), window::MOVED);
         pair.settle();
     }
     // The file's newer stands, and the decks are both there.
-    assert_eq!(pair.phone.read("shootout/a/x.json").as_deref(), Some("mine"));
+    assert_eq!(pair.phone.read("shootout/a/x.priors.json").as_deref(), Some("\"mine\""));
     let decks = pair.phone.decks();
     assert!(decks.contains(&"Mine".to_string()) && decks.iter().any(|d| d.starts_with("Theirs (from")), "{decks:?}");
 }
@@ -1134,7 +1321,7 @@ fn what_was_agreed_is_one_places_and_one_librarys() {
     let fresh = memory::read(root, "folder:/a", "m1", false);
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
-    memory::write(root, &state, "folder:/a", "m1", &[]).expect("written");
+    memory::write(root, &state, "folder:/a", ("m0", "m1"), &[], || Ok(true)).expect("written");
     assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
         let other = memory::read(root, place, mark, false);
@@ -1147,8 +1334,8 @@ fn what_was_agreed_is_one_places_and_one_librarys() {
 fn a_folder_that_is_not_there_itself_deletes_nothing() {
     let moved = |of: &str, says: &str, make: fn(&Path)| {
         let pair = Pair::new();
-        pair.desk.write("duel/replays/r.json", "a replay");
-        pair.desk.write("deckversions/a/v.json", "a version");
+        pair.desk.write("duel/replays/r.json", "[1]");
+        pair.desk.write("deckversions/a/v.json", "[2]");
         pair.settle();
         let at = pair.desk.dir.path().join("data").join(of);
         std::fs::rename(&at, pair.desk.dir.path().join("elsewhere")).expect("moved");
@@ -1156,8 +1343,8 @@ fn a_folder_that_is_not_there_itself_deletes_nothing() {
         let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
         assert!(why.contains(says), "{why}");
         pair.sync(&pair.phone);
-        assert_eq!(pair.phone.read("duel/replays/r.json").as_deref(), Some("a replay"));
-        assert_eq!(pair.phone.read("deckversions/a/v.json").as_deref(), Some("a version"));
+        assert_eq!(pair.phone.read("duel/replays/r.json").as_deref(), Some("[1]"));
+        assert_eq!(pair.phone.read("deckversions/a/v.json").as_deref(), Some("[2]"));
     };
     moved("duel", "\u{201c}duel\u{201d}", |at| std::fs::write(at, "in the way").expect("written"));
     #[cfg(unix)]

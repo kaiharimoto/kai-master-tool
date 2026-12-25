@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
@@ -113,6 +114,7 @@ internal object ParitySyncMerges {
         ask("a base that does not read is none", "{", book(one, three), book(one, two, three))
         ask("the newer edit", base, book(one.copy(body = "Go second.", updatedAt = 20), two, three), book(one.copy(body = "Always first.", updatedAt = 30), two, three))
         ask("a tie to the one a run proves", base, book(proved(one), two, three), book(one.copy(body = "Zebra first."), two, three))
+        ask("both changed at one moment, one proved", base, book(proved(one.copy(body = "Alpha.")), two, three), book(one.copy(body = "Zebra first."), two, three))
         ask("a check that is of another line proves nothing", base, book(one.copy(confidence = Play.Confidence.VERIFIED, check = Check(Check.ENGINE, 9, entry = "other")), two, three), book(proved(one.copy(body = "A")), two, three))
         ask("a proof taken away since", base, book(proved(one), two, three), book(one.copy(updatedAt = 11), two, three))
         ask("a tie to the larger encoding", base, book(one.copy(body = "Alpha."), two, three), book(one.copy(body = "Beta."), two, three))
@@ -134,6 +136,57 @@ internal object ParitySyncMerges {
         ask("an empty file", base, "", book(one, two, three))
         ask("a file that does not read", base, "{\"entries\":3}", book(one))
         ask("a newer build's words", base, book(one, two).dropLast(1) + ",\"later\":[1]}", book(one, two, three).replace("\"id\":\"p-1\"", "\"id\":\"p-1\",\"stars\":5"))
+        // Two entries under one id, as builds that numbered them on each device alone left them (B400), and every later merge.
+        val old = book(one, next = 2)
+        val lamp = two.copy(title = "Lamp first", updatedAt = 6)
+        val snare = two.copy(title = "Snare first", body = "Hold\u00a0the Snare \ud83e\udd8a.", updatedAt = 5)
+        val (here, there) = book(one, lamp) to book(one, snare)
+        ask("one id given to two", old, here, there)
+        ask("one id given to two, no base", null, here, there)
+        ask("one id given to two at one moment", old, book(one, lamp.copy(updatedAt = 5)), there)
+        ask("one id, one title and one source, no base", null, here, book(one, lamp.copy(title = "LAMP, first!", body = "Other words.", sources = listOf(Source("ch. 9"), Source(" Ch. 1")), updatedAt = 7)))
+        ask("one id and one title, no source in common, no base", null, here, book(one, lamp.copy(body = "Other words.", sources = listOf(Source("ch. 9")))))
+        ask("one id and one title, a side with no source, no base", null, here, book(one, lamp.copy(body = "Other words.", sources = emptyList())))
+        ask("one id and one title, two kinds, no base", null, here, book(one, lamp.copy(kind = Play.Kind.RULING)))
+        ask("one id and one title, new on both", old, here, book(one, lamp.copy(body = "Other words.")))
+        ask("the same words learned on both", old, here, book(one, lamp.copy(sources = listOf(Source("ch. 9")), updatedAt = 7, confidence = Play.Confidence.SHOWN)))
+        ask("the same id with a print, other words", old, book(one, lamp.copy(id = "p-abcde-2")), book(one, snare.copy(id = "p-abcde-2")))
+        val told = SyncMerges.playbook(bytes(old), here.encodeToByteArray(), there.encodeToByteArray())!!.decodeToString()
+        val moved = PlaybookCodec.read(told, "")!!.entries.last()
+        val more = snare.copy(body = "More words.", updatedAt = 8)
+        ask("told apart, and the one that moved as it was", old, told, there)
+        ask("told apart, and the one that moved changed since", old, told, book(one, more))
+        ask("told apart, and a third", old, told, book(one, three.copy(id = "p-2", updatedAt = 1)))
+        ask("told apart, to a device that had the one that moved", there, told, book(one, more, three))
+        ask("told apart, to a device that had it and changed nothing", there, told, book(one, snare, three))
+        ask("told apart, and taken for one again", told, told, book(one, snare, moved, three))
+        ask("told apart, the one that kept the id changed", told, told + " ", book(one, lamp.copy(body = "Other words.", updatedAt = 9), moved))
+        ask("told apart, both of one title", old, book(one, lamp, more.copy(id = moved.id, title = "Lamp first")), book(one, lamp.copy(body = "Other words.")))
+        ask("one that moved had others merged into it", old, here, book(one, snare, forwards = mapOf("p-7" to "p-2", "p-8" to "p-7")))
+        // One both had, taken out or merged away on one side before it met the other of its id; or changed before and after it moved.
+        fun without(text: String, id: String) = PlaybookCodec.read(text, "")!!.let { b -> PlaybookCodec.write(b.copy(entries = b.entries.filter { it.id != id })) }
+        val since = PlaybookCodec.read(told, "")!!.let { b -> PlaybookCodec.write(b.copy(entries = b.entries.map { if (it.id == moved.id) it.copy(body = "Since.", updatedAt = 9) else it })) }
+        val before = snare.copy(body = "Before.", updatedAt = 4)
+        ask("taken out before it met the other", there, old, told)
+        ask("merged away before it met the other", there, book(one, forwards = mapOf("p-2" to "p-1", "p-7" to "p-2")), told)
+        ask("taken out here, and changed where it moved", there, old, since)
+        ask("taken out here, and dropped by an older build there", there, old, here)
+        ask("changed here, and the other taken out there", there, book(one, more), without(told, "p-2"))
+        ask("changed before it moved and after", book(one, before), book(one, before.copy(body = "Here.", updatedAt = 8)), since)
+        ask("changed before it moved and after, and taken out here", book(one, before), old, since)
+        ask("the other on both sides, changed on one", there, book(one, lamp.copy(body = "Other words.", updatedAt = 9), moved), told)
+        ask("an older build with the other in its place", there, book(one, lamp.copy(body = "Other words.", updatedAt = 9)), told)
+        ask("given a new title and changed there", there, book(one, snare.copy(title = "Snares, always", updatedAt = 9)), since)
+        ask("changed on both, to two titles", there, book(one, more), here)
+        ask("changed on one, to a new title", there, there, here)
+        ask("a title of both, one moved", book(one, lamp), book(one, lamp.copy(body = "Other words.")), book(one, lamp, more.copy(id = moved.id, title = "Lamp first")))
+        val here2 = lamp.copy(body = "Other words.", updatedAt = 7)
+        val split = SyncMerges.playbook(bytes(old), book(one, here2).encodeToByteArray(), book(one, lamp.copy(body = "Third words.", updatedAt = 8)).encodeToByteArray())!!.decodeToString()
+        ask("a title of both, one moved with the words it has here", book(one, lamp), book(one, here2.copy(updatedAt = 12)), split)
+        ask("a source added here and new words there", base, book(one, two.copy(sources = two.sources + Source("ch. 9"), updatedAt = 21), three), book(one, two.copy(body = "Changed.", updatedAt = 30), three))
+        ask("a source taken away here and new words there", base, book(one, two.copy(sources = emptyList(), updatedAt = 21), three), book(one, two.copy(body = "Changed.", updatedAt = 30, sources = two.sources + Source(" Ch. 9 ")), three))
+        ask("one put back as it was, with its old stamp", there, book(one, lamp), book(one, snare, three))
+        ask("one changed here with an older stamp", base, book(one, two.copy(body = "Changed.", updatedAt = 1), three), book(one, two.copy(updatedAt = 30), three, four))
         ask("one id twice", base, book(one, one.copy(body = "Again.", updatedAt = 12), two, three), book(one.copy(updatedAt = 11, body = "First."), two, three, three.copy(body = "Twice.", updatedAt = 12)))
     }
 

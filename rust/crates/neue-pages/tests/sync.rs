@@ -1216,9 +1216,9 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     let presets = MapperPresets::default().put(theirs).encode().expect("writes");
     for (file, text) in [
         ("effects/mapper/d1/presets.json", presets.as_str()),
-        ("duel/puzzles/p1.json", "not a puzzle"),
+        ("duel/puzzles/p1.json", r#"["not a puzzle"]"#),
         ("effects/goldfish/d1.json", r#"{"version":1,"deck":"d1"}"#),
-        ("effects/asked.json", "not what was asked"),
+        ("effects/asked.json", r#""not what was asked""#),
     ] {
         let at = desk.window.dir.path().join("data").join(file);
         std::fs::create_dir_all(at.parent().expect("its folder")).expect("made");

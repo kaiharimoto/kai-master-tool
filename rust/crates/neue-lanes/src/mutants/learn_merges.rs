@@ -5,6 +5,8 @@ use super::Mutant;
 
 const MERGES: &str = "crates/neue-core/src/sync/sync_merges.rs";
 
+const TWINS: &str = "crates/neue-core/src/sync/playbook_twins.rs";
+
 /// Its wrong ports.
 pub const MUTANTS: &[Mutant] = &[
     // ---- sync-merges ---------------------------------------------------------------------------------------------------
@@ -14,6 +16,132 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if theirs == base {\n        Some(false)",
         to: "if theirs == base {\n        None",
         what: "what this device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "    playbook_twins::apart(&mut b, &mut m, &mut t);\n",
+        to: "",
+        what: "two entries learned at once under one id, and one of them dropped",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "(base.is_none() || follows.contains(id)) && one(&x, &y)",
+        to: "one(&x, &y)",
+        what: "two entries of one title learned at once taken for one",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "(base.is_none() || follows.contains(id)) && one(&x, &y)",
+        to: "false",
+        what: "one entry edited on one device made two at the first sync",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "base.is_none() || follows.contains(id)",
+        to: "base.is_none()",
+        what: "the one that kept the id, changed on one side, made two",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "let (of, into) = (called(of), called(into));",
+        to: "let (of, into) = (called(of), into);",
+        what: "what was merged into the one that moved left with the other",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "let (of, into) = (called(of), called(into));",
+        to: "let into = called(into);",
+        what: "another's entry written over the one Sleep merged into",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "Some(was) => !parted(&x, &y, was),",
+        to: "Some(_) => true,",
+        what: "of two under one id by now, both changed, one dropped",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "now.is_none() && only.is_some_and(",
+        to: "false && only.is_some_and(",
+        what: "another's entry taken out with the one it took the id of",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "if alone { own.is_none() } else",
+        to: "if false { own.is_none() } else",
+        what: "another's entry given the id of the one taken out",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "at(side, &to).is_none() && its(was, own, other)",
+        to: "at(side, &to).is_none()",
+        what: "another's entry in an older build's place taken for the one that moved",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "other.entries.iter().rev().find(|e| is_it(e) && at(base, &e.id).is_none())",
+        to: "other.entries.iter().rev().find(|_| false)",
+        what: "one changed before it moved and after not known again",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "one.sources.iter().chain(&a.sources).chain(&b.sources).filter(",
+        to: "one.sources.iter().filter(",
+        what: "a source learned on one device dropped for the other's words",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "was.is_some_and(|was| has(was, name)) && !(has(a, name) && has(b, name))",
+        to: "false && has(a, name)",
+        what: "a source taken away on one side brought back",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "if order == Ordering::Less {",
+        to: "if order != Ordering::Less {",
+        what: "the older of two keeping the id that older builds leave with the newer",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "None => b.entries.retain(|e| e.id != *id),",
+        to: "None => {}",
+        what: "the one that kept the id read as taken out",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "                    Some(to) => rename(b, id, to),\n",
+        to: "                    Some(_) => {}\n",
+        what: "the one that kept the id read as taken out where the other had it",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "        book.entries.retain(|e| e.id != id);\n",
+        to: "",
+        what: "one entry twice under the id it moved to",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "common())",
+        to: "true)",
+        what: "two entries of one title and no common source taken for one",
     },
     Mutant {
         lane: "sync-merges",
@@ -35,6 +163,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if one == Some(true) =>",
         to: "if one.is_some() && o.entry.is_empty() =>",
         what: "a proof checked on the other device alone passed over",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "Some(was) if playbook_ids::same(a, was) != playbook_ids::same(b, was) => {",
+        to: "Some(was) if playbook_ids::same(a, was) && playbook_ids::same(b, was) => {",
+        what: "an undo on one device lost to what it undid",
     },
     Mutant {
         lane: "sync-merges",
@@ -172,8 +307,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "let t = playbook::read(Some(theirs), &m.deck_id)?;",
-        to: "let t = playbook::read(Some(theirs), &m.deck_id).unwrap_or_else(|| Playbook::new(&m.deck_id));",
+        from: "let mut t = playbook::read(Some(theirs), &m.deck_id)?;",
+        to: "let mut t = playbook::read(Some(theirs), &m.deck_id).unwrap_or_else(|| Playbook::new(&m.deck_id));",
         what: "their file that does not read merged as an empty one",
     },
     Mutant {
@@ -214,7 +349,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "        _ => pick(e, other),",
+        from: "        _ => pick(e, other, base),",
         to: "        _ => other.clone(),",
         what: "their copy of an entry always over ours",
     },
@@ -385,5 +520,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: "filter(|e| !mine_by.contains_key(e.entry.as_str()) && !gone(&e.entry))",
         to: "filter(|e| !mine_by.contains_key(e.entry.as_str()))",
         what: "a guide entry dropped here brought back with its proofs",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "if changed.updated_at == was.updated_at { newer(a, b) } else { changed.clone() }",
+        to: "changed.clone()",
+        what: "a field an old build dropped taken for an edit of the words",
     },
 ];

@@ -42,7 +42,12 @@ import java.io.File
  * Card art downloaded from YGOPRODeck and the card pool are not items: every device fetches its own.
  * What comes in is applied where it lives and the screens that show it are told ([changed]).
  */
-class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : SyncLocal {
+class NeueSyncLocal internal constructor(
+    private val h: NeueHolders,
+    private val seen: SeenTimes,
+    private val stores: SyncStores? = null,
+    private val memory: SyncMemory? = null,
+) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
     private val art = File(Platform.dataDir, "custom-art")
@@ -123,6 +128,7 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             files(shootout, "${ShootoutPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             files(versions, "${DeckVersions.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             files(effects, "${FxPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            if (stores?.stand() == false) throw SyncException("A folder on this device changed while it was read. Sync again.")
         }
         return out
     }
@@ -182,10 +188,24 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
 
     /** [d] kept as a deck of its own beside the open one, and the person told. */
     private suspend fun copy(d: SyncedDeck, from: String) {
-        val name = "${d.name} (from $from)"
-        h.deps.deckRepository.save(h.deps.newDeckId(), name, d.deck, d.extended, d.notes)
-        changed += "decks"
+        val name = kept(d, from)
         h.neue.note = Note("“${d.name}” was changed on another device too. Both are kept: the other is “$name”.")
+    }
+
+    /**
+     * [d] kept beside another under the name this returns. Its id is made of what is in it: where two devices settle the same two
+     * versions, each keeps the same copy and there is one of it (B900).
+     */
+    private suspend fun kept(d: SyncedDeck, from: String): String {
+        val copy = d.copy(name = "${d.name} (from $from)")
+        val id = "copy-" + Sha256.hex(copy.bytes()).take(32)
+        val there = h.deps.deckRepository.byId(id)?.let { SyncedDeck.of(it).bytes() }
+        // One the person has gone on with since is left as it is.
+        if (there == null || !there.contentEquals(copy.bytes())) {
+            h.deps.deckRepository.save(if (there == null) id else h.deps.newDeckId(), copy.name, copy.deck, copy.extended, copy.notes)
+        }
+        changed += "decks"
+        return copy.name
     }
 
     override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
@@ -299,8 +319,21 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             withContext(Dispatchers.Main) { copy(d, from) }
             return true
         }
-        h.deps.deckRepository.save(h.deps.newDeckId(), "${d.name} (from $from)", d.deck, d.extended, d.notes)
-        changed += "decks"
+        kept(d, from)
+        return true
+    }
+
+    override fun took(path: String, version: Version) { memory?.took(path, version) }
+
+    override fun publishes(at: Long) { memory?.publishes(at) }
+
+    override fun published(at: Long): Boolean = memory?.published(at) == true
+
+    override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean {
+        // A letter to one device, a picture or a sound is nothing to read beside another.
+        val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull()
+        if (text == null || '\u0000' in text || path.startsWith("ai/mail/") || InboundPath.safe(path) == null) return false
+        withContext(Dispatchers.IO) { KeptAside.keep(path, bytes, from, Sha256.hex(bytes).take(8)) }
         return true
     }
 

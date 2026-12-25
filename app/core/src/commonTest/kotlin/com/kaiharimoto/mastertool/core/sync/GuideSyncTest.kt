@@ -252,6 +252,7 @@ class GuideSyncTest {
         desk.local.put(book, changed)
         desk.sync()
         desk.state = previous
+        desk.local.unsaved = desk.local.listed
         // The person then restored the first paragraph and changed only the second.
         val revised = first.replace("Two", "Edited later")
         desk.local.put(book, revised)

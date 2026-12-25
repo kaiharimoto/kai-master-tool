@@ -44,20 +44,20 @@ class MasteryTest {
             PlaybookEdits.Draft(kind = Play.Kind.DECISION, title = "Ash target", situation = "They Normal Summon Aluber", choice = "Ash it", sources = listOf(Source("ch. 2"))),
             PlaybookEdits.Draft(kind = Play.Kind.PRINCIPLE, title = "Unsourced", body = "Go first."),
         ), now = 1)
-        assertEquals(listOf("line-1"), out.changed)
+        assertEquals(listOf(out.book.nth(1)), out.changed)
         assertTrue(out.message.contains("at least two"), out.message)
         assertTrue(out.message.contains("situation, its choice and why"), out.message)
         assertTrue(out.message.contains("where it was learned"), out.message)
         // The same entry again is refused with the one it repeats; an update adds the source and loses none.
         val again = PlaybookEdits.add(out.book, listOf(aluber.copy(title = "aluber into  MIRRORJADE!")), now = 2)
-        assertTrue(again.changed.isEmpty() && again.message.contains("line-1"), again.message)
-        val upd = PlaybookEdits.update(out.book, "line-1", PlaybookEdits.Draft(sources = listOf(Source("replay 12, game 1, turn 1")), confidence = Play.Confidence.SHOWN), now = 3)
-        val line = assertNotNull(upd.book.entry("line-1"))
+        assertTrue(again.changed.isEmpty() && again.message.contains(out.book.nth(1)), again.message)
+        val upd = PlaybookEdits.update(out.book, out.book.nth(1), PlaybookEdits.Draft(sources = listOf(Source("replay 12, game 1, turn 1")), confidence = Play.Confidence.SHOWN), now = 3)
+        val line = assertNotNull(upd.book.entry(out.book.nth(1)))
         assertEquals(listOf("ch. 4 §2", "replay 12, game 1, turn 1"), line.sources.map { it.ref })
         assertEquals(Play.Confidence.SHOWN, line.confidence)
         assertEquals(2, line.steps.size)
         // A weaker confidence never lowers a stronger one.
-        assertEquals(Play.Confidence.SHOWN, PlaybookEdits.update(upd.book, "line-1", PlaybookEdits.Draft(confidence = Play.Confidence.INFERRED), now = 4).book.entry("line-1")!!.confidence)
+        assertEquals(Play.Confidence.SHOWN, PlaybookEdits.update(upd.book, out.book.nth(1), PlaybookEdits.Draft(confidence = Play.Confidence.INFERRED), now = 4).book.entry(out.book.nth(1))!!.confidence)
     }
 
     /** B6: an id is found with the spaces taken off, so the kept entry named with one was folded into itself, and gone. */
@@ -78,10 +78,10 @@ class MasteryTest {
     fun twoEntriesForOneThingBecomeOneWithEverySource() {
         var b = PlaybookEdits.add(Playbook("d1"), listOf(aluber), now = 1).book
         b = PlaybookEdits.add(b, listOf(aluber.copy(title = "Aluber line (replays)", sources = listOf(Source("replay 3")), body = "Seen twice.")), now = 2).book
-        val merged = PlaybookEdits.merge(b, "line-1", listOf("line-2"), now = 3)
+        val merged = PlaybookEdits.merge(b, b.nth(1), listOf(b.nth(2)), now = 3)
         assertEquals(1, merged.book.size)
-        assertEquals(setOf("ch. 4 §2", "replay 3"), merged.book.entry("line-1")!!.sources.map { it.ref }.toSet())
-        assertTrue("Seen twice." in merged.book.entry("line-1")!!.body)
+        assertEquals(setOf("ch. 4 §2", "replay 3"), merged.book.entry(b.nth(1))!!.sources.map { it.ref }.toSet())
+        assertTrue("Seen twice." in merged.book.entry(b.nth(1))!!.body)
         // Ids are never reused: a source naming line-2 can never come to mean another entry.
         assertEquals(3, merged.book.next)
     }
@@ -96,14 +96,14 @@ class MasteryTest {
             PlaybookEdits.Draft(kind = Play.Kind.PRINCIPLE, title = "Going second", body = "Break first.", going = Play.Going.SECOND, sources = listOf(Source("ch. 1"))),
         ), now = 1).book
         val (text, left) = PlaybookSearch.relevant(b, PlaybookSearch.Position(hand = listOf("Aluber the Jester of Despia"), theirs = listOf("Snake-Eye Ash"), first = true), 10_000)
-        assertTrue(text.startsWith("[line-1]"), text)
-        assertTrue("[matchup-3]" in text, text)
+        assertTrue(text.startsWith("[${b.nth(1)}]"), text)
+        assertTrue("[${b.nth(3)}]" in text, text)
         // Going first, the going-second principle is not this position's.
-        assertFalse("[principle-4]" in text, text)
+        assertFalse("[${b.nth(4)}]" in text, text)
         assertTrue(left >= 1)
         // Searches by words and by cards.
-        assertEquals("matchup-3", PlaybookSearch.search(b, "snake eye").first().play.id)
-        assertEquals(listOf("line-1", "line-2"), PlaybookSearch.search(b, "", cards = listOf("Branded Fusion")).map { it.play.id }.sorted())
+        assertEquals(b.nth(3), PlaybookSearch.search(b, "snake eye").first().play.id)
+        assertEquals(setOf(b.nth(1), b.nth(2)), PlaybookSearch.search(b, "", cards = listOf("Branded Fusion")).map { it.play.id }.toSet())
         // A playbook that cannot be read is never taken for an empty one.
         assertNull(PlaybookCodec.read("{not json", "d1"))
         assertEquals(0, PlaybookCodec.read(null, "d1")!!.size)
@@ -207,4 +207,7 @@ class MasteryTest {
         assertEquals("medium", DuelPrefs.effort(DuelPrefs.STRONG, emptyList(), "medium"))
         assertEquals(48, DuelPrefs.steps(DuelPrefs.STRONG, 24))
     }
+
+    /** The id of the entry numbered [n]: a print of its words stands before the number. */
+    private fun Playbook.nth(n: Int) = entries.single { it.id.endsWith("-$n") }.id
 }

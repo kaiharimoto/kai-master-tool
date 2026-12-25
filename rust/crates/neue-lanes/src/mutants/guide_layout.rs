@@ -997,8 +997,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "session-report",
         file: SREPORT,
-        from: "    out.sort_by_key(|r| r.at);\n    out\n",
-        to: "    out\n",
+        from: "    out.sort_by_key(|r| r.at);\n    Some(out)\n",
+        to: "    Some(out)\n",
         what: "a deck's reports in the order of the file",
     },
     Mutant {
