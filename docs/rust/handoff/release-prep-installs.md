@@ -214,7 +214,8 @@ ports of `store-rows`. What came after is being checked whole.
     [Apple](https://support.apple.com/guide/mac-help/mh40616/mac) and [Apple again](https://support.apple.com/en-us/102445), [which Mac](https://support.apple.com/en-us/116943),
     [Google](https://support.google.com/googleplay/answer/2812853), [Ubuntu](https://ubuntu.com/server/docs/tutorial/managing-software/). They were read through a search, not page by page.
     The place on macOS 12 and older, and Windows 10's name for the list of apps, are from memory.
-  - **Not said on the page, for it is not known**: whether it runs on Windows on an ARM processor.
+  - **Not said on the page, for it is not known**: whether it runs on Windows on an ARM processor. `windows-arm.yml` asks a machine of GitHub's, for both apps. It
+    has not run. A push of it to a `claude/**` branch starts it. It says that a window came and stood; what the window shows is a picture somebody has to look at.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
