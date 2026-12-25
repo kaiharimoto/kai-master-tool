@@ -503,4 +503,10 @@ a message whose first step was a tool is sent again after a Stop, so an order ca
 of 14, which may be a real fault (hunt/ai has it); and `what_is_clear_is_left_out_and_not_a_pixel_is_changed` (`neue-pages`), 1 of 7,
 since another test switches Skia to its fast drawing between its two pictures (r76b has it).
 
-Expected: r64b's mend of B626; hunt/ai's of B470; r710a's join with r64b (the three lines for `SHOOTOUT`).
+**Sync's join** (`a972fd842`, r710a with r64b): yes, both apps. `SHOOTOUT` is in all three places; 12,000 tangled plays lose nothing.
+One should: a Rust test that a line kept under another library's mark is passed over, as Kotlin's `SyncTakenTest` has it.
+
+**Also yes**: r64b's B626 (`9ddbedf2d`), so all seven of theirs; r67c's B893 (`02ec0fe7d` with `4c46f999e`, `82ffef9b7` with
+`e12393719`); r76b's `2d7721bf4`, `8c08e373d`, `b4f967806` and `98d88675f`, which mends the test of Chessy's pictures that failed by chance.
+
+Expected: hunt/ai's mend of B470.
