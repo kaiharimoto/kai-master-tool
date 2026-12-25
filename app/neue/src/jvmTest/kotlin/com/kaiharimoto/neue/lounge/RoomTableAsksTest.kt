@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.Opening
+import com.kaiharimoto.mastertool.core.duel.Proposal
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
 import com.kaiharimoto.mastertool.core.duel.lounge.MatchScore
@@ -242,6 +243,12 @@ class RoomTableAsksTest {
             val plays = seat != null
             assertEquals(if (plays) 1 else 0, count("Point at it"), "$form, $seat")
             assertEquals(if (form.isPhone) 1 else 0, count("Read it"), "$form, $seat")
+            // What one player asks the other is theirs to answer, though the table is drawn from that seat.
+            val asked = h.duel.network.remote!!.let { g -> g.copy(state = g.state.copy(active = 0, proposal = Proposal(1, end = true))) }
+            h.duel.network.remote = asked
+            waitForIdle()
+            assertEquals(1, count("Waiting for Ash to answer: end the turn"), "$form, $seat")
+            assertEquals(0, count("Go on") + count("Not yet"), "$form, $seat")
             val end = onAllNodes(hasText("End turn") and hasClickAction()).fetchSemanticsNodes().size
             assertEquals(if (plays) 1 else 0, end, "$form, $seat")
         }

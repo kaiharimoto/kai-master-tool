@@ -86,7 +86,7 @@ class LoungeTableNet(
     }
 
     override fun ask(actions: List<DuelAction>): Boolean {
-        if (seat == null) { d.problem = "You are watching: sit down to play"; return false }
+        if (seat == null) { d.problem = TableNet.WATCHING; return false }
         val intent = asked.intent(actions, forceNext, deck.names) ?: run { d.problem = Asked.ON_ITS_WAY; return false }
         send(LoungeWire.Table(intent))
         forceNext = false

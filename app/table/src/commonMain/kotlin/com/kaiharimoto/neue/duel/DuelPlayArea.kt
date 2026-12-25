@@ -147,8 +147,8 @@ fun ProposalBar(duels: Duels, s: DuelState) {
     val p = s.proposal ?: return
     val asker = DuelWords.seatName(s, p.seat)
     val what = if (p.end) "end the turn" else "go to the ${p.phase?.label} Phase"
-    // At a hot-seat the screen answers for the turn player; online only the turn player's screen does.
-    val answers = !duels.networked || duels.mySeat == s.active
+    // At a hot-seat the screen answers for the turn player; online only the turn player's screen does, and never a watcher's.
+    val answers = !duels.networked || !duels.network.watching && duels.mySeat == s.active
     // Over the table's top edge on the ground held for it, with no edge (NEUE-UI §6.9): the ask in words, the answers
     // after it (07-duel: "Go on  Not yet").
     Row(
