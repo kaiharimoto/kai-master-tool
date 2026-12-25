@@ -41,8 +41,6 @@ SLOW = 5.0
 # What it may come to hold beyond its first half hour, in MB. On Linux that is about thirty all night, and up to a hundred and twenty
 # more once Chessy has come, at Ai's fifth answer.
 MORE = 170
-# How long a client that is gone waits for word, in seconds, where the app's clock is not hurried.
-GONE = 5
 MB = 1024 * 1024
 
 
@@ -146,7 +144,7 @@ class Night:
             one.sendall(words.encode())
             self.silent.append(one)
         gone = socket.create_connection(("127.0.0.1", at))
-        gone.sendall(ask("desk_wait", {"seconds": 240 if self.hurried else GONE}).encode())
+        gone.sendall(ask("desk_wait", {"seconds": 240}).encode())
         time.sleep(0.05)
         gone.close()
 
@@ -297,9 +295,6 @@ def night(app, hours, faster, hurried):
             most = of.holds()
             print(f"         24 of them: {most[1] - before[1]} threads, {most[2] - before[2]} files and {most[0] - before[0]:.1f} MB more")
             of.settled(before, "clients that stopped answering")
-            # A wait whose client is gone keeps its place, of three, until its time is over, by the app's own clock.
-            if not hurried:
-                time.sleep(GONE)
             for one in of.silent:
                 one.close()
             of.silent.clear()

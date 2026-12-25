@@ -19,6 +19,7 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
 | 15 | A picture dragged in from a web browser as a link is not taken for a card's own art. Kotlin takes it (`Pictures.jvm.kt`). | R7.2a | Not possible yet: the window's library (winit 0.30) hands on files alone, on every system. Copied and pasted, or saved and dropped, it is taken | Yes |
 | 18 | A script of a World whose one step is long goes on after Stop until the engine looks again. Kotlin's too. | R7.6b | Large: the engine in a process of its own | Yes |
+| 22 | In Kotlin a `desk_wait` whose client is gone keeps its place for up to four minutes. Rust gives it back within a second. | [B991](BUGS.md) | Not worth it: Java's own server cannot tell, and the switch ends it | Yes |
 
 **Tests that are owed**, none of which stops the week:
 

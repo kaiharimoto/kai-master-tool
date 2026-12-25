@@ -704,7 +704,15 @@ fn scheduled(input: &Value) -> Value {
     let righted = [0, 9, 1_764_720_000_000_i64]
         .map(|now| kept(&all.iter().map(|s| schedules::righted(s, now)).collect::<Vec<_>>()));
     let forgotten = ["d", " ", ""].map(|d| ids(&schedules::forget(&all, d)));
+    let before = [("p".to_string(), 4), ("q".to_string(), 59)];
+    let ahead = [-9, 0, 99, 1_764_720_000_000_i64].iter().flat_map(|now| {
+        ["d", "5f0c-desk"].map(|d| {
+            let ahead = schedules::ahead(&all, *now, d, &before);
+            ahead.iter().map(|(id, ticks)| format!("{id} {ticks}")).collect::<Vec<_>>().join(",")
+        })
+    });
     json!({
+        "ahead": ahead.collect::<Vec<_>>(),
         "changed": marks(all.iter().map(|s| schedules::confirmed_here(s, &s.desk, &other))),
         "kept": kept(&all),
         "next": all.iter().map(Schedule::next_at).collect::<Vec<_>>(),
@@ -723,6 +731,7 @@ pub fn crew_schedules(input: &Value) -> Value {
     match text(input, "op") {
         "file" => json!({ "ok": scheduled(input) }),
         "rhythm" => json!(schedules::rhythm(maybe(input, "words"))),
+        "ahead-ticks" => json!(schedules::AHEAD_TICKS),
         "rhythm-words" => json!(schedules::rhythm_words(int(input, "minutes"))),
         "confirmed" => {
             json!(schedules::write_confirmed(&schedules::read_confirmed(maybe(input, "text"))).expect("yeses"))

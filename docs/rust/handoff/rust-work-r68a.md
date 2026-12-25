@@ -323,11 +323,18 @@ The lead's second list of 25 December; the rows of `BUGS.md` say what each was. 
 
 ## The operator's walk of 25 December (run 51769543945)
 
-- **Windows and the Mac with Apple's chip walk whole** with B818's mend. Their nights failed in the walk's own script: a `desk_wait` whose client is gone keeps
-  its place, of three, for the four minutes it asked for, and only the client is hurried there, so those minutes were hours of the
-  night. `operator-night.py` asks for five seconds where the app's clock is this computer's.
+- **Windows and the Mac with Apple's chip walk whole** with B818's mend. Their nights failed on `desk_wait`, refused since three
+  places were held by clients that were gone. That is the app's fault, not the script's, which stands as it was: B991 in `BUGS.md`.
+  Rust asks the socket (`door::There`). One who ended only their own half and listens still counts as gone, and is told "Nothing new" early.
 - **The Intel Mac was not walked**: GitHub gave it no machine.
 - **The Mac's memory** is 130 MB of its own at first and 313 to 316 once Chessy has come, and level from then to the app's close,
   at six hours; the same again after each start. The script allows 170 more than the first half hour, measured on Linux, and the Mac came
   to 186. The bound is as it was: whether the Mac has one of its own is the lead's to say. Windows came to 145 from 26.
-- **The script's mend is tried on Linux** alone, unhurried, for six hours of the night: nothing failed.
+
+## Critic A's two (B405, B418)
+
+- **B405**: `Claim.file` is the one spelling, through `WorldPaths.safe`. A path that is not safe is no claim, and an agent's
+  `world_write` to one is refused. A World's paths are compared without case on every system, so on Linux `A.js` and `a.js` have one
+  writer too.
+- **B418**: a schedule is righted after sixty ticks in a row ahead of the clock (`Schedules.ahead`), counted in memory. So one
+  that stands ahead waits for a session of an hour: somebody who never has the app open that long keeps it waiting.

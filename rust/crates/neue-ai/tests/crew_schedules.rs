@@ -101,10 +101,22 @@ fn the_clock_runs_only_this_desks_schedules_each_a_new_conversation() {
     assert_eq!(one(&room, "mine").last_run, now, "not due yet");
     room.crews.tick_schedules(now + AN_HOUR);
     assert_ne!(one(&room, "mine").last_conversation, conversation, "a new conversation for each run");
-    // The clock put back: its rhythm goes from there, and nobody else's schedule is touched (B418).
+    // The clock put back: its rhythm goes from there once it has stood so for an hour, and nobody else's schedule is touched
+    // (B418).
     until("its run over", || room.crews.of(&one(&room, "mine").last_conversation).is_over());
-    room.crews.tick_schedules(7_000);
-    assert_eq!(one(&room, "mine").last_run, 7_000);
+    let mut all = room.crews.schedules().read();
+    all.iter_mut().filter(|s| s.id == "theirs").for_each(|s| s.last_run = 9_000_000);
+    room.put(&format!("../{PATH}"), &schedules::write(&all).expect("written"));
+    let behind = |ticks: i32| (0..ticks).for_each(|_| room.crews.tick_schedules(7_000));
+    behind(schedules::AHEAD_TICKS - 1);
+    assert_eq!(room.crews.schedules().read(), all, "a clock behind for less changes nothing");
+    // Right for a tick, and it is counted from the beginning.
+    room.crews.tick_schedules(now + AN_HOUR + 1);
+    behind(schedules::AHEAD_TICKS - 1);
+    assert_eq!(room.crews.schedules().read(), all);
+    behind(1);
+    all.iter_mut().filter(|s| s.id == "mine").for_each(|s| s.last_run = 7_000);
+    assert_eq!(room.crews.schedules().read(), all);
     room.crews.tick_schedules(7_000 + AN_HOUR);
     assert_eq!(one(&room, "mine").last_run, 7_000 + AN_HOUR);
 }

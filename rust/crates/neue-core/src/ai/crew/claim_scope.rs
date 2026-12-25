@@ -101,8 +101,8 @@ pub fn needed(
         },
         "set_setting" => Some(vec!["prefs".to_string()]),
         "world_write" => {
-            let path = given("path").unwrap_or_default().trim_start_matches('/');
-            world.map(|w| vec![format!("world:{w}/{path}")])
+            let path = given("path").unwrap_or_default();
+            world.and_then(|w| Claim::file(w, path)).map(|file| vec![file])
         }
         "world_new" | "world_run" | "world_tool" | "world_show" => on("world", world),
         _ => {
