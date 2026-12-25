@@ -435,4 +435,9 @@ go on by itself, the person's *Go on* is refused: the run is ended as it is open
 
 **r72a-decks `f0dbb8874`** (B770): yes. `PageFixtureTest` (`c7227a3e2`) stands on a machine three times too busy.
 
-Expected: hunt/ai's line for *Go on*.
+**hunt/pages `319e2e4e9`** (B349 to B356, Rust): yes to B349, B350, B351, B353, B354, B355 and the tools' fixture. B356 waits for one
+must: a lesson begun from a long chat reads that chat back too, and its review shows what the chat taught as the lesson's. Kotlin
+reads a chat back only when a new one is begun or another is opened. Should: tests for the two guards on the connection, and for
+another deck opened being no cut.
+
+Expected: hunt/ai's line for *Go on* (B459), and hunt/pages' cure for B356.
