@@ -599,6 +599,6 @@ fn what_each_of_three_set_last_stands() {
     let plays = std::env::var("KEYS").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
     let lost = keys_lost(plays);
     println!("{lost} of {plays}");
-    // Not none yet (`docs/rust/BUGS.md`, B901): 48 of 3,000.
-    assert!(lost * 100 <= plays * 3, "{lost} of {plays} plays lost what was set last");
+    // Not none (`docs/rust/BUGS.md`, B901): 4 of 3,000, and 48 before it was mended.
+    assert!(lost * 100 <= plays, "{lost} of {plays} plays lost what was set last");
 }

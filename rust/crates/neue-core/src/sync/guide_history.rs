@@ -93,8 +93,29 @@ pub fn of(path: &str, parents: &[Option<&Version>]) -> GuideHistory {
     for v in parents.iter().flatten().filter(|v| v.guide.is_none()) {
         out.record(UNTOLD, v.at);
     }
-    // A hash is hex digits, so none is cut in the middle of one.
-    out.bases = distinct(out.bases.iter().map(|hash| hash.get(..SHORT).unwrap_or(hash).to_string()));
+    out.bases = ancestors(path, parents);
+    out
+}
+
+/// What an edit made over `parents` came from, each before what it was made of itself: the newest parent's own line, and each other's
+/// laid into it. The first that two such lists share is then the last thing both had.
+fn ancestors(path: &str, parents: &[Option<&Version>]) -> Vec<String> {
+    let mut made: Vec<&Version> = parents.iter().flatten().copied().collect();
+    made.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| kotlin::compare(&b.device, &a.device)));
+    let mut out: Vec<String> = Vec::new();
+    for v in made {
+        let mut before = out.len();
+        // A hash is hex digits, so none is cut in the middle of one.
+        let bases = v.guide.iter().flat_map(|g| &g.bases).map(|hash| hash.get(..SHORT).unwrap_or(hash).to_string());
+        let line: Vec<String> = name(path, v).into_iter().chain(bases).collect();
+        for hash in line.into_iter().rev() {
+            match out.iter().position(|held| *held == hash) {
+                Some(there) => before = there,
+                None => out.insert(before, hash),
+            }
+        }
+    }
+    out.truncate(BASES);
     out
 }
 

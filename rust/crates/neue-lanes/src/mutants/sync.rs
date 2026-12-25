@@ -350,4 +350,18 @@ pub const MUTANTS: &[Mutant] = &[
         to: "let passed = Vec::<String>::new().into_iter().chain(",
         what: "a tap of a kind this app does not know is lost in a merge",
     },
+    Mutant {
+        lane: "sync-plan",
+        file: HISTORY,
+        from: "made.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| kotlin::compare(&b.device, &a.device)));",
+        to: "",
+        what: "what an edit came from told in the order its parents were given",
+    },
+    Mutant {
+        lane: "sync-plan",
+        file: HISTORY,
+        from: "Some(there) => before = there,",
+        to: "Some(_) => {}",
+        what: "an ancestor told after what it was made of",
+    },
 ];
