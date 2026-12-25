@@ -98,6 +98,8 @@ internal class SuggestionsState(
     private val refused: () -> Unit = {},
     /** Told when the file could not be read just now: the change is not made. */
     private val busy: () -> Unit = {},
+    /** Told why when the file could not be written: the change is not made. */
+    private val failed: (String) -> Unit = {},
     /** The words half written for suggestions, which are the app's: the reader and its rows come and go. */
     internal val drafts: SuggestionDrafts = SuggestionDrafts(),
 ) {
@@ -147,10 +149,12 @@ internal class SuggestionsState(
     /**
      * The person's change, merged with the file as it is now, under the deck's lock: a writer's answer or comment that
      * arrived while the reader was open (or a sync) is kept, never written over by the copy the reader held — the same
-     * three-way merge sync uses, by entry. A file this build cannot read is never written over.
+     * three-way merge sync uses, by entry. A file this build cannot read is never written over. Whether the file holds the
+     * change now: the words it was made of are let go only then.
      */
-    private fun keep(s: BookSuggestions) {
-        if (s == doc) return
+    private fun keep(s: BookSuggestions): Boolean {
+        if (s == doc) return true
+        var kept = false
         locked {
             val disk = load() ?: return@locked busy()
             if (disk.whole || doc.whole) {
@@ -159,9 +163,17 @@ internal class SuggestionsState(
             }
             val out = if (disk == doc) s
             else BookSuggestions.merge(BookSuggestions.write(doc), BookSuggestions.write(s), BookSuggestions.write(disk))?.let { BookSuggestions.read(it) } ?: s
-            save(out)
+            runCatching { save(out) }.onFailure { return@locked failed(it.message ?: "it could not be written") }
             doc = out
+            kept = true
         }
+        return kept
+    }
+
+    /** The suggestion [asked] makes in the pass worked in, or in a new one, which is worked in once the file has it. */
+    private fun suggest(asked: (BookSuggestions, String) -> BookSuggestions): Boolean {
+        val (s, p) = working()
+        return keep(asked(s, p)).also { if (it) pass = p }
     }
 
     private fun now() = System.currentTimeMillis()
@@ -177,7 +189,7 @@ internal class SuggestionsState(
     /** A new pass, opened. */
     fun newPass() {
         val id = id("p-")
-        keep(Editor.newPass(doc, id, at = now()))
+        if (!keep(Editor.newPass(doc, id, at = now()))) return
         pass = id
         showRecord = false
     }
@@ -194,8 +206,7 @@ internal class SuggestionsState(
     /** Save: every change is already written; this stamps the pass and says so. */
     fun saveNow() {
         val at = now()
-        if (doc.pass(pass) != null) keep(Editor.save(doc, pass, at))
-        saved = at
+        if (doc.pass(pass) == null || keep(Editor.save(doc, pass, at))) saved = at
     }
 
     /** The open suggestion of [kind] on [target] in the pass, to change rather than add another. */
@@ -211,22 +222,22 @@ internal class SuggestionsState(
         doc.items.filter { it.kind == BookSuggestions.MOVE && it.target == target && it.state == BookSuggestions.OPEN }
 
     /** A title wanted in place of [was]: one open retitle a part a pass, taken back when the title is put back. */
-    fun retitle(target: Target, was: String, title: String) {
-        val b = book() ?: return
+    fun retitle(target: Target, was: String, title: String): Boolean {
+        val b = book() ?: return false
         val t = title.trim()
         val d = pending(BookSuggestions.RETITLE, target)
-        when {
-            t.isEmpty() || t == was -> if (d != null) keep(Editor.remove(doc, d.id).let { if (it == doc) Editor.withdraw(doc, d.id, at = now()) else it })
+        return when {
+            t.isEmpty() || t == was -> d == null || keep(Editor.remove(doc, d.id).let { if (it == doc) Editor.withdraw(doc, d.id, at = now()) else it })
             d != null -> keep(Editor.edit(doc, d.id, title = t, at = now()))
-            else -> working().let { (s, p) -> keep(Editor.suggest(s, b, id("s-"), p, BookSuggestions.RETITLE, target, title = t, was = was, at = now())); pass = p }
+            else -> suggest { s, p -> Editor.suggest(s, b, id("s-"), p, BookSuggestions.RETITLE, target, title = t, was = was, at = now()) }
         }
     }
 
     /** A comment, a part struck out with its reason, or a change wanted (with the quoted run of words it is about). */
-    fun add(kind: String, target: Target, text: String, quote: String = "") {
-        val b = book() ?: return
-        if (text.isBlank() && kind != BookSuggestions.DELETE) return
-        working().let { (s, p) -> keep(Editor.suggest(s, b, id("s-"), p, kind, target, text = text, was = quote, at = now())); pass = p }
+    fun add(kind: String, target: Target, text: String, quote: String = ""): Boolean {
+        val b = book() ?: return false
+        if (text.isBlank() && kind != BookSuggestions.DELETE) return false
+        return suggest { s, p -> Editor.suggest(s, b, id("s-"), p, kind, target, text = text, was = quote, at = now()) }
     }
 
     /** The order wanted for the book's chapters ([target] blank) or a chapter's sections; the present order takes it back. */
@@ -236,14 +247,14 @@ internal class SuggestionsState(
         when {
             wanted == present -> if (d != null) keep(Editor.remove(doc, d.id).let { if (it == doc) Editor.withdraw(doc, d.id, at = now()) else it })
             d != null -> keep(Editor.edit(doc, d.id, order = wanted, at = now()))
-            else -> working().let { (s, p) -> keep(Editor.suggest(s, b, id("s-"), p, BookSuggestions.MOVE, target, text = why, order = wanted, at = now())); pass = p }
+            else -> suggest { s, p -> Editor.suggest(s, b, id("s-"), p, BookSuggestions.MOVE, target, text = why, order = wanted, at = now()) }
         }
     }
 
     fun edit(id: String, text: String) = keep(Editor.edit(doc, id, text = text, at = now()))
     fun remove(id: String) = keep(Editor.remove(doc, id))
     fun comment(id: String, text: String) = keep(Editor.comment(doc, id, text, now()))
-    fun reopen(id: String, words: String) { book()?.let { b -> keep(Editor.reopen(doc, b, id, words, now())) } }
+    fun reopen(id: String, words: String): Boolean = book()?.let { b -> keep(Editor.reopen(doc, b, id, words, now())) } ?: false
     fun withdraw(id: String, why: String) = keep(Editor.withdraw(doc, id, why, now()))
 }
 
@@ -310,6 +321,7 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
             locked = { block -> BookLocks.with(deckId, block) },
             refused = { h.neue.note = Note("This guide's suggestions cannot be read by this version of Neue, so nothing is written over them. Update Neue on this device.") },
             busy = { h.neue.note = Note("This guide's suggestions could not be read just now, so nothing is written over them. Try again.") },
+            failed = { h.neue.note = Note("Your suggestion could not be saved: $it") },
             drafts = h.neue.suggestionDrafts.getOrPut(deckId) { SuggestionDrafts() },
         )
     }
@@ -357,8 +369,8 @@ internal fun SuggestionsStrip(s: SuggestionsState, writer: String, close: () -> 
         }
         if (renaming.on) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Field(name, { renaming.write(SuggestionDraft(it.take(BookSuggestions.TITLE_MAX), was)) }, Modifier.weight(1f), placeholder = "The pass's name", onSubmit = { s.rename(name); renaming.on = false })
-                Word("Keep") { s.rename(name); renaming.on = false }
+                Field(name, { renaming.write(SuggestionDraft(it.take(BookSuggestions.TITLE_MAX), was)) }, Modifier.weight(1f), placeholder = "The pass's name", onSubmit = { if (s.rename(name)) renaming.on = false })
+                Word("Keep") { if (s.rename(name)) renaming.on = false }
                 Word("Cancel") { renaming.on = false }
             }
         }
@@ -516,7 +528,7 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
         Row(Modifier.heightIn(min = 32.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Label(number + if (moved) " ·" else "", handle.padding(top = 4.dp, bottom = 8.dp))
             if (renaming.on) {
-                Field(draft, { renaming.write(SuggestionDraft(it.take(BookSuggestions.TITLE_MAX), was)) }, Modifier.weight(1f), placeholder = title, onSubmit = { s.retitle(target, title, draft); renaming.on = false })
+                Field(draft, { renaming.write(SuggestionDraft(it.take(BookSuggestions.TITLE_MAX), was)) }, Modifier.weight(1f), placeholder = title, onSubmit = { if (s.retitle(target, title, draft)) renaming.on = false })
             } else {
                 Title(title, struck = retitle != null || struck, Modifier.weight(1f, fill = false))
                 if (retitle != null) Words("→ ${retitle.title}")
@@ -524,7 +536,7 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
         }
         if (renaming.on) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Word("Keep") { s.retitle(target, title, draft); renaming.on = false }
+                Word("Keep") { if (s.retitle(target, title, draft)) renaming.on = false }
                 Word("Cancel") { renaming.on = false }
             }
         } else {
@@ -544,9 +556,9 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
     }
 }
 
-/** A field for the person's words, with Keep and Cancel, either of which ends it. */
+/** A field for the person's words, with Cancel, which ends it, and Keep, which does once [onKeep] has them in the file. */
 @Composable
-private fun Ask(asked: SuggestionDrafts.Asked, placeholder: String, initial: String = "", empty: Boolean = false, onKeep: (String) -> Unit) {
+private fun Ask(asked: SuggestionDrafts.Asked, placeholder: String, initial: String = "", empty: Boolean = false, onKeep: (String) -> Boolean) {
     var began by remember(asked) { mutableStateOf(initial) }
     val base = asked.draft?.base ?: began
     val text = asked.draft?.text ?: base
@@ -564,7 +576,7 @@ private fun Ask(asked: SuggestionDrafts.Asked, placeholder: String, initial: Str
             if (base != initial) {
                 Word("Use saved") { write(initial, initial) }
                 Word("Keep draft") { write(text, initial) }
-            } else Word("Keep", enabled = empty || text.isNotBlank()) { onKeep(text); asked.on = false }
+            } else Word("Keep", enabled = empty || text.isNotBlank()) { if (onKeep(text)) asked.on = false }
             Word("Cancel") { asked.on = false }
         }
     }
@@ -602,7 +614,7 @@ internal fun BlockSuggestions(s: SuggestionsState, target: Target, block: Block,
 
 /** Suggest a change: the block's words to choose a run of (the quote, kept with the block's id), and what should change. */
 @Composable
-private fun Change(asked: SuggestionDrafts.Asked, words: String, onKeep: (String, String) -> Unit) {
+private fun Change(asked: SuggestionDrafts.Asked, words: String, onKeep: (String, String) -> Boolean) {
     val c = Nu.colors
     var picked by remember(asked, words) {
         // The run chosen before, while the block still says what it did.
@@ -624,7 +636,7 @@ private fun Change(asked: SuggestionDrafts.Asked, words: String, onKeep: (String
         }
         Field(text, { write(it.take(BookSuggestions.TEXT_MAX), picked.selection) }, Modifier.fillMaxWidth(), placeholder = "What should change", imeAction = ImeAction.Default)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Word("Keep", enabled = text.isNotBlank()) { onKeep(quote, text); asked.on = false }
+            Word("Keep", enabled = text.isNotBlank()) { if (onKeep(quote, text)) asked.on = false }
             Word("Cancel") { asked.on = false }
         }
     }
