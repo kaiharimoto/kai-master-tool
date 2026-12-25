@@ -308,8 +308,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt",
         &[
             "val first = remember { WindowPlace.opening(firstScreen()) }",
-            "if (!placed && saved != null) {",
-            "windowState.placement = if (saved.maximised) WindowPlacement.Maximized else WindowPlacement.Floating",
+            "snapshotFlow { h.neue.ready }.first { it }",
+            "if (saved?.maximised ?: first.maximised) windowState.placement = WindowPlacement.Maximized",
             "delay(600)",
             "if (position is WindowPosition.Absolute && placement != WindowPlacement.Fullscreen) {",
             "maximised = placement == WindowPlacement.Maximized,",

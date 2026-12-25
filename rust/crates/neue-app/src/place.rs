@@ -83,10 +83,10 @@ fn middle(screen: &Screen) -> Option<(f64, f64)> {
     (spare.0 >= 0.0 && spare.1 >= 0.0).then_some((x + spare.0 / 2.0, y + spare.1 / 2.0))
 }
 
-/// The size kept, no smaller than the least.
-fn size(kept: &WindowBounds) -> (f64, f64) {
+/// The size kept, no smaller than the `least` its screen has room for.
+fn size(kept: &WindowBounds, least: (f64, f64)) -> (f64, f64) {
     let within = |n: f32, least: f64| if n.is_nan() { least } else { f64::from(n).clamp(least, MOST) };
-    (within(kept.width, LEAST.0), within(kept.height, LEAST.1))
+    (within(kept.width, least.0), within(kept.height, least.1))
 }
 
 /// `window` opened where the last one was left while that is on one of `screens`, or where the system puts it. The first time it
@@ -107,7 +107,7 @@ pub fn placed(
             None => opens(least).with_maximized(true),
         };
     };
-    let window = opens(size(kept)).with_maximized(kept.maximised);
+    let window = opens(size(kept, least)).with_maximized(kept.maximised);
     match Some(kept).filter(|kept| kept.x.is_finite() && kept.y.is_finite() && reachable(kept, screens)) {
         Some(kept) => window.with_position(LogicalPosition::new(kept.x, kept.y)),
         None => window,
@@ -149,10 +149,10 @@ mod tests {
 
     #[test]
     fn a_window_opens_where_the_last_one_was_left_and_no_smaller_than_the_least() {
-        assert_eq!(size(&kept(1600.0, 1000.0)), (1600.0, 1000.0));
-        assert_eq!(size(&kept(200.0, 1000.0)), (1024.0, 1000.0));
-        assert_eq!(size(&kept(f32::NAN, -5.0)), LEAST);
-        assert_eq!(size(&kept(f32::INFINITY, 900.0)), (MOST, 900.0));
+        assert_eq!(size(&kept(1600.0, 1000.0), LEAST), (1600.0, 1000.0));
+        assert_eq!(size(&kept(200.0, 1000.0), LEAST), (1024.0, 1000.0));
+        assert_eq!(size(&kept(f32::NAN, -5.0), LEAST), LEAST);
+        assert_eq!(size(&kept(f32::INFINITY, 900.0), LEAST), (MOST, 900.0));
         let opened = placed(
             Window::default_attributes(),
             Some(&WindowBounds { maximised: true, ..kept(1100.0, 700.0) }),
@@ -197,6 +197,19 @@ mod tests {
         assert_eq!(on((1920, 1080), 2.0), ((960.0, 460.0), true, None, (960.0, 460.0)));
         let beside = Screen { at: (-1920, 0), size: (1920, 1080), scale: 1.0 };
         assert_eq!(middle(&beside), Some((-1680.0, 50.0)));
+    }
+
+    /// Its second start hung off the screen again: it was opened no smaller than a larger screen's least.
+    #[test]
+    fn a_window_made_small_on_a_small_screen_opens_as_it_was_left() {
+        let laptop = Screen { at: (0, 0), size: (1920, 1080), scale: 2.0 };
+        let left = WindowBounds { x: 0.0, y: 0.0, ..kept(960.0, 460.0) };
+        let opened = placed(Window::default_attributes(), Some(&left), (Some(laptop), &[laptop]));
+        assert_eq!(opened.inner_size, Some(Size::Logical(LogicalSize::new(960.0, 460.0))));
+        let laptop = Screen { scale: 1.5, ..laptop };
+        let left = WindowBounds { height: 640.0, width: 1100.0, ..left };
+        let opened = placed(Window::default_attributes(), Some(&left), (Some(laptop), &[laptop]));
+        assert_eq!(opened.inner_size, Some(Size::Logical(LogicalSize::new(1100.0, 640.0))));
     }
 
     #[test]
