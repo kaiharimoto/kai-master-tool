@@ -1,11 +1,17 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -16,13 +22,16 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuRow
 import com.kaiharimoto.neue.kit.Notice
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.pages.ChosenRow
 import com.kaiharimoto.neue.shell.HelpDialog
 import com.kaiharimoto.neue.shell.PHONE_TABS
 import com.kaiharimoto.neue.shell.TabBar
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +92,31 @@ class LargeLettersTest {
             val nodes = onAllNodes(drawn, useUnmergedTree = true)
             assertEquals(listOfNotNull(words, action).associateWith { false }, nodes.words(), "x$letters at $wide dp")
             assertTrue(nodes.fetchSemanticsNodes().all { it.boundsInRoot.right <= wide }, "x$letters at $wide dp: past its side")
+        }
+    }
+
+    /** What fits beside its action stands where a row's middle puts it, to the pixel. */
+    @Test
+    fun aShortNoteStandsInTheMiddle() {
+        for (density in listOf(1f, 1.25f, 1.5f, 2.625f, 3f)) for (touch in listOf(false, true)) {
+            fun places(content: @Composable () -> Unit): List<Rect> {
+                var at = emptyList<Rect>()
+                runComposeUiTest {
+                    setContent {
+                        CompositionLocalProvider(LocalDensity provides Density(density, 1f), LocalTouchFirst provides touch) { NuTheme(NuLook.LIGHT) { Box { content() } } }
+                    }
+                    at = onAllNodes(drawn, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+                }
+                return at
+            }
+            val row = places {
+                Row(Modifier.padding(horizontal = NuGrid.gutter, vertical = NuGrid.unit * 2), Arrangement.spacedBy(NuGrid.gutter), Alignment.CenterVertically) {
+                    Words("Imported 60 cards")
+                    Action("Undo", {}, primary = true)
+                }
+            }
+            assertEquals(2, row.size)
+            assertEquals(row, places { Notice("Imported 60 cards", "Undo", {}) }, "at $density, touch $touch")
         }
     }
 

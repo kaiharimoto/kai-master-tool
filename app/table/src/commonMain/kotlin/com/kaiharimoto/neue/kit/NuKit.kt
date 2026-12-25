@@ -543,8 +543,9 @@ fun Notice(message: String, action: String?, onAction: () -> Unit, modifier: Mod
         }
         val tall = maxOf(words.height, pressed.height)
         layout(words.width + gap + pressed.width, tall) {
-            words.place(0, (tall - words.height) / 2)
-            pressed.place(words.width + gap, (tall - pressed.height) / 2)
+            // Half a pixel goes down, as a row's middle puts it.
+            words.place(0, Alignment.CenterVertically.align(words.height, tall))
+            pressed.place(words.width + gap, Alignment.CenterVertically.align(pressed.height, tall))
         }
     }
 }
