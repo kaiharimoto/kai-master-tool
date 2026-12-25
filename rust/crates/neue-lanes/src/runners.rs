@@ -833,26 +833,23 @@ pub fn base45(input: &Value) -> Value {
 /// `app-version`: `AppVersion.parse`, `compareTo` and `isNewer`.
 pub fn app_version(input: &Value) -> Value {
     match text(input, "op") {
-        "parse" => outcome(AppVersion::parse(text(input, "raw")).map(|version| {
-            json!({
+        "parse" => {
+            let version = AppVersion::parse(text(input, "raw"));
+            json!({"ok": {
                 "numbers": version.numbers,
                 "preRelease": version.pre_release,
                 "raw": version.raw,
                 "isPreRelease": version.is_pre_release(),
                 "isUnknown": version.is_unknown(),
-            })
-        })),
+            }})
+        }
         "compare" => {
-            let left = AppVersion::parse(text(input, "left")).expect("the lane compares versions that parse");
-            let signs: Vec<i32> = texts(input, "rights")
-                .into_iter()
-                .map(|right| {
-                    sign(left.compare(&AppVersion::parse(right).expect("the lane compares versions that parse")))
-                })
-                .collect();
+            let left = AppVersion::parse(text(input, "left"));
+            let signs: Vec<i32> =
+                texts(input, "rights").into_iter().map(|right| sign(left.compare(&AppVersion::parse(right)))).collect();
             json!({ "signs": signs })
         }
-        "isNewer" => outcome(AppVersion::is_newer(text(input, "current"), text(input, "candidate")).map(Value::from)),
+        "isNewer" => json!({ "ok": AppVersion::is_newer(text(input, "current"), text(input, "candidate")) }),
         other => panic!("no op {other:?}"),
     }
 }

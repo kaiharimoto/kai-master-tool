@@ -255,13 +255,9 @@ impl Tools {
                     None => versions.push((&e.version, 1)),
                 }
             }
-            versions.sort_by(|a, b| match (AppVersion::parse(a.0), AppVersion::parse(b.0)) {
-                (Ok(a), Ok(b)) => a.compare(&b),
-                (a, b) => a.is_ok().cmp(&b.is_ok()),
-            });
+            versions.sort_by(|a, b| AppVersion::parse(a.0).compare(&AppVersion::parse(b.0)));
             let seen: Vec<String> = group.iter().map(|e| e.version.clone()).collect();
-            let status = crash_status::of(&newest.id, &newest.fingerprint, &seen, &notes)
-                .unwrap_or_else(|_| "its versions do not read".to_string());
+            let status = crash_status::of(&newest.id, &newest.fingerprint, &seen, &notes);
             let per: Vec<String> = versions.iter().map(|(v, n)| format!("v{v} \u{d7}{n}")).collect();
             out.push_str(&format!(
                 "- {} \u{b7} {status} \u{b7} {}\n  {}\n  first {} \u{b7} last {} \u{b7} {}\n",

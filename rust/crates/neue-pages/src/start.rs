@@ -105,7 +105,7 @@ fn nothing_seen() -> StartPrefs {
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step))).unwrap_or_default();
+    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step)));
     if due.is_empty() {
         seen(app);
     } else {

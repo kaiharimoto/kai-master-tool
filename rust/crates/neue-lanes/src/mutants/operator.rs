@@ -1675,7 +1675,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-updates",
         file: CHECKER,
-        from: "release.pre_release && !AppVersion::parse(current)?.is_pre_release()",
+        from: "release.pre_release && !AppVersion::parse(current).is_pre_release()",
         to: "release.pre_release",
         what: "a test build never offered the next one",
     },

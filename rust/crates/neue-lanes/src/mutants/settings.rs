@@ -153,15 +153,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "release-track",
         file: TRACK,
-        from: "?.compare(&AppVersion::parse(held)?) == Ordering::Greater",
-        to: "?.compare(&AppVersion::parse(held)?) != Ordering::Less",
+        from: ".compare(&AppVersion::parse(held)) == Ordering::Greater",
+        to: ".compare(&AppVersion::parse(held)) != Ordering::Less",
         what: "the last of two releases of one version, not the first",
     },
     Mutant {
         lane: "release-track",
         file: TRACK,
-        from: "let Some(version) = kotlin::trim(tag).strip_prefix(self.prefix) else",
-        to: "let Some(version) = tag.strip_prefix(self.prefix) else",
+        from: "let version = kotlin::trim(tag).strip_prefix(self.prefix)?;",
+        to: "let version = tag.strip_prefix(self.prefix)?;",
         what: "a tag with a space before it read as another track's",
     },
     Mutant {
@@ -174,8 +174,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "release-track",
         file: TRACK,
-        from: "latest.filter(|release| !release.pre_release)",
-        to: "latest.filter(|_| true)",
+        from: "latest.filter(|release| !release.pre_release)?",
+        to: "latest?",
         what: "a phone offered a pre-release",
     },
     Mutant {
