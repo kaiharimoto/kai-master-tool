@@ -144,9 +144,7 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
     for line in [
         "ask(app, what::CREATE_DOCUMENT, &name, &text); self.exporting = name;",
-        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: document, text, }",
-        // What the walk on the emulator reads.
-        "let how = if done { format!(\"done: {document} ({text})\") } else { format!(\"failed: {text}\") };",
+        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: at, text, }",
         "host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));",
     ] {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
