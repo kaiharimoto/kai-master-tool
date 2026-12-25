@@ -14,6 +14,7 @@ mod crashes;
 mod icon;
 mod keys;
 mod launch;
+mod left_tunnel;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -858,7 +859,8 @@ fn hosted(
         crashes::event("the saved keys cannot be read: nothing is written over them");
     }
     // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
-    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    let kept = host.app.folder.clone().filter(|_| own).zip(secrets.clone());
+    let tunnel = kept.map(|(root, secrets)| lounge::tunnel(root, secrets));
     neue_runs::logs_to(crashes::event);
     let reached = if own {
         keep_match(&mut host, proxy);

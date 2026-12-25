@@ -163,13 +163,40 @@ mod a_program {
     use std::path::PathBuf;
     use std::process::{Command, Stdio};
     use std::sync::OnceLock;
-    use std::sync::mpsc::{Receiver, channel};
+    use std::sync::mpsc::{Receiver, Sender, channel};
     use std::thread;
     use std::time::{Duration, Instant};
 
     use super::{Ended, LOUNGE, Line, Tunnel};
-    use neue_net::tunnel::running;
+    use neue_net::tunnel::{self, Left};
     use std::sync::Arc;
+
+    /// Nothing is kept of the ones before.
+    struct Nothing;
+
+    impl Left for Nothing {
+        fn began(&self, _: u32) {}
+        fn end(&self) -> bool {
+            false
+        }
+    }
+
+    fn running(find: fn() -> Option<PathBuf>) -> tunnel::Start {
+        tunnel::running(find, Nothing)
+    }
+
+    /// What is asked of [`Left`], in its order.
+    struct Asked(Sender<String>);
+
+    impl Left for Asked {
+        fn began(&self, pid: u32) {
+            self.0.send(format!("began {pid}")).unwrap();
+        }
+        fn end(&self) -> bool {
+            self.0.send("ends what was left".into()).unwrap();
+            true
+        }
+    }
 
     /// A script in `cloudflared`'s place: it says what it was given, a line too long, and then what its token asks of it.
     #[allow(clippy::unnecessary_wraps)] // As `cloudflared` is looked for.
@@ -228,6 +255,21 @@ mod a_program {
             thread::sleep(Duration::from_millis(20));
         }
         assert!(!told.try_iter().any(|said| said.starts_with("ended")), "its end is nobody's news");
+    }
+
+    #[test]
+    fn one_that_was_left_is_ended_first_and_the_new_one_written_down() {
+        let (tells, told) = channel();
+        let tunnel = Tunnel::new(tunnel::running(stand_in, Asked(tells)), Box::new(|| Some("waits".into())));
+        let (says, said) = channel();
+        let line: Line = Arc::new(move |words| drop(says.send(words.to_string())));
+        tunnel.want(LOUNGE, &line, &(Arc::new(|_| {}) as Ended)).unwrap();
+        let pid = loop {
+            if let Some(pid) = next(&said).strip_prefix("pid ") {
+                break pid.to_string();
+            }
+        };
+        assert_eq!([next(&told), next(&told)], ["ends what was left".to_string(), format!("began {pid}")]);
     }
 
     #[test]
