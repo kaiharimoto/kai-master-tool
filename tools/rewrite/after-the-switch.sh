@@ -158,7 +158,15 @@ edit(f"{crates}/neue-store/tests/old_data/mod.rs", (" Kotlin's `OldDataTest` wri
 wiring = f"{crates}/neue-android/tests/wiring.rs"
 edit(wiring,
      ('    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));\n', ""),
-     ("    assert_eq!(lent(&ours), lent(&kotlin));\n", ""))
+     ("    assert_eq!(lent(&ours), lent(&kotlin));\n", ""),
+     ("/// again, for whatever Kotlin's is not made again for: a new one", "/// again: a new one"),
+     ("fn the_activity_is_made_again_for_nothing_kotlin_s_is_not()", "fn the_activity_is_made_again_for_none_of_these()"),
+     ('    let kotlin = own(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"), ".MainActivity");\n', """    let never = [
+        "orientation", "screenSize", "screenLayout", "smallestScreenSize", "keyboard", "keyboardHidden", "navigation", "density",
+        "uiMode", "fontScale", "fontWeightAdjustment", "locale", "layoutDirection", "colorMode", "touchscreen", "mcc", "mnc",
+    ];
+"""),
+     ('    assert!(kotlin.len() > 10, "{kotlin:?}");\n    assert_eq!(ours, kotlin);\n', "    assert_eq!(ours, never);\n"))
 packaging = f"{crates}/xtask/src/packaging.rs"
 cut(packaging, "    #[test]\n    fn the_preview_s_identities_are_its_own() {", "    /// The app that takes the Kotlin one's place", "")
 edit(packaging,
@@ -332,6 +340,10 @@ for file in git("ls-files", "rust", "tools", ".github", "docs/fonts", "docs/rele
         Path(file).write_text(new)
 left = git("grep", "-lE", r"\.\./app/|\.join\(\"app|\"app/|/app/(neue|table|core|androidApp)/", "--", "rust/crates", "rust/packaging").splitlines() if subprocess.run(
     ["git", "grep", "-qE", r"\.\./app/|\"app/(neue|table|core|androidApp)", "--", "rust/crates", "rust/packaging"]).returncode == 0 else []
+# A file the build itself takes in from there is one a test came to read since this was written: nothing would compile.
+taken = subprocess.run(["git", "grep", "-nE", r"include_(str|bytes)!\([^)]*/app/", "--", "rust/crates"], capture_output=True, text=True).stdout
+if taken:
+    raise SystemExit(f"after-the-switch: these are built from files of the Kotlin app; say above what each is to hold instead\n{taken}")
 git("add", "-A")
 print("after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.")
 for file in left:
