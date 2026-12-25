@@ -65,6 +65,8 @@ pub(super) struct Shootout {
     at: Option<(f32, f32)>,
     /// What the results' own choices stand on: the view, and which reading of the results.
     on: Option<((View, Phase), u32)>,
+    /// It came back to its setup, and has not asked since whether its deck is still the one read (B1080).
+    asks: bool,
 }
 
 /// A finger on a hand to rate (`swipeToAnswer`).
@@ -435,14 +437,22 @@ impl Shootout {
     fn follows(&mut self, app: &mut App) -> bool {
         let mut changed = app.with(|s: &mut Shootouts, app| s.follow_builder(app));
         let Some(s) = app.held::<Shootouts>() else { return changed };
-        let on = ((s.view, s.versus.phase), s.reads);
+        let (on, sets_up) = (((s.view, s.versus.phase), s.reads), s.on_setup());
         if self.on != Some(on) {
             if self.on.is_some_and(|was| was.0 != on.0) {
                 app.scrolls.remove(BODY);
+                self.asks = sets_up;
             }
             changed |= self.on.is_some();
             self.on = Some(on);
             app.with(|s: &mut Shootouts, _| (s.one, s.partners) = (None, false));
+        }
+        // Nothing is read under a session's feet, nor under the results it left: a deck opened in the builder meanwhile is asked
+        // for on the way back to a setup, once nothing is under way there (`followAgain`).
+        if self.asks && app.held::<Shootouts>().is_some_and(|s| s.on_setup() && !s.busy()) {
+            self.asks = false;
+            app.with(|s: &mut Shootouts, app| s.look(app));
+            changed = true;
         }
         if self.writing.as_ref().is_some_and(|w| kept(app, &w.name).is_none()) {
             self.writing = None;
@@ -536,7 +546,7 @@ pub fn offer_write_up(app: &mut App) {
 /// The library's decks; the builder's own is followed, not fixed.
 fn deck_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     let s = app.held::<Shootouts>()?;
-    let chosen = s.deck(app).map(String::from);
+    let chosen = s.deck_named(app).map(String::from);
     let row = |(id, name): &(String, String)| {
         let own = id.clone();
         let does = move |app: &mut App| {
@@ -779,7 +789,7 @@ impl<'a> Sheet<'a> {
         let s = self.s;
         let mut row = Vec::new();
         if !s.decks.is_empty() {
-            let chosen = s.deck(self.app).and_then(|id| s.decks.iter().find(|(own, _)| own == id));
+            let chosen = s.deck_named(self.app).and_then(|id| s.decks.iter().find(|(own, _)| own == id));
             let value = chosen.map_or("Choose a deck", |(_, name)| name);
             row.push(self.choice_menu(value, DECK, "deck", Modifier::Width(self.px(220.0))));
         }

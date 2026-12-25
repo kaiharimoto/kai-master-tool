@@ -10,6 +10,8 @@ use neue_pages::builder::Form;
 
 /// A studio's scene in a window `wide` dp wide.
 fn sized(scene: &mut Scene, wide: i32, letters: f32) -> Placed {
+    // The app's own words, and not the picture's.
+    neue_pages::places::as_the_studio(false);
     let window = &mut scene.framed;
     (window.size, window.density, window.app.font_scale) = ((wide, 720), 1.0, letters);
     window.app.builder.form = Form::Desk;
@@ -121,5 +123,44 @@ fn a_card_s_group_under_a_hand_is_as_tall_as_its_letters() {
         let groups = said(&mut scene, 1_000, letters, group);
         assert!(!groups.is_empty(), "groups under the hand");
         assert!(groups.iter().all(|(_, tall)| *tall >= 13.9 * letters), "letters {letters}: {groups:?}");
+    }
+}
+
+/// What a networked table asks can be answered on a phone, and the table left (B960).
+#[test]
+fn whoever_plays_on_a_phone_can_answer_and_leave() {
+    let shots: [(&str, &[&str]); 2] = [
+        ("guest-phone", &["duel:net:respond", "duel:net:pass", "duel:net:leave"]),
+        ("asked-phone", &["duel:net:refuse", "duel:net:allow", "duel:net:leave"]),
+    ];
+    for (shot, names) in shots {
+        let mut scene = scene("duel", shot);
+        for letters in [1.0, 1.3] {
+            for wide in [320, 360, 412] {
+                let window = &mut scene.framed;
+                (window.size, window.density, window.app.font_scale) = ((wide, 780), 1.0, letters);
+                settle(window);
+                let placed = window.lay_out();
+                for name in names {
+                    let at = placed.press_at(name).unwrap_or_else(|| panic!("{shot}: no {name}"));
+                    let said = format!("{shot} at {wide} dp, letters {letters}: {name} is {at:?}");
+                    // As wide as a finger's own, and in the window.
+                    assert!(at[2] - at[0] >= 32.0 && at[2] <= wide as f32 && at[3] - at[1] >= 32.0, "{said}");
+                }
+            }
+        }
+    }
+}
+
+/// The second list a deck is checked against goes under the first where a phone has no room for both (B967).
+#[test]
+fn genesys_can_be_read_on_a_phone() {
+    let mut scene = scene("rules", "genesys-drawer-phone");
+    for letters in [1.0, 1.3] {
+        let window = &mut scene.framed;
+        (window.size, window.density, window.app.font_scale) = ((360, 780), 1.0, letters);
+        settle(window);
+        let at = window.lay_out().press_at("rules:genesys").expect("Genesys");
+        assert!(at[2] - at[0] >= 60.0 * letters && at[2] <= 360.0, "letters {letters}: {at:?}");
     }
 }

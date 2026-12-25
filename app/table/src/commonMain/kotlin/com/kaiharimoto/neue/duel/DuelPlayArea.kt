@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,8 +62,8 @@ fun DuelPlayArea(
     val prefs = h.duelPrefs
     val replay = duels.replay
     BoxWithConstraints(modifier.clipToBounds()) {
-        // A question on a phone lying down stands in the card's column, where there is one or not: the cards are as large beside
-        // it, and the table is seen whole (B998). What else is read there is not drawn under it.
+        // A question on a phone lying down stands in the card's column, and the table is seen whole (B998). Where there is no
+        // such column one is made. What else is read there is not drawn under it.
         val asked = phone && duels.shortcutPart.question != null
         val layout = remember(maxWidth, maxHeight, prefs.twoSided, game.state.solo, form, duels.bottom, prefs.logShown, asked) {
             DuelLayouter.solve(
@@ -72,6 +74,7 @@ fun DuelPlayArea(
                 // The log and the card beside the table, or both put away together (kai, 1.0.93): the table takes
                 // their room, and they open from the Table menu as drawers.
                 wantRails = prefs.logShown || asked,
+                column = asked,
             )
         }
         SideEffect { duels.logPlace = layout.logPlace }
@@ -112,7 +115,8 @@ fun DuelPlayArea(
         // A drawer over all of these: what the table waits on is read again once it is closed, and never lies over its Close.
         if (layout.drawers) Box(Modifier.fillMaxSize().zIndex(97f)) {
             NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { Label("The card") }) {
-                DuelInspector(h, duels, game, viewers, Modifier.fillMaxWidth(), fill = false)
+                // A long text runs past a phone's foot: the drawer is scrolled to its end (B1033).
+                DuelInspector(h, duels, game, viewers, Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), fill = false)
             }
             NuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { Label("Log") }) {
                 DuelLogRail(h, duels, game, viewer, Modifier.fillMaxWidth().height(480.dp), head = logHead)

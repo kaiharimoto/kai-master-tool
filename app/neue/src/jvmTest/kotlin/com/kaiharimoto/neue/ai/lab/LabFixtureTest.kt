@@ -136,8 +136,9 @@ class LabFixtureTest {
                             "busy" -> withContext(Dispatchers.Main) { h.ai.running = true }
                         }
                         at = -1
-                        // One stopped is busy no more, and still writes what it has: its run is under way until that is kept.
-                        settle { !labs.busyRunning && labs.running == null }
+                        settle { !labs.busyRunning }
+                        // One stopped is still writing what it has.
+                        settle { step["does"] == null || labs.runs(step.str("start")).all { it.second != null } }
                     }
                     note(step.keys.first(), "said" to (said?.let(::text) ?: JsonNull), "last" to text(labs.said))
                 }

@@ -6,7 +6,7 @@ use neue_pages_common as common;
 use std::time::Duration;
 
 use common::window::Window;
-use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::proposals::proposals::{self, Proposal};
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
@@ -105,6 +105,65 @@ fn apply_changes_nothing_where_the_book_of_proposals_does_not_read() {
     assert!(said.contains("could not be read just now, so nothing was written"), "{said}");
     assert_eq!(w.hands.app.builder.deck, before);
     assert_eq!(let_go(&it), kept);
+}
+
+/// The same of a book that reads and says nothing this version knows: a new proposal is refused, nothing is applied, and the book is
+/// as it was (B416).
+#[test]
+fn a_damaged_book_of_proposals_is_never_written_over() {
+    let mut w = window();
+    let root = root(&w);
+    root.create_dir("ai/proposals").expect("made");
+    let book = root.file_path("ai/proposals/lanterns.json").expect("its place");
+    let before = w.hands.app.builder.deck.clone();
+    let card = w.hands.app.builder.cards.cards()[5].name.clone();
+    let asks = format!(
+        r#"{{"title":"One more","why":"It is good (judgment)","ops":[{{"op":"add","card":{card:?},"count":1}}]}}"#
+    );
+    for torn in [r#"{"deckId":"lanterns","proposals":[{"id":"older"#, r#"{"proposals":{"of":"a newer shape"}}"#] {
+        std::fs::write(&book, torn).expect("torn");
+        let refused = "proposals/lanterns.json is there but this version of Neue cannot read what it says, so nothing was written";
+        let said = asked(&mut w, "deck_propose", &asks);
+        assert!(said.is_error && said.content.contains(refused), "{}", said.content);
+        let said = apply_proposal(&mut w.hands.app, &one_more(&card));
+        assert!(said.contains(refused) && said.ends_with("put it back from a backup."), "{said}");
+        assert_eq!(w.hands.app.builder.deck, before);
+        assert_eq!(std::fs::read_to_string(&book).expect("there"), torn);
+    }
+    std::fs::write(&book, "").expect("nothing yet");
+    let said = asked(&mut w, "deck_propose", &asks);
+    assert!(!said.is_error, "{}", said.content);
+}
+
+/// Nor is a deck's log of reports, or its file of hypotheses.
+#[test]
+fn damaged_reports_and_hypotheses_are_never_written_over() {
+    let mut w = window();
+    let root = root(&w);
+    w.hands.app.update_settings(|s| s.ai.brain_insights = true);
+    w.hands.app.with(|host: &mut Host, _| {
+        let mut session = AiSession::new("conv");
+        session.deck_id = Some(DECK.into());
+        host.talk.session = Some(session);
+    });
+    for (path, name, asks) in [
+        (
+            "reports/lanterns.json",
+            "session_report",
+            r#"{"summary":"Read the list.","why":"One look.","understanding":40,"playing":20,"mirror":10}"#,
+        ),
+        ("brain/lanterns/hypotheses.json", "brain_hypothesis", r#"{"candidate":"c1","statement":"s","shows":"t"}"#),
+    ] {
+        let path = format!("ai/{path}");
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        for torn in [r#"[{"id":"older"#, r#"{"version":9}"#] {
+            root.write(&path, torn.as_bytes()).expect("torn");
+            let said = asked(&mut w, name, asks);
+            let refused = "is there but this version of Neue cannot read what it says, so nothing was written";
+            assert!(said.is_error && said.content.contains(refused), "{path}: {}", said.content);
+            assert_eq!(root.read(&path).expect("there"), torn.as_bytes());
+        }
+    }
 }
 
 /// A change proposed of one section is made in that one, though another holds the card too.
