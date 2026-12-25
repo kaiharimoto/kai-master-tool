@@ -305,7 +305,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "write(File(duel, path.removePrefix(\"duel/\")), bytes)",
             "val id = SyncedDeck.idOf(path) ?: return false",
             "val d = SyncedDeck.read(bytes) ?: return false",
-            "h.deps.deckRepository.save(h.deps.newDeckId(), \"${d.name} (from $from)\", d.deck, d.extended, d.notes)",
+            "val copy = d.copy(name = \"${d.name} (from $from)\")",
             "if (id == h.builder.deckId) {",
             "require(target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) { \"A path that leaves the data folder: $target\" }",
             "val temp = File(target.parentFile, \".${target.name}.tmp\")",
