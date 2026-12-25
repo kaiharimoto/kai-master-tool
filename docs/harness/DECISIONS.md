@@ -1093,5 +1093,13 @@ decisions are at the top of each section, each with its date (UTC).
 - **Kotlin's app tests have 2 GB**: a thousand and two hundred of them in one program ran out of Gradle's 512 MB, and tests that wait failed by it.
 - **A connection that ends while Claude waits gives its place back** (B991): the night on Windows and on the Apple Mac found that it was held for the
   whole wait. The night's script stays as strict as it is.
-- **How Windows starts for a stranger is not told to anybody until it is known**: in the window's walk the app stood still for two minutes after its
-  first picture. The Windows files of the trial wait for the answer.
+- **What stood still on Windows was the test's own**: two of the app's windows count as visible there, and the walk took the unseen one that winit keeps
+  for its messages. The release build answers all through a stranger's first start (run 51782724372). The walk now takes the window that has a title.
+- **Two mends of one bug become one.** Where two sessions mended the same thing (B9, B59, B104, B149), the one that was read first stands, and the
+  other's tests and cases are kept beside it. A number is asked of the lead before it is begun.
+- **A call that is answered while a take is recorded** (B993) is said in a note and marked on the take, in both apps. It adds no setting.
+- **Painting only what changed waits for after the switch** ([LATER](../rust/LATER.md), 24): a frame at 4K takes 5 to 20 ms as it is.
+- **Two versions of the app that send settings back and forth** (B117) are mended in the Rust app alone, before its first new setting: Kotlin never meets
+  a newer setting than its own until the switch.
+- **The Rust tests are gathered into fewer programs last of all**, by r78a, with nothing lost and a law that names every test file.
+- **B901 does not hold the sync release.** Its first form made one simple case worse and was sent back.
