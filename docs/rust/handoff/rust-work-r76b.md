@@ -349,7 +349,13 @@ What was mended, each with the same pixels:
 
 Still over 16 ms, nearly all of it foil shading or a card in perspective: its art full screen under a moving pointer 99 ms (45 with the fast
 instructions; at 3840 by 2160, 402 and 175), deep zen in foil 65, a card full screen 44, a page's first frame with foil about 45, the pointer over a
-card 20. Beside them Chessy moving in her room, 60, and Material's menu, 41, whose ground is worked out again as what stands on it moves.
+card 20. Beside them Chessy moving in her room, 60, and Material's menu, 41, whose ground is worked out again as what stands on it moves; both a little
+less since, below.
+
+**Material's ground**, a step of it at one pixel a pixel, 1920 by 1080: 20 ms to 16.5, and its picture (8 MB) was copied twice over for Skia and
+is written once. So the menu under a turning wheel went from 45 to 38 as measured that day. Along a row the pixels nearest a node are one of four
+colours, worked out once for all of them. Four rows at a time was tried (15.7) and left out: not worth its code. What is left is each pixel's
+place in the far screen, which is worked out from the one before it, in Kotlin's own order.
 
 **Chessy in her room.** Her copies' sheet is laid down three times a frame, and was laid whole, twice as wide as she is: only where she is now. A
 frame where her aura alone moves went from 20 ms to 16, one where she moves from 61 to 57 (at 3840 by 2160, 200 to 185). What is left is her 28
