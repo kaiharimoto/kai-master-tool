@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.model.Answer
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
@@ -92,6 +93,20 @@ class ShootoutDeckTest {
         assertTrue(s.bench!!.own.contains(pool[45].id.value))
         assertEquals("a", s.deckId)
         until("the results of them, on the page still") { s.results.let { it != null && it !== before } }
+    }
+
+    /** Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after. */
+    @Test
+    fun aDeckIsReadAgainOnceThePoolIsThere() = on("a") { h, s ->
+        s.read(null)
+        val first = pool[0].id.value
+        assertEquals(pool[1].id.value, s.bench!!.canonical(pool[1].id.value))
+        val bench = s.bench
+        // The second card is now an artwork of the first.
+        h.builder.adoptIndex(CardIndex.build(listOf(pool[0].copy(alternateIds = listOf(pool[0].id, pool[1].id))) + pool.drop(2)))
+        s.follow()
+        until("the bench of it") { !s.loading && s.bench !== bench && s.bench != null }
+        assertEquals(first, s.bench!!.canonical(pool[1].id.value))
     }
 
     /** B129: coming back to the results of the builder's own deck, they are there still when nothing has changed. */

@@ -173,6 +173,7 @@ internal object ParityGuide {
         "cut short" to """{"title":"T","chapters":[""",
         "words after it" to """{"title":"T"} x""",
         "ids missing" to """{"title":"T","chapters":[{"title":"Where it breaks!"},{"title":"Where it breaks"},{"id":" ","title":"?!"},{"id":"x","title":"y"},{"id":"x","title":"z","sections":[{"title":"One Two","blocks":[{"type":"text","text":"a"},{"type":"text","text":"b","id":"x/one-two/3"},{"type":"text","text":"c"},{"type":"later"},{"type":"later","id":""}]},{"title":"","blocks":[{"type":"text","text":"a","id":" "}]},{"title":"One Two","blocks":[]},{"id":"x","title":"q"},{"title":"Twice","blocks":[{"type":"text","text":"a","id":"same"},{"type":"text","text":"b","id":"same"},{"type":"text","text":"c","id":"same-2"}]}]}]}""",
+        "titled as a view" to """{"title":"T","chapters":[{"title":"Swarm progress","sections":[{"title":"S"}]},{"title":"Swarm Regional!"},{"title":"Swarm of Herons","sections":[{"title":"S"}]},{"id":"swarm-progress","title":"V","sections":[{"title":"S"}]},{"id":"swarm-progress-2","title":"W"}]}""",
         "views and plans" to """{"title":"T","writingStyle":"private","chapters":[{"id":"swarm-regional","title":"V","sections":[{"title":"S"}]},{"id":"a","title":"Planned"},{"id":"b","title":"Written","sections":[{"title":"S"}]},{"id":"Swarm-x","title":"Written","sections":[{"title":"S"}]}]}""",
     )
 

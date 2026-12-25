@@ -674,7 +674,7 @@ impl Duel {
 
     /// What is pressed in the replay's bar is done. Whether it was any of it.
     fn on_replay(&mut self, app: &mut App, duels: &mut Duels, name: &str) -> bool {
-        match replay_bar::chose(duels, name) {
+        match replay_bar::chose(app, duels, name) {
             None => return false,
             Some(replay_bar::Asked::Nothing) => {}
             Some(replay_bar::Asked::Solve) => solve::open(app, duels),

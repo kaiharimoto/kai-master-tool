@@ -11,6 +11,7 @@
 
 use std::rc::Rc;
 
+use crate::board::board_card::DuelPhase;
 use crate::json::{Element, Object};
 use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
@@ -542,6 +543,17 @@ impl DuelGame {
     #[must_use]
     pub fn can_undo_move(&self) -> bool {
         (self.floor..self.cursor).any(|k| !Self::is_talk(&self.entries[k].action))
+    }
+
+    /// `begun(from)`: whether a player has played it, from entry `from` on (a what-if's first of its own): more than its
+    /// deal, the roll for who goes first, a turn's opening and talk.
+    #[must_use]
+    pub fn begun(&self, from: usize) -> bool {
+        (self.floor.max(from)..self.cursor).any(|k| match &self.entries[k].action {
+            DuelAction::OpeningRoll(_) | DuelAction::GoFirst(_) | DuelAction::Draw(_) => false,
+            DuelAction::Phase(p) => !matches!(p.phase, DuelPhase::Standby | DuelPhase::Main1),
+            action => !Self::is_talk(action),
+        })
     }
 
     /// `undoMove()`: undo that steps over talk; the talk made after the move stays, now just before it.

@@ -7,11 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.net.Wire
-import com.kaiharimoto.neue.TestHolders
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -65,33 +61,31 @@ class LoungeMembersTest {
         host.shutdown()
     }
 
-    /** B214: a connection that says it is someone else is no longer who it was. */
+    /** B214: one connection that says it is somebody else leaves nobody behind as here. */
     @Test
-    fun aConnectionThatBecomesSomeoneElseLeavesWhoItWasAway() = main {
+    fun whoeverAConnectionWasBeforeIsAway() = main {
         val ash = Member("Ash")
-        ash.session.hear(LoungeWire.Hi(nick = "Bo"))
-        assertEquals(listOf("Ash" to false, "Bo" to true), host.lounge.members.map { it.nick to it.online })
+        ash.session.hear(LoungeWire.Hi(nick = "Mira"))
+        assertEquals(mapOf("Ash" to false, "Mira" to true), host.lounge.members.associate { it.nick to it.online })
         clock += LoungeHost.AWAY_MS
         host.tick()
-        assertEquals(listOf("Bo"), host.lounge.members.map { it.nick })
+        assertEquals(listOf("Mira"), host.lounge.members.map { it.nick })
         host.shutdown()
     }
 
-    /** B213: the app's own window shows the decks brought the last time without another being brought. */
+    /** B214: but not where they are here on another connection by now. */
     @Test
-    fun theAppsOwnWindowHasTheDecksBroughtBefore() = main {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val lounge = TestHolders.make(scope).lounge
-            val before = lounge.host.open(out = {})
-            lounge.host.hostJoin(before, "kai")
-            before.hear(LoungeWire.DeckSave(null, "Lanterns", deck(1001)))
-            lounge.joinAsKai()
-            assertTrue("Lanterns" in assertNotNull(lounge.client).decks.map { it.name })
-            lounge.host.shutdown()
-        } finally {
-            scope.cancel()
-        }
+    fun aConnectionLetGoOfPutsNobodyAway() = main {
+        val ash = Member("Ash")
+        val heard = ArrayList<LoungeWire>()
+        host.open(out = { heard.add(it) }).hear(LoungeWire.Hi(nick = "", token = ash.last<LoungeWire.Welcome>()!!.token))
+        assertNotNull(ash.last<LoungeWire.Rejected>())
+        ash.session.hear(LoungeWire.Hi(nick = "Mira"))
+        assertEquals(true, host.lounge.members.single { it.nick == "Ash" }.online)
+        clock += LoungeHost.AWAY_MS
+        host.tick()
+        assertTrue(host.lounge.members.any { it.nick == "Ash" })
+        host.shutdown()
     }
 
     /** B430: members there and not to be read as the door opens are never written over; who comes meanwhile is put with them. */

@@ -14,6 +14,7 @@ use common::shootout::{self as made_up, Ask};
 use common::window::Window;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::search::card_index::CardIndex;
 use neue_core::shootout::bench::shootout_results::Behind;
 use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial};
@@ -272,6 +273,33 @@ fn a_chosen_deck_is_read_again_when_it_has_changed() {
     assert_eq!(s(&window).input.as_ref().map(|input| &input.deck), Some(&next), "without {gone:?}");
     assert!(s(&window).results.is_some(), "and its results are read again");
     assert_eq!((s(&window).deck_id.as_ref(), s(&window).problem.as_ref()), (Some(&ids[0]), None));
+}
+
+/// Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after, on the page
+/// as it stands and when it is come back to.
+#[test]
+fn a_deck_is_read_again_once_the_pool_is_there() {
+    for stays in [true, false] {
+        let mut window = results(12);
+        let ours = s(&window).input.as_ref().expect("read").deck.main.clone();
+        let other = *ours.iter().find(|id| **id != ours[0]).expect("another card");
+        assert_eq!(s(&window).canonical(other.0), other.0);
+        if !stays {
+            window.go(PageId::Builder);
+        }
+        let mut cards = window.hands.app.builder.cards.cards().to_vec();
+        cards.retain(|card| card.id != other);
+        let first = cards.iter_mut().find(|card| card.id == ours[0]).expect("the first");
+        first.alternate_ids = vec![ours[0], other];
+        window.hands.app.builder.renew_pool(CardIndex::build(cards));
+        window.settled();
+        window.go(PageId::Shootout);
+        for _ in 0..3 {
+            wait(&mut window);
+        }
+        assert_eq!(s(&window).canonical(other.0), ours[0].0, "stays {stays}");
+        assert!(s(&window).results.is_some(), "and its results are read again");
+    }
 }
 
 /// B129: coming back to the results of the builder's own deck, they are there still when nothing has changed.
@@ -877,9 +905,15 @@ fn a_file_of_nothing_is_a_deck_with_no_hands_judged() {
         let path = file(&window, Some(1));
         fs::create_dir_all(path.parent().expect("a folder")).expect("made");
         fs::write(&path, nothing).expect("written");
-        let window = on(window, Some(1));
+        let mut window = on(window, Some(1));
         never(&window, "The hands kept for this deck are in a file this version cannot read. It is left as it is.");
         assert_eq!(s(&window).judged(), 0);
+        // The first hand judged takes its place.
+        key(&mut window, "enter");
+        answered(&mut window, 1);
+        wait(&mut window);
+        let kept = fs::read_to_string(&path).expect("still there");
+        assert!(kept.contains("\"trials\":[{"), "{nothing:?} stayed: {kept}");
     }
 }
 
@@ -1261,6 +1295,28 @@ fn a_phone_says_the_whole_of_what_two_cards_do() {
     assert_eq!(s(&window).versus.phase, Phase::Results);
     let wide: Vec<f32> = said_with(&window, " of the report's").iter().map(|at| (at[2] - at[0]) / 3.0).collect();
     assert!(!wide.is_empty() && wide.iter().all(|w| *w > 250.0), "{wide:?} in 360");
+}
+
+/// B843, as every dialog that scrolls itself does; and its cards are scrolled, in a window that shows a few of them.
+#[test]
+fn a_substitute_is_looked_for_over_the_keyboard_of_a_phone_lying_down() {
+    let mut window = desk(None);
+    press(&mut window, "shootout:compare");
+    let card = called(&window, "versus:card:")[3].clone();
+    window.click(&card);
+    window.click("versus:substitute");
+    window.hands.low("chooser:find", None);
+    // The keyboard put away, some of the cards show, and a finger on them scrolls the rest into sight.
+    window.hands.dispatch(Input::Query(""));
+    window.hands.app.ime = 0;
+    window.hands.lay_out();
+    let grid = window.hands.page.targets("scroll:").into_iter().rfind(|(name, _)| name.ends_with("chooser"));
+    let (name, r) = grid.expect("its cards");
+    assert!(window.hands.page.scroll(&name).is_some_and(|(at, most)| at == 0 && most > 40));
+    let across = f32::midpoint(r[0], r[2]);
+    window.hands.drag((across, r[3] - 4.0), (across, r[3] - 64.0), 8);
+    window.hands.wait(1_500);
+    assert!(window.hands.page.scroll(&name).is_some_and(|(at, _)| at > 0), "its cards do not scroll");
 }
 
 #[test]
@@ -2666,13 +2722,28 @@ fn a_comparison_that_cannot_begin_says_why_and_one_stopped_is_over() {
     window.click("versus:substitute");
     let take = called(&window, "chooser:take:")[0].clone();
     window.click(&take);
-    // A situation its bench does not hold: the page offers none.
+    // A situation its bench does not hold, a siding plan deleted say: the pin is carried to what it deals, and shown so (B78).
     window.hands.app.with(|s: &mut Shootouts, _| s.versus.pinned = Some(Stratum::AloneFirst));
     key(&mut window, "enter");
-    assert!(note(&window).starts_with("The comparison could not begin: "), "{}", note(&window));
+    assert!(s(&window).compares());
+    assert_eq!(s(&window).versus.pinned, Some(Stratum::G1First));
+    key(&mut window, "3");
+    press(&mut window, "versus:stop");
+    // Its hands cut off by a power cut: they are left as they are, and that is said.
+    let folder = file(&window, Some(1)).parent().expect("a folder").join("versus");
+    let kept = fs::read_dir(&folder).expect("kept").next().expect("one").expect("read").path();
+    let whole = fs::read_to_string(&kept).expect("the hands");
+    let cut = &whole[..whole.len() / 2];
+    fs::write(&kept, cut).expect("cut");
+    window.hands.app.with(|s: &mut Shootouts, _| {
+        (s.versus.phase, s.versus.pinned) = (Phase::Setup, None);
+    });
+    key(&mut window, "enter");
+    assert!(note(&window).contains("cannot read"), "{}", note(&window));
     assert!(!s(&window).versus.thinking && !s(&window).compares());
     assert_eq!(s(&window).versus.phase, Phase::Setup);
-    window.hands.app.with(|s: &mut Shootouts, _| s.versus.pinned = None);
+    assert_eq!(fs::read_to_string(&kept).expect("still there"), cut);
+    fs::write(&kept, whole).expect("put back");
     key(&mut window, "enter");
     assert!(s(&window).compares());
     key(&mut window, "3");

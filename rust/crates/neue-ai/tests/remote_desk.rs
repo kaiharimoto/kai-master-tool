@@ -134,8 +134,8 @@ impl App for Desk {
         Ok(())
     }
 
-    fn confirm(&self, schedule: &str, print: &str, device: &str) -> Result<(), String> {
-        self.does(("confirm", schedule, print, device));
+    fn confirm(&self, schedule: &str, print: &str) -> Result<(), String> {
+        self.does(("confirm", schedule, print));
         if print == "right" { Ok(()) } else { Err("That schedule is not as your phone showed it.".into()) }
     }
 
@@ -467,8 +467,8 @@ fn a_stop_and_a_schedule_are_done_by_the_desks_own_means() {
         r#"("cancel", "s1", "scout-2")"#,
         r#"("pause", "n1", true)"#,
         r#"("pause", "n1", false)"#,
-        r#"("confirm", "n1", "right", "A made-up phone")"#,
-        r#"("confirm", "n1", "p", "A made-up phone")"#,
+        r#"("confirm", "n1", "right")"#,
+        r#"("confirm", "n1", "p")"#,
     ];
     assert_eq!(desk.done(), want);
 }
@@ -795,7 +795,7 @@ fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
     assert_eq!((reply.ok.as_deref(), reply.refused), (Some("Stopping."), None));
     assert_eq!(app.done(), [r#"("stop", "s1")"#]);
     let logged = held(&room.logged).join("\n");
-    assert!(logged.contains("Remote: A made-up phone: paired") && logged.contains("Remote: A made-up phone: accepted"));
+    assert!(logged.contains("Remote: a phone was paired") && logged.contains("Remote: a paired phone: accepted"));
     door.revoke(&print).expect("let go");
     assert!(door.devices().is_empty() && link.send(&stop, now(), &mut never).is_err());
 

@@ -434,8 +434,7 @@ impl App {
         !self.builder.form.phone() && !self.immersive() && self.index_pinned()
     }
 
-    /// Whether the index is kept out (`NeueState.railPinned`), also while it is folded for immersive mode: its place in
-    /// the bar goes to the builder then, and does not open it.
+    /// Whether the index is kept out (`NeueState.railPinned`), also while it is folded for immersive mode.
     pub fn index_pinned(&self) -> bool {
         self.settings.rail_pinned || self.builder.form.touch()
     }

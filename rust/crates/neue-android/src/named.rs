@@ -9,7 +9,8 @@ use neue_host::Host;
 use crate::spoken;
 
 /// What a press's or a place's name begins with, of those a walk has a use for.
-const NAMED: [&str; 20] = [
+const NAMED: [&str; 21] = [
+    "chessy:takeover:",
     "field:",
     "dock:",
     "action:",
@@ -50,7 +51,7 @@ pub fn on(host: &Host) -> Vec<(String, [i32; 4])> {
         }
     }
     let answer = neue_pages::ai::notice::last_answer(&host.app).and_then(|line| spoken::answer(page, &line));
-    out.extend(spoken::on(page).into_iter().chain(answer));
+    out.extend(spoken::on(page).into_iter().chain(answer).chain(spoken::exported(page)));
     out.into_iter().map(|(name, r)| (name, r.map(|at| at as i32))).collect()
 }
 

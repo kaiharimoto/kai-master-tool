@@ -193,6 +193,17 @@ class GiftsTest {
         // never more than three out: the oldest goes back by itself
         repeat(4) { play.takeOut(item, room, r, events); repeat(10) { play.step(1f / 120f, room, r, events) } }
         assertEquals(GiftPlay.MAX_OUT, play.out.size)
+        // with all of them in a hand, one more taken out of the chest stays out (B620, B623)
+        play.out.forEach { it.held = true }
+        val before = events.count { it.hit == ToyHit.STORED }
+        val more = play.takeOut(item, room, r, events)
+        assertTrue(more in play.out, "and does not go straight back in")
+        assertEquals(before, events.count { it.hit == ToyHit.STORED })
+        // the hands empty again, the next one out sends the oldest back until the room holds them
+        play.out.forEach { it.held = false }
+        val last = play.takeOut(item, room, r, events)
+        assertEquals(GiftPlay.MAX_OUT, play.out.size)
+        assertTrue(last in play.out)
     }
 
     @Test

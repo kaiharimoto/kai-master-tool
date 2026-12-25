@@ -161,7 +161,7 @@ object MemoryQuery {
             .take(limit)
             .map { (path, m, _) ->
                 val lower = m.entry.lowercase()
-                val at = words.map { wordAt(lower, it) }.filter { it >= 0 }.minOrNull() ?: 0
+                val at = Recall.placeIn(m.entry, words.map { wordAt(lower, it) }.filter { it >= 0 }.minOrNull() ?: 0)
                 val excerpt = if (m.entry.length <= 400) m.entry else {
                     val a = (at - 120).coerceAtLeast(0)
                     (if (a > 0) "…" else "") + m.entry.substring(a, (a + 400).coerceAtMost(m.entry.length)) + if (a + 400 < m.entry.length) "…" else ""

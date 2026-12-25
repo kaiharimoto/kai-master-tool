@@ -49,8 +49,9 @@ object Skills {
     /** Where one of Ai's own skills is kept, under its folder. */
     fun path(name: String): String = "skills/${slug(name)}/SKILL.md"
 
-    /** Whether a path under Ai's folder is one of its own skills ([path]). */
-    fun isPath(path: String): Boolean = path.startsWith("skills/") && path.endsWith("/SKILL.md")
+    /** Whether a path under Ai's folder is one of its own skills ([path]), in a folder of its own that has a name. */
+    fun isPath(path: String): Boolean =
+        path.startsWith("skills/") && path.endsWith("/SKILL.md") && path.length > "skills//SKILL.md".length
 
     /** A skill's name as a file name: lowercase words joined by dashes. */
     fun slug(name: String): String =

@@ -276,6 +276,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-wire",
         file: KEEP,
+        from: "game.begun(from) && keep_refusal(networked(game), Some(&game.state)).is_none()",
+        to: "game.begun(from)",
+        what: "two people's duel kept while it goes on, as another takes the table",
+    },
+    Mutant {
+        lane: "duel-wire",
+        file: KEEP,
         from: ".filter(|g| g.header.id == record.id)",
         to: "",
         what: "an old replay not reviewed while another duel is on",

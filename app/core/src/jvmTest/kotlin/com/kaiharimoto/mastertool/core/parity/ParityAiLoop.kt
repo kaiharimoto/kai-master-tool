@@ -70,6 +70,7 @@ internal object ParityAiLoop {
             is AgentEvent.Session -> { put("k", "Session"); put("id", e.id) }
             is AgentEvent.Appended -> { put("k", "Appended"); put("turn", turnText(e.turn)) }
             AgentEvent.Retrying -> put("k", "Retrying")
+            is AgentEvent.Taken -> { put("k", "Taken"); put("left", e.left) }
             is AgentEvent.ToolRunning -> { put("k", "ToolRunning"); put("call", partText(e.call)) }
             is AgentEvent.ToolDone -> { put("k", "ToolDone"); put("result", partText(e.result)); put("pictures", e.result.pictures.size) }
             is AgentEvent.ToolSeen -> { put("k", "ToolSeen"); put("name", e.name); put("summary", e.summary) }
@@ -98,6 +99,8 @@ internal object ParityAiLoop {
             opt(o, "served") ?: "",
         )
         "failed" -> BackendEvent.Failed(str(o, "message"), o.getValue("auth").jsonPrimitive.boolean, o.getValue("retryable").jsonPrimitive.boolean)
+        "taken" -> BackendEvent.Taken(o["left"]?.jsonPrimitive?.int ?: 0)
+        "spent" -> BackendEvent.Spent(sessionJson.decodeFromString(Usage.serializer(), str(o, "usage")))
         "delivered" -> BackendEvent.Delivered(sessionJson.decodeFromString(ChatTurn.serializer(), str(o, "turn")))
         else -> null
     }
@@ -211,6 +214,11 @@ internal object ParityAiLoop {
         buildJsonObject { put("k", "failed"); put("message", message); put("auth", auth); put("retryable", retryable) }
     private fun session(id: String) = buildJsonObject { put("k", "session"); put("id", id) }
     private val deliver = buildJsonObject { put("k", "deliver") }
+    private val taken = buildJsonObject { put("k", "taken") }
+    private fun spent(usage: Usage) = buildJsonObject {
+        put("k", "spent")
+        put("usage", sessionJson.encodeToString(Usage.serializer(), usage))
+    }
     private fun end(text: String = "Made-up answer.", usage: Usage? = null, served: String = "") =
         finished("END", ChatTurn.assistant(text, 9), usage, served = served)
 
@@ -326,6 +334,12 @@ internal object ParityAiLoop {
         case("busy three times", script(listOf(round(failed("busy", retryable = true)), round(failed("busy", retryable = true)), round(failed("busy again", retryable = true)))))
         case("busy after words", script(listOf(round(words("text", "Half"), failed("busy", retryable = true)), round(end()))))
         case("busy, no waits allowed", script(listOf(round(failed("busy", retryable = true)), round(end())), retryDelays = emptyList()))
+        case("out of the turns it was given, its own loop", script(listOf(round(words("text", "a"), finished("MAX_TOKENS", usage = u1, text = "So far.", served = "model-b"))), runsOwnLoop = true, maxSteps = 7))
+        case("out of the turns it was given, no words", script(listOf(round(finished("MAX_TOKENS", usage = u1))), runsOwnLoop = true))
+        case("spent, then tried again", script(listOf(round(spent(u1), failed("busy", retryable = true)), round(end(usage = u1)))))
+        case("spent, then failed, its own loop", script(listOf(round(taken, words("text", "a"), spent(u1), failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
+        val but = buildJsonObject { put("k", "taken"); put("left", 1) }
+        case("taken but for the last, its own loop", script(listOf(round(taken, but, words("text", "a"))), runsOwnLoop = true))
         case("busy, its own loop", script(listOf(round(failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
         case("too long, shortened once", script(listOf(round(failed("Prompt is too long: 9 tokens")), round(failed("prompt is too long", retryable = true)), round(end())), history = longHistory))
         case("too long, nothing to shorten", script(listOf(round(failed("context length exceeded", retryable = true)), round(end()))))

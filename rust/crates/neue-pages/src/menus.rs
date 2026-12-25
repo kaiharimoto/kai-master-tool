@@ -15,7 +15,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use crate::deck_files::{self, Which};
 use crate::library;
 use crate::rules;
-use crate::shell::{App, Menu, Row};
+use crate::shell::{App, Menu, PageId, Row};
 
 /// The builder's things to press, by what they do: `action:import`, `action:more`.
 pub const ACTION: &str = "action:";
@@ -87,6 +87,8 @@ pub enum Ask {
         name: String,
         /// What it holds.
         bytes: Vec<u8>,
+        /// How many cards it draws that had no picture: said once it is kept.
+        missing: usize,
     },
     /// A copy of a file of the app's own kept where the person says, called `name` until they say otherwise (`deliverCopy`): for
     /// one too large to be held whole.
@@ -172,11 +174,16 @@ pub fn play_menu(app: &App, at: (f32, f32), hints: bool) -> Menu {
 /// Import on a touch screen: a file, the camera, or a picture of a code (`importMenu`).
 pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
     let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask.clone()));
+    // A file is picked on the builder, as on a desk (`importFile`); a code turns to it once it is read.
+    let file = Row::new("file", "A .ydk or .ydkx file", |app: &mut App| {
+        app.asked.push(Ask::ImportFile);
+        app.go(PageId::Builder, None);
+    });
     Menu::new(
         "import",
         at,
         vec![
-            ask("file", "A .ydk or .ydkx file", Ask::ImportFile),
+            file,
             ask("camera", "Scan a QR code", Ask::ScanCamera).hint("Camera").apart(true),
             ask("picture", "A picture of a QR code", Ask::ScanPicture),
         ],

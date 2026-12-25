@@ -6,6 +6,7 @@
 
 use crate::ai::memory::ai_memory;
 use crate::ai::swarm::swarm_paths;
+use crate::kotlin;
 
 /// `InboundPath.DEVICE_FOLDERS`: the data folder's folders that are a device's own, never taken from outside.
 pub const DEVICE_FOLDERS: &[&str] = &[
@@ -69,6 +70,53 @@ fn shaped(path: &str) -> bool {
         return false;
     }
     !path.split('/').any(|s| s.is_empty() || s == "." || s == ".." || s.starts_with('.'))
+}
+
+/// Names Windows gives to its devices in every folder, with or without an ending.
+const DEVICES: [&str; 30] = [
+    "con",
+    "prn",
+    "aux",
+    "nul",
+    "conin$",
+    "conout$",
+    "com1",
+    "com2",
+    "com3",
+    "com4",
+    "com5",
+    "com6",
+    "com7",
+    "com8",
+    "com9",
+    "com\u{b9}",
+    "com\u{b2}",
+    "com\u{b3}",
+    "lpt1",
+    "lpt2",
+    "lpt3",
+    "lpt4",
+    "lpt5",
+    "lpt6",
+    "lpt7",
+    "lpt8",
+    "lpt9",
+    "lpt\u{b9}",
+    "lpt\u{b2}",
+    "lpt\u{b3}",
+];
+
+/// `InboundPath.named`: whether a system has files of the name `path`. Windows has none called `con.js`, `what?.md` or `a.`, which a
+/// Mac, Linux and Android have: such a file is left where it is, and neither stops a sync or a restore nor is taken for deleted.
+#[must_use]
+pub fn named(path: &str, windows: bool) -> bool {
+    let odd = |part: &str| {
+        part.chars().any(|c| "<>:\"|?*".contains(c) || c < ' ')
+            || part.ends_with(['.', ' '])
+            || DEVICES
+                .contains(&kotlin::lowercase(part.split('.').next().unwrap_or(part).trim_end_matches(' ')).as_str())
+    };
+    !windows || !path.split('/').any(odd)
 }
 
 /// `InboundPath.safe`: the one test for a path from outside this device. The path, when it may be written below the

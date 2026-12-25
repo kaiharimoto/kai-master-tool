@@ -119,10 +119,10 @@ fn take_of(input: &Value) -> Take {
 
 fn frames(input: &Value) -> Value {
     let t = take_of(input);
-    let walk = render_plan::walk(&t, t.fps, Cursor::new(0, 0)).expect("frames a second");
+    let walk = render_plan::walk(&t, t.fps, Cursor::new(0, 0));
     let mut out = Vec::new();
     for f in walk {
-        let alone = render_plan::frame(&t, f.n, t.fps).expect("frames a second");
+        let alone = render_plan::frame(&t, f.n, t.fps);
         assert_eq!(f, alone, "a frame walked to is the frame replayed alone");
         out.push(format!("{} {} {} {} {}", f.n, f.at_ms, f.since_move(), f.since_overview(), state_line(&f.state)));
     }
@@ -132,7 +132,7 @@ fn frames(input: &Value) -> Value {
 fn odd(input: &Value) -> Value {
     let t = take_of(input);
     let start = Cursor::new(int(input, "slide"), int(input, "step"));
-    let walk = render_plan::walk(&t, 60, start).expect("frames a second");
+    let walk = render_plan::walk(&t, 60, start);
     let state = |at: i64| state_line(&take::state_at(&t.events, at, start));
     json!({
         "walk": walk.map(|f| format!("{} {}", f.n, state_line(&f.state))).collect::<Vec<_>>(),
@@ -145,19 +145,17 @@ fn arithmetic(length: &str) -> Value {
     let v = wholes(length);
     let (ms, fps) = (v[0], narrow(v[1]));
     let t = Take { duration_ms: ms, ..Take::new("t", "p") };
-    let all = |xs: Vec<Result<i64, neue_core::present::Thrown>>| {
-        let made: Result<Vec<String>, _> = xs.into_iter().map(|x| x.map(|n| n.to_string())).collect();
-        answered(made.map(|xs| json!(xs)))
-    };
-    let walks = render_plan::walk(&t, fps, Cursor::new(0, 0)).map(|w| json!(w.take(3).count()));
+    let ok = |v: Value| json!({ "ok": v });
+    let all = |xs: Vec<i64>| ok(json!(xs.iter().map(i64::to_string).collect::<Vec<_>>()));
+    let walks = render_plan::walk(&t, fps, Cursor::new(0, 0)).take(3).count();
     json!({
         "frames": take::frames(ms, fps),
         "planned": render_plan::frames(&t, fps),
         "ms": all([0, 1, 29, 100_000, -3].map(|n| take::ms_of(n, fps)).into()),
         "samples": all([0, 1, 29, 1_000_000, i32::MAX].map(|n| render_plan::samples_through(n, fps, 48_000)).into()),
-        "length": answered(render_plan::length_ms(90, fps).map(|n| json!(n))),
-        "one": answered(render_plan::frame(&t, 3, fps).map(|f| json!(f.at_ms))),
-        "walks": answered(walks),
+        "length": ok(json!(render_plan::length_ms(90, fps))),
+        "one": ok(json!(render_plan::frame(&t, 3, fps).at_ms)),
+        "walks": ok(json!(walks)),
     })
 }
 
@@ -189,6 +187,24 @@ fn chaptered(input: &Value) -> Value {
     json!([of(100_000), of(99_999), of(4_000_000), of(0)])
 }
 
+/// The parts without sound, and what is said of them.
+fn parts(events: &[TakeEvent], ms: i64) -> Vec<String> {
+    let parts = take::silences(events, ms).into_iter().map(|(from, to)| format!("{from}-{to}"));
+    parts.chain(take_paths::told(events, ms)).collect()
+}
+
+/// Another app that takes the microphone (`+`) and lets go of it (`-`), and the app gone out of sight (`!`), written down.
+fn silent(said: &str) -> Value {
+    let mut log = TakeLog::default();
+    for one in said.split(' ').filter(|one| !one.is_empty()) {
+        let (at, what) = one.split_at(one.len() - 1);
+        let at = at.parse().expect("a moment");
+        if what == "!" { log.left(at) } else { log.silenced(at, what == "+") }
+    }
+    let read = [100_000, 4_000_000, 0].map(|ms| parts(log.events(), ms));
+    json!({ "events": log.events().iter().map(event_line).collect::<Vec<_>>(), "read": read })
+}
+
 /// `take-log`: a take's file, its log and its replay, its chapters and where it lives.
 pub fn take_log(input: &Value) -> Value {
     let reread = |text: Option<&str>| json!(take::decode(text).map(|t| take::encode(&t).expect("a take writes")));
@@ -204,6 +220,9 @@ pub fn take_log(input: &Value) -> Value {
             TakeEvent::INK.to_string(),
             TakeEvent::INK_CLEAR.to_string(),
             TakeEvent::MARK.to_string(),
+            TakeEvent::MIC_OFF.to_string(),
+            TakeEvent::MIC_ON.to_string(),
+            TakeEvent::LEFT.to_string(),
             Take::FILE.to_string(),
             Take::PRESENTATION.to_string(),
             Take::CAMERA.to_string(),
@@ -213,6 +232,7 @@ pub fn take_log(input: &Value) -> Value {
             chapters::MIN_MS.to_string(),
             chapters::MIN_COUNT.to_string(),
             take_paths::FOLDER.to_string(),
+            take_paths::TAKEN.to_string(),
         ]),
         "property" => {
             let file = text(input, "file");
@@ -227,6 +247,11 @@ pub fn take_log(input: &Value) -> Value {
         "show" => show(input),
         "frames" => frames(input),
         "odd" => odd(input),
+        "silent" => silent(text(input, "said")),
+        "stray" => {
+            let t = take::decode(Some(text(input, "take"))).expect("a take");
+            json!(parts(&t.events, t.duration_ms))
+        }
         "arithmetic" => json!(texts(input, "lengths").into_iter().map(arithmetic).collect::<Vec<_>>()),
         "camera" => camera(input),
         "chapters" => chaptered(input),
@@ -365,7 +390,7 @@ fn headers_read(input: &Value) -> Value {
         json!(format!("{} {} {} {} {} {}", i.rate, i.channels, i.data_start, i.data_bytes, i.frames(), i.duration_ms()))
     };
     let own = i64::try_from(head.len()).expect("a short head");
-    json!([own, 1_000_044, 0, 451].map(|n| answered(wav::read(&head, n).map(|i| i.map_or(Value::Null, info)))).to_vec())
+    json!([own, 1_000_044, 0, 451].map(|n| json!({ "ok": wav::read(&head, n).map_or(Value::Null, info) })).to_vec())
 }
 
 /// `take-media`: the camera's picture and names, the encoder and its pixels, a sound's header, and a take judged.

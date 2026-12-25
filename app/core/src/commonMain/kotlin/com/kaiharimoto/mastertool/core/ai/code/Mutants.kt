@@ -9,7 +9,8 @@ package com.kaiharimoto.mastertool.core.ai.code
  * - [CONSTANT]: a numeric constant replaced by 0 (or 1 when it was 0);
  * - [BRANCH]: an `if` body emptied;
  * - [RETURN]: a returned value replaced by `null`.
- * Text inside strings and comments is never touched. Mutants are spread over the kinds, in the code's order.
+ * Text inside strings and comments is never touched, nor a name that only holds `if` or `return` (`my_if`). A change that leaves the
+ * code as it was (an `if` body already empty, `return null` returning null) is no mutant: no test could catch it (B32). Mutants are spread over the kinds, in the code's order.
  */
 object Mutants {
     const val COMPARISON = "comparison"
@@ -56,6 +57,9 @@ object Mutants {
         fun add(kind: String, at: Int, len: Int, with: String, words: String) {
             byKind.getOrPut(kind) { ArrayList() } += Mutant(kind, at, src.substring(0, at) + with + src.substring(at + len), words)
         }
+        /** Whether the [word] at [at] stands alone, and is no part of a name. */
+        fun alone(word: String, at: Int): Boolean =
+            src.startsWith(word, at) && code(at, word.length) && (at == 0 || !named(src[at - 1])) && at + word.length < src.length && !named(src[at + word.length])
         var i = 0
         while (i < src.length) {
             if (!m[i]) { i++; continue }
@@ -87,16 +91,18 @@ object Mutants {
                 i = j
                 continue
             }
-            if (rest.startsWith("return") && code(i, 6) && (i == 0 || !src[i - 1].isLetterOrDigit()) && rest.length > 6 && !rest[6].isLetterOrDigit()) {
+            if (alone("return", i)) {
                 val end = src.indexOf(';', i).takeIf { it > i } ?: src.indexOf('\n', i).takeIf { it > i }
-                if (end != null && src.substring(i + 6, end).isNotBlank()) add(RETURN, i, end - i, "return null", "return … → return null")
+                val given = end?.let { src.substring(i + 6, it).trim() }.orEmpty()
+                if (end != null && given.isNotEmpty() && given != "null") add(RETURN, i, end - i, "return null", "return … → return null")
                 i += 6
                 continue
             }
-            if (rest.startsWith("if") && code(i, 2) && (i == 0 || !src[i - 1].isLetterOrDigit()) && rest.length > 2 && !rest[2].isLetterOrDigit()) {
+            if (alone("if", i)) {
                 val open = src.indexOf('{', i)
                 val close = if (open > 0) matching(src, m, open) else -1
-                if (open > 0 && close > open && src.substring(i + 2, open).trim().startsWith("(")) add(BRANCH, open + 1, close - open - 1, "", "an if body emptied")
+                val does = (open + 1 until close).any { m[it] && !src[it].isWhitespace() }
+                if (open > 0 && does && src.substring(i + 2, open).trim().startsWith("(")) add(BRANCH, open + 1, close - open - 1, "", "an if body emptied")
             }
             i++
         }
@@ -108,6 +114,8 @@ object Mutants {
     }
 
     fun pick(src: String, most: Int): List<Mutant> = all(src).take(most)
+
+    private fun named(c: Char): Boolean = c.isLetterOrDigit() || c == '_' || c == '$'
 
     private fun matching(src: String, m: BooleanArray, open: Int): Int {
         var depth = 0

@@ -11,7 +11,7 @@ use crate::ai::{distinct, distinct_by, take};
 use crate::kotlin;
 
 use super::playbook::{Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
-use super::playbook_search;
+use super::{playbook_ids, playbook_search};
 
 /// `PlaybookEdits.Draft`: an entry as written, every field optional.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -146,7 +146,7 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
             out.said
                 .push(format!("Entry {} (“{named}”) is already {id}: update {id} instead, adding your source.", i + 1));
         } else {
-            let id = format!("{}-{}", play.kind.word(), out.book.next);
+            let id = playbook_ids::of(&play, out.book.next);
             out.said.push(format!("Kept {id}: {}{}", take(&play.title, 80), overflow(d)));
             play.id.clone_from(&id);
             out.book.entries.push(play);
@@ -192,7 +192,7 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
         check: old.check.clone(),
     };
     if let Some(why) = refusal(&kept, sourced) {
-        return Outcome::refused(book, format!("{id} not updated: {why}"));
+        return Outcome::refused(book, format!("{} not updated: {why}", old.id));
     }
     // A run proves what it ran: an edit to the needs, steps, end board or going leaves the entry unproven.
     let rerun = kept.check.is_some() && line_print(&kept) != line_print(old);
@@ -203,12 +203,13 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
         if rerun { " Its steps changed, so the run that proved it no longer does: check it again." } else { "" };
     let n = kept.sources.len();
     let said = format!(
-        "Updated {id}: {} ({n} source{}){}{unproven}",
+        "Updated {}: {} ({n} source{}){}{unproven}",
+        old.id,
         take(&kept.title, 80),
         if n == 1 { "" } else { "s" },
         overflow(draft)
     );
-    Outcome { book: book.with(&kept), said: vec![said], changed: vec![id.to_string()] }
+    Outcome { book: book.with(&kept), said: vec![said], changed: vec![old.id.clone()] }
 }
 
 fn by_ref(list: impl IntoIterator<Item = Source>) -> Vec<Source> {

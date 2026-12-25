@@ -128,7 +128,9 @@ internal class CodeLibrary(
         val version = manifest.inUse[name] ?: error("No package $name is in use for this deck: code_list lists them.")
         val text = read(CodePaths.version(deck, name, version)) ?: error("$name@$version is named in use but its file is missing here (not synced yet?).")
         val p = CodeCodec.read(text) ?: error("$name@$version could not be read.")
-        return Triple(version, text, p)
+        // It goes by the name it is in use by: one that came by sync may say another inside, and what was kept of it would
+        // be written over that one's (B718).
+        return Triple(version, text, p.copy(name = name, version = version))
     }
 
     /**

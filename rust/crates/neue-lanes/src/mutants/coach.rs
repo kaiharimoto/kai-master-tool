@@ -425,9 +425,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "misplay-review",
         file: CHECK,
-        from: "if !found.is_empty() && outcomes.iter().all(|o| o.why == NOT_A_MOVE) {",
-        to: "if !outcomes.is_empty() && outcomes.iter().all(|o| o.why == NOT_A_MOVE) {",
-        what: "a run stopped at once told apart, which Kotlin does not",
+        from: "if !found.is_empty() && outcomes.len() == found.len() && ",
+        to: "if !found.is_empty() && ",
+        what: "a run stopped at once told that its choice is no move",
     },
     Mutant {
         lane: "misplay-review",

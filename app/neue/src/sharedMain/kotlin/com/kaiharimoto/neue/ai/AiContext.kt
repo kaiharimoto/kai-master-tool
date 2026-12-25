@@ -171,6 +171,14 @@ internal fun AiState.standingContext(s: AiSession): String {
     }
 }
 
+/** Why nothing here can sum up the conversation's start, in words for Ai, which was told it would be (B695); null when it can. */
+fun AiState.compactRefusal(): String? = when {
+    session == null -> "There is no conversation to summarise."
+    prefs.connection == null -> "Nothing can summarise the conversation: no connection is set up."
+    ownsContext -> "${Providers.byId(prefs.connection?.provider.orEmpty())?.label ?: "The command-line app"} keeps its own history and compacts it itself: nothing here can."
+    else -> null
+}
+
 /**
  * The start of the conversation summarised now (1.0.56, the Context panel's Compact now, or
  * Ai's own `compact`): all but the last few exchanges, keeping [focus]. Waits for an answer

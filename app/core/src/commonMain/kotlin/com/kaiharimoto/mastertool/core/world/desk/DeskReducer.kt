@@ -182,13 +182,14 @@ internal object DeskReducer {
         return focus(d.edit(target.app) { it.copy(minimised = false) }, target.app, at, person = true)
     }
 
+    /** An icon put in a cell. One kept there takes the cell this one was kept in, or goes back to its own place (B959). */
     private fun moveIcon(d: Desk, op: DeskOp.MoveIcon): Desk {
         val col = op.col.coerceAtLeast(0)
         val row = op.row.coerceAtLeast(0)
         val mine = d.icons.firstOrNull { it.app == op.app }
         val there = d.icons.firstOrNull { it.col == col && it.row == row && it.app != op.app }
         val rest = d.icons.filterNot { it.app == op.app || it == there }
-        val swapped = if (there != null && mine != null) listOf(there.copy(col = mine.col, row = mine.row)) else listOfNotNull(there?.copy(row = there.row + 1))
+        val swapped = if (there != null && mine != null) listOf(there.copy(col = mine.col, row = mine.row)) else emptyList()
         return d.copy(icons = rest + swapped + IconCell(op.app, col, row))
     }
 

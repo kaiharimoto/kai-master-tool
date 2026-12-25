@@ -181,6 +181,8 @@ impl Taken {
             vec![(Hold::Say(take.name.clone(), Voice::Name), Wide::Rest), (length, Wide::Own)]
         };
         let mut holds = vec![Hold::Along(named), Hold::Say(details(take, takes, app.zone), Voice::Quiet)];
+        let told = take_paths::told(&take.events, take.duration_ms);
+        holds.extend(told.into_iter().map(|words| Hold::Say(words, Voice::Quiet)));
         if !take.finished {
             holds.push(Hold::Say(CUT_OFF.into(), Voice::Quiet));
         }

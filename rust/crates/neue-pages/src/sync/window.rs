@@ -12,7 +12,6 @@ use neue_store::decks::StoredDeck;
 use neue_store::{decks, prefs};
 
 use super::memory;
-use crate::library;
 use crate::prep::{self, Prep};
 use crate::shell::App;
 use crate::webs::Webs;
@@ -62,8 +61,8 @@ fn fault(why: impl std::fmt::Display) -> SyncError {
     SyncError::Said(format!("The library on this device could not be read: {why}"))
 }
 
-fn unwritten(why: impl std::fmt::Debug) -> SyncError {
-    SyncError::Said(format!("What came could not be saved on this device: {why:?}"))
+fn unwritten(why: impl std::fmt::Display) -> SyncError {
+    SyncError::Said(format!("What came could not be saved on this device: {why}"))
 }
 
 /// The bytes a deck is synced as.
@@ -221,11 +220,20 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     Ok(put)
 }
 
-/// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)".
+/// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices
+/// settle the same two versions, each keeps the same copy and there is one of it.
 pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result<(), SyncError> {
     let Some(library) = &app.library else { return Err(fault("there is none")) };
     let name = format!("{} (from {from})", deck.name);
-    let id = library::new_id();
+    let text = SyncedDeck { name: name.clone(), ..deck.clone() }.text()?;
+    let mut id = format!("copy-{}", &sha256::hex(text.as_bytes())[..32]);
+    if let Some(there) = decks::by_id(library, &id).map_err(fault)? {
+        if deck_text(&there)? == text {
+            return Ok(());
+        }
+        // The person has gone on with that one since.
+        id = crate::library::new_id();
+    }
     decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now)
         .map(|_| ())
         .map_err(unwritten)

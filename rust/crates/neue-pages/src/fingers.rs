@@ -587,6 +587,8 @@ impl Fingers {
         let surface = &mut self.surfaces[Surface::Section(section).index()];
         surface.burst.press(blank.event, blank.at.0 / density, blank.at.1 / density, 0);
         if surface.burst.release(finger.time).kind == TapKind::Tap {
+            // It starts nothing: counted, it made the next tap a double-tap on whatever card that was on (B369).
+            surface.burst.reset();
             surface.anchor = None;
             return Outcome::default();
         }

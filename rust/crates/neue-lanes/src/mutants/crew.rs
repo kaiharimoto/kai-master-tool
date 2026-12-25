@@ -39,6 +39,55 @@ const VERIFY: &str = "crates/neue-core/src/ai/lab/lab_verify.rs";
 /// Their wrong ports: each text once in its file.
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
+        lane: "crew-claims",
+        file: "crates/neue-core/src/ai/crew/claim_board.rs",
+        from: "Claim::covers(&t.resource, &c.resource) || Claim::covers(&c.resource, &t.resource)",
+        to: "Claim::covers(&t.resource, &c.resource)",
+        what: "a World claimed over a file of it that has a writer",
+    },
+    Mutant {
+        lane: "crew-claims",
+        file: "crates/neue-core/src/ai/crew/claim_board.rs",
+        from: "Some((id, path)) if kind == \"world\" => Self::file(id, path),",
+        to: "Some((id, path)) if kind == \"world\" => Self::file(id, path).map(|_| resource.to_string()),",
+        what: "a World's file claimed as it was spelt",
+    },
+    Mutant {
+        lane: "crew-claims",
+        file: "crates/neue-core/src/ai/crew/claim_board.rs",
+        from: "if whole.starts_with(WORLD) && part.starts_with(WORLD) {",
+        to: "if whole.starts_with(WORLD) && part.is_empty() {",
+        what: "a World's file of another case another file",
+    },
+    Mutant {
+        lane: "crew-schedules",
+        file: "crates/neue-core/src/ai/crew/schedules.rs",
+        from: "s.desk == desk && (s.last_run > now || s.created_at > now)",
+        to: "s.desk == desk && s.last_run > now",
+        what: "one made while the clock stood ahead not counted",
+    },
+    Mutant {
+        lane: "crew-schedules",
+        file: "crates/neue-core/src/ai/crew/schedules.rs",
+        from: "before.wrapping_add(1)",
+        to: "1",
+        what: "ticks ahead of the clock never added up",
+    },
+    Mutant {
+        lane: "crew-schedules",
+        file: "crates/neue-core/src/ai/crew/schedules.rs",
+        from: "last_run: s.last_run.min(now)",
+        to: "last_run: s.last_run",
+        what: "a run while the clock stood ahead kept as it was",
+    },
+    Mutant {
+        lane: "sync-files",
+        file: "crates/neue-core/src/sync/sync_merges.rs",
+        from: "Some(was) if a.last_run == was => b,",
+        to: "Some(was) if a.last_run == was => a,",
+        what: "a schedule's run on another device lost",
+    },
+    Mutant {
         lane: "crew-engine",
         file: ENGINE,
         from: "*at <= now && *set < place;",
@@ -678,6 +727,48 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
+        from: ".max_by_key(|part| part.len())",
+        to: ".min_by_key(|part| part.len())",
+        what: "an item given to the part it says the least of",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "is_some_and(|came| came.is_empty() || opens(came))",
+        to: "is_some()",
+        what: "a part taken for done by an item that begins with its words",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "item.strip_prefix(part.as_str()).is_some_and(|came| came.is_empty() || opens(came))",
+        to: "item.contains(part.as_str())",
+        what: "a part taken for done by an item that only holds its words",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "let bare = after.map_or(said.as_str(), kotlin::trim);",
+        to: "let bare = said.as_str();",
+        what: "an item that is numbered not known for its part",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "trim_end_matches(['.', ':', ';', ','])",
+        to: "trim_end_matches(['.'])",
+        what: "only a full stop taken off an item",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "if bare.is_empty() { said }",
+        to: "if bare.is_empty() { String::new() }",
+        what: "a part that is no words done by any item with none",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
         from: "if ended.stopped {\n        return end(STOPPED);\n    }",
         to: "",
         what: "a crew the person stopped cued on",
@@ -734,8 +825,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
-        from: "marked.iter().any(|d| d.contains(&part))",
-        to: "marked.contains(&part)",
+        from: "came.is_empty() || opens(came)",
+        to: "came.is_empty()",
         what: "a part done only in its very words",
     },
     Mutant {
@@ -798,8 +889,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: BOARD,
-        from: "rest.is_empty() && !rest",
-        to: "rest.is_empty() || !rest",
+        from: "rest.is_empty() || rest.chars().any(kotlin::is_whitespace_char)",
+        to: "rest.is_empty()",
         what: "a claim with a space in it",
     },
     Mutant {
@@ -819,8 +910,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: BOARD,
-        from: "theirs.iter().any(|t| t.write && t.resource == c.resource)",
-        to: "theirs.iter().any(|t| t.resource == c.resource)",
+        from: "theirs.iter().any(|t| t.write && one(t))",
+        to: "theirs.iter().any(|t| one(t))",
         what: "a writer kept waiting by a reader",
     },
     Mutant {
@@ -902,7 +993,7 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "crew-claims",
-        file: SCOPE,
+        file: BOARD,
         from: "rest.is_empty() || rest.starts_with('/')",
         to: "true",
         what: "a world claimed by the start of its name",
@@ -910,16 +1001,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: SCOPE,
-        from: "c.write && n.strip_prefix",
-        to: "n.strip_prefix",
+        from: "c.write && Claim::covers(",
+        to: "Claim::covers(",
         what: "a write under a claim to read",
     },
     Mutant {
         lane: "crew-claims",
         file: SCOPE,
-        from: ".trim_start_matches('/')",
-        to: "",
-        what: "a path from the root claimed apart",
+        from: "world.and_then(|w| Claim::file(w, path)).map(|file| vec![file])",
+        to: "world.map(|w| vec![format!(\"world:{w}/{path}\")])",
+        what: "a file of a World judged as it was spelt",
     },
     Mutant {
         lane: "crew-claims",

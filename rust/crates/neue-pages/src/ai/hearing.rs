@@ -4,7 +4,7 @@
 //!
 //! The table's push-to-talk asks for the same model and takes the same microphone ([`ask_model`], [`mic_taken`]).
 
-use neue_core::ai::chat::{MODE_DUEL, Role};
+use neue_core::ai::chat::MODE_DUEL;
 use neue_core::ai::voice::hints;
 use neue_core::ai::voice::spoken;
 use neue_core::ai::voice::voice_model::VoiceModel;
@@ -13,6 +13,7 @@ use neue_sound::mic::Owner;
 use neue_sound::{Ask, Heard};
 
 use super::hands::{set_open, set_up};
+use super::notice;
 use super::state::{AiState, Ends};
 use super::voice::Voice;
 use crate::shell::{App, Field, Held};
@@ -538,9 +539,8 @@ fn answered(app: &mut App) -> bool {
         return true;
     }
     let reply = app.held::<AiState>().and_then(|ai| {
-        let turns = &ai.session()?.turns;
-        let last = turns.iter().rev().find(|t| t.role == Role::Assistant && !kotlin::is_blank(&t.text()));
-        last.map(|turn| (turn.text(), ai.session().is_some_and(|s| s.mode == MODE_DUEL)))
+        let session = ai.session()?;
+        Some((notice::answer(session)?, session.mode == MODE_DUEL))
     });
     // At its own table it says no more aloud than the log writes of its words.
     let reply = reply.map(|(words, at_table)| {

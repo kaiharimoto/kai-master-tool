@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.world
 
+import com.kaiharimoto.mastertool.core.sync.InboundPath
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.neue.world.desk.WorldDeskState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -133,6 +135,10 @@ class Worlds(val dir: File) {
     var open by mutableStateOf<World?>(null)
         private set
     var files by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** Counts what may have changed a file of the world, its name or not: what shows one reads it again (B657). */
+    var wrote by mutableStateOf(0)
         private set
 
     var editorPath by mutableStateOf<String?>(null)
@@ -279,6 +285,7 @@ class Worlds(val dir: File) {
     fun refresh() = refreshFiles()
 
     private fun refreshFiles() {
+        wrote++
         val w = open ?: run { files = emptyList(); return }
         val base = filesDir(w)
         val own = base.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") }.map { it.relativeTo(base).invariantSeparatorsPath }
@@ -346,6 +353,7 @@ class Worlds(val dir: File) {
     suspend fun write(path: String, text: String, by: String = WorldEvent.AI): Result<String> = runCatching {
         val w = open ?: error("No world is open: world_new makes one.")
         val safe = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world: relative, plain letters, no ..")
+        if (safe !in files) nameable(safe)
         require(text.length <= MAX_FILE) { "a file holds at most ${MAX_FILE / 1000}k characters" }
         // An app's code saved from the Editor is a new version of the app (§8.2): the store keeps the old one for Back to.
         WorldApps.slugOfCode(safe)?.let { slug ->
@@ -486,11 +494,15 @@ class Worlds(val dir: File) {
         desk.avatar.skip()
     }
 
+    /** Refuses a name that Windows has no files of, here or not: the world may be opened there next (B572). */
+    private fun nameable(path: String) = require(InboundPath.named(path, windows = true)) { "Windows has no files named “$path”, and this world may be opened there: choose another name." }
+
     /** The person's rename, from Files: the file itself moved, whatever is in it (B634: it was read and written again as text). */
     suspend fun rename(path: String, to: String): Result<String> = runCatching {
         val w = open ?: error("No world is open.")
         val from = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world")
         val dest = WorldPaths.safe(to) ?: error("“$to” is not a path inside the world: relative, plain letters, no ..")
+        nameable(dest)
         require(dest !in files) { "There is a $dest already." }
         require(mountOf(from) == null && mountOf(dest) == null) { "The app's own files keep their names." }
         withContext(Dispatchers.IO) {
@@ -682,7 +694,7 @@ class Worlds(val dir: File) {
     private suspend fun runPython(w: World, path: String?, source: String, seconds: Int, api: WorldApi, whole: RunLog.Collector): Pair<RunRecord, String?> {
         val p = prefs()
         check(WorldPython.possible) { "Python does not run on this device; write JavaScript (.js)." }
-        check(p.python) { "Python is off on this computer: the person allows it in Settings › Ai World. Write JavaScript (.js) meanwhile." }
+        check(p.python) { "Python is off on this computer: the person allows it in Settings › Runs & usage. Write JavaScript (.js) meanwhile." }
         val python = withContext(Dispatchers.IO) { WorldPython.find(p.pythonPath) }
             ?: error("No Python 3 was found${if (p.pythonPath.isNotBlank()) " at ${p.pythonPath}" else " on the PATH"}.")
         val base = filesDir(w)
@@ -764,7 +776,17 @@ class Worlds(val dir: File) {
         val started = now()
         try {
             val h = hostIn(w)
-            val result = withContext(Dispatchers.Default) { Instruments.run(name, args, h) }
+            // A study is one long sum that never looks up: once Stop is pressed it is let go of, and what it comes to is nobody's (B656).
+            val sum = scope.async(Dispatchers.Default) { runCatching { Instruments.run(name, args, h) } }
+            // not ambient: looks whether Stop was pressed, only while a study runs
+            while (!sum.isCompleted) {
+                if (stopAsked) {
+                    line(TermLine.Kind.ERR, "Stopped.")
+                    error("Stopped.")
+                }
+                delay(STOP_LOOK_MS)
+            }
+            val result = sum.await().getOrThrow()
             result.lines.forEach { line(TermLine.Kind.OUT, it) }
             val boards = pin(result.boards, null, by)
             val record = RunRecord("instrument", path = name, ok = true, ms = now() - started, out = result.lines.joinToString("\n"), boards = boards.map { it.id })
@@ -940,6 +962,9 @@ class Worlds(val dir: File) {
     }
 
     companion object {
+        /** How often a study under way looks whether Stop was pressed. */
+        private const val STOP_LOOK_MS = 20L
+
         /** What a note and the Editor's bar call [letGo]. */
         const val LET_GO = "Let it go"
 

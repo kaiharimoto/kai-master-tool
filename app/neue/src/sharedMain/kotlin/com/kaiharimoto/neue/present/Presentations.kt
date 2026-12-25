@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.present
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -29,6 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -113,6 +115,8 @@ class Presentations(
     val dir: File,
     private val onSaved: () -> Unit = {},
     private val onFailure: (String) -> Unit = {},
+    /** Where the folder is read. */
+    private val reading: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = Background.scope("Present", Dispatchers.Main)
     private val io = Mutex()
@@ -304,30 +308,68 @@ class Presentations(
 
     fun load() {
         scope.launch {
-            library = withContext(Dispatchers.Default) { readAll() }
+            library = readNow()
             loaded = true
         }
     }
 
+    /** The folder read, with what became of it while it was being read, which the reading may not have seen (B649): [mine]. */
+    private suspend fun readNow(): List<Presentation> {
+        synchronized(deleted) { busy++ }
+        try {
+            val all = withContext(reading) { readAll() }
+            return synchronized(deleted) { mine(all.filterNot { it.id in deleted }) }
+        } finally {
+            settled()
+        }
+    }
+
+    /** Those deleted while the folder is read or one of them is being taken out of it: how many of both go on. */
+    private val deleted = HashSet<String>()
+    private var busy = 0
+
+    /** Those written meanwhile, as they were written, by id. */
+    private val since = HashMap<String, Presentation>()
+
+    private fun settled() = synchronized(deleted) {
+        if (--busy == 0) {
+            deleted.clear()
+            since.clear()
+        }
+    }
+
+    /**
+     * [read] with what this editor has not written yet in place of what the files say, and what it wrote while they were read: an
+     * older copy left in the list would be opened from there, and its next edit written over the newer.
+     */
+    private fun mine(read: List<Presentation>): List<Presentation> {
+        val unwritten = listOfNotNull(pending) + owed.values.map { it.first }
+        val just = since.values.filter { w -> unwritten.none { it.id == w.id } && read.none { it.id == w.id && it.updatedAt > w.updatedAt } }
+        val own = unwritten + just
+        return own + read.filterNot { r -> own.any { it.id == r.id } }
+    }
+
+    /** [p] is in its file, whose reading may have begun before. */
+    private fun isWritten(p: Presentation) = synchronized(deleted) { if (busy > 0) since[p.id] = p }
+
     /** The library read, if it has not been yet: Ai can ask before the page was ever opened. */
     suspend fun ensureLoaded() {
         if (loaded) return
-        library = withContext(Dispatchers.Default) { readAll() }
+        library = readNow()
         loaded = true
     }
 
     /** Read the folder again: after a sync or a restore brought presentations in. */
     fun reload() {
         scope.launch {
-            val all = withContext(Dispatchers.Default) { readAll() }
+            val all = readNow()
             // The JSON and its media can arrive on different syncs. Negative cache entries expire here.
             retryPictures()
-            val local = pending
-            library = if (local != null) listOf(local) + all.filterNot { it.id == local.id } else all
+            library = all
             val o = open
             if (o != null) {
                 val fresh = all.firstOrNull { it.id == o.id }
-                if (fresh != null && fresh.updatedAt > o.updatedAt && pending?.id != o.id) {
+                if (fresh != null && fresh.updatedAt > o.updatedAt && pending?.id != o.id && o.id !in owed) {
                     history.clear()
                     open = fresh
                     revision++
@@ -441,6 +483,9 @@ class Presentations(
     private var pending by mutableStateOf<Presentation?>(null)
     private var pendingSeq = 0L
 
+    /** The last edits of presentations left since whose save failed, each with its turn: tried again with every save that goes well. */
+    private val owed = mutableStateMapOf<String, Pair<Presentation, Long>>()
+
     /** Each save's turn: a write never puts back an older one than the file already holds. */
     private var seq = 0L
     private val written = HashMap<String, Long>()
@@ -449,7 +494,14 @@ class Presentations(
     private fun save(p: Presentation, now: Boolean = false) {
         val n = ++seq
         // Another presentation's write still waiting (a duplicate made from the library) goes now, not never.
-        if (pending?.id != null && pending?.id != p.id) flushNow()
+        val other = pending?.takeIf { it.id != p.id }
+        if (other != null) {
+            val turn = pendingSeq
+            flushNow()
+            // It could not be written: kept beside this one, and tried again with it (B649).
+            if (pending === other) owed[other.id] = other to turn
+        }
+        owed.remove(p.id)
         pending = p
         pendingSeq = n
         saveJob?.cancel()
@@ -476,15 +528,16 @@ class Presentations(
     var saveProblem by mutableStateOf<String?>(null)
         private set
 
-    val saving: Boolean get() = pending != null
+    val saving: Boolean get() = pending != null || owed.isNotEmpty()
 
     fun flushNow() {
-        val p = pending ?: return
+        val p = pending ?: return payOwed()
         val n = pendingSeq
         saveJob?.cancel()
         try {
             writeFile(p, n)
             saved(p, n)
+            payOwed()
         } catch (error: Exception) {
             failed(error)
         }
@@ -493,13 +546,37 @@ class Presentations(
     private fun saved(p: Presentation, n: Long) {
         if (pending === p && pendingSeq == n) {
             pending = null
-            saveProblem = null
+            isWritten(p)
+            unsaid()
             onSaved()
         }
     }
 
+    /** The word of a save that failed goes with the last one there is: it stops every sync (B994). */
+    private fun unsaid() {
+        if (!saving) saveProblem = null
+    }
+
+    /** What failed before tried again, on this thread; one that fails again stays, and is not said twice. */
+    private fun payOwed() {
+        for ((id, last) in owed.toMap()) {
+            val error = runCatching { writeFile(last.first, last.second) }.exceptionOrNull()
+            if (error != null) {
+                // The word may have been another's, since saved or deleted.
+                if (pending == null) saveProblem = notSaved(error)
+                continue
+            }
+            owed.remove(id)
+            isWritten(last.first)
+            unsaid()
+            onSaved()
+        }
+    }
+
+    private fun notSaved(error: Throwable) = "Presentation could not be saved. " + (error.message ?: "Check available space and try again.")
+
     private fun failed(error: Exception) {
-        val message = "Presentation could not be saved. " + (error.message ?: "Check available space and try again.")
+        val message = notSaved(error)
         saveProblem = message
         onFailure(message)
     }
@@ -508,10 +585,11 @@ class Presentations(
         try {
             withContext(Dispatchers.IO) { writeFile(p, n) }
             saved(p, n)
+            payOwed()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (pendingSeq == n) failed(error)
+            if (pending === p && pendingSeq == n) failed(error)
         }
     }
 
@@ -549,14 +627,25 @@ class Presentations(
             saveJob?.cancel()
             pending = null
         }
+        owed.remove(p.id)
+        unsaid()
         library = library.filterNot { it.id == p.id }
         if (open?.id == p.id) open = null
+        synchronized(deleted) {
+            deleted += p.id
+            since.remove(p.id)
+            busy++
+        }
         scope.launch {
-            val removed = io.withLock {
-                withContext(Dispatchers.IO) {
-                    val file = File(dir, "${p.id}.json")
-                    PresentFiles.validId(p.id) && (!file.exists() || file.delete())
-                }
+            val removed = try {
+                io.withLock {
+                    withContext(Dispatchers.IO) {
+                        val file = File(dir, "${p.id}.json")
+                        PresentFiles.validId(p.id) && (!file.exists() || file.delete())
+                    }
+                }.also { if (!it) synchronized(deleted) { deleted -= p.id } }
+            } finally {
+                settled()
             }
             if (removed) onSaved() else {
                 onFailure("Presentation could not be deleted. Check file permissions.")

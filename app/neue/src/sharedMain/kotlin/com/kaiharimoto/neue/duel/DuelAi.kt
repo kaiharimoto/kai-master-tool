@@ -118,6 +118,8 @@ internal fun logFinishedDuel(h: NeueHolders) {
     val mine = g.header.seats.getOrNull(me) ?: return
     val theirs = g.header.seats.getOrNull(1 - me) ?: return
     val deckId = mine.deckId ?: return
+    // One deck in both the person's hands is nobody's win: it would count as a loss, or a win, of the deck against itself (B705).
+    if (!aiSat && theirs.deckId == deckId) return
     val foeName = theirs.deckName
     // First or second from who really had turn 1 — the dice's winner's choice when the roll decided it (Phase C; before,
     // seat 0 was always logged as going first).

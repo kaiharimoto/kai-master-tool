@@ -56,7 +56,7 @@ class BookNotesTest {
         // Nothing to ask of a tick alone, of a part a rewrite took out, or of a chapter that never leaves the app.
         assertTrue(!BookNotes().onExport(book) && !BookNotes().tick(first, 0, true, 1).onExport(book))
         assertTrue(!BookNotes().note("gone/block", "Keep this", 1).onExport(book))
-        assertTrue(!n.onExport(GuideBook.forExport(book.copy(chapters = book.chapters.map { it.copy(id = "swarm-${it.id}") }))))
+        assertTrue(!n.onExport(GuideBook.forExport(book.copy(chapters = book.chapters.map { it.copy(id = "swarm-progress") }))))
     }
 
     @Test

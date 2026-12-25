@@ -52,6 +52,18 @@ class KeepForRestartTest {
         assertFalse(journal.any { "Lantern" in it.toString() } || DiagnosticLog.lastLines(200).any { "Lantern" in it })
     }
 
+    /** B983: a deck somebody named is theirs before it has a card. */
+    @Test
+    fun aDeckNamedAndStillEmptyIsKeptToo() = runBlocking {
+        val data = Files.createTempDirectory("guard").toFile()
+        withContext(Dispatchers.Main) {
+            val h = TestHolders.make(scope)
+            h.builder.rename("Lantern Plan")
+            h.keepForRestart(data, "9.9 GB")
+        }
+        assertTrue(File(data, "recovered").listFiles().orEmpty().single().name.startsWith("Lantern Plan "))
+    }
+
     /** B626: work that failed is written down by the kind of its error, whose words can quote what somebody typed. */
     @Test
     fun workThatFailedIsWrittenDownWithNoneOfItsWords() {

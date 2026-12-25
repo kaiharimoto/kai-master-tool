@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -116,6 +117,16 @@ class DeckSidingTest {
         assertEquals('□', yubel.mark(Turn.SECOND))
         assertEquals('·', Matchup("m", "x").mark(Turn.FIRST))
         assertEquals(Turn.SECOND, Turn.FIRST.theirs)
+    }
+
+    /** A reason written for one turn, with no card moved yet, is a start (B85). */
+    @Test
+    fun aMatchupWithAnythingWrittenInItIsStarted() {
+        assertFalse(Matchup("m", "x").started)
+        assertFalse(Matchup("m", "x", second = SidePlan(note = " ")).started)
+        assertTrue(Matchup("m", "x", note = "They go first.").started)
+        assertTrue(Matchup("m", "x", second = SidePlan(note = "Keep the hand traps.")).started)
+        assertTrue(Matchup("m", "x", first = SidePlan(out = listOf(ash))).started)
     }
 
     @Test

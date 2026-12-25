@@ -723,7 +723,10 @@ impl Sheet<'_> {
         }));
         let fill = || vec![Modifier::Width(w), Modifier::Height(h)];
         let slide = Node::place(vec![(round(corner.0), round(corner.1))], vec![slide]).outside(fill());
-        let over = Node::space().outside([fill(), vec![Modifier::Draw(draw)]].concat());
+        // The words being written here, a field's as any other is.
+        let written = present.slide().zip(present.writing.as_ref()).and_then(|(slide, id)| slide.element(id));
+        let written = written.map(|e| Modifier::Editable(words::plain(e)));
+        let over = Node::space().outside(fill().into_iter().chain([Modifier::Draw(draw)]).chain(written).collect());
         Node::stack((Bias::START, Bias::START), vec![slide, over])
             .outside([fill(), vec![Modifier::Named(CANVAS.into())]].concat())
     }

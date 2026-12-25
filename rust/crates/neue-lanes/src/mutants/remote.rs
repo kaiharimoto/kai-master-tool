@@ -17,6 +17,41 @@ const THROTTLE: &str = "crates/neue-core/src/ai/remote/door_throttle.rs";
 /// Their wrong ports: each text once in its file.
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
+        lane: "swarm-journal",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "    out.truncate(SWARM_BATCH);\n",
+        to: "    out.clear();\n",
+        what: "what is long held left off the phone",
+    },
+    Mutant {
+        lane: "swarm-journal",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: ".is_some_and(|n| *n == e.n)",
+        to: ".is_some_and(|_| true)",
+        what: "a draft decided since sent as held",
+    },
+    Mutant {
+        lane: "remote-feed",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "let (rows, mut most) = (wanted(&f.journal), MOST_ROWS);",
+        to: "let (rows, mut most) = (wanted(&[]), MOST_ROWS);",
+        what: "a feed with no decision in it",
+    },
+    Mutant {
+        lane: "remote-feed",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "&& (r.standing == 0 || r.standing == r.n)",
+        to: "",
+        what: "a draft decided since still held",
+    },
+    Mutant {
+        lane: "remote-feed",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "first.sort_by_key(|(place, campaign, _)| (*place, *campaign));",
+        to: "first.sort_by_key(|(place, campaign, _)| (*campaign, *place));",
+        what: "one campaign's held drafts sent before any of another's",
+    },
+    Mutant {
         lane: "remote-messages",
         file: MESSAGES,
         from: "if m.reply != YES {\n                return None;\n            }\n            (\"answer\"",
@@ -559,6 +594,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-auth",
         file: AUTH,
+        from: "&salt, iterations, HASH_BYTES)",
+        to: "&salt, iterations, want.len())",
+        what: "a hash of any length taken, none among them",
+    },
+    Mutant {
+        lane: "lounge-auth",
+        file: AUTH,
+        from: ".filter(|_| plain)",
+        to: "",
+        what: "a sign before the count of rounds",
+    },
+    Mutant {
+        lane: "lounge-auth",
+        file: AUTH,
         from: "(1..=MOST_ITERATIONS).contains(n)",
         to: "(1..MOST_ITERATIONS + 1).contains(n) && *n >= 1000",
         what: "a record of few rounds refused",
@@ -566,8 +615,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-auth",
         file: AUTH,
-        from: "same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, want.len()))",
-        to: "same(&want, &pbkdf2(passcode.as_bytes(), &want, iterations, want.len()))",
+        from: "same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, HASH_BYTES))",
+        to: "same(&want, &pbkdf2(passcode.as_bytes(), &want, iterations, HASH_BYTES))",
         what: "a passcode checked with no salt",
     },
     Mutant {

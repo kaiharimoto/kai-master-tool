@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 
 use crate::ai::report::reader_guide::{self, Edge};
 use crate::kotlin;
-use crate::kotlinx::Failure;
 use crate::layout::float;
 
 /// `EngineLayout`.
@@ -41,18 +40,6 @@ fn walk(n: usize, arrows: &[Arrow], route: &mut Vec<usize>, seen: &mut Vec<usize
         }
     }
     route.retain(|x| *x != n);
-}
-
-/// Whether some arrows lead round in a loop: with every card nothing leads to taken away, again and again, some are left.
-fn endless(arrows: &[Arrow]) -> bool {
-    let mut left = arrows.to_vec();
-    loop {
-        let next: Vec<Arrow> = left.iter().copied().filter(|(from, _)| left.iter().any(|(_, to)| to == from)).collect();
-        if next.len() == left.len() {
-            return !left.is_empty();
-        }
-        left = next;
-    }
 }
 
 /// The longest route to a card.
@@ -121,12 +108,8 @@ impl EngineLayout {
     }
 
     /// `EngineLayout.of(edges)`.
-    ///
-    /// # Errors
-    ///
-    /// A loop of cards that no starting card leads to, beside one that does: walked from each of its cards, it closes, and
-    /// Kotlin counts its routes until its stack runs out.
-    pub fn of(edges: &[Edge]) -> Result<Self, Failure> {
+    #[must_use]
+    pub fn of(edges: &[Edge]) -> Self {
         let mut clean: Vec<Edge> = Vec::new();
         for e in edges {
             let said = !kotlin::is_blank(&e.from) && !kotlin::is_blank(&e.to) && e.from != e.to;
@@ -151,13 +134,12 @@ impl EngineLayout {
                 walk(n, &arrows, &mut Vec::new(), &mut seen, &mut forward);
             }
         }
-        // Kotlin lists what no source reached before it walks any of them, so each is walked, seen since or not.
-        for n in all.clone().filter(|n| !seen.contains(n)).collect::<Vec<_>>() {
-            seen.push(n);
-            walk(n, &arrows, &mut Vec::new(), &mut seen, &mut forward);
-        }
-        if endless(&forward) {
-            return Err(Failure::new("a loop of cards no starting card reaches"));
+        // Each once: a loop no source reaches, walked again from each of its cards, would be followed round where it closes.
+        for n in all.clone() {
+            if !seen.contains(&n) {
+                seen.push(n);
+                walk(n, &arrows, &mut Vec::new(), &mut seen, &mut forward);
+            }
         }
 
         let mut layer = BTreeMap::new();
@@ -187,7 +169,7 @@ impl EngineLayout {
         #[allow(clippy::float_cmp)] // Kotlin's own comparison, of counts.
         let hubs = through.iter().filter(|(_, r)| most >= 2.0 && *r == most).map(|(n, _)| nodes[*n].clone()).collect();
         let rows = rows.into_iter().map(|r| r.into_iter().map(|n| nodes[n].clone()).collect()).collect();
-        Ok(Self { rows, edges: clean, hubs })
+        Self { rows, edges: clean, hubs }
     }
 }
 
@@ -196,7 +178,7 @@ mod tests {
     use super::EngineLayout;
     use crate::ai::report::reader_guide::Edge;
 
-    fn layout(web: &str) -> Result<EngineLayout, crate::kotlinx::Failure> {
+    fn layout(web: &str) -> EngineLayout {
         let edge = |e: &str| {
             let (from, to) = e.split_once('>').unwrap_or_default();
             Edge { from: from.to_string(), to: to.to_string(), verb: String::new() }
@@ -204,11 +186,11 @@ mod tests {
         EngineLayout::of(&web.split(' ').map(edge).collect::<Vec<_>>())
     }
 
-    /// No lane can ask this: Kotlin's answer is a `StackOverflowError`.
+    /// B76: a loop no starting card reaches is laid out as any other, its last arrow leading back up.
     #[test]
-    fn a_loop_no_starting_card_reaches_is_refused() {
-        assert!(layout("a>b b>c c>a x>y").is_err());
-        assert!(layout("x>a a>b b>c c>a").is_ok());
-        assert!(layout("a>b b>a").is_ok());
+    fn a_loop_no_starting_card_reaches_is_laid_out() {
+        assert_eq!(layout("a>b b>c c>a x>y").rows, [["a", "x"].as_slice(), &["b", "y"], &["c"]]);
+        assert_eq!(layout("x>a a>b b>c c>a").rows.len(), 4);
+        assert_eq!(layout("a>b b>a").rows.len(), 2);
     }
 }

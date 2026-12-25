@@ -468,6 +468,18 @@ pub fn called(w: &Window, lead: &str) -> Vec<String> {
     all.filter(|name| name.starts_with(lead)).collect()
 }
 
+/// The open notes read: a thread of their own reads them, and what stands under them moves down as they come.
+pub fn notes_read(w: &mut Window) {
+    for _ in 0..600 {
+        w.settled();
+        if !w.mentions("Reading the guide\u{2026}") {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("they are still being read: {:?}", w.said());
+}
+
 /// A turn of a tool's result, the person's `words` read with it.
 pub fn results(words: &[&str]) -> ChatTurn {
     let mut result = ToolResult::new("c1", "calculate", "2");

@@ -25,6 +25,7 @@ use neue_core::duel::mapper::{mapper, mapper_files};
 use neue_core::duel::search::search_player::Strength;
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::search_words;
+use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::kotlinx_class;
 use neue_core::model::card::CardId;
@@ -33,7 +34,7 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
-use crate::library::{fixed, now};
+use crate::library::now;
 use crate::pages::duel::reviews::prior_of;
 use crate::work::Asked;
 
@@ -81,6 +82,8 @@ pub(crate) struct Bench {
     /// The deck by its id, its cards, and those as the goldfish takes them; none when no deck of that id is kept.
     pub id: String,
     pub deck: Option<(Deck, GoldfishDeck)>,
+    /// How long its lines and its rulings' positions may take between them.
+    pub seconds: i32,
     pub version: SearchVersion,
     /// The field's interaction, each card with its chance.
     pub chances: Vec<(i32, f64)>,
@@ -125,7 +128,7 @@ impl Bench {
             return Ok([out, run]);
         };
         let by_name = |name: &str| pool.by_name(name).map(|c| c.id.0);
-        let until = Instant::now() + Duration::from_secs(u64::try_from(line_check::SECONDS).unwrap_or(0));
+        let until = Instant::now() + Duration::from_secs(u64::try_from(self.seconds).unwrap_or(0));
         let ran = |p: &Play, hands: i32, cancelled: &dyn Fn() -> bool| {
             let seed = seed(&deck.fingerprint, &format!("p:{}", p.id));
             line_reach::run(p, deck, kit, &by_name, seed, hands, line_check::BUDGET, cancelled)
@@ -134,7 +137,7 @@ impl Bench {
         let read: Vec<(&Play, Reach)> =
             lines.into_iter().map(|p| (p, ran(p, line_reach::hands_for(p), &late))).collect();
         for p in positioned {
-            let r = ruling_check::read(p, Some(&ran(p, line_reach::HANDS, &|| stop.stopped())));
+            let r = ruling_check::read(p, Some(&ran(p, line_reach::HANDS, &late)));
             let mut played: Vec<i32> = Vec::new();
             for code in p.all_cards().iter().filter_map(|n| by_name(n)) {
                 if !played.contains(&code) {
@@ -356,7 +359,8 @@ fn line(p: &Play, r: &Reach, found: Option<&Found>, on: (&str, &str), pool: &Car
             out.said.push(format!("{}: {words}{also}", p.id));
             let claimed = line_reach::claim(p);
             let Some(state) = reached(r, claimed, conditional, found.is_some()) else { return };
-            let claims = claimed.map(|c| format!("claims {} %; ", fixed((c * 100.0).trunc(), 0))).unwrap_or_default();
+            let claims =
+                claimed.map(|c| format!("claims {} %; ", kotlin::round_to_long(c * 100.0))).unwrap_or_default();
             let kept = record(p, "line", print, state, format!("{claims}{words}{also}"));
             let seed = Some(seed(print, &kept.item));
             let decided = Some(r.decided());
@@ -372,5 +376,42 @@ fn reached(r: &Ran, claimed: Option<f64>, conditional: bool, found: bool) -> Opt
         Verdict::Contradicted => Some(BrainState::Contradicted),
         Verdict::TooFew if !found => None,
         _ => Some(BrainState::Measured),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::ai::playbook::playbook::Step;
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::duel::search::ladder::bench;
+
+    /// B689: a ruling's position had no clock, where a line has a minute.
+    #[test]
+    fn a_rulings_position_is_played_on_the_lines_clock() {
+        let kit = bench::kit();
+        let pool = CardIndex::build(fx_ref::cards());
+        let scout = pool.by_id(CardId(fx_ref::SCOUT)).expect("a card").name.clone();
+        let ruling = Play {
+            needs: vec![scout.clone()],
+            steps: vec![Step { card: scout.clone(), action: "Normal Summon".into(), result: String::new() }],
+            end_board: format!("{scout} on the field"),
+            ..Play::new("ruling-1", Kind::Ruling, "It may be Summoned")
+        };
+        let mut main = vec![fx_ref::SCOUT; 3];
+        main.extend(bench::decks()[0].main.iter().filter(|c| **c != fx_ref::SCOUT));
+        let read = |seconds| {
+            let deck = Some((Deck::default(), GoldfishDeck::new(main.clone(), Vec::new())));
+            let version = SearchVersion::new(0);
+            let bench = Bench { root: None, id: "d1".into(), deck, seconds, version, chances: Vec::new() };
+            let [_, run] =
+                bench.measure(std::slice::from_ref(&ruling), &kit, &pool, &Asked::default()).expect("measured");
+            run.records.into_iter().next().expect("a record")
+        };
+        let whole = read(line_check::SECONDS);
+        assert_eq!(whole.state, "checked", "{}", whole.why);
+        let late = read(0);
+        assert_eq!(late.state, "said", "{}", late.why);
+        assert!(late.why.contains("too few hands of its position decided to say (0 of 40)"), "{}", late.why);
     }
 }

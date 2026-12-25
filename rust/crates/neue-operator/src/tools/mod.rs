@@ -141,8 +141,13 @@ impl Tools {
 
     /// `call(use, who)`.
     pub fn call(&self, call: &ToolUse, who: &Who) -> ToolResult {
+        self.call_from(call, who, &|| false)
+    }
+
+    /// The same for one who may be `gone` before it is answered: a wait of theirs ends then, and gives its place back.
+    pub fn call_from(&self, call: &ToolUse, who: &Who, gone: &dyn Fn() -> bool) -> ToolResult {
         self.seen(&self.reader(&call.input));
-        let answer = self.run(&call.name, &call.input, who);
+        let answer = self.run(&call.name, &call.input, who, gone);
         let mut result = ToolResult::new(&call.id, &call.name, "");
         match answer {
             Ok(Said { text, pictures }) => {
@@ -157,7 +162,7 @@ impl Tools {
         result
     }
 
-    fn run(&self, name: &str, input: &Object, who: &Who) -> Answer {
+    fn run(&self, name: &str, input: &Object, who: &Who, gone: &dyn Fn() -> bool) -> Answer {
         let paged = |text: String| Ok(Said::from(self.page(&text, input)));
         match name {
             names::STATUS => paged(self.status()?),
@@ -180,7 +185,7 @@ impl Tools {
             names::CRASHES => self.crashes(input),
             names::GUIDE => self.guide(input).map(Said::from),
             names::INBOX => self.inbox(input, None).map(Said::from),
-            names::WAIT => self.inbox(input, Some(who.way)).map(Said::from),
+            names::WAIT => self.inbox(input, Some((who.way, gone))).map(Said::from),
             names::HELLO => Ok(self.hello(input, who).into()),
             _ if operate::served().iter().any(|t| t.name == name) => {
                 let none = || Err("This desk has nothing to act on".to_string());
@@ -478,8 +483,8 @@ impl Tools {
             .unwrap_or_default()
     }
 
-    /// `inbox(input, wait, who)`: `wait` is the door a wait came through.
-    fn inbox(&self, input: &Object, wait: Option<Way>) -> Result<String, String> {
+    /// `inbox(input, wait, who)`: `wait` is the door a wait came through, and whether whoever waits is gone.
+    fn inbox(&self, input: &Object, wait: Option<(Way, &dyn Fn() -> bool)>) -> Result<String, String> {
         let Some(inbox) = self.desk.inbox() else { return Ok("This desk has no inbox.".to_string()) };
         if let Some(why) = inbox.unread() {
             return Err(format!("The inbox cannot be read now: {why}."));
@@ -489,13 +494,13 @@ impl Tools {
         let limit = tool_spec::int(input, "limit").unwrap_or(50).clamp(1, 200) as usize;
         let messages = match wait {
             None => inbox.after(cursor, limit),
-            Some(way) => {
+            Some((way, gone)) => {
                 let cap = if way == Way::Tunnel { WAIT_TUNNEL_MS } else { WAIT_HERE_MS };
                 let ms = tool_spec::int(input, "seconds").map_or(cap, |s| i64::from(s) * 1_000).clamp(1_000, cap);
                 let _waiting = Waiting::new(&self.waits).ok_or_else(|| {
                     format!("{WAITS} waits are already open: read with desk_inbox, or wait when one ends")
                 })?;
-                inbox.wait(cursor, Duration::from_millis(ms.unsigned_abs()), limit, &self.over)
+                inbox.wait(cursor, Duration::from_millis(ms.unsigned_abs()), limit, (&self.over, gone))
             }
         };
         let next = messages.last().map_or(cursor, |m| m.id);

@@ -53,8 +53,7 @@ fn keep(app: &mut App, forms: &mut Forms) {
 
 fn save(app: &mut App, forms: &mut Forms) {
     let token = forms.says(app, &TOKEN).to_string();
-    if !token.is_empty() {
-        site::set_token(app, &token);
+    if !token.is_empty() && site::set_token(app, &token) {
         forms.forget(app, &TOKEN);
     }
 }
@@ -68,7 +67,7 @@ pub(super) fn lines() -> Vec<&'static Line> {
 pub(super) fn chose(app: &mut App, forms: &mut Forms, name: &str) -> Option<Outcome> {
     match name {
         SAVE => save(app, forms),
-        REMOVE => site::set_token(app, ""),
+        REMOVE => _ = site::set_token(app, ""),
         MAKE => app.asked.push(Ask::Browse(site_publish::TOKEN_PAGE.to_string())),
         UPDATE => site::update(app),
         DOWN => site::take_down(app),
@@ -141,7 +140,7 @@ impl Sheet<'_> {
         if !site.has_token {
             token.push(self.action(MAKE, "Make one", goes, None));
         }
-        let token = Node::row(self.px(8.0), Bias::CENTER, token);
+        let token = Node::flow_across(self.px(8.0), Bias::CENTER, self.px(4.0), token);
         self.row(
             "Token",
             "A fine-grained GitHub token for that one repository, with Contents: read and write and nothing else. It is \

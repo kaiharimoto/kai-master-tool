@@ -115,11 +115,11 @@ internal object ParitySync {
         is SyncPlan.Step.Tombstone -> listOf("tombstone", s.path)
         is SyncPlan.Step.Take -> listOf("take", s.path, text(s.version), s.republish)
         is SyncPlan.Step.Agree -> listOf("agree", s.path, text(s.version))
-        is SyncPlan.Step.Conflict -> listOf("conflict", s.path, metas(s.local), text(s.remote), text(s.base), s.localWins)
+        is SyncPlan.Step.Conflict -> listOf("conflict", s.path, metas(s.local), text(s.remote), text(s.base), s.localWins, s.apart)
     }
 
-    private fun askPlan(a: Asking, name: String, base: Map<String, Version>, local: Map<String, SyncPlan.LocalMeta>, remote: Map<String, Version>) =
-        a.ask(name, "plan", "base" to texts(base), "local" to local.mapValues { metas(it.value) }, "remote" to texts(remote)) { SyncPlan.plan(base, local, remote).map(::step) }
+    private fun askPlan(a: Asking, name: String, base: Map<String, Version>, local: Map<String, SyncPlan.LocalMeta>, remote: Map<String, Version>, me: String = "a") =
+        a.ask(name, "plan", "base" to texts(base), "local" to local.mapValues { metas(it.value) }, "remote" to texts(remote), "me" to me) { SyncPlan.plan(base, local, remote, me).map(::step) }
 
     private fun plans(a: Asking) {
         val seen = { m: Map<String, Long>, bases: List<String> -> GuideHistory(m, bases) }
@@ -150,15 +150,28 @@ internal object ParitySync {
         val names = listOf("b", "B", "a/b", "a", "\u00e9", "\ud83c\udccf", "\uff5e", "a.b")
         askPlan(a, "steps in the order of their names", names.take(3).associateWith { Version("x", 1, "a") }, names.drop(2).associateWith { SyncPlan.LocalMeta("y", 2) }, names.take(6).associateWith { Version("y", 3, "b") })
         for ((i, drawn) in ParityStir.made("plan") { _, r -> listOf(world(r)) }.withIndex()) askPlan(a, "drawn $i", drawn.first, drawn.second, drawn.third)
+        // What is no guide, each device having published its own (B900): whose the one agreed is, and what is here now.
+        val item = "webs/1.json"
+        for ((name, by) in listOf("made here" to "a", "taken from another" to "c")) for ((what, l) in listOf("as it was agreed" to "x", "changed since" to "z", "deleted since" to null)) {
+            val here = l?.let { mapOf(item to SyncPlan.LocalMeta(it, 60)) }.orEmpty()
+            val ours = Version("x", 50, by, guide = seen(mapOf("a" to 4L), listOf("w", "v")))
+            val theirs = Version("y", 55, "b", guide = seen(mapOf("b" to 4L), listOf("v")))
+            for ((of, r) in listOf(
+                "theirs unseen" to theirs, "theirs unseen and earlier" to theirs.copy(at = 45), "theirs a deletion" to theirs.copy(hash = "", deleted = true), "theirs made of the same content" to theirs.copy(guide = seen(mapOf("b" to 4L), listOf("x"))),
+                "theirs what this was made of" to theirs.copy(hash = "w"), "theirs made with this in it" to theirs.copy(guide = seen(mapOf(by to 50L), listOf("x"))), "theirs with no history" to theirs.copy(guide = null),
+                "theirs made over one with none, before" to theirs.copy(guide = seen(mapOf("" to 49L), emptyList())), "theirs made over one with none, after" to theirs.copy(guide = seen(mapOf("" to 50L), emptyList())), "nothing in common" to theirs.copy(guide = seen(emptyMap(), emptyList())),
+            )) askPlan(a, "one $name, $what, $of", mapOf(item to ours), here, mapOf(item to r))
+            askPlan(a, "a deletion $name, $what, theirs unseen", mapOf(item to ours.copy(hash = "", deleted = true)), here, mapOf(item to theirs))
+        }
     }
 
-    private fun history(r: SplitMix) = GuideHistory(listOf("a", "b", "c").filter { r.below(2) == 0 }.associateWith { r.below(30).toLong() }, List(r.below(4)) { "h${r.below(5)}" })
+    private fun history(r: SplitMix) = GuideHistory(listOf("a", "b", "c").filter { r.below(2) == 0 }.associateWith { r.below(30).toLong() } + (if (r.below(4) == 0) mapOf("" to r.below(30).toLong()) else emptyMap()), List(r.below(4)) { "h${r.below(5)}" })
     private fun version(r: SplitMix, guide: Boolean): Version = r.below(5).let { k -> Version(if (k == 0) "" else "h${r.below(5)}", r.below(30).toLong(), listOf("a", "b", "c")[r.below(3)], k == 0, if (guide && r.below(5) > 0) history(r) else null) }
 
     private fun world(r: SplitMix): Triple<Map<String, Version>, Map<String, SyncPlan.LocalMeta>, Map<String, Version>> {
         val paths = (1..12).map { if (it % 3 > 0) "ai/guides/d$it.book.json" else "webs/$it.json" }
         fun <T> some(make: (Boolean) -> T): Map<String, T> = paths.filter { r.below(5) > 0 }.associateWith { make(it.startsWith("ai/")) }
-        return Triple(some { version(r, it) }, some { SyncPlan.LocalMeta("h${r.below(5)}", r.below(30).toLong()) }, some { version(r, it) })
+        return Triple(some { version(r, it || r.below(3) > 0) }, some { SyncPlan.LocalMeta("h${r.below(5)}", r.below(30).toLong()) }, some { version(r, it || r.below(3) > 0) })
     }
 
     private fun histories(a: Asking) {
@@ -170,6 +183,18 @@ internal object ParitySync {
         fun after(name: String, vararg of: Version?) = a.ask("an edit made over $name", "after", "of" to of.map(::text)) { text(Version(guide = GuideHistory.after(*of))) }
         after("nothing", null, null); after("one", one); after("two", one, two); after("two, the other way", two, one); after("the same twice", one, null, one); after("one deleted", gone, one); after("one with twenty ancestors", many, two)
         after("one that says less of itself than its history", one.copy(at = 3)); after("one from before guides merged", Version("x", 10, "a"), two); after("one at the least time", Version("x", Long.MIN_VALUE, "a"))
+        fun of(name: String, path: String, vararg of: Version?) = a.ask(name, "of", "path" to path, "of" to of.map(::text)) { text(Version(guide = GuideHistory.of(path, *of))) }
+        val long = Version("0123456789abcdef", 10, "a", guide = g(mapOf("b" to 3L), listOf("fedcba9876543210", "0123456789abzzzz", "v")))
+        val none = Version("0011223344556677", 9, "c")
+        for ((what, path) in listOf("a guide" to BOOK, "what is no guide" to "webs/1.json")) {
+            of("the history of $what made over two", path, long, two); of("the history of $what made over one with none", path, long, none); of("the history of $what made over two with none", path, none, none.copy(at = 12)); of("the history of $what made over nothing", path, null, null)
+            of("the history of $what made over one that was made over one with none", path, two.copy(guide = g(mapOf("" to 11L), emptyList())), none); of("the history of $what made over many", path, many, long)
+            a.ask("what two of $what both came from", "common", "path" to path, "of" to listOf(text(long), text(two.copy(guide = g(emptyMap(), listOf("v", "0123456789ab", "fedcba9876543210")))))) { GuideHistory.common(path, long, two.copy(guide = g(emptyMap(), listOf("v", "0123456789ab", "fedcba9876543210")))) }
+        }
+        val returned = Version("x", 30, "a", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))
+        val beyond = Version("w", 31, "b", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))
+        for ((what, path) in listOf("a guide" to BOOK, "what is no guide" to "webs/1.json")) for ((of, o, t) in listOf(Triple("one that went back", returned, beyond), Triple("the other, of one that went back", beyond, returned)))
+            a.ask("what two of $what both came from, asked of $of", "common", "path" to path, "of" to listOf(text(o), text(t))) { GuideHistory.common(path, o, t) }
         val pairs = listOf(
             one to two, one to two.copy(guide = null), one.copy(guide = null) to two, one to one.copy(device = "b"), one to two.copy(at = 7), one.copy(at = 9) to two, one.copy(at = 10) to two, gone to one, gone to gone.copy(device = "d", at = 90),
             one to two.copy(at = 8), one.copy(guide = g(emptyMap(), emptyList())) to two.copy(guide = g(emptyMap(), emptyList())), one.copy(at = Long.MIN_VALUE, guide = g(emptyMap(), emptyList())) to two,
@@ -193,7 +218,7 @@ internal object ParitySync {
         resume("one not held here", state, Manifest("a", items = mapOf(BOOK to published)), emptyMap())
         resume("one never agreed", emptyMap(), Manifest("a", items = mapOf(BOOK to published)), mapOf(BOOK to "z"))
 
-        fun peers(name: String, state: Map<String, Version>, vararg of: Manifest) = a.ask(name, "peers", "state" to texts(state), "of" to of.map(::text)) { texts(GuideHistory.peers(of.toList(), state).toSortedMap()) }
+        fun peers(name: String, state: Map<String, Version>, vararg of: Manifest) = a.ask(name, "peers", "state" to texts(state), "of" to of.map(::text), "me" to "a") { texts(GuideHistory.peers(of.toList(), state, "a").toSortedMap()) }
         fun m(d: String, v: Version, path: String = BOOK) = Manifest(d, items = mapOf(path to v))
         val ours = Version("y", 30, "a", guide = g(mapOf("a" to 10L), listOf("x")))
         val theirs = Version("z", 20, "b", guide = g(mapOf("a" to 10L), listOf("x")))
@@ -207,6 +232,8 @@ internal object ParitySync {
         peers("a listing older than this device's last, and another's newer", mapOf(BOOK to ours), m("b", theirs.copy(at = 31)))
         peers("nothing listed", mapOf(BOOK to ours))
         peers("a file that is no guide", mapOf("webs/1.json" to ours), m("a", ours, "webs/1.json"), m("b", theirs, "webs/1.json"))
+        peers("one that is no guide, taken from another", mapOf("webs/1.json" to ours.copy(device = "c")), m("a", ours.copy(device = "c"), "webs/1.json"), m("b", theirs, "webs/1.json"))
+        peers("one that is no guide, a stale listing", mapOf("webs/1.json" to ours.copy(guide = g(mapOf("b" to 20L), emptyList()))), m("b", theirs, "webs/1.json"))
         peers("a guide agreed before guides merged", mapOf(BOOK to ours.copy(guide = null)), m("a", ours.copy(guide = null)), m("b", theirs))
         for ((i, w) in ParityStir.made("peers") { _, r -> listOf(List(1 + r.below(3)) { k -> Manifest(listOf("a", "b", "c")[k], items = world(r).first) } to r) }.withIndex()) {
             val (ms, r) = w
@@ -267,6 +294,19 @@ internal object ParitySync {
         ask("no base", null, base, base.replace("PAPER", "INK").replace("[1]", "[9]"))
         ask("an object where there was none", "{\"a\":1}", "{\"a\":{\"x\":1}}", "{\"a\":{\"y\":1}}")
         ask("an object against a value", "{\"a\":{\"x\":1}}", "{\"a\":{\"x\":2}}", "{\"a\":3}")
+        // Lists of things with ids (B143), and what looks like one and is none.
+        fun things(of: String) = "{\"games\":[" + of.split(' ').filter { it.isNotEmpty() }.joinToString(",") { val (id, n) = it.split('=').let { (it + "0").take(2) }; "{\"id\":\"$id\",\"n\":$n,\"in\":{\"${n}x\":1}}" } + "]}"
+        for ((name, b, l, r) in listOf(
+            listOf("one added on each side", "a b", "a b here", "a b there"), listOf("one added before the others, and one between", "a b", "here a b", "a there b"), listOf("one taken out here", "a b c", "a c", "a b c there"),
+            listOf("one taken out on both", "a b c", "a c", "a c d"), listOf("one taken out here and changed there", "a b", "a", "a b=2"), listOf("one changed on each side", "a b", "a=1 b", "a b=2"), listOf("one changed on both", "a b", "a=1 b", "a=2 b"),
+            listOf("the same one added on both, each its own way", "a", "a n=1", "a n=2"), listOf("another order", "a b c", "c b a", "a b c there"), listOf("everything taken out here", "a b", "", "a b there"), listOf("two that are one", "a b", "a a", "a b there"),
+        )) ask("a list of things: $name", things(b), things(l), things(r))
+        ask("a list of things, with no base", null, things("a here"), things("a there"))
+        ask("a list of things, looked at one level", things("a b"), things("a=1 b"), things("a b=2 there"), 1)
+        ask("a list of things, two levels down", "{\"p\":${things("a b")}}", "{\"p\":${things("a=1 b here")}}", "{\"p\":${things("a b=2 there")}}")
+        for ((name, one) in listOf("a number" to "{\"id\":3}", "nothing" to "{\"id\":null}", "none" to "{\"n\":1}", "itself a word" to "\"a\""))
+            ask("a list of things, the id of one $name", things("a"), things("a here"), things("a there").replace("]", ",$one]"))
+        ask("a list of things, the base another kind of thing", "{\"games\":[1,2]}", things("a here"), things("a there"))
         ask("the order of the keys", "{\"z\":1,\"y\":1}", "{\"b\":1,\"a\":1}", "{\"c\":1,\"a\":2,\"z\":2}")
         ask("a number written two ways", "{\"a\":1}", "{\"a\":1.0}", "{\"a\":1}")
         ask("a null is a value", "{\"a\":1}", "{\"a\":null}", "{\"a\":1}")
@@ -320,6 +360,9 @@ internal object ParitySync {
             Triple("one id twice", base, list(s("a"), s("a", brief = "Again"), s("b")) to list(s("a", brief = "First"), s("a", brief = "Last"), s("b"))),
             Triple("a side that does not read", base, "{}" to base), Triple("an entry that does not read", base, list(s("a"), "{\"id\":\"c\"}") to base), Triple("a base that does not read", "x", list(s("a")) to list(s("b"))), Triple("a newer build's words", base, list(s("a", ",\"later\":[1]"), s("b")) to list(s("a", ",\"deskName\":\"Desk\""))),
             Triple("nothing", null, "[]" to "[]"),
+            // A clock that stood ahead put right on one side (B418).
+            Triple("a run put back from a clock ahead", list(s("a", ",\"lastRun\":900,\"lastConversation\":\"c9\",\"createdAt\":800")), list(s("a", ",\"lastRun\":50,\"lastConversation\":\"c9\",\"createdAt\":50")) to list(s("a", ",\"lastRun\":900,\"lastConversation\":\"c9\",\"createdAt\":800"))),
+            Triple("a run put back, and one there since", list(s("a", ",\"lastRun\":900")), list(s("a", ",\"lastRun\":50")) to list(s("a", ",\"lastRun\":60"))),
         )
         for ((name, b, sides) in schedules) both("schedules: $name", "schedules", b, sides.first, sides.second) { x, y, z, _ -> SyncMerges.schedules(x, y, z) }
         val whole = Schedules.write(listOf(json.decodeFromString(Schedule.serializer(), s("a", ",\"deskName\":\"Desk\",\"createdAt\":4"))))

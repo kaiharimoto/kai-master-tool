@@ -58,7 +58,8 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     val ai = h.ai
     val refused = duels.refused()
     val remote = duels.remoteLines
-    val guest = duels.role == Duels.NetRole.GUEST
+    // A replay a guest opens over the host's table has a log of its own (B173).
+    val guest = duels.role == Duels.NetRole.GUEST && duels.replay == null
     // Watching Ai vs Ai (the design review, finding 1): no box to type in, no cues for Ai at the person's table — the
     // log is read, not written.
     val watching = duels.spectating

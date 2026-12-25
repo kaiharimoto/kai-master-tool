@@ -115,9 +115,9 @@ internal object ParityWorldDesk {
             add(case("icon columns on area ${i + 1}", "grid", "area" to words(a), "apps" to words(counts), expect = words(counts.map { "${DeskGrid.rows(at.full.h)} ${DeskGrid.columns(it, DeskGrid.rows(at.full.h))} ${DeskGrid.width(it, at.full.h)} ${DeskGrid.area(at, it).iconColumns} ${DeskGrid.columns(it, 0)}" })))
         }
         // Icons where they stand on desktops of every height, moved ones among them, and where a tile let go is put.
-        val own = listOf("files" to (0 to 1), "editor" to (1 to 2), "browser" to (9 to 0), "app:a3" to (0 to 7), "nobody" to (2 to 0), "effects" to (1 to 0))
+        val own = listOf("files" to (0 to 1), "editor" to (1 to 2), "browser" to (9 to 0), "app:a3" to (0 to 7), "nobody" to (2 to 0), "effects" to (1 to 0), "files" to (1 to 0), "browser" to (0 to 1), "nobody" to (0 to 1))
         for ((i, h) in listOf(12.0, 335.9, 336.0, 588.0, 640.0, 655.9, 656.0, 748.0, 1301.5).withIndex()) for (w in listOf(100.0, 471.9, 1024.0)) {
-            val moved = own.drop(i % 3).take(2 + i % 4)
+            val moved = own.drop(i).take(2 + i % 4)
             val drops = listOf(-90.0 to -300.0, 16.0 to 16.0, 63.9 to 55.9, 64.0 to 56.0, 112.0 to 284.0, 208.0 to 300.0, 700.0 to 540.0, 5000.0 to 5000.0)
             add(case("icons on $w x $h", "icons", "w" to JsonPrimitive("$w"), "h" to JsonPrimitive("$h"), "made" to words(List(i * 2) { "app:a$it" }), "own" to steps(moved.map { (app, at) -> listOf(app, "${at.first}", "${at.second}") }), "drops" to steps(drops.map { (x, y) -> listOf("$x", "$y") }), expect = words(
                 listOf("${DeskGrid.built(h)} ${DeskGrid.left(2)} ${(0..3).map { DeskGrid.top(it, h) }}") +

@@ -88,6 +88,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a word with spaces round it not read",
     },
     Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "!self.first.is_empty() || !self.second.is_empty()",
+        to: "self.first.sided() || self.second.sided()",
+        what: "a reason alone no start",
+    },
+    Mutant {
         lane: "siding-edits",
         file: SIDING,
         from: "picks.remove(old);\n        }\n        picks.push(at);",

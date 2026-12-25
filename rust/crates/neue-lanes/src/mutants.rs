@@ -2596,6 +2596,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "backup-paths",
+        file: "crates/neue-core/src/backup/mod.rs",
+        from: "let free = |name: &String| !taken.contains(name);",
+        to: "let free = |name: &String| taken.first() != Some(name);",
+        what: "a backup written over one of the same minute",
+    },
+    Mutant {
+        lane: "backup-paths",
         file: PATHS,
         from: "    \"lab\",\n",
         to: "",
@@ -2621,6 +2628,27 @@ pub const MUTANTS: &[Mutant] = &[
         from: "s.is_empty() || s == \".\" || s == \"..\" || s.starts_with('.')",
         to: "s.is_empty() || s == \".\" || s == \"..\"",
         what: "a hidden name written from a backup",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "part.split('.').next().unwrap_or(part).trim_end_matches(' ')",
+        to: "part.trim_end_matches(' ')",
+        what: "a file called con.js written on Windows, which has none",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "            || part.ends_with(['.', ' '])\n",
+        to: "",
+        what: "a name that ends in a dot written on Windows, which leaves the dot out",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "    \"lpt\\u{b3}\",\n",
+        to: "    \"lpt0\",\n",
+        what: "a device of Windows' with a raised digit taken for a file",
     },
     Mutant {
         lane: "backup-paths",

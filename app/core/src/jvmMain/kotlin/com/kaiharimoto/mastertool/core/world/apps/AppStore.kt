@@ -98,6 +98,8 @@ class AppStore(private val world: File) {
 
     fun writeState(slug: String, json: String) {
         AppCodec.stateProblem(json)?.let { throw IllegalArgumentException(it) }
+        // A write that comes late, once the app is deleted, would make its folder again for the next of that name (B655).
+        manifest(slug) ?: throw IllegalArgumentException("there is no app “$slug”")
         write(file(slug, AppPaths.STATE), json)
     }
 

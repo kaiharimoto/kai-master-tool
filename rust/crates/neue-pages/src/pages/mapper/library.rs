@@ -168,7 +168,7 @@ impl Sheet<'_> {
             width -= self.px(380.0) + gutter;
         }
         let above = vec![
-            self.ask_bar(boards.len()),
+            self.ask_bar(boards.len(), width),
             if moment == Moment::Uncounted { self.uncounted_note() } else { self.depth_strip() },
         ];
         let taken: i32 = above.iter().map(|node| tall(node, width)).sum();
@@ -196,8 +196,8 @@ impl Sheet<'_> {
         if self.phone { 16.0 } else { 24.0 }
     }
 
-    /// `AskBar`: what to ask of a board in one press, what narrows the library, the order and how it is shown.
-    fn ask_bar(&self, boards: usize) -> Node {
+    /// `AskBar`: what to ask of a board in one press, what narrows the library, the order and how it is shown, `width` pixels wide.
+    fn ask_bar(&self, boards: usize, width: i32) -> Node {
         let (m, q) = (self.m, self.m.query());
         let asked = mapper_view::ask_of(&q.weights.0);
         let mut asks = vec![self.label("Lead with")];
@@ -245,18 +245,18 @@ impl Sheet<'_> {
                 self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{SHOW}{place}")))
             };
             let ways = Node::row(0, Bias::CENTER, words.into_iter().enumerate().map(row).collect());
-            vec![order.weighted(1.0, true), ways]
+            self.line(8.0, vec![order.weighted(1.0, true), ways])
         } else {
             let at = Order::ENTRIES.iter().position(|order| *order == m.order);
-            let mut row = vec![self.label("Order"), self.choice_row(at, &orders, ORDER)];
-            row.extend(self.cap(&[DeskAction::MapperOrder]));
-            row.push(Node::space().weighted(1.0, true));
+            let mut order = vec![self.label("Order"), self.choice_row(at, &orders, ORDER)];
+            order.extend(self.cap(&[DeskAction::MapperOrder]));
             let at = Show::ALL.iter().position(|show| *show == shown);
-            row.extend([self.label("Show"), self.choice_row(at, &Show::ALL.map(Show::words), SHOW)]);
-            row.extend(self.cap(&[DeskAction::MapperDenser, DeskAction::MapperLooser]));
-            row
+            let mut show = vec![self.label("Show"), self.choice_row(at, &Show::ALL.map(Show::words), SHOW)];
+            show.extend(self.cap(&[DeskAction::MapperDenser, DeskAction::MapperLooser]));
+            // Beside a board's own pane there is no room for both: the ways to show them had no width.
+            parts::ends(self.kit, width - 2 * self.px(self.margin()), self.px(8.0), order, Node::space(), show)
         };
-        let parts = vec![first, self.flow((10.0, 8.0), narrow), self.line(8.0, last)];
+        let parts = vec![first, self.flow((10.0, 8.0), narrow), last];
         let bar = self.padded(self.column(10.0, parts), self.margin(), 10.0);
         Node::column(0, Bias::START, vec![bar, self.gap(12.0)]).with(Modifier::FillMaxWidth)
     }

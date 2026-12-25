@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -96,14 +97,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun ShootoutPage(h: NeueHolders) {
     val s = h.shootout
     // The deck read afresh — the builder's while the page follows it, a chosen one when it has changed.
-    LaunchedEffect(h.builder.deckId, h.webs.loaded, h.decksReload) {
+    LaunchedEffect(h.builder.deckId, h.webs.loaded, h.decksReload, h.builder.index) {
         s.follow()
     }
     val phone = LocalPhone.current
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             when {
-                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
+                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s), barRoom = barRoom(h)) { HeaderActions(h, phone) }
                 phone -> PhoneSessionRow(h)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -125,7 +126,12 @@ fun ShootoutPage(h: NeueHolders) {
 }
 
 /** The page's width under which its deck, its opponent, Results and Trust stand on the page and not in the bar. */
-private val BAR_ROOM = 1000.dp
+private val BAR_ROOM = 1060.dp
+
+/** The same where Trust is there too, and Ai's face after it. */
+private val BAR_ROOM_TEACHING = 1200.dp
+
+internal fun barRoom(h: NeueHolders): Dp = if (h.ai.enabled && h.shootout.teachShown) BAR_ROOM_TEACHING else BAR_ROOM
 
 /** The deck, the target and the hands judged: the header's line, and the bar's while a session runs. */
 internal fun subtitle(s: Shootouts): String {
@@ -612,7 +618,8 @@ private const val TOP_WORDS = "Off the top · drawn by effects, then the turn's 
 private const val TOP_SHORT = "Off the top"
 
 /** The drawn cards' label's height. */
-private val DRAWN_LABEL = 18.dp
+@Composable
+private fun drawnLabel(): Dp = 18.dp * LocalDensity.current.fontScale
 
 /**
  * How a hand's cards stand in rows. On the desk, one row: the rated cards, a space, the drawn ones. On a phone, up to
@@ -661,14 +668,14 @@ internal fun Hand(
 ) {
     // Each card's group under it (Phase G, G.4): the band under a hand was paper, and the groups are how the deck is read.
     val roleOf: ((Int) -> String?)? = if (roles) h.shootout::roleOf else null
-    val chip = if (roleOf != null) ROLE_CHIP else 0.dp
+    val chip = if (roleOf != null) roleChip() else 0.dp
     val turn = hand.draw?.let { it to "Draw" }
     val rated = hand.opening.map { it to null } + listOfNotNull(turn.takeUnless { hand.shifted })
     val extra = hand.drawn.mapIndexed { i, id -> id to "+${i + 1}" } + listOfNotNull(turn.takeIf { hand.shifted })
     val rows = handRows(rated, extra, phone)
     val across = rows.maxOf { it.rated.size + it.drawn.size }.coerceAtLeast(1)
     val sep = if (rows.any { it.rated.isNotEmpty() && it.drawn.isNotEmpty() }) separator(gap) else 0.dp
-    val labels = if (rows.any { it.labelled }) DRAWN_LABEL else 0.dp
+    val labels = if (rows.any { it.labelled }) drawnLabel() else 0.dp
     val byWidth = (width - sep - gap * (across - 1)) / across
     val byHeight = ((height - labels - gap * (rows.size - 1)) / rows.size - chip) * CARD_RATIO
     val cardW = min(byWidth, byHeight).coerceAtLeast(24.dp)
@@ -683,7 +690,7 @@ internal fun Hand(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (row.labelled) {
                                 val words = if (hand.shifted) (if (phone) TOP_SHORT else TOP_WORDS) else if (phone) DRAWN_SHORT else DRAWN_WORDS
-                                Label(words, Modifier.height(DRAWN_LABEL - 2.dp), quiet = true)
+                                Label(words, Modifier.height(drawnLabel() - 2.dp), quiet = true)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 row.drawn.forEachIndexed { i, (id, mark) -> key("d", i, id) { HandCard(h, id, cardW, mark, roleOf?.invoke(id), decided = id == deciding, onMark = onMark) } }
@@ -712,12 +719,13 @@ internal fun HandCard(
     }
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         HandCardFace(h, id, width, mark, decided, onMark)
-        Label(role, Modifier.fillMaxWidth().height(ROLE_CHIP - 2.dp), quiet = true, align = TextAlign.Center)
+        Label(role, Modifier.fillMaxWidth().height(roleChip() - 2.dp), quiet = true, align = TextAlign.Center)
     }
 }
 
-/** A group chip's room under a card. */
-private val ROLE_CHIP = 16.dp
+/** A group chip's room under a card: a Label's line, as large as the letters are (B958). */
+@Composable
+private fun roleChip(): Dp = 16.dp * LocalDensity.current.fontScale
 
 @Composable
 private fun HandCardFace(h: NeueHolders, id: Int, width: Dp, mark: String?, decided: Boolean = false, onMark: ((Int) -> Unit)? = null) {

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.prompt
 
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryBudget
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryScope
@@ -48,7 +49,7 @@ object PromptBuilder {
         val voice: String = "",
     )
 
-    fun system(s: Setup): String = if (s.mode == "duel") duel(s) else full(s)
+    fun system(s: Setup): String = s.copy(name = OneLine.flat(s.name)).let { if (it.mode == "duel") duel(it) else full(it) }
 
     /** The game's rules in the app's own words, as a section of a prompt. */
     private val rules: String
@@ -67,7 +68,7 @@ object PromptBuilder {
         appendLine()
         appendLine("## Your job")
         appendLine(
-            "You are a helper $name sent to do one job inside Neue Master Tool, a Yu-Gi-Oh! deck builder, and report back. " +
+            "You are a helper ${OneLine.flat(name)} sent to do one job inside Neue Master Tool, a Yu-Gi-Oh! deck builder, and report back. " +
                 "Nothing you say reaches the person directly: your final message is your report, so make it complete and plain — " +
                 "the facts, the numbers, the card names, the ids. You only look: your tools read, and nothing you do changes the app.",
         )

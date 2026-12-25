@@ -9,6 +9,7 @@ use std::ffi::CString;
 use std::num::NonZeroU32;
 use std::path::Path;
 
+use glutin::api::egl::config::Config;
 use glutin::api::egl::context::PossiblyCurrentContext;
 use glutin::api::egl::device::Device;
 use glutin::api::egl::display::Display;
@@ -47,8 +48,10 @@ type Pixels = Vec<u8>;
 struct Gl {
     surface: Surface,
     skia: DirectContext,
-    _context: PossiblyCurrentContext,
-    _window: EglSurface<PbufferSurface>,
+    context: PossiblyCurrentContext,
+    window: EglSurface<PbufferSurface>,
+    display: Display,
+    config: Config,
 }
 
 impl Gl {
@@ -67,24 +70,52 @@ impl Gl {
             let attributes = ContextAttributesBuilder::new().with_context_api(gles).build(None);
             // SAFETY: the config is this display's.
             let context = unsafe { display.create_context(&config, &attributes) }.ok()?;
-            let (wide, high) = (NonZeroU32::new(SIZE.0 as u32)?, NonZeroU32::new(SIZE.1 as u32)?);
-            let size = SurfaceAttributesBuilder::<PbufferSurface>::new().build(wide, high);
-            // SAFETY: the same.
-            let window = unsafe { display.create_pbuffer_surface(&config, &size) }.ok()?;
+            let window = in_memory(&display, &config)?;
             let context = context.make_current(&window).ok()?;
             let load = |name: &str| CString::new(name).map_or(std::ptr::null(), |n| display.get_proc_address(&n));
             let mut options = ContextOptions::default();
             options.disable_tessellation_path_renderer = !tessellates;
             let mut skia = direct_contexts::make_gl(Interface::new_load_with(load)?, Some(&options))?;
-            let framebuffer = FramebufferInfo { fboid: 0, format: Format::RGBA8.into(), ..Default::default() };
-            let samples = (usize::from(config.num_samples()), usize::from(config.stencil_size()));
-            let target = backend_render_targets::make_gl(SIZE, samples.0, samples.1, framebuffer);
-            let from = SurfaceOrigin::BottomLeft;
-            let surface =
-                surfaces::wrap_backend_render_target(&mut skia, &target, from, ColorType::RGBA8888, None, None)?;
-            Some(Gl { surface, skia, _context: context, _window: window })
+            let surface = wrapped(&mut skia, &config)?;
+            Some(Gl { surface, skia, context, window, display, config })
         })
     }
+
+    /// Its surface let go of and another made on the contexts kept, in the order of `gl.rs`'s `end` and `target`: the app put
+    /// away and opened again. The new one holds a colour no page has.
+    fn again(self) -> Self {
+        let Gl { surface, mut skia, context, window, display, config } = self;
+        drop(surface);
+        skia.flush_and_submit();
+        skia.free_gpu_resources();
+        context.make_not_current_in_place().expect("let go of");
+        drop(window);
+        let window = in_memory(&display, &config).expect("another surface");
+        context.make_current(&window).expect("made current");
+        skia.reset(None);
+        let mut surface = wrapped(&mut skia, &config).expect("Skia's surface on it");
+        surface.canvas().clear(LEFT);
+        Gl { surface, skia, context, window, display, config }
+    }
+}
+
+/// What a new surface holds before anything is drawn on it.
+const LEFT: Color = Color::MAGENTA;
+
+/// A surface in memory.
+fn in_memory(display: &Display, config: &Config) -> Option<EglSurface<PbufferSurface>> {
+    let (wide, high) = (NonZeroU32::new(SIZE.0 as u32)?, NonZeroU32::new(SIZE.1 as u32)?);
+    let size = SurfaceAttributesBuilder::<PbufferSurface>::new().build(wide, high);
+    // SAFETY: the config is this display's.
+    unsafe { display.create_pbuffer_surface(config, &size) }.ok()
+}
+
+/// Skia's surface on the one that is current.
+fn wrapped(skia: &mut DirectContext, config: &Config) -> Option<Surface> {
+    let framebuffer = FramebufferInfo { fboid: 0, format: Format::RGBA8.into(), ..Default::default() };
+    let samples = (usize::from(config.num_samples()), usize::from(config.stencil_size()));
+    let target = backend_render_targets::make_gl(SIZE, samples.0, samples.1, framebuffer);
+    surfaces::wrap_backend_render_target(skia, &target, SurfaceOrigin::BottomLeft, ColorType::RGBA8888, None, None)
 }
 
 fn read(surface: &mut Surface) -> Pixels {
@@ -238,6 +269,43 @@ fn the_window_is_drawn_with_gl_as_it_is_without() {
         let of =
             format!("chessy {chessy}, foil {foil}: {many} pixels differ, by {most} at the most; squares by {apart}");
         assert!(apart < 32 && drawn(&made.0) > 200_000, "{of}");
+    }
+}
+
+/// The app put away and opened again (`shell.rs`, `end` and `begin`): a frame is asked for with nobody touching anything, though the
+/// app has no focus yet, and that first frame covers all of the new surface with what stood there before.
+#[test]
+fn a_surface_made_again_is_drawn_whole_and_unasked() {
+    let Some(mut one) = gl(TESSELLATES) else { return };
+    for look in ["light", "dark", "material"] {
+        let mut host = window(false, "off");
+        host.app.update_settings(|s| {
+            s.look = Some(look.into());
+            s.material_motion = false;
+        });
+        host.invalidate();
+        // As `Shell::draw` draws.
+        let frame = |host: &mut Host, gl: &mut Gl| {
+            let paper = host.lay_out().expect("laid out").kit.colors.paper;
+            neue_kit::grounds::page(gl.surface.canvas(), paper, None);
+            host.paint(gl.surface.canvas());
+            gl.skia.flush_and_submit();
+            read(&mut gl.surface)
+        };
+        frame(&mut host, &mut one);
+        let before = frame(&mut host, &mut one);
+        host.set_focused(false);
+        host.take_redraw();
+        host.set_hidden(true);
+        assert!(!host.take_redraw(), "{look}: nothing is drawn out of sight");
+        one = one.again();
+        host.set_hidden(false);
+        assert!(host.take_redraw(), "{look}: nobody asked for the first frame");
+        host.invalidate();
+        let after = frame(&mut host, &mut one);
+        let left = after.chunks_exact(4).filter(|p| p[..3] == [LEFT.r(), LEFT.g(), LEFT.b()]).count();
+        let (most, many) = apart(&(before, after), ALL);
+        assert!(left == 0 && most == 0, "{look}: {left} pixels never drawn, {many} drawn otherwise, by {most}");
     }
 }
 

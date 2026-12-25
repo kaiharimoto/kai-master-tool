@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxTable
 import com.kaiharimoto.mastertool.core.duel.match.CueKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 /** What is asked of Ai's seat at kai's own table (Phase E, E.3b), read off the table and the engine's priority. */
@@ -49,5 +50,18 @@ class TableCueTest {
         assertEquals(null, TableCue.of(table(summoned), 1), "kai has priority on Ai's link")
         val passed = commit(summoned, table(summoned), 0, FxMove.Pass)
         assertEquals(CueKind.RESOLVE, TableCue.of(table(passed), 1))
+    }
+
+    /** A move taken back and another made in its place: the log is as long as before, and the table is another. */
+    @Test
+    fun aMoveInTheTakenBackOnesPlaceIsAnotherTable() {
+        val g = FxRef.game(Side(hand = listOf(FxRef.PAWN)), Side(), turn = 2, active = 0).first
+        fun after(delta: Int) = g.act(DuelAction.Lp(0, delta), 0).game
+        val first = after(-100)
+        val second = first.undoMove().act(DuelAction.Lp(0, -200), 0).game
+        assertEquals(first.cursor, second.cursor)
+        assertNotEquals(TableCue.looked(first, CueKind.PLAY), TableCue.looked(second, CueKind.PLAY))
+        assertEquals(TableCue.looked(first, CueKind.PLAY), TableCue.looked(after(-100), CueKind.PLAY))
+        assertNotEquals(TableCue.looked(first, CueKind.PLAY), TableCue.looked(first, CueKind.CHAIN))
     }
 }

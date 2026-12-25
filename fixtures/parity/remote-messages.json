@@ -200,12 +200,12 @@
 {"name":"log-line 198","input":{"op":"log-line","name":null,"ok":false,"why":""},"expect":"Remote: an unknown phone: refused"},
 {"name":"log-line 199","input":{"op":"log-line","name":null,"ok":false,"why":" "},"expect":"Remote: an unknown phone: refused"},
 {"name":"log-line 200","input":{"op":"log-line","name":null,"ok":false,"why":"no pin"},"expect":"Remote: an unknown phone: refused (no pin)"},
-{"name":"log-line 201","input":{"op":"log-line","name":"Phone 0","ok":true,"why":""},"expect":"Remote: Phone 0: accepted"},
-{"name":"log-line 202","input":{"op":"log-line","name":"Phone 0","ok":true,"why":" "},"expect":"Remote: Phone 0: accepted"},
-{"name":"log-line 203","input":{"op":"log-line","name":"Phone 0","ok":true,"why":"no pin"},"expect":"Remote: Phone 0: accepted (no pin)"},
-{"name":"log-line 204","input":{"op":"log-line","name":"Phone 0","ok":false,"why":""},"expect":"Remote: Phone 0: refused"},
-{"name":"log-line 205","input":{"op":"log-line","name":"Phone 0","ok":false,"why":" "},"expect":"Remote: Phone 0: refused"},
-{"name":"log-line 206","input":{"op":"log-line","name":"Phone 0","ok":false,"why":"no pin"},"expect":"Remote: Phone 0: refused (no pin)"},
+{"name":"log-line 201","input":{"op":"log-line","name":"Phone 0","ok":true,"why":""},"expect":"Remote: a paired phone: accepted"},
+{"name":"log-line 202","input":{"op":"log-line","name":"Phone 0","ok":true,"why":" "},"expect":"Remote: a paired phone: accepted"},
+{"name":"log-line 203","input":{"op":"log-line","name":"Phone 0","ok":true,"why":"no pin"},"expect":"Remote: a paired phone: accepted (no pin)"},
+{"name":"log-line 204","input":{"op":"log-line","name":"Phone 0","ok":false,"why":""},"expect":"Remote: a paired phone: refused"},
+{"name":"log-line 205","input":{"op":"log-line","name":"Phone 0","ok":false,"why":" "},"expect":"Remote: a paired phone: refused"},
+{"name":"log-line 206","input":{"op":"log-line","name":"Phone 0","ok":false,"why":"no pin"},"expect":"Remote: a paired phone: refused (no pin)"},
 {"name":"words 207","input":{"op":"words"},"expect":["a message of a kind this desk does not read: update Neue on the desk","remote/devices.json","ph#7","yes","no","assume","pause","resume","confirm","keep","undo","agree","PRIORITY","DEEPER","QUESTION","WRONG","ENOUGH","pause","resume","start","pause","stop"]},
 {"name":"values 208","input":{"op":"values"},"expect":[["assume","/inside"],[20,8000,10,8],[300000,120000]]}
 ]}

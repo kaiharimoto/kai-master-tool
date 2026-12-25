@@ -72,6 +72,12 @@ class LoungeProbeTest {
         assertEquals(Verdict.FAIL, read(null).verdict)
     }
 
+    /** B133: what answers with something else where a word belongs is told from nothing answering. */
+    @Test
+    fun whatIsNoLoungeIsSaidToAnswer() {
+        for (body in listOf("""{"lounge":{"a":1}}""", """{"lounge":[1]}""", """{"lounge":1,"n":{}}""")) assertTrue("answers at" in read(200, body).words, body)
+    }
+
     @Test
     fun cloudflaredHasAnInstallLineForEachComputer() {
         assertTrue("winget" in LoungeProbe.installLine(DesktopOs.WINDOWS)!!)

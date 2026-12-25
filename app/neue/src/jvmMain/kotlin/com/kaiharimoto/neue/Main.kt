@@ -265,6 +265,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         }
     }
     LaunchedEffect(windowState) {
+        // Nothing of where it stands before the settings are read: the place it was left at would be the one it opens at (B573).
+        snapshotFlow { h.neue.ready }.first { it }
         snapshotFlow { Triple(windowState.position, windowState.size, windowState.placement) }
             .collectLatest { (position, size, placement) ->
                 delay(600)
