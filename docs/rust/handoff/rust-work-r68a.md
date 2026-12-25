@@ -401,3 +401,11 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   The test reads 20,000 numbers joined by commas, and ran out of its stack before.
 - **Two fixtures written with these are not of these**: `backup-paths` (`freeName`, B1064) and `guide-export` (a chapter whose name only begins with "swarm")
   stood behind their exporters at `330065ae54`, so `ParityFixturesTest` would have failed there. Rust gives the new answers.
+
+## The walk of 330065ae54 (run 51814147697)
+
+- **Windows** walks whole, 70 answers, and passes its night of 12 hours, 756 calls, for the first time. It goes past the close that failed in the
+  run before, and no tunnel is left. That the number then was another program's fits with this; it was not itself seen.
+- **Its memory** is private bytes, which say what the process holds: 21 MB at first, 126 at most (4.0 h), and down to 60 to 67 a real minute and
+  more after Chessy came, as her whole pictures go. The same at each later start: 108 or 109, then 43 to 50. So what the app lets go of there is given back.
+- **The Mac with Apple's chip was not walked**: GitHub had no machine for it. Its second reading is still owed, and so is `vmmap`'s.
