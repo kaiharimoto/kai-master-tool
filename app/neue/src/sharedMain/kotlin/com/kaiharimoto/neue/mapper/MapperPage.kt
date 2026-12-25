@@ -95,6 +95,7 @@ import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.pages.PageHeader
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
@@ -117,6 +118,9 @@ import kotlin.math.max
  * Runs (dealt hands, the starter table) are the holder's ([Mappers]), off the frame thread, with their progress and Stop.
  * Master UI throughout: paper and ink, the cards the only colour, and nothing moves but them.
  */
+/** The page's width under which its tabs and its turns stand on the page and not in the bar. */
+private val BAR_ROOM = 1080.dp
+
 @Composable
 fun MapperPage(h: NeueHolders) {
     val m = h.mapper
@@ -125,7 +129,7 @@ fun MapperPage(h: NeueHolders) {
     val phone = LocalPhone.current
     val moment = moment(h)
     Column(Modifier.fillMaxSize()) {
-        PageHeader(numeral = 10, title = "Gameplay Mapper", subtitle = subtitle(h)) { HeaderActions(h, phone) }
+        PageHeader(numeral = 10, title = "Gameplay Mapper", subtitle = subtitle(h), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
         // Puzzles are positions, not the deck's boards: no deck's runs over them.
         if (m.tab != MapperTab.PUZZLES && m.tab != MapperTab.TRAINING) RunLine(h, phone, moment)
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -474,15 +478,18 @@ private fun AskBar(h: NeueHolders, phone: Boolean, count: Int) {
                 Action("Weights and filters", { m.tuning = true }, opens = true)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (phone) {
+        if (phone) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choice.menu(m.order, MapperView.Order.entries, { it.words }, { m.order = it }, Modifier.weight(1f), name = "order")
                 Choice.row(m.show(count, phone = true), listOf(MapperShow.OVERVIEW, MapperShow.CARDS), { it.words }, { m.chosenShow = it })
-            } else {
+            }
+        } else {
+            // Beside a board's own pane there is no room for both: the ways to show them had no width (B953).
+            EndsOrLines(8.dp, start = {
                 Label("Order")
                 Choice.row(m.order, MapperView.Order.entries, { it.words }, { m.order = it })
                 KeyCap(keyOf(DeskAction.MAPPER_ORDER, "O"))
-                Spacer(Modifier.weight(1f))
+            }) {
                 Label("Show")
                 Choice.row(m.show(count, phone = false), MapperShow.entries, { it.words }, { m.chosenShow = it })
                 KeyCap("${keyOf(DeskAction.MAPPER_DENSER, "-")} ${keyOf(DeskAction.MAPPER_LOOSER, "=")}")

@@ -102,7 +102,7 @@ fun ShootoutPage(h: NeueHolders) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             when {
-                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
+                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s), barRoom = barRoom(h)) { HeaderActions(h, phone) }
                 phone -> PhoneSessionRow(h)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -124,7 +124,12 @@ fun ShootoutPage(h: NeueHolders) {
 }
 
 /** The page's width under which its deck, its opponent, Results and Trust stand on the page and not in the bar. */
-private val BAR_ROOM = 1000.dp
+private val BAR_ROOM = 1060.dp
+
+/** The same where Trust is there too, and Ai's face after it. */
+private val BAR_ROOM_TEACHING = 1200.dp
+
+internal fun barRoom(h: NeueHolders): Dp = if (h.ai.enabled && h.shootout.teachShown) BAR_ROOM_TEACHING else BAR_ROOM
 
 /** The deck, the target and the hands judged: the header's line, and the bar's while a session runs. */
 internal fun subtitle(s: Shootouts): String {
