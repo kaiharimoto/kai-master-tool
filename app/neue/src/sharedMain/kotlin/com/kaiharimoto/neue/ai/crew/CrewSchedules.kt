@@ -73,7 +73,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         scope.launch {
             // not ambient: off the frame thread: the schedules' minute tick, writing only when a schedule is due
             while (true) {
-                runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", it.message) }
+                runCatching { tick(System.currentTimeMillis()) }.onFailure { DiagnosticLog.note("schedules", "the minute's look failed: ${DiagnosticLog.fault(it)}") }
                 delay(TICK_MS)
             }
         }
@@ -175,7 +175,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
-                DiagnosticLog.event("Schedule ${s.id} could not start: ${Background.kind(e)}")
+                DiagnosticLog.event("Schedule ${s.id} could not start: ${DiagnosticLog.fault(e)}")
             }
         }
     }

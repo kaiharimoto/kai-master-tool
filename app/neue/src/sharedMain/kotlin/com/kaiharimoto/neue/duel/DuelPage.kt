@@ -515,6 +515,21 @@ internal fun testHand(h: NeueHolders, solo: Boolean = true) {
             openingRoll = !solo && h.neue.prefs.duel.openingRoll,
         ),
     )
+    saySeated(h)
+}
+
+/**
+ * A duel for two dealt while Ai still takes its seat's turns, as it was once set to: said as it is dealt, with a way to sit
+ * at both seats. That it plays is kept from duel to duel, so nothing else here says it (B181).
+ */
+internal fun saySeated(h: NeueHolders) {
+    val d = h.neue.prefs.duel
+    val s = h.duel.game?.state ?: return
+    if (s.solo || !d.aiPlays || !aiAtTable(h)) return
+    val who = if (d.aiPlayer == DuelPrefs.SEARCH) "Search" else h.ai.name
+    h.neue.note = Note("$who plays ${DuelWords.seatName(s, d.aiSeat)} in this duel.", action = "Play both seats", lastsMs = 12_000) {
+        h.neue.update { it.copy(duel = it.duel.copy(aiPlays = false)) }
+    }
 }
 
 /** Who sits where, with which deck: the builder's, any in the library, or — for the second seat — no one. */
@@ -561,6 +576,7 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
                         openingRoll = !solo && prefs.openingRoll,
                     ),
                 )
+                saySeated(h)
                 duels.setupOpen = false
             }, primary = true)
             }

@@ -245,3 +245,29 @@ fn a_press_elsewhere_takes_the_keys_from_a_name() {
         assert_eq!(seats(&t)[1].name, "Player 2");
     }
 }
+
+/// B181: Ai was once set to take its seat's turns; a later duel for two says that it still does, and gives a way out.
+#[test]
+fn a_duel_for_two_dealt_while_ai_still_plays_says_so() {
+    let mut t = stocked();
+    t.window.hands.app.update_settings(|s| s.ai.enabled = true);
+    let deal = |t: &mut Table, across: &str| {
+        t.click("duel:bar:new");
+        t.click("duel:setup:theirs");
+        t.choose(across);
+        t.click("duel:setup:deal");
+        t.window.hands.app.notes.said().map(|n| n.words().to_string())
+    };
+    assert_eq!(deal(&mut t, "Tin Harbour"), None, "both seats are the person's");
+    let ai = t.window.hands.app.assistant().to_string();
+    for (player, who) in [("model", ai.as_str()), ("search", "Search")] {
+        t.window.hands.app.update_settings(|s| (s.duel.ai_player, s.duel.ai_plays) = (player.into(), true));
+        assert_eq!(deal(&mut t, "No one: one player's table"), None, "one player's table has no seat for it");
+        assert_eq!(deal(&mut t, "Tin Harbour"), Some(format!("{who} plays Player 2 in this duel.")));
+        assert!(t.window.says("Play both seats"), "{:?}", t.window.said());
+        t.click("shell:note");
+        assert!(!t.window.hands.app.settings().duel.ai_plays, "{who}");
+    }
+    t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.ai_plays) = (false, true));
+    assert_eq!(deal(&mut t, "Tin Harbour"), None, "Ai is off");
+}

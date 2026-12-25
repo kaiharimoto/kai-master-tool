@@ -24,6 +24,20 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "misplay-review",
+        file: JUDGE,
+        from: "bare: decisions::matches(d, &Root::End(Vec::new()), &s),",
+        to: "bare: false,",
+        what: "a turn ended with a card still to Set not judged",
+    },
+    Mutant {
+        lane: "misplay-review",
+        file: JUDGE,
+        from: "bare: decisions::matches(d, &Root::End(Vec::new()), &s),",
+        to: "bare: true,",
+        what: "ending with nothing Set weighed for everybody",
+    },
+    Mutant {
+        lane: "misplay-review",
         file: DEC,
         from: "e.group == first.group && e.seat == first.seat",
         to: "e.group == first.group",

@@ -394,6 +394,7 @@ fn does(w: &mut Window, cards: &[Card], step: &Value) {
             library::save_builder(app).expect("kept");
             app.builder.new_deck();
         }
+        "save" => assert!(library::save_builder(app).is_ok()),
         "load" => assert!(library::load(app, DECK)),
         _ => panic!("no step {kind}"),
     }

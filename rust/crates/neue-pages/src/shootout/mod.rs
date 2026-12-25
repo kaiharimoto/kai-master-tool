@@ -658,14 +658,15 @@ impl Shootouts {
 
     // ---- the deck and its target ---------------------------------------------------------------------------------
 
-    /// The page is turned to, or the builder's deck changed under it (`follow`): what follows the builder is read afresh, and a
-    /// deck chosen by hand is when its cards, its groups or its plans are no longer the ones read (B128). Never under a
-    /// session's feet.
+    /// The page is turned to, or the builder's deck changed under it (`follow`): the deck, the builder's or one chosen by hand,
+    /// is read afresh when it is another, or its cards, its groups or its plans are no longer the ones read (B128). When nothing
+    /// has changed nothing is put away, the results on the page least of all (B129). Never under a session's feet.
     pub fn look(&mut self, app: &mut App) {
         if self.running() {
             return;
         }
-        if let (Some(deck), true) = (self.deck_id.clone(), self.stand.is_some() || self.problem.is_some()) {
+        let deck = self.deck(app).filter(|deck| self.read_deck() == Some(*deck)).map(String::from);
+        if let (Some(deck), true) = (deck, self.stand.is_some() || self.problem.is_some()) {
             if self.busy() {
                 return;
             }
