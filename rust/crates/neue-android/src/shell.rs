@@ -1029,15 +1029,9 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// A key: Back through the chain; another key of a hardware keyboard through the desk's shortcut table.
+    /// A key of a hardware keyboard, through the desk's shortcut table. Back is none of them: Java tells of it (`backPressed`).
     fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {
         let code = u32::from(key.key_code()) as i32;
-        if code == keys::BACK {
-            if key.action() == KeyAction::Up {
-                self.back();
-            }
-            return InputStatus::Handled;
-        }
         let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
         if key.action() == KeyAction::Up {
             let outcome = self.host.dispatch(Input::LetGo(Some(name)));
@@ -1272,7 +1266,7 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
-        if platform::BACK_PRESSED.swap(false, Ordering::SeqCst) {
+        for _ in 0..platform::BACK_PRESSED.swap(0, Ordering::SeqCst) {
             self.back();
         }
         self.short_of_memory();
