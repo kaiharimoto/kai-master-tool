@@ -14,7 +14,7 @@ another thing's own id.
 | The format is ported, and nothing in the app opens the file yet | 2 |
 | The Rust app opens these | 74 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 4 |
+| This device's own workings, nothing to move | 3 |
 
 ## The Rust app cannot read these yet
 
@@ -101,7 +101,7 @@ another thing's own id.
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-pages/src/seminars/files.rs` |
 | `lab/` | Trials of Ai's own workings | `neue-pages/src/lab/files.rs` |
-| `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
+| `backups/*.nmtbackup` | Backups, the version last seen, and the one a backup is owed from | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
 | `sync/state.json, seen.json, place.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
@@ -129,5 +129,4 @@ another thing's own id.
 | --- | --- |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
-| `operator/tunnel.txt` | Which tunnel program the app began, so that the next start can end one left running |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |
