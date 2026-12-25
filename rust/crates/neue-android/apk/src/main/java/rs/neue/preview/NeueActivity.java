@@ -1,5 +1,6 @@
 package rs.neue.preview;
 
+import android.annotation.SuppressLint;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
@@ -40,6 +41,8 @@ import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
+import android.window.OnBackInvokedDispatcher;
+import android.window.SystemOnBackInvokedCallbacks;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
@@ -229,6 +232,9 @@ public final class NeueActivity extends GameActivity {
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
 
+    /** Whether a press of Back began here ({@link #dispatchKeyEvent}). */
+    private boolean backDown;
+
     /**
      * Back while the app has something to close, and no longer, as {@code MainActivity}'s own. Android 16 sends an app no key for Back
      * and asks this alone; before it the key comes ({@link #dispatchKeyEvent}), and never this for the same press.
@@ -319,6 +325,13 @@ public final class NeueActivity extends GameActivity {
             }
         });
         takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
+        if (Build.VERSION.SDK_INT >= 36) {
+            // With nothing to close the app goes behind, with Android's preview of what comes. Android's own way ends the activity,
+            // whose task the launcher's icon did not begin with it, and with it Undo, the place and Ai's answer under way.
+            // `takesBack` is asked before this while it is on, being put there after it.
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this));
+        }
         getOnBackPressedDispatcher().addCallback(this, takesBack);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         // An activity made again has the first one's intent still, and a deck saved since: the scene is put there once.
@@ -1284,23 +1297,26 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
+    // Android's own asking is answered too, where it asks (`takesBack` and the one beside it): lint knows only the other half.
+    @SuppressLint("GestureBackNavigation")
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        // Android 16 asks for Back by `takesBack` and sends no key for it, but for the end of a press that put the keyboard away: that
-        // press is spent, and would close the page under it as well. An app built for an older Android is sent its keys there still.
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36
-                && getApplicationInfo().targetSdkVersion >= 36) {
-            return true;
-        }
-        // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else it is the
-        // system's own, home with its predictive preview. Rust's word is newer than the callback's, which may not have come yet.
+        // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else the app goes behind
+        // what was there before it. Rust's word is newer than the callback's, which may not have come yet.
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                backDown = true;
+                return true;
+            }
+            // Android 16 asks for Back by `takesBack` and sends no key for it, but for the end of a press that put the keyboard away. An
+            // end whose beginning went elsewhere is no press of the app's: it would close the page under the keyboard as well.
+            boolean whole = backDown;
+            backDown = false;
+            if (whole && !event.isCanceled()) {
                 if (wantsBack()) {
                     backPressed();
                 } else {
-                    takesBack.setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
+                    moveTaskToBack(true);
                 }
             }
             return true;

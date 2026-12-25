@@ -53,8 +53,8 @@ unsafe extern "C" {
     safe fn _exit(status: c_int) -> !;
 }
 
-/// Whether Back has something of the app's to close (`BackChain.back`): Java hands it to the app only then, and leaves
-/// the system's own back (home, with its preview) otherwise, as Kotlin's `MainActivity` enables its callback.
+/// Whether Back has something of the app's to close (`BackChain.back`): Java hands it to the app only then, and the
+/// app goes behind what was there before it otherwise, kept as it is.
 pub static WANTS_BACK: AtomicBool = AtomicBool::new(false);
 
 /// How often Back was pressed while it was the app's, and the app has not closed anything for it yet: by its key, or by Android 16's

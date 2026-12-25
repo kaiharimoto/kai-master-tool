@@ -400,8 +400,8 @@ if after "$m" NeueStart | grep -q 'android_main'; then fail "android_main ran ag
 sleep 2
 shot 7-back-from-home
 
-# 7. Back: a card held opens large; Back closes it and the app stays; Back again is the system's own, which leaves the
-# app for home with the process kept.
+# 7. Back: a card held opens large; Back closes it and the app stays; Back again leaves the
+# app for home, with the process and the activity kept.
 read -r x y <<< "$(centre card:main:2)"
 m=$(mark)
 adb shell input swipe "$x" "$y" "$x" "$y" 900
@@ -416,10 +416,10 @@ if after "$m" NeueLife | grep -q 'stopped'; then fail "the first Back left the a
 shot 8-back-closed
 m=$(mark)
 adb shell input keyevent KEYCODE_BACK
-expect "$m" NeueLife 'stopped' 10 "Back with nothing to close is the system's: the app left the screen"
+expect "$m" NeueLife 'stopped' 10 "Back with nothing to close: the app left the screen"
 sleep 2
 if alive; then pass "the process kept"; else fail "the process is gone after Back"; fi
-if after "$m" NeueLife | grep -q 'destroyed'; then note "- the activity was destroyed by the system's back"; fi
+if after "$m" NeueLife | grep -q 'destroyed'; then fail "Back ended the activity: Undo, the place and Ai's answer went with it"; else pass "the activity kept behind"; fi
 shot 9-back-home
 
 # 8. Opened afresh: the app's process ended and started again opens on the deck it saved, from its own store.

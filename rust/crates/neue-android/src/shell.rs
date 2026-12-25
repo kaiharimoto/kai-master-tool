@@ -444,6 +444,13 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     }
 }
 
+/// Android told that a frame stands on the surface, where it waits for one. One that was not put there is not said.
+fn tells_drawn(app: &AndroidApp) {
+    if platform::REDRAW.swap(false, Ordering::SeqCst) {
+        asks::ask(app, what::DRAWN, "", "");
+    }
+}
+
 /// How far the copy was, the window's size and its insets, as its page was drawn.
 type Drew = (Far, (i32, i32), (i32, i32, i32, i32));
 
@@ -495,6 +502,7 @@ impl Copying<'_> {
         let words = waiting::words(now.0, false);
         waiting::paint(target.skia.canvas(), self.fonts, (target.size, density), now.2, &words);
         gl.present(target)?;
+        tells_drawn(app);
         self.drawn = Some(now);
         Ok(())
     }
@@ -1425,11 +1433,9 @@ impl Shell {
         }
         let Some(gl) = self.gl.as_mut() else { return };
         let Some(target) = self.target.as_ref() else { return };
-        if let Err(why) = gl.present(target) {
-            say(FRAME, &why);
-        }
-        if platform::REDRAW.swap(false, Ordering::SeqCst) {
-            asks::ask(&self.app, what::DRAWN, "", "");
+        match gl.present(target) {
+            Ok(()) => tells_drawn(&self.app),
+            Err(why) => say(FRAME, &why),
         }
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
         if !log::is_watched() {

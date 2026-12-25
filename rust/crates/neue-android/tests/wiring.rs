@@ -308,8 +308,11 @@ fn back_is_asked_for_where_no_key_says_it() {
         "getOnBackPressedDispatcher().addCallback(this, takesBack);",
         "new OnBackPressedCallback(false) { @Override public void handleOnBackPressed() { backPressed(); } };",
         "case BACK: takesBack.setEnabled(\"on\".equals(first)); break;",
-        "event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36 && getApplicationInfo().targetSdkVersion >= 36) { return true; }",
-        "if (wantsBack()) { backPressed(); } else { takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed(); }",
+        // The end of a press that began over the keyboard is none of the app's; and with nothing to close the activity is kept.
+        "if (event.getAction() == KeyEvent.ACTION_DOWN) { backDown = true; return true; }",
+        "boolean whole = backDown; backDown = false; if (whole && !event.isCanceled()) {",
+        "if (wantsBack()) { backPressed(); } else { moveTaskToBack(true); }",
+        "OnBackInvokedDispatcher.PRIORITY_DEFAULT, SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this));",
     ] {
         assert_eq!(java.matches(line).count(), 1, "{line}");
     }
@@ -335,7 +338,7 @@ fn android_is_told_when_the_page_is_drawn() {
     let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
     for line in [
         "waiting.add(finished); surfaceRedrawNeeded(holder);",
-        "main.postDelayed(late, 1000);",
+        "if (waiting.size() == 1) { main.postDelayed(late, 1000); }",
         "case DRAWN: drawn(); break;",
     ] {
         assert_eq!(java.matches(line).count(), 1, "{line}");
@@ -343,7 +346,11 @@ fn android_is_told_when_the_page_is_drawn() {
     let shell = shell();
     let draw = shell.split("fn draw(&mut self) {").nth(1).expect("it draws");
     let at = |line: &str| draw.find(line).expect(line);
-    // Shown first, then said; and said on a device nobody watches as on the walk's.
-    assert!(at("gl.present(target)") < at("if platform::REDRAW.swap(false, Ordering::SeqCst)"));
-    assert!(at("asks::ask(&self.app, what::DRAWN, \"\", \"\")") < at("if !log::is_watched()"));
+    // Said of a frame that was shown, by both pages, and on a device nobody watches as on the walk's.
+    assert!(at("match gl.present(target) { Ok(()) => tells_drawn(&self.app),") < at("if !log::is_watched()"));
+    assert_eq!(shell.matches("gl.present(target)?; tells_drawn(app);").count(), 1);
+    assert!(
+        shell
+            .contains("if platform::REDRAW.swap(false, Ordering::SeqCst) { asks::ask(app, what::DRAWN, \"\", \"\"); }")
+    );
 }

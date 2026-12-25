@@ -271,12 +271,15 @@ class Versions(day.Day):
             return
         if self.here:
             return
-        was = phone.pid()
+        was, since = phone.pid(), phone.mark()
         does()
         left = phone.comes(phone.left, 6)
         now = phone.pid()
         self.held(left and bool(was) and now == was, f"Back by {how} with nothing open {'leaves the app' if left else 'does nothing'}"
                   + ("" if now == was else f", and its process was {was or 'none'} and is {now or 'none'}"))
+        if left:
+            kept = not phone.says("NeueLife", "destroyed", since, 3)
+            self.held(kept, "the app is kept behind as it was" if kept else "the activity ended with it: Undo, the place and Ai's answer are gone")
         phone.front()
         self.held(phone.stands("card:main:0", 20) and phone.page()["total"] == self.cards,
                   f"opened again it holds {phone.page()['total']} cards")

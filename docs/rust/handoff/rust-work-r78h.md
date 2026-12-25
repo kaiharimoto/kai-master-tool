@@ -397,3 +397,9 @@ another app (the walk's is lent by the app itself).
 *After that* (B1182, B1183 and B1184 are their numbers): the spent key asks of the app's own target too, in both apps; Kotlin's three presses are
 `BackWalkTest`, in every smoke run and alone on Android 16 with `android-smoke.yml`'s `android16` ticked, never run yet; and the versions walk keeps the
 phone's whole log as it is said (`logcat-live.txt`). Run 51864016711 is on ed7a39665, before the closer checks.
+
+*Back, read by reviewer A, and mended* (not seen on an emulator yet). The spent key no longer asks for a version: an end of a press whose beginning did not come here
+is none of the app's, in both apps. And in the Rust app Back with nothing to close ended the activity, on every version that was walked, and with it Undo, the
+place and an answer of Ai's under way; in Kotlin those live in the process. The activity goes behind now (`moveTaskToBack`; on 16 Android's own
+`moveTaskToBackCallback`, which keeps the preview of home). `walk.sh` and `versions.py` fail where it is destroyed. *By critic A:* only a frame that was
+put on the screen is told to Android, and the page over the first start's copy tells of its own.
