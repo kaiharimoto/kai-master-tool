@@ -97,3 +97,7 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - `rust-work/r76b`'s `9c45c2967` and `905c3aee6`: **yes** to each. `hunt/pages`' `33a047e22`, `1a551efe1` and `f717ac35b`: **yes** to each.
 - `hunt/pages`' `10034ee92` and `c5f300a8a` (B341, B325, B312, B311, B368): **yes**; two moved icons can still share a cell, an older fault told to its builder.
 - A seminar said "Opened the deck Untitled Deck" when a deck was saved for the first time, as opening another one does by itself: mended in both apps (`76b2c1c25`), for whoever reads it next.
+  The lead takes `rust-work/r64b`'s form of that mend, with this one's comparison by the cards alone, so `76b2c1c25` is not joined itself.
+- The guide [from nothing](../../help/from-nothing.md), at `c9be2f3b9` on `usability/practice`: **yes**, walked by its own words in the Rust app, at a desk and on a phone's window. Told: a Ritual monster is light blue and counts towards the 40.
+- `release-prep/installs`' `e952372c1`, `05a047ff7` and `cd3c097fa`, a damaged duel in play set aside: **yes** to each. `coverage` is red on that branch by an older `STORE_MARK`.
+- The checkouts that share this one's `rust/target` fill the disk after some sixty test programs: run `neue-pages`' tests twenty at a time, and delete the programs between.
