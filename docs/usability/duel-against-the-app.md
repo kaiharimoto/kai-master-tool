@@ -141,7 +141,7 @@ What they met, and what came of it:
 | The app's turn was over within a second. "I only see the result" | Slowed them | Mended here: *Slow*, 900 ms a move. Not seen by a stranger yet |
 | *Read it* left the card's menu open behind it, and the next tap banished a card | A shock; Undo mended it | A fault, B1034, both apps |
 | The end of a card's text could not be reached | Small here, and worse with a real card | A fault, B1033, both apps |
-| The app never attacks a face-down monster | "You could stall it for ever" | For whoever has the search: it cannot see the card, and guesses nothing about it |
+| The app never attacks a face-down monster | "You could stall it for ever" | B1035, open: it cannot see the card, and guesses nothing about it |
 | *Both hands face-up* in the Table menu shows the app's hand | Said as wrong | Left: it is the person's own table |
 | The app's cards can be moved by hand | Said as wrong | Left: the table is played by hand, for both seats |
 | "Shortcut, unverified" after each of its summons | Small | Open |
@@ -149,4 +149,3 @@ What they met, and what came of it:
 | The first screen says nothing of playing: Duel is under *More…* | Small | Open |
 
 **About this walk:** the friend's deck was given ordinary levels this time, and the pool fourteen plain monsters. The app's cards had no pictures, so five of them looked alike.
-

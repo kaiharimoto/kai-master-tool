@@ -19,7 +19,7 @@ go on at B1033, up to B1039. The pretend Google the strangers used is not in the
 this branch, both apps, for the first base after 1.3.7.
 **One duel against the app** (25 December): `docs/usability/duel-against-the-app.md`, a stranger on the desk before and one on a phone after. In Rust on this branch, a proposal for kai
 (277ad705f, 5bdb17eb6): *The app* in New duel (`pages/duel/setup.rs`), with a deck of plain monsters made from the pool (`plain`), so `duel_shots`' New duel and bar differ from Kotlin's on
-purpose. Apart from it, in both apps: B1033 and B1034 (e431a0721, 92f604e8a). My numbers go on at B1035.
+purpose. Apart from it, in both apps: B1033 and B1034 (e431a0721, 92f604e8a). B1035 (the search leaves face-down monsters alone) is a row, open in both. My numbers go on at B1036.
 **Next:** a stranger on the lists of changes no stranger has seen: *Ask again*, the key let go, and the app's turns at *Slow*.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
