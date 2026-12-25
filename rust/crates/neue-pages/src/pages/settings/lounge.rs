@@ -387,7 +387,8 @@ impl Sheet<'_> {
             self.dense(PASSCODE, &fields.passcode, empty, (160.0, 240.0), true),
             self.does(SAVE, "Save", fields.passcode.is_empty().then_some("Type a passcode first")),
         ];
-        parts.extend(fields.said.as_deref().map(quiet));
+        let unkept = center.is_some_and(Center::passcode_unkept);
+        parts.extend(fields.said.as_deref().filter(|_| !unkept).map(quiet));
         let parts = self.in_lines(parts);
         let help = format!(
             "What friends type to come in: at least {} characters, shared only with them. Only a hash of it is kept, with the \

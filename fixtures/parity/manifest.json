@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"208077cec0ade12afec90924a2453e5f825a1c3a","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"99b0547489fb6e3e566ddc746965447a3a1c3a67","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -38,7 +38,7 @@
 "ai-trust":{"file":"ai-trust.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval.TrustWords","cases":807,"sha256":"530a9e94254c609da2a14efc3a8a7ab375b963b1baa515c06de7753097837526"},
 "ai-video":{"file":"ai-video.json","kotlin":"com.kaiharimoto.mastertool.core.ai.video: YouTube, GeminiVideo","cases":9,"sha256":"616904539766dbaeb385e29e2404cccf7d139164a85ce4f83d24f4d534f84894"},
 "ai-windows":{"file":"ai-windows.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ContextWindows, ContextBreakdown; memory.MemoryBudget.tagged, taggedChars","cases":47,"sha256":"ff4ad1b7f3a80cf66b963290173db0e7c94d63865724946491d6dbeb76ae24a8"},
-"ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld","cases":202,"sha256":"c2e11fe503f173b19ba4fb73e39b593602a035275f98d8e94e4d2ac9c5cbd521"},
+"ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld","cases":213,"sha256":"a4a1891a19ae3fb37d607fcbb7267f040064d0e6f5c69834f3719763d65ad289"},
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":27,"sha256":"cf9b39c2610dabd1117dfbd3f9c4740e6086515ed48575f137578eab2353362f"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},
 "anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":479,"sha256":"f6cea31d6bbb23bb957be06a24fcb9516b05c5394f8e52ba57d56707107bbd16"},

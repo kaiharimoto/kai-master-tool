@@ -185,7 +185,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val folder = withContext(Dispatchers.Main) { SyncPlatform.pickFolder() } ?: return@launch",
             "fun connectWebDav(url: String, user: String, password: String, done: (String?) -> Unit) {",
             "val failed = runCatching { store.test() }.exceptionOrNull()",
-            "done(failed?.let { it.message ?: \"The server could not be reached.\" })",
+            "val why = if (failed != null) failed.message ?: \"The server could not be reached.\" else SecretStore.keep(WEBDAV_KEY, password)",
             "val query = address.trim().substringAfter('?', \"\").takeIf { \"state=\" in it && (\"code=\" in it || \"error=\" in it) } ?: return false",
             "val waiting = pasted ?: return false",
             "if (!cloud.ready || signingIn != null) return",

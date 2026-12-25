@@ -334,6 +334,37 @@ fn its_dialog_does_not_open_it_without_a_passcode() {
     assert!(open.off && open.reason.as_deref() == Some("Set a passcode first"));
 }
 
+/// B1012: "Saved" stood beside a passcode that could not be kept.
+#[test]
+fn a_passcode_that_cannot_be_kept_is_not_called_saved() {
+    let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
+    let root = t.window.hands.app.folder.clone().unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), Secrets::new(root.clone(), None));
+    t.window.go(PageId::Settings);
+    t.window.click("settings:find");
+    t.window.hands.dispatch(Input::Typed("passcode"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    let why = "The passcode could not be kept: ";
+    let saves = |t: &mut Table, kept: bool| {
+        typed(t, "settings:lounge:passcode", "a-quiet-night");
+        t.window.click("settings:lounge:passcode:save");
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while center::has_passcode(&t.window.hands.app) != kept || t.window.says("Closed") != kept {
+            assert!(std::time::Instant::now() < until, "{:?}", t.window.said());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            t.window.settled();
+        }
+        assert!(kept || t.window.mentions(why));
+        assert_eq!(t.window.mentions("Saved."), kept, "{:?}", t.window.said());
+    };
+    // A file stands where the keys' folder goes.
+    root.write("secrets", b"in the way").unwrap();
+    saves(&mut t, false);
+    root.remove_file("secrets").unwrap();
+    saves(&mut t, true);
+}
+
 /// What Ai may read and write a day at the tables; a number kept from elsewhere stands among those offered.
 #[test]
 fn a_days_tokens_are_chosen_in_the_settings() {
