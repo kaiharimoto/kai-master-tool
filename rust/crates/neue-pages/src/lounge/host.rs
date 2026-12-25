@@ -25,6 +25,7 @@ use neue_core::duel::lounge::lounge_wire::{
 };
 use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
 use neue_core::duel::lounge::rooms::Lounge;
+use neue_core::duel::net::duel_host;
 use neue_core::duel::net::duel_wire::{self, Wire};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{self, DuelResult};
@@ -129,6 +130,8 @@ pub struct LoungeHost {
     seen: HashMap<String, Seated>,
     /// How much of the log each was sent.
     sent_to: HashMap<String, usize>,
+    /// Whoever has their own Deck open on their screen: the duel and the seat it is open at, and nothing at any other.
+    looks: HashMap<String, (String, i32)>,
     /// The last move each member asked for that was answered, at the table they are at.
     heard: HashMap<String, i32>,
     /// The rooms whose table changed since everyone was told.
@@ -222,6 +225,7 @@ impl LoungeHost {
             sessions: Vec::new(),
             seen: HashMap::new(),
             sent_to: HashMap::new(),
+            looks: HashMap::new(),
             heard: HashMap::new(),
             dirty: BTreeSet::new(),
             known,
@@ -844,7 +848,7 @@ impl LoungeHost {
             return self.send(session, no_move(number, why));
         };
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
-        if self.ai_moving(&room.id) && !matches!(wire, Wire::SetWindows(_)) {
+        if self.ai_moving(&room.id) && !matches!(wire, Wire::SetWindows(_) | Wire::Look(_)) {
             let name = around.ai.as_ref().map_or("Ai", |players| players.name());
             return self.send(session, no_move(number, format!("A moment: {name} is moving")));
         }
@@ -884,6 +888,13 @@ impl LoungeHost {
                 made.table
             }
             Wire::SetWindows(w) => t.set_windows(seat, &w.windows),
+            Wire::Look(w) => {
+                self.looks.remove(me);
+                if w.open {
+                    self.looks.insert(me.to_string(), (t.game.header.id.clone(), seat));
+                }
+                t.clone()
+            }
             _ => return,
         };
         self.tables.insert(room.id.clone(), next);
@@ -936,6 +947,7 @@ impl LoungeHost {
             self.send(session, LoungeWire::Chat(Chat { room, lines }));
             self.sent_to.remove(&id);
             self.heard.remove(&id);
+            self.looks.remove(&id);
         }
         for room_id in std::mem::take(&mut self.dirty) {
             self.send_table(&room_id, around);
@@ -955,7 +967,13 @@ impl LoungeHost {
             };
             let from = self.sent_to.get(id).copied().unwrap_or(0);
             let heard = Some(self.heard.get(id).copied().unwrap_or(0));
-            let update = t.update(viewer, from, around.catalog).map(|u| duel_wire::Update { heard, ..u });
+            let looks =
+                |seat: i32| self.looks.get(id).is_some_and(|(duel, at)| (duel, *at) == (&t.game.header.id, seat));
+            let deck = match viewer {
+                Viewer::Seat(seat) if looks(seat) => Some(duel_host::deck(&t.game.state, seat, around.catalog)),
+                _ => None,
+            };
+            let update = t.update(viewer, from, around.catalog).map(|u| duel_wire::Update { heard, deck, ..u });
             updates.push((*session, id.clone(), update));
         }
         let cursor = t.game.cursor;

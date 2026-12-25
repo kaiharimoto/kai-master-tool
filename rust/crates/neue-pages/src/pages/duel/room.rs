@@ -134,6 +134,8 @@ impl Duels {
             asked: false,
             away,
         }));
+        // A pile left open was another table's.
+        self.strip = None;
         // One's own seat at the bottom; a watcher starts with the first there, and can turn the table.
         self.bottom = seat.unwrap_or(0);
         self.selection = Vec::new();
@@ -253,6 +255,7 @@ impl Duels {
     /// What the table asks of the Lounge, to be carried there.
     pub(crate) fn asks_of_room(&mut self, app: &App) -> Vec<LoungeWire> {
         self.says_what_waits(app);
+        self.looks_in_the_deck(app);
         self.net.room.as_mut().map(|room| std::mem::take(&mut room.asks)).unwrap_or_default()
     }
 

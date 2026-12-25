@@ -555,7 +555,8 @@ impl Duels {
         if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
             return Some(live);
         }
-        let played = if self.net.guest() { self.net.remote.as_ref() } else { self.game.as_ref() };
+        let played =
+            if self.net.guest() { self.net.deck.game().or(self.net.remote.as_ref()) } else { self.game.as_ref() };
         self.replay.as_ref().map(Replay::game).or(played)
     }
 
@@ -1170,7 +1171,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
-        went |= self.keep_look(app);
+        went |= self.keep_look(app) | self.looks_in_the_deck(app);
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);

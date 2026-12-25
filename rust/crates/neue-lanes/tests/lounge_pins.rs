@@ -226,6 +226,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "lounge.members.filter { it.online }.forEach { m ->",
             "if (seen[m.id] != seated) {",
             "lounge.members.filter { it.room == roomId && it.online }.forEach { m ->",
+            "is Wire.Look -> if (w.open) looks[me] = t.game.header.id to seat else looks.remove(me)",
             "private fun deckDir(member: String) = File(dir, \"decks/${member.filter { it.isLetterOrDigit() }}\")",
             "val deck = LoungeDecks.read(w.text) ?: run { s.send(LoungeWire.Refused(\"That is not a deck: a .ydk file, a .ydkx, or a ydke:// code\")); return }",
             "val id = w.id?.takeIf { deckFile(me, it)?.isFile == true } ?: run {",
@@ -292,7 +293,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "get() = room?.match?.let { it.bestOf > 1 && !it.over } != true && tableNet?.remote?.state?.let(DuelResults::ending) != null",
             "val asksFirst: String? get() = me?.let { room?.leaving(it) }?.takeIf { !over }",
             "if (w.room == null) {",
-            "if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) return",
+            "if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) { tableNet?.again(); return }",
         ],
     ),
     (

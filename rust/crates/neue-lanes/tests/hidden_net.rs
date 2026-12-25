@@ -9,6 +9,7 @@
 mod hidden;
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{self, DuelAction, Pile, Place, Zone};
@@ -16,8 +17,8 @@ use neue_core::duel::log::{DuelGame, DuelRecord};
 use neue_core::duel::lounge::lounge_talk;
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, Table};
 use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
-use neue_core::duel::net::duel_host;
 use neue_core::duel::net::duel_wire::{ALWAYS, Intent, Update, Wire};
+use neue_core::duel::net::{duel_host, duel_mirror};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::view::{DuelView, ViewCard};
@@ -222,8 +223,8 @@ fn a_refusal_says_nothing_of_the_card_it_is_about() {
                 for n in [uid, hidden] {
                     for a in tried(seat, n) {
                         let a = [a];
-                        let one = duel_host::resolve(&g.state, seat, secret, &a);
-                        let two = duel_host::resolve(&other.state, seat, secret, &a);
+                        let one = duel_host::resolve(&g.state, seat, secret, &a, None);
+                        let two = duel_host::resolve(&other.state, seat, secret, &a, None);
                         assert_eq!(one, two, "duel {k}, seat {seat}, {a:?}");
                         // By its own number, a card never shown is out of reach altogether.
                         assert!(n < 0 || one.is_err(), "duel {k}, seat {seat}, reached {a:?}");
@@ -234,4 +235,53 @@ fn a_refusal_says_nothing_of_the_card_it_is_about() {
         }
     }
     assert!(asked > 10_000, "{asked} moves tried");
+}
+
+/// What a guest is told of its own Deck, and what comes of a card named out of it, are the same whatever order the cards nobody
+/// knows the place of lie in.
+#[test]
+fn an_open_deck_says_nothing_of_its_order() {
+    let mut asked = 0;
+    for (k, r) in seeded().iter().enumerate() {
+        let mut dice = Random::new(i64::try_from(k).expect("a seed"));
+        played(r, &mut |t, from| {
+            if from % 7 != 0 {
+                return;
+            }
+            for seat in [0, 1] {
+                let at = usize::try_from(seat).expect("a seat");
+                let other = shuffled(&t.game.state, at, &mut dice);
+                let told = duel_host::deck(&t.game.state, seat, &Named);
+                assert_eq!(told, duel_host::deck(&other, seat, &Named), "duel {k}, at {from}");
+                for i in 0..told.len() {
+                    let uid = duel_mirror::name_ref(seat, i32::try_from(i).expect("a place"));
+                    let to = Place::Pile(Pile { seat, kind: PileKind::Hand, at: None });
+                    let a = [DuelAction::Move(action::Move { uid, to, pos: None, how: None, over: false })];
+                    let made = |s: &DuelState| duel_host::resolve(s, seat, t.secret(), &a, Some(&told));
+                    assert_eq!(made(&t.game.state), made(&other), "duel {k}, at {from}: {i}");
+                    assert!(made(&other).is_ok());
+                    asked += 1;
+                }
+            }
+        });
+    }
+    assert!(asked > 4_000, "{asked} cards named");
+}
+
+/// The table with a Deck's cards, but for those somebody knows the place of, in another order.
+fn shuffled(s: &DuelState, seat: usize, dice: &mut Random) -> DuelState {
+    let mut s = s.clone();
+    let mut deck = s.seats[seat].deck.to_vec();
+    let known = |uid: i32| s.seen.0.iter().any(|(of, seats)| *of == uid && !seats.0.is_empty());
+    let free: Vec<usize> = (0..deck.len()).filter(|i| !known(deck[*i])).collect();
+    for i in (1..free.len()).rev() {
+        let j = usize::try_from(dice.next_int_until(i32::try_from(i + 1).expect("a place"))).expect("a place");
+        deck.swap(free[i], free[j]);
+    }
+    let mut seats = (*s.seats).clone();
+    let mut own = (*seats[seat]).clone();
+    own.deck = Rc::new(deck);
+    seats[seat] = Rc::new(own);
+    s.seats = Rc::new(seats);
+    s
 }
