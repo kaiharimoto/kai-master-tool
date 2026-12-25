@@ -13,7 +13,9 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt",
         &[
             r#"name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)"#,
-            r#"'/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null && !InboundPath.named(name, windows) -> unnamed++"#,
+            r#"val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null"#,
+            r"file && !InboundPath.named(name, windows) -> unnamed++",
+            r"file && names.other(root, rel, clear = true) -> folded += name",
             r#"name.startsWith("decks/") ->"#,
             r#"name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), Restores.file(name, data))"#,
             r#"name.startsWith("ai/") && InboundPath.restorable(name) != null -> {"#,
@@ -59,7 +61,9 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt",
         &[
             r"fun privateToDevice(rel: String): Boolean = InboundPath.aiPrivate(rel)",
-            r"if (!path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !InboundPath.named(path, windows)) return false",
+            r"if (isFile(path) && !InboundPath.named(path, windows)) return false",
+            r"if (isFile(path) && !seen.knows(path) && other(path)) return false",
+            r"if (isFile(path) && other(path, clear = bytes != null)) {",
             r"fun worldSyncs(rel: String): Boolean =",
             r#"!rel.endsWith(".tmp") && "/.py/" !in "/$rel" && rel.split('/').none { it == ".." }"#,
         ],

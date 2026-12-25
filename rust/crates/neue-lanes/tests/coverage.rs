@@ -2005,6 +2005,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "UNNAMED",
         "in_the_way says it of a name backup-paths' named refuses; the file's own tests hold it",
     ),
+    ("store/backup.rs", "FOLDED", "in_the_way says it of a name the disk takes for another's; the file's own tests hold it"),
     ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
     ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
     ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),

@@ -17,6 +17,7 @@ use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::{sync_engine, synced_deck};
 use neue_profile::DataRoot;
+use neue_profile::names::Names;
 
 use super::art::{self, Art};
 use super::memory;
@@ -36,6 +37,10 @@ pub(super) trait Window {
     /// Whether files go here by the names Windows has: this system's own, but in a test.
     fn windows(&self) -> bool {
         cfg!(windows)
+    }
+    /// The names the disk has: as they are, but in a test.
+    fn names(&self) -> Names {
+        Names::default()
     }
 }
 
@@ -91,6 +96,7 @@ pub(super) struct Items<'a> {
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<String>>,
+    names: Names,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -109,6 +115,7 @@ impl<'a> Items<'a> {
             waiting: Cell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
+            names: window.names(),
             found: RefCell::default(),
             clock,
         })
@@ -186,7 +193,10 @@ impl<'a> Items<'a> {
     /// anything else stands and goes out.
     fn unshelve(&self, here: &HashMap<String, LocalItem>) -> Result<(), SyncError> {
         let waiting: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
-        for (path, item) in waiting.into_iter().filter(|(_, item)| item.unread && item.by != self.version) {
+        for (path, item) in waiting {
+            if !self.may_now(&path, &item)? {
+                continue;
+            }
             let bytes = self.shelf.borrow().bytes(&item)?;
             let mine = here.get(&path).filter(|mine| mine.hash != item.held);
             let mine = mine.map(|mine| (mine.bytes)()).transpose()?;
@@ -297,9 +307,26 @@ impl<'a> Items<'a> {
             return Ok(out);
         }
         match place(path, self.window.windows()) {
+            // One whose name differs only in capitals from a file here, on a disk that has one file for both, is kept aside: that file
+            // is neither written over nor taken away.
+            Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
         }
+    }
+
+    fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
+        self.names.other(&self.root, at, clear).map_err(|why| SyncError::Fault(why.to_string()))
+    }
+
+    /// Whether `item`, which could not be put at `path`, may be now: another version of the app may read it, and what had its name
+    /// but for capitals may be gone.
+    fn may_now(&self, path: &str, item: &Shelved) -> Result<bool, SyncError> {
+        if !item.unread || item.by != self.version {
+            return Ok(item.unread);
+        }
+        let at = place(path, self.window.windows());
+        at.map_or(Ok(false), |at| Ok(!self.other(&at, false)?))
     }
 
     /// The file at `at` written or taken away, over what the sync found there and nothing newer.
@@ -322,8 +349,10 @@ impl<'a> Items<'a> {
                 self.root.create_dir(folder).map_err(unwritten)?;
             }
             self.root.write(at, bytes).map_err(unwritten)?;
+            self.names.made(at);
         } else if there {
             self.root.remove_file(at).map_err(unwritten)?;
+            self.names.gone(at);
         }
         self.seen.borrow_mut().forget(path);
         self.change(path.split('/').next().unwrap_or(path));
@@ -352,7 +381,14 @@ impl SyncLocal for Items<'_> {
         let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
         let mut all = self.everything()?;
         *self.found.borrow_mut() = hashes(&all);
-        if self.shelf.borrow().items().iter().any(|(_, item)| item.unread && item.by != self.version) {
+        let ready = self
+            .shelf
+            .borrow()
+            .items()
+            .iter()
+            .map(|(path, item)| self.may_now(path, item))
+            .collect::<Result<Vec<_>, _>>()?;
+        if ready.contains(&true) {
             self.unshelve(&all)?;
             all = self.everything()?;
             *self.found.borrow_mut() = hashes(&all);

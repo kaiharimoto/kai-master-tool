@@ -2625,6 +2625,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "backup-paths",
         file: PATHS,
+        from: "    \"lpt\\u{b3}\",\n",
+        to: "    \"lpt0\",\n",
+        what: "a device of Windows' with a raised digit taken for a file",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
         from: "!(parts.len() >= 2 && parts[1] == \"takes\")",
         to: "!(parts.len() > 2 && parts[1] == \"takes\")",
         what: "a take's folder named alone taken as no take",

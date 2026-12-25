@@ -338,12 +338,29 @@ impl Work {
     }
 }
 
-/// How many files a restore left out for their names, which Windows has no files of: none is said of on another system.
+/// The files a restore left out for their names: how many Windows has none of, and which differ only in capitals from one that is
+/// here. None is said of on a system that has them all.
 fn left_out(done: &Restored) -> String {
-    match done.left.iter().filter(|(_, why)| why == store::UNNAMED).count() {
+    let unnamed = match done.left.iter().filter(|(_, why)| why == store::UNNAMED).count() {
         0 => String::new(),
         1 => ". One file was left out: Windows has no files of its name".to_string(),
         n => format!(". {n} files were left out: Windows has no files of their names"),
+    };
+    let folded: Vec<&str> =
+        done.left.iter().filter(|(_, why)| why == store::FOLDED).map(|(name, _)| name.as_str()).collect();
+    match folded.as_slice() {
+        [] => unnamed,
+        [one] => {
+            format!("{unnamed}. \u{201c}{one}\u{201d} was left out: a file here differs from it only in capitals")
+        }
+        all => {
+            let more = if all.len() > 3 { format!(" and {} more", all.len() - 3) } else { String::new() };
+            let first = all[..all.len().min(3)].join(", ");
+            let many = all.len();
+            format!(
+                "{unnamed}. {many} files were left out, each differing from one here only in capitals: {first}{more}"
+            )
+        }
     }
 }
 
@@ -824,5 +841,14 @@ mod tests {
         assert_eq!(left_out(&done), ". One file was left out: Windows has no files of its name");
         done.left.push(("ai/nul.md".into(), store::UNNAMED.into()));
         assert_eq!(left_out(&done), ". 2 files were left out: Windows has no files of their names");
+        done.left.clear();
+        done.left.push(("ai/a.md".into(), store::FOLDED.into()));
+        assert_eq!(
+            left_out(&done),
+            ". \u{201c}ai/a.md\u{201d} was left out: a file here differs from it only in capitals"
+        );
+        done.left.extend(["ai/b.md", "ai/c.md", "ai/d.md"].map(|name| (name.to_string(), store::FOLDED.to_string())));
+        let said = ". 4 files were left out, each differing from one here only in capitals: ai/a.md, ai/b.md, ai/c.md and 1 more";
+        assert_eq!(left_out(&done), said);
     }
 }

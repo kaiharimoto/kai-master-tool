@@ -68,6 +68,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     copy(&at.join("desk"), &own, (KOTLIN, neue_store::FILE));
     let desk = Device {
         windows: false,
+        folds: false,
         name: "Desk",
         app: RefCell::new(app(&root)),
         dir,
