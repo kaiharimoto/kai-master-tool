@@ -30,10 +30,14 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 6. A phone at a Lounge table: Respond, Pass, Allow and Leave each pressed. An emulator and a door on one machine; the browser's page in Chromium.
 7. A take of a minute on a Mac and on a phone: lips and voice together at its end. A person's: no runner has a camera.
 
-**Waiting here:** hunt/pages' mend of B962's second half (`89b97c58d`, `74b0ef916`): the words of a refused Save are under all the search found.
+**Waiting here:** nothing.
 
 Read on 25 December, each with the lead's answer sent:
 
+- **hunt/pages** as one at `4e3ad50c8` (B956 in both apps, B960, B962, and in Rust B969, B1104 to B1106): yes. 21 mistakes planted in Rust:
+  15 caught, 2 made harmless by the code itself, 4 missed (told to them). Not run: Kotlin's guest page, a real phone or tablet.
+- **improve/a** `453d6b04d` (the test the sync release waited for) and `e53a5d50a` (B1099): yes. Older than B1099's mend and open, no deck lost:
+  the open deck asked for while another is read does not count, and a late save with Auto save off goes on to save the deck that came since.
 - **r76b** `46af2a4e0`, `54533ca49` (B1087): yes. **hunt/platform** B54, B569 to `dc02a6929`: yes. **hunt/pages** B960, B968 and B967: yes.
 - **r67b-apps** `2504bb09f` to `2cd2e86e0` (B993, B999): yes; nine planted mistakes all caught.
 - **r62-book** `77d1e8e11` (B206, B211), `0b2699499` and `bd86196f1` (B103, B104, B106, B654): yes. `1a6ff5d62` went to reviewer C with notes.
