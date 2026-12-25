@@ -117,7 +117,7 @@ fn the_pool_is_asked_after_and_fetched_from_settings_and_how_it_went_is_told_the
     assert_eq!(host.app.pool.check, Some(PoolCheck::Current { version: None, cards: 60, checked_at: 1 }));
     offline::update(&mut host.app);
     assert_eq!(asked.lock().expect("heard").last(), Some(&Job::Update));
-    host.pool_ended(&Ended::failed("no network".into()));
+    host.pool_ended(&Ended::failed("no network".into()), None);
     offline::check(&mut host.app);
     assert_eq!(asked.lock().expect("heard").len(), 3, "it is over, and may be asked again");
     host.pool_checked(None);

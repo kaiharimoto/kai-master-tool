@@ -161,7 +161,8 @@ object Wikitext {
 
     // --- Pieces ------------------------------------------------------------------
 
-    private val HEADING = Regex("(={1,6})\\s*(.+?)\\s*\\1")
+    // A title may hold a template written over several lines ([logicalLines]).
+    private val HEADING = Regex("(={1,6})\\s*([\\s\\S]+?)\\s*\\1")
     private val COMMENT = Regex("<!--[\\s\\S]*?(-->|$)")
     private val REF_SELF = Regex("<ref\\b[^>]*/>", RegexOption.IGNORE_CASE)
     private val REF_PAIR = Regex("<ref\\b[^>]*>[\\s\\S]*?</ref\\s*>", RegexOption.IGNORE_CASE)

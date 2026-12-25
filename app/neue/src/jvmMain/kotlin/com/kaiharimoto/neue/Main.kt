@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -224,11 +225,18 @@ private fun crashNote(trace: String): Note {
 
 /** The screens there are now, in the units a window is placed in; none where the system does not say. */
 private fun screensNow(): List<WindowPlace.Screen> = runCatching {
-    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { device ->
-        val at = device.defaultConfiguration.bounds
-        WindowPlace.Screen(at.x.toFloat(), at.y.toFloat(), at.width.toFloat(), at.height.toFloat())
-    }
+    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map(::screen)
 }.getOrDefault(emptyList())
+
+/** The one a window opens on the first time: the system's own first. */
+private fun firstScreen(): WindowPlace.Screen? = runCatching {
+    screen(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice)
+}.getOrNull()
+
+private fun screen(device: java.awt.GraphicsDevice): WindowPlace.Screen {
+    val at = device.defaultConfiguration.bounds
+    return WindowPlace.Screen(at.x.toFloat(), at.y.toFloat(), at.width.toFloat(), at.height.toFloat())
+}
 
 @Composable
 private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -> Unit) {
@@ -248,9 +256,12 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     }
     LaunchedEffect(Unit) { previousCrash?.let { h.neue.note = crashNote(it) } }
     val saved = h.neue.prefs.window
+    // In the middle of its screen: where Windows puts one, it can hang off the edge though it has the room.
+    val first = remember { WindowPlace.opening(firstScreen()) }
     val windowState = rememberWindowState(
-        size = DpSize(1440.dp, 900.dp),
-        position = WindowPosition.PlatformDefault,
+        placement = if (first.maximised) WindowPlacement.Maximized else WindowPlacement.Floating,
+        size = DpSize(first.width.dp, first.height.dp),
+        position = WindowPosition(Alignment.Center),
     )
     // The stored bounds arrive a moment after the window opens (the database is
     // read off the UI thread), so they are applied once when they do.
@@ -260,7 +271,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             // On a screen that is gone it would open where nobody can reach it (B107): the system's own place then.
             if (WindowPlace.reachable(saved, screensNow())) windowState.position = WindowPosition(saved.x.dp, saved.y.dp)
             windowState.size = DpSize(saved.width.dp, saved.height.dp)
-            if (saved.maximised) windowState.placement = WindowPlacement.Maximized
+            windowState.placement = if (saved.maximised) WindowPlacement.Maximized else WindowPlacement.Floating
             placed = true
         }
     }
@@ -495,7 +506,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             LaunchedEffect(logo) { dockIcon(windowIcon(logo)) }
             LaunchedEffect(Unit) {
                 host = window
-                window.minimumSize = Dimension(1024, 680)
+                val (least, short) = WindowPlace.least(firstScreen())
+                window.minimumSize = Dimension(least.toInt(), short.toInt())
                 window.background = if (h.neue.prefs.theme == NeueTheme.INK) java.awt.Color.BLACK else java.awt.Color.WHITE
                 // On screen and painted: the window it takes over from may go.
                 // not ambient: the new window's handover, waiting for it to be shown, once a window; it draws nothing itself

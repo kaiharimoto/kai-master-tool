@@ -2,7 +2,9 @@ package com.kaiharimoto.mastertool.core.sync
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The red team's paths (1.0.97): nothing from another device or a backup lands outside its folder or in Ai's own. */
 class InboundPathTest {
@@ -27,6 +29,16 @@ class InboundPathTest {
     fun ordinaryPathsPass() {
         listOf("decks/abc.json", "ai/MEMORY.md", "ai/guides/d1.md", "world/w1/files/lib/odds.js", "duel/replays/r.json", "custom-art/12.png")
             .forEach { assertEquals(it, InboundPath.safe(it)) }
+    }
+
+    /** B572: one such file from a Mac stopped every sync on the PC, and a restore at that file. */
+    @Test
+    fun aNameWindowsHasNoFilesOfIsKnown() {
+        for (path in listOf("ai/con.md", "world/w1/files/CON.js", "world/w1/files/lpt1/x.js", "ai/nul", "world/w1/files/a.", "ai/a /b.md", "ai/what?.md", "ai/a|b", "ai/a*.md", "ai/con .md")) {
+            assertFalse(InboundPath.named(path, windows = true), path)
+            assertTrue(InboundPath.named(path, windows = false), path)
+        }
+        for (path in listOf("ai/MEMORY.md", "world/w1/files/console.js", "world/w1/files/com10.js", "ai/a.con", "ai/a b.md")) assertTrue(InboundPath.named(path, windows = true), path)
     }
 
     @Test

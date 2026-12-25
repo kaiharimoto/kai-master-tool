@@ -353,7 +353,17 @@ impl Work {
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let done = done.map_err(|why| failed(format!("{why:?}")))?;
         let made = date(backup.manifest.at, self.zone, now);
-        Ok((backup, format!("Restored {} decks from {made}{}", done.decks, without(done.decks_left()))))
+        let (unread, unnamed) = (without(done.decks_left()), left_out(&done));
+        Ok((backup, format!("Restored {} decks from {made}{unread}{unnamed}", done.decks)))
+    }
+}
+
+/// How many files a restore left out for their names, which Windows has no files of: none is said of on another system.
+fn left_out(done: &Restored) -> String {
+    match done.left.iter().filter(|(_, why)| why == store::UNNAMED).count() {
+        0 => String::new(),
+        1 => ". One file was left out: Windows has no files of its name".to_string(),
+        n => format!(". {n} files were left out: Windows has no files of their names"),
     }
 }
 
@@ -818,5 +828,21 @@ impl Dialog for Restoring {
             }
         }
         After::Closes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restore_says_how_many_files_windows_has_no_names_for() {
+        let mut done = Restored::default();
+        done.left.push(("ai/a.md".into(), "something else of its name is here".into()));
+        assert_eq!(left_out(&done), "");
+        done.left.push(("ai/con.md".into(), store::UNNAMED.into()));
+        assert_eq!(left_out(&done), ". One file was left out: Windows has no files of its name");
+        done.left.push(("ai/nul.md".into(), store::UNNAMED.into()));
+        assert_eq!(left_out(&done), ". 2 files were left out: Windows has no files of their names");
     }
 }
