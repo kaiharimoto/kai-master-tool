@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.duel
 
+import kotlinx.serialization.builtins.ListSerializer
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
 import kotlinx.serialization.KSerializer
@@ -442,6 +444,12 @@ object DuelCodec {
     }
 
     fun encode(r: DuelRecord): String = json.encodeToString(DuelRecord.serializer(), r)
+
+    /** A short print of a duel's steps, the same for the same steps on every device: another when one was cut, moved or put in. */
+    fun print(r: DuelRecord): String =
+        runCatching { Sha256.hex(json.encodeToString(ListSerializer(DuelEntry.serializer()), r.entries)).take(PRINT) }.getOrDefault("")
+
+    private const val PRINT = 16
 
     /** Null when the text is not a duel at all; a duel with parts this build cannot read keeps them as unknown. */
     fun decode(text: String): DuelRecord? = runCatching { json.decodeFromString(DuelRecord.serializer(), text) }.getOrNull()
