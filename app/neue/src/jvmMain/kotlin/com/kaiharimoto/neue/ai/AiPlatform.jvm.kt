@@ -50,6 +50,8 @@ actual object SecretStore {
 
     actual fun keep(key: String, value: String): String? = store.put(key, value).exceptionOrNull()?.let(::unkept)
 
+    actual fun drop(key: String): String? = store.remove(key).exceptionOrNull()?.let(::unkept)
+
     actual fun remove(key: String) {
         store.remove(key).onFailure { Background.failure("Removing a key", it) }
     }

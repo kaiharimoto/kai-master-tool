@@ -120,6 +120,11 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
     }
 
     var token by remember { mutableStateOf("") }
+    var tokenSaid by remember { mutableStateOf<String?>(null) }
+    val saveToken = {
+        tokenSaid = lounge.setTunnelToken(token)
+        if (tokenSaid == null) token = ""
+    }
     row(
         "Cloudflare tunnel",
         "Started with the Lounge, so the address reaches this computer without opening your router. In Cloudflare, Networking › " +
@@ -129,10 +134,11 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Toggle(prefs.tunnel, { on -> lounge.update { it.copy(tunnel = on) } }, name = "Cloudflare tunnel")
-            Field(token, { token = it.take(4000) }, Modifier.widthIn(min = 160.dp, max = 240.dp),
+            Field(token, { token = it.take(4000); tokenSaid = null }, Modifier.widthIn(min = 160.dp, max = 240.dp),
                 placeholder = if (lounge.hasTunnelToken) "Kept · paste to replace" else "Tunnel token", secret = true, dense = true,
-                onSubmit = { lounge.setTunnelToken(token); token = "" })
-            Action("Save", { lounge.setTunnelToken(token); token = "" }, enabled = token.isNotBlank(), reason = "Paste a token first")
+                onSubmit = saveToken)
+            Action("Save", saveToken, enabled = token.isNotBlank(), reason = "Paste a token first")
+            tokenSaid?.let { Words(it, medium = true) }
             if (lounge.open && prefs.tunnel) Action("Start again", lounge::startTunnel)
         }
     }

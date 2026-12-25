@@ -113,12 +113,13 @@ class LoungeCenter(private val h: NeueHolders) {
         return null
     }
 
-    /** Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. */
-    fun setTunnelToken(token: String) {
+    /** Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets; why it was not, or null. */
+    fun setTunnelToken(token: String): String? {
         // Whatever was pasted, the token alone: Windows' line is `cloudflared.exe service install eyJ…` (Phase K).
         val t = if (token.isBlank()) "" else TunnelToken.extract(token)
-        if (t.isEmpty()) SecretStore.remove(TUNNEL) else SecretStore.put(TUNNEL, t)
-        hasTunnelToken = t.isNotEmpty()
+        val why = if (t.isEmpty()) SecretStore.drop(TUNNEL) else SecretStore.keep(TUNNEL, t)
+        if (why == null) hasTunnelToken = t.isNotEmpty()
+        return why
     }
 
     fun openLounge() {

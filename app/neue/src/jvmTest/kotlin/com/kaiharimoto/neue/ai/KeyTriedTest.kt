@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.wire.NoList
 import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
+import com.kaiharimoto.mastertool.core.site.SitePublish
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.platform.Platform
@@ -43,7 +44,7 @@ class KeyTriedTest {
 
     @AfterTest fun away() {
         back()
-        listOf(SyncCenter.WEBDAV_KEY, LoungeCenter.PASSCODE, "connection:one", "connection:two").forEach(SecretStore::remove)
+        listOf(SyncCenter.WEBDAV_KEY, LoungeCenter.PASSCODE, LoungeCenter.TUNNEL, SitePublish.TOKEN, AiVideo.KEY, "connection:one", "connection:two").forEach(SecretStore::remove)
     }
 
     /** A file stands where the keys' folder goes: no key can be written, whoever runs this. */
@@ -105,6 +106,13 @@ class KeyTriedTest {
                 withTimeout(20_000) { while (h.lounge.problem == null) delay(10) }
                 assertTrue(h.lounge.passcodeUnkept && !h.lounge.hasPasscode, h.lounge.problem)
                 assertEquals(h.lounge.problem, h.neue.note?.message)
+                // The videos' key, the site's token and the tunnel's.
+                val unkept = "The keys file could not be "
+                assertTrue(AiVideo.keep("made-up")!!.startsWith(unkept))
+                h.neue.note = null
+                assertFalse(h.site.setToken("made-up") || h.site.hasToken)
+                assertTrue(h.neue.note!!.message.startsWith(unkept))
+                assertTrue(h.lounge.setTunnelToken("eyJhIjoibWFkZS11cCJ9")!!.startsWith(unkept) && !h.lounge.hasTunnelToken)
             }
             back()
             assertEquals(key, SecretStore.get("connection:one"))
@@ -112,6 +120,15 @@ class KeyTriedTest {
                 h.lounge.setPasscode("a-quiet-night")
                 withTimeout(20_000) { while (!h.lounge.hasPasscode) delay(10) }
                 assertFalse(h.lounge.passcodeUnkept)
+                assertTrue(h.site.setToken("made-up") && h.site.hasToken)
+                assertNull(h.lounge.setTunnelToken("eyJhIjoibWFkZS11cCJ9"))
+                assertTrue(h.lounge.hasTunnelToken)
+                // One kept is there still when it cannot be taken away.
+                unkeepable()
+                assertFalse(h.site.setToken(""))
+                assertTrue(h.site.hasToken && h.lounge.setTunnelToken("") != null && h.lounge.hasTunnelToken)
+                back()
+                assertTrue(h.site.setToken("") && !h.site.hasToken)
             }
             scope.cancel()
         }

@@ -21,6 +21,9 @@ expect object SecretStore {
     fun keep(key: String, value: String): String?
     fun remove(key: String)
 
+    /** [remove], as [keep] is [put]: null once it is gone, else why not in words. */
+    fun drop(key: String): String?
+
     /** Every value kept: none may stand in what the app writes down or shows ([Withheld]). None when they cannot be read. */
     fun values(): Collection<String>
 }
