@@ -1095,6 +1095,7 @@ decisions are at the top of each section, each with its date (UTC).
   whole wait. The night's script stays as strict as it is.
 - **What stood still on Windows was the test's own**: two of the app's windows count as visible there, and the walk took the unseen one that winit keeps
   for its messages. The release build answers all through a stranger's first start (run 51782724372). The walk now takes the window that has a title.
+  With that both builds pass whole (run 51785875330): the longest a window kept a person waiting was 0.71 s.
 - **Two mends of one bug become one.** Where two sessions mended the same thing (B9, B59, B104, B149), the one that was read first stands, and the
   other's tests and cases are kept beside it. A number is asked of the lead before it is begun.
 - **A call that is answered while a take is recorded** (B993) is said in a note and marked on the take, in both apps. It adds no setting.
