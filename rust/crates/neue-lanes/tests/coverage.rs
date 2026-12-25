@@ -1526,8 +1526,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ONE_MAKER",
         "`keeper_verdict::combine` holds a draft with it, which swarm-keep asks",
     ),
-    // Rust's own, for a desk that is ended before Ai's box is sent: what is written there is held by neue-pages/tests/ai_panel.rs.
-    ("ai/chat.rs", "UNSENT_PATH", "`private_folders` keeps it out of what a helper, a sync and a backup are handed"),
     ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
