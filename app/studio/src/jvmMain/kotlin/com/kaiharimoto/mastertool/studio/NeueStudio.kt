@@ -1962,7 +1962,7 @@ The long reasons sit under the first table only where they must; the third is to
                     title = "Learn from a deck profile",
                     connection = "anthropic-demo",
                     turns = listOf(
-                        ChatTurn.user("Learn the deck from this deck profile: https://youtu.be/fE-RsenvS5I"),
+                        ChatTurn.user("Learn the deck from this deck profile: https://youtu.be/aB-CdefgH1I"),
                         ChatTurn(
                             com.kaiharimoto.mastertool.core.ai.Role.USER,
                             listOf(Part.ToolResult("t-video", "watch_video", "{}", isError = true, summary = "Watching a video needs a Gemini API key")),

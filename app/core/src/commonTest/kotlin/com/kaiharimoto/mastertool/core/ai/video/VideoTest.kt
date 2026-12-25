@@ -14,18 +14,18 @@ class VideoTest {
     @Test
     fun everyShapeOfYouTubeAddressGivesTheVideo() {
         listOf(
-            "https://www.youtube.com/watch?v=fE-RsenvS5I",
-            "https://youtube.com/watch?feature=shared&v=fE-RsenvS5I&t=42",
-            "https://m.youtube.com/watch?v=fE-RsenvS5I",
-            "https://youtu.be/fE-RsenvS5I?si=abc",
-            "https://www.youtube.com/shorts/fE-RsenvS5I",
-            "https://www.youtube.com/embed/fE-RsenvS5I",
-            "https://www.youtube.com/live/fE-RsenvS5I?si=x",
-            "watch this: youtu.be/fE-RsenvS5I",
-        ).forEach { assertEquals("fE-RsenvS5I", YouTube.id(it), it) }
+            "https://www.youtube.com/watch?v=aB-CdefgH1I",
+            "https://youtube.com/watch?feature=shared&v=aB-CdefgH1I&t=42",
+            "https://m.youtube.com/watch?v=aB-CdefgH1I",
+            "https://youtu.be/aB-CdefgH1I?si=abc",
+            "https://www.youtube.com/shorts/aB-CdefgH1I",
+            "https://www.youtube.com/embed/aB-CdefgH1I",
+            "https://www.youtube.com/live/aB-CdefgH1I?si=x",
+            "watch this: youtu.be/aB-CdefgH1I",
+        ).forEach { assertEquals("aB-CdefgH1I", YouTube.id(it), it) }
         assertNull(YouTube.id("https://ygoprodeck.com/deck/labrynth-123456"))
-        assertEquals("https://www.youtube.com/watch?v=fE-RsenvS5I", YouTube.watch("fE-RsenvS5I"))
-        assertEquals("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DfE-RsenvS5I", YouTube.oembed("fE-RsenvS5I"))
+        assertEquals("https://www.youtube.com/watch?v=aB-CdefgH1I", YouTube.watch("aB-CdefgH1I"))
+        assertEquals("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DaB-CdefgH1I", YouTube.oembed("aB-CdefgH1I"))
     }
 
     @Test
@@ -41,9 +41,9 @@ class VideoTest {
         val brief = GeminiVideo.brief("Labrynth Deck Profile", "the side deck")
         assertTrue("DECKLIST:" in brief && "SIDING:" in brief && "\"Labrynth Deck Profile\"" in brief)
         assertTrue(brief.endsWith("They especially want to know: the side deck"))
-        val body = Json.parseToJsonElement(GeminiVideo.request("https://www.youtube.com/watch?v=fE-RsenvS5I", brief)).jsonObject
+        val body = Json.parseToJsonElement(GeminiVideo.request("https://www.youtube.com/watch?v=aB-CdefgH1I", brief)).jsonObject
         val parts = body["contents"]!!.jsonArray[0].jsonObject["parts"]!!.jsonArray
-        assertEquals("https://www.youtube.com/watch?v=fE-RsenvS5I", parts[0].jsonObject["file_data"]!!.jsonObject["file_uri"]!!.jsonPrimitive.content)
+        assertEquals("https://www.youtube.com/watch?v=aB-CdefgH1I", parts[0].jsonObject["file_data"]!!.jsonObject["file_uri"]!!.jsonPrimitive.content)
         assertEquals(brief, parts[1].jsonObject["text"]!!.jsonPrimitive.content)
     }
 
