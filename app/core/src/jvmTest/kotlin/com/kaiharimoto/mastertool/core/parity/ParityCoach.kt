@@ -276,6 +276,8 @@ internal object ParityCoach {
             add(judged("a turn ended with all of them Set", holding(FxRef.SNARE).setting(FxRef.SNARE).then(0, DuelAction.EndTurn), { it }))
             add(judged("a turn ended with more to Set than there is room", holding(FxRef.SNARE, FxRef.SNARE, FxRef.FLASH, FxRef.FLASH, FxRef.DENIAL, FxRef.CALL).then(0, DuelAction.EndTurn), { it }))
             add(judged("a turn ended in Main 2 with a card to Set", holding(FxRef.SNARE).then(0, DuelAction.Phase(DuelPhase.BATTLE)).then(0, DuelAction.Phase(DuelPhase.MAIN2)).then(0, DuelAction.EndTurn), { l -> l.takeLast(1) }))
+            // Whoever did something else is not weighed against ending it with nothing Set.
+            add(judged("a turn gone on with a card to Set", holding(FxRef.SNARE).then(0, DuelAction.Phase(DuelPhase.BATTLE)), { it }))
             add(judged("two ways in one gesture", lethal().then(0, DuelAction.Phase(DuelPhase.BATTLE), DuelAction.Phase(DuelPhase.END)), { it }))
             add(judged("the win taken", lethal().then(0, DuelAction.Phase(DuelPhase.BATTLE), by = Provenance(Provenance.AI, aiSeat = 0, aiKnows = "self")), { it }))
             add(judged("the other seat out of its moments", lethal().then(1, DuelAction.Lp(1, delta = -1)), { it }))
