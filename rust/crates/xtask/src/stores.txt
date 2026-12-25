@@ -136,8 +136,9 @@ ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | 
   neue/ai/swarm/SwarmScheduler.kt : /ratings.json
 ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
   neue/ai/swarm/SwarmCampaigns.kt : */desk.lock
-ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
+ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
   core/ai/crew/Schedules.kt : run/confirmed.json
+  core/ai/Unsent.kt : run/unsent.json
   core/ai/crew/Routes.kt : run/routes-seen.json
   neue/remote/RemoteDesk.kt : run/start-minutes.json
 ai/remote/devices.json, desk.json, mail-*  | Phones paired with this computer | format | neue-core/src/ai/remote/remote_devices.rs :: remote/devices.json
