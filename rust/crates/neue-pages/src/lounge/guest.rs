@@ -301,10 +301,12 @@ impl Guest {
                 self.wants_cards(app);
             }
             Answer::Entered(0, _) => self.no_passcode("kai's computer did not answer".into()),
-            Answer::Entered(_, words) if kotlin::is_blank(&words) => {
-                self.no_passcode("That is not the passcode".into());
+            Answer::Entered(_, words) => {
+                // Dots nobody can read, which the next try was added to.
+                self.code.clear();
+                let none = kotlin::is_blank(&words);
+                self.no_passcode(if none { "That is not the passcode".into() } else { words });
             }
-            Answer::Entered(_, words) => self.no_passcode(words),
             Answer::Cards(text) => {
                 match text.as_deref().and_then(cards::read) {
                     Some(cards) => app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards)),

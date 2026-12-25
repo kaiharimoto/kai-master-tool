@@ -122,7 +122,13 @@ pub(super) struct Decks {
     pub(super) away: bool,
 }
 
+/// Said of anything else that is pasted.
+const NO_CODE: &str = "Paste a code that starts ydke://";
 const AWAY: &str = "Not connected to kai's computer just now";
+
+fn is_code(said: &str) -> bool {
+    kotlin::trim(said).starts_with("ydke://")
+}
 
 fn is_extra(app: &App, id: CardId) -> bool {
     app.builder.cards.by_id(id).is_some_and(Card::is_extra_deck)
@@ -198,23 +204,17 @@ impl Decks {
     }
 
     fn list(&self, kit: &Kit, app: &App, client: &Client) -> Node {
-        let mut words = "Kept on kai's computer: they are here from any browser you join from.".to_string();
+        let mut words = "Kept on kai's computer for this browser. For another one, save them as files.".to_string();
         if !client.rules.is_empty() {
             words += &format!(" Legal marks a deck legal in {}, kai's rules.", client.rules);
         }
         let (upload, new) = (ActionStyle { opens: true, ..primary() }, plain());
         let presses = vec![act(kit, UPLOAD, "Upload .ydk", upload, None), act(kit, NEW, "New deck", new, None)];
         let gap = kit.px(8.0);
-        let is_code = self.code.starts_with("ydke://");
+        let is_code = is_code(&self.code);
         let paste = vec![
             self.field(kit, PASTE, &self.code, "Paste a ydke:// code", 420.0).weighted(1.0, false),
-            act(
-                kit,
-                ADD,
-                "Add",
-                plain(),
-                (!is_code).then_some("Paste a code that starts ydke://").or_else(|| self.away.then_some(AWAY)),
-            ),
+            act(kit, ADD, "Add", plain(), (!is_code).then_some(NO_CODE).or_else(|| self.away.then_some(AWAY))),
         ];
         let mut rows = vec![kit.title("Your decks", false), kit.words(&words, false, true)];
         rows.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
@@ -421,11 +421,18 @@ impl Decks {
     }
 
     fn adds(&mut self, client: &mut Client) {
-        if self.code.starts_with("ydke://") && !self.away {
-            let code = std::mem::take(&mut self.code);
-            client.problem = None;
-            self.brought(client, "Pasted deck".into(), kotlin::trim(&code).to_string());
+        if kotlin::is_blank(&self.code) {
+            return;
         }
+        if self.away || !is_code(&self.code) {
+            // It stays, to be put right or sent once the line is back.
+            client.problem = Some(if self.away { AWAY } else { NO_CODE }.into());
+            self.writing = Some(Writing::new(PASTE, &self.code, false));
+            return;
+        }
+        let code = std::mem::take(&mut self.code);
+        client.problem = None;
+        self.brought(client, "Pasted deck".into(), kotlin::trim(&code).to_string());
     }
 
     fn saves(&mut self, client: &mut Client) {

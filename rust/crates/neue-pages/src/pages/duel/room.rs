@@ -70,6 +70,8 @@ pub(super) struct Room {
     after: Option<&'static str>,
     /// What this player is asked before the table is left; none where nothing is lost by leaving.
     asks_first: Option<&'static str>,
+    /// A seat whose player is not at it, and what became of them.
+    absent: Option<(usize, &'static str)>,
     /// That was asked, and is not answered yet.
     asked: bool,
     /// The network the table goes back to.
@@ -128,6 +130,7 @@ impl Duels {
             talk: None,
             after: None,
             asks_first: None,
+            absent: None,
             asked: false,
             away,
         }));
@@ -166,9 +169,10 @@ impl Duels {
         said: Vec<(i64, String)>,
         after: Option<&'static str>,
         asks_first: Option<&'static str>,
+        absent: Option<(usize, &'static str)>,
     ) {
         let Some(room) = self.net.room.as_mut() else { return };
-        (room.said, room.after, room.asks_first) = (said, after, asks_first);
+        (room.said, room.after, room.asks_first, room.absent) = (said, after, asks_first, absent);
         room.asked &= asks_first.is_some();
         self.net.peer = Some(name.to_string());
     }
@@ -196,6 +200,12 @@ impl Duels {
         let Some(room) = self.net.room.as_mut().filter(|room| room.talk.is_some()) else { return false };
         room.asks.push(LoungeWire::AskAi(AskAi { text: kotlin::trim(text).to_string(), private }));
         true
+    }
+
+    /// `absent`: a player who is not at their seat, by the name the table has for them, and what became of them.
+    pub(super) fn absent(&self) -> Option<String> {
+        let (seat, why) = self.net.room.as_ref()?.absent?;
+        Some(format!("{} {why}", self.state()?.seats.get(seat)?.name))
     }
 
     /// `leaving`: what this player is asked, once they pressed Leave and until they answer.

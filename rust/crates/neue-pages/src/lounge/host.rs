@@ -800,7 +800,10 @@ impl LoungeHost {
             None => {
                 self.ended.insert(room_id.into(), (id, around.now));
                 let seconds = ENDS_MS / 1000;
-                let text = format!("The game is over. If that was a slip, take it back within {seconds} seconds.");
+                let text = format!(
+                    "The game is over. If that was a slip, take it back within {seconds} seconds: Ctrl Z, or a tap with \
+                     two fingers."
+                );
                 return self.room_says(room_id, text, around);
             }
             Some(since) if around.now.saturating_sub(since) < ENDS_MS => return,
