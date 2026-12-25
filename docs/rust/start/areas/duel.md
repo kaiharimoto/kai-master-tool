@@ -26,7 +26,7 @@ two devices always one's own. `Duels::swap` sits the person at the other seat.
 
 ## Add something a player does to a card
 
-1. `neue-core/src/duel/verbs.rs`: the verb in `DuelVerb`, its words, where it is offered (`list`), and the ordinary `DuelAction`s it makes.
+1. `neue-core/src/duel/verbs.rs`: the verb in `DuelVerb`, its words, where it is offered (`offered`), and the ordinary `DuelAction`s it makes.
    If those cannot say it, a new action in `action.rs` and what it does in `rules.rs`.
 2. Its letter in `text/letters.rs`: that is both its key and its typed form. Its reading in `text/reader.rs`.
 3. Its key's row in `neue-core/src/input/desk_shortcuts.rs` and what the row does in `pages/duel/wiring.rs`.
