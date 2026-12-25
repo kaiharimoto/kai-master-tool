@@ -209,6 +209,52 @@ fn no_key_adds_or_walks_to_a_card_nobody_sees() {
 }
 
 #[test]
+fn a_card_chosen_in_a_pool_that_is_away_is_not_walked_from_and_none_unseen_is_listed() {
+    for name in ["down", "right"] {
+        let mut hands = narrow();
+        let card = hands.app.builder.results().0[1].id;
+        hands.app.builder.selection = Some(Selection::InPool(card, 1));
+        key(&mut hands, name);
+        let b = &hands.app.builder;
+        assert!(b.pool_out && b.search_focused, "{name}");
+        assert_eq!(b.selection, Some(Selection::InPool(card, 1)), "{name}");
+    }
+    let mut hands = narrow();
+    let lists = hands.app.settings().card_lists.clone();
+    key(&mut hands, "l");
+    assert!(hands.app.builder.pool_out && hands.app.builder.search_focused);
+    assert_eq!(hands.app.settings().card_lists, lists);
+}
+
+/// Ai's `run_action` and the palette ask for them wherever the person is.
+#[test]
+fn the_pool_s_keys_asked_for_from_another_page_lead_to_it_and_change_nothing() {
+    use neue_core::input::desk_shortcuts::DeskAction;
+    for wide in [1000, 1920] {
+        for action in [
+            DeskAction::PoolAdd,
+            DeskAction::PoolAddToSide,
+            DeskAction::PoolNext,
+            DeskAction::PoolPrevious,
+            DeskAction::ListCard,
+        ] {
+            let mut hands = Hands::new(Form::Desk, wide, 800, 1.0);
+            hands.app.builder.pool_cursor = 1;
+            hands.app.go(neue_pages::shell::PageId::Decks, None);
+            hands.lay_out();
+            let (had, lists) = (hands.total(), hands.app.settings().card_lists.clone());
+            hands.app.run(action);
+            hands.dispatch(Input::Left);
+            hands.lay_out();
+            let b = &hands.app.builder;
+            assert_eq!(hands.app.page(), neue_pages::shell::PageId::Builder, "{action:?}");
+            assert_eq!((b.pool_out, b.search_focused, b.pool_cursor), (wide == 1000, true, 1), "{action:?} at {wide}");
+            assert_eq!((hands.total(), &hands.app.settings().card_lists), (had, &lists), "{action:?} at {wide}");
+        }
+    }
+}
+
+#[test]
 fn a_card_is_carried_from_the_pane_to_the_deck() {
     let mut hands = narrow();
     choose(&mut hands, builder::SHOW_POOL);
