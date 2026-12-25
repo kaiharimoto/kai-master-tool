@@ -182,6 +182,15 @@ function Start-Program([string] $folder) {
     [void]$script:app.Handle
     $window = Wait-For 'the window' { Get-Window } 60
     [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30)
+    # Nothing after it would mean anything.
+    foreach ($thing in Get-Things) {
+        if ($thing.Current.Name -like 'Nothing you do here will be kept*') {
+            Save-Picture 'not-kept'
+            Write-Host "the program opened no folder of its own: $($thing.Current.Name)"
+            $script:app.Kill()
+            exit 1
+        }
+    }
     # Windows lets a program bring another forward only just after a press of its own.
     [void](Wait-For 'the program in front' {
         [Hands]::Button(1)

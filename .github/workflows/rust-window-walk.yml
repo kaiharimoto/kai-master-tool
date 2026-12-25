@@ -41,7 +41,7 @@ jobs:
             libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
       - name: Build
         working-directory: rust
-        # The program by itself: beside the example it would be the one built for tests, which opens a scratch folder alone.
+        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
         run: |
           cargo build --locked -p neue-host --example seeded
           cargo build --locked -p neue-app --bin neue-preview
@@ -77,7 +77,7 @@ jobs:
       - name: Build
         working-directory: rust
         shell: bash
-        # The program by itself: beside the example it would be the one built for tests, which opens a scratch folder alone.
+        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
         run: |
           cargo build --locked -p neue-host --example seeded
           cargo build --locked -p neue-app --bin neue-preview
