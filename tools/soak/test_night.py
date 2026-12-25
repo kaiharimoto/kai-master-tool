@@ -13,9 +13,9 @@ BEGAN = 1_790_000_000.0
 
 
 def made(folder, minutes=300, mb=lambda at: 200, frames=lambda at, rest: 0 if rest else 900, last="closed",
-         line=lambda at: True, shown=lambda n, page: page, **did):
-    """A night of `minutes` kept in `folder`: its memory and its frames by the minute, which lines were written, and the page
-    each round showed."""
+         line=lambda at: True, shown=lambda n, page: page, task=lambda n: "done", every=50, **did):
+    """A night of `minutes` kept in `folder`: its memory and its frames by the minute, which lines were written, the page each
+    round showed, and how the crews' tasks ended, one `every` so many seconds."""
     plan, rests, rounds, at = night.Night(minutes), [], [], 0
     while at < plan.last:
         end = min(at + plan.round, plan.last)
@@ -41,6 +41,13 @@ def made(folder, minutes=300, mb=lambda at: 200, frames=lambda at, rest: 0 if re
     # What came before is in the older file, as it is once the log is full.
     (folder / "logs" / "neue.1.log").write_text("\n".join(lines[:len(lines) // 3]) + "\n", encoding="utf-8")
     (folder / "logs" / "neue.log").write_text("\n".join(lines[len(lines) // 3:]) + "\n", encoding="utf-8")
+    (folder / "crews" / "c-1").mkdir(parents=True)
+    ends = [{"seq": n, "at": int(1000 * (BEGAN + at)), "from": f"t{n}", "kind": "ended", "state": task(n), "text": "Why."}
+            for n, at in enumerate(range(plan.crew[0] + every, plan.crew[1], every))]
+    # What the end of the crews' part cut off.
+    ends.append({"seq": 999, "at": int(1000 * (BEGAN + plan.crew[1] + 2)), "from": "t999", "kind": "ended", "state": "cancelled"})
+    told = [{"seq": 0, "at": 0, "from": "root", "kind": "spawned", "text": "It ended."}, *ends]
+    (folder / "crews" / "c-1" / "log-1.jsonl").write_text("".join(json.dumps(each) + "\n" for each in told), encoding="utf-8")
     (folder / "night.json").write_text(json.dumps(kept))
     return folder
 
@@ -105,11 +112,24 @@ class Reading(unittest.TestCase):
     def test_minutes_that_were_not_written_are_told(self):
         self.assertIn("says nothing from 98 to 249 min", self.wrong(line=lambda at: not 5_990 < at < 14_990))
         self.assertIn("says nothing", self.wrong(line=lambda at: at < 17_700))
-        self.assertIn("minutes of 300", self.wrong(line=lambda at: at % 600 > 60))
+        # One alone, and one here and there.
+        self.assertIn("says nothing from 97 to 99 min", self.wrong(line=lambda at: at != 5_935))
+        self.assertIn("says nothing from 7 to 9 min, 17 to 19 min", self.wrong(line=lambda at: at % 600 != 535))
 
     def test_a_crew_that_hardly_asked_is_no_crew(self):
         self.assertIn("asked the model 130 times", self.wrong(answers=130))
         self.assertIn("no crew", self.wrong(crews=[]))
+
+    def test_a_crew_whose_tasks_came_to_nothing_is_no_crew(self):
+        # A model that only refuses, though the one that leads was answered often enough.
+        found = self.wrong(task=lambda n: "failed")
+        self.assertIn("71 of the crews' tasks did not end well: failed at 120 min: Why.", found)
+        self.assertIn("0 of the crews' tasks were done", found)
+        self.assertIn("1 of the crews' tasks did not end well: cancelled", self.wrong(task=lambda n: "cancelled" if n == 9 else "done"))
+        self.assertIn("23 of the crews' tasks were done, and a crew at work does 60", self.wrong(every=150))
+
+    def test_a_night_that_was_stopped_is_told(self):
+        self.assertIn("was stopped: the app's window did not", self.wrong(stopped="the app's window did not come in front"))
 
     def test_what_the_crews_leave_is_held(self):
         crew = night.Night(300).crew
@@ -133,6 +153,52 @@ class Reading(unittest.TestCase):
         self.assertEqual(wrong, "")
         self.assertIn("not a whole night", text)
         self.assertNotIn("not a whole night", self.read()[0])
+
+
+class Hands:
+    """A window that comes in front when it is asked to, or never does; what was sent, and whether it was in front then."""
+
+    def __init__(self, comes):
+        self.comes, self.there, self.sent = comes, False, []
+
+    def front(self):
+        self.there = self.comes
+
+    def in_front(self):
+        return self.there
+
+    def screen(self):
+        return 1600, 900
+
+    def move(self, x, y):
+        pass
+
+    def key(self, key, **_):
+        self.sent.append((key, self.there))
+        # Another window comes over it now and then.
+        self.there = len(self.sent) % 5 != 0
+
+    def wheel(self, down):
+        self.key("wheel")
+
+
+class Driving(unittest.TestCase):
+    def run_of(self, comes):
+        one = object.__new__(night.Run)
+        one.hands, one.did, one.touched = Hands(comes), {"began": night.time.time()}, 0
+        one.up = lambda: True
+        return one
+
+    def test_nothing_is_sent_to_another_window(self):
+        one = self.run_of(True)
+        one.uses(1, 0, 1)
+        self.assertGreater(len(one.hands.sent), 20)
+        self.assertTrue(all(there for _, there in one.hands.sent))
+
+    def test_a_window_that_never_comes_ends_the_night(self):
+        one = self.run_of(False)
+        self.assertRaises(SystemExit, one.uses, 1, 0, 1)
+        self.assertEqual(one.hands.sent, [])
 
 
 class Model(unittest.TestCase):

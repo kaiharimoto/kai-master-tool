@@ -5,7 +5,6 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 
 
 class Linux:
@@ -22,7 +21,11 @@ class Linux:
         return [tool for tool in ("xdotool",) if shutil.which(tool) is None]
 
     def _do(self, *words):
-        return subprocess.run(["xdotool", *map(str, words)], capture_output=True, text=True, check=False)
+        words = ["xdotool", *map(str, words)]
+        try:
+            return subprocess.run(words, capture_output=True, text=True, check=False, timeout=10)
+        except subprocess.TimeoutExpired:  # `--sync` waits for a window that may never come.
+            return subprocess.CompletedProcess(words, 1, "", "")
 
     def find(self):
         found = self._do("search", "--onlyvisible", "--pid", self.pid).stdout.split()
@@ -51,12 +54,8 @@ class Linux:
     def key(self, key, ctrl=False, shift=False):
         self._do("key", "+".join(["ctrl"] * ctrl + ["shift"] * shift + [self.KEYS.get(key, key)]))
 
-    def type(self, words):
-        self._do("type", "--delay", 60, words)
-
     def close(self):
         # What closes a window under any window manager; not every xdotool can ask one to.
-        self._do("windowactivate", "--sync", self.window)
         self._do("key", "alt+F4")
 
 
@@ -125,12 +124,6 @@ class Windows:
     def key(self, key, ctrl=False, shift=False):
         code = self.KEYS.get(key) or ord(key.upper())
         self._press(code, [self.CTRL] * ctrl + [self.SHIFT] * shift)
-
-    def type(self, words):
-        for letter in words:
-            code = self.user.VkKeyScanW(ctypes.c_wchar(letter))
-            self._press(code & 0xFF, [self.SHIFT] if code >> 8 & 1 else [])
-            time.sleep(0.06)
 
     def close(self):
         # WM_CLOSE: what the window's own cross sends.
