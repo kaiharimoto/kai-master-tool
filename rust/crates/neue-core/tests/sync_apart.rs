@@ -565,7 +565,7 @@ fn keys_lost(plays: u64) -> u64 {
         let all: Vec<&Device> = devices.iter().collect();
         devices[0].put(SETTINGS, Some(r#"{"k0":0,"k1":0,"k2":0}"#));
         settled(&all);
-        let mut last = [0_u64; 3];
+        let mut set = [0_u64; 3];
         for n in 1..=dice.roll(40) + 2 {
             let i = usize::try_from(dice.roll(3)).expect("one of three");
             let d = &devices[i];
@@ -574,8 +574,8 @@ fn keys_lost(plays: u64) -> u64 {
                 0..=1 => {
                     let key = format!("\"k{i}\":");
                     let held = d.holds(SETTINGS).expect("there");
-                    d.put(SETTINGS, Some(&held.replace(&format!("{key}{}", last[i]), &format!("{key}{n}"))));
-                    last[i] = n;
+                    d.put(SETTINGS, Some(&held.replace(&format!("{key}{}", set[i]), &format!("{key}{n}"))));
+                    set[i] = n;
                 }
                 2 => {
                     d.sync().expect("a sync");
@@ -589,7 +589,7 @@ fn keys_lost(plays: u64) -> u64 {
         }
         settled(&all);
         let held = devices[0].holds(SETTINGS).expect("there");
-        lost += u64::from((0..3).any(|i| !held.contains(&format!("\"k{i}\":{}", last[i]))));
+        lost += u64::from((0..3).any(|i| !held.contains(&format!("\"k{i}\":{}", set[i]))));
     }
     lost
 }
