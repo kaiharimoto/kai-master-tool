@@ -2,8 +2,7 @@
 """The same thing done two hundred times, and what it leaves behind.
 
 A page, a dialog or a pane is opened and shut again and again in the real window (held as `window-walk.py` holds it, with
-`ten-minutes.py`'s account), a new start of the program for each, and every ten rounds the program's own memory (what no other
-process shares), its threads and its open files are read. What a cache holds comes in the first rounds and stays; what goes on growing
+`ten-minutes.py`'s account), a new start of the program for each, and every ten rounds the memory the program asked for, its threads and its open files are read. What a cache holds comes in the first rounds and stays; what goes on growing
 after a hundred is a leak, or a cache without a bound.
 
     cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded        (in rust/)
@@ -53,14 +52,15 @@ class Long(ten.Person):
             time.sleep(LOOK)
 
     def holds_now(self):
-        """What is the program's alone, in MB, its threads and its open files."""
+        """What the program asked for and holds, in MB, its threads and its open files. Not the pages of its own file: they count as its
+        alone or as shared by whether another of it happens to run."""
         pid = self.app.pid
         if self.app.poll() is not None:
             raise AssertionError(f"the program ended by itself: {self.app.returncode}")
         rolled = dict(
             line.split(":") for line in pathlib.Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines()[1:] if ":" in line
         )
-        own = sum(int(rolled[k].split()[0]) for k in ["Private_Clean", "Private_Dirty", "Swap"]) / 1024
+        own = sum(int(rolled[k].split()[0]) for k in ["Anonymous", "Swap"]) / 1024
         threads = len(os.listdir(f"/proc/{pid}/task"))
         return own, threads, len(os.listdir(f"/proc/{pid}/fd"))
 
