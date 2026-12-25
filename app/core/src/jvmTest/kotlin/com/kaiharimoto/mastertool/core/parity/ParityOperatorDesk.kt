@@ -361,8 +361,8 @@ internal object ParityOperatorDesk {
             val (words, folder) = Unattended.windowsBegins(p)
             c.ask("begins", { put("path", p) }, list(strs(words), folder))
         }
-        c.ask("started", {}, list(Unattended.startedLine("1.2.9", 77), Unattended.forcedLine(77)))
-        c.ask("fixed", {}, list(Unattended.ALIVE_SECONDS, Unattended.SERVER_SECONDS, Unattended.CRASHES_TO_ROLL_BACK, Unattended.CRASH_WINDOW_MS, Unattended.UPDATES, Unattended.LOG, Unattended.KEEP, Unattended.INSTALLING, Unattended.ALIVE, Unattended.INSTALLED, Unattended.ROLLED_BACK, Unattended.FAILED, Unattended.STARTED, Unattended.HOLD, Unattended.HOLD_MINUTES, Unattended.WAIT_CEILING, Unattended.TASK, Unattended.AGENT, Unattended.MINUTES, Unattended.QUIT, MacInstall.HOLD, MacInstall.REHOLD))
+        c.ask("started", {}, list(Unattended.startedLine("1.2.9", 77), Unattended.forcedLine(77), MacInstall.waitingLine("1.2.9", "1.2.8")))
+        c.ask("fixed", {}, list(Unattended.ALIVE_SECONDS, Unattended.SERVER_SECONDS, Unattended.CRASHES_TO_ROLL_BACK, Unattended.CRASH_WINDOW_MS, Unattended.UPDATES, Unattended.LOG, Unattended.KEEP, Unattended.INSTALLING, Unattended.ALIVE, Unattended.INSTALLED, Unattended.ROLLED_BACK, Unattended.FAILED, Unattended.STARTED, Unattended.HOLD, Unattended.HOLD_MINUTES, Unattended.SHUTDOWN_MINUTES, Unattended.WAIT_CEILING, Unattended.TASK, Unattended.AGENT, Unattended.MINUTES, Unattended.QUIT, MacInstall.HOLD, MacInstall.REHOLD))
         return lane("operator-scripts", "operator.Unattended; update.MacInstall", c)
     }
 

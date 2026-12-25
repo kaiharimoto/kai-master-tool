@@ -128,6 +128,8 @@ pub fn kept_version(name: &str) -> Option<String> {
 pub const HOLD: &str = mac_install::HOLD;
 /// `HOLD_MINUTES`: a hold older than this is stale.
 pub const HOLD_MINUTES: i32 = 30;
+/// `SHUTDOWN_MINUTES`: a quit written this long before a Mac started, or less, is taken for its shutdown's.
+pub const SHUTDOWN_MINUTES: i32 = 5;
 /// `WAIT_CEILING`: the longest a script waits for the old process, in seconds.
 pub const WAIT_CEILING: i32 = 60;
 
@@ -302,6 +304,7 @@ fn update(u: &WindowsUpdate<'_>, ours: bool) -> String {
         ("LOG", u.log),
         ("QUIT", u.quit),
     ]);
+    s.say("", &mac_install::waiting_line(version, from));
     s.wait(u.pid, Some(image_of(u.exe)));
     s.say("", &format!("{INSTALLING} {version} over {from}"));
     s.line("del /q \"%ALIVE%\" 2>nul");
@@ -503,9 +506,13 @@ pub fn windows_task(keeper: &str, start_iso: &str) -> String {
 #[must_use]
 pub fn mac_agent(bundle: &str, quit: &str) -> String {
     let file = quote(quit);
-    let held = format!(
-        "if [ -e {file} ]; then [ \"$(head -n 1 {file})\" = {HOLD} ] && [ -n \"$(find {file} -mmin +{HOLD_MINUTES})\" ] || exit 0; fi"
+    let stale = format!("[ \"$(head -n 1 {file})\" = {HOLD} ] && [ -n \"$(find {file} -mmin +{HOLD_MINUTES})\" ]");
+    // And one written just before the Mac last started is the shutdown's own: it ends the app as a quit does.
+    let down = format!(
+        r#"ago=$(($(sysctl -n kern.boottime | sed 's/^{{ sec = \([0-9]*\).*/\1/') - $(stat -f %m {file}))) && [ "$ago" -ge 0 ] && [ "$ago" -lt {} ]"#,
+        SHUTDOWN_MINUTES * 60
     );
+    let held = format!("if [ -e {file} ]; then {{ {stale}; }} || {{ {down}; }} || exit 0; fi");
     let running = quote(&format!("{bundle}/Contents/MacOS/"));
     let check = xml(&format!("{held}; pgrep -f {running} >/dev/null || open -g {}", quote(bundle)));
     let seconds = MINUTES * 60;

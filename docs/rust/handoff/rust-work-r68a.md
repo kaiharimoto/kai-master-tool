@@ -443,3 +443,12 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   The restart's hold on the keeper may be let go of early by the update's; a second start then ends by itself (`InstanceLock`).
 - **While the new build has not said it is alive**, nobody can ask it for a restart through the desk where the server was open before, since then its server is not open yet.
 - `WinScripts`' *restart-beside-update* begins both on purpose and says what came of it. It cannot fail the job, and has not run yet.
+
+## A Mac's own quit (B1115, B1116), and an update that was cut off
+
+- **B1115**: `MacChrome.quits` keeps what is owed and then answers `performQuit`. A fake answer holds it here; the real one is asked by `switch-mac.sh`, which sends both
+  apps the Apple event of a logout. Kotlin up to 1.3.7 may answer "called off" there and is told of; a later one may not. It has not run.
+- **B1116**: the keeper's check looks at `kern.boottime`. `MacKeeperTest` runs the check itself in a shell, with the Mac's programs played by functions. A script's
+  hold that a shutdown left is passed by the same way.
+- **An update's script says that it waits** before it does, in `operator/update.log`, on Windows and the Mac: where nothing follows, it was cut off there. The line is
+  no outcome, so `desk_status` goes on saying the last one.

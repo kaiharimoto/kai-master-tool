@@ -230,7 +230,7 @@ class UnattendedTest {
         // The plist carries the check XML-escaped; read as launchd hands it to sh.
         val m = Unattended.macAgent("/Applications/Neue Master Tool.app", "/D/operator/quit")
             .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-        assertTrue("[ \"\$(head -n 1 '/D/operator/quit')\" = update ] && [ -n \"\$(find '/D/operator/quit' -mmin +30)\" ] || exit 0" in m, m)
+        assertTrue("[ \"\$(head -n 1 '/D/operator/quit')\" = update ] && [ -n \"\$(find '/D/operator/quit' -mmin +30)\" ]; } || { ago=" in m, m)
         assertEquals(30, Unattended.HOLD_MINUTES)
         assertEquals("update", Unattended.HOLD)
     }
@@ -320,5 +320,17 @@ class UnattendedTest {
         assertEquals(listOf("cmd", "/d", "/c", ".\\neue-update.cmd") to "C:\\Users\\Tom & Ann\\updates\\", Unattended.windowsBegins("C:\\Users\\Tom & Ann\\updates\\neue-update.cmd"))
         val roaming = "\\\\server\\people\\Ann\\updates\\neue-update.cmd"
         assertEquals(listOf("cmd", "/d", "/c", roaming) to null, Unattended.windowsBegins(roaming))
+    }
+
+    /** An update that a shutdown cut off while it waited left nothing in the log: its first line comes before the wait, and is no outcome. */
+    @Test
+    fun anUpdateSaysThatItWaitsBeforeItDoes() {
+        val waits = "waiting for 1.2.18 to close, then 1.2.19 goes in"
+        val windows = Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 7, "q")
+        assertTrue(windows.indexOf(waits) in windows.indexOf("set \"LOG=") until windows.indexOf(":wait"), windows)
+        val mac = MacInstall.script("/tmp/n.dmg", "/A/N.app", 7, "/tmp/l", MacInstall.Check("/D/a", "1.2.19", "1.2.18", "/D/update.log"), quit = "/D/quit")
+        assertTrue(mac.indexOf(waits) in mac.indexOf("say() {") until mac.indexOf("while kill -0"), mac)
+        assertEquals("alive", Unattended.last("x installing 1.2.17 over 1.2.16\nx alive 1.2.17\n12/25 $waits\n")?.word)
+        assertFalse(Unattended.firstStart("12/25 $waits\n", "1.2.19"))
     }
 }
