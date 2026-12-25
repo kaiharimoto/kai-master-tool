@@ -1,6 +1,7 @@
 # What goes at the switch, and what stays
 
-> **A proposal.** Nothing here is done, and nothing may be deleted on its word. Read from the tree at `275df182c` on 24 December 2026.
+> **A proposal.** Nothing here is done, and nothing may be deleted on its word. Read from the tree at `275df182c` on 24 December 2026, and its counts
+> of the lanes again at `233f49192`.
 > "The switch" is [R8](../R8.md): the Rust app out as 2.0.0. "Closed" is the day the way back to the Kotlin app closes, which R8 puts 30 days
 > later and only kai decides.
 
@@ -37,8 +38,8 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 
 | What | Still guards something once Kotlin is gone? | Proposed |
 | --- | --- | --- |
-| **The lanes**: 403 files, 64,149 questions (`fixtures/parity/`) | **Yes, most of the app.** They are what it does today, and any change shows | Stay. `cargo xtask parity --write` writes them from then on (built; it refuses while Kotlin's exporter is there) |
-| **32 lanes that answer with a sum** where words belong, so a change cannot be read: `stored-docs` (1,380 of 1,425), `goldfish-run`, `duel-rules`, `ai-catalogue`, `swarm-journal`, `match-door`, `duel-view`, `ai-prompt` and others | A change, but not which. One new setting moves 928 answers of `stored-docs`, each from a sum to a sum | They stay sums. Rust's words are Kotlin's wherever the sum agrees, so `--words` keeps them beside the build before a change, and the change is told in words |
+| **The lanes**: 404 files, 68,070 questions (`fixtures/parity/`) | **Yes, most of the app.** They are what it does today, and any change shows | Stay. `cargo xtask parity --write` writes them from then on (built; it refuses while Kotlin's exporter is there) |
+| **36 lanes that answer with a sum** where words belong, so a change cannot be read: `stored-docs` (1,380 of 1,425), `goldfish-run`, `duel-rules`, `ai-catalogue`, `swarm-journal`, `match-door`, `duel-view`, `ai-prompt` and others | A change, but not which. One new setting moves 928 answers of `stored-docs`, each from a sum to a sum | They stay sums. Rust's words are Kotlin's wherever the sum agrees, so `--words` keeps them beside the build before a change, and the change is told in words |
 | Questions asked by place in a list (`desk-shortcuts`, `ai-catalogue`) | Yes, but one row put in the middle moves all after it | Ask by name. Until then new rows go at the end, which the pages say |
 | `cargo xtask stored`, which writes `stored/generated.rs` from Kotlin's `stored-schema` | No: the Rust file is the truth then, and the command would undo it | Goes. `cargo xtask kept <tag>` holds the file to the last release's |
 | `traced-art`, `kotlin-chars` and `cargo xtask traced`, `tables`: numbers written into the code from Kotlin's | No | The commands go. The lanes may stay |

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,7 +69,7 @@ fun DuelInspector(h: TableHost, duels: Duels, game: DuelGame, viewers: Set<Int>,
     val body: @Composable (room: Dp?) -> Unit = { room ->
         if (uid == null) {
             Label("The card")
-            Words(quiet = true, text = "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag puts it anywhere.")
+            Words(quiet = true, text = HandWords.read(LocalTouchFirst.current))
         } else {
             InspectedCard(h, duels, game, viewers, uid, room)
         }

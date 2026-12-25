@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LineReach
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.TestGame
+import kotlin.math.roundToInt
 
 /**
  * A matchup entry measured by the games played (Phase W, W.2a; `W.md` §4.2): the person's own games — people's, never Ai's
@@ -42,5 +43,5 @@ object MatchupCheck {
 
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
 
-    private fun pct(x: Double) = "${(x * 100).toInt()} %"
+    private fun pct(x: Double) = "${(x * 100).roundToInt()} %"
 }

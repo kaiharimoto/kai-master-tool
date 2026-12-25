@@ -88,6 +88,7 @@ internal object ParityDuelTable {
             put("phases", l.phaseBoxes().joinToString(";") { "${it.kind} ${it.phase} ${rect(it.slot)}" })
             put("asked", listOf(l.zone(T.zone(1, ZoneKind.EMZ, 1)), l.zone(T.zone(1, ZoneKind.MONSTER, 2)), l.zone(T.zone(0, ZoneKind.SPELL, 5)), l.pile(0, PileKind.HAND), l.pile(1, PileKind.HAND), l.pile(1, PileKind.GY), l[DuelSpot.Chain]).joinToString(";") { rect(it) })
             put("at", points(l).joinToString(";") { (x, y) -> spotWord(l.spotAt(x, y)) })
+            put("over", listOf(l.overTable(300f), l.overTable(Float.MAX_VALUE), l.overTable(120f, 30f)).joinToString(";", "${l.logPlace};") { (left, wide) -> "$left $wide" })
         }
     }
 
@@ -110,7 +111,7 @@ internal object ParityDuelTable {
         val sizes = listOf(0f, 20f, 34f, 40f, 60f, 95.5f, 100f, 132f, 139.9f, 140.1f, 150f, 260f)
         return ParityLane(
             "duel-layout",
-            "DuelLayouter.solve, gapFor, scoreFor, scoreHeightFor, turnHeightFor, capFor and its constants; DuelLayout get, zone, pile, cardFor, spotAt, phasesCompact, phaseBoxes; Slot contains, inflated, centerY",
+            "DuelLayouter.solve, gapFor, scoreFor, scoreHeightFor, turnHeightFor, capFor and its constants; DuelLayout get, zone, pile, cardFor, spotAt, phasesCompact, phaseBoxes, logPlace, overTable; Slot contains, inflated, centerY",
             listOf(
                 ParityCase(
                     "the bands a card's width makes",

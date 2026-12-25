@@ -4,7 +4,9 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Queued
+import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.neue.ai.CliBackend
 import com.kaiharimoto.neue.ai.McpHandle
@@ -88,6 +90,25 @@ class CliQueueTest {
         }
     }
 
+    /** An end in an error says what it used all the same (B468), and the plan's own word for its limit is one to wait out (B469). */
+    @Test
+    fun aLimitMetSaysWhatWasUsedAndThatItPasses() = runBlocking {
+        val events = withTimeout(20_000) { backend(program("spent")).turn(request).toList() }
+        val failed = assertIs<BackendEvent.Failed>(events.last(), "$events")
+        assertTrue(failed.retryable && !failed.auth, "$failed")
+        val used = assertIs<BackendEvent.Spent>(events[events.size - 2]).usage
+        assertEquals(listOf(7L, 3L), listOf(used.input, used.output))
+    }
+
+    /** Out of the turns it was given, it has no words of its own to end on (B467): what it had said stands. */
+    @Test
+    fun outOfItsTurnsWhatItSaidStands() = runBlocking {
+        val events = withTimeout(20_000) { backend(program("turns")).turn(request.copy(maxTurns = 2)).toList() }
+        val done = assertIs<BackendEvent.Finished>(events.last(), "$events")
+        assertEquals(StopReason.MAX_TOKENS to "So far three.", done.stop to done.text)
+        assertEquals(7L, done.usage?.input)
+    }
+
     /** A conversation it no longer knows is begun again, with what was queued and shown as delivered before that was plain. */
     @Test
     fun aQueuedMessageGoesWithAConversationBegunAgain() = runBlocking {
@@ -99,6 +120,67 @@ class CliQueueTest {
         assertEquals(1, events.count { it is BackendEvent.Delivered })
         val heard = File(fake.parentFile, "run/again.txt").readText()
         assertTrue("Read the field" in heard && "Keep three Ash Blossom" in heard, heard)
+    }
+
+    /** What the program has begun on is never told it again, though Ai had said no word yet: it may have carried it out (B470). */
+    @Test
+    fun whatTheProgramHadBegunOnIsNotToldAgain() = runBlocking {
+        for ((wire, mode) in listOf(Wire.CLAUDE_CLI to "tool", Wire.CODEX_CLI to "codex-tool")) {
+            val fake = program(mode)
+            val app = CliBackend(wire, fake.absolutePath, File(fake.parentFile, "run"), File(fake.parentFile, "ai"), mcp)
+            val asked = listOf(ChatTurn.user("Add three lanterns"))
+            val events = withTimeout(20_000) { app.turn(request.copy(history = asked)).toList() }
+            assertIs<BackendEvent.Failed>(events.last(), mode)
+            assertEquals(1, events.count { it is BackendEvent.Taken }, "$mode $events")
+            val plain = program("plain")
+            val next = CliCarry.taken(asked) + ChatTurn.user("What is a comet?")
+            withTimeout(20_000) { backend(plain).turn(request.copy(history = next, resume = "s1")).toList() }
+            assertEquals("What is a comet?", File(plain.parentFile, "run/stdin.txt").readText())
+        }
+        // One that ended before the model began on it had not taken it.
+        val events = withTimeout(20_000) { backend(program("limit")).turn(request).toList() }
+        assertTrue(events.none { it is BackendEvent.Taken }, "$events")
+    }
+
+    /**
+     * Words queued while a message is under way are not read by it, nor by its end (B470, reviewer B): only the first message begun
+     * after a tool's answer has read them. A run that ends before leaves them unheard.
+     */
+    @Test
+    fun wordsWrittenMidMessageAreTakenOnlyByTheNextOne() = runBlocking {
+        for ((mode, want) in listOf("mid" to listOf("taken 0", "delivered"), "read" to listOf("taken 0", "delivered", "taken 0"))) {
+            var given = false
+            val inbox = { if (given) emptyList() else listOf(Queued("Keep three Ash Blossom")).also { given = true } }
+            val events = withTimeout(20_000) { backend(program(mode)).turn(request.copy(inbox = inbox)).toList() }
+            assertEquals(want, events.mapNotNull { if (it is BackendEvent.Taken) "taken ${it.left}" else if (it is BackendEvent.Delivered) "delivered" else null }, "$mode $events")
+        }
+    }
+
+    /** One Codex does not know (another computer's, or stopped before it was written down) ends before it names a thread (B471). */
+    @Test
+    fun aConversationCodexDoesNotKnowIsBegunAgain() = runBlocking {
+        val fake = program("codex")
+        val home = fake.parentFile
+        val talk = listOf(ChatTurn.user("Read the field"), ChatTurn.assistant("Read."), ChatTurn.user("Side it"))
+        val codex = CliBackend(Wire.CODEX_CLI, fake.absolutePath, File(home, "run"), File(home, "ai"), mcp)
+        val events = withTimeout(20_000) { codex.turn(request.copy(history = talk, resume = "old")).toList() }
+        assertIs<BackendEvent.Finished>(events.last(), "$events")
+        assertTrue(BackendEvent.Session("t2") in events, "$events")
+        val told = File(home, "run/again.txt").readText()
+        assertTrue("<instructions>" in told && "Read the field" in told && told.endsWith("Side it"), told)
+    }
+
+    /** A run stopped before the program took its message left it unheard (B470): it goes with the next, whether or not the program has the conversation. */
+    @Test
+    fun whatTheProgramNeverTookGoesWithTheNextMessage() = runBlocking {
+        val talk = listOf(ChatTurn.user("Read the field"), ChatTurn.assistant("Read."), ChatTurn.user("Side it"), ChatTurn.user("Go on"))
+        for (resume in listOf("s1", null)) {
+            val fake = program("plain")
+            withTimeout(20_000) { backend(fake).turn(request.copy(history = talk, resume = resume)).toList() }
+            val told = File(fake.parentFile, "run/stdin.txt").readText()
+            assertTrue("Side it" in told && told.endsWith("Go on"), told)
+            assertEquals(resume == null, "Read the field" in told, "what its own conversation holds is not said again: $told")
+        }
     }
 
     /** Codex reads a picture's file by itself, so only one of Ai's own pictures is named to it. */
@@ -137,6 +219,43 @@ private object CliQueueFixture {
             File("stdin.txt").writeText(input.readText())
             File("args.txt").writeText(args.drop(1).joinToString("\n"))
             println("""{"type":"result","subtype":"success","result":"ok"}""")
+            return
+        }
+        if (args.first() == "tool" || args.first() == "codex-tool") {
+            input.readText()
+            if (args.first() == "tool") {
+                println("""{"type":"assistant","message":{"model":"m-two","content":[{"type":"tool_use","id":"t","name":"mcp__neue__edit_deck","input":{}}]}}""")
+                println("""{"type":"assistant","message":{"model":"m-two","content":[{"type":"tool_use","id":"u","name":"mcp__neue__get_deck","input":{}}]}}""")
+            } else {
+                println("""{"type":"thread.started","thread_id":"t1"}""")
+                println("""{"type":"item.started","item":{"type":"mcp_tool_call","server":"neue","tool":"edit_deck"}}""")
+                println("""{"type":"item.completed","item":{"type":"mcp_tool_call","server":"neue","tool":"edit_deck"}}""")
+            }
+            System.out.flush()
+            kotlin.system.exitProcess(1)
+        }
+        if (args.first() == "codex") {
+            val told = input.readText()
+            if ("resume" in args) {
+                System.err.println("Error: no such thread")
+                kotlin.system.exitProcess(1)
+            }
+            File("again.txt").writeText(told)
+            println("""{"type":"thread.started","thread_id":"t2"}""")
+            println("""{"type":"item.completed","item":{"type":"agent_message","text":"Sided."}}""")
+            println("""{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}""")
+            return
+        }
+        if (args.first() == "spent" || args.first() == "turns") {
+            input.readText()
+            val used = """"usage":{"input_tokens":7,"output_tokens":3}"""
+            println("""{"type":"assistant","message":{"model":"m-two","content":[{"type":"text","text":"So far three."}]}}""")
+            if (args.first() == "spent") {
+                println("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}""")
+                println("""{"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit",$used}""")
+            } else {
+                println("""{"type":"result","subtype":"error_max_turns","is_error":true,"errors":["Reached maximum number of turns (2)"],$used}""")
+            }
             return
         }
         val first = checkNotNull(input.readLine())
@@ -178,6 +297,17 @@ private object CliQueueFixture {
         if (args.first() == "lost") {
             System.err.println("No conversation found with session ID: old")
             kotlin.system.exitProcess(1)
+        }
+        if (args.first() == "mid" || args.first() == "read") {
+            // Long enough for what it was sent to be said to be delivered.
+            Thread.sleep(400)
+            println("""{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"tool_use","id":"t","name":"mcp__neue__get_deck","input":{}}]}}""")
+            if (args.first() == "mid") {
+                System.out.flush()
+                kotlin.system.exitProcess(1)
+            }
+            println("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"x"}]}}""")
+            println("""{"type":"stream_event","event":{"type":"message_start","message":{}}}""")
         }
         println("""{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"text","text":"Noted."}]}}""")
         println("""{"type":"result","subtype":"success","result":"Noted.","usage":{"input_tokens":1,"output_tokens":1}}""")

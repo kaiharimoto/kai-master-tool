@@ -76,7 +76,7 @@ One run of `rust-release.yml` makes both, under one number ([how](../../release/
   that is less, and from nothing else. Held by `cargo test -p xtask`.
 - The last `1.x` release of each track is never deleted. The way back, and this trial, fetch it by its tag.
 - The upgrade code, the bundle's id, the package's name, the APK's id and its key stay ([the
-  table](CLAUDE.md#numbers-and-names-that-can-never-change)).
+  table](areas/release.md)).
 
 `rust-release.yml` holds the tags, the kinds, the five files by name, the certificate and the sums, and reads both back as an app does.
 

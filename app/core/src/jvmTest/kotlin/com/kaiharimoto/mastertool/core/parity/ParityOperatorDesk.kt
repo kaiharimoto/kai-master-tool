@@ -210,7 +210,7 @@ internal object ParityOperatorDesk {
         c.ask("told", {}, list(OperatorProbe.answer("n0"), OperatorDoor.localUrl(47617), OperatorDoor.addCommand(48000, "made-up"), OperatorDoor.CLAUDE_RANGE))
         for (status in listOf(null, 200, 204, 299, 300, 301, 302, 399, 400, 401, 403, 404, 429, 500, 502, 503, 530, 1033)) for (body in listOf(null, " neue-desk:n0\n", "neue-desk:n1", "door-closed", "x")) {
             val p = OperatorProbe.read(status, body, if (status == null && body != null) body else null, "n0", if (body == "x") "not a host" else "https://Desk.Example", 47617)
-            c.ask("probe", { put("status", status); put("body", body); put("error", if (status == null && body != null) body else null); put("host", if (body == "x") "not a host" else "https://Desk.Example") }, list(p.verdict.name, p.words))
+            c.ask("probe", { put("status", status); put("body", body); put("error", if (status == null && body != null) body else null); put("host", if (body == "x") "not a host" else "https://Desk.Example") }, list(p.verdict.name, p.words, OperatorProbe.unnamed(p.words, if (body == "x") "not a host" else "https://Desk.Example")))
         }
 
         // The lockout, step by step: a wrong token, then how long the address waits.

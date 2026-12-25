@@ -159,12 +159,12 @@ class NeueUpdateChecker(
     suspend fun check(): NeueUpdateStatus {
         if (os == DesktopOs.ANDROID) {
             val latest = api.latestRelease().getOrElse { error ->
-                return NeueUpdateStatus.Failed(error.message ?: "Could not reach GitHub")
+                return NeueUpdateStatus.Failed(GitHubReleaseApi.said(error))
             }
             return offered(NeueReleaseTrack.apkUpdate(latest, currentVersionName))
         }
         val releases = api.releases().getOrElse { error ->
-            return NeueUpdateStatus.Failed(error.message ?: "Could not reach GitHub")
+            return NeueUpdateStatus.Failed(GitHubReleaseApi.said(error))
         }
         runCatching { onReleases(releases) }
         // The newest this device can run, and only where there is none the one it cannot.

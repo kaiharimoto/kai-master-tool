@@ -104,6 +104,7 @@ fun RecordBar(present: Presentations, modifier: Modifier = Modifier, idle: Boole
             else -> {
                 // What stopped mid-take is said here, as it happens: the take goes on without it (the red team, 2026-10).
                 val soundStopped = rec.hasSound && rec.mic?.error?.value != null
+                val silenced = rec.hasSound && rec.mic?.silenced?.value == true
                 val cameraStopped = rec.hasCamera && rec.camera?.error?.value != null
                 RecordLight(
                     takes, h, paused = rec.phase == Recording.Phase.PAUSED,
@@ -111,6 +112,7 @@ fun RecordBar(present: Presentations, modifier: Modifier = Modifier, idle: Boole
                         rec.phase == Recording.Phase.PAUSED -> "Paused"
                         soundStopped && cameraStopped -> "Recording the slides: the camera and the sound stopped"
                         soundStopped -> "Recording without sound · ${rec.mic?.error?.value}"
+                        silenced -> "Recording without sound · another app has the microphone"
                         cameraStopped -> "Recording without the camera · ${rec.camera?.error?.value}"
                         !rec.hasCamera && !rec.hasSound -> "Recording the slides"
                         !rec.hasSound -> "Recording, no sound"

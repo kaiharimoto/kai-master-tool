@@ -176,6 +176,10 @@ pub fn semantics_at(file: &std::path::Path) -> BTreeSet<Read> {
 /// The same in the tree's own order, a word as often as it is read.
 pub fn semantics_in_order(file: &std::path::Path) -> Vec<Read> {
     let mut out = Vec::new();
+    // A shot nobody has drawn yet has no words, and is drawn where answers are written.
+    if answers::writing() && !answers::kept(file).exists() {
+        return out;
+    }
     let said = fs::read_to_string(answers::kept(file)).expect("the semantics");
     for line in said.lines().filter(|line| !answers::heads(line)) {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");

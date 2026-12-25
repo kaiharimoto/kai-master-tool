@@ -684,10 +684,10 @@ pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
 }
 
 /// `submit`: what was typed in the log's box is a command where it starts with a slash, else words across the table.
-pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
+pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) -> bool {
     let text = kotlin::trim(writing.field.text()).to_string();
     if text.is_empty() {
-        return;
+        return false;
     }
     let Some(line) = text.strip_prefix('/') else {
         if duels.asks_ai_of_room(&text) || duels.says_to_room(&text) {
@@ -699,7 +699,7 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
             duels.say(app, &text);
         }
         *writing = Writing::new(SAY, &duels.chat, false);
-        return;
+        return false;
     };
     let ran = duels.run_line(app, line);
     if let Ran::Partial { rest, .. } = &ran {
@@ -707,8 +707,13 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
         duels.problem = ran.words();
     } else if ran.ok() {
         duels.chat = String::new();
+        // A Shortcut that asks has the keys: typed on, they would land in this box.
+        if duels.choosing().is_some() {
+            return true;
+        }
     }
     *writing = Writing::new(SAY, &duels.chat, false);
+    false
 }
 
 /// After the log is laid out again: where lines have come since, a reader who still sees one of its last few goes on to its

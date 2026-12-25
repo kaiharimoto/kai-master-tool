@@ -82,6 +82,12 @@ pub fn is_watched() -> bool {
     WATCHED.load(Ordering::SeqCst)
 }
 
+/// `name`, which a person gave, for a line of the log: as it is while the walk watches, and else as `kind`. The device's log
+/// goes into every bug report.
+pub fn given<'a>(name: &'a str, kind: &'a str) -> &'a str {
+    if is_watched() { name } else { kind }
+}
+
 /// One line under `tag`, less what reads as a key: the device's log goes into every bug report.
 pub fn say(tag: &str, words: &str) {
     let sequence = SEQUENCE.fetch_add(1, Ordering::SeqCst) + 1;

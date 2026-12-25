@@ -148,7 +148,7 @@ class RemoteDesk(private val ai: AiState) {
             when (m.op) {
                 "pause" -> s.pause(m.id, true).let { "Paused." }
                 "resume" -> s.pause(m.id, false).let { "Resumed." }
-                else -> s.confirmFromRemote(m.id, m.print, device.name)?.let { error(it) } ?: "Confirmed to run on this desk."
+                else -> s.confirmFromRemote(m.id, m.print)?.let { error(it) } ?: "Confirmed to run on this desk."
             }
         }
     }

@@ -45,6 +45,13 @@ object Restores {
         )
     }
 
+    /** What is said of the [decks] of a backup that were not put back (B1003). */
+    fun without(decks: Int): String = when (decks) {
+        0 -> ""
+        1 -> ". One of its decks could not be read, and was left out"
+        else -> ". $decks of its decks could not be read, and were left out"
+    }
+
     /** Whether [restored] was made where Ai was connected and [here] it is not: the person connects it again. */
     fun toConnect(restored: NeuePreferences?, here: NeuePreferences): Boolean =
         restored != null && restored.ai.connections.isNotEmpty() && here.ai.connections.isEmpty()

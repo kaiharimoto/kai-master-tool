@@ -124,6 +124,9 @@ pub struct Object {
     loose: bool,
     /// One of its keys was the word `null`, not quoted, which kotlinx's tree takes and its typed reader refuses.
     null_key: bool,
+    /// It is no JSON, a list or an object whose brackets and quotes close and no more: kotlinx's typed reader passes over
+    /// one under a key its class does not have (`skipElement`), and refuses it anywhere else.
+    broken: bool,
 }
 
 impl PartialEq for Object {
@@ -207,6 +210,12 @@ impl Object {
         self.null_key
     }
 
+    /// Whether it stands for a value that is no JSON (see [`parse_skipping`]).
+    #[must_use]
+    pub(crate) fn is_broken(&self) -> bool {
+        self.broken
+    }
+
     /// The keys, in their order.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.entries.iter().map(|(key, _)| key.as_str())
@@ -283,6 +292,9 @@ struct Reader<'a> {
     stream: bool,
     /// Keys quoted, as kotlinx's reader wants them when it is not lenient; values may still be words.
     quoted_keys: bool,
+    /// Where each list and object already passed over ends, by where it begins, so that none is passed over twice; none
+    /// where a value that is no JSON fails the whole.
+    skipped: Option<HashMap<usize, usize>>,
 }
 
 impl Reader<'_> {
@@ -425,6 +437,57 @@ impl Reader<'_> {
         }
     }
 
+    /// The value under a key: an object marked broken for a list or an object that is no JSON where that may be passed over.
+    fn member(&mut self) -> Result<Element, DecodingError> {
+        self.skip_space();
+        let (start, depth) = (self.at, self.depth);
+        let failed = match self.value() {
+            Err(failed) if self.skipped.is_some() && matches!(self.text.as_bytes().get(start), Some(b'{' | b'[')) => {
+                failed
+            }
+            read => return read,
+        };
+        (self.at, self.depth) = (start, depth);
+        if self.skip().is_ok() {
+            return Ok(Element::Object(Object { broken: true, ..Object::default() }));
+        }
+        // What holds it cannot be passed over either: it would end at the same place.
+        self.skipped = None;
+        Err(failed)
+    }
+
+    /// kotlinx's `skipElement`, for a list or an object: on to the bracket that closes it, with nothing between looked at
+    /// but the brackets and the quoted strings.
+    fn skip(&mut self) -> Result<(), DecodingError> {
+        let mut open: Vec<(char, usize)> = Vec::new();
+        loop {
+            self.skip_space();
+            let at = self.at;
+            let c = self.peek().ok_or_else(|| self.fail("a bracket with no end"))?;
+            self.at += c.len_utf8();
+            match c {
+                '"' => {
+                    self.quoted()?;
+                }
+                '{' | '[' => match self.skipped.as_ref().and_then(|ends| ends.get(&at)) {
+                    Some(end) => self.at = *end,
+                    None => open.push((c, at)),
+                },
+                '}' | ']' => {
+                    let closes = open.pop().filter(|(bracket, _)| (*bracket == '{') == (c == '}'));
+                    let (_, begin) = closes.ok_or_else(|| self.fail("a bracket closed by another's end"))?;
+                    if let Some(ends) = &mut self.skipped {
+                        ends.insert(begin, self.at);
+                    }
+                }
+                _ => {}
+            }
+            if open.is_empty() {
+                return Ok(());
+            }
+        }
+    }
+
     fn nested(&mut self, read: fn(&mut Self) -> Result<Element, DecodingError>) -> Result<Element, DecodingError> {
         self.depth += 1;
         if self.depth > DEPTH {
@@ -449,7 +512,7 @@ impl Reader<'_> {
                 return Err(self.fail("a key that is not quoted"));
             }
             self.expect(':', "expected ':' after a key")?;
-            let value = self.value()?;
+            let value = self.member()?;
             if self.stream {
                 object.null_key |= !quoted && key == "null";
                 object.entries.push((key, value));
@@ -512,7 +575,7 @@ impl Reader<'_> {
 
 /// `Json { isLenient = true }.parseToJsonElement(text)`.
 pub fn parse(text: &str) -> Result<Element, DecodingError> {
-    read(text, false, false)
+    read(text, false, false, false)
 }
 
 /// The text as kotlinx's typed reader meets it: [`parse`]'s tree, but every object keeps each entry in the order it
@@ -520,21 +583,24 @@ pub fn parse(text: &str) -> Result<Element, DecodingError> {
 /// first one still fails), and an object may miss a comma between two entries, for its reader to judge: a class lets it
 /// by, a map and a tree do not. [`Object::get`] answers the first of them; read such an object through [`Object::entries`].
 pub fn parse_stream(text: &str) -> Result<Element, DecodingError> {
-    read(text, true, false)
+    read(text, true, false, false)
 }
 
-/// The text as kotlinx's typed reader meets it when not lenient: [`parse_stream`], but a key must be quoted.
-pub fn parse_stream_quoted(text: &str) -> Result<Element, DecodingError> {
-    read(text, true, true)
+/// The text as kotlinx's typed reader meets it where a key the class does not have is passed over: [`parse_stream`], but
+/// a list or an object under a key that is no JSON is an object marked so ([`Object::is_broken`]), for the reader to pass
+/// over or refuse. A key must be quoted where `quoted_keys` is set.
+pub(crate) fn parse_skipping(text: &str, quoted_keys: bool) -> Result<Element, DecodingError> {
+    read(text, true, quoted_keys, true)
 }
 
 /// `Json { }.parseToJsonElement(text)`, not lenient: [`parse`], but a key must be quoted.
 pub fn parse_strict(text: &str) -> Result<Element, DecodingError> {
-    read(text, false, true)
+    read(text, false, true, false)
 }
 
-fn read(text: &str, stream: bool, quoted_keys: bool) -> Result<Element, DecodingError> {
-    let mut reader = Reader { text, at: 0, depth: 0, stream, quoted_keys };
+fn read(text: &str, stream: bool, quoted_keys: bool, skipping: bool) -> Result<Element, DecodingError> {
+    let skipped = skipping.then(HashMap::new);
+    let mut reader = Reader { text, at: 0, depth: 0, stream, quoted_keys, skipped };
     let value = reader.value()?;
     reader.skip_space();
     if reader.at != text.len() {
