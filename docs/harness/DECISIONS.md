@@ -1029,3 +1029,6 @@ decisions are at the top of each section, each with its date (UTC).
 - **What a study's browser may press and what it may open are judged by one rule** (B10), and where the rule is not sure it refuses: a chapter that could
   not be opened is said, and a purchase cannot be taken back.
 - **While the old data is copied, the window's picture is the plain mark**: whether Ai is off has not been read yet.
+- **A Heavy Swarm campaign waits when too many drafts wait for the person** (kai, 25 December), so that it stops writing and spending until some are
+  reviewed. The mark is 20 drafts held for them. At the mark nothing starts that asks a model; what is under way ends, and the campaign goes on by itself
+  once fewer wait. No draft is ever kept or thrown away for it. Both apps, no new setting; in Kotlin with the release after the coming one.
