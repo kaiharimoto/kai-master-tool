@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.start.StartPrefs
 import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -305,6 +306,40 @@ class BackupRoundTripTest {
         }
         File(Platform.dataDir, "world/$id").deleteRecursively()
         zip.delete()
+    }
+
+    /** B1064: of two files whose names differ only in capitals a PC holds one: the second is left out by name, and none is written over. */
+    @Test
+    fun aFileThatDiffersInCapitalsAloneIsLeftOutByName() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val probe = File(Platform.dataDir, "Capitals").apply { writeText("") }
+        val one = File(Platform.dataDir, "CAPITALS").exists()
+        probe.delete()
+        for (folds in if (one) listOf(true) else listOf(true, false)) {
+            val b = h.backups.apply { names = { FolderNames(folds) } }
+            val id = "case-" + UUID.randomUUID()
+            val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+            val at = "world/$id/files"
+            File(Platform.dataDir, at).mkdirs()
+            File(Platform.dataDir, "$at/Here.md").writeText("written since")
+            val all = listOf("Notes.md", "notes.md", "here.md", "after.md")
+            java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+                fun add(name: String, text: String) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.encodeToByteArray()); out.closeEntry() }
+                all.forEach { add("$at/$it", "of $it") }
+                add(BackupManifest.NAME, """{"version":"1.0.69","at":1760000000000,"reason":"By hand","decks":0}""")
+            }
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(zip, BackupManifest()))
+            waitFor("the backup was restored") { b.working == null && h.neue.note?.message?.startsWith("Restored") == true }
+            val said = "2 files were left out, each differing from one here only in capitals: $at/notes.md, $at/here.md"
+            assertEquals(folds, said in assertNotNull(h.neue.note).message, h.neue.note?.message)
+            val held = File(Platform.dataDir, at).listFiles().orEmpty().associate { it.name to it.readText() }
+            val came = (if (folds) all - listOf("notes.md", "here.md") else all).associateWith { "of $it" }
+            assertEquals(came + ("Here.md" to "written since"), held)
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+            zip.delete()
+        }
     }
 
     /** A file that would open into far more than one of its size holds is refused as it is read, and nothing of it is put back. */
