@@ -61,7 +61,8 @@ The separate **Your desk** remote still requires a paired phone and a running de
   two edits are, by the device that made the one that was passed. A build from before sends no such history for anything but a
   guide, and beside it the newer of two such changes still stands alone. After long tangles (three devices, dozens of edits and no
   time to settle) something taken out may come back; nothing written is lost.
-- **What does not read waits.** A file that merges and cannot be read on one side is not merged, written over or sent. The rest
+- **What does not read waits.** A file that merges and cannot be read on one side is not merged, written over or sent. Nor is a
+  document of the app's own cut off in the middle (a presentation, a replay); what a world or a skill holds is not judged. The rest
   syncs, the log and Settings name the file, and it goes on once it reads again.
 - Blobs go up before the manifest that names them; the state is saved only at the end; a failure part
   way is redone next time. A pulled blob is checked against its hash.

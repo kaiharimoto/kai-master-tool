@@ -219,8 +219,10 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **How it is held**: `neue-core/tests/sync_apart.rs` and Kotlin's `SyncApartTest` (plays from a seed, with undo and syncs cut off), the
   six sync lanes, and `tools/rewrite/two-years.sh`: a made-up year on two or three devices, their folders late and out of order.
   It plays r62-book's own devices (`FortnightDevice` and its twin).
-- **Where it stands** (`60963a44b`): six lanes, 0 differing, and 115 of 115 wrong ports caught in four of them. The year was played
-  whole at `4594a38e3`, before the last mend (a device that went back settles on what it went back from): play it again after the join.
+- **Joined** at `a972fd842` with the lead's 56fc9b34a, Shootout's hands (B681), B809, B183, B834 and B400. `reads` goes by the path
+  too; `pick` takes no edit whose time did not move; Kotlin's `sync/taken.jsonl` names the library's mark, as Rust's does. Nine lanes,
+  0 differing. The year was whole at `4594a38e3`; it is being played on this one.
+- **Next**: B901.
 - **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
   come back.
 
