@@ -1135,3 +1135,7 @@ decisions are at the top of each section, each with its date (UTC).
 - **The sync release goes as soon as its last commits are read and green** (25 December, 15:10 UTC). The last of its own conditions is met: a year of two devices
   with one a release behind lost 27 changes before that device was updated, and none in the 146 rounds after it (`docs/release/DATA.md`). So its notes ask first
   that every device is updated before two are used at once. Nothing new is begun for it after 17:00 UTC.
+- **New features begin on the day kai's week with the Rust app has ended well, not 30 days after it** (25 December, 15:30 UTC). On that day what compares Rust
+  with a Kotlin that runs is turned off, and the kept answers are written by Rust from then on. `app/` stays, touched by nobody, for as long as the way back is
+  open. In that time a stored document may gain a field with a default; nothing stored is renamed, removed or given a new meaning, and the schema stays 4. The
+  proof is the switch trial, in which Kotlin's own app opens what Rust wrote. Found by reviewer C, who tried to follow the first pages.
