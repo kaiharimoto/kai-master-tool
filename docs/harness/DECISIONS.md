@@ -995,7 +995,7 @@ decisions are at the top of each section, each with its date (UTC).
   stands.
 - **The recordings of whole crews leave the day of the week out.** They had "Thursday" in them, and both apps' tests would have failed on any other day.
 - **A World's script has as deep a stack on an Intel Mac as on an Apple one** (B555): it went 7,800 calls deep there, not 10,000.
-- **The APK carries both 64-bit libraries**, packed (about 76 MB, worked out, not measured yet): what CI tries on its emulator is the file that is published.
+- **The APK carries both 64-bit libraries**, packed (84 MB, measured): what CI tries on its emulator is the file that is published.
 - **The first update to the Rust app is pressed by kai**, not by the operator. Before its first start the app copies the old data, and on a slow disk with
   very many files that could outlast the two minutes the old app's script waits. Nothing would be lost: the old app would be put back.
 - **While that copy is made a window says so**, with how many files of how many. On a slow disk it can take a minute, and nothing stood on the screen.
@@ -1007,3 +1007,6 @@ decisions are at the top of each section, each with its date (UTC).
 - **The crews' recording lists the crews beside one by the name it gives them.** By their folders' names, which are ids, their order changed from run to run.
 - **What a phone's page of the Lounge could do better waits on a branch of its own** until the rewrite is done.
 - **Two worktrees never share a build folder**: Cargo may hand one the other's program, and a test then speaks of code that is not there.
+- **A friend on the Lounge's page is told that it hears nobody**, and is offered no microphone, as Kotlin's page offers none.
+- **An installer that asks for a restart counts as installed in Rust**, and the update's log says that one is owed. Kotlin's script stays as it is.
+- **A pinned compiler that cannot be fetched is asked for three times in CI**, since one name not found cost a Mac its whole turn.
