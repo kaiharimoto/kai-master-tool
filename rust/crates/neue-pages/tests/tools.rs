@@ -47,6 +47,7 @@ use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Host, Law, Operator, Study, apply_proposal, read_by};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
+use neue_parity::hurt;
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
@@ -667,6 +668,165 @@ fn held(name: &str) {
 }
 
 /// The text of the `input` object of a call's line.
+/// What a number is said to be by a model that says anything, and how many of a list or a text it says.
+const TOLD: [i64; 6] = [-1, 100_000, 10_000_000, 2_147_483_647, -2_147_483_648, i64::MAX];
+const MANY: usize = 100_000;
+
+/// `input` with one thing in it as nobody would say it, by the tool's own `schema`: each number told as another, and each text
+/// and list of a hundred thousand. Each with the way to it.
+fn too_far(schema: &Value, input: &Value) -> Vec<(String, Value)> {
+    let mut out = Vec::new();
+    let kind = schema["type"].as_str().unwrap_or_default();
+    match kind {
+        "integer" | "number" => out.extend(TOLD.iter().map(|n| (format!(" = {n}"), Value::from(*n)))),
+        "string" if schema["enum"].is_null() => {
+            let word = input.as_str().filter(|s| !s.is_empty() && s.len() < 60).unwrap_or("Lantern Warden");
+            out.push((" long".into(), format!("{word}\n").repeat(MANY).into()));
+            out.push((" one word".into(), "a".repeat(MANY).into()));
+        }
+        "array" => {
+            let first = input.get(0).cloned().unwrap_or_else(|| made(&schema["items"]));
+            for (at, one) in too_far(&schema["items"], &first) {
+                let mut all = input.as_array().cloned().unwrap_or_default();
+                if all.is_empty() {
+                    all.push(one)
+                } else {
+                    all[0] = one
+                }
+                out.push((format!("/{at}"), all.into()));
+            }
+            out.push((" many".into(), vec![first; MANY].into()));
+        }
+        "object" => {
+            for (key, of) in schema["properties"].as_object().into_iter().flatten() {
+                for (at, one) in too_far(of, &input[key]) {
+                    let mut whole = input.as_object().cloned().unwrap_or_default();
+                    whole.insert(key.clone(), one);
+                    out.push((format!("/{key}{at}"), whole.into()));
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The least a schema takes.
+fn made(schema: &Value) -> Value {
+    match schema["type"].as_str().unwrap_or_default() {
+        "integer" | "number" => 1.into(),
+        "boolean" => true.into(),
+        "array" => Value::Array(Vec::new()),
+        "object" => {
+            let of = schema["properties"].as_object().into_iter().flatten();
+            Value::Object(of.map(|(key, of)| (key.clone(), made(of))).collect())
+        }
+        _ => schema["enum"][0].as_str().unwrap_or("Lantern Warden").into(),
+    }
+}
+
+/// `call` asked with `raw`, everything it asks said yes to: whether it was done, and how long the window was held at once.
+fn asked_too_far(w: &mut Window, call: &Value, raw: &str) -> (bool, Duration) {
+    let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
+    let whose = call["by"].clone();
+    let (id, name) = ("call".into(), text(call, "tool").into());
+    let made = ToolUse { id, name, input: object(raw), extra: None, extra_from: String::new() };
+    let waiting = calls.ask(made, move || caller(&whose));
+    let mut longest = Duration::ZERO;
+    loop {
+        let begun = Instant::now();
+        w.settled();
+        longest = longest.max(begun.elapsed());
+        if let Some(result) = waiting.now() {
+            let begun = Instant::now();
+            w.settled();
+            return (!result.is_error, longest.max(begun.elapsed()));
+        }
+        w.hands.app.with(|host: &mut Host, app| {
+            let Some((id, question)) = host.asking().map(|(id, q)| (id, q.clone())) else { return };
+            let confirms = matches!(question, Asked::Confirm { .. });
+            host.say(app, id, if confirms { Said::Confirmed(true) } else { Said::Words("yes".into()) });
+        });
+        std::thread::yield_now();
+    }
+}
+
+/// Every tool of the scenes `name` asked what no model should: what is wrong with how each went.
+fn hunted(name: &str) -> Vec<String> {
+    static KNOWN: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the fixture")).expect("JSON");
+    let index = CardIndex::build(fixture["cards"].as_array().expect("cards").iter().map(card).collect());
+    let schemas: BTreeMap<String, Value> = neue_core::ai::ai_tools::all()
+        .iter()
+        .map(|spec| {
+            let schema = json::to_text(&Element::Object(spec.schema.clone()));
+            (spec.name.clone(), serde_json::from_str(&schema).expect("JSON"))
+        })
+        .collect();
+    let says = std::env::var("NEUE_HURT_NOW").ok();
+    let skip = std::env::var("NEUE_HURT_SKIP").unwrap_or_default();
+    let mut wrong = Vec::new();
+    for scene in fixture["scenes"].as_array().expect("scenes") {
+        let web = Arc::<Mutex<Vec<String>>>::default();
+        let given: Value = serde_json::from_str(&today(&scene["given"].to_string())).expect("JSON");
+        let calls: Vec<&Value> = scene["calls"].as_array().expect("calls").iter().collect();
+        let open = |upto: usize| {
+            let mut w = window(&index, &given, &web);
+            common::studies::given(&mut w);
+            for call in calls[..upto].iter().rev().take(20).rev().filter(|c| text(c, "tool") != APPLY) {
+                asked_too_far(&mut w, call, &today(&call["input"].to_string()));
+            }
+            w
+        };
+        let mut w = open(0);
+        for (n, call) in calls.iter().enumerate() {
+            let tool = text(call, "tool");
+            let Some(schema) = schemas.get(tool) else { continue };
+            let input: Value = serde_json::from_str(&today(&call["input"].to_string())).expect("JSON");
+            asked_too_far(&mut w, call, &input.to_string());
+            let which: Vec<&str> = schema["properties"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(_, of)| of["enum"].is_array())
+                .filter_map(|(key, _)| input[key].as_str())
+                .collect();
+            for (at, input) in too_far(schema, &input) {
+                let kind = format!("{tool} {} {at}", which.join(" "));
+                if !KNOWN.lock().expect("whole").insert(kind.clone())
+                    || skip.split(';').any(|s| !s.is_empty() && kind.contains(s))
+                {
+                    continue;
+                }
+                if let Some(says) = &says {
+                    std::fs::write(says, format!("{name} {kind}")).expect("written");
+                }
+                let raw = input.to_string();
+                let ((done, longest), took, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
+                if longest > Duration::from_secs(3) || took > Duration::from_secs(20) || more > 400 {
+                    let line = format!("{name} {kind}: done {done}, held {longest:.1?}, took {took:.1?}, {more} MB");
+                    println!("{line}");
+                    wrong.push(line);
+                }
+                if done {
+                    w = open(n + 1);
+                }
+            }
+        }
+    }
+    wrong
+}
+
+#[test]
+#[ignore = "by hand: it is long, and says what it finds"]
+fn hunt() {
+    for name in std::env::var("NEUE_HURT_SCENES").expect("which scenes").split(',') {
+        hunted(name);
+        println!("done {name}");
+    }
+}
+
 fn input_of(line: &str) -> String {
     let from = line.find("\"input\":").expect("an input") + 8;
     let (mut depth, mut quoted, mut escaped) = (0, false, false);
