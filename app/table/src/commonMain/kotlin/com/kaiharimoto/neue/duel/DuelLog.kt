@@ -79,8 +79,8 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     // Of the duel in play, which is what it speaks of, and never of a replay opened over it, where they may be seen (B728).
     val spokenOf = (duels.game ?: game).state
     val aiSeat = if (spokenOf.solo) 0 else h.duelPrefs.aiSeat
-    val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.names(spokenOf, 1 - aiSeat, aiSeat, duels.catalog) }
-    val redactor = remember(secret) { Secrets.Redactor(secret) }
+    val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.redactor(spokenOf, 1 - aiSeat, aiSeat, duels.catalog).let { it.names to it.over } }
+    val redactor = remember(secret) { Secrets.Redactor(secret.first, secret.second) }
     val own = ai?.ownWords == true
     val said = remember(talk?.turns, talk?.checks, thinking, redactor, own) { talk?.let { aiLines(it, thinking, redactor::redact, own) }.orEmpty() }
     // Ai's words among the table's lines, by when each was said.

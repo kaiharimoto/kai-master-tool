@@ -49,6 +49,22 @@ class DuelPerfTest {
         assertEquals("I set ", redactor.arriving("I set Quiet H"))
     }
 
+    /** More than one of a hidden card is never read as it comes; and a card everyone reads stands whole, whatever name it holds. */
+    @Test
+    fun aCardEveryoneReadsStandsWholeWhateverNameItHolds() {
+        val alone = Secrets.Redactor(listOf("Marsh Fox"))
+        assertEquals(listOf("two a card", "two a card", "two a card", "two a card."), listOf("two Marsh Fox", "two Marsh Foxe", "two Marsh Foxes", "two Marsh Foxes.").map(alone::arriving))
+        val seen = listOf("Marsh Foxes", "Marsh Fox Queen", "Heron")
+        val over = Secrets.over(listOf("Marsh Fox"), seen)
+        assertEquals(seen.take(2), over)
+        val redactor = Secrets.Redactor(listOf("Marsh Fox"), over)
+        val said = "Marsh Foxes and Marsh Fox Queen, not Marsh Fox."
+        assertEquals("Marsh Foxes and Marsh Fox Queen, not a card.", redactor.redact(said).text)
+        assertTrue((0..said.length).none { "a card Q" in redactor.arriving(said.take(it)) })
+        // Nor does a card everyone reads say the longer hidden one that holds it.
+        assertEquals("a card", Secrets.Redactor(listOf("Old Marsh Fox Queen", "Marsh Fox"), over).redact("Old Marsh Fox Queen").text)
+    }
+
     /** The redaction as 1.0.81–1.0.91 made it: a pattern made per name per text. */
     private fun oldRedact(text: String, names: List<String>): Secrets.Redacted {
         var out = text

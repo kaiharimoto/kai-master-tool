@@ -427,6 +427,34 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-secrets",
         file: SECRETS,
+        from: ".chain(&over).any(begins)",
+        to: ".any(begins)",
+        what: "a card everyone reads cut up as it comes",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
+        from: "(!several).then_some(last)",
+        to: "Some(last)",
+        what: "several of a hidden card read one letter before their end",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
+        from: "partition(|over| holds(over, &folded))",
+        to: "partition(|over| over.is_empty() && holds(over, &folded))",
+        what: "a hidden name cut out of a card everyone reads",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
+        from: ".filter(|end| !wordy(self.text.get(*end)))",
+        to: "",
+        what: "a name passed over in a longer word",
+    },
+    Mutant {
+        lane: "duel-secrets",
+        file: SECRETS,
         from: "[more(&['e', 's']), more(&['s']), Some(end)]",
         to: "[None, None, Some(end)]",
         what: "two of a hidden card named and read",
@@ -434,8 +462,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-secrets",
         file: SECRETS,
-        from: "!wordy(at.checked_sub(1).and_then(|before| chars.get(before))) && names.iter().any(begins)",
-        to: "names.iter().any(begins)",
+        from: "first && names",
+        to: "(first || !first) && names",
         what: "a word held back that only ends as a name begins",
     },
     Mutant {
