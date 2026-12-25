@@ -1186,3 +1186,38 @@ decisions are at the top of each section, each with its date (UTC).
   that code goes to `main` before its runs are green, so the one line that held a test of Android's log to an old form (already read) went on top of it, and
   `rust.yml` and `rust-android.yml` are asked again whole. `app/` is the same to the byte, so the build and the walks of `ead288a3a` stand for it. 1.3.6 went out over a
   red `rust.yml`; that is no precedent.
+- **A test that asked what a crew leaves behind asks it over twelve crews now, not six** (25 December, 19:05 UTC). Build 51826351881 of the sync release failed on it: 8.0 MB a
+  crew against a bound of 8.0, though nothing was left from the third crew on. It was not run again for a green result and its bound was not touched. Sixty crews,
+  three times, level off at some 0.3 MB a crew. The figure over six crews wandered up to 7.0 with nothing leaking, over twelve up to 3.2, so the longer one also
+  tells a small leak apart. It goes to `main` only once somebody else has read it, and the build and the emulator's walks are asked on that very commit (`e358c9621`).
+- **The lead's run of every crate's tests was thrown away and begun again** (25 December, 18:55 UTC): a script had laid a newer tree under it at 18:48. The
+  script refuses now while anything runs in that folder.
+- **The World's recorded scripts begin with none of Ai's files** (25 December): its Library counted what other tests of the same run had left, 13 documents or none by
+  the order they ran in.
+- **The crews' memory test has its reader's yes** (25 December, 19:15 UTC). Reviewer B planted memory in the crews: 8.4 MB each and both of its tests fail, none and both
+  pass. The bound comes down to 6 with the release after this one, on their word; tonight's keeps 8.
+- **The next base is out for everybody before its whole tests have ended** (25 December, 19:16 UTC, `a39433d82`, `[skip ci]`), since two sessions had mended the same
+  thing (B416) without seeing each other's. Clippy, Android's lint and Kotlin's desktop build were clean. Kotlin's Android build is asked before the base after it.
+- **A library that could not be fetched is asked for again, and an APK is signed once** (25 December): run 51829048264 lost its phone's part to a server
+  with too many callers. `tools/rewrite/gradle-again.sh` asks up to three times where the fetching failed, never where the code did.
+- **Kotlin's one way to write every file waits** (B1082, B1083; critic A's three points): a refused write is thrown now where it was silent, and three callers stopped for it.
+- **The bug list says at its top what is open today** (25 December, 19:41 UTC), written from its rows by `tools/rewrite/open-bugs.py`. r67c read every row below
+  B500 against the code of both apps and r76b every row from there; where they and a row disagreed, the code's state stands in the row. 45 are open in the Rust
+  app: three serious, of which two came with B900's mend and go with it after the switch, and B105 is being mended in both.
+- **A friend may look through their own Deck in the Lounge** (B1095, 25 December): the host sends a player who opens their own Deck its cards by name, to that seat
+  alone, never their order, a place or anything a later draw could be matched to. Found by r712 on a friend's first evening; both apps, and rel-security reads it.
+- **What a conversation keeps of a tool's call can always be saved** (B1097): a number too large to be written is refused to the model in words and kept as text.
+- **A sync's mend goes into Kotlin whole or not at all** (B1088, reviewer C's play): alone, beside an app of 1.2.23 or older, it loses a chosen look 31 times in 300.
+- **The walk in other letters may build the app that takes the old one's place** (`windows-letters.yml`), as the switch trial does: neither can write to GitHub,
+  and `packaging.rs` holds both to that.
+- **What the app asks of the network before anybody agrees** (rel-security, watched in a closed network): the list of cards and small pictures, the printings and the
+  banned lists, and whether there is a newer version. Saying so in the setup and in Settings waits until after the switch, as those pages are Kotlin's. The
+  published privacy page is wrong in three places; the one that should stand is `docs/release/privacy-page.html`, and only kai puts it up.
+- **The base after `a39433d82` is out before its whole tests have ended** (25 December, 19:55 UTC, `[skip ci]`): clippy, Android's lint and Kotlin's build for the desktop
+  and for Android are clean on it. Its tests run on the lead's machine, and its GitHub runs begin once the sync release has its machines back.
+- **A key that asks for the pool answers in a small window too** (B575, both apps, hunt/platform): under 1,200 dp the pool had given way, Ctrl F did nothing one could see,
+  and what was typed next was taken for the builder's keys. For the Kotlin release after tonight's.
+- **The corrected privacy page is up** (25 December, 20:11 UTC, `1450ff832`, on kai's word: "Replace the published privacy page with the corrected one … with the day it is
+  published as its effective date"). It is one commit on `main` that touches `site/privacy.html` alone and started the website's deploy and nothing else; the live page is that
+  file byte for byte. labrynth.info/privacy.html is a copy in another repository and still says what the old one did: kai's to decide. The sync release goes out from
+  `e358c9621` joined with that commit: the app's code is the one its runs tested, and only the website's file differs.

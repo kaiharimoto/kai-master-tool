@@ -345,7 +345,7 @@ fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     }
     // A library that will not open stops the app before anything of the first start is written.
     let root = root.and_then(|root| match neue_store::start::opens(&root) {
-        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        Err(why) if neue_core::edition::SWITCHED => Err(neue_store::start::not_opened(&why)),
         _ => Ok(root),
     });
     let mut waited = Waited::default();

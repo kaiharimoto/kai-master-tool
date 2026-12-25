@@ -168,8 +168,9 @@ impl std::fmt::Display for Stops {
             Self::NoRoom(bytes) => write!(
                 f,
                 "Neue needs {} MB of free space to keep a copy of your decks before it updates them. Nothing was changed. Make room \
-                 on the disk your data is on, then open Neue again.",
-                bytes.div_ceil(1_000_000)
+                 {}, then open Neue again.",
+                bytes.div_ceil(1_000_000),
+                crate::ROOM_ON
             ),
             Self::Io(why) => write!(f, "Your data could not be opened, so nothing was changed: {why}"),
             Self::Asked => {
@@ -788,8 +789,6 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     if fs::read_to_string(kept.join(SUMS)).ok() != Some(sums(&kept, watch)?) {
         return Err(Stops::Damaged("the kept copy is not as it was made".to_string()));
     }
-    read(&kept.join(DATABASE))?;
-
     let files = if there(&kept.join(FILES))? { files_in(&kept.join(FILES))? } else { Vec::new() };
     let mut puts = Vec::new();
     let agreed = AGREED.map(|name| (kept.join(FILES).join(name), folder.join(name)));
@@ -824,9 +823,16 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     }
     stood.retain(|path| path.exists());
 
+    let size = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
+    // What will be written, all of it beside what is there now.
+    let takes: u64 = puts.iter().map(|(from, _)| size(from)).chain(stood.iter().map(|path| size(path))).sum();
+    let takes = takes + size(&kept.join(DATABASE));
+    let room = |why| if let Stops::NoRoom(needs) = why { Stops::NoRoom(needs.max(takes)) } else { why };
+    read(&kept.join(DATABASE)).map_err(room)?;
+
     // Everything that will be written over is safe, and all that takes its place is on the disk, before the first does: a full
     // disk or a power cut is met with nothing changed.
-    let aside = if stood.is_empty() { None } else { Some(set_aside(home, &stood, watch)?) };
+    let aside = if stood.is_empty() { None } else { Some(set_aside(home, &stood, watch).map_err(room)?) };
     let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
     let ready = all(folder, &new, watch)
         .and_then(|()| new.iter().zip(&puts).try_for_each(|((_, new), (_, to))| paused(folder, to, new)))
@@ -842,11 +848,11 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     };
     if let Err(why) = ready {
         clear();
-        // What was set aside is only a copy of what still stands in its place.
-        if let (Stops::Asked, Some(aside)) = (&why, &aside) {
+        // What was set aside is only a copy of what still stands in its place, and takes room where there is too little.
+        if let (Stops::Asked | Stops::NoRoom(_), Some(aside)) = (&why, &aside) {
             let _ = fs::remove_dir_all(folder.join(aside));
         }
-        return Err(why);
+        return Err(room(why));
     }
     for path in out.iter().rev() {
         if let Err(error) = fs::remove_file(path).and_then(|()| names_settled(path)) {
@@ -890,7 +896,7 @@ fn paths(pairs: &[(PathBuf, PathBuf)]) -> Vec<&Path> {
 }
 
 /// Where `to` is a Heavy Swarm campaign's log, `new`, which is to take its place, given a line that pauses it (`SwarmFiles.
-/// pauseRestored`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
+/// paused`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
 fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
     let name = to.strip_prefix(folder).unwrap_or(to).to_string_lossy().replace('\\', "/");
     if name.strip_prefix("ai/").and_then(swarm_paths::campaign_of_log).is_none() {
@@ -968,9 +974,7 @@ fn unread(error: &rusqlite::Error) -> Stops {
     // Where a page ends too early, the file does.
     let short = is(rusqlite::ffi::SQLITE_IOERR_SHORT_READ);
     match error.sqlite_error_code() {
-        Some(ErrorCode::DiskFull) => Stops::NoRoom(0),
-        // The log's index could not be made as long as it has to be.
-        _ if is(rusqlite::ffi::SQLITE_IOERR_SHMSIZE) => Stops::NoRoom(0),
+        _ if crate::no_room(error) => Stops::NoRoom(0),
         Some(
             ErrorCode::SystemIoFailure
             | ErrorCode::CannotOpen

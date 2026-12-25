@@ -155,6 +155,7 @@ edit(walk, ("    needs: kotlin\n", ""),
 
 # There is no preview beside the app any more.
 gone(f"{flows}/release-rust-preview.yml", f"{flows}/rust-android-trial.yml")
+cut(f"{crates}/xtask/src/packaging.rs", "    #[test]\n    fn the_preview_releases_on_its_own_track", "    /// Only the build that takes")
 
 # ---- the pages ----------------------------------------------------------------------------------------------------------
 
