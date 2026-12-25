@@ -370,7 +370,10 @@ impl Pass<'_> {
             self.waits(path);
             return Ok(());
         }
-        self.install(path, bytes.as_deref())?;
+        match bytes.as_deref().map(|came| self.completed(path, came, v)).transpose()?.flatten() {
+            Some(whole) => self.engine.local.apply_whole(path, bytes.as_deref().unwrap_or_default(), &whole)?,
+            None => self.install(path, bytes.as_deref())?,
+        }
         if bytes.is_some()
             && path.strip_prefix(GUIDE_RECOVERY).is_some_and(|p| p.starts_with('/'))
             && path.ends_with(&format!("/{}.json", v.hash))
@@ -393,9 +396,36 @@ impl Pass<'_> {
         }
     }
 
+    /// What came as `v`, with what the app that made it does not know as its newest ancestor has it (B117).
+    fn completed(&mut self, path: &str, came: &[u8], v: &Version) -> Result<Option<Vec<u8>>, SyncError> {
+        let local = self.engine.local;
+        if !local.has_fields(path) {
+            return Ok(None);
+        }
+        let mut hashes = v.guide.iter().flat_map(|g| g.bases.clone()).collect::<Vec<_>>().into_iter();
+        local.completed(path, came, &mut || {
+            for hash in hashes.by_ref() {
+                if let Some(was) = self.began(Some(&Version { hash, ..Version::default() }))? {
+                    return Ok(Some(was));
+                }
+            }
+            Ok(None)
+        })
+    }
+
     fn step(&mut self, step: Step) -> Result<(), SyncError> {
         match step {
             Step::Agree { path, version } => {
+                // Made anew with the same content, it may have been made from what says more than its content does.
+                if version.content().is_some()
+                    && self.engine.local.has_fields(&path)
+                    && self.base.get(&path).is_some_and(|b| *b != version)
+                {
+                    let here = self.current(&path)?;
+                    if let Some(whole) = self.completed(&path, &here, &version)? {
+                        self.engine.local.apply_whole(&path, &here, &whole)?;
+                    }
+                }
                 self.agreed.put(path, version);
                 Ok(())
             }
@@ -476,11 +506,12 @@ impl Pass<'_> {
                 let began = if apart { self.beginning(path, rule, remote)? } else { self.began(base)? };
                 // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
                 let turned = apart && !local_wins;
-                let (one, other) = if turned { (&theirs, &mine) } else { (&mine, &theirs) };
+                let whole = self.completed(path, &theirs, remote)?.unwrap_or_else(|| theirs.clone());
+                let (one, other) = if turned { (&whole, &mine) } else { (&mine, &whole) };
                 match joined(rule, began.as_deref(), one, other, local_wins || turned)? {
                     // One side does not read: the newer stands whole.
                     None => self.newer(path, (&mine, &theirs), local, remote, local_wins, true),
-                    Some(result) if result == theirs => {
+                    Some(result) if result == theirs || result == whole => {
                         let republish = base != self.base.get(path);
                         self.take(path, remote, republish)
                     }

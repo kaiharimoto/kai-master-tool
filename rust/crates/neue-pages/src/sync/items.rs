@@ -15,7 +15,7 @@ use neue_core::backup::paths;
 use neue_core::json::{self, Element, Object};
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
-use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
+use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::{json_merge, sync_engine, synced_deck};
 use neue_profile::DataRoot;
 
@@ -261,9 +261,15 @@ impl<'a> Items<'a> {
 
     /// `bytes` put where `path` lives, or `path` taken away; and on the shelf what cannot be, or not whole.
     fn set(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        self.set_as(path, bytes, None)
+    }
+
+    /// [`Self::set`] of `bytes`, where what they were made from says more of the item than they do: `whole`.
+    fn set_as(&self, path: &str, bytes: Option<&[u8]>, whole: Option<&[u8]>) -> Result<(), SyncError> {
         let was = self.was(path);
-        let whole = bytes.map(|bytes| self.known(path, bytes)).transpose()?.flatten();
-        let (held, made) = match self.route(path, whole.as_deref().or(bytes), was.as_deref())? {
+        let whole = whole.or(bytes);
+        let ours = whole.map(|bytes| self.known(path, bytes)).transpose()?.flatten();
+        let (held, made) = match self.route(path, ours.as_deref().or(whole), was.as_deref())? {
             Routed::Put(put) => {
                 if put.beside {
                     return Ok(());
@@ -289,29 +295,15 @@ impl<'a> Items<'a> {
         Ok(())
     }
 
-    /// `came` with the fields its sender does not know as this device has them: a field this app writes for the document, whatever
-    /// it holds, and that is not in it. None where there is no such field. In a web an empty field is not written, so there one that
-    /// may be empty cannot be told from one emptied: a new field of a web has a value always.
+    /// `came` with the fields its sender does not know as this device has them.
     fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
-        let read = |text: &str| json::parse_strict(text).ok().and_then(|e| e.as_object().cloned());
-        let (Some(whole), Some(sent)) =
-            (window::made_alone(path, came)?, read(&neue_core::kotlin::decode_to_string(came)))
-        else {
-            return Ok(None);
-        };
         let here = self.window.here()?;
-        let ours = match path {
+        let mut ours = match path {
             SETTINGS => Some(here.settings),
             PREP => Some(here.prep),
             _ => here.webs.into_iter().find(|(id, ..)| path == format!("{WEBS}{id}.json")).map(|(_, text, _)| text),
         };
-        let Some(ours) = ours.as_deref().and_then(read) else { return Ok(None) };
-        let next = filled(&whole, &ours, sent.clone());
-        if next == sent {
-            return Ok(None);
-        }
-        let text = json::write(&Element::Object(next)).map_err(|why| SyncError::Fault(why.to_string()))?;
-        Ok(Some(text.into_bytes()))
+        completed(path, came, &mut || Ok(ours.take().map(String::into_bytes)))
     }
 
     fn keep(&self, path: &str, bytes: &[u8], made: Option<&str>, held: String, unread: bool) -> Result<(), SyncError> {
@@ -411,6 +403,30 @@ impl<'a> Items<'a> {
     }
 }
 
+/// `came` with the fields its sender does not know as the first of `from` that has them has each: a field this app writes for the
+/// document, whatever it holds, and that is not in it. None where there is no such field, or none has it. In settings and a web an
+/// empty field is not written, so there one that may be empty cannot be told from one emptied: a new field has a value always.
+fn completed(path: &str, came: &[u8], from: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
+    let read = |bytes: &[u8]| {
+        let read = json::parse_strict(&neue_core::kotlin::decode_to_string(bytes));
+        read.ok().and_then(|e| e.as_object().cloned())
+    };
+    let (Some(whole), Some(sent)) = (window::made_alone(path, came)?, read(came)) else { return Ok(None) };
+    let mut next = sent.clone();
+    while filled(&whole, &whole, next.clone()) != next
+        && let Some(was) = from()?
+    {
+        if let Some(was) = read(&was) {
+            next = filled(&whole, &was, next);
+        }
+    }
+    if next == sent {
+        return Ok(None);
+    }
+    let text = json::write(&Element::Object(next)).map_err(|why| SyncError::Fault(why.to_string()))?;
+    Ok(Some(text.into_bytes()))
+}
+
 /// `sent`, and in it from `ours` each field that is in `whole`, what this app writes of `sent` alone, and not in `sent`. One taken
 /// out of a list or a map by the person is in neither.
 fn filled(whole: &Object, ours: &Object, mut sent: Object) -> Object {
@@ -488,6 +504,18 @@ impl SyncLocal for Items<'_> {
 
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         self.set(path, bytes)
+    }
+
+    fn has_fields(&self, path: &str) -> bool {
+        [SETTINGS, PREP].contains(&path) || path.starts_with(WEBS)
+    }
+
+    fn completed(&self, path: &str, bytes: &[u8], ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
+        completed(path, bytes, ancestors)
+    }
+
+    fn apply_whole(&self, path: &str, bytes: &[u8], whole: &[u8]) -> Result<(), SyncError> {
+        self.set_as(path, Some(bytes), Some(whole))
     }
 
     fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {

@@ -200,7 +200,7 @@ fn an_app_that_strips_a_setting_takes_it_from_nobody() {
 }
 
 #[test]
-fn a_device_away_hears_of_it_with_the_next_edit() {
+fn a_device_away_hears_of_it_though_it_was_stripped_meanwhile() {
     let mut pair = Pair::new();
     (pair.desk.switched, pair.phone.switched) = (true, true);
     let place = pair.place();
@@ -229,8 +229,8 @@ fn a_device_away_hears_of_it_with_the_next_edit() {
         old.sync(&place);
     }
     assert_eq!(knows(&pair.desk)[0], "cap 61");
-    // What went out was stripped before the phone looked: it hears of it with the desk's next edit, which has it in it again.
-    assert_eq!(knows(&pair.phone)[0], "cap 100");
+    // What went out was stripped before the phone looked: what stripped it says what it was made from, and there it is.
+    assert_eq!(knows(&pair.phone)[0], "cap 61");
     pair.desk.app.borrow_mut().update_settings(|s| s.limit_marks = !s.limit_marks);
     for _ in 0..3 {
         NOW.set(NOW.get() + 1_000);
@@ -356,10 +356,9 @@ fn what_is_taken_out_there_is_taken_out_here() {
     }
 }
 
-/// The hole left, as it is: changed on the phone and stripped before the desk looked, and the desk's next edit says its own older
-/// word for it. The one that stripped it names the version it was made of; its contents would tell.
+/// Changed on the phone and stripped before the desk looked: the desk's next edit has the phone's word for it, not its own older one.
 #[test]
-fn what_the_other_never_heard_is_turned_back_by_its_next_edit() {
+fn what_was_stripped_on_its_way_is_not_turned_back_by_the_next_edit() {
     let mut pair = Pair::new();
     (pair.desk.switched, pair.phone.switched) = (true, true);
     let place = pair.place();
@@ -383,9 +382,9 @@ fn what_the_other_never_heard_is_turned_back_by_its_next_edit() {
     pair.phone.app.borrow_mut().update_settings(|s| s.genesys_cap = 70);
     round(false);
     round(true);
-    assert_eq!([knows(&pair.desk), knows(&pair.phone)].map(|k| k[0].clone()), ["cap 100", "cap 70"]);
+    assert_eq!([knows(&pair.desk), knows(&pair.phone)].map(|k| k[0].clone()), ["cap 70", "cap 70"]);
     pair.desk.app.borrow_mut().update_settings(|s| s.limit_marks = !s.limit_marks);
     pair.sync(&pair.desk);
     round(true);
-    assert_eq!([knows(&pair.desk), knows(&pair.phone)].map(|k| k[0].clone()), ["cap 100", "cap 100"]);
+    assert_eq!([knows(&pair.desk), knows(&pair.phone)].map(|k| k[0].clone()), ["cap 70", "cap 70"]);
 }
