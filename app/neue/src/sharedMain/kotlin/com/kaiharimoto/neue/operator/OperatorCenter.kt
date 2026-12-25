@@ -48,6 +48,7 @@ import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.platform.Platform
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -332,9 +333,13 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         synchronized(settingsLock) {
             val f = File(File(Platform.dataDir, OperatorLog.FOLDER), ClaudeSettings.FILE)
             runCatching {
-                val kept = ClaudeSettings.read(f.takeIf { it.isFile }?.readText())
+                // One that does not read is left as it is, never written over with these alone: the law asks what it held (B1102).
+                val kept = FileToChange.read(f, "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}", ClaudeSettings::known).orEmpty()
                 writeWhole(f, ClaudeSettings.write(kept, changes, System.currentTimeMillis()))
-            }.onFailure { DiagnosticLog.event("the operator: Claude's settings changes could not be kept: ${it.javaClass.simpleName}") }
+            }.onFailure {
+                val why = if (it is UnreadableFile) it.message else it.javaClass.simpleName
+                DiagnosticLog.event("the operator: Claude's settings changes could not be kept: $why")
+            }
         }
     }
 

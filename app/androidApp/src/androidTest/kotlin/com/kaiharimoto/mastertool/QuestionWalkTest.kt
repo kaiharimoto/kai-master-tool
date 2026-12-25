@@ -109,8 +109,15 @@ class QuestionWalkTest {
     /** The field a card's name is typed in: the lowest in sight, since the page's own line stands over the table. */
     private fun field(): Rect? = nodes().filter { (n, _) -> n.isEditable }.maxByOrNull { (_, at) -> at.top }?.second
 
-    /** The question's way back, whose words go on to say what it takes back. */
-    private fun back(): Rect? = nodes().firstOrNull { (n, _) -> words(n).let { it == "Cancel" || it.startsWith("Back") } }?.second
+    /**
+     * The question's way back, whose words go on to say what it takes back: all of it a finger can press, which stands round
+     * its words as a node of its own and is taller than they are.
+     */
+    private fun back(): Rect? {
+        val all = nodes()
+        val said = all.firstOrNull { (n, _) -> words(n).let { it == "Cancel" || it.startsWith("Back") } }?.second ?: return null
+        return all.filter { (n, at) -> n.isClickable && at.contains(said) }.map { it.second }.minByOrNull { it.width() * it.height() }
+    }
 
     /** Where the soft keyboard begins, in pixels of the screen; null while it is down or on its way. */
     private fun keyboardTop(): Int? = on { a ->
