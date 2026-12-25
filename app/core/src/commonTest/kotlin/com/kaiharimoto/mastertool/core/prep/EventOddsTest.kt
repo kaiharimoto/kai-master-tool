@@ -89,6 +89,11 @@ class EventOddsTest {
     }
 
     @Test
+    fun oneGameIsNotSaidAsMany() {
+        assertEquals("0 games, 1 game, 2 games", (0..2).joinToString { EventOdds.gamesWords(it) })
+    }
+
+    @Test
     fun theFieldsIntervalCoversTheTruthInSimulation() {
         // Two opponents with true game rates; games logged at those rates; the field's 95 % interval holds the true expected
         // match win in most of the logs.

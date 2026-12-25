@@ -12,7 +12,7 @@ use neue_core::model::deck::Deck;
 use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame};
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::Duels;
@@ -1056,6 +1056,59 @@ fn the_mistakes_a_review_found_are_drilled_too() {
     window.is_set(&[("T", "3:00"), ("tm", "Siding plans")]);
 }
 
+/// B984: the event was moved to the web's copy of a deck, called the same, and nothing said so.
+#[test]
+fn a_field_that_brings_its_own_deck_says_so_and_gives_the_other_back() {
+    let mut window = on(Tab::Plan);
+    let web = window.web().id;
+    let starred = event(&window).deck_id;
+    window.keep("own", "Lantern Parade", &[0, 1], None);
+    let as_if = |window: &mut Window, deck: Option<&str>| {
+        let mut doc = doc(window);
+        (doc.events[0].web_id, doc.events[0].deck_id) = (None, deck.map(str::to_string));
+        window.prepare(doc);
+        window.hands.app.notes = Notes::default();
+        window.settled();
+        window.click("prep:field");
+        window.click(&format!("menu:prepfield:{web}"));
+        window.settled();
+    };
+    as_if(&mut window, Some("own"));
+    assert_eq!(event(&window).deck_id, starred);
+    assert_eq!(note(&window), "The event now goes by Lantern Parade in Winter Regional, a deck of its own");
+    window.click("shell:note");
+    assert_eq!((event(&window).deck_id.as_deref(), event(&window).web_id.as_deref()), (Some("own"), Some(&*web)));
+    // The deck it had already, or none before it, is nothing to say.
+    for deck in [starred.as_deref(), None] {
+        as_if(&mut window, deck);
+        assert_eq!((event(&window).deck_id.as_deref(), note(&window)), (starred.as_deref(), String::new()));
+    }
+}
+
+/// A shorter tab forgets how far down a longer one stood (`ScrollState`): each game logged slid the page up a line, and the
+/// next press on *Won* fell beside it.
+#[test]
+fn a_tab_grown_longer_stays_where_it_is_after_a_longer_one_was_scrolled() {
+    let mut window = ready(Window::over(Form::Desk, (1440, 860), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.dispatch(Input::Moved(900.0, 700.0));
+    for _ in 0..30 {
+        let turned = Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+        window.hands.dispatch(Input::Wheel(turned));
+        window.hands.lay_out();
+    }
+    assert!(window.hands.app.scrolled("scroll:prep") > 100, "{}", window.hands.app.scrolled("scroll:prep"));
+    let mut doc = doc(&window);
+    let games = std::mem::take(&mut doc.games);
+    window.prepare(doc.clone());
+    tab(&mut window, 1);
+    window.settled();
+    assert_eq!(window.hands.app.scrolled("scroll:prep"), 0, "an empty log fits the window");
+    doc.games = games;
+    window.prepare(doc);
+    window.settled();
+    assert_eq!(window.hands.app.scrolled("scroll:prep"), 0);
+}
+
 // ---- Decklist ----------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -1106,6 +1159,20 @@ fn the_decklist_is_copied_as_text_and_made_a_document() {
     window.settled();
     says(&window, "Choose your deck on Plan to make its decklist.");
     assert!(!window.has("prep:pdf"));
+}
+
+/// The sheet a judge is handed was made of a deck that is not legal, and only Plan said so.
+#[test]
+fn the_decklist_says_when_the_deck_is_not_legal() {
+    let mut window = on(Tab::Decklist);
+    never(&window, "The deck is not legal");
+    window.keep("own", "One of mine", &[0, 1], None);
+    let mut doc = doc(&window);
+    doc.events[0].deck_id = Some("own".to_string());
+    window.prepare(doc);
+    window.settled();
+    window.is_set(&[("tm", "The deck is not legal")]);
+    assert!(window.has("prep:pdf"), "it can still be made: the day's list may yet change");
 }
 
 #[test]

@@ -53,9 +53,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "pages/decks",
         "app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt",
         &[
-            "private fun unkept() = dirty && (deckId != null || deck.totalCards > 0)",
+            "fun unkept() = dirty && (deckId != null || deck.totalCards > 0 || (deckName.isNotBlank() && deckName != UNTITLED))",
             "keep == KeepFirst.NEVER || !unkept() -> then()",
-            "keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { \"Untitled Deck\" }, by, then)",
+            "keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { UNTITLED }, by, then)",
             "else -> scope.launch { if (keepStanding()) then() }",
             "fun newDeck(keep: KeepFirst = KeepFirst.ASK) = replace(keep, \"A new deck\") {",
             "= replace(keep, \"Opening another deck\") {",

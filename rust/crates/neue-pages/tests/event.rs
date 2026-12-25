@@ -102,6 +102,17 @@ fn the_event_says_where_it_is_won_and_what_each_deck_costs() {
 }
 
 #[test]
+fn one_game_is_not_said_as_many() {
+    let mut window = event();
+    let mut doc = window.hands.app.held::<neue_pages::prep::Prep>().expect("Prep").doc().clone();
+    doc.games.truncate(1);
+    window.prepare(doc);
+    window.settled();
+    says(&window, "\u{b7} 1 game");
+    never(&window, "\u{b7} 1 games");
+}
+
+#[test]
 fn it_is_read_as_each_of_one_s_own_decks() {
     let mut window = event();
     let ids = window.ids();
