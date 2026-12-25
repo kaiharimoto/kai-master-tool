@@ -630,7 +630,10 @@ pub fn before_words(app: &App) -> Option<(String, bool)> {
     };
     let asked = start::is_asked(root);
     let words = if asked {
-        format!("Everything as {from} left it goes back the next time Neue opens. Close it and open it again.")
+        let first = if app.builder.form == Form::Desk { FIRST } else { "" };
+        format!(
+            "Everything as {from} left it goes back the next time this Neue opens. Close it and open it again.{first}"
+        )
     } else {
         // Android installs an older app only once the newer is removed, and its data with it.
         let going_back = if app.builder.form == Form::Desk {
@@ -834,6 +837,9 @@ pub fn timed(app: &mut App, clock: fn() -> i64) {
     app.with(|backups: &mut Backups, _| backups.clock = clock);
 }
 
+/// An older Neue opened first keeps the decks as they are now, and what was asked for is let go ([`start`]).
+const FIRST: &str = " If you mean to install the Neue before it, open this one once more first.";
+
 /// Whether everything is to be put back as the Kotlin app left it.
 struct PuttingBack;
 
@@ -845,12 +851,14 @@ impl Dialog for PuttingBack {
         "Put everything back as it was?".into()
     }
 
-    fn describes(&self, _app: &App) -> Option<String> {
+    fn describes(&self, app: &App) -> Option<String> {
+        let first = if app.builder.form == Form::Desk { FIRST } else { "" };
         Some(
             "Your decks and settings go back to how they were before this Neue first opened, and so does each file that was \
              there then. Decks made or changed since are set aside in the data folder. Files made since stay. It happens the \
-             next time Neue opens."
-                .into(),
+             next time this Neue opens."
+                .to_string()
+                + first,
         )
     }
 

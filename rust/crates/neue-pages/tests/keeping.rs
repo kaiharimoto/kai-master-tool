@@ -969,7 +969,9 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
         assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
         window.click("settings:backup:before");
         window.click("before:yes");
-        assert!(row(&window).is_some_and(|said| said.contains("the next time Neue opens")));
+        assert!(row(&window).is_some_and(|said| said.contains("the next time this Neue opens")));
+        let first = row(&window).is_some_and(|said| said.contains("open this one once more first"));
+        assert_eq!(first, form == Form::Desk, "an older one is installed over it on a computer alone");
         window.click("settings:backup:not-before");
         assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
         window.click("settings:backup:before");
