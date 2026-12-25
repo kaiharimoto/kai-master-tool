@@ -198,4 +198,9 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   - A playbook ruling that has a position can be checked on the engine. (B689)
   - Chessy asks less of your computer in moods where she doesn't blink. A gift you take out of her chest stays out, however many you hold. (B620, B622, B623)
   - (The desk alone.) What Claude reads of the window keeps each name on its own line. (B606)
+  - Two backups made in the same minute are both kept. (B109)
+  - At a table of two devices, a guest sees a replay of their own when they open one, and the host hears when the guest changes what waits
+    for them. A friend who joins with the code of a game that has ended is told that it is over. (B173, B187)
+- **B109, B152, B173, B187**: mended after the notes were drafted. The new Kotlin tests fail on the code before. B152 was mended already;
+  only its row was behind. Rust's half of B187 is `usability/practice`'s own (`d9f1f16c2`), taken over as it is, so the two join alike.
 - **Left on purpose**: B608 wants a device, B668 is kai's to say, B696 has its reason in its row.
