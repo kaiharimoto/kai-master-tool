@@ -76,6 +76,12 @@ use winit::keyboard::ModifiersState;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
+/// Built with `--workspace` a release takes in what the tests ask of the data folder's rules, and would open nobody's data.
+const _: () = assert!(
+    !neue_profile::FOR_TESTS || cfg!(debug_assertions),
+    "a release of the app is built by itself: cargo build --release -p neue-app"
+);
+
 use crate::beside::Slides;
 use crate::report::{Ended, Report};
 use crate::shown::Shown;
@@ -829,6 +835,7 @@ fn hosted(
     // What came between the look at the start ([`refused`]) and now, or a library that could not be brought up to date.
     if let Some(why) = unkept(neue_core::edition::SWITCHED, &loaded) {
         system::say(TITLE, &why);
+        crashes::was_told();
         return Err(why);
     }
     // A scene is drawn from its own files: the network is not asked.
@@ -860,6 +867,7 @@ fn hosted(
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
+    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
@@ -1177,13 +1185,7 @@ fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
     if !switched {
         return None;
     }
-    let why = match neue_store::start::opens(root).err()? {
-        why if neue_store::start::busy(&why) => {
-            "Another program has it open. Close that program, then open Neue again.".to_string()
-        }
-        why => format!("It says: {why}."),
-    };
-    Some(format!("Your library could not be opened, and nothing was changed. {why}"))
+    neue_store::start::opens(root).err().map(|why| neue_store::start::not_opened(&why))
 }
 
 /// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
@@ -1196,6 +1198,31 @@ fn stopped(why: &str) -> std::process::ExitCode {
     eprintln!("{TITLE}: {why}");
     system::say(TITLE, why);
     std::process::ExitCode::FAILURE
+}
+
+/// [`stopped`] over the folder `root`, which is there: once the person has read why, that is a quit as any other, or what keeps Neue
+/// running would bring the same words back for as long as nothing changed (`DeskLaunch.quitting`).
+fn stopped_over(root: Option<&neue_profile::DataRoot>, why: &str) -> std::process::ExitCode {
+    let code = stopped(why);
+    // A folder that is away is not made again for it.
+    if let Some(root) = root.filter(|root| neue_core::edition::SWITCHED && neue_store::start::is_there(root).is_ok()) {
+        crashes::quit(root);
+    }
+    code
+}
+
+/// Why the first start's copy could not be made, as the person is told it. A damaged library is named, with the way on: nothing sets it
+/// aside before this app has opened the folder once, so every start would end here.
+fn unkept_copy(root: Option<&neue_profile::DataRoot>, why: &Stops) -> String {
+    match (why, root.and_then(|root| root.file_path(neue_store::check::DATABASE).ok())) {
+        (Stops::Damaged(_), Some(library)) => format!(
+            "Your library could not be read, and nothing was changed. It is this file: {}\n\nOpen Neue once more first. If this comes back, \
+             move the file somewhere else, with any beside it whose name begins the same. Do not delete it. Neue then opens with an \
+             empty library, and Settings \u{203a} Backups brings your newest backup back.",
+            library.display()
+        ),
+        _ => why.to_string(),
+    }
 }
 
 /// What is asked of the system before anything else: more files at once, and which program this is, while it is still the file it was
@@ -1243,7 +1270,7 @@ fn main() -> std::process::ExitCode {
         return stopped(&why.to_string());
     }
     if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
-        return stopped(&why);
+        return stopped_over(before.as_ref(), &why);
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
@@ -1265,7 +1292,7 @@ fn main() -> std::process::ExitCode {
         Ok(began) => began,
         // The person closed its window: they know.
         Err(Stops::Asked) => return std::process::ExitCode::SUCCESS,
-        Err(why) => return stopped(&why.to_string()),
+        Err(why) => return stopped_over(before.as_ref(), &unkept_copy(before.as_ref(), &why)),
     };
     let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
@@ -1475,7 +1502,7 @@ mod tests {
     #[test]
     fn a_library_that_will_not_open_stops_the_app_and_not_the_preview() {
         for (what, says) in
-            [("busy", "Another program has it open."), ("newer", "written by a newer app"), ("no file", "It says: ")]
+            [("busy", "Another program has it open."), ("newer", "saved by a newer version"), ("no file", "It says: ")]
         {
             let dir = tempfile::tempdir().expect("a folder");
             let folder = dir.path().join("data");
@@ -1548,6 +1575,24 @@ mod tests {
         assert!(before.contains("if !(again || self.stopped || self.failed) {") && after.contains("app.closing();"));
         assert!(own().contains("self.stopped = true;\n            event_loop.exit();"));
         assert_eq!(own().matches("crashes::quitting()").count(), 1);
+    }
+
+    /// B1087. It is told once: what keeps Neue running would bring the same words back for ever.
+    #[test]
+    fn a_start_that_was_refused_is_a_quit_and_a_damaged_library_is_named_with_the_way_on() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path().join("data");
+        std::fs::create_dir(&folder).expect("made");
+        let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
+        let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
+        assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
+        assert!(said.contains("Do not delete it") && said.contains("Settings \u{203a} Backups"), "{said}");
+        let open = super::unkept_copy(Some(&root), &super::Stops::Open);
+        assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
+        // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
+        assert_eq!(own().matches("return stopped_over(before.as_ref(), ").count(), 2);
+        assert_eq!(own().matches("system::say(TITLE, &why);\n        crashes::was_told();").count(), 1);
+        assert!(own().contains("neue_store::start::is_there(root).is_ok()) {\n        crashes::quit(root);"));
     }
 
     #[test]

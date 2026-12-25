@@ -80,6 +80,7 @@ pub(crate) fn window(p: &[&str]) -> DuelLayout {
         form,
         bottom: int(p[4]),
         want_rails: p[5] == "true",
+        column: p.get(6) == Some(&"true"),
     })
 }
 

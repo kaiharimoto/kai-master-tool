@@ -1,6 +1,6 @@
 //! A deck's sets of groups, chosen, made, renamed and deleted as a person does it, and kept so an older app reads them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::deck::deck_groups_codec;

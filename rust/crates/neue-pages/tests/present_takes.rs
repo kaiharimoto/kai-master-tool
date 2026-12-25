@@ -2,7 +2,7 @@
 //! is kept, and that nothing is held a moment longer than it is wanted.
 #![cfg(unix)]
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};

@@ -1371,10 +1371,22 @@ fn a_campaign_waits_for_the_person_once_twenty_drafts_are_held_for_them() {
         let settled = bed.swarms.draft(&c.id, "d1").expect("a draft").state == settled;
         assert!(settled && asked.load(Ordering::SeqCst) == 0, "the person's own word lands, and asks nobody");
         bed.again();
+        // Asked, and not answered before this has looked: its advisor holds the draft that waits, and twenty wait for the person again.
+        let looks = Arc::new(Mutex::new(()));
+        let (count, looked) = (asked.clone(), looks.clone());
+        bed.room.mind(move |_, _, _| {
+            count.fetch_add(1, Ordering::SeqCst);
+            drop(held(&looked));
+            vec![answers("Nothing.")]
+        });
+        let looking = held(&looks);
         bed.swarms.restore();
         until("it goes on", || asked.load(Ordering::SeqCst) > 0);
+        until("its words are gone", || bed.review(&c).is_empty());
         assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_OVER)), (String::new(), 1));
         assert_eq!(held(&bed.desk.told).len(), 1);
+        drop(looking);
+        until("twenty wait again", || bed.review(&c) == words);
         bed.swarms.stop(&c.id).expect("written");
     }
 }
