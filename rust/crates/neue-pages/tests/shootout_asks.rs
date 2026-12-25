@@ -27,6 +27,7 @@ use neue_core::shootout::teach::teach_steps::TeachAction;
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
 use neue_pages::shootout::{Mode, Shootouts, View};
+use neue_pages::webs::Webs;
 
 fn input(text: &str) -> Object {
     match parse(text).expect("JSON") {
@@ -197,6 +198,10 @@ fn reading(window: &Window) -> Option<ShootoutPriors> {
 /// The next step pressed and the set it begins judged, every hand a coin flip.
 fn judge_the_set(window: &mut Window) -> usize {
     press(window, "shootout:next");
+    judge_what_is_left(window)
+}
+
+fn judge_what_is_left(window: &mut Window) -> usize {
     let (_, of) = s(window).teach.place().expect("a set");
     for _ in 0..of {
         window.key("3");
@@ -320,6 +325,41 @@ fn ai_sits_its_exam_blind_on_the_set_just_judged() {
     until(&mut window, "the rest", exam_done);
     assert_eq!((made.count(), sat(&window).1.len()), (of + 1, of));
     assert_eq!(sat(&window).0, set);
+}
+
+/// B1080: a deck opened in the builder while its set was judged, and the setup come back to while Ai sits the exam. Nothing is read
+/// under the exam, and the page is the other deck's as it ends.
+#[test]
+fn a_deck_opened_before_an_exam_is_the_page_s_as_the_exam_ends() {
+    let go = Arc::new(AtomicBool::new(false));
+    let goes = go.clone();
+    let made = Made::new(move |_, _| {
+        while !goes.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![FLIP.into()])
+    });
+    let mut window = room(&made, "anthropic");
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    window.hands.app.with(|s: &mut Shootouts, _| s.deck_id = None);
+    window.settled();
+    press(&mut window, "shootout:next");
+    window.go(PageId::Builder);
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
+    window.settled();
+    window.go(PageId::Shootout);
+    judge_what_is_left(&mut window);
+    assert!(s(&window).teach.exam_running());
+    press(&mut window, "shootout:exam:back");
+    settle(&mut window);
+    assert!(s(&window).on_setup() && s(&window).teach.exam_running());
+    assert_eq!(s(&window).read_deck(), Some(&*ids[0]), "not while it is sat");
+    go.store(true, Ordering::SeqCst);
+    until(&mut window, "the other deck", |w| s(w).read_deck() == Some(&*ids[2]) && s(w).stand.is_some());
+    assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[2]));
+    let (set, answers) = sat(&window);
+    assert_eq!(set.len(), answers.len(), "every answer is in the file of the deck it was asked of");
 }
 
 #[test]
