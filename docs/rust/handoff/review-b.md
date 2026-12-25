@@ -101,6 +101,11 @@
 - **Passed on `hunt/platform`**: the Rust half of `b45bde842` (B574), run on Linux. A Mac's way of handing a file over is not covered by it.
 - **Passed on `hunt/pages`**: `f887e6ff4` (B961 to B965, Rust, run) and `2ca0e6536` (Kotlin's guest page, by reading: CI's web job says).
   Told: the passcode's fetch wants a time limit, and a test that the second press of *Delete* is on the same deck (reviewer A's finds).
+- **Passed**: `e358c9621` (the memory test with twelve crews), run with a leak planted and without. A bound of 6 is advised.
+- **Passed on `hunt/ai`** at `d97e9cb24`: B478 and B479 (`c01e8520c`, `f2cdf8392`), run; critic A has B475 and B476. Told, to mend after: in Rust an
+  answer in a conversation whose swarm is over is lost at closing, and closing does not wait for the crews' own log.
+- **B1080's last road** (reviewer A's find), Kotlin alone: a setup come back to while Ai sits its exam is read as the exam ends. Rust
+  asked again by itself, and has a test of it now. Critic A reads it.
 - **Told, still open** (B950): three sentences send to Settings to download the voice model, in both apps, and the row there only chooses it.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
