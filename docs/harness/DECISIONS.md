@@ -1152,3 +1152,7 @@ decisions are at the top of each section, each with its date (UTC).
   switch would turn a Kotlin release made in need red. Where `fixtures/SWITCHED` is there those tests say so and pass. The change is in before the switch.
 - **A base for reading goes up before its last tests have run** (25 December, 16:15 UTC), with `[skip ci]`, so that B573 and the joined sync are read where they
   stand. Its own runs are started once the recordings are in, and nothing of it goes to `main` before they are green.
+- **The notes of the sync release tell people to switch "By itself" off, not sync** (25 December, usability's finding, checked in 1.3.6's code): turning sync off
+  throws the folder and the sign-in away, and a wrong folder chosen afterwards says nothing; "By itself" off stops every sync nobody pressed for.
+- **A desktop whose library is damaged shows no window** (B1087, r76b): its mend goes into the sync release only if it is read by 17:00 UTC, since a mistake there is an
+  app that never opens.

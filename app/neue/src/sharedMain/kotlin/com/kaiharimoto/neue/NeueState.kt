@@ -46,7 +46,9 @@ import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.qr.QrShown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -587,6 +589,12 @@ class NeueState(
     private var fetching = false
     private val early = mutableListOf<(NeuePreferences) -> NeuePreferences>()
 
+    /** They are read once, off the window's thread, which waits on [flush] as the app closes: whoever writes makes the changes to these. */
+    private var stored: Deferred<NeuePreferences>? = null
+
+    /** What a close writes before they are read. The app may go on after it, as a tablet's does. */
+    private var leaving: Job? = null
+
     /** Whether the stored settings have been read: what the builder waits on to know which deck to open. */
     private val loadedSettings: androidx.compose.runtime.MutableState<Boolean> = desktop?.loadedSettings ?: mutableStateOf(false)
     var ready by loadedSettings
@@ -597,11 +605,18 @@ class NeueState(
     fun start() {
         if (ready || fetching) return
         fetching = true
+        val reading = flushScope.async { repository.loadNeue() }
+        stored = reading
         scope.launch {
             // Whatever the person changed while the database was opening is changed in what it holds; all else is as it was kept.
-            val stored = repository.loadNeue()
-            written = stored
-            prefs = early.fold(stored) { now, change -> change(now).sanitised() }
+            val kept = reading.await()
+            // An older write lands first, never over the next.
+            do {
+                val last = leaving
+                last?.join()
+            } while (leaving !== last)
+            written = kept
+            prefs = early.fold(kept) { now, change -> change(now).sanitised() }
             fetching = false
             ready = true
             if (early.isNotEmpty()) save(debounce = false)
@@ -660,10 +675,15 @@ class NeueState(
      * nothing was changed: closed before the stored settings are read, what stands here is a new app's (B573).
      */
     fun flush(): Job? {
-        if (fetching) {
+        val reading = stored
+        if (fetching && reading != null) {
             if (early.isEmpty()) return null
             val changes = early.toList()
-            return flushScope.launch { repository.saveNeue(changes.fold(repository.loadNeue()) { now, change -> change(now) }) }
+            val before = leaving
+            return flushScope.launch {
+                before?.join()
+                repository.saveNeue(changes.fold(reading.await()) { now, change -> change(now).sanitised() })
+            }.also { leaving = it }
         }
         val last = prefs
         if (last === written) return null
