@@ -55,7 +55,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
-data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries)
+data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries, /** The print of those steps ([DuelCodec.print]). */ val print: String = "")
 
 /**
  * A replay open on the table: its record, where it stands ([at] entries played), and whether it is
@@ -319,8 +319,20 @@ class Duels(val store: DuelStore) {
     fun goFirst(seat: Int, first: Boolean): Boolean = opener.goFirst(seat, first)
     fun aiOpening(): Boolean = opener.aiOpening()
 
-    /** The duel already logged to Prep as a practice game, so it is logged once. */
-    var loggedDuel: String? = null
+    /**
+     * The duel already logged to Prep as a practice game, so it is logged once: kept beside the duel in play, so a game the
+     * person took out of Prep is not put back when the app opens on that duel again (B140).
+     */
+    var loggedDuel: String?
+        get() = loggedNow ?: (store.readNow(LOGGED)?.trim().orEmpty()).also { loggedNow = it }.ifEmpty { null }
+        set(v) {
+            if (v.orEmpty() == loggedDuel.orEmpty()) return
+            loggedNow = v.orEmpty()
+            scope.launch { io.withLock { runCatching { store.write(LOGGED, loggedNow.orEmpty()) } } }
+        }
+
+    /** [loggedDuel] once read, empty for none; null until then. */
+    private var loggedNow: String? = null
 
     // ---- who moved (Phase C): every entry's provenance, and the results: DuelRecords --------------------------------
 
@@ -1087,6 +1099,9 @@ class Duels(val store: DuelStore) {
         private const val NOT_KEPT_NOW = "This duel is not kept just now: another program is holding duel/$CURRENT. The next move tries again."
         /** The Spotlight's history (1.0.87): one line made per line of text. */
         const val LINES = "lines.txt"
+
+        /** The practice game last logged from the duel in play. */
+        const val LOGGED = "logged.txt"
         const val PLACED_MS = 2500L
         @OptIn(kotlin.time.ExperimentalTime::class)
         fun now(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

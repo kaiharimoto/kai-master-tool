@@ -13,6 +13,7 @@ use crate::choosing::Choosing;
 use crate::grounds::{Ground, Tile};
 use crate::press::Press;
 use crate::reader::Is;
+use crate::set::{Key, Set};
 use crate::text::Words;
 
 /// Compose's unbounded length.
@@ -699,7 +700,7 @@ pub struct Placed {
     /// A ground drawn behind it.
     pub ground: Option<Ground>,
     /// Its words, laid out, with where they are drawn from.
-    pub paragraph: Option<(Paragraph, f32, f32)>,
+    pub paragraph: Option<(Rc<Paragraph>, f32, f32)>,
     /// The caret in its words, from where they are drawn from: left, top, width and height, and its colour.
     pub caret: Option<([f32; 4], Color)>,
     /// What is chosen of its words, a box a line from where they are drawn from, and the colour behind it.
@@ -1245,7 +1246,7 @@ impl Placed {
     /// Where the words of the field called `name` stand, scrolled as they are: left, top, right and bottom.
     pub fn words_of(&self, name: &str) -> Option<[f32; 4]> {
         fn last(placed: &Placed) -> Option<[f32; 4]> {
-            let own = |(p, x, y): &(Paragraph, f32, f32)| [*x, *y, x + p.max_width(), y + p.height()];
+            let own = |(p, x, y): &(Rc<Paragraph>, f32, f32)| [*x, *y, x + p.max_width(), y + p.height()];
             placed.children.iter().rev().find_map(last).or_else(|| placed.paragraph.as_ref().map(own))
         }
         if self.called(name) {
@@ -1716,10 +1717,8 @@ fn flow(
     Placed { children: out, ..Placed::leaf(width, constraints.constrain_height(top)) }
 }
 
-/// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
-/// width they give; its size the paragraph's, rounded up and held within them, and cut there where there is no room for all
-/// of it. Words that end in an ellipsis end at the last whole line there is room for.
-fn text(words: &Words, constraints: Constraints) -> Placed {
+/// Words set within what comes in, as wide as they ask.
+fn set(words: &Words, constraints: Constraints) -> Set {
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);
     let width = if constraints.min_width == constraints.max_width {
@@ -1746,6 +1745,19 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         paragraph.layout(width as f32);
         tall = words.tall(&paragraph);
     }
+    Set { paragraph: Rc::new(paragraph), laid, width, tall }
+}
+
+/// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
+/// width they give; its size the paragraph's, rounded up and held within them, and cut there where there is no room for all
+/// of it. Words that end in an ellipsis end at the last whole line there is room for.
+fn text(words: &Words, constraints: Constraints) -> Placed {
+    let set = match Key::of(words, constraints) {
+        Some(key) => words.fonts.sets().of(key, || set(words, constraints)),
+        None => set(words, constraints),
+    };
+    let Set { paragraph, laid, width, tall } = set;
+    let line = words.field && words.max_lines == Some(1);
     let size_w = constraints.constrain_width(if line { width } else { paragraph.max_width().ceil() as i32 });
     let size_h = constraints.constrain_height(tall);
     let children = words.links(&paragraph).into_iter().map(|(press, [left, top, right, bottom])| {

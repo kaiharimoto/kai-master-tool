@@ -5,7 +5,6 @@ import com.kaiharimoto.mastertool.core.deck.BanSource
 import com.kaiharimoto.mastertool.core.deck.CardFailures
 import com.kaiharimoto.mastertool.core.deck.CardMarks
 import com.kaiharimoto.mastertool.core.deck.DeckRules
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -411,8 +410,11 @@ class DeckBuilderState(
         rulesInForce.validate(deck, index::byId, today)
     }
 
-    /** Today, `yyyy-MM-dd`, by the app's clock: the day a check with no day chosen is made on. */
-    val today: String get() = IsoDate.of(deps.now().floorDiv(86_400_000L))
+    /** Today, `yyyy-MM-dd`, by the app's clock where the person is: the day a check with no day chosen is made on. */
+    val today: String get() = deps.day()
+
+    /** The person's own day at a moment, as [today] is. */
+    fun day(at: Long): String = deps.day(at)
 
     /**
      * What the deck is checked against beyond its format (1.1.1): a day and its list, or Genesys. Set by the app from
@@ -1494,9 +1496,7 @@ class DeckBuilderState(
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val extension = if (payload != null) "ydkx" else "ydk"
             val name = "${deckName.ifBlank { "deck" }}.$extension"
-            if (deps.fileAccess.exportDeck(name, text)) {
-                showToast("Exported $name.")
-            }
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 
@@ -1509,7 +1509,7 @@ class DeckBuilderState(
             val payload = if (withGroups) extendedForWrite() else null
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val name = "${deckName.ifBlank { "deck" }}.${if (withGroups) "ydkx" else "ydk"}"
-            if (deps.fileAccess.exportDeck(name, text)) showToast("Exported $name.")
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 

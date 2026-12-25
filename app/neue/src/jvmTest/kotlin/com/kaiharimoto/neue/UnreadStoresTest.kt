@@ -110,7 +110,7 @@ class UnreadStoresTest {
             onPage { s.addNote(TrialNote("n", "A note", 1L)) }
             delay(100)
             assertEquals(text, file.readText(), "written over")
-            assertTrue("cannot read" in s.problem.orEmpty() && "it is as it was" in s.problem.orEmpty(), "${s.problem}")
+            assertTrue("cannot read" in s.problem.orEmpty() && "It is left as it is" in s.problem.orEmpty(), "${s.problem}")
             assertNull(s.log, "and none of another deck's hands stand in for them")
         }
         // Put back, it is read, and added to.

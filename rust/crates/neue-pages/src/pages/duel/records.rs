@@ -8,6 +8,7 @@ use neue_core::ai::evidence::ledger;
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::record::duel_results::{self, AI_VS_AI, DuelResult, FOLDER};
 use neue_core::duel::record::duel_scores::{self, Practised};
+use neue_core::kotlin::trim;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::prep::prep_model;
@@ -21,6 +22,10 @@ use crate::shell::{App, Note};
 /// What of a duel its result turns on: its record's id, who conceded and each seat's life points.
 type Looked = (String, Option<i32>, Vec<i32>);
 
+/// The practice game last logged from the duel in play (`Duels.LOGGED`), so one the person took out of Prep is not put back
+/// when the app opens on that duel again (B140).
+const LOGGED: &str = "logged.txt";
+
 /// The results kept.
 #[derive(Default)]
 pub struct Records {
@@ -30,7 +35,7 @@ pub struct Records {
     unread: Vec<String>,
     read: bool,
     looked: Option<Looked>,
-    /// The game last logged to Prep.
+    /// The game last logged to Prep ([`LOGGED`]), empty for none; none until the file is read.
     logged: Option<String>,
 }
 
@@ -185,7 +190,7 @@ impl Duels {
             if kept.is_some() {
                 app.with(|prep: &mut Prep, app| prep.remove_game(app, &id));
             }
-            self.records.logged = None;
+            self.logs("");
             return;
         }
         // The person's seat: the one Ai does not play, else the bottom.
@@ -217,11 +222,13 @@ impl Duels {
         let opening = duel_results::opening_hand(g, me).ok().filter(|hand| !hand.is_empty());
         let game = TestGame { opening, ..game };
         // The same end looked at again; or one the person took out of Prep themselves.
-        let taken_out = kept.is_none() && self.records.logged.as_ref() == Some(&id);
-        if taken_out || kept.as_ref().is_some_and(|(result, ..)| *result == game.result) {
+        if kept.is_none() && self.logged() == id {
             return;
         }
-        self.records.logged = Some(id.clone());
+        self.logs(&id);
+        if kept.as_ref().is_some_and(|(result, ..)| *result == game.result) {
+            return;
+        }
         let word = match game.result.as_str() {
             prep_model::WIN => "win",
             prep_model::LOSS => "loss",
@@ -232,5 +239,22 @@ impl Duels {
         app.notes.say(note.with("Undo", move |app| {
             app.with(|prep: &mut Prep, app| prep.remove_game(app, &id));
         }));
+    }
+
+    /// The game last logged to Prep, empty for none (`loggedDuel`).
+    fn logged(&mut self) -> &str {
+        let store = &self.store;
+        self.records.logged.get_or_insert_with(|| match store.read(LOGGED, |text| Some(trim(text).to_string())) {
+            Kept::Read(id) => id,
+            Kept::None | Kept::Unread => String::new(),
+        })
+    }
+
+    /// `id` is the game last logged; empty for none.
+    fn logs(&mut self, id: &str) {
+        if self.logged() != id {
+            self.records.logged = Some(id.to_string());
+            self.keep(LOGGED, id, "Which duel was logged");
+        }
     }
 }

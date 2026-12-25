@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.duel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.ai.ComboBook
 import com.kaiharimoto.mastertool.core.duel.ai.ComboCodec
 import com.kaiharimoto.mastertool.core.duel.ai.ComboRunner
@@ -22,6 +23,9 @@ class DuelCombos(private val d: Duels) {
     var combosOpen by mutableStateOf(false)
     /** The last turn Ai was asked to play, so a turn is asked for once. */
     var aiAskedTurn = -1
+
+    /** The duel a turn is recorded from: over an open replay, the replay as far as it is stepped, whose deck [deckOf] is. */
+    val recorded: DuelGame? get() = if (d.replayer.replay != null) d.shown else d.game
 
     /** The deck a seat is playing, for its combos: the duel's own, else none. */
     fun deckOf(seat: Int): String? = d.shown?.header?.seats?.getOrNull(seat)?.deckId
@@ -49,9 +53,10 @@ class DuelCombos(private val d: Duels) {
         val g = d.game ?: return Duels.PlayReport("There is no duel on the table.", 0, false)
         // Played on the live table only: never into an open replay (1.0.85).
         if (d.replayer.replay != null) return Duels.PlayReport("A replay is open on the table; close it first.", 0, false)
+        // The table's written effects, so a Shortcut recorded in a combo is used again, tagged as it was the first time.
         // The duel's own secret, so `oh2` is the card the brief shows there; Ai's words in any step kept from naming its
         // hidden cards (Phase C stage 2: after a `;` and in a combo's steps they reached the record as typed).
-        val plan = ComboRunner.plan(g.state, seat, steps, d.catalog, g.header.seed).let { if (guard && it.ok) ComboRunner.redacted(g.state, seat, it, d.catalog) else it }
+        val plan = ComboRunner.plan(g.state, seat, steps, d.catalog, g.header.seed, d.shortcuts()).let { if (guard && it.ok) ComboRunner.redacted(g.state, seat, it, d.catalog) else it }
         if (!plan.ok) return Duels.PlayReport("Nothing was played. ${plan.problem}", 0, false)
         // Ai's lines do only what a player may to cards it cannot see, as the network's guest's do (Phase C, DuelReach).
         if (guard) ComboRunner.reach(g.state, seat, plan)?.let { why ->
@@ -70,7 +75,8 @@ class DuelCombos(private val d: Duels) {
         fun report(head: String) = Duels.PlayReport((listOf(head) + said).joinToString("\n"), done, done > 0)
         try {
             // not ambient: a combo played out step by step, once
-            for ((text, actions) in plan.steps) {
+            for ((k, step) in plan.steps.withIndex()) {
+                val (text, actions) = step
                 if (stopRequested) return report("Stopped by the person after $done of ${plan.steps.size} steps:")
                 // Checked on the duel it was asked for, and played there alone: a new duel, a replay or another's table opened
                 // between two steps gets none of it.
@@ -79,7 +85,7 @@ class DuelCombos(private val d: Duels) {
                 }
                 val before = d.game?.cursor ?: 0
                 d.aiWatch.aiActing = byAi
-                val acted = try { d.act(actions, seat) } finally { d.aiWatch.aiActing = false }
+                val acted = try { d.act(actions, seat, fx = plan.tags(k)) } finally { d.aiWatch.aiActing = false }
                 if (!acted) return report("Played $done of ${plan.steps.size}; “$text” no longer fits the table: ${d.problem ?: "refused"}. What was played:")
                 done++
                 val now = d.game

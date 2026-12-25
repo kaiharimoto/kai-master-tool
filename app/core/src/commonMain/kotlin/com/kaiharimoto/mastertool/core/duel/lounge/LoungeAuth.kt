@@ -17,6 +17,18 @@ object LoungeAuth {
     /** The bytes of a hash as [hash] keeps it: a shorter one is damaged, and one of none would let every passcode in (B100). */
     private const val HASH_BYTES = 32
 
+    /** The code a socket is closed with when its browser is not let in (RFC 6455's policy violation). */
+    const val NOT_LET_IN = 1008
+
+    /** What a page says as it asks for a passcode that was given before. */
+    const val ASKED_AGAIN = "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one."
+
+    /**
+     * Whether a page whose socket closed with [close] gives the passcode again: kai changed it, or the app was opened anew. The
+     * door says so itself, by [status] of `/api/me`; anything else is a line that dropped, and is tried again.
+     */
+    fun asksAgain(close: Int, status: Int): Boolean = close == NOT_LET_IN && status == 401
+
     /** [passcode] kept as `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`. */
     fun hash(passcode: String, salt: ByteArray, iterations: Int = ITERATIONS): String =
         "$PREFIX\$$iterations\$${hex(salt)}\$${hex(pbkdf2(passcode.encodeToByteArray(), salt, iterations, HASH_BYTES))}"

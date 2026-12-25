@@ -30,8 +30,8 @@ import java.time.format.DateTimeFormatter
  * - over the restart line, restarts the app cleanly if nobody has used it for ten minutes and nothing runs that a
  *   restart would cut ([restartBlockers], the list `desk_restart` and `desk_update` ask too), else says so with a Restart
  *   button, at most hourly;
- * - past the ceiling (or over the restart line with the computer nearly out of commit), restarts even in use, after a
- *   recovery copy of a deck with unsaved changes;
+ * - past the ceiling (or over the restart line with the computer nearly out of commit), restarts even in use;
+ * - and whichever restart it is, keeps a recovery copy of a deck with unsaved changes first (B646);
  * - and once a run, writes "rising" when memory outside the heap has grown steadily for ten minutes.
  * At most two of its restarts in six hours; past that it only says so. Nothing here asks for a frame.
  */
@@ -69,25 +69,32 @@ suspend fun NeueHolders.guardMemory() {
                         "Neue's memory has grown to $gb. Restart it when convenient: it opens again on the deck you saved last, in the same place on the screen. The page you are on is not kept.",
                         action = "Restart",
                         lastsMs = 60_000,
-                        onAction = { restartForMemory(data, gb, recover = true) },
+                        onAction = { restartForMemory(data, gb) },
                     )
                 }
             }
-            Act.RESTART -> {
-                val ceiling = MemoryGuard.pastCeiling(r.processMb, limits, r.commitFreeMb)
-                withContext(Dispatchers.Main) { restartForMemory(data, gb, recover = ceiling) }
-            }
+            Act.RESTART -> withContext(Dispatchers.Main) { restartForMemory(data, gb) }
         }
     }
 }
 
-/** Saves everything, keeps a copy of unsaved work when [recover], writes it down, and starts the app again. Main thread. */
-private fun NeueHolders.restartForMemory(data: File, gb: String, recover: Boolean) {
+/** Saves everything ([keepForRestart]) and starts the app again. Main thread. */
+private fun NeueHolders.restartForMemory(data: File, gb: String) {
     if (DeskLaunch.launcher == null) {
         DiagnosticLog.event("memory-guard: would restart at $gb, but this run cannot start itself again")
         return
     }
-    val copy = if (recover && builder.dirty) recoveryCopy(data) else null
+    keepForRestart(data, gb)
+    DeskLaunch.restart().onFailure { DiagnosticLog.event("memory-guard: the restart failed: ${it.message}") }
+}
+
+/**
+ * Everything saved, a copy of the deck kept where its changes are not (Auto save may have failed to write them), and what
+ * happened written down. The log and the crash journal go into a file somebody may send: they never say what the deck is
+ * called (B625), which is for the note alone.
+ */
+internal fun NeueHolders.keepForRestart(data: File, gb: String) {
+    val copy = if (builder.dirty && (builder.deckId != null || builder.deck.totalCards > 0)) recoveryCopy(data) else null
     neue.flush()
     webs.flush()
     prep.flush()
@@ -100,8 +107,7 @@ private fun NeueHolders.restartForMemory(data: File, gb: String, recover: Boolea
         "It is written in the crash journal." +
         (copy?.let { " Your unsaved deck was kept as ${it.name} in the recovered folder." } ?: "")
     runCatching { File(data, MARKER).apply { parentFile.mkdirs() }.writeText(said) }
-    journal(data, "memory-guard: restarted", "Restarted at $gb" + (copy?.let { ", unsaved deck kept as ${it.path}" } ?: ""))
-    DeskLaunch.restart().onFailure { DiagnosticLog.event("memory-guard: the restart failed: ${it.message}") }
+    journal(data, "memory-guard: restarted", "Restarted at $gb" + (copy?.let { ", unsaved deck kept in the recovered folder" } ?: ""))
 }
 
 /** The builder's deck as `.ydkx` under `<data>/recovered/`, before a restart that cannot wait for a save. */

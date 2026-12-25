@@ -127,7 +127,7 @@ object DuelWords {
             }
             is DuelAction.Phase -> "${a.phase.label} Phase"
             DuelAction.EndTurn -> "${seatName(before, before.active)} ends the turn · Turn ${after.turn}"
-            is DuelAction.Propose -> "${seatName(before, a.seat)} asks to ${if (a.end) "end the turn" else "go to the ${a.phase?.label} Phase"}"
+            is DuelAction.Propose -> "${seatName(before, a.seat)} asks to ${if (a.end) "end the turn" else a.phase?.let { "go to the ${it.label} Phase" } ?: "go to another phase"}"
             is DuelAction.Decline -> "${seatName(before, a.seat)} says not yet"
             is DuelAction.Lock -> "${seatName(before, a.seat)} is locked: ${a.text} (${untilWords(a.until)})"
             is DuelAction.Unlock -> "Lock ${a.id} lifted" + (before.locks.firstOrNull { it.id == a.id }?.let { ": ${it.text}" } ?: "")

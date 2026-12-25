@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.world.desk.DeskPoint
 import com.kaiharimoto.mastertool.core.world.desk.DeskRect
 import com.kaiharimoto.mastertool.core.world.desk.DeskSize
 import com.kaiharimoto.mastertool.core.world.desk.DeskTidy
+import com.kaiharimoto.mastertool.core.world.desk.IconCell
 import com.kaiharimoto.mastertool.core.world.desk.Edge
 import com.kaiharimoto.mastertool.core.world.desk.FocusArrival
 import com.kaiharimoto.mastertool.core.world.desk.FocusDecision
@@ -113,6 +114,17 @@ internal object ParityWorldDesk {
             val counts = listOf(0, 1, 5, 6, 7, 8, 13, 32, -2)
             add(case("icon columns on area ${i + 1}", "grid", "area" to words(a), "apps" to words(counts), expect = words(counts.map { "${DeskGrid.rows(at.full.h)} ${DeskGrid.columns(it, DeskGrid.rows(at.full.h))} ${DeskGrid.width(it, at.full.h)} ${DeskGrid.area(at, it).iconColumns} ${DeskGrid.columns(it, 0)}" })))
         }
+        // Icons where they stand on desktops of every height, moved ones among them, and where a tile let go is put.
+        val own = listOf("files" to (0 to 1), "editor" to (1 to 2), "browser" to (9 to 0), "app:a3" to (0 to 7), "nobody" to (2 to 0), "effects" to (1 to 0))
+        for ((i, h) in listOf(12.0, 335.9, 336.0, 588.0, 640.0, 655.9, 656.0, 748.0, 1301.5).withIndex()) for (w in listOf(100.0, 471.9, 1024.0)) {
+            val moved = own.drop(i % 3).take(2 + i % 4)
+            val drops = listOf(-90.0 to -300.0, 16.0 to 16.0, 63.9 to 55.9, 64.0 to 56.0, 112.0 to 284.0, 208.0 to 300.0, 700.0 to 540.0, 5000.0 to 5000.0)
+            add(case("icons on $w x $h", "icons", "w" to JsonPrimitive("$w"), "h" to JsonPrimitive("$h"), "made" to words(List(i * 2) { "app:a$it" }), "own" to steps(moved.map { (app, at) -> listOf(app, "${at.first}", "${at.second}") }), "drops" to steps(drops.map { (x, y) -> listOf("$x", "$y") }), expect = words(
+                listOf("${DeskGrid.built(h)} ${DeskGrid.left(2)} ${(0..3).map { DeskGrid.top(it, h) }}") +
+                    DeskGrid.cells(List(i * 2) { "app:a$it" }, moved.map { (app, at) -> IconCell(app, at.first, at.second) }, w, h).map { "${it.app} ${it.col} ${it.row}" } +
+                    drops.map { (x, y) -> "${DeskGrid.under(x, y, w, h)}" },
+            )))
+        }
     }
 
     // ---- what is done to a desk, in words -------------------------------------------------------------------------------
@@ -135,6 +147,7 @@ internal object ParityWorldDesk {
         "keep" -> DeskOp.Keep(w[1], w[2] == "true")
         "cycle" -> DeskOp.Cycle(w[1] == "true", w[2].toLong())
         "minimise-all" -> DeskOp.MinimiseAll
+        "tidy-icons" -> DeskOp.TidyIcons
         "put-away" -> DeskOp.PutAway
         "icon" -> DeskOp.MoveIcon(w[1], w[2].toInt(), w[3].toInt())
         "turn-start" -> DeskOp.TurnStart(w[1].toLong())
@@ -257,7 +270,7 @@ internal object ParityWorldDesk {
         }
         val full = made.map { listOf("open", it, "${10 + it.length}", "you", "false", "-") } + BuiltInApp.entries.map { listOf("open", it.id, "30", "you", "false", "-") }
         val ais = listOf(listOf("open", "files", "1", "you", "false", "-"), listOf("turn-start", "2")) + made.take(8).map { listOf("arrive", it, "RAISE", "3", "-") } + listOf(listOf("arrive", made[8], "BEHIND", "4", "-"), listOf("arrive", "files", "MARK", "5", "-")) + BuiltInApp.entries.drop(1).map { listOf("open", it.id, "6", "you", "false", "-") } + listOf(listOf("turn-end", "9"))
-        val swaps = listOf(listOf("icon", "files", "0", "0"), listOf("icon", "editor", "0", "1"), listOf("icon", "files", "0", "1"), listOf("icon", "browser", "0", "1"), listOf("icon", "browser", "-4", "2"))
+        val swaps = listOf(listOf("icon", "files", "0", "0"), listOf("icon", "editor", "0", "1"), listOf("icon", "files", "0", "1"), listOf("icon", "browser", "0", "1"), listOf("icon", "browser", "-4", "2"), listOf("tidy-icons"), listOf("icon", "editor", "3", "1"))
         // Every way to snap twice, and more of Ai's tabs than are kept, of this turn and of the ones before.
         val halves = listOf(listOf("open", "files", "1", "you", "false", "-")) + DeskOp.Direction.entries.flatMap { a -> DeskOp.Direction.entries.flatMap { b -> listOf(a, b).map { listOf("snap-key", "files", it.name, "2") } + listOf(listOf("open", "files", "3", "you", "false", "-")) } }
         val tabs = List(9) { listOf("tabs", "open", "world://boards/b$it", "$it", "ai", "3", "false", "-") } + listOf(listOf("tabs", "tidy", "3"), listOf("tabs", "tidy", "4"))

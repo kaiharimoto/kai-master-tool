@@ -74,4 +74,13 @@ class LoungeAuthTest {
         repeat(40) { many = many.failed(0) }
         assertEquals(Lockout.MAX_WAIT_MS, many.until)
     }
+
+    @Test
+    fun aPageGivesThePasscodeAgainOnlyWhereTheDoorSaysSo() {
+        assertTrue(LoungeAuth.asksAgain(LoungeAuth.NOT_LET_IN, 401))
+        // A door that does not answer yet, or one that knows this page after all, or a line that dropped.
+        assertFalse(LoungeAuth.asksAgain(LoungeAuth.NOT_LET_IN, 0))
+        assertFalse(LoungeAuth.asksAgain(LoungeAuth.NOT_LET_IN, 204))
+        assertFalse(LoungeAuth.asksAgain(1006, 401))
+    }
 }

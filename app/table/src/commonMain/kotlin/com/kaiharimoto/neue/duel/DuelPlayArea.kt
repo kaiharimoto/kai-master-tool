@@ -95,14 +95,6 @@ fun DuelPlayArea(
                 DuelLogRail(h, duels, game, viewer, Modifier.fillMaxSize(), head = logHead)
             }
         }
-        if (layout.drawers) {
-            NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { Label("The card") }) {
-                DuelInspector(h, duels, game, viewers, Modifier.fillMaxWidth(), fill = false)
-            }
-            NuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { Label("Log") }) {
-                DuelLogRail(h, duels, game, viewer, Modifier.fillMaxWidth().height(480.dp), head = logHead)
-            }
-        }
         // What a networked table waits on, over its top edge: never a row that pushes the cards down.
         // Over the table's own width, between the rails, never over their heads.
         val across = Modifier.offset(layout.field.left.dp, 4.dp).width((layout.phases.right - layout.field.left).dp)
@@ -113,6 +105,15 @@ fun DuelPlayArea(
         }
         // A duel that has ended says so (kai, after 1.1.49): who won and how, and what comes next.
         if (replay == null) DuelResults.ending(game.state)?.let { end -> Box(Modifier.zIndex(96f).then(across)) { DuelOverBar(h, game.state, end) } }
+        // A drawer over all of these: what the table waits on is read again once it is closed, and never lies over its Close.
+        if (layout.drawers) Box(Modifier.fillMaxSize().zIndex(97f)) {
+            NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { Label("The card") }) {
+                DuelInspector(h, duels, game, viewers, Modifier.fillMaxWidth(), fill = false)
+            }
+            NuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { Label("Log") }) {
+                DuelLogRail(h, duels, game, viewer, Modifier.fillMaxWidth().height(480.dp), head = logHead)
+            }
+        }
         // Command mode's Spotlight (1.0.87): over the table and its rails, in the window's own layer.
         SpotlightWhenOpen(h, game, phone, replay == null)
     }

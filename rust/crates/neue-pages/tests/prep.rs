@@ -222,11 +222,12 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     assert_eq!((event(&window).other_share, event(&window).other_win), (0, 50), "even, said or not");
     assert_eq!((field(&window, "prep:in:rest"), field(&window, "prep:in:rest-win")), (String::new(), "50".into()));
     never(&window, "of the room is decks");
-    write(&mut window, "prep:in:due", " 2027-01-01 ");
+    write(&mut window, "prep:in:due", " 2027-01-01 at noon");
     write(&mut window, "prep:in:check-in", " noon ");
     assert_eq!(
         (event(&window).deadline.as_deref(), event(&window).check_in.as_deref()),
-        (Some("2027-01-01"), Some(" noon "))
+        (Some("2027-01-01 at noon"), Some(" noon ")),
+        "a space stays for the word after it (B775)"
     );
     write(&mut window, "prep:in:due", " ");
     write(&mut window, "prep:in:check-in", " ");
@@ -714,6 +715,15 @@ fn the_ledger_s_sources_versions_and_earlier_lists_are_each_a_press() {
     window.click(&format!("prep:version:{print}"));
     window.is_set(&[("tm", "v3 \u{b7} now"), ("tq", "All"), ("t", "4"), ("t", "2-1-1")]);
     window.click("prep:version:*");
+    window.is_set(&[("tm", "All"), ("t", "14")]);
+    // Ai gives the event another deck while the page is open, and the first again: every version of it is read.
+    window.click(&format!("prep:version:{print}"));
+    let (first, other) = (window.ids()[0].clone(), window.ids()[3].clone());
+    for deck in [other, first] {
+        let event = PrepEvent { deck_id: Some(deck), ..event(&window) };
+        window.hands.app.with(|prep: &mut Prep, app| prep.put_event(app, event, false, false));
+        window.settled();
+    }
     window.is_set(&[("tm", "All"), ("t", "14")]);
 }
 
@@ -1299,7 +1309,7 @@ fn a_document_this_build_cannot_read_is_never_written_over() {
 }
 
 #[test]
-fn the_day_is_the_clock_s_in_utc() {
+fn the_day_turns_at_the_person_s_midnight() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
     let today = |w: &mut Window, clock: fn() -> i64| {
         w.hands.app.with(|p: &mut Prep, _| {
@@ -1310,6 +1320,12 @@ fn the_day_is_the_clock_s_in_utc() {
     assert_eq!(today(&mut window, || 20_000 * DAY - 1), "2024-10-03");
     assert_eq!(today(&mut window, || 20_000 * DAY), "2024-10-04");
     assert_eq!(today(&mut window, || -1), "1969-12-31");
+    // Nine in the evening in New York is not tomorrow, and eight in the morning in Tokyo is not yesterday.
+    window.hands.app.with(|p: &mut Prep, _| p.zone = |_| -5 * 3_600_000);
+    assert_eq!(today(&mut window, || 20_000 * DAY + 2 * 3_600_000), "2024-10-03");
+    assert_eq!(today(&mut window, || 20_000 * DAY + 5 * 3_600_000), "2024-10-04");
+    window.hands.app.with(|p: &mut Prep, _| p.zone = |_| 9 * 3_600_000);
+    assert_eq!(today(&mut window, || 20_000 * DAY - 3_600_000), "2024-10-04");
 }
 
 #[test]
@@ -1753,6 +1769,63 @@ fn a_finger_on_a_row_that_goes_across_still_draws_the_page_up() {
             let at = window.hands.app.scrolled("scroll:prep");
             assert!(at > start, "from {start} of {most} at {y}: {at}");
             window.hands.clock += 1_000;
+        }
+    }
+}
+
+/// Prep's tab `tab` in a window `dp` wide, its event with a name longer than any bar.
+fn narrow(dp: i32, tab: Tab) -> Window {
+    let form = if dp < 1_000 { Form::Tablet } else { Form::Desk };
+    let mut window = Window::over(form, (dp, 4_000), 1.0, PageId::Builder);
+    demo::prep(&mut window.hands.app);
+    let mut doc = doc(&window);
+    for event in &mut doc.events {
+        event.name = "The Made-up Winter Regional of the Northern Halls".into();
+    }
+    window.prepare(doc);
+    window.hands.app.with(|p: &mut Prep, _| p.tab = tab);
+    window.go(PageId::Prep);
+    window
+}
+
+/// On an upright tablet and in a small window the bar had no room for the tabs, and most of them no width (B301).
+#[test]
+fn every_tab_is_there_to_press_in_a_window_of_any_width() {
+    let across = |window: &Window, at: usize| {
+        let r = window.hands.page.press_at(&format!("prep:tab:{at}")).unwrap_or_else(|| panic!("no tab {at}"));
+        assert!(r[0] >= 0.0 && r[2] <= window.hands.size.0 as f32, "tab {at}: {r:?}");
+        r[2] - r[0]
+    };
+    let whole: Vec<f32> = (0..5).map(|at| across(&narrow(1_920, Tab::Plan), at)).collect();
+    for dp in [800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500] {
+        let mut window = narrow(dp, Tab::Plan);
+        let now: Vec<f32> = (0..5).map(|at| across(&window, at)).collect();
+        assert!(now.iter().zip(&whole).all(|(a, b)| *a > b - 1.0), "{dp}: {now:?}, whole {whole:?}");
+        window.click("prep:tab:4");
+        assert_eq!(window.hands.app.held::<Prep>().expect("it").tab, Tab::Day, "{dp}");
+    }
+}
+
+/// The columns of the rates took the whole width there, and left the names none (B302).
+#[test]
+fn who_a_rate_is_against_is_named_in_a_window_of_any_width() {
+    for dp in [800, 900, 1_000, 1_100, 1_300, 1_920] {
+        let window = narrow(dp, Tab::Practice);
+        let all = window.hands.page.readings();
+        // The table's own head, beside its columns; the log's form asks who it was against too.
+        let columns = |r: &&neue_kit::layout::Reading| ["Second", "Going second"].contains(&r.value.as_str());
+        let columns: Vec<_> = all.iter().filter(columns).collect();
+        let level = |r: &&neue_kit::layout::Reading| columns.iter().any(|c| (r.exact[1] - c.exact[1]).abs() < 1.0);
+        // The matchups' own table, and the rates under it.
+        let heads: Vec<_> = all.iter().filter(|r| r.value == "Against").filter(level).collect();
+        assert_eq!(heads.len(), 2, "{dp}");
+        for head in heads {
+            let wide = head.exact[2] - head.exact[0];
+            assert!(wide > 40.0, "{dp}: the names have {wide}");
+            let under =
+                |r: &&neue_kit::layout::Reading| (r.exact[0] - head.exact[0]).abs() < 1.0 && r.exact[1] > head.exact[3];
+            let name = all.iter().filter(under).min_by(|a, b| a.exact[1].total_cmp(&b.exact[1])).expect("a name");
+            assert!(name.exact[2] - name.exact[0] > 60.0, "{dp}: {} has {:?}", name.value, name.exact);
         }
     }
 }

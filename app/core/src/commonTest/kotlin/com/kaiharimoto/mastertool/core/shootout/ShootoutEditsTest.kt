@@ -126,6 +126,28 @@ class ShootoutEditsTest {
         assertEquals(back.log.trials, read.trials)
     }
 
+    /** B681: two devices judged hands of one deck since they last met; neither loses its own, whichever writes. */
+    @Test
+    fun whatTwoDevicesJudgedIsOneLog() {
+        fun at(id: String, at: Long, answer: Answer = Answer.COIN_FLIP) = rate(id, answer).copy(at = at)
+        val base = ShootoutLog(deck = "me", trials = listOf(at("a", 1), at("b", 2), at("c", 3), at("d", 4)), notes = listOf(TrialNote("b", "slow", at = 5)))
+        val here = base.erased(setOf("b")).log.adjusted("c", Answer.LEAN_WIN.name, at = 20)!!.plus(at("h1", 10)).plus(at("h2", 12)).copy(notes = listOf(TrialNote("h1", "mine", at = 11)))
+        val there = base.adjusted("a", Answer.CLEAR_LOSS.name, at = 15)!!.adjusted("c", Answer.CLEAR_WIN.name, at = 30)!!.erased(setOf("d")).log.plus(at("t1", 11))
+        val one = here.joined(base, there)
+        assertEquals(listOf("a", "c", "h1", "t1", "h2"), one.trials.map { it.id }, "each side's own hands by when they were judged, and what either erased is gone")
+        assertEquals(listOf("CLEAR_LOSS", "CLEAR_WIN"), one.trials.take(2).map { it.answer }, "changed there alone, and changed on both: the last")
+        assertEquals(listOf("mine"), one.notes.map { it.text }, "a note goes with its hand")
+        assertEquals(one, there.joined(base, here), "the same from the other side")
+        assertEquals(one, one.joined(here, one))
+        // A hand that is only missing there is kept: a file may be an older one.
+        assertEquals(listOf("a", "c", "d", "h1", "t1", "h2"), here.joined(base, there, erased = false).trials.map { it.id })
+        // An answer of Ai's goes with the hand it was to, though the other device had just been given it.
+        val judged = there.copy(trials = there.trials + rate("b-ai", Answer.LEAN_WIN).copy(at = 16, judge = StoredTrial.AI, of = "b"))
+        assertFalse(here.joined(base, judged).trials.any { it.id == "b-ai" })
+        // With nothing both started from, everything.
+        assertEquals(setOf("a", "b", "c", "h1", "h2", "t1"), here.joined(null, there.plus(at("b", 2))).trials.map { it.id }.toSet() - "d")
+    }
+
     @Test
     fun aTrialFromBeforeEditsReadsAsGiven() {
         val old = assertNotNull(ShootoutCodec.decode("""{"version":1,"deck":"d","trials":[{"id":"s-1","stratum":"ALONE_FIRST","hand":[1,2,3,4,5],"answer":"LEAN_WIN"}]}"""))

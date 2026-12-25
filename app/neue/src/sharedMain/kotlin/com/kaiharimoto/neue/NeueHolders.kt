@@ -467,7 +467,7 @@ class NeueHolders(
             StartSteps.pending(Platform.version, neue.prefs.start, state, android)
         }
         if (steps.isEmpty()) {
-            if (neue.prefs.start.seen != Platform.version) neue.update { it.copy(start = it.start.copy(seen = Platform.version)) }
+            if (neue.prefs.start.seen != Platform.version) neue.update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }
         } else {
             neue.startSteps = steps
         }

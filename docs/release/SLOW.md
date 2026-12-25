@@ -109,6 +109,11 @@ by Skia (below).
 | The Mapper, a hand | 1.9 s | 1.7 s | 4.5 s |
 | The most memory held | 192 MB | 201 MB | 300 MB |
 
+**Compare by instructions, not by the clock**, when the question is whether a change made something slower: this machine's own
+speed moves by half within two hours, and one unchanged program read 7.7 and then 11.5 ms for the duel's row. `valgrind
+--tool=callgrind` counts the same each time (`--toggle-collect` for the part that is asked about; `neue-pages/tests/laid_once.rs`
+says how for a page).
+
 The real program, on the same one core with a virtual screen and the real list of 14,752 cards, had its window in 0.16
 seconds (0.29 the first time) and held 90 MB. The most was 242 MB, once, while it read that list for the first time.
 

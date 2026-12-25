@@ -220,6 +220,22 @@ fn a_stopped_scout_goes_on_from_its_transcript_and_never_repeats_a_call() {
     assert_eq!(ids, ["r1", "r2", "r3"], "each call asked once");
 }
 
+/// The app ended between a scout's last words and its log's: they are its report, and its model is not asked again.
+#[test]
+fn a_scout_that_had_answered_is_not_asked_again() {
+    for (words, state) in [("Three lanterns.", TaskState::Done), ("", TaskState::Failed)] {
+        let room = Room::new();
+        room.mind(|_, _, _| panic!("a provider refuses a conversation that ends in the model's own words"));
+        let last = ChatTurn::new(Role::Assistant, vec![Part::of_text(words)], 0);
+        killed(&room, "s-said", &write(&[ChatTurn::user("count them", None, 0, Vec::new()), last]));
+        room.crews.restore("s-said");
+        assert_eq!(room.crews.resume("s-said", "t1"), None);
+        let crew = room.crews.of("s-said");
+        let view = crew.wait(&["t1".into()], true, 30_000, None, &Stop::new()).expect("over").remove(0);
+        assert_eq!((view.state, view.report.as_str()), (state, words), "{}", view.why);
+    }
+}
+
 /// `aTaskTakenUpAgainKeepsTheLimitItsSwarmBeganOn`: judged as it was, by its route's limit and by that of the connection its
 /// conversation is held on.
 #[test]

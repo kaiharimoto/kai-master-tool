@@ -7,6 +7,7 @@
 
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{DuelAction, Place, Zone};
 use neue_core::duel::effects::card_script::{
@@ -37,7 +38,6 @@ use neue_core::duel::word::Word;
 use neue_core::json::Element;
 use neue_core::kotlinx::{self, Typed};
 use neue_core::model::card::{Attribute, Card, CardId};
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Map, Value, json};
 
 use crate::duel::{diff, object, out, place_word, value, written};

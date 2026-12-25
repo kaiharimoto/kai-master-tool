@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B227**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B230**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -19,7 +19,8 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Known and left.** A practice game taken out of Prep by its note's Undo comes back when the app is started again while the
   finished duel still stands on the table. What an Ai's seat of a room remembers of its turn (`RoomAiMemo`) is not lowered when a
   move is taken back.
-- **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
+- **Known and left.** A table that holds one card twice never stops drawing. A damaged file no longer makes one
+  (`DuelSetup.sound`); a spoiled message from a host still can.
 - **Read, with nothing more found.** The Lounge's rules and server (Kotlin's; no server in Rust yet), Ai at a room's table, the
   match's score, the records and the ledger, the simulated series and their reading.
 - **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200 and B208. A Deck laid open at a table of two is mended in Rust alone
@@ -152,3 +153,13 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   app or both, and is for kai to want.
 - The window's title is the app's name alone, and the duel has no picture of its own to take.
 - Not looked at: the panel's own view of the duel's conversation, which shows Ai's words whole to whoever opens it, as in 1.3.5.
+
+## Left for after the switch, because they change what the search plays
+
+- B13 and B97 (`Seen.cut` and its links), B57's "who chooses" (`FxSteps.choose`) and B58's unknown places (`Carry.carried`). Each is a few
+  lines, and each may make the app's own player choose another move. That is a new player on the ladder (`LadderPlayers`,
+  `SearchVersion`), judged by `LadderQuestion(gate = true)` against the one in use, never a mend put into it.
+- Seen beside B29 and not changed, for the same reason: a link put on by hand by a card with no script counts as Spell Speed 2, so an
+  effect of Spell Speed 2 may answer a Counter Trap that was put on that way.
+- A word this build cannot read is written back by `as_it_came` in Rust, in seven places: the six families of `card_script.rs` and the
+  goldfish's board conditions. A new family that keeps such words writes them through it too.

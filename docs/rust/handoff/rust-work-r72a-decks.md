@@ -91,3 +91,37 @@ More are drawn with `NEUE_BUILDER_STIR` and asked with `NEUE_BUILDER_ASKED` (`fi
 **Kept apart from Kotlin on purpose**
 
 - *Save it* pressed while the library cannot be written: the question stays up here, to be answered again; Kotlin's goes.
+
+# The pages asked step by step
+
+**Siding done.** `fixtures/pages/siding.json`: `:neue`'s `PageFixtureTest` composes Kotlin's own `SidingPage` in a test, presses its
+own controls and writes down everything it says after each step; `neue-pages/tests/siding_asked.rs` presses Rust's page and must read
+the same words, the same plans kept for every deck and the same in the builder. More are drawn and asked as the builder's are.
+
+**What to know**
+
+- Nothing of the page is copied into the test, so nothing private to a composable is left out of what is pressed.
+- What Kotlin does outside the page (`NeueApp`'s two effects on `sidingAsked` and the builder's deck) stands in the test's own host.
+- Left out: Shootout's worth and the playbook's "dead" on a copy, "Choose for the field", the guide's PDF, the coverage's numbers beyond
+  what it says, a narrow page. A note of nothing but spaces is let go of here once it is written; Kotlin shows it until the app is
+  opened again, and neither keeps it.
+- Those moved against one share of the field stand in a map's order in Kotlin, another in each run. Both are asked in their words' order.
+- No mark on a forbidden card in the companion's gallery and on its large face, where Kotlin shows a 0 though it says "no ban marks"
+  itself (`CompanionCards.kt`).
+
+**Prep done.** `fixtures/pages/prep.json`, played by `neue-pages/tests/prep_asked.rs`, the same way. What may be pressed is compared
+too, a mark for each. Left out: the day's banlist (Kotlin's page is asked with none), the PDF and the clipboard, the drills from a
+review's mistakes, records of duels and of the Lounge, readings of Ai's code, a phone. The page is composed taller than its longest tab.
+
+**Format done.** `fixtures/pages/format.json`, played by `neue-pages/tests/format_asked.rs`: webs made, named, opened from a file,
+exported and deleted, decks brought in, moved, shared out and removed, the matchups and the event read, and webs that a sync brings
+or takes. After each step the webs and every deck as they are kept. Left out: reading the field from the network, the guide's PDF,
+a phone's page and its menus. Kotlin's page is composed there with a `StandardTestDispatcher`: without one, what it reads off the
+frame thread is written from another and is lost now and then.
+
+**Decks done.** `fixtures/pages/decks.json`, played by `neue-pages/tests/decks_asked.rs`: decks found and kept to by a tag, opened, copied,
+exported, given covers, made the default and deleted, a file imported, and the window's question before an unsaved deck goes. Left out:
+the clipboard, the QR code, what is on the versions' and the guide's own pages, a finger's row and a phone's.
+
+**Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
+for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.

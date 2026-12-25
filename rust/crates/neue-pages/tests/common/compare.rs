@@ -6,7 +6,7 @@ use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
 use super::decks::{Part, Scene, Shot, folder_of};
-use super::{Read, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
+use super::{Read, answers, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
 
 /// Whether a word is a time or a day, which the studio's say of the moment they are shot.
 fn dated(words: &str) -> bool {
@@ -24,11 +24,63 @@ pub fn past(theirs: &Picture, ours: &Picture, area: [i32; 4], whole: bool) -> Op
 /// What the studio's picture of `shot` and ours do not share, and where ours is drawn past the bound; nothing while it has not
 /// drawn it.
 pub fn window(shot: &Shot) -> Vec<String> {
-    if shot.studio(&shot.name).is_some() { scene(shot, &shot.scene()) } else { Vec::new() }
+    // A shot the list has and nobody has drawn is drawn here, where answers are written.
+    let there = shot.studio(&shot.name).is_some() || answers::writing();
+    if there { scene(shot, &shot.scene()) } else { Vec::new() }
 }
 
 /// The same of `scene`, the shot's own.
 pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
+    or_written(shot, scene, judged)
+}
+
+/// What `judge` finds wrong, or nothing where the picture is written anew for it. One the Rust app wrote is held to it whole.
+fn or_written(shot: &Shot, scene: &Scene, judge: fn(&Shot, &Scene) -> Vec<String>) -> Vec<String> {
+    let stem = folder_of(&shot.page).join(&shot.name);
+    let wrong = if answers::own(&stem) { own(shot, scene) } else { judge(shot, scene) };
+    let differs = !wrong.is_empty() || shot.studio(&shot.name).is_none();
+    let written = answers::picture(&stem, differs, || scene.drawn(), &ours(&scene.framed.lay_out()));
+    if written { Vec::new() } else { wrong }
+}
+
+/// Whether words are another each time a picture is made: a day, a time, how long a run took, or an id made for it.
+fn moving(words: &str) -> bool {
+    let of = |text: &str, form: &str| {
+        let fits = |(b, f): (&u8, u8)| if f == b'0' { b.is_ascii_digit() } else { *b == f };
+        text.as_bytes().windows(form.len()).any(|w| w.iter().zip(form.bytes()).all(fits))
+    };
+    let made = |word: &str| word.len() == 36 && word.split('-').map(str::len).eq([8, 4, 4, 4, 12]);
+    let id = words.split(|c: char| !c.is_ascii_hexdigit() && c != '-').any(made);
+    dated(words) || of(words, "0:00") || of(words, "0 ms") || id || words.starts_with("world://runs/")
+}
+
+/// The same against a picture the Rust app wrote: everything on it, with nothing of what Kotlin's are allowed. Only words that
+/// are [`moving`] and have moved are left out, and as many of them have to stand there as did.
+fn own(shot: &Shot, scene: &Scene) -> Vec<String> {
+    let theirs = shot.studio(&shot.name).expect("a picture");
+    let size = scene.framed.size;
+    let edge = milli([size.0, size.1, size.0, size.1]);
+    let read = |all: Vec<Read>| -> BTreeSet<Read> {
+        let within = |(what, words, b): Read| (what, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
+        all.into_iter().map(within).filter(|r| r.2[0] < r.2[2] && r.2[1] < r.2[3]).collect()
+    };
+    let kept = read(semantics_in_order(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name))));
+    let now = read(ours(&scene.framed.lay_out()));
+    let (gone, was): (Vec<&Read>, Vec<&Read>) = kept.difference(&now).partition(|r| !moving(&r.1));
+    let (new, is): (Vec<&Read>, Vec<&Read>) = now.difference(&kept).partition(|r| !moving(&r.1));
+    let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
+    let mut wrong: Vec<String> = gone.into_iter().map(|r| said("the picture has", r)).collect();
+    wrong.extend(new.into_iter().map(|r| said("we have", r)));
+    if was.len() != is.len() {
+        wrong.push(format!("{}: {} times and ids stood there, and {} do", shot.name, was.len(), is.len()));
+    }
+    let asides: Vec<_> = was.into_iter().chain(is).map(|r| covering(r.2)).collect();
+    let past = answers::redrawn(&theirs, &scene.drawn(), [0, 0, size.0, size.1], &asides);
+    wrong.extend(past.map(|why| format!("{}: {why}", shot.name)));
+    wrong
+}
+
+fn judged(shot: &Shot, scene: &Scene) -> Vec<String> {
     let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
     let size = scene.framed.size;
     let drawn = scene.drawn();
@@ -128,8 +180,12 @@ const STALE: &str = "What is topping in the TCG right now?";
 /// The same of Ai's panel alone, for a window whose page is not the studio's yet: a phone's is under the panel's own paper,
 /// and a tablet's beside it (R7.11). The panel's words are those from its head on, which both trees end with.
 pub fn panel(shot: &Shot) -> Vec<String> {
+    let there = shot.studio(&shot.name).is_some() || answers::writing();
+    if there { or_written(shot, &shot.scene(), panel_judged) } else { Vec::new() }
+}
+
+fn panel_judged(shot: &Shot, scene: &Scene) -> Vec<String> {
     let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
-    let scene = shot.scene();
     let size = scene.framed.size;
     let drawn = scene.drawn();
     if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
@@ -228,4 +284,15 @@ fn with_aside(theirs: &Picture, ours: &Picture, asides: &[[i32; 4]]) -> Picture 
         }
     }
     out
+}
+
+#[test]
+fn what_moves_is_a_time_or_a_made_id() {
+    let id = "against 8f57154d-9f5d-45b3-a593-bbe81c978f3b (3 points)";
+    for words in ["03:16 · 0:05", "· 49 ms", id, "world://runs/my2h1d3m", "Just now", "2 days ago"] {
+        assert!(moving(words), "{words}");
+    }
+    for words in ["Main 40", "2 : 1", "world://boards/1", "4-4-4", "Going first: 3"] {
+        assert!(!moving(words), "{words}");
+    }
 }

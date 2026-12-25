@@ -17,6 +17,11 @@ use crate::kotlin::java_hash_map::bucket;
 pub const ITERATIONS: u32 = 60_000;
 /// `LoungeAuth.MIN_LENGTH`: the shortest passcode the Lounge takes.
 pub const MIN_LENGTH: usize = 8;
+/// `LoungeAuth.NOT_LET_IN`: the code a socket is closed with when its browser is not let in.
+pub const NOT_LET_IN: u16 = 1008;
+/// `LoungeAuth.ASKED_AGAIN`: what a page says as it asks for a passcode that was given before.
+pub const ASKED_AGAIN: &str =
+    "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.";
 const PREFIX: &str = "pbkdf2-sha256";
 /// `HASH_BYTES`: a hash as it is kept; a shorter one is damaged, and one of none would let every passcode in (B100).
 const HASH_BYTES: usize = 32;
@@ -25,6 +30,13 @@ const MOST_ITERATIONS: u32 = 10_000_000;
 /// Whether two secrets are the same, in a time that does not depend on where they differ.
 pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.ct_eq(b).into()
+}
+
+/// `LoungeAuth.asksAgain(close, status)`: whether a page whose socket closed with `close` gives the passcode again, as `/api/me`
+/// answered `status`. Anything else is a line that dropped, and is tried again.
+#[must_use]
+pub fn asks_again(close: u16, status: u16) -> bool {
+    close == NOT_LET_IN && status == 401
 }
 
 /// `LoungeAuth.hash(passcode, salt, iterations)`: `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`.

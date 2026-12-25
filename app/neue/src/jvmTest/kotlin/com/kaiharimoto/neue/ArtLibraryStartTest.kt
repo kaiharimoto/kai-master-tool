@@ -25,6 +25,7 @@ class ArtLibraryStartTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val art = ArtLibrary(Files.createTempDirectory("art").toFile(), scope)
+            art.enable(true)
             art.start()
             art.catalogue(emptyList())
             assertTrue(art.ticking, "the first start scans and ticks")
@@ -54,6 +55,7 @@ class ArtLibraryStartTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> thrown += e })
         try {
             val art = ArtLibrary(Files.createTempDirectory("art").toFile(), scope)
+            art.enable(true)
             art.start()
             val wrong = listOf("u1", "", "not an address", "file:///made/up.jpg", "https://", "https:///x.jpg")
             art.catalogue(wrong.mapIndexed { i, url -> Card(CardId(900_000_001 + i), "Made-up $i", "Normal Monster", "normal", imageUrl = url) })

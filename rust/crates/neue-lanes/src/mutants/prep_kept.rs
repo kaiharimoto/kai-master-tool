@@ -110,9 +110,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "misplay-drills",
         file: REVIEW,
-        from: "self.steps == 0 || self.steps == entries",
-        to: "self.steps == entries",
+        from: "(self.steps == 0 || self.steps == entries)",
+        to: "(self.steps == entries)",
         what: "a review before its length was kept fits nothing",
+    },
+    Mutant {
+        lane: "misplay-drills",
+        file: REVIEW,
+        from: "&& (self.print.is_empty() || self.print == now)",
+        to: "&& (self.print.is_empty() || self.print == now || self.steps == entries)",
+        what: "a review over other steps, as many of them",
+    },
+    Mutant {
+        lane: "misplay-drills",
+        file: REVIEW,
+        from: "self.print.is_empty() || ",
+        to: "",
+        what: "a review from before its steps had a print, passed over",
     },
     Mutant {
         lane: "misplay-drills",

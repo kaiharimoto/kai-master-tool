@@ -125,6 +125,16 @@ class PreferencesRepository(
     }
 
     /**
+     * The mark that says which library sync's last agreement was made with (B183, `SyncMemory`): random, a new one with each
+     * agreement, and never in a backup or on another device. The Rust app keeps it in the same row.
+     */
+    suspend fun syncMark(): String? = withContext(ioDispatcher) { patience.read { row(SYNC_MARK) } }
+
+    suspend fun syncMark(next: String) {
+        withContext(ioDispatcher) { patience.write { database.preferenceQueries.upsert(prefKey = SYNC_MARK, prefValue = next) } }
+    }
+
+    /**
      * What the row [key] holds, as it is stored, where this version cannot read it; null where it reads, or there is none. A
      * backup carries it so: as this version has it, it would be the defaults (B514).
      */
@@ -140,5 +150,8 @@ class PreferencesRepository(
 
     companion object {
         const val KEY = "deckbuilder.ui"
+
+        /** `neue_pages::sync::memory::ROW`. */
+        const val SYNC_MARK = "neue.sync.library"
     }
 }

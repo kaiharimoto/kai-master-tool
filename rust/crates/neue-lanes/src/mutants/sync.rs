@@ -198,6 +198,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-files",
         file: MERGES,
+        from: ".unwrap_or(larger) { b }",
+        to: ".map_or(larger, |_| larger) { b }",
+        what: "a brief one device alone changed given to the longer writing",
+    },
+    Mutant {
+        lane: "sync-files",
+        file: MERGES,
         from: "(of(&m, id).is_none() || of(&t, id).is_none())",
         to: "of(&m, id).is_none()",
         what: "a schedule taken out on the other device brought back",

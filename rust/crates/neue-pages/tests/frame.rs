@@ -7,7 +7,7 @@
 mod common;
 
 use common::frame::{Framed, SHOTS, Shot};
-use common::{covering, pixels};
+use common::{answers, covering, pixels};
 use neue_pages::shell::PageId;
 use neue_specimen::{page, picture::Picture};
 
@@ -34,6 +34,8 @@ fn misplaced(shot: &Shot, framed: &Framed) -> Vec<String> {
 #[test]
 fn every_word_of_the_frame_stands_where_the_studio_has_it() {
     let wrong: Vec<String> = SHOTS.iter().flat_map(|shot| misplaced(shot, &shot.framed())).collect();
+    // Written with its picture, below.
+    let wrong = if answers::writing() { Vec::new() } else { wrong };
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
@@ -71,7 +73,10 @@ fn outside(shot: &Shot, ours: &Picture) -> Vec<String> {
 fn the_frame_is_drawn_as_the_studio_draws_it() {
     let mut wrong = Vec::new();
     for shot in SHOTS {
-        let (whole, words) = rasters(shot, &shot.framed().drawn());
+        let (framed, before) = (shot.framed(), wrong.len());
+        // What is listed is of Kotlin's pictures, and one of our own needs none of it.
+        let stem = common::frame::folder().join(shot.name);
+        let (whole, words) = rasters(shot, &framed.drawn());
         println!(
             "{}: of {} ink pixels {:.2}% differ, {:.2}% by more than 64 levels, mean {:.2}, largest {}",
             shot.name,
@@ -85,9 +90,17 @@ fn the_frame_is_drawn_as_the_studio_draws_it() {
             wrong.push(format!("{}: {whole:?}", shot.name));
         }
         for (area, raster) in words {
-            if raster.element_within_bound() == NOT_YET.contains(&(shot.name, area)) {
+            if raster.element_within_bound() == (NOT_YET.contains(&(shot.name, area)) && !answers::own(&stem)) {
                 wrong.push(format!("{}: {area:?}: {raster:?}", shot.name));
             }
+        }
+        if answers::own(&stem) {
+            let past = answers::redrawn_whole(&shot.studio(), &framed.drawn());
+            wrong.extend(past.map(|why| format!("{}: {why}", shot.name)));
+        }
+        let differs = wrong.len() > before || !misplaced(shot, &framed).is_empty();
+        if answers::picture(&stem, differs, || framed.drawn(), &common::ours(&framed.lay_out())) {
+            wrong.truncate(before);
         }
     }
     assert!(wrong.is_empty(), "{} not as listed:\n{}", wrong.len(), wrong.join("\n"));
