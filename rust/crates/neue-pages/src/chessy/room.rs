@@ -364,7 +364,7 @@ fn her(out: &Out, all: &Rc<Assets>) -> ((i32, i32), Node) {
     let turned = lean + out.sways() + spin;
     // Rolling in catnip she turns over about her middle, as a ball would.
     let about = if spin == 0.0 { SIT } else { 0.55 };
-    let (draws, aura) = (out.her.paints(all), out.aura);
+    let draws = out.her.paints_glowing(all, out.aura);
     let [left, top, side] = out.at();
     let long = neue_kit::layout::kotlin_round(side);
     let paint = move |canvas: &Canvas, r: Rect| {
@@ -374,7 +374,7 @@ fn her(out: &Out, all: &Rc<Assets>) -> ((i32, i32), Node) {
         let stays = Point::new(w / 2.0, h * about);
         canvas.translate(stays).rotate(turned, None).scale((sx, sy)).translate((-stays.x, -stays.y));
         let own = Rect { x: 0, y: 0, ..r };
-        ink::aura(canvas, (w, h), aura, &|canvas: &Canvas| draws(canvas, own));
+        draws(canvas, own);
         canvas.restore_to_count(saved);
     };
     let node = Node::space().outside(vec![

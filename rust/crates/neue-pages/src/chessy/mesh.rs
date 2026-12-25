@@ -1,5 +1,8 @@
 //! One of Chessy's pictures as a grid of triangles, bent by her rig (`Mesh`, `LidMesh`, `ChessyMesh.kt`).
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use neue_core::ai::chessy::chessy_pack::Pic;
 use skia_safe::{BlendMode, Canvas, Color, Point, Vertices, vertices::VertexMode};
 
@@ -42,8 +45,14 @@ fn triangles(across: usize, down: usize) -> Vec<u16> {
 pub struct Mesh {
     texs: Vec<Point>,
     sheet: Vec<(f32, f32)>,
-    indices: Vec<u16>,
+    indices: Rc<Vec<u16>>,
+    across: usize,
+    /// By the copy they are of: the triangles with anything of the picture in them.
+    seen: RefCell<Vec<(u32, Rc<Vec<u16>>)>>,
 }
+
+/// How many copies of a picture the triangles seen are remembered of.
+const REMEMBERED: usize = 8;
 
 impl Mesh {
     pub fn new(p: &Pic, cell: f32) -> Self {
@@ -55,13 +64,50 @@ impl Mesh {
             }
         }
         let sheet = texs.iter().map(|t| (p.x as f32 + t.x, p.y as f32 + t.y)).collect();
-        Mesh { texs, sheet, indices: triangles(across, down) }
+        Mesh { texs, sheet, indices: Rc::new(triangles(across, down)), across, seen: RefCell::default() }
     }
 
     /// Drawn with its picture made ready for the size, `alpha` of it, each corner where `lands` puts it and as light as it says.
     pub fn draw(&self, canvas: &Canvas, of: &Sized, alpha: f32, lands: impl Fn((f32, f32)) -> (Point, f32)) {
         let (at, lit): (Vec<Point>, Vec<Color>) = self.sheet.iter().map(|p| lands(*p)).map(shaded).unzip();
-        put(canvas, of, alpha, (&at, &self.texs, &lit, &self.indices));
+        put(canvas, of, alpha, (&at, &self.texs, &lit, &self.seen(of)));
+    }
+
+    /// The triangles that show something: her pictures are mostly clear, and without a graphics card a clear pixel costs as much as
+    /// another.
+    fn seen(&self, of: &Sized) -> Rc<Vec<u16>> {
+        if !of.cut {
+            return self.indices.clone();
+        }
+        let id = of.image.unique_id();
+        let mut kept = self.seen.borrow_mut();
+        if let Some((_, seen)) = kept.iter().find(|(other, _)| *other == id) {
+            return seen.clone();
+        }
+        let seen = self.shown(of).map_or_else(|| self.indices.clone(), Rc::new);
+        if kept.len() >= REMEMBERED {
+            kept.remove(0);
+        }
+        kept.push((id, seen.clone()));
+        seen
+    }
+
+    /// The triangles of the cells that have a pixel in them that is not clear, or one beside them, which a cell's edge is mixed with.
+    fn shown(&self, of: &Sized) -> Option<Vec<u16>> {
+        let pixels = of.image.peek_pixels()?;
+        let (wide, high) = (pixels.width(), pixels.height());
+        let (bytes, row) = (pixels.bytes()?, pixels.row_bytes());
+        let clear = |cell: usize| {
+            let first = cell / self.across * (self.across + 1) + cell % self.across;
+            let (from, to) = (self.texs[first], self.texs[first + self.across + 2]);
+            let low = |at: f32, long: i32| ((at.floor() as i32) - 2).clamp(0, long - 1) as usize;
+            let top = |at: f32, long: i32| ((at.ceil() as i32) + 2).clamp(0, long - 1) as usize;
+            let (left, right) = (low(from.x * of.by.0, wide), top(to.x * of.by.0, wide));
+            (low(from.y * of.by.1, high)..=top(to.y * of.by.1, high))
+                .all(|y| bytes[y * row + left * 4..y * row + right * 4 + 4].iter().all(|b| *b == 0))
+        };
+        let cells = self.indices.chunks_exact(6).enumerate();
+        Some(cells.filter(|(cell, _)| !clear(*cell)).flat_map(|(_, t)| t).copied().collect())
     }
 }
 
@@ -105,7 +151,10 @@ fn put(canvas: &Canvas, of: &Sized, alpha: f32, (at, texs, lit, indices): (&[Poi
 
 #[cfg(test)]
 mod tests {
+    use skia_safe::surfaces;
+
     use super::*;
+    use crate::chessy::pictures::Assets;
 
     #[test]
     fn a_cell_is_about_eight_of_the_screens_pixels_and_never_finer_than_her_turn_needs() {
@@ -113,6 +162,37 @@ mod tests {
             [2.0, 0.34, 0.25, 0.2, 0.1, 0.08, 0.05, 0.0].map(|d| cell_for(d) as i32),
             [24, 24, 32, 32, 64, 96, 96, 24]
         );
+    }
+
+    #[test]
+    fn what_is_clear_is_left_out_and_not_a_pixel_is_changed() {
+        let all = Assets::read().expect("her pictures");
+        let (mut drawn, mut whole) = (0, 0);
+        for scale in [0.076, 0.15, 0.31, 0.62, 0.98] {
+            let cell = cell_for(scale);
+            for p in all.pack.layers.iter().filter_map(|layer| layer.pic.as_ref()) {
+                let (mesh, cut) = (Mesh::new(p, cell), all.sized(p, scale).expect("one of hers"));
+                let paint = |of: &Sized| {
+                    let size = ((p.w as f32 * scale) as i32 + 40, (p.h as f32 * scale) as i32 + 40);
+                    let mut surface = surfaces::raster_n32_premul(size).expect("a surface");
+                    surface.canvas().clear(Color::from_rgb(200, 90, 30));
+                    // Bent, and lit unevenly.
+                    let lands = |(x, y): (f32, f32)| {
+                        let (x, y) = ((x - p.x as f32) * scale, (y - p.y as f32) * scale);
+                        (
+                            Point::new(20.0 + x + (y * 0.05).sin() * 6.0, 20.0 + y + (x * 0.04).cos() * 6.0),
+                            0.8 + x % 7.0 * 0.03,
+                        )
+                    };
+                    mesh.draw(surface.canvas(), of, 0.9, lands);
+                    surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+                };
+                assert!(paint(&cut) == paint(&Sized { cut: false, ..cut.clone() }), "{} at {scale}", p.file);
+                drawn += mesh.seen(&cut).len();
+                whole += mesh.indices.len();
+            }
+        }
+        assert!(drawn * 5 < whole * 4, "{drawn} corners of {whole}: a fifth of them is clear and more");
     }
 
     #[test]
