@@ -398,6 +398,7 @@ object BookHtml {
         .wide{--u:1px;display:none}
         main{min-width:0}
         figure svg,.tocb svg{display:block;width:100%;height:auto;overflow:visible}
+        svg text{text-rendering:geometricPrecision}
         .links{position:relative}
         .links a{position:absolute;left:0;right:0;display:block}
         .rail{display:none}

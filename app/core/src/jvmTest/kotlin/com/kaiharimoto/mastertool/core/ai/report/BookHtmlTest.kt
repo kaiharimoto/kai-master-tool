@@ -30,6 +30,8 @@ class BookHtmlTest {
         assertTrue(html.startsWith("<!doctype html>"))
         assertEquals(2, Regex("@font-face\\{font-family:BookSans").findAll(html).count(), "Instrument Sans Regular and Medium")
         assertTrue("font-weight:700" !in html, "nothing at 700")
+        // The drawn words keep the widths they were laid out with where a browser would round each letter (B894).
+        assertTrue("svg text{text-rendering:geometricPrecision}" in html)
         // Every kept chapter and section a place, every chapter linked from the contents.
         book.chapters.filter { GuideBook.kept(it) }.forEach { c ->
             assertTrue("id=\"${c.id}\"" in html && "href=\"#${c.id}\"" in html, c.title)
