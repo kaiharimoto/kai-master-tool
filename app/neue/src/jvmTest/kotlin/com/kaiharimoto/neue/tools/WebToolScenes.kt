@@ -128,13 +128,17 @@ object WebToolScenes {
 
     private val golems = Kept("deck-golems", "Golems", Deck(codes(5, 5), emptyList(), emptyList()), null, BEGAN + 4 * DAY)
 
+    /** Two decks of one name, which none of the two is meant by. */
+    private val others = listOf("deck-moth-1", "deck-moth-2").map { Kept(it, "Moths", Deck(codes(5, 5), emptyList(), emptyList()), null, BEGAN + 5 * DAY) }
+
     /** An opponent named, whose plan is kept by its deck: that plan is the one written, never a second beside it (B23). */
     private val byName = Scene(
-        "plans by an opponent's name", decks + golems, "deck-lanterns",
-        webs.copy(webs = listOf(webs.webs[0].let { it.copy(entries = it.entries + WebEntry("deck-golems")) })), session = chat(),
+        "plans by an opponent's name", decks + golems + others, "deck-lanterns",
+        webs.copy(webs = listOf(webs.webs[0].let { it.copy(entries = it.entries + (listOf(golems) + others).map { d -> WebEntry(d.id) }) })), session = chat(),
         calls = listOf(
             call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to " embers of the FIELD", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
             call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "golems", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
+            call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "moths", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
             call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "Lanterns", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
             call("get_siding", "deck_id" to "deck-lanterns"),
         ),
