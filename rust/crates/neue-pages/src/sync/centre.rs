@@ -42,6 +42,7 @@ use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
 use crate::shell::{App, Held, Waker};
+use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
 
@@ -661,6 +662,9 @@ fn reload(app: &mut App, changed: &Changed) {
     if !changed.is_empty() {
         // The practice a duel or a hand judged somewhere else counts for.
         app.with(|prep: &mut Prep, _| prep.look_again());
+    }
+    if ["ai", "guides", window::PREP].iter().any(|of| changed.contains(*of)) {
+        brains::measured_again(app);
     }
 }
 
