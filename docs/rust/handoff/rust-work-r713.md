@@ -188,3 +188,14 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   Not run: Android's lint, the rest of the workspace's tests, Windows, a Mac, or any workflow.
 - **The three additions of `proof.md`, made in that tree**: ten lanes differed, `--write` told the changes in words and wrote them, and the
   lanes and pictures then passed. Two tests of `neue-pages --test settings` stay red until the new row is put on their lists by hand.
+
+# The notes of 1.3.7 and v1.5.13, and nine open faults (25 December)
+
+- **`docs/releases/neue-v1.3.7.md` and `v1.5.13.md`** are drafted from the Kotlin commits after `cd49bcd36` on the lead's base `f1592b332` and
+  sync's join `dc1559641`. What joins later is not in them. B770, B775 to B777 were in 1.3.6's already.
+- **This branch's own mends are in the notes**, since the two join together: B109, B173, B187, B606, B620, B622, B623, B689, B705. If the
+  branch is not joined before that release, those lines come out of both notes.
+- **B689 after its reading**: a position needs half its hands to decide, as a line does, and shares the lines' minute in one call.
+- **B109, B152, B173, B187**: mended after the notes were drafted. The new Kotlin tests fail on the code before. B152 was mended already;
+  only its row was behind. Rust's half of B187 is `usability/practice`'s own (`d9f1f16c2`), taken over as it is, so the two join alike.
+- **Left on purpose**: B608 wants a device, B668 is kai's to say, B696 has its reason in its row.

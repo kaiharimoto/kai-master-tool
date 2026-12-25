@@ -27,6 +27,16 @@ class ChessyPacingTest {
         assertTrue(blinkCalm == 0, "a blink is always lively")
     }
 
+    /** Her last blink stays due while her mood has none, and she was drawn at every frame for it (B622). */
+    @Test
+    fun aMoodThatDoesNotBlinkIsNoLivelier() {
+        val rig = ChessyRig(seed = 5)
+        val steps = 60_000 / 16
+        val lively = (0 until steps).count { rig.step(16f, null, null, talking = false, blinks = false).lively }
+        assertTrue(lively < steps * .15, "idle, lively ${lively * 100 / steps}% of the time")
+        assertTrue(generateSequence { rig.step(16f, null, null, talking = false) }.take(20).any { it.blink }, "and she blinks when it is over")
+    }
+
     @Test
     fun aLookOrWordsAreLively() {
         val rig = ChessyRig(seed = 5)

@@ -388,13 +388,13 @@ class Duels(val store: DuelStore) {
 
     /**
      * What the table shows: an Ai vs Ai match being watched, the replay where it stands, the guest's view of the host's
-     * duel, or the duel in play.
+     * duel, or the duel in play. A guest's own replay lies over the host's table too: moves go into what is seen (B173).
      */
     val shown: DuelGame?
         get() {
-            if (network.role == NetRole.GUEST) return network.remote
-            match.live?.let { return it }
-            val r = replayer.replay ?: return game
+            val guest = network.role == NetRole.GUEST
+            if (!guest) match.live?.let { return it }
+            val r = replayer.replay ?: return if (guest) network.remote else game
             return replayer.shown(r)
         }
 
@@ -1023,7 +1023,7 @@ class Duels(val store: DuelStore) {
         val g = shown ?: return null
         tallyOf?.let { (of, v, t) -> if (of === g && v == viewer) return t }
         // A guest has no log of its own: the locks it was sent, nothing counted.
-        val t = if (network.role == NetRole.GUEST) Tally(g.state.turn, listOf(0, 0), listOf(0, 0), listOf(emptyMap(), emptyMap()), g.state.locks)
+        val t = if (network.role == NetRole.GUEST && replayer.replay == null) Tally(g.state.turn, listOf(0, 0), listOf(0, 0), listOf(emptyMap(), emptyMap()), g.state.locks)
         else DuelTally.of(g, catalog, viewer, folds(g))
         tallyOf = Triple(g, viewer, t)
         return t

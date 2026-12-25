@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.net.NetReplay
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
+import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.net.WireCodec
 import com.kaiharimoto.neue.TestHolders
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.net.ServerSocket
 import java.net.Socket
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -287,5 +289,80 @@ class DuelNetTableTest {
             assertEquals(steps, duels.replay!!.record.entries.size, "nothing is put into the replay")
             assertNull(duels.game!!.state.window)
         }
+    }
+
+    private suspend fun rival(code: String): Duels {
+        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+        main { other.join(code, SeatSetup(name = "Rival", main = List(40) { 900000002 })) }
+        until("sat down") { other.remote != null }
+        return other
+    }
+
+    /** B173: the host's table stayed on show, and every move went into the replay nobody saw. */
+    @Test
+    fun aGuestsOwnReplayIsWhatItSeesAndMovesIn() = runBlocking {
+        val other = rival(PairCode.encode(opened())!!)
+        main {
+            assertTrue(other.act(DuelAction.Chat(1, "at the table"), 1))
+            other.openGame("Another", DuelGame.start(DuelHeader("d1", 3, listOf(mine, mine))))
+            assertEquals("d1", other.shown!!.header.id, "the replay is on show")
+            val steps = other.replay!!.record.entries.size
+            assertTrue(other.act(DuelAction.Lp(1, delta = -100), 1))
+            assertEquals(steps + 1, other.replay!!.record.entries.size)
+            assertEquals(7900, other.shown!!.state.seats[1].lp, "and the move is seen in it")
+            other.closeReplay()
+            assertEquals("remote", other.shown!!.header.id)
+        }
+        delay(300)
+        main {
+            assertEquals(8000, duels.game!!.state.seats[1].lp, "none of it at the host's table")
+            other.leave()
+        }
+    }
+
+    /** B173: the host asked a guest as it was set when it joined, whatever it chose since. */
+    @Test
+    fun aGuestsChoiceOfWhenItIsAskedReachesTheHost() = runBlocking {
+        val other = rival(PairCode.encode(opened())!!)
+        main { assertTrue(duels.act(DuelAction.Lp(0, delta = -100), 0)); assertNull(duels.waitingFor) }
+        main { other.myWindows = Windows.ALWAYS }
+        // Told on the same link as the guest's next words, and before them.
+        main { other.act(DuelAction.Chat(1, "ask me"), 1) }
+        until("the words") { other.remoteLines.any { "ask me" in it.text } }
+        main {
+            assertTrue(duels.act(DuelAction.Draw(0, 1), 0))
+            assertEquals(1, duels.waitingFor)
+            other.leave()
+        }
+    }
+
+    /** B173: the seat given at one host's table was handed to the next host. */
+    @Test
+    fun aSeatAtOneTableIsOfferedAtNoOther() = runBlocking {
+        val other = rival(PairCode.encode(opened())!!)
+        main { other.leave() }
+        ServerSocket(0).use { next ->
+            next.soTimeout = 20_000
+            val here = PairCode.encode(PairCode.Table("127.0.0.1", next.localPort, 70))!!
+            main { other.join(here, mine) }
+            val heard = next.accept().use { DataInputStream(it.getInputStream()).run { WireCodec.decode(ByteArray(readInt()).also(::readFully).decodeToString()) } }
+            assertNull(assertIs<Wire.Hello>(heard).token)
+        }
+        main { other.leave() }
+    }
+
+    /** B187: it looked as if nothing had been done. */
+    @Test
+    fun theCodeOfAGameThatHasEndedSaysThatItHas() = runBlocking {
+        val code = PairCode.encode(opened())!!
+        val other = rival(code)
+        main { other.join(code, mine) }
+        until("the seat again") { other.remote != null }
+        assertNull(main { other.problem }, "a game that goes on is only come back to")
+        main { duels.act(DuelAction.Concede(0), 0) }
+        until("the end") { other.remote?.state?.conceded == 0 }
+        main { other.join(code, mine) }
+        until("what the table says") { other.problem.orEmpty().contains("this game is over") }
+        main { other.leave() }
     }
 }

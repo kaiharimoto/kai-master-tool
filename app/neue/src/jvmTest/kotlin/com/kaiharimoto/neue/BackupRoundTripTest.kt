@@ -422,4 +422,27 @@ class BackupRoundTripTest {
     }
 
     private fun File.readTextOrNull(): String? = takeIf { it.isFile }?.readText()
+
+    /** B109: the second took the first one's name and its place. */
+    @Test
+    fun twoBackupsForOneReasonInOneMinuteAreBothKept() {
+        if (!inTestsFolder()) return
+        // The oldest of all in this folder, so two others may have to go for them: a folder of its own ten years on.
+        val at = 86_400_000L * 36_500
+        val b = TestHolders.make(scope, clock = { at }).backups
+        val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        fun made() = b.dir.listFiles().orEmpty().filter { it.name.startsWith(stamp) }.sortedBy { it.name }
+        try {
+            b.backUpNow()
+            waitFor("the first") { made().size == 1 && b.working == null }
+            val first = made().single().readBytes()
+            b.backUpNow()
+            waitFor("the second") { made().size == 2 && b.working == null }
+            assertEquals(listOf("$stamp By hand.nmtbackup", "$stamp By hand_2.nmtbackup"), made().map { it.name })
+            assertTrue(first.contentEquals(made().first().readBytes()), "the first is as it was")
+            assertEquals(listOf("By hand", "By hand"), b.list().filter { it.file.name.startsWith(stamp) }.map { it.manifest.reason })
+        } finally {
+            made().forEach(File::delete)
+        }
+    }
 }
