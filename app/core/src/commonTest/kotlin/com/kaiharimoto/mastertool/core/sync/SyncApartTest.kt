@@ -38,6 +38,11 @@ class SyncApartTest {
 
         override fun took(path: String, version: Version) { taken[path] = version }
 
+        /** The lists it put into its store since its state was last saved. */
+        var sent = listOf<Long>()
+        override fun publishes(at: Long) { sent += at }
+        override fun published(at: Long) = at in sent
+
         fun put(path: String, text: String?) { if (text == null) items.remove(path) else items[path] = text to now }
         operator fun get(path: String) = items[path]?.first
 
@@ -46,6 +51,7 @@ class SyncApartTest {
             val (next, report) = SyncEngine(this, this, name.lowercase(), name, { now }).run(state.copy(items = state.items + taken))
             state = next
             taken.clear()
+            sent = emptyList()
             return report
         }
     }
@@ -206,5 +212,32 @@ class SyncApartTest {
         const val MEMORY = "ai/MEMORY.md"
         const val DECK = "decks/lanterns.json"
         const val SETTINGS = "prefs/neue.json"
+    }
+
+    /**
+     * A device put back to an older copy of itself ("Before this Neue") that writes one more thing before it syncs again: what stands in
+     * the newer list of its own was never taken out (r62-book's lost games). A sync that ended as its list went up still knows its edit.
+     */
+    @Test
+    fun aDevicePutBackTakesNothingOut() = runTest {
+        for ((path, was, since, back) in listOf(
+            listOf("ai/MEMORY.md", "- One\n", "- One\n- Since\n", "- One\n- Back\n"),
+            listOf("prefs/prep.json", """{"games":[{"id":"one"}]}""", """{"games":[{"id":"one"},{"id":"Since"}]}""", """{"games":[{"id":"one"},{"id":"Back"}]}"""),
+        )) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            suspend fun rounds() = repeat(3) { for (d in listOf(desk, tablet)) { carry(desk, tablet); carry(tablet, desk); d.sync() } }
+            desk.put(path, was)
+            rounds()
+            val (items, state) = LinkedHashMap(desk.items) to desk.state
+            desk.put(path, since)
+            rounds()
+            desk.items.clear()
+            desk.items.putAll(items)
+            desk.state = state
+            desk.put(path, back)
+            rounds()
+            for (d in listOf(desk, tablet)) for (word in listOf("Since", "Back")) assertTrue(word in d[path].orEmpty(), "$word of $path on ${d.name}: ${d[path]}")
+        }
     }
 }

@@ -191,6 +191,15 @@ interface SyncLocal {
     fun took(path: String, version: Version) {}
 
     /**
+     * This device's list is about to be put into the store, saying [at]. Written down, and let go once what was agreed is saved, it
+     * tells a sync that ended in between from a device put back to an older copy of itself: [published] knows only the first.
+     */
+    fun publishes(at: Long) {}
+
+    /** Whether this device's list that says [at] was put into the store by a sync that ended before it could save what it agreed. */
+    fun published(at: Long): Boolean = false
+
+    /**
      * The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
      * reads (B900).
      */

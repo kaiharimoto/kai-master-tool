@@ -82,6 +82,12 @@ internal object ParitySyncEngine {
             var skew = 0L
             val items = LinkedHashMap<String, Pair<ByteArray, Long>>()
             var state = SyncState(id)
+
+            /** The lists it put into the store since its state was last saved. */
+            var lists = listOf<Long>()
+
+            /** The copy of itself it can be put back to. */
+            var kept: Triple<Map<String, Pair<ByteArray, Long>>, SyncState, List<Long>>? = null
             var cache: ManifestCache? = null
             fun now(): Long = ++tick + skew
         }
@@ -105,6 +111,8 @@ internal object ParitySyncEngine {
             "skew" -> { device(s.on).skew = s.with[0] as Long; null }
             "cache" -> { device(s.on).cache = ManifestCache(); null }
             "forget" -> { device(s.on).state = SyncState(s.on); null }
+            "keep" -> { val d = device(s.on); d.kept = Triple(LinkedHashMap(d.items), d.state, d.lists); null }
+            "back" -> { val d = device(s.on); val (items, state, lists) = d.kept!!; d.items.clear(); d.items.putAll(items); d.state = state; d.lists = lists; null }
             "plant" -> { store(s.on)[s.with[0] as String] = bytes(s.with[1] as String); null }
             "drop" -> { store(s.on).remove(s.with[0]); null }
             // One store's files copied to another, but for one: a folder kept by another app, that arrives when it does.
@@ -139,6 +147,8 @@ internal object ParitySyncEngine {
                 override suspend fun delete(name: String) = request("delete", name) { files.remove(name); Unit }
             }
             val own = object : SyncLocal {
+                override fun publishes(at: Long) { d.lists += at }
+                override fun published(at: Long) = at in d.lists
                 override suspend fun snapshot() = d.items.mapValues { (p, v) -> LocalItem(Sha256.hex(v.first), v.second) { (d.items[p] ?: v).first } }
                 override suspend fun apply(path: String, bytes: ByteArray?): Boolean { if (bytes == null) d.items.remove(path) else d.items[path] = bytes to d.now(); return true }
                 override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) { asked += "art ${agreed.size} ${knownBlobs?.size}" }
@@ -152,7 +162,7 @@ internal object ParitySyncEngine {
             }
             val end = ParitySync.outcome {
                 val (state, report) = runBlocking { SyncEngine(mem, own, d.id, NAMES.getValue(d.id), d::now, d.cache).run(d.state) }
-                if (!f.forgets) d.state = state
+                if (!f.forgets) { d.state = state; d.lists = emptyList() }
                 listOf(content(Sync.json.encodeToString(SyncState.serializer(), state).encodeToByteArray()), report(report))
             }
             return mapOf(
@@ -259,6 +269,16 @@ internal object ParitySyncEngine {
             ask("each publishes $path before it sees the other's", unseen(path, texts[0], texts[1], texts[2]))
             ask("each publishes $path, one a deletion", unseen(path, texts[0], null, texts[2]), unseen(path, texts[0], texts[1], null))
         }
+        // A device is put back to an older copy of itself, and writes one more thing before it syncs again: what the newer list of its
+        // own holds was never taken out. A sync that ended as its list was in the store is the other case, and is asked below.
+        fun entry(id: String) = "{\"entry\":\"$id\"}"
+        for ((path, texts) in listOf(
+            "ai/MEMORY.md" to listOf("- One\n", "- One\n- Since\n", "- One\n- Back\n"), "prefs/prep.json" to listOf(games("a"), games("a since"), games("a back")),
+            "prefs/neue.json" to listOf("{\"theme\":\"dark\",\"n\":1}", "{\"theme\":\"light\",\"n\":1}", "{\"theme\":\"dark\",\"n\":2}"), "decks/a.json" to listOf(deck, "{\"name\":\"Since\"}", "{\"name\":\"Back\"}"),
+            "ai/evidence/a.json" to listOf("[${entry("a")}]", "[${entry("a")},${entry("since")}]", "[${entry("a")},${entry("back")}]"),
+            "ai/playbooks/a.json" to listOf("a", "a since", "a back").map { "{\"deckId\":\"a\",\"entries\":[" + it.split(' ').joinToString(",") { w -> "{\"id\":\"line-$w-1\",\"kind\":\"LINE\",\"title\":\"$w\",\"updatedAt\":3}" } + "],\"next\":2}" },
+            "ai/reports/a.json" to listOf("[${report(1, 1)}]", "[${report(2, 2)},${report(1, 1)}]", "[${report(3, 3)},${report(1, 1)}]"), BOOK to listOf(book, there, here), "ai/SOUL.md" to listOf("A voice", "A voice since", "A voice back"),
+        )) for (edits in listOf(true, false)) ask("$path of a device put back, ${if (edits) "and edited" else "with nothing done"}", shared(path to texts[0]), listOf(Step("keep", "desk", emptyList()), put("desk", path, texts[1]), sync("desk"), sync("phone"), Step("back", "desk", emptyList())), if (edits) listOf(put("desk", path, texts[2])) else emptyList(), rounds("desk", "phone"))
         // One side does not read: it waits, and what stands beside it goes on.
         val waiting = listOf("ai/reports/a.json", "ai/predictions.json", "ai/playbooks/a.json", "ai/evidence/a.json", "ai/schedules.json", "ai/brain/a/items.json", "ai/brain/a/archive.json", "ai/guides/fox.suggestions.json", "ai/feedback.jsonl", "ai/MEMORY.md", "prefs/neue.json", BOOK, NOTES,
             "shootout/a/alone.json", "present/p.json", "ai/proposals/a.json", "ai/exams/a.json", "world/a.json", "ai/skills/a/a.json", "present/p.txt")

@@ -27,6 +27,8 @@ struct Device {
     aside: RefCell<Vec<String>>,
     /// What came in a sync that ended early, which the app writes down as it comes.
     taken: RefCell<Vec<(String, Version)>>,
+    /// The lists it put into its store since its state was last saved.
+    sent: RefCell<Vec<i64>>,
     /// How many of the store's requests are answered before it goes away.
     left: Cell<u32>,
     now: Cell<i64>,
@@ -70,6 +72,13 @@ impl SyncLocal for Device {
         self.put(&copy, Some(std::str::from_utf8(bytes).expect("words")));
         Ok(true)
     }
+    fn publishes(&self, at: i64) -> Result<(), SyncError> {
+        self.sent.borrow_mut().push(at);
+        Ok(())
+    }
+    fn published(&self, at: i64) -> bool {
+        self.sent.borrow().contains(&at)
+    }
     fn took(&self, path: &str, version: &Version) {
         self.taken.borrow_mut().push((path.into(), version.clone()));
     }
@@ -90,6 +99,7 @@ impl Device {
             state,
             aside: RefCell::default(),
             taken: RefCell::default(),
+            sent: RefCell::default(),
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
         }
@@ -126,6 +136,7 @@ impl Device {
         let (next, report) = engine.run(&state, None)?;
         self.state.replace(next);
         self.taken.borrow_mut().clear();
+        self.sent.borrow_mut().clear();
         Ok(report)
     }
 
@@ -255,6 +266,33 @@ fn one_that_went_back_to_what_stood_before_is_heard() {
                     assert!(!desk.aside.borrow().is_empty() || !tablet.aside.borrow().is_empty(), "the other is aside");
                 }
             }
+        }
+    }
+}
+
+/// A device put back to an older copy of itself (Before this Neue) that writes one more thing before it syncs again: what stands in
+/// the newer list of its own was never taken out (B902).
+#[test]
+fn a_device_put_back_takes_nothing_out() {
+    let prep = |ids: &[&str]| {
+        let games: Vec<String> = ids.iter().map(|id| format!(r#"{{"id":"{id}"}}"#)).collect();
+        format!(r#"{{"games":[{}]}}"#, games.join(","))
+    };
+    let lines = |ids: &[&str]| format!("- {}\n", ids.join("\n- "));
+    for (path, words) in [(MEMORY, &lines as &dyn Fn(&[&str]) -> String), (PREP, &prep)] {
+        let (desk, tablet) = (Device::new("Desk"), Device::new("Tablet"));
+        desk.put(path, Some(&words(&["one"])));
+        settled(&[&desk, &tablet]);
+        let kept = (desk.items.borrow().clone(), desk.state.borrow().clone());
+        desk.put(path, Some(&words(&["one", "since"])));
+        settled(&[&desk, &tablet]);
+        desk.items.replace(kept.0);
+        desk.state.replace(kept.1);
+        desk.put(path, Some(&words(&["one", "back"])));
+        settled(&[&desk, &tablet]);
+        for device in [&desk, &tablet] {
+            let held = device.holds(path).expect("there");
+            assert!(held.contains("since") && held.contains("back"), "{path} on {}: {held}", device.name);
         }
     }
 }

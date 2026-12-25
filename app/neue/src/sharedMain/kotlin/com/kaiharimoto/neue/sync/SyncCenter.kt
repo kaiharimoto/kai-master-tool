@@ -261,7 +261,7 @@ class SyncCenter(private val h: NeueHolders) {
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val files = NeueSyncLocal(h, seen, stores, memory::took)
+            val files = NeueSyncLocal(h, seen, stores, memory)
             local = files
             files.ready()
             val state = memory.read(where, ::newDevice)
@@ -273,7 +273,7 @@ class SyncCenter(private val h: NeueHolders) {
             if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.settled(where)) {
                 h.kept()
                 memory.write(next, where)
-            }
+            } else memory.ended()
             seen.save()
             val others = if (store is GoogleDriveStore) store.stamps(Sync.DEVICES)
                 .filterKeys { it.endsWith(".json") && it != "${state.device}.json" } else null

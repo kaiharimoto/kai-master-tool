@@ -645,6 +645,62 @@ fn what_came_before_a_cut_is_known_though_the_library_was_marked_anew() {
     assert_eq!(pair.phone.decks().len(), 2);
 }
 
+/// The library is marked before the state is written: ended in between, what came is still known by the mark of before.
+#[test]
+fn what_came_is_known_where_the_library_is_marked_and_the_state_is_not_yet_written() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "one", &[1]);
+    pair.desk.deck("b", "one", &[1]);
+    pair.settle();
+    pair.desk.deck("a", "two", &[2]);
+    pair.desk.deck("b", "two", &[2]);
+    pair.sync(&pair.desk);
+    let place = pair.place();
+    let cut = (0..60).find(|at| {
+        let fails = Fails { place: &place, left: Cell::new(*at), after: false };
+        pair.phone.sync(&fails).is_err() && pair.phone.decks().contains(&"two".to_string())
+    });
+    assert!(cut.is_some(), "a deck came before a cut");
+    let mark = pair.phone.read("sync/library.txt").expect("a mark");
+    pair.phone.write("sync/library.txt", &format!("{mark}\nnext"));
+    let marked = memory::mark_again(pair.phone.app.borrow().library.as_ref().expect("a library"), &mark, "next");
+    assert_eq!(marked, Ok(true));
+    pair.desk.deck("a", "three", &[3]);
+    pair.desk.deck("b", "three", &[3]);
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["three", "three"], "no copy of a deck nobody edited here");
+}
+
+/// A device put back to a copy of its folder (Before this Neue) that writes one more thing before it syncs again: what stands in the
+/// newer list of its own was never taken out (`docs/rust/BUGS.md`, B902).
+#[test]
+fn a_device_put_back_to_an_older_copy_takes_nothing_out() {
+    let mut pair = Pair::new();
+    pair.desk.write("ai/MEMORY.md", "- One.\n");
+    pair.desk.deck("a", "one", &[1]);
+    pair.settle();
+    let (data, kept) = (pair.desk.dir.path().join("data"), pair.desk.dir.path().join("kept"));
+    pair.desk.app.borrow_mut().library = None;
+    over_the_switch::copy(&data, &kept, ("", ""));
+    pair.desk.restart();
+    pair.desk.write("ai/MEMORY.md", "- One.\n- Since.\n");
+    pair.desk.deck("b", "since", &[2]);
+    pair.settle();
+    pair.desk.app.borrow_mut().library = None;
+    std::fs::remove_dir_all(&data).expect("set aside");
+    over_the_switch::copy(&kept, &data, ("", ""));
+    pair.desk.root = DataRoot::open_at(&data).expect("a data folder");
+    pair.desk.restart();
+    pair.desk.write("ai/MEMORY.md", "- One.\n- Back.\n");
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        let memory = device.read("ai/MEMORY.md").expect("there");
+        assert!(["One", "Since", "Back"].iter().all(|word| memory.contains(word)), "{}: {memory}", device.name);
+        assert_eq!(device.decks(), ["one", "since"], "{}", device.name);
+        assert!(device.read("sync/lists.txt").is_none(), "a sync that ends leaves no list to be known by");
+    }
+}
+
 /// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.
 #[test]
 fn a_journal_of_another_library_is_passed_over() {

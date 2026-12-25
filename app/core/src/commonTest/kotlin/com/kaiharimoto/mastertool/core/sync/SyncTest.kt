@@ -32,6 +32,12 @@ class MemoryLocal(private val clock: () -> Long) : SyncLocal {
     fun put(path: String, text: String) { items[path] = text.encodeToByteArray() to clock() }
     fun text(path: String) = items[path]?.first?.decodeToString()
 
+    /** The list it put into the store last, and one whose sync ended before its state was saved, where a test says so. */
+    var listed = 0L
+    var unsaved: Long? = null
+    override fun publishes(at: Long) { listed = at }
+    override fun published(at: Long) = at == unsaved
+
     override suspend fun snapshot() = items.mapValues { (_, v) -> LocalItem.of(v.first, v.second) }
     override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
         if (bytes == null) items.remove(path) else items[path] = bytes to clock()

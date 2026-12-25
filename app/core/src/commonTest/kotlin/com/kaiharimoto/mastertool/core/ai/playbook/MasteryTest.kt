@@ -64,13 +64,14 @@ class MasteryTest {
     @Test
     fun anEntryFoldedIntoItselfStays() {
         val b = PlaybookEdits.add(Playbook("d1"), listOf(aluber, aluber.copy(title = "Another", body = "Seen twice.")), now = 1).book
-        for (self in listOf(" line-1", "LINE-1 ")) {
-            val alone = PlaybookEdits.merge(b, "line-1", listOf(self), now = 2)
+        val (one, two) = b.entries.map { it.id }
+        for (self in listOf(" $one", "${one.uppercase()} ")) {
+            val alone = PlaybookEdits.merge(b, one, listOf(self), now = 2)
             assertEquals(b, alone.book)
             assertEquals(emptyList(), alone.changed)
-            val beside = PlaybookEdits.merge(b, "line-1", listOf(self, "line-2"), now = 2)
-            assertEquals(listOf("line-1"), beside.book.entries.map { it.id })
-            assertTrue("Seen twice." in beside.book.entry("line-1")!!.body)
+            val beside = PlaybookEdits.merge(b, one, listOf(self, two), now = 2)
+            assertEquals(listOf(one), beside.book.entries.map { it.id })
+            assertTrue("Seen twice." in beside.book.entry(one)!!.body)
         }
     }
 
