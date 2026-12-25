@@ -120,6 +120,20 @@ $ended = Install $Kotlin '/passive' 'kotlin'
 if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended" }
 Check $old $true 'Kotlin installed'
 
+# What docs/rust/R8.md has kai do before day 1, word for word: the program taken out of its installer without installing it, the
+# folder copied, and both checks on the copy. The made-up files are no real ones, so the first check may name them as lost.
+$out = "$work\taken-out"; $copy = "$work\neue-copy"
+$run = Start-Process msiexec -ArgumentList '/a', "`"$Rust`"", '/qb', "TARGETDIR=`"$out`"" -Wait -PassThru
+if ($run.ExitCode -ne 0) { Fail "the program could not be taken out of its installer: $($run.ExitCode)" }
+$taken = @(Get-ChildItem $out -Recurse -Filter NeueMasterTool.exe)
+if ($taken.Count -ne 1) { Fail "$($taken.Count) programs in what was taken out of the installer" }
+robocopy $data $copy /E /XD card-art card-art-hd voice browser secrets cli-run | Out-Null
+$first = & $taken[0].FullName --copy-check $copy | Out-String
+if ($first -notmatch 'copy-check: database: version 4') { Write-Host $first; Fail 'the copy was not checked' }
+$second = & $taken[0].FullName --move-check $copy | Out-String
+if ($second -notmatch 'each of them is as it was') { Write-Host $second; Fail 'the move was not tried on the copy' }
+Check $old $true 'Both checks from the program taken out of the installer, nothing installed'
+
 # The bar's Install: no check, the new app is started.
 Run-Script 'manual.cmd' $Rust $Kotlin $new $old
 Check $new $false 'The Rust app over it, by the Install button''s own script'

@@ -217,7 +217,7 @@ jobs:
           name: package-${{ matrix.name }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
       # The very FFmpeg that was packed, with this system's own encoders. No camera or microphone is asked for: a made-up take stands
       # in for one. Each says which encoder it used.
@@ -298,7 +298,7 @@ jobs:
           name: package-android
           path: ${{ runner.temp }}/out/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
   # What is published, on a machine that did not build it.
   start-desk:
@@ -408,7 +408,7 @@ jobs:
           name: sums
           path: ${{ runner.temp }}/sums.txt
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
   # The one job that may write.
   publish:

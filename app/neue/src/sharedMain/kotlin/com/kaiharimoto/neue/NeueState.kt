@@ -618,7 +618,12 @@ class NeueState(
 
     /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
     suspend fun kept() {
-        if (saveJob?.isActive == true) repository.saveNeue(prefs)
+        if (saveJob?.isActive != true) return
+        // Changed meanwhile, it is written again: this one may have landed on the newer.
+        do {
+            val last = prefs
+            repository.saveNeue(last)
+        } while (prefs !== last)
     }
 
     /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */
