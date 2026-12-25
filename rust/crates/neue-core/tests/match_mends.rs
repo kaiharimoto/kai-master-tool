@@ -7,7 +7,7 @@ use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place};
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
-use neue_core::duel::matches::match_referee::MatchRules;
+use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
@@ -25,6 +25,7 @@ const COLOSSUS: i32 = 900_000_003;
 const FLASH: i32 = 900_000_032;
 const DENIAL: i32 = 900_000_033;
 const SNARE: i32 = 900_000_039;
+const MILL: i32 = 900_000_044;
 
 /// A table of two at the second turn, which is seat 1's, each seat dealt these five cards.
 struct Sat {
@@ -139,4 +140,31 @@ fn the_cards_a_search_chose_are_the_cards_it_sets() {
     set.sort_unstable();
     assert_eq!(set, [FLASH, DENIAL, SNARE]);
     assert_eq!(s.seats[1].monsters.iter().flatten().count(), 0);
+}
+
+/// B230: a trigger that goes on the chain as its last link resolves is a new link, and the other seat is asked about it.
+#[test]
+fn a_new_link_is_not_taken_for_the_one_that_resolved() {
+    let mut sat = Sat::with([[COLOSSUS; 5], [MILL, SNARE, FLASH, COLOSSUS, COLOSSUS]]);
+    let (mill, flash) = (sat.of(1, MILL, PileKind::Hand), sat.of(1, FLASH, PileKind::Hand));
+    let link =
+        |uid| DuelAction::ChainAdd(action::ChainAdd { seat: 1, uid: Some(uid), note: "".into(), targets: Vec::new() });
+    sat.does(&[link(mill)]);
+    let before = sat.game.clone();
+    let rules = MatchRules::default();
+    let memo = MatchMemo { passed_on: Some(1), turn: 2, ..MatchMemo::default() };
+    let cued = Cued { seat: 1, kind: CueKind::Resolve, moves: 1, failed: None, tokens: 0 };
+    // Nothing done: the table resolves the link.
+    let (_, left) = match_referee::after(&before, &before, &cued, &memo, &rules);
+    assert_eq!(left.len(), 1);
+    // Another card's link, and the same card's again.
+    for next in [flash, mill] {
+        let mut sat = Sat { game: before.clone() };
+        sat.does(&[DuelAction::ChainResolve]);
+        sat.does(&[link(next)]);
+        let (memo, left) = match_referee::after(&before, &sat.game, &cued, &memo, &rules);
+        assert_eq!((memo.passed_on, left), (None, Vec::new()));
+        let asked = match_referee::next(&sat.game, &memo, &rules).expect("a table that holds");
+        assert_eq!(asked, Next::Cue { seat: 0, kind: CueKind::Chain });
+    }
 }
