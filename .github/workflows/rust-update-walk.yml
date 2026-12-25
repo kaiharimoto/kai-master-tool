@@ -3,10 +3,17 @@
 # third whose program ends at once, which has to be put back. A download is cut off, half a package is handed over, and on Windows a file
 # is held open. The app updates itself by its own road; the GitHub it asks is the walk's own, on the same machine.
 #
-# Nothing starts it but a dispatch. It releases nothing: the installers are made, tried and thrown away with the machine.
+# A push to a `claude/**` branch that touches the walk starts it; any other time it is started by hand. It releases nothing: the installers are made, tried and thrown away with the machine.
 name: Walk an update of the Rust preview
 
 on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/rust-update-walk.yml'
+      - 'tools/rewrite/update-walk*'
+      - 'rust/crates/neue-app/src/launch.rs'
+      - 'rust/crates/neue-core/src/operator/unattended.rs'
   workflow_dispatch:
 
 permissions:
