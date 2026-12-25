@@ -212,7 +212,8 @@ def inside(asked):
 
     env = {k: v for k, v in os.environ.items() if k.lower() not in ("http_proxy", "https_proxy", "all_proxy", "no_proxy", "java_tool_options", "xdg_data_home", "xdg_config_home", "xdg_cache_home")}
     home = pathlib.Path(asked.home).resolve()
-    env.update(HOME=str(home), USER=PERSON, LOGNAME=PERSON, HOSTNAME=COMPUTER, SSL_CERT_FILE=str(roots), DISPLAY=f":{200 + os.getpid() % 300}")
+    # HOME alone is not enough: the app that ships asks the system whose home it is, as Java does, and would open another folder.
+    env.update(XDG_DATA_HOME=str(home / ".local/share"), XDG_CONFIG_HOME=str(home / ".config"), HOME=str(home), USER=PERSON, LOGNAME=PERSON, HOSTNAME=COMPUTER, SSL_CERT_FILE=str(roots), DISPLAY=f":{200 + os.getpid() % 300}")
     if asked.java:
         run("keytool", "-importcert", "-noprompt", "-alias", "watch", "-file", keys / "ca.pem", "-keystore", keys / "trust.p12", "-storetype", "PKCS12", "-storepass", "changeit")
         env["JAVA_TOOL_OPTIONS"] = f"-Duser.home={home} -Djavax.net.ssl.trustStore={keys}/trust.p12 -Djavax.net.ssl.trustStorePassword=changeit -Dskiko.renderApi=SOFTWARE"

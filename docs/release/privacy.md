@@ -27,7 +27,7 @@ works all the same, with what it has.
 **The Kotlin app up to 1.3.6 asks a fifth**: every card's large picture, about 2 GB, from the first minute, before the setup's question about it
 is answered. 1.3.6 was watched doing it. From 1.3.7 it waits for a yes, as the Rust app does. That was watched on 25 December at the commit 1.3.7 is made
 from, run from its source: in a new folder, and in one where 1.3.6 had begun and the setup was still unanswered, no large picture was asked for. **Whoever
-pressed *Later* in 1.3.6 and never said yes is not asked again**: 1.3.7 goes on fetching, and Settings turns it off.
+pressed *Later* in 1.3.6 and never said yes is not asked again**: 1.3.7 goes on fetching, and Settings turns it off. The Rust app in the old one's place did the same with both folders.
 
 `tools/release/network-watch.py` is that closed network. `rust-release.yml` runs it on the Linux package before anything is published, and stops if the
 app, with nobody's yes, asks for anything but these four or says anything of the person. It passes on the Rust app and fails on 1.3.6, as it should.
