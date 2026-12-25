@@ -1137,5 +1137,7 @@ decisions are at the top of each section, each with its date (UTC).
   that every device is updated before two are used at once. Nothing new is begun for it after 17:00 UTC.
 - **New features begin on the day kai's week with the Rust app has ended well, not 30 days after it** (25 December, 15:30 UTC). On that day what compares Rust
   with a Kotlin that runs is turned off, and the kept answers are written by Rust from then on. `app/` stays, touched by nobody, for as long as the way back is
-  open. In that time a stored document may gain a field with a default; nothing stored is renamed, removed or given a new meaning, and the schema stays 4. The
-  proof is the switch trial, in which Kotlin's own app opens what Rust wrote. Found by reviewer C, who tried to follow the first pages.
+  open. In that time a stored document may gain a field with a default; nothing stored is renamed, removed or given a new meaning, and the schema stays 4.
+  Found by reviewer C, who tried to follow the first pages. **Narrowed at 15:35 UTC**: a Kotlin app that still syncs sends settings, webs, Prep and decks back
+  without such a field, on every device and with nobody editing (rel-installs, tried with Kotlin's own engine). So no feature that adds one to those four goes
+  out until every device of kai's is on the Rust app; the files that refuse an unknown field are named in `docs/rust/R8.md` and gain none until the way back closes.
