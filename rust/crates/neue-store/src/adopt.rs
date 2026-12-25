@@ -21,7 +21,7 @@ use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
 use neue_profile::{DataRoot, names_settled, system_words};
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode};
 
 use crate::check::{DATABASE, Snapshot};
 use crate::schema;
@@ -167,7 +167,8 @@ impl std::fmt::Display for Stops {
             ),
             Self::NoRoom(bytes) => write!(
                 f,
-                "Neue needs {} MB of free space to keep a copy of your decks before it updates them.",
+                "Neue needs {} MB of free space to keep a copy of your decks before it updates them. Nothing was changed. Make room \
+                 on the disk your data is on, then open Neue again.",
                 bytes.div_ceil(1_000_000)
             ),
             Self::Io(why) => write!(f, "Your data could not be opened, so nothing was changed: {why}"),
@@ -525,9 +526,10 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
         moment();
         Ok(Copied { place, version, held: everything, files, links })
     });
-    made.inspect_err(|_| {
+    let made = made.inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
-    })
+    });
+    made.map_err(|why| if let Stops::NoRoom(needs) = why { Stops::NoRoom(needs.max(takes(home))) } else { why })
 }
 
 /// What the files of the kept copy at `kept` come to now, a line each.
@@ -959,9 +961,40 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
     Ok(())
 }
 
+/// Why a library did not read. Only what is wrong with the file itself is damage, which a person is told to move out of the way: a disk
+/// that is full as a cut-off write is settled, or one that does not answer, says nothing of the file.
+fn unread(error: &rusqlite::Error) -> Stops {
+    let is = |code: i32| error.sqlite_error().is_some_and(|error| error.extended_code == code);
+    // Where a page ends too early, the file does.
+    let short = is(rusqlite::ffi::SQLITE_IOERR_SHORT_READ);
+    match error.sqlite_error_code() {
+        Some(ErrorCode::DiskFull) => Stops::NoRoom(0),
+        // The log's index could not be made as long as it has to be.
+        _ if is(rusqlite::ffi::SQLITE_IOERR_SHMSIZE) => Stops::NoRoom(0),
+        Some(
+            ErrorCode::SystemIoFailure
+            | ErrorCode::CannotOpen
+            | ErrorCode::PermissionDenied
+            | ErrorCode::ReadOnly
+            | ErrorCode::OutOfMemory
+            | ErrorCode::DatabaseBusy
+            | ErrorCode::DatabaseLocked,
+        ) if !short => Stops::Io(error.to_string()),
+        _ => Stops::Damaged(error.to_string()),
+    }
+}
+
+/// How much room the copy of `home` takes, its library twice: settling a write that was cut off writes it again.
+fn takes(home: Home<'_>) -> u64 {
+    let size = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
+    let library: u64 = std::iter::once("").chain(BESIDE).map(|suffix| size(&beside(home.library, suffix))).sum();
+    let files: u64 = files_in(home.folder).unwrap_or_default().iter().map(|file| size(&home.folder.join(file))).sum();
+    2 * library + files
+}
+
 /// The copy at `path`: a write that was cut off settled, every page looked at, and everything in it read.
 fn read(path: &Path) -> Result<(i64, Snapshot), Stops> {
-    let damaged = |error: rusqlite::Error| Stops::Damaged(error.to_string());
+    let damaged = |error: rusqlite::Error| unread(&error);
     let connection = Connection::open(path).map_err(damaged)?;
     let version = schema::version(&connection).map_err(damaged)?;
     if version > schema::VERSION {

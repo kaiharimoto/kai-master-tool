@@ -484,6 +484,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("update/release_track.rs", "DesktopOs"),
     ("update/release_track.rs", "CpuArch"),
     ("update/release_track.rs", "Track"),
+    ("update/notes_text.rs", "notes_text"),
     ("edition.rs", "edition"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
@@ -2274,7 +2275,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/record/duel_results.rs", "LIMIT", "how a match ended, which match-run asks"),
     ("duel/record/duel_results.rs", "LOUNGE", "the kind `duel_scores::lounge` counts"),
     ("duel/record/duel_results.rs", "clean", "whether Ai's play counts as its own, which duel-records asks"),
-    ("duel/record/duel_results.rs", "ai_vs_ai", "which duels are two sessions', in every count of duel-records"),
     ("duel/record/duel_scores.rs", "player", "each seat of `ai_vs_ai`"),
     ("duel/record/duel_scores.rs", "match_words", "a line of `summary`"),
     ("duel/seats.rs", "KNOW_SEAT", "what a match's seat knows, stamped by `by`"),

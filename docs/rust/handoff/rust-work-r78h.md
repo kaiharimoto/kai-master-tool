@@ -271,9 +271,36 @@ have an answer end out of sight. That was for seconds. Nothing has yet answered 
 **The grey page is found (B999)**, by walk 51793971679, where 20m met it on the phone and on the tablet. No layer lay over the app: Android's list has only
 the page's surface and the activity's own window over it, and `mInTouchMode=false`. Home, pressed as a key, takes Android out of touch mode; the view that had the
 keyboard is given the keys again as the app is made anew; and Android marks it with its default focus highlight, `#1F000000` at 0.6, which makes 236 of 255. A finger
-does not take it away, since the view keeps the keys. `setDefaultFocusHighlightEnabled(false)`. Not yet seen white on an emulator: 20m says so when it next runs.
+does not take it away, since the view keeps the keys. `setDefaultFocusHighlightEnabled(false)`. Seen white, #ffffff, on the phone and the tablet by walk 51802043270 on 580e8a95d, which held on both from end to end.
 
 **Ten rounds of the day** (51793233106, at fa1befa09) ended early by two faults of the script's. Its finger on the lying phone began in the strip at the
 foot of the screen that is Android's own, which put the app away in the middle of a turn, and the phone stayed on its side with a keyboard over most of the page; it begins
 in the middle of a card now. And Chessy's takeover, which comes once after Ai's fifth answer, stood over what was to be pressed; it is skipped now. Saying "do not turn by
 yourself" just before the turn did help: the phone was laid down both times. `am kill` right after Home may find the app not yet out of sight, so it is asked three times.
+
+**Where it stands, 25 December.** The lead was told that the long day (ten rounds) may start on 580e8a95d; read its answer step of five minutes, its
+turns, and the paper after each step. r712 has B1060, B1061 and B1067; its Rust has one line to mend, in the shell's `follow_field`.
+
+**Walk 20n: a card's name asked for over the keyboard (B1060).** On a phone, with Android's letters at 2.0, lying down, typed in, and then upright: the
+field and the way back are whole over the keyboard. The duel and the effect that asks are made up and put in the app's folder (`walk-question`, held by
+`tests/question.rs`; `NEUE_WALK_WRITE=1` writes them again). *It goes with r712's 6837e6b3b and 5037ec58d and is red without them*, and until the Rust app no longer asks for the keyboard as such a question opens (r712 has it). Tried on the stand-in only, whose
+`letters` and `keyboard` are new: with r712's the field ends at 372 and Back at 509 under a keyboard from 520; without, the field ends at 778.
+No emulator has run it yet.
+
+**The long day held whole.** Run 51814223203, ten rounds in 36 minutes on the lead's 330065ae5: nothing red. Put away and brought back 14 times, ended by
+Android twice, every turn made, Android's picture never seen to turn from white (the day says so only where it does; its pictures are white), 169 MB at rest once warm and 170 MB after, no frame drawn at rest, 5 wakes in a minute
+out of sight and nothing holding the phone awake. The three things that were red in 51793233106 were the script's, and are gone.
+
+**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; numbers and the lines in `R8.md` to come).
+
+| | Read in the code | On the emulator |
+| --- | --- | --- |
+| The icon | The door `com.kaiharimoto.mastertool.MainActivity` was there already | `switch-android.sh`, passed |
+| The companion's shortcut | *Mended.* It asked by Kotlin's own word, which the app did not know, and the builder opened. New ones name the launcher's door, so a Kotlin app put back over this one opens them too | `switch-android-keeps.sh`, not run |
+| "Always" for a `.ydk` | *Mended.* The old door opened no file, so the choice had nothing to stand on. It opens now all that Kotlin's does, and there is one door | the same |
+| Camera, microphone, notifications, the folder lent to sync | Nothing to mend: the same id and rights. "Asked once" for notifications is in Kotlin's own file. *Mended:* Ai's work had a channel of another name, so one turned off came back on | the same, the channel by a test alone |
+| The recent apps, and an update under the open app | Nothing read that needs mending | the same |
+| Kotlin's 1.5.13 put back | Android refuses it | the same, with the words a person reads |
+
+*Not tried:* an update while Ai answers, or with a duel on the screen. Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
+lines of which held words `asks.rs` no longer has.

@@ -4,13 +4,13 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::steps::{Asked, Plays, Steps, difference, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, place};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::present::{modules, present_codec};
 use neue_pages::menus::Ask;
@@ -376,4 +376,15 @@ fn a_talk_is_made_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("present");
+    // Lower than a finger is given in both apps (B1052, B1053).
+    by_fingers(
+        &asked,
+        &["present:name ", "present:section:", "present:notes:tip ", "present:notes ", "present:prop:"],
+        |script| Played::of(&asked, script),
+    );
 }

@@ -1,7 +1,7 @@
 //! A crew's start and the editor of what its agents run on: what is said of each choice, why Start waits, what is typed kept to
 //! what may be, and that the person's press begins nothing here and nobody else's could.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, Made, called, connection, open};
 use common::window::Window;
@@ -75,7 +75,8 @@ fn a_crew_waits_until_it_is_told_what_to_do_within_what() {
 fn each_preset_says_what_it_may_do() {
     let (mut w, _) = asked();
     write(&mut w, "ai:start:brief", "Read.");
-    let says = "Reads the app and nothing else. Never more than Settings \u{203a} Ai allows.";
+    let says =
+        "Reads the app and nothing else. Never more than Settings \u{203a} Assistant \u{203a} Permissions allows.";
     assert!(w.says(says));
     w.click("ai:start:preset:1");
     assert!(w.mentions("Writes about the open deck and reaches the web") && !w.says(says));

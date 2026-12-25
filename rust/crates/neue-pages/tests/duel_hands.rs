@@ -1,7 +1,7 @@
 //! The table's one arbiter, pressed as a window presses it: what is pressed is heard once and by one thing, a gesture holds a
 //! card and never a place, and nothing done at the window's edges falls through them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{Table, header, onto, zone};
 use neue_core::duel::action::{self, DuelAction, Zone};

@@ -2,7 +2,7 @@
 //! itself, its name and the brain's switches, and that nothing else of the app writes what is the person's alone.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::Path;
 use std::sync::Arc;

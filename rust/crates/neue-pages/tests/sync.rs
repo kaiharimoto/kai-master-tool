@@ -1,7 +1,7 @@
 //! Sync as the app runs it (`sync/centre.rs`): when it goes, that nothing else waits for it, and what is said of it, over a
 //! folder, a made-up `WebDAV` server and a made-up Google Drive that does wrong what it is told to.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -411,7 +411,11 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     desk.rest();
     phone.folder(folder.path());
     assert_eq!(phone.names(), ["Lantern Parade"]);
-    assert!(phone.status().contains("1 received") && phone.status().ends_with(" With Desk."), "{}", phone.status());
+    assert!(
+        phone.status().contains("1 received") && phone.status().ends_with(" With Desk (0.4.0)."),
+        "{}",
+        phone.status()
+    );
 
     assert!(!sync::follow(desk.app()) && !sync::follow(phone.app()), "at rest nothing is drawn again");
     // A save goes a second and a half after the last.
@@ -659,7 +663,7 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     phone.reached(true);
     sync::sync_now(phone.app());
     phone.rest();
-    assert_eq!(phone.status(), "Sign in to Google Drive in Settings \u{203a} Sync.");
+    assert_eq!(phone.status(), "Sign in to Google Drive in Settings \u{203a} Data & offline \u{203a} Device sync.");
     phone.app().update_settings(|settings| settings.sync.account = "rowan@example.com".into());
     phone.reached(true);
     phone.window.keep("d2", "From the phone", &[1], None);
@@ -755,7 +759,10 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
     let folder = tempfile::tempdir().expect("a folder");
     let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
     let said = |device: &mut Device| sync::guide_status(device.app(), "d1");
-    assert_eq!(said(&mut desk), "On this device. Connect both devices in Settings \u{203a} Sync.");
+    assert_eq!(
+        said(&mut desk),
+        "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync."
+    );
     let root = desk.app().folder.clone().expect("a folder");
     root.create_dir("ai/guides").expect("made");
     root.write("ai/guides/d1.book.json", br#"{"deckId":"d1","title":"A guide"}"#).expect("written");
@@ -899,7 +906,7 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
     let said = |device: &mut Device| sync::presentation_status(device.app(), &show);
     assert_eq!(
         said(&mut desk),
-        "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy."
+        "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync or export a travel copy."
     );
     let root = desk.app().folder.clone().expect("a folder");
     root.create_dir("present/media").expect("made");
@@ -1078,7 +1085,7 @@ fn the_check_of_a_presentation_syncs_and_says_where_it_is() {
     desk.window.settled();
     desk.window.click("present:tool:9");
     presented(&mut desk, |present| !present.saving());
-    let alone = "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy.";
+    let alone = "On this device. Connect both devices in Settings \u{203a} Data & offline \u{203a} Device sync or export a travel copy.";
     assert!(desk.window.mentions(alone) && !desk.window.says("Sync now"), "{:?}", desk.window.said());
     desk.folder(folder.path());
     desk.window.settled();
@@ -1153,7 +1160,7 @@ fn another_place_is_met_with_nothing_taken_for_there() {
     desk.folder(&first.path().join("gone"));
     assert!(desk.status().starts_with("The sync folder is not there any more."), "{}", desk.status());
     desk.folder(second.path());
-    assert!(desk.status().contains("With Phone."), "{}", desk.status());
+    assert!(desk.status().contains("With Phone (0.4.0)."), "{}", desk.status());
 }
 
 #[test]

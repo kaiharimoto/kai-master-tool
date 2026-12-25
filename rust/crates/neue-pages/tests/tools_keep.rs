@@ -1,7 +1,7 @@
 //! What Ai's tools that write leave as it was: each stands for a planted mistake that the tools' own scenes did not see, and by
 //! which something of the person's would have gone.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::Duration;
 

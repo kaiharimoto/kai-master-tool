@@ -1,7 +1,7 @@
 //! A notch of the wheel over the pool, the commonest thing done on the builder, lays the page out once: the card that comes under
 //! a pointer that stands still is read in that one, and the caption is painted over it.
 
-mod common;
+use neue_pages_common as common;
 
 use common::frame::Framed;
 use common::hands::Hands;

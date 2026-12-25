@@ -451,6 +451,62 @@ $steps = [ordered]@{
         Assert-Cards 7
         if ((Get-Written 'Deck name') -ne ('Walk' + [char]0xE9)) { throw "the deck is called $(Get-Written 'Deck name')" }
     }
+    # A backup made by hand, the deck changed and saved, and the backup put back: the deck is as it was.
+    'backed-up'    = {
+        $kept = { @(Get-ChildItem (Join-Path $data 'backups') -Filter '*.nmtbackup' -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 }) }
+        $before = (& $kept).Count
+        Press-Key 'ctrl+comma'
+        Press-Thing (Get-Shown 'Backups')
+        Press-Thing (Get-Shown 'Back up now')
+        [void](Wait-For 'one backup more' { (& $kept).Count -gt $before } 60)
+        [void](Get-Shown 'Back up now')
+        Press-Key 'ctrl+1'
+        Press-Thing (Get-Shown 'Made-up Abacus(,.*)?' 'ListItem') -Right
+        Assert-Cards 8
+        Press-Key 'ctrl+s'
+        [void](Wait-For 'it saved' { Find-Thing 'Saved' 'Button' })
+        Press-Key 'ctrl+comma'
+        Press-Thing (Get-Shown 'Backups')
+        $row = Get-Middle (Get-Shown 'Restore')
+        Press-Thing (Get-Shown 'Restore')
+        [void](Get-Shown 'Restore a backup')
+        # The newest is the first in the dialog, whose own word it is and not the row's behind it.
+        $one = Wait-For 'a backup to put back' {
+            Get-Things | Where-Object {
+                $of = $_.Current; $r = $of.BoundingRectangle
+                $of.Name -eq 'Restore' -and $r.Width -gt 0 -and ([Math]::Abs($r.X + $r.Width / 2 - $row[0]) -gt 3 -or [Math]::Abs($r.Y + $r.Height / 2 - $row[1]) -gt 3)
+            } | Sort-Object { $_.Current.BoundingRectangle.Y } | Select-Object -First 1
+        }
+        Press-Thing $one
+        [void](Wait-For 'it is put back' { Get-Things | Where-Object { $_.Current.Name -like 'Restored * decks from *' } } 60)
+        Stop-Program
+        Start-Program $data
+        Assert-Cards 7
+    }
+    # A deck's file opened by a double click, once a person has told Windows that this program opens them (B574).
+    'opened-with'  = {
+        Stop-Program
+        $name = 'Zo' + [char]0xEB + ' ' + [char]0x65E5 + [char]0x672C
+        $file = Join-Path $folders "$name.ydk"
+        [IO.File]::WriteAllText($file, "#main`r`n900000001`r`n900000002`r`n900000003`r`n#extra`r`n!side`r`n")
+        New-Item -Force 'HKCU:\Software\Classes\.ydk' -Value 'NeueWalk.deck' | Out-Null
+        New-Item -Force 'HKCU:\Software\Classes\NeueWalk.deck\shell\open\command' -Value "`"$full`" `"%1`"" | Out-Null
+        try {
+            $was = @(Get-Process ([IO.Path]::GetFileNameWithoutExtension($full)) -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+            $env:NEUE_RS_DATA_DIR = $data
+            Invoke-Item $file
+            $script:app = Wait-For 'the program, opened by its file' {
+                Get-Process ([IO.Path]::GetFileNameWithoutExtension($full)) -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $was } | Select-Object -First 1
+            }
+            [void]$script:app.Handle
+            $window = Wait-For 'its window' { Get-Window } 60
+            [void](Wait-For 'the program in front' { [Hands]::Button(1); [void][Hands]::SetForegroundWindow($window); [Hands]::GetForegroundWindow() -eq $window })
+            Assert-Cards 3
+            if ((Get-Written 'Deck name') -ne $name) { throw "the deck is called $(Get-Written 'Deck name')" }
+        } finally {
+            Remove-Item -Recurse -Force 'HKCU:\Software\Classes\.ydk', 'HKCU:\Software\Classes\NeueWalk.deck' -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 foreach ($name in $steps.Keys) {

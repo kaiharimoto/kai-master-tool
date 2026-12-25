@@ -428,37 +428,6 @@ class SyncRefusalTest {
         Unit
     }
 
-<<<<<<< HEAD
-    /** B1081: nor is a folder with a link in it emptied for a file of its name, here or where the link points. */
-    @Test
-    fun aFolderWithALinkInItIsNotEmptiedForAFile() = runBlocking {
-        val id = world()
-        val store = Store()
-        val here = Here(holders(), store)
-        val newer = Newer(store)
-        val outside = Files.createTempDirectory("outside").toFile()
-        val empty = File(outside, "empty").apply { mkdirs() }
-        val kept = File(outside, "x.md").apply { writeText("made up") }
-        val folder = File(Platform.dataDir, "world/$id/files/notes")
-        assertTrue(File(folder, "deep").mkdirs())
-        val link = File(folder, "link").toPath()
-        val linked = runCatching { Files.createSymbolicLink(link, outside.toPath()) }.isSuccess
-        assumeTrue("no link can be made here", linked)
-        newer.put("world/$id/files/notes", "a file")
-        repeat(3) {
-            newer.sync()
-            here.sync()
-            assertTrue(Files.isSymbolicLink(link) && kept.isFile && empty.isDirectory)
-            assertEquals("a file", newer.text("world/$id/files/notes"))
-        }
-        Files.delete(link)
-        File(Platform.dataDir, "world/$id").deleteRecursively()
-        outside.deleteRecursively()
-        Unit
-    }
-
-=======
->>>>>>> origin/claude/lucid-franklin-yc4auk
     /**
      * B1081: a file here that nothing can take the place of, as one another program holds open on Windows. Neither its newer version nor
      * its deletion is taken for done, and the older one here does not go out over them. Asked where `chattr` may hold a file.
@@ -502,8 +471,6 @@ class SyncRefusalTest {
         Unit
     }
 
-<<<<<<< HEAD
-=======
     /** B1081: a link in a folder leads where no sync may go. The folder it is in keeps its name, and what the link leads to is whole. */
     @Test
     fun aFolderWithALinkInItKeepsItsName() = runBlocking {
@@ -527,7 +494,44 @@ class SyncRefusalTest {
         Unit
     }
 
->>>>>>> origin/claude/lucid-franklin-yc4auk
+    /** B1064: whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them. */
+    @Test
+    fun whateverBothDoToOneNameNothingGoes() = runBlocking {
+        for (folds in disks) for (hereFirst in listOf(true, false)) for (mine in listOf("Other.md", "README.md", "readme.md", "edit", "delete", "nothing")) for (theirs in listOf("README.md", "readme.md", "edit", "delete")) {
+            val id = world()
+            val what = "folds $folds, here first $hereFirst, here $mine, there $theirs"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            val at = "world/$id/files"
+            newer.put("$at/Readme.md", "made up")
+            repeat(3) { both() }
+            val file = File(Platform.dataDir, "$at/Readme.md")
+            when (mine) {
+                "edit" -> file.writeText("edited here")
+                "delete" -> assertTrue(file.delete())
+                "nothing" -> Unit
+                else -> assertTrue(file.renameTo(File(file.parentFile, mine)))
+            }
+            when (theirs) {
+                "edit" -> newer.put("$at/Readme.md", "edited there")
+                "delete" -> newer.items.remove("$at/Readme.md")
+                else -> { newer.items.remove("$at/Readme.md"); newer.put("$at/$theirs", "made up") }
+            }
+            repeat(4) { both() }
+            val held = files(id) to newer.files(id)
+            both()
+            assertEquals(held, files(id) to newer.files(id), "$what: there is always more to say")
+            fun last(does: String, where: String) = when (does) { "edit" -> "edited $where"; "delete", "nothing" -> null; else -> "made up" }
+            val all = held.first.values + held.second.values
+            // Of two edits of one file the later stands, and the other is put aside.
+            if (mine == "edit" && theirs == "edit") assertTrue(all.any { it in listOf("edited here", "edited there") }, what)
+            else for (text in listOfNotNull(last(mine, "here"), last(theirs, "there"))) assertTrue(text in all, "$what: $text is gone, $held")
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
     @Test
     fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
         val store = Store()
