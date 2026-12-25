@@ -153,4 +153,21 @@ class DuelNetTest {
         assertNotNull(asked.intent(draw, force = false))
         assertNotNull(asked.intent(draw, force = false))
     }
+
+    /** What a guest asks of a card of its own Deck that the table would refuse stays as it was asked, whatever the card is. */
+    @Test
+    fun aCardOfOnesDeckIsPutWhereItBelongsOnlyWhereTheMoveWouldStand() {
+        val taken = Place.Zone(0, ZoneKind.MONSTER, 2)
+        val s = DuelFixtures.ok(DuelFixtures.bare(), DuelAction.Move(DuelFixtures.uid(0, 9), taken, CardPosition.FACE_DOWN_DEF, "set"))
+        val deck = s.seats[0].deck.groupBy { DuelVerbs.kindOf(s.cards.getValue(it), catalog) == CardKind.MONSTER }
+        for (uid in listOf(deck.getValue(true).first(), deck.getValue(false).first())) {
+            for (to in listOf(taken, taken.copy(index = 9))) {
+                val asked = listOf(DuelAction.Move(uid, to, CardPosition.FACE_DOWN_DEF, "set"))
+                assertEquals(asked, DuelHost.settle(s, 0, asked, catalog))
+            }
+        }
+        val free = listOf(DuelAction.Move(deck.getValue(false).first(), taken.copy(index = 3), CardPosition.FACE_DOWN_DEF, "set"))
+        val put = DuelHost.settle(s, 0, free, catalog).single() as DuelAction.Move
+        assertEquals(ZoneKind.SPELL, (put.to as Place.Zone).kind)
+    }
 }

@@ -287,7 +287,9 @@ internal object ParityDuelNet {
     private fun settled(name: String, g: DuelGame, seat: Int): ParityCase {
         val s = g.state
         val cards = (s.seats[seat].deck.distinctBy { s.cards.getValue(it).code }.take(12) + s.seats[1 - seat].deck.take(3) + s.seats[seat].hand.take(3)).distinct()
-        val asks = cards.flatMap { u ->
+        // A zone that is taken, and one the table has not got.
+        val shut = listOfNotNull((0..4).firstOrNull { s.seats[seat].monsters[it] != null }, 9)
+        val asks = cards.flatMap { u -> shut.map { listOf(DuelAction.Move(u, T.zone(seat, ZoneKind.MONSTER, it), CardPosition.FACE_DOWN_DEF, "set")) } } + cards.flatMap { u ->
             listOf(
                 listOf(DuelAction.Move(u, T.zone(seat, ZoneKind.MONSTER, 2), CardPosition.FACE_DOWN_DEF, "set")), listOf(DuelAction.ChainAdd(seat, u)),
                 listOf(DuelAction.Move(u, T.zone(seat, ZoneKind.MONSTER, 2), CardPosition.FACE_UP_ATK, "special")), listOf(DuelAction.Move(u, T.zone(seat, ZoneKind.SPELL, 0), CardPosition.FACE_DOWN_ATK, "set")),

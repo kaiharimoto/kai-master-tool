@@ -188,7 +188,8 @@ object DuelHost {
     /**
      * [actions] of [seat], its own top card unseen among them, as they are made with the card known. A guest does not know a card
      * of its own Deck, so it Sets one as if it were a monster, and activates one where it lies. The host puts it where such a card
-     * goes, as its player would across a table; with no room there it is as they asked, which says nothing of it.
+     * goes, as its player would across a table; with no room there it is as they asked, which says nothing of it. What the table
+     * would refuse as they asked it stays as they asked it.
      */
     fun settle(s: DuelState, seat: Int, actions: List<DuelAction>, catalog: DuelCatalog): List<DuelAction> {
         val a = actions.singleOrNull() ?: return actions
@@ -201,6 +202,7 @@ object DuelHost {
         val card = s.cards[uid] ?: return actions
         val at = s.placeOf(uid) as? Place.Pile
         if (at?.kind != PileKind.DECK || at.seat != seat || DuelSight.sees(s, uid, seat)) return actions
+        if (DuelRules.apply(s, a, seat) is Outcome.Refused) return actions
         if (DuelVerbs.kindOf(card, catalog) !in setOf(CardKind.SPELL, CardKind.TRAP, CardKind.FIELD_SPELL)) return actions
         val set = DuelVerbs.actions(s, seat, uid, DuelVerb.SET, catalog).actions.singleOrNull() as? DuelAction.Move ?: return actions
         return if (sets) listOf(set) else listOf(set.copy(pos = CardPosition.FACE_UP_ATK, how = "activate"), a)
