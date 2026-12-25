@@ -581,8 +581,9 @@ impl Duels {
 
     /// The table's duel is this one now: another put there, or the same a move on.
     pub fn changed(&mut self, game: DuelGame) {
-        self.game = Some(game);
+        let was = self.game.replace(game);
         self.turned();
+        self.follow_the_table(was.as_ref());
     }
 
     /// The table shows something else: what was worked out of it is worked out again.
@@ -763,8 +764,8 @@ impl Duels {
             self.refuse(why);
             return false;
         }
-        self.changed(acted.game);
         self.problem = None;
+        self.changed(acted.game);
         if self.auto_acting && self.auto_group.is_none() {
             self.auto_group = self.game.as_ref().and_then(|g| g.entries.get(g.cursor.checked_sub(1)?)).map(|e| e.group);
         }
@@ -801,8 +802,8 @@ impl Duels {
     pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {
-                self.changed(game);
                 self.problem = None;
+                self.changed(game);
                 self.save();
                 true
             }

@@ -112,7 +112,14 @@ class Duels(val store: DuelStore) {
     /** Shortcut at the table (Phase D §5½, §5¾): public, as [match] is, so the studio and the tests drive the window. */
     val shortcutPart = DuelShortcuts(this)
 
-    var game by mutableStateOf<DuelGame?>(null)
+    private var inPlay by mutableStateOf<DuelGame?>(null)
+    /** The duel in play. A question in the Shortcut window goes with the table it was asked on (B614). */
+    var game: DuelGame?
+        get() = inPlay
+        set(value) {
+            inPlay = value
+            shortcutPart.follow()
+        }
     /** The seat drawn at the bottom of the table: the one acting, in a hot-seat. */
     var bottom by mutableStateOf(0)
     var selection by mutableStateOf<Set<Int>>(emptySet())
@@ -617,8 +624,8 @@ class Duels(val store: DuelStore) {
             problem = r.problem
             return false
         }
-        game = r.game
         problem = null
+        game = r.game
         if (opener.autoActing && opener.autoGroup == null) opener.autoGroup = r.game.entries.getOrNull(r.game.cursor - 1)?.group
         // Something moved: a pending Attach and the verbs beside the last card are done with (1.0.85).
         // An attack armed and never made ends with its phase (1.0.86, the red team).

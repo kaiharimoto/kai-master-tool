@@ -177,6 +177,28 @@ class DuelShortcuts constructor(private val d: Duels) {
      */
     private var foreign: CompletableDeferred<List<Int>?>? = null
 
+    /** The table the question standing was asked on: its answers are places in that one's lists. */
+    private var askedOn: DuelGame? = null
+
+    /** A card put in a zone inside the other seat's move, in the position its chip said: the answer to the question after it. */
+    private var carried: Pair<Int?, CardPosition>? = null
+
+    /**
+     * The table shows something else: the question standing goes with the one it was asked on, but for words said meanwhile
+     * (B614). An undo, a move of the other seat's, another duel or a replay would each have been given its answer. A choice
+     * inside the other seat's move goes back to it unanswered, and that move is made again on the table as it is.
+     */
+    internal fun follow() {
+        val was = askedOn ?: return
+        val over = d.replayer.replay != null
+        val now = d.game
+        if (!over && now != null && now.goesOnFrom(was)) return
+        val own = foreign == null
+        foreign?.let { foreign = null; it.complete(null) }
+        close()
+        if (own && !over && now?.header?.id == was.header.id) d.problem = MOVED
+    }
+
     /** Whether the window stands on a choice of another seat's move. */
     val askingForAnother: Boolean get() = foreign != null
 
@@ -187,6 +209,9 @@ class DuelShortcuts constructor(private val d: Duels) {
     suspend fun askFor(q: Decision, chooser: Int): List<Int>? {
         foreign?.complete(null)
         close()
+        val put = carried
+        carried = null
+        if (q is Decision.Position && put != null && put.first == q.card && put.second in q.among) return listOf(q.among.indexOf(put.second))
         val source = when (q) {
             is Decision.Cards -> q.effect?.uid
             is Decision.Zone -> q.effect?.uid
@@ -200,14 +225,16 @@ class DuelShortcuts constructor(private val d: Duels) {
         // What the window reads of the use: the card whose effect asks, and the seat that answers.
         asking = ShortcutAsking(ShortcutAsk.Use(source ?: 0), chooser)
         question = step
+        askedOn = d.game
         reset(step)
         val wait = CompletableDeferred<List<Int>?>()
         foreign = wait
         return try {
             wait.await()
         } finally {
+            // Another asked meanwhile has the window.
             if (foreign === wait) foreign = null
-            close()
+            if (foreign == null && question === step) close()
         }
     }
 
@@ -251,6 +278,7 @@ class DuelShortcuts constructor(private val d: Duels) {
                 if (q is Decision.Position && pos != null && pos in q.among) return advance(a.answer(listOf(q.among.indexOf(pos))))
                 asking = a
                 question = st
+                askedOn = g
                 reset(st)
                 true
             }
@@ -382,6 +410,7 @@ class DuelShortcuts constructor(private val d: Duels) {
 
     /** The window shut, its answers let go: nothing is committed. */
     fun close() {
+        askedOn = null
         asking = null
         question = null
         picks = emptyList()
@@ -433,6 +462,7 @@ class DuelShortcuts constructor(private val d: Duels) {
         val q = question?.decision as? Decision.Zone ?: return false
         if (i !in q.among.indices) return false
         settles = position
+        carried = if (foreign != null) position?.let { q.card to it } else null
         return answer(listOf(i))
     }
 
@@ -655,6 +685,7 @@ class DuelShortcuts constructor(private val d: Duels) {
     fun line(ask: ShortcutAsk): Boolean = start(ShortcutAsking(ask, d.bottom))
 
     companion object {
+        private const val MOVED = "The table moved on, so the Shortcut you had begun was let go: ask for it again"
         private const val UNSEEN = "Shortcut is for a card you can see"
 
         /** Uses followed for undo and redo: the newest, a session's worth. */

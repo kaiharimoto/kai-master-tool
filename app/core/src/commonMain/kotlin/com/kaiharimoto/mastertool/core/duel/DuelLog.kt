@@ -182,6 +182,11 @@ data class DuelGame(
     /** The entries in play. */
     val played: List<DuelEntry> get() = entries.subList(0, cursor)
 
+    /** Whether this is [was] with nothing but words said since: whatever was asked of that table holds of this one. */
+    fun goesOnFrom(was: DuelGame): Boolean = this === was || header.id == was.header.id && cursor >= was.cursor &&
+        entries.getOrNull(was.cursor - 1) == was.entries.getOrNull(was.cursor - 1) &&
+        (was.cursor until cursor).all { entries[it].action.social }
+
     /**
      * Commits [actions] as one group by [seat], all or nothing. What they leave to chance is stamped
      * here. Anything undone is dropped: acting after an undo starts a new future. [fx]: the engine's tags, one per
