@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{Place, Zone};
@@ -22,7 +23,6 @@ use neue_core::duel::text::shortcut_window::{self as window, Body, Table};
 use neue_core::duel::verbs::{self, Cancels, DuelVerb, With};
 use neue_core::duel::word::Word;
 use neue_core::layout::slot::Slot;
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, int, place_word, read, record_text, text, text_of};

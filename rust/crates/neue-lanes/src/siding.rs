@@ -2,6 +2,7 @@
 //! answers: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`, `siding-board`, `opponent-guess`,
 //! `goal-count` and `days-typed`. A float or a double is its raw bits in hexadecimal.
 
+use crate::sums::hex_text;
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::play_choice::{self, PlayChoice};
 use neue_core::hand::goal_count::{self, Odds, Over};
@@ -21,7 +22,6 @@ use neue_core::siding::opponent_guess;
 use neue_core::siding::side_chooser::{self, SideWorth};
 use neue_core::siding::side_coverage::{self, Moved};
 use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
-use neue_core::sync::sha256::hex_text;
 use neue_core::web::deck_web;
 use neue_core::web::web_codec::{WebFile, WebFileDeck};
 use neue_core::world::goals;

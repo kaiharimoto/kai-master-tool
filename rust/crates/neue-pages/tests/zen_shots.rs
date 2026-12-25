@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use common::decks::{Shot, folder_of, shots_of};
 use common::frame::Framed;
-use common::{Read, afloat, compare, ours, semantics_at};
+use common::{Read, afloat, answers, compare, ours, semantics_at};
 use neue_specimen::picture;
 
 /// The shots the studio has yet to draw; one drawn since fails until its name is taken off.
@@ -32,7 +32,12 @@ fn every_zen_is_as_the_studio_draws_it() {
             wrong.extend(compare::window(&shot));
             continue;
         }
-        let (theirs, scene) = (shot.studio(&shot.name).expect("drawn"), shot.scene());
+        let (scene, before) = (shot.scene(), wrong.len());
+        let stem = folder_of("zen").join(&shot.name);
+        let Some(theirs) = shot.studio(&shot.name) else {
+            answers::picture(&stem, true, || scene.drawn(), &ours(&scene.framed.lay_out()));
+            continue;
+        };
         let drawn = scene.drawn();
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
             let png = drawn.encode().expect("a PNG");
@@ -48,6 +53,12 @@ fn every_zen_is_as_the_studio_draws_it() {
             compare::past(&theirs, &drawn, [0, 0, size.0, size.1], true).map(|why| format!("{}: {why}", shot.name)),
         );
         wrong.extend(misread(&shot, &scene.framed));
+        if answers::own(&stem) {
+            wrong.extend(answers::redrawn_whole(&theirs, &drawn).map(|why| format!("{}: {why}", shot.name)));
+        }
+        if answers::picture(&stem, wrong.len() > before, || drawn, &ours(&scene.framed.lay_out())) {
+            wrong.truncate(before);
+        }
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }

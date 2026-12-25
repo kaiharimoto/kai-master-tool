@@ -8,8 +8,8 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use common::compare;
-use common::decks::{Shot, shots};
+use common::decks::{Shot, folder_of, shots};
+use common::{answers, compare};
 use neue_specimen::picture::Picture;
 
 /// The shots the studio has yet to draw.
@@ -37,25 +37,43 @@ fn every_window_drawn_is_as_the_studio_draws_it() {
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
+/// What of a picture is under the line that says the day.
+fn under(ours: &Picture) -> [i32; 4] {
+    [0, 520, ours.width() as i32, ours.height() as i32]
+}
+
 #[test]
 fn every_picture_of_the_deck_is_as_the_studio_draws_it() {
     let mut wrong = Vec::new();
     for shot in shots().iter().filter(|shot| shot.of_the_deck()) {
         let theirs: Vec<_> = files(shot).iter().map(|name| shot.studio(name)).collect();
-        if theirs.iter().all(Option::is_none) {
+        if theirs.iter().all(Option::is_none) && !answers::writing() {
             continue;
         }
-        for ((shape, png), theirs) in shot.pictures().into_iter().zip(theirs) {
-            let Some(theirs) = theirs else { continue };
+        for (((shape, png), theirs), name) in shot.pictures().into_iter().zip(theirs).zip(files(shot)) {
             let ours = Picture::decode(&png).expect("a picture");
+            let stem = folder_of(&shot.page).join(&name);
+            // One of our own is held to what it was, and Kotlin's to its bound.
+            let past = |theirs: &Picture| {
+                if answers::own(&stem) {
+                    return answers::redrawn(theirs, &ours, under(&ours), &[]);
+                }
+                compare::past(theirs, &ours, under(&ours), true)
+            };
+            let differs = theirs.as_ref().is_none_or(|theirs| {
+                let sized = (ours.width(), ours.height()) == (theirs.width(), theirs.height());
+                !sized || past(theirs).is_some()
+            });
+            if answers::alone(&folder_of(&shot.page).join(format!("{name}.png")), differs, &ours) {
+                continue;
+            }
+            let Some(theirs) = theirs else { continue };
             let (size, their_size) = ((ours.width(), ours.height()), (theirs.width(), theirs.height()));
             if size != their_size {
                 wrong.push(format!("{} {shape}: {size:?} for the studio's {their_size:?}", shot.name));
                 continue;
             }
-            // Under the line that says the day.
-            let area = [0, 520, size.0 as i32, size.1 as i32];
-            wrong.extend(compare::past(&theirs, &ours, area, true).map(|why| format!("{} {shape}: {why}", shot.name)));
+            wrong.extend(past(&theirs).map(|why| format!("{} {shape}: {why}", shot.name)));
         }
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));

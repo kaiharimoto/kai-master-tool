@@ -138,7 +138,8 @@ impl Shot {
 
     /// The studio's picture called `name`, once the lead has drawn it.
     pub fn studio(&self, name: &str) -> Option<Picture> {
-        let png = fs::read(folder_of(&self.page).join(format!("{name}.png"))).ok()?;
+        let file = folder_of(&self.page).join(format!("{name}.png"));
+        let png = fs::read(super::answers::kept(&file)).ok()?;
         Some(Picture::decode(&png).expect("a picture"))
     }
 

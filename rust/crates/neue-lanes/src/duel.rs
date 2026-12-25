@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
@@ -26,7 +27,6 @@ use neue_core::duel::view::{DuelSight, DuelView};
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::{self, Typed};
 use neue_core::stored::generated::DuelPrefs;
-use neue_core::sync::sha256::hex_text;
 use neue_parity::double_bits;
 use serde_json::{Map, Value, json};
 
