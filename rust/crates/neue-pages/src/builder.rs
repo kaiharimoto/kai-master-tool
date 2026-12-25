@@ -1683,6 +1683,8 @@ pub(crate) struct Scrolled {
     pub card: i32,
     /// The groups over it.
     pub groups: i32,
+    /// The deck's switches, where a narrow row runs them on.
+    pub row: i32,
 }
 
 /// The side column's two.
@@ -2217,6 +2219,8 @@ pub const SIDE: &str = "deck:side";
 pub const SHOW_POOL: &str = "deck:show-cards";
 /// The side column.
 pub const SHOW_COLUMN: &str = "deck:show-column";
+/// The deck's switches, where a narrow row runs them on.
+pub(crate) const ACROSS: &str = "scroll:across:deck";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
 
@@ -2268,6 +2272,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         plain(if on { "Show groups" } else { "Show card" }, SHOW_COLUMN, "The side column", DeskAction::ToggleInspector)
     });
     let mut before = Vec::from_iter(cards);
+    let from = before.len();
     before.push(toggle(GROUPS, on, "Groups", groups, keys(DeskAction::ToggleKeys).as_deref()));
     if phone {
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
@@ -2308,7 +2313,18 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();
     let room = width - 2 * inset - taken - gap * (before.len() + after.len()) as i32;
     let mut items = before;
-    items.push(count_line(kit, deck, room).weighted(1.0, true));
+    if room < 0 && !phone {
+        // Too narrow for them all: what brings the pool and the side column back stands, and the switches run on between.
+        let shows = items.split_off(from);
+        let runs = vec![
+            Modifier::Clip,
+            Modifier::Named(ACROSS.into()),
+            Modifier::HorizontalScrolled(state.scrolled.get().row),
+        ];
+        items.push(Node::row(gap, Bias::CENTER, shows).outside(runs).weighted(1.0, true));
+    } else {
+        items.push(count_line(kit, deck, room).weighted(1.0, true));
+    }
     items.extend(after);
     Node::row(gap, Bias::CENTER, items).with(Modifier::FillMaxSize).outside(row_place(kit, state, inset))
 }

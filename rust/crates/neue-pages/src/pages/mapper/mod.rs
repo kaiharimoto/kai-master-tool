@@ -176,6 +176,42 @@ fn moment(app: &App, m: &Mappers) -> Moment {
     mapper_view::moment(app.builder.deck_id.is_some(), m.loaded(), unreadable, boards, m.counted().is_some())
 }
 
+/// What is open of the page stands over the list where it has no room beside it, and beside it where it has: a tablet turned
+/// keeps it either way. Whether anything went from one to the other.
+fn over_the_list(app: &mut App) -> bool {
+    let phone = narrow(app);
+    let Some(m) = holder(app) else { return false };
+    if !phone {
+        let open = app.dialog_is::<dialogs::Tune>()
+            || app.dialog_is::<dialogs::Again>()
+            || app.dialog_is::<dialogs::Inspect>()
+            || stress::line_is_open(app);
+        if open {
+            app.shut::<dialogs::Tune>();
+            app.shut::<dialogs::Again>();
+            app.shut::<dialogs::Inspect>();
+            stress::shut_line(app);
+            app.with(|m: &mut Mappers, _| m.inspecting = false);
+        }
+        return open;
+    }
+    let listed = matches!(moment(app, m), Moment::Uncounted | Moment::Ready);
+    let boards = !matches!(m.tab, Tab::Puzzles | Tab::Training);
+    let tune = m.tab == Tab::Library && m.tuning && listed && !app.dialog_is::<dialogs::Tune>();
+    let again = boards && m.run_settings && listed && !app.dialog_is::<dialogs::Again>();
+    let line = m.tab == Tab::Stress && m.stress_starter.is_some() && listed && !stress::line_is_open(app);
+    if tune {
+        app.open_dialog(dialogs::Tune::default());
+    }
+    if again {
+        app.open_dialog(dialogs::Again::default());
+    }
+    if line {
+        stress::show_line(app);
+    }
+    tune || again || line && stress::line_is_open(app)
+}
+
 /// `refusal(h)`: why a run cannot start now.
 fn refusal(app: &App, m: &Mappers) -> Option<String> {
     let reading = || Some("Reading the written effects".to_string());
@@ -768,6 +804,7 @@ impl Page for Mapper {
         if holder(app).is_some_and(|m| m.tab == Tab::Training) {
             changed |= training::follow(app, self.on.is_none_or(|(tab, ..)| tab != Tab::Training));
         }
+        changed |= over_the_list(app);
         let Some(m) = holder(app) else { return changed };
         let on = (m.tab, m.first, m.chosen_show);
         let selected = m.selected.clone();

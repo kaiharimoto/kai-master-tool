@@ -88,6 +88,7 @@ impl Page for Builder {
             filters: app.scrolled(FILTERS_SCROLL),
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
+            row: app.scrolled(builder::ACROSS),
         });
         let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
         builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)

@@ -310,3 +310,26 @@ fn which_turn_a_plan_is_for_is_read_on_an_upright_tablet() {
         assert!(across > 80.0 * f64::from(letters), "letters {letters}: {across}");
     }
 }
+
+#[test]
+fn the_side_column_is_brought_back_and_every_switch_reached_on_a_small_upright_tablet() {
+    let mut scene = scene("building", "panes-away");
+    let placed = upright(&mut scene, 600, 1.3);
+    let wide = |placed: &Placed, name: &str| placed.press_at(name).map_or(-1.0, |r| r[2] - r[0]);
+    assert!(wide(&placed, "deck:show-column") > 60.0 && wide(&placed, "deck:show-cards") > 60.0);
+    scene.framed.app.scrolls.insert("scroll:across:deck".into(), 10_000.0);
+    let placed = scene.framed.lay_out();
+    assert!(wide(&placed, "deck:side") > 12.0, "{:?}", placed.press_at("deck:side"));
+}
+
+#[test]
+fn a_setting_is_looked_for_beside_ai_on_a_small_upright_tablet() {
+    for letters in [1.0, 1.3] {
+        let mut scene = scene("settings", "ai-connections");
+        let placed = upright(&mut scene, 600, letters);
+        for name in ["settings:find", "settings:topics"] {
+            let at = placed.press_at(name).expect(name);
+            assert!(at[2] - at[0] > 60.0, "letters {letters}: {name} at {at:?}");
+        }
+    }
+}
