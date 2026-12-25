@@ -1515,6 +1515,7 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("ai/course/browse_guard.rs", "is_link", "course-guard's click reaches it through click_refusal"),
     (
         "ai/swarm/keep/keeper_verdict.rs",
         "ONE_MAKER",

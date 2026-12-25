@@ -39,6 +39,13 @@ const MOVES: &str = r#"<html><head><title>One</title></head><body>
 <button onmousedown="history.pushState(null, '', '?lesson=2')" onclick="document.body.append('Clicked.')">Next words</button>
 <button onclick="document.body.append('Still here.')">These words</button></body></html>"#;
 
+/// Links that are links, and links that are buttons.
+const LINKS: &str = r##"<html><head><title>Links</title></head><body>
+<p><a href="/guide" title="Buy it">Plain</a></p><p><a href="/guide" onclick="return true">Own script</a></p>
+<p><a href="#" aria-label="More" title="of it">Hash</a></p><p><a href="">Empty</a></p><p><a href="/links#part">Itself</a></p>
+<p><a href="javascript:void(0)">No address</a></p><p><a href="/links?p=2">Another page</a></p><p><button title="Buy it">Button</button></p>
+</body></html>"##;
+
 const WATCH: &str = r#"<html><head><title>Replay</title></head><body><p>Loading the replay.</p><script>setTimeout(function () {
 var xhr = new XMLHttpRequest(); xhr.open("POST", "/view-replay?id=1-11", true);
 xhr.onreadystatechange = function () { if (xhr.readyState == 4) document.body.insertAdjacentHTML('beforeend', '<p>Loaded.</p>') };
@@ -82,6 +89,7 @@ impl Pages {
             ("/guide", ("text/html", GUIDE)),
             ("/guide/going-first", ("text/html", FIRST)),
             ("/moves", ("text/html", MOVES)),
+            ("/links", ("text/html", LINKS)),
             ("/replay", ("text/html", WATCH)),
             ("/view-replay", ("text/plain", REPLAY)),
             ("/login", ("text/html", LOGIN)),
@@ -256,6 +264,44 @@ fn a_page_that_moves_as_it_is_pressed_is_not_pressed() {
         !b.html().expect("its page").contains(">Clicked.")
             && !b.html().expect("its page").contains("Still here.Clicked.")
     );
+}
+
+/// A link that is a button is known as one by all three of the scripts that name what can be pressed.
+#[test]
+fn a_link_that_is_a_button_is_known_as_one() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), never());
+    b.open(&format!("{}/links", pages.base), None).expect("the page");
+    let shown = b.elements().expect("what can be pressed");
+    let told: Vec<_> = shown.iter().map(|e| (e.text.as_str(), e.acts, e.label.as_str())).collect();
+    let expected = [
+        ("Plain", false, "Buy it"),
+        ("Own script", true, ""),
+        ("Hash", true, "More of it"),
+        ("Empty", true, ""),
+        ("Itself", true, ""),
+        ("No address", true, ""),
+        ("Another page", false, ""),
+        ("Button", false, "Buy it"),
+    ];
+    assert_eq!(told, expected);
+    for e in &shown {
+        let heard = std::cell::RefCell::new(Vec::new());
+        let judge = |all: &[PageElement]| {
+            heard.borrow_mut().extend(all.first().cloned());
+            Ok(Some("Not that one.".to_string()))
+        };
+        assert_eq!(b.press(e.handle, &judge), Ok(Some("Not that one.".into())));
+        let first = heard.into_inner().into_iter().next().expect("judged");
+        assert_eq!((first.acts, first.label), (e.acts, e.label.clone()), "{}", e.text);
+    }
+    let found = (0..40).filter_map(|n| b.element_at(12, 5 + n * 10).expect("asked")).collect::<Vec<_>>();
+    let found: Vec<_> = found.into_iter().filter(|e| e.tag == "a").collect();
+    assert!(found.iter().any(|e| e.acts) && found.iter().any(|e| !e.acts));
+    for e in &found {
+        assert!(expected.contains(&(e.text.as_str(), e.acts, e.label.as_str())), "{e:?}");
+    }
 }
 
 fn course() -> Course {

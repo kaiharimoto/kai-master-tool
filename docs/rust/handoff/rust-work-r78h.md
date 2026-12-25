@@ -190,3 +190,11 @@ round ends with half a message to Ai and the app put away; the system ends it th
 and the phone lay on its side for the hour, where most of what it presses stands elsewhere. It draws on the menu now, ends at once where
 the phone does not turn, and after twelve steps that could not be done. The stand-in turns as Rotate says, so the rehearsal has this too.
 Read from it all the same: at rest 0 frames in a minute, and 148 MB from round 5 to round 20. So 30 MB more is the limit, not 120.
+
+**B5, B10, B11, B135, B136 and Android 8 to 11's Keystore**, each in Kotlin and in Rust, Kotlin's commits apart.
+
+- *B10*: the study's browser presses less. One rule judges an address, a press's or the study's own, and prefers to refuse. A link is
+  opened by its address. A chapter the contents name whose address is refused is said, to Ai and to the person. Held by
+  `course-guard`, `neue-net/tests/browser.rs` and `neue-pages/tests/study.rs`.
+- *B135, B136*: `world-hands` and `world_studies`. Not read by a critic yet.
+- The day's limits out of sight, `WAKES` and `TICKS` in `day.py`, are guesses still: they wait for the first whole day.

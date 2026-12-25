@@ -202,25 +202,33 @@ impl Engine {
         }
         let words = |o: &Object, key: &str| kotlin::trim(string(o, key).unwrap_or_default()).to_string();
         let mut list: Vec<Chapter> = Vec::new();
+        // A chapter whose address is never opened is said, and not passed over in silence.
+        let mut left: Vec<String> = Vec::new();
         for o in objects(i, "chapters") {
             let (title, url) = (words(o, "title"), words(o, "url"));
-            let refused = title.is_empty()
-                || browse_guard::open_refusal(&url, course).is_some()
-                || db_replay::is_replay(&url)
-                || list.iter().any(|c| c.url == url);
+            let no = browse_guard::open_refusal(&url, course);
+            if let Some(why) = no.as_ref().filter(|_| !title.is_empty()) {
+                left.push(format!("\u{201c}{}\u{201d}: {why}", units(&title, 60)));
+            }
+            let refused =
+                title.is_empty() || no.is_some() || db_replay::is_replay(&url) || list.iter().any(|c| c.url == url);
             if !refused {
                 let n = i32::try_from(list.len()).unwrap_or(i32::MAX).saturating_add(1);
                 list.push(Chapter::new(n, &units(&title, 160), &url));
             }
         }
+        let more = if left.len() > 5 { format!(" And {} more.", left.len() - 5) } else { String::new() };
+        let without =
+            if left.is_empty() { more } else { format!(" Left out: {}{more}", left[..left.len().min(5)].join(" ")) };
         if list.is_empty() {
-            return fail("No chapter had a title and an address on the course's site.");
+            return fail(format!("No chapter had a title and an address on the course's site.{without}"));
         }
         let many = list.len();
         let named = |key: &str, most, was: &str| string(i, key).map_or_else(|| was.to_string(), |t| units(t, most));
         let (title, author) = (named("title", 160, &course.title), named("author", 80, &course.author));
         self.save(&Course { chapters: list, listed: true, title, author, ..course.clone() })?;
-        ok(format!("Recorded {many} chapters."), format!("Read the course's contents: {many} chapters"))
+        let less = if left.is_empty() { String::new() } else { format!(", {} left out", left.len()) };
+        ok(format!("Recorded {many} chapters.{without}"), format!("Read the course's contents: {many} chapters{less}"))
     }
 
     fn course_read(&self, course: &Course, n: i32, notes: bool, (from, only): (i32, Option<(i32, i32)>)) -> Said {
@@ -668,6 +676,16 @@ impl Engine {
         if let Some(why) = self.never(course, &e, false) {
             return fail(why);
         }
+        // A link is opened by its address and never pressed: no script of its own runs.
+        if browse_guard::is_link(&e) {
+            let to = chapters::absolute(&e.href, &course.start).unwrap_or_else(|| e.href.clone());
+            let page = self.paced(|| self.on(|b| b.open(&to, None)))?;
+            super::halt::held(&self.hand).listed = Vec::new();
+            if let Some(no) = self.led(course, &page.url, db_replay::is_replay(&to))? {
+                return Ok(no);
+            }
+            return pressed(&e, &page);
+        }
         // Asked again with the pointer over it: what stands there then, all it is in, and the page itself.
         let judge = |all: &[PageElement], here: &Loaded| {
             let of = || browse_guard::landed_refusal(&here.url, course, db_replay::is_replay(&here.url));
@@ -683,10 +701,13 @@ impl Engine {
         if let Some(no) = self.led(course, &here.url, db_replay::is_replay(&here.url))? {
             return Ok(no);
         }
-        let words =
-            format!("Pressed \u{201c}{}\u{201d}. Now: {} \u{2014} {}", units(&e.text, 60), here.title, here.url);
-        ok(untrusted::wrap(&here.url, &words), format!("Pressed \u{201c}{}\u{201d}", units(&e.text, 40)))
+        pressed(&e, &here)
     }
+}
+
+fn pressed(e: &PageElement, here: &Loaded) -> Said {
+    let words = format!("Pressed \u{201c}{}\u{201d}. Now: {} \u{2014} {}", units(&e.text, 60), here.title, here.url);
+    ok(untrusted::wrap(&here.url, &words), format!("Pressed \u{201c}{}\u{201d}", units(&e.text, 40)))
 }
 
 /// How many cards a count of replays names (`ReplayStats.of`'s own).

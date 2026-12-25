@@ -41,7 +41,9 @@
       type: (e.getAttribute('type') || '').toLowerCase(),
       role: (e.getAttribute('role') || '').toLowerCase(), inForm: !!(e.closest('form') || e.form),
       download: e.hasAttribute('download'), hints: (own + ' ' + own.replace(/[-_]+/g, ' ')).toLowerCase(),
-      opens: e.hasAttribute('aria-expanded')
+      opens: e.hasAttribute('aria-expanded'),
+      label: [e.getAttribute('aria-label'), e.getAttribute('title')].filter(Boolean).join(' '),
+      acts: e.tagName.toLowerCase() === 'a' && (e.hasAttribute('onclick') || !/^https?:/i.test(String(e.href)) || String(e.href).split('#')[0] === location.href.split('#')[0])
     };
   }
 })()
