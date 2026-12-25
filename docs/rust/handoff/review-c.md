@@ -69,7 +69,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   and a home whose way into the contents is hidden, since the contents are then not asked at all.
 - **`release-prep/security`'s `217170099`, `b24964b94` and `ca7c7aa60`**: read, mended, yes.
 - **`release-prep/security`'s `192f8ad0a`, `a59350c55`, `7414d683a` and `cd079c11d`**: read, yes.
-- **`hunt/duel`'s `649e06a3f` and `c0354a00f`** (B4, B119, B120, B206): read, yes. One more piece was asked for, by message.
+- **`hunt/duel`'s `649e06a3f` and `c0354a00f`** (B4, B119, B120, B206): read, yes. The piece asked for after it, `9489efc83` and `dcda4ca40`: read,
+  not run, yes.
 - **`rust-work/r713` at `ad39b7829`**: read, yes to what is built now. Its two musts hold: a way into the repository was refused, and a mark of
   36 points, 8 levels off, was noticed on the app's own pictures. `after-the-switch.sh` was run in a worktree of its own: with
   `neue-android/tests/wiring.rs` set aside the workspace compiles; that test still reads Kotlin's manifest (line 106), and the script has to
@@ -79,6 +80,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   deleted, or merged by Sleep, on one device after another's merge gave it a new id takes the other device's entry with it; so, rarely, does
   one edited on both. A source and a pin can be left behind. The cases went to its builder. The Rust half is read, not run.
 - **Next**: B400's mend, read alone, with the random test again (devices that add, edit, delete and sync to one cloud); the campaign's pause
-  when `rust-work/r68a` sends it; the lead's next push as one difference from `bb350779e`; `hunt/duel`'s last piece on B4.
+  when `rust-work/r68a` sends it; the lead's next push as one difference from `bb350779e`.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
