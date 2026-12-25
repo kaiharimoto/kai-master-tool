@@ -191,17 +191,6 @@ internal class SidingScript(private val n: Int, h: NeueHolders, test: ComposeUiT
         return said
     }
 
-    /** The menu a press opened: its rows, the chosen one starred, and the [at]th chosen. */
-    private fun menu(at: Int): List<String> {
-        test.waitForIdle()
-        val rows = h.neue.menu!!.entries
-        test.runOnIdle {
-            h.neue.menu = null
-            rows.getOrNull(at)?.takeIf { it.enabled }?.onClick?.invoke()
-        }
-        return rows.map { (if (it.chosen) "* " else "") + (if (it.enabled) "" else "- ") + it.label }
-    }
-
     private fun play(step: Step): Any? {
         fun int(at: Int) = step[at] as Int
         when (step[0]) {

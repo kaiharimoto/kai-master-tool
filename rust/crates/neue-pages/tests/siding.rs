@@ -8,7 +8,8 @@ use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::kotlinx;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{BanStatus, Card, CardId};
+use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::siding_guide::GuideContent;
 use neue_core::stored::generated::{PrepDoc, TestGame};
@@ -651,6 +652,50 @@ fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
     window.is_set(&[("tq", &asked.against.join(" \u{b7} "))]);
     window.click("siding:plan:0");
     says(&window, &format!("vs {}", coverage.unplanned[0].split(',').next().expect("a name")));
+}
+
+#[test]
+fn a_forbidden_side_card_wears_its_mark_in_the_coverage() {
+    let mut window = siding(1);
+    let side = window.deck(&window.ids()[0]).entry.deck.side[0];
+    window.click("siding:to:coverage");
+    let noughts = |window: &Window| window.said().iter().filter(|said| *said == "0").count();
+    let before = noughts(&window);
+    let cards = window.hands.app.builder.cards.cards().iter().cloned();
+    let forbid =
+        |card: Card| if card.id == side { Card { tcg_ban_status: BanStatus::Forbidden, ..card } } else { card };
+    let cards = CardIndex::build(cards.map(forbid).collect());
+    window.hands.app.builder.renew_pool(cards);
+    window.hands.lay_out();
+    assert_eq!(noughts(&window), before + 1);
+}
+
+#[test]
+fn a_card_whose_copies_are_all_out_is_not_sided_out_once_more() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let deck = window.deck(&ids[0]).entry.deck;
+    let card =
+        *deck.main.iter().find(|id| deck.main.iter().filter(|other| other == id).count() == 1).expect("a single");
+    for _ in 0..2 {
+        window.go(PageId::Builder);
+        webs(&mut window, |webs, app| {
+            webs.siding_out = Some((Turn::Second, card));
+            webs.side(app, &ids[0], Some(&ids[4]));
+        });
+        assert_eq!(plan(&window, 4, Turn::Second).out.iter().filter(|id| **id == card).count(), 1);
+    }
+}
+
+/// An older build wrote a matchup by its name alone; one that is of another deck is that deck's, whatever it is called.
+#[test]
+fn a_matchup_is_found_by_its_name_only_where_it_is_of_no_deck() {
+    let named = |deck: Option<&str>| {
+        let of =
+            Matchup { id: "m".into(), name: " Reeds ".into(), deck_id: deck.map(String::from), ..Matchup::default() };
+        DeckSiding { matchups: vec![of] }.against(Some("reeds"), Some("reeds")).is_some()
+    };
+    assert_eq!((named(None), named(Some("another"))), (true, false));
 }
 
 /// Games against a deck with a card in hand or not, won as `won` says.

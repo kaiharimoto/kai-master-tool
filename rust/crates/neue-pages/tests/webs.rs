@@ -773,6 +773,8 @@ fn siding_a_deck_of_another_web_opens_that_web_and_a_reason_alone_is_said() {
     window.key("escape");
     window.click("siding:back");
     window.settled();
+    // The page begins again on the first of the person's, as Kotlin's does.
+    window.click(&format!("format:own:{}", ids[3]));
     assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (4, 0, 7));
     says(&window, "0 out \u{b7} 0 in \u{b7} \u{201c}Slow hands\u{201d}");
     // Another web open, and a deck of the first sided: the page is back on the first.

@@ -410,7 +410,8 @@ impl Prep {
         self.odds.of(self.odds_key(app, id, web, event, version), || {
             let games = self.ledger(app, id, web).of_version(version);
             let entries = web.map(|w| w.entries.as_slice()).unwrap_or_default();
-            event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS)
+            let called = |id: &str| app.held::<Webs>().and_then(|webs| webs.deck(id)).map(|d| d.entry.name.clone());
+            event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS).named(called)
         })
     }
 

@@ -359,15 +359,18 @@ fn a_line_s_board_goes_a_step_at_a_time_and_its_cards_slide_and_rest() {
 
 #[test]
 fn a_forbidden_card_of_a_board_says_so_in_its_corner() {
-    let noughts = |status: BanStatus| {
-        let mut reading = Reading::desk();
-        let state = &mut reading.hands.app.builder;
-        let cards = state.cards.cards().iter().map(|card| Card { tcg_ban_status: status, ..card.clone() });
-        state.renew_pool(CardIndex::build(cards.collect()));
-        reading.go("lines/first");
+    let mut reading = Reading::desk();
+    let state = &mut reading.hands.app.builder;
+    let forbidden = |card: &Card| Card { tcg_ban_status: BanStatus::Forbidden, ..card.clone() };
+    let cards = state.cards.cards().iter().map(forbidden).collect();
+    state.renew_pool(CardIndex::build(cards));
+    // The builder under it has marks of its own, the same wherever the guide is.
+    let mut noughts = |at: &str| {
+        reading.go(at);
         reading.said().iter().filter(|said| *said == "0").count()
     };
-    assert!(noughts(BanStatus::Forbidden) > noughts(BanStatus::Unlimited));
+    let bare = noughts("lines/formula");
+    assert!(noughts("lines/first") > bare);
 }
 
 #[test]
