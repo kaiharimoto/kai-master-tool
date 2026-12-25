@@ -7,6 +7,7 @@ use neue_core::input::desk_menu_bar;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
 
+use super::Shell;
 use super::app::App;
 use super::commands;
 use super::dialog::{After, Dialog};
@@ -14,7 +15,6 @@ use super::help::Help;
 use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
 use super::rail::turned_by;
-use super::{Shell, not_here};
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
@@ -353,6 +353,7 @@ impl Shell {
             DeskAction::SeminarRecord if recording(app) => app.with(|s: &mut Seminars, app| s.stop(app)),
             DeskAction::SeminarRecord if !crate::GUESTS_ALONE => crate::ai::seminar::start::open(app),
             DeskAction::SeminarMark if recording(app) => app.with(|s: &mut Seminars, app| s.mark(app)),
+            DeskAction::GuideEditor if !crate::GUESTS_ALONE => crate::reader::page::turn_suggesting(app),
             // There is no moment to mark while none is recorded.
             DeskAction::SeminarMark => {}
             _ => return self.asked(app, drawn, action),
@@ -377,8 +378,8 @@ impl Shell {
                 return outcome;
             }
         }
-        let does = desk_shortcuts::ALL.iter().find(|row| row.action == action).map_or(action.name(), |r| r.description);
-        app.note(not_here(&format!("\u{201c}{does}\u{201d}")));
+        self.passed_by = Some(action);
+        // Another page's own keys do nothing away from it, as in Kotlin (`runPresent` with no presentation open).
         Outcome::done()
     }
 

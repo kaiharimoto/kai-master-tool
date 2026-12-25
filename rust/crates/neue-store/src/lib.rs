@@ -106,6 +106,8 @@ pub fn changes(library: &Database) -> u64 {
 pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let path = root.file_path(file(root)).map_err(OpenError::Wall)?;
     let mut connection = Connection::open(path)?;
+    // On a Mac a file waited for may still be in the drive's own memory, which a power cut empties. Elsewhere this changes nothing.
+    connection.pragma_update(None, "fullfsync", true)?;
     if root.taken() && schema::version(&connection)? == 0 {
         // Made here, and so never the Kotlin app's that was away ([`start::Began::Gone`]).
         connection.pragma_update(None, "application_id", start::OURS)?;

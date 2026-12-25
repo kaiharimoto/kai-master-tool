@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -121,6 +122,8 @@ fun Showcase(state: DeckBuilderState, neue: NeueState) {
                     NeueCard(
                         card = card,
                         modifier = Modifier
+                            // The card is far larger than the window: held to it, it slid off its top and the page was empty (B880).
+                            .wrapContentSize(Alignment.TopStart, unbounded = true)
                             .size(with(density) { level.width.toDp() }, with(density) { level.height.toDp() })
                             // Where it sits is read at layout, so a turn moves the picture and recomposes nothing.
                             .offset {

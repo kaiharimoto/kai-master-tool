@@ -31,7 +31,7 @@ sealed class LoungeWire {
     data class Enter(val room: String?) : LoungeWire()
 
     @Serializable @SerialName("sit")
-    data class Sit(val seat: Int) : LoungeWire()
+    data class Sit(val seat: Int, /** A room to go into with it, from the lobby. */ val room: String? = null) : LoungeWire()
 
     @Serializable @SerialName("stand")
     data object Stand : LoungeWire()

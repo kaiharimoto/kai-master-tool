@@ -177,7 +177,7 @@ impl Room {
 
     fn sits(&mut self, who: u64, seat: i32, of: i32) {
         let deck = self.brings(who, of, None);
-        self.say(who, &LoungeWire::Sit(Sit { seat }));
+        self.say(who, &LoungeWire::Sit(Sit { seat, room: None }));
         self.say(who, &LoungeWire::Ready(Ready { deck }));
     }
 

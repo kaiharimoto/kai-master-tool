@@ -231,7 +231,8 @@ fun AiState.startRubricInterview() {
         openWizard()
         return
     }
-    stop()
+    // A swarm the person started works on, as it does past a new chat (REDTEAM R1): only its root's answer ends here.
+    stop(keepProfiledCrew = true)
     setOpen(true)
     wizardOpen = false
     historyOpen = false

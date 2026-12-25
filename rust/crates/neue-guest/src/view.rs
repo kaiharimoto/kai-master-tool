@@ -13,7 +13,7 @@ use neue_pages::builder::Form;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::faces;
-use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::fingers::{Finger, FingerPhase, SLOP_DP};
 use neue_pages::ground::WindowGround;
 use neue_pages::lounge::guest::{self, Answer, Asks};
 use neue_pages::shell::{App, Drawn, Shell};
@@ -44,6 +44,11 @@ pub struct View {
     wants: Vec<Value>,
     /// What the field that has the keys said when the browser was last told, if one did.
     field: Option<String>,
+    /// The finger that went down on a field and has not travelled since: which, where and the field's name.
+    on_field: Option<(i32, (f32, f32), String)>,
+    /// Whether the field was tapped, which asks for the keyboard again: a phone opens it for a tap alone, and puts it away on
+    /// its own while the field still has the keys.
+    tapped: bool,
     /// Whether that was the passcode.
     hides: bool,
     now: i64,
@@ -95,6 +100,8 @@ impl View {
             fetching: BTreeSet::new(),
             wants: Vec::new(),
             field: None,
+            on_field: None,
+            tapped: false,
             hides: false,
             now: 0,
         };
@@ -107,6 +114,8 @@ impl View {
         let (width, height) = (whole(v, "width").clamp(1, MOST) as i32, whole(v, "height").clamp(1, MOST) as i32);
         self.density = number(v, "density").clamp(0.5, 8.0);
         self.size = (width, height);
+        // How much of its foot the soft keyboard stands over: the page keeps its size, as the app's does on a phone.
+        self.app.ime = whole(v, "ime").clamp(0, i64::from(height)) as i32;
         let (w, h) = (width as f32 / self.density, height as f32 / self.density);
         self.app.builder.form = match FormFactor::of(w, h, is(v, "touch")) {
             FormFactor::Desk => Form::Desk,
@@ -133,12 +142,16 @@ impl View {
             }
         }
         match word(v, "is") {
-            "size" => self.sized(v),
+            "size" => {
+                self.sized(v);
+                // The field that has the keys is brought out from under the keyboard.
+                self.settles();
+            }
             "me" => self.answered(Answer::Me(whole(v, "status") as u16)),
             "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
             "opened" => self.answered(Answer::Opened),
             "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
-            "closed" => self.answered(Answer::Closed),
+            "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),
             "file" => self.answered(Answer::File(word(v, "name").to_string(), word(v, "text").to_string())),
             "time" => self.answered(Answer::Time),
             "move" => self.does(Input::Moved(at.0, at.1)),
@@ -160,6 +173,22 @@ impl View {
                     _ => FingerPhase::Cancelled,
                 };
                 let (id, time) = (whole(v, "id") as i32, self.now);
+                let field = self.field_at(at);
+                match phase {
+                    FingerPhase::Down => self.on_field = field.map(|name| (id, at, name)),
+                    FingerPhase::Moved => {
+                        // One that strays drags the page: the keyboard is not asked for where it is let go of.
+                        let slop = SLOP_DP * self.density;
+                        let far =
+                            |(_, from, _): &mut (i32, (f32, f32), String)| (at.0 - from.0).hypot(at.1 - from.1) > slop;
+                        self.on_field.take_if(|down| down.0 != id || far(down));
+                    }
+                    FingerPhase::Up => {
+                        let down = self.on_field.take().filter(|(finger, ..)| *finger == id);
+                        self.tapped = down.is_some_and(|(_, _, name)| field.as_ref() == Some(&name));
+                    }
+                    FingerPhase::Cancelled => self.on_field = None,
+                }
                 self.does(Input::Finger(Finger { id, phase, x: at.0, y: at.1, time }));
             }
             "key" => self.key(v),
@@ -171,6 +200,12 @@ impl View {
             }
             _ => {}
         }
+    }
+
+    /// The name of the field at a point of the page.
+    fn field_at(&self, at: (f32, f32)) -> Option<String> {
+        let (placed, _) = self.laid.as_ref()?;
+        placed.pressed(at.0, at.1).filter(|(press, _)| press.text).map(|(press, _)| press.name.clone())
     }
 
     /// A key, and what it types where nothing took it.
@@ -268,6 +303,7 @@ impl View {
                 Asks::Open => json!({ "do": "open" }),
                 Asks::Send(text) => json!({ "do": "send", "text": text }),
                 Asks::Shut => json!({ "do": "shut" }),
+                Asks::Reload => json!({ "do": "reload" }),
                 Asks::Keep(name, kept) => json!({ "do": "keep", "name": name, "kept": kept }),
                 Asks::Choose => json!({ "do": "choose" }),
                 Asks::Save { name, text } => json!({ "do": "save", "name": name, "text": text }),
@@ -283,7 +319,8 @@ impl View {
         }
         let field = self.shell.field(&self.app);
         let hides = guest::hides(&self.app);
-        if field != self.field.as_deref() || hides != self.hides {
+        let tapped = std::mem::take(&mut self.tapped) && field.is_some();
+        if field != self.field.as_deref() || hides != self.hides || tapped {
             self.field = field.map(str::to_string);
             self.hides = hides;
             self.wants.push(json!({ "do": "field", "says": self.field, "hides": hides }));
@@ -371,6 +408,31 @@ mod tests {
         view.told(&json!({ "is": "entered", "status": 204, "words": "" }));
         let asked = view.asks();
         assert!(!asked.contains(r#""hides":true"#) && asked.contains(r#""hides":false"#), "{asked}");
+    }
+
+    /// A phone's keyboard comes for a tap on a field, and for no finger that only passes over one or is let go of there.
+    #[test]
+    fn a_tap_on_a_field_asks_for_the_keyboard_and_a_drag_over_it_does_not() {
+        let mut view = opened(&json!({ "touch": true, "width": 393, "height": 659 }));
+        view.asks();
+        view.told(&json!({ "is": "me", "status": 401, "at": 3 }));
+        view.asks();
+        view.frame(4);
+        let (placed, _) = view.laid.as_ref().expect("laid out");
+        let r = placed.press_at("guest:code").expect("the passcode's field");
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        let mut at = 10;
+        let mut goes = |from: (f32, f32), to: (f32, f32)| {
+            for (phase, (x, y)) in [("down", from), ("move", to), ("up", to)] {
+                at += 40;
+                view.told(&json!({ "is": "finger", "id": 1, "phase": phase, "x": x, "y": y, "at": at }));
+            }
+            does(&view.asks()).contains(&"field".to_string())
+        };
+        assert!(goes((x, y), (x + 3.0, y)), "a tap, though the field has the keys already");
+        assert!(!goes((x, y - 150.0), (x, y)), "let go of over it");
+        assert!(!goes((x - 100.0, y), (x + 100.0, y)), "dragged along it");
+        assert!(goes((x, y), (x, y)));
     }
 
     #[test]

@@ -346,6 +346,10 @@ fn settle(app: &mut App) {
     webs::keep_typed(app);
     world::keep(app);
     present::holder::flushed(app);
+    // The duel's last move is in what is kept, and nothing of it is written over what is put back.
+    if app.held::<Duels>().is_some() {
+        app.with(|duels: &mut Duels, _| duels.close());
+    }
     let Some(library) = &app.library else { return };
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
     let _ = prefs::save_neue_ui(library, app.settings());

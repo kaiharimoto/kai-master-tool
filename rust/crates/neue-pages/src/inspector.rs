@@ -30,7 +30,7 @@ use crate::lists;
 use crate::own_art::{self, Artwork};
 use crate::pages;
 use crate::questions;
-use crate::shell::{App, Drawn, Menu, Row, keys};
+use crate::shell::{App, Drawn, Menu, Row, choosing, keys};
 
 /// `CARD_PART_CARD`: the card part's card, its words standing from 16 past it.
 const CARD: f32 = 140.0;
@@ -298,7 +298,11 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
         quiet(Node::column(kit.px(unit), Bias::START, says)),
-        quiet(kit.words(text, false, false)),
+        quiet(kit.words(text, false, false).outside(vec![choosing::chooses_of(
+            kit,
+            state.chosen.as_ref(),
+            format!("{INSPECT}words:{}", card.id.0),
+        )])),
         Node::column(0, Bias::START, folds)
             .outside(vec![state.zen.quiet(), Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]

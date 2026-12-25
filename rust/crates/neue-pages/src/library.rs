@@ -4,9 +4,11 @@
 //! What a page shows of them is [`Library`], read again when what it was read from may have changed. The words the page
 //! finds decks by, and the tag it keeps to, are kept here too, so they stand while another page is looked at.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec;
@@ -16,6 +18,7 @@ use neue_core::library::deck_library::starting_deck;
 use neue_core::library::deck_tags;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckEntry;
+use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
 use neue_profile::DataRoot;
 use neue_store::Database;
@@ -29,6 +32,9 @@ use crate::work::Work;
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
 pub const UNTITLED: &str = "Untitled Deck";
+
+/// How many rows' heights are kept, a library many times over.
+const HEIGHTS: usize = 8192;
 
 /// A deck in the list, and the cards in it the search found it by.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,12 +51,17 @@ pub struct Library {
     decks: Option<Vec<StoredDeck>>,
     /// Each deck's tags, in the same order.
     tags: Vec<Vec<String>>,
+    /// The pool those were read off the cards of.
+    tagged: Option<Arc<CardIndex>>,
     /// Every tag there is and how many decks carry it, the most used first.
     all_tags: Vec<(String, usize)>,
     /// The decks that answer the search and the tag, in order.
     found: Vec<Found>,
     /// How many chapters each deck's guide has, for those with one.
     guides: HashMap<String, usize>,
+    /// How high the rows were measured to be, by everything that is measured in one: a page of three hundred decks shows ten, and
+    /// asks how high each of them is at every layout.
+    tall: RefCell<HashMap<String, i32>>,
     /// Those not counted yet, under way.
     counting: Option<Work<()>>,
     /// When they were read, which each row's age is counted from.
@@ -85,9 +96,11 @@ impl Held for Library {
         Library {
             decks: None,
             tags: Vec::new(),
+            tagged: None,
             all_tags: Vec::new(),
             found: Vec::new(),
             guides: HashMap::new(),
+            tall: RefCell::default(),
             counting: None,
             read_at: 0,
             from: None,
@@ -133,6 +146,7 @@ impl Library {
 
     /// The decks read again, their tags and what is found among them with them.
     pub fn read(&mut self, app: &App) {
+        self.tall.borrow_mut().clear();
         self.from = Some(Stamp::of(app));
         self.read_at = (self.clock)();
         let read = app.library.as_ref().map(decks::all).transpose();
@@ -143,7 +157,16 @@ impl Library {
         let mut all = read.unwrap_or_default();
         all.retain(|d| !webs.is_some_and(|webs| webs.holds(&d.entry.id)));
         let cards = &app.builder.cards;
-        self.tags = all.iter().map(|d| deck_tags::of(&d.entry.deck, |id| cards.by_id(id))).collect();
+        // A deck of the same cards, in the same pool, has the tags it had.
+        let same = self.tagged.as_ref().is_some_and(|was| Arc::ptr_eq(was, cards));
+        let was = self.decks.iter().flatten().zip(std::mem::take(&mut self.tags)).filter(|_| same);
+        let mut was: HashMap<&str, _> = was.map(|(d, tags)| (d.entry.id.as_str(), (&d.entry.deck, tags))).collect();
+        let tags = all.iter().map(|d| match was.remove(d.entry.id.as_str()) {
+            Some((deck, tags)) if *deck == d.entry.deck => tags,
+            _ => deck_tags::of(&d.entry.deck, |id| cards.by_id(id)),
+        });
+        self.tags = tags.collect();
+        self.tagged = Some(cards.clone());
         self.all_tags = counted(&self.tags);
         (self.guides, self.counting) = shelf::chapters_so_far(app, all.iter().map(|d| d.entry.id.as_str()));
         self.decks = Some(all);
@@ -153,6 +176,21 @@ impl Library {
     /// How many chapters the guide of the deck called `id` has; none without one.
     pub fn guide(&self, id: &str) -> Option<usize> {
         self.guides.get(id).copied()
+    }
+
+    /// How high the words `said` stand, `measured` the first time they are asked about.
+    pub fn tall(&self, said: String, measured: impl FnOnce() -> i32) -> i32 {
+        let mut tall = self.tall.borrow_mut();
+        // Every search finds other cards to say, so what was measured is not kept for ever.
+        if tall.len() >= HEIGHTS && !tall.contains_key(&said) {
+            tall.clear();
+        }
+        *tall.entry(said).or_insert_with(measured)
+    }
+
+    /// How many heights are kept: the same after a layout that measured nothing anew.
+    pub fn heights(&self) -> usize {
+        self.tall.borrow().len()
     }
 
     /// The guides as they were counted away from the window, once they all are. Whether they are now.
@@ -294,6 +332,11 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
     save(library, &mut app.builder)?;
     keep_version(app);
     Ok(())
+}
+
+/// What is said once the person's own save is done.
+pub fn saved_words(app: &App) -> String {
+    format!("Saved \"{}\".", named(&app.builder.name))
 }
 
 /// A deck's name, or what one with none is called.

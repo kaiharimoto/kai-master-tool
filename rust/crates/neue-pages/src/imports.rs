@@ -9,6 +9,7 @@ use std::rc::Rc;
 use neue_core::kotlin;
 use neue_core::web::web_codec;
 use neue_core::ydk::deck_exports;
+use neue_core::ydk::deck_file;
 use neue_core::ydk::deck_qr::{DeckQrParts, Miniz, Offer};
 use neue_core::ydk::ydk_codec::{self, YdkParseResult};
 
@@ -59,7 +60,13 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
-    let (parsed, name) = (ydk_codec::parse(text), deck_name.to_string());
+    let parsed = ydk_codec::parse(text);
+    // A file with no deck in it takes nobody's place (B870).
+    if let Some(refusal) = deck_file::refusal(name, &parsed) {
+        app.builder.say(&refusal);
+        return refusal;
+    }
+    let name = deck_name.to_string();
     taken(app, move |app| {
         // A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page). The page is
         // turned with the deck and not before: a page turned to puts away the question of the one there.

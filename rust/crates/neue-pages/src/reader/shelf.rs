@@ -110,7 +110,17 @@ pub fn notes_hash(app: &App, deck: &str) -> Option<String> {
 /// share a name with a deck that has a guide.
 pub fn chapters<'a>(app: &App, ids: impl Iterator<Item = &'a str>) -> HashMap<String, usize> {
     let Some(root) = &app.folder else { return HashMap::new() };
-    ids.map(|id| (id.to_string(), count(root, id))).filter(|(_, count)| *count > 0).collect()
+    with_guides(root, ids)
+        .into_iter()
+        .map(|id| (id.to_string(), count(root, id)))
+        .filter(|(_, count)| *count > 0)
+        .collect()
+}
+
+/// Those of `ids` that have a guide. Most decks have none: the folder is asked once what is in it, and not once for every deck.
+fn with_guides<'a>(root: &DataRoot, ids: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let books: HashSet<String> = root.list(&placed("guides")).unwrap_or_default().into_iter().collect();
+    ids.filter(|id| guide_book::path(id).strip_prefix("guides/").is_some_and(|name| books.contains(name))).collect()
 }
 
 /// How many chapters each guide has, by its file as long and as old as this: a book is read whole for it, once until it changes.
@@ -155,7 +165,7 @@ pub(crate) fn chapters_so_far<'a>(
     ids: impl Iterator<Item = &'a str>,
 ) -> (HashMap<String, usize>, Option<Work<()>>) {
     let Some(root) = &app.folder else { return (HashMap::new(), None) };
-    let ids: Vec<&str> = ids.collect();
+    let ids = with_guides(root, ids);
     let fresh = |id: &&str| aged(root, id).is_none_or(|(path, now)| counted(&path, now).is_some());
     let (known, rest): (Vec<&str>, Vec<&str>) = ids.iter().copied().partition(fresh);
     if rest.len() > MANY {

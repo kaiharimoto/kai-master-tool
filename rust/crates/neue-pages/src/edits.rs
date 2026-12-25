@@ -84,7 +84,21 @@ impl BuilderState {
     fn apply_groups(&mut self, groups: StoredGroups) {
         self.forget_draft();
         self.set_groups(groups.lens == Lens::Roles);
-        self.groups = groups;
+        let goals = hand_goal::pruned(&groups.goals, &groups.groups, &groups.sets);
+        self.groups = StoredGroups { goals, ..groups };
+        self.spread_groups();
+    }
+
+    /// The groups spread over every printing the deck holds (`DeckGroups.projectedOnto`): a card is put in a group by its own
+    /// passcode, and the deck may hold it by another picture's, now or once a pool read later knows that one.
+    pub(crate) fn spread_groups(&mut self) {
+        if self.groups.groups.assignments.is_empty() {
+            return;
+        }
+        let deck = &self.deck;
+        let ids: Vec<CardId> = [&deck.main, &deck.extra, &deck.side].into_iter().flatten().copied().collect();
+        let find = |id| self.cards.by_id(id);
+        self.groups.groups = self.groups.groups.projected_onto(&ids, |id| card_identity::canonical(id, find));
     }
 
     fn identity(&self) -> Identity {
@@ -106,6 +120,7 @@ impl BuilderState {
     fn edited(&mut self) {
         self.edits += 1;
         self.dirty = true;
+        self.spread_groups();
     }
 
     /// `showToast`: `words` in a passing note.
@@ -142,6 +157,7 @@ impl BuilderState {
         self.deck = deck;
         self.name = name.to_string();
         self.deck_id = None;
+        self.arrived += 1;
         self.extended = extended;
         self.apply_groups(groups);
         self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
@@ -149,6 +165,7 @@ impl BuilderState {
 
     /// `load`: a saved deck put on the builder, saved as it stands: nothing to undo, since nothing was edited.
     pub fn load(&mut self, stored: StoredDeck) {
+        self.arrived += 1;
         self.deck = stored.entry.deck;
         self.name = stored.entry.name;
         self.deck_id = Some(stored.entry.id);
@@ -177,6 +194,7 @@ impl BuilderState {
         self.push_undo(previous, Some(identity), Some(stored));
         self.name = "Untitled Deck".to_string();
         self.deck_id = None;
+        self.arrived += 1;
         self.extended = None;
         self.apply_groups(StoredGroups::default());
         self.say_undo("Started a new deck.");
@@ -295,12 +313,7 @@ impl BuilderState {
 
     /// `setFittedOrder`: the order the groups stand in Fitted and Separate, a change to the groups that undo takes back.
     pub fn set_fitted_order(&mut self, order: Vec<CardId>) {
-        if self.groups.groups.fitted == order {
-            return;
-        }
-        let snapshot = self.stored_groups();
-        self.push_undo(self.deck.clone(), None, Some(snapshot));
-        self.groups.groups.fitted = order;
+        self.update_groups(DeckGroups { fitted: order, ..self.groups.groups.clone() });
     }
 
     /// The groups, their sets and the deck's questions as they stand, kept to go back to.
@@ -312,16 +325,13 @@ impl BuilderState {
     /// `updateGroups`: the groups in use changed, as one step of undo; the same groups are no step. A question asks nothing
     /// of a group that is gone.
     pub(crate) fn update_groups(&mut self, groups: DeckGroups) {
-        // The same cards in the same groups, in whatever order they were put there.
-        let now = &self.groups.groups;
-        let as_was = now.assignments.len() == groups.assignments.len()
-            && now.assignments.iter().all(|assigned| groups.assignments.contains(assigned));
-        if as_was && (&now.groups, &now.fitted) == (&groups.groups, &groups.fitted) {
+        if groups == self.groups.groups {
             return;
         }
         self.push_groups_undo();
-        self.groups.goals = hand_goal::pruned(&self.groups.goals, &groups);
+        self.groups.goals = hand_goal::pruned(&self.groups.goals, &groups, &self.groups.sets);
         self.groups.groups = groups;
+        self.spread_groups();
     }
 
     /// `assignCardToGroup`: a card in a group, or in none, every printing of it together.
@@ -332,10 +342,13 @@ impl BuilderState {
         self.update_groups(self.groups.groups.assign_card(id, group, &ids, canonical));
     }
 
-    /// `removeAllCopies`: every copy of this printing out of `section`.
+    /// `removeAllCopies`: every copy of `card` out of `section`, whatever picture it is in, as [`BuilderState::copies_in`]
+    /// counts them (B762).
     pub fn remove_all_copies(&mut self, card: &Card, section: DeckSection) {
         let ids = self.deck.section(section);
-        let left: Vec<CardId> = ids.iter().copied().filter(|id| *id != card.id).collect();
+        let canonical = |id| card_identity::canonical(id, |id| self.cards.by_id(id));
+        let gone = canonical(card.id);
+        let left: Vec<CardId> = ids.iter().copied().filter(|id| canonical(*id) != gone).collect();
         if left.len() == ids.len() {
             return;
         }
@@ -359,6 +372,7 @@ impl BuilderState {
         }
         self.groups.sets = sets;
         self.groups.groups = groups;
+        self.spread_groups();
         true
     }
 
@@ -468,6 +482,7 @@ impl BuilderState {
     fn restore(&mut self, entry: Entry) {
         self.deck = entry.deck;
         if let Some(identity) = entry.identity {
+            self.arrived += 1;
             self.name = identity.name;
             self.deck_id = identity.id;
             self.extended = identity.extended;

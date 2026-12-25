@@ -327,6 +327,14 @@ pub fn open(app: &mut App, deck: Option<&str>) {
     app.open_dialog(reader);
 }
 
+/// `GUIDE_EDITOR`: the mode that suggests, on or off, where a guide is open and nothing over it.
+pub fn turn_suggesting(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    app.with_top(|reader: &mut Reader, _| reader.turn_suggesting());
+}
+
 /// The reader closed where it is open on `deck`, its place in the guide kept.
 pub(crate) fn leave(app: &mut App, deck: &str) {
     let on = |dialog: &dyn Dialog| (dialog as &dyn Any).downcast_ref::<Reader>().is_some_and(|r| r.deck == deck);
@@ -663,6 +671,14 @@ impl Reader {
     /// Whether there is anything to read.
     pub fn has_pages(&self) -> bool {
         self.book.as_ref().is_some_and(|book| !book.chapters.is_empty())
+    }
+
+    /// The guide marked up as its editor does, or read again.
+    fn turn_suggesting(&mut self) {
+        self.editing = false;
+        self.suggesting = !self.suggesting && self.has_pages();
+        self.leave_note();
+        self.finding = false;
     }
 
     /// Whether the guide is older than its deck, and the person has not said to be left alone about it.
@@ -1688,12 +1704,7 @@ impl Reader {
                     self.touch(&list, None);
                 }
             }
-            SUGGEST => {
-                self.editing = false;
-                self.suggesting = !self.suggesting && self.has_pages();
-                self.leave_note();
-                self.finding = false;
-            }
+            SUGGEST => self.turn_suggesting(),
             STYLE => {
                 let named = if self.on_builder(app) { Some(app.builder.name.clone()) } else { None };
                 let named = named.or_else(|| self.stored(app).map(|d| d.entry.name)).unwrap_or_default();

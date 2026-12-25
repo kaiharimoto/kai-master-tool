@@ -8,7 +8,7 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use crate::menus::Ask;
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, choosing};
 use crate::sync;
 
 /// How many of a copy's letters are shown at once, as Kotlin counts them.
@@ -110,7 +110,8 @@ impl Dialog for Recovered {
                         ],
                     ));
                 }
-                column.push(kit.words(&pages[at], false, false));
+                let name = format!("{FILE}words:{at}:{}", path.as_deref().unwrap_or_default());
+                column.push(kit.words(&pages[at], false, false).outside(vec![choosing::chooses(kit, app, name)]));
             }
         }
         Some(Node::column(kit.px(12.0), Bias::START, column).with(Modifier::FillMaxWidth))

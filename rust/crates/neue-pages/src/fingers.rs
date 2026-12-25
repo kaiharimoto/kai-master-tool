@@ -28,7 +28,7 @@ use neue_core::input::tap_burst::{TapBurst, TapKind};
 use neue_core::input::two_finger::{self, TwoFingerKind};
 use neue_core::layout::deck_zoom;
 use neue_core::model::card::{Card, CardId};
-use neue_core::model::deck::DeckSection;
+use neue_core::model::deck::{Deck, DeckSection};
 
 use crate::builder::{BuilderState, DECK_SCROLL, DECK_WHEEL, PANE, POOL_WHEEL, section_word};
 use crate::carry::{Carry, Targets};
@@ -183,6 +183,22 @@ pub(crate) struct Fingers {
     view_soon: Option<(CardId, i64)>,
     /// When more than one finger was last down (`NeueState.fingersAt`): a tap then opens nothing.
     many_at: Option<i64>,
+    /// When the card it ringed is ringed no more, on the hands' clock.
+    ringed: Option<i64>,
+}
+
+/// Where what a finger's gesture on `target` did to the deck is seen: the copy an add put in (`DeckHistory.addedAt`: the first
+/// place at which the section differs), or the card that closed the gap a removal left.
+pub(crate) fn seen(before: &Deck, after: &Deck, target: Target, did: Event) -> Option<(DeckSection, usize)> {
+    match (did, target) {
+        (Event::Added, _) => DeckSection::ENTRIES.into_iter().find_map(|section| {
+            let (was, now) = (before.section(section), after.section(section));
+            let differs = was.iter().zip(now).position(|(was, now)| was != now);
+            (now.len() == was.len() + 1).then(|| (section, differs.unwrap_or(was.len())))
+        }),
+        (Event::Removed, Target::Deck(section, at)) => Some((section, at)),
+        _ => None,
+    }
 }
 
 impl Default for Fingers {
@@ -197,6 +213,7 @@ impl Default for Fingers {
             surfaces: [taps(true), taps(false), taps(false), taps(false)],
             view_soon: None,
             many_at: None,
+            ringed: None,
         }
     }
 }
@@ -223,7 +240,15 @@ impl Fingers {
     pub(crate) fn wakes(&self) -> Option<i64> {
         let press = self.press.as_ref().filter(|p| p.phase == Phase::Waiting);
         let hold = press.map(|p| p.clock + desk_touch::hold_ms(LONG_PRESS_MS));
-        hold.into_iter().chain(self.view_soon.map(|(_, due)| due)).min()
+        hold.into_iter().chain(self.view_soon.map(|(_, due)| due)).chain(self.ringed).min()
+    }
+
+    /// `at` ringed for a moment, where the deck has a card there (`revealAt`).
+    fn ring(&mut self, state: &mut BuilderState, at: Option<(DeckSection, usize)>, clock: i64) {
+        if let Some((section, place)) = at.filter(|(section, place)| *place < state.deck.section(*section).len()) {
+            state.ringed = Some((section, place));
+            self.ringed = Some(clock + desk_touch::REVEAL_MS);
+        }
     }
 
     /// The card a finger is held on, and how long its hold is.
@@ -481,8 +506,9 @@ impl Fingers {
             self.press = None;
             let targets = Targets::of(state, view.frame, view.page);
             carry.move_to(state, &targets, at);
-            let leaves = carry.over_pool();
+            let (leaves, stands) = (carry.over_pool(), carry.stands());
             if carry.drop(state) {
+                self.ring(state, stands, clock);
                 felt(if leaves { Event::Removed } else { Event::Dropped });
             }
             return handled();
@@ -588,8 +614,10 @@ impl Fingers {
         if action != MouseAction::Select && action != MouseAction::View {
             self.view_soon = None;
         }
+        let before = state.deck.clone();
         if let Some(did) = desk::act(state, &mut desk.viewing, target, card, action) {
             felt(did);
+            self.ring(state, seen(&before, &state.deck, target, did), clock);
         }
         if action == MouseAction::Select
             && phone
@@ -609,6 +637,10 @@ impl Fingers {
         clock: i64,
     ) -> Outcome {
         let mut outcome = Outcome::default();
+        if self.ringed.is_some_and(|due| clock >= due) {
+            (self.ringed, state.ringed) = (None, None);
+            outcome = handled();
+        }
         if let Some((card, due)) = self.view_soon
             && clock >= due
         {

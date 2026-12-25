@@ -562,6 +562,7 @@ fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
     window.settled();
     window.is_set(&[("T", "Neue (Rust preview) 0.5.0"), ("t", "One line."), ("t", "Later")]);
     assert!(window.mentions("You have 0.4.0. This release has no installer for this system yet."));
+    assert_eq!(window.drags("One line.").as_deref(), Some("One line."));
     window.click("update:page");
     assert_eq!(window.asked(), [Ask::Browse("https://example.invalid/releases/0.5.0".into())]);
     assert!(window.hands.app.dialog_open(), "the notes stay to be read beside its page");
