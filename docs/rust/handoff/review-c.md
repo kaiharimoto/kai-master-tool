@@ -147,6 +147,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`hunt/duel`'s `beb7c4765`** (B238, B239, the thousand duels anew): read; the thousand played here from Rust's code, as Kotlin's to the line;
   without the Setting the first 160 are the base's again. Of nine faults planted in the engine the judge names seven; a battle left
   unfinished it does not see. Yes, once the judge's tests are moved out of `neue-lanes/src`, where they never run (`stale` fails).
+- **`hunt/duel` to its end, `ce2aab37c`**: yes. The judge's tests run in `tests/duel_judge.rs`; 1,000 typed matches and duels 1 to 60 played
+  at that hash. The thousand duels' logs compared: the first 400 leave out only a trap whose target is gone when it resolves (508), a Level
+  given to a token (523) and four typed moves refused late (481, 485, 757, 846), so `duel-gate --to 400` is enough for `rust.yml`.
+- **The base's `coverage`** fails for `not_opened` in `neue-store/src/start.rs` (B1087): told to the lead.
 - **Next**: what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
