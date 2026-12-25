@@ -293,7 +293,7 @@ fn methods(body: &str) -> Vec<String> {
     }
 }
 
-/// The most calls in one message: a batch of them is one knock at the door. Rust's own.
+/// The most calls in one message: a batch of them is one knock at the door.
 pub const MOST_CALLS: usize = 50;
 
 /// A call being answered, counted while this is held.
