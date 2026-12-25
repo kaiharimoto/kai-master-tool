@@ -70,6 +70,15 @@ function Close-Neue {
   Get-Process NeueMasterTool -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep 3
 }
+# Closed as a person closes it, by the cross in its bar; ended by force where it stays, and which of the two is the answer.
+function Closed-By-Its-Window {
+  $open = @(Get-Process NeueMasterTool -ErrorAction SilentlyContinue)
+  foreach ($one in $open) { $null = $one.CloseMainWindow() }
+  for ($i = 0; $i -lt 60 -and (Get-Process NeueMasterTool -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+  $closed = $open.Count -gt 0 -and -not (Get-Process NeueMasterTool -ErrorAction SilentlyContinue)
+  Close-Neue
+  $closed
+}
 function Check($version, $isKotlin, $what) {
   $held = @(Products)
   if ($held.Count -ne 1) { Fail "$what`: Windows Installer holds $($held.Count) of it" }
@@ -211,9 +220,25 @@ if ($LASTEXITCODE -ne 0) { Fail 'the folder could not be made ready for the Kotl
 $env:SKIKO_RENDER_API = 'SOFTWARE'
 Start-Process $exe
 $read = Asked 'read' $old
-Close-Neue
-if (-not $read.Well) { Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
+if (-not $read.Well) { Close-Neue; Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
 Say $read.Said
+
+# Forward again by hand, as kai's week has it (docs/rust/R8.md, days 1 and 2): the app closed by its own window, the installer alone, which
+# opens nothing, the program opened from its icon on the desktop, and closed by its window.
+if (-not (Closed-By-Its-Window)) { Say 'The Kotlin app did not close by its window in a minute, and was ended' }
+$ended = Install $Rust '/passive' 'by-hand'
+if ($ended -ne 0) { Fail "the Rust app's installer ended with $ended, run by hand" }
+Check $new $false 'The Rust app over it, by its installer alone'
+$icon = @(Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Neue*.lnk')
+if ($icon.Count -ne 1) { Fail "$($icon.Count) icons on the desktop" }
+Start-Process $icon[0].FullName
+$took = Asked 'opened' $new
+if (-not $took.Well) { Write-Host $took.Said; Fail 'the Rust app, opened from its icon, did not take the data over' }
+if (-not (Closed-By-Its-Window)) { Fail 'the Rust app did not close by its own window' }
+Say 'Opened from its icon with every deck, and closed by its own window'
+$ended = Install $Kotlin '/passive' 'and-back'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended after the Rust app's by hand" }
+Check $old $true 'The Kotlin app back once more'
 
 # Keep Neue running, switched on in the Kotlin app: its task and its file at sign-in are found by the Rust app and written anew, never a
 # second beside them, are the Kotlin app's again after the way back, and go when it is switched off.
