@@ -61,7 +61,7 @@ adb shell "chown -R $OWNER /data/data/$APP/databases; restorecon -R /data/data/$
 opened
 tap 'Rehearsal deck'; sleep 2
 adb shell input keyevent KEYCODE_MOVE_END; adb shell input text '%sred'; sleep 2
-stands 'Rehearsal deck red' || fail "the deck was not renamed"
+stands 'text="Rehearsal deck red"' || fail "the deck was not renamed"
 shot 1-renamed
 # Saved already, or copied, it would prove nothing.
 [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "the deck was saved before the crash: $(deck)"
@@ -71,6 +71,7 @@ adb logcat -b crash -c; adb shell am crash $APP
 for _ in $(seq 20); do [ "$(runs)" != "$WAS" ] && break; sleep 1; done
 [ "$(runs)" != "$WAS" ] || fail "it did not crash"
 adb logcat -d -b crash | grep "Process: $APP" > /dev/null || fail "it ended, and Android names no crash of it"
+say "Android's word for it: $(adb logcat -d -b crash | tr -d '\r' | grep -oE 'android\.app\.[A-Za-z$]+(Exception|Error).*' | head -1)"
 [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "the crash changed the deck in the library: $(deck)"
 COPY="$(adb shell ls $FILES/recovered 2> /dev/null | tr -d '\r')"
 grep -qE '^Rehearsal deck red [0-9]{8}-[0-9]{6}\.ydkx$' <<< "$COPY" || fail "the recovered folder holds: ${COPY:-nothing}"
@@ -87,7 +88,8 @@ stands "Your unsaved deck was kept as $COPY in the recovered folder." || fail "t
 shot 3-the-copy-offered
 say "The next start names it"
 tap 'Open'
-stands 'Rehearsal deck red' || fail "Open did not bring the copy in"
+# The name's own field: the note's words hold the name too.
+stands 'text="Rehearsal deck red"' || fail "Open did not bring the copy in"
 stands 'Main 3' || fail "Open brought it in without its three cards"
 shot 4-the-copy-opened
 [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "Open changed the deck in the library: $(deck)"
