@@ -645,7 +645,8 @@ class NeueHolders(
     fun openDeck(id: String) {
         val state = builder
         neue.go(Page.BUILDER)
-        if (id == state.deckId) return
+        // Asked back to the one here: another still on its way does not come (B1143).
+        if (id == state.deckId) return state.stay()
         val owed = state.dirty
         state.load(id, KeepFirst.ALWAYS) { if (owed) decksReload++ }
     }

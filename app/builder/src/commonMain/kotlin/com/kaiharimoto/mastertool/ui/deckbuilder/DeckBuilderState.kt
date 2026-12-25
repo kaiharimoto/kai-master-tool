@@ -1229,8 +1229,9 @@ class DeckBuilderState(
         if (save || deckId != null) scope.launch { if (keepStanding() && mine == requests) asked.then() } else asked.then()
     }
 
-    /** The question put away: the deck stays, and nothing takes its place. */
+    /** The deck stays, and nothing takes its place: the question about it is put away, and a deck still on its way is let go. */
     fun stay() {
+        requests++
         asking = null
     }
 
@@ -1256,12 +1257,17 @@ class DeckBuilderState(
 
     /**
      * What stands here saved, whatever Auto save says, an edit made meanwhile included. False when it could not be, which is
-     * said: then nothing may take its place.
+     * said: then nothing may take its place. A deck that came while it was written is not the one asked for, and is never
+     * saved unasked (B1143): false too, while that one holds anything unsaved.
      */
     suspend fun keepStanding(): Boolean {
+        var asked: String? = null
         while (unkept()) {
+            if (asked != null && deckId != asked) return false
             try {
-                write(standing())
+                val kept = standing()
+                asked = kept.id
+                write(kept)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
