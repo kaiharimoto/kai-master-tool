@@ -408,3 +408,15 @@ fn a_program_that_was_replaced_is_known_by_the_path_it_was_started_at() {
     assert!(ended.status.success() && said.contains("1 passed"), "{said}");
     assert_eq!(fs::read(&copy).expect("read"), b"another");
 }
+
+/// A memory restart chosen in the second after an update's script was begun would open the old build beside the installer.
+#[cfg(unix)]
+#[test]
+fn one_script_at_a_time_waits_for_this_process() {
+    let place = Place::new();
+    let script = place.dir.path().join("nothing.sh");
+    fs::write(&script, "exit 0\n").expect("a script");
+    assert!(!a_script_waits());
+    begin(&script).expect("begun");
+    assert!(a_script_waits());
+}

@@ -13,6 +13,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use neue_core::edition::{self, Edition};
 use neue_core::operator::{operator_log, unattended};
@@ -108,7 +109,18 @@ fn begin(script: &Path) -> Result<(), String> {
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
-    command.spawn().map(|_| ()).map_err(|why| format!("the script could not be started: {why}"))
+    command.spawn().map_err(|why| format!("the script could not be started: {why}"))?;
+    WAITS.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+/// Whether a script has been begun that waits for this program to go.
+static WAITS: AtomicBool = AtomicBool::new(false);
+
+/// Whether a script waits for this program to go, and starts the app itself when it has done its work (Kotlin's `OneHandOver`). The
+/// app started again beside it would open in the middle of the installer's work.
+pub fn a_script_waits() -> bool {
+    WAITS.load(Ordering::SeqCst)
 }
 
 /// A folder a variable names, whole.

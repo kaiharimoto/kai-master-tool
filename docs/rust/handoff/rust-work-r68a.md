@@ -434,3 +434,12 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   server, where the shell cannot stand. `/d` keeps what the computer runs in every shell from moving it. An `&` in a server's path is still open.
 - **If `chcp` wavers on Windows** (it is said to make a script unsteady), the paths go over as environment variables and the script is ASCII.
 - **Not covered there**: a real `.msi`, `schtasks`, and an account that has such a name.
+
+## A restart beside an update's script (B1102)
+
+- **The scripts do not know of one another**, by number or by name: that they now find the old build by its number changed nothing here. Only the app
+  can keep it to one, and it did not in the seconds in which it closes.
+- **Once the new build runs**, a restart of it does no harm: the update's script finds `alive.json` within five seconds, and the restart leaves that file as it is.
+  The restart's hold on the keeper may be let go of early by the update's; a second start then ends by itself (`InstanceLock`).
+- **While the new build has not said it is alive**, nobody can ask it for a restart through the desk where the server was open before, since then its server is not open yet.
+- `WinScripts`' *restart-beside-update* begins both on purpose and says what came of it. It cannot fail the job, and has not run yet.

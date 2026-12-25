@@ -429,6 +429,25 @@ public class WinScripts {
         return s.result();
     }
 
+    /**
+     * A restart's script and an update's, both waiting for the same old build, as if the app had begun both. The scripts do not know of
+     * one another: only the app keeps it to one (`OneHandOver`). Told, and held to nothing: why that is needed.
+     */
+    static Result bothAtOnce() throws Exception {
+        Scene s = new Scene("restart-beside-update");
+        s.standIn("alive");
+        s.stubMsiexec();
+        Process old = s.oldBuild(5);
+        s.script("restart.cmd", old.pid());
+        Process restart = new ProcessBuilder("cmd", "/d", "/c", ".\\restart.cmd").directory(s.dir.toFile())
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        Duration took = s.run(s.script("update.cmd", old.pid()), aliveSeconds + 120, true);
+        s.seen.add("the update " + (took == null ? "never ended" : "ended in " + took.toSeconds() + " s") + ", the restart " + (restart.isAlive() ? "never ended" : "ended"));
+        s.seen.add("the app was started " + s.starts().size() + " times; the installer: " + s.read("msiexec.log").trim().replace("\r\n", ", "));
+        s.seen.add("update.log: " + s.read("update.log").trim().replace("\r\n", ", "));
+        return s.result();
+    }
+
     /** Keep Neue running's check, as the scheduled task runs it (`wscript //B`), in each state of the quit file. */
     static Result keeper() throws Exception {
         Scene all = new Scene("keeper");
@@ -479,7 +498,8 @@ public class WinScripts {
             new Named("update-alive", WinScripts::updateAlive), new Named("update-silent", WinScripts::updateSilent),
             new Named("update-installer-fails", WinScripts::updateInstallerFails), new Named("restart", WinScripts::restart),
             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
-            new Named("manual", WinScripts::manual), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused)));
+            new Named("manual", WinScripts::manual), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused),
+            new Named("restart-beside-update", WinScripts::bothAtOnce)));
         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
         List<Named> plain = new ArrayList<>(scenes);
         plain.add(new Named("unmended", WinScripts::unmended));
