@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B960 to B969.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B966 to B969.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -147,3 +147,8 @@
 - **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.
 - **B950** is mended in Rust alone, its list in `docs/rust/bugs/B950.md`. A sentence that sends to Settings names the family, the topic and
   the row; `settings_places` (neue-lanes) reads them all. One that stands in a studio's picture is made by `places::to`.
+- **The Lounge's first minute on a phone** was drawn from the empty page to the first turn, upright (360 dp): B961 to B965. Lying down only to the
+  deck's editor. Kotlin's `:guest` does not compile here (its browser libraries are not on the machine): a copy of `DecksPage.kt` in
+  `:neue`'s tests, with `chooseText` and `saveText` stubbed, compiles and draws it.
+- **Phones at 130 %** were scanned, every scene of the studio's: B960 is mended. Left to look at from it: Log in the table's bar and Solve in the
+  replay's (told to hunt/duel), Training on the Mapper (4 dp), Groups in zen (0 dp), *Points cap* and *kept by N boards*.
