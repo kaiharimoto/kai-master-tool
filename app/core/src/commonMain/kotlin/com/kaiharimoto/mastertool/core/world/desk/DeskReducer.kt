@@ -25,6 +25,7 @@ internal object DeskReducer {
         DeskOp.MinimiseAll -> DeskStep(d.copy(windows = d.windows.map { it.copy(minimised = true) }, front = null))
         DeskOp.PutAway -> DeskStep(d.windows.filterNot { it.kept }.fold(d) { acc, w -> close(acc, w.app, person = true) })
         is DeskOp.MoveIcon -> DeskStep(moveIcon(d, op))
+        DeskOp.TidyIcons -> DeskStep(d.copy(icons = emptyList()))
         is DeskOp.TurnStart -> DeskStep(d.copy(turn = d.turn + 1, working = true, ai = null, closedThisTurn = emptySet(), facts = TurnFacts()))
         is DeskOp.Arrive -> arrive(d, op, area)
         DeskOp.AiShowed -> DeskStep(d.copy(facts = d.facts.copy(pages = true)))

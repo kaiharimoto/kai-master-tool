@@ -86,8 +86,13 @@ impl Page for Decks {
         app.with(|library: &mut Library, app| {
             library.finding = false;
             library.hovered = None;
+            // Come to again, it shows every deck from the first.
+            library.filter = Field::default();
+            library.tag = None;
             library.read(app);
         });
+        app.scrolls.remove(LIST);
+        app.scrolls.remove(TAGS);
     }
 
     fn close(&mut self, app: &mut App) {
@@ -118,6 +123,10 @@ impl Page for Decks {
         if what == Unwind::Focus {
             app.with(|library: &mut Library, _| library.finding = false);
         }
+    }
+
+    fn rests(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
+        app.with(|library: &mut Library, _| hover(library, under(drawn, at)).redraw)
     }
 
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
@@ -459,7 +468,10 @@ impl Sheet<'_> {
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
             // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));
-            return parts::empty(self.kit, "Nothing yet.", line, Some(new));
+            // On a phone lying down its one action stood under the page's foot (B313).
+            let scrolls = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(LIST));
+            let said = parts::empty(self.kit, "Nothing yet.", line, Some(new));
+            return said.outside(vec![Modifier::FillMaxSize, scrolls]).named(LIST);
         }
         let found = self.library.found();
         if found.is_empty() {
@@ -480,7 +492,7 @@ impl Sheet<'_> {
             let seen = top + tall > from - room.1 && top < from + 2 * room.1;
             top += tall;
             lines.push(if seen {
-                self.row(at, &decks[at], cards)
+                self.row(at, &decks[at], cards, room.0)
             } else {
                 Node::space().with(Modifier::Height(tall)).with(Modifier::FillMaxWidth)
             });
@@ -612,7 +624,13 @@ impl Sheet<'_> {
         Node::row(0, Bias::CENTER, said)
     }
 
-    fn row(&self, at: usize, stored: &StoredDeck, cards: &[String]) -> Node {
+    /// How wide the tags' column is in a list `width` pixels wide: half of what the covers, the counts and the date leave.
+    fn tags_wide(&self, width: i32) -> i32 {
+        let kept = self.covers_wide() + self.kit.px(COUNTS) + self.kit.px(CHANGED) + 2 * self.margin();
+        (width - kept - 4 * self.px(tokens().grid.gutter)) / 2
+    }
+
+    fn row(&self, at: usize, stored: &StoredDeck, cards: &[String], width: i32) -> Node {
         let (kit, grid) = (self.kit, tokens().grid);
         let id = stored.entry.id.as_str();
         let mut columns = vec![self.covers(stored), self.named(at, stored, cards).weighted(1.0, true)];
@@ -630,7 +648,10 @@ impl Sheet<'_> {
             if self.touch {
                 cell.push(more());
             } else if self.library.hovered.as_deref() == Some(id) {
-                cell.push(self.actions(id));
+                // In a window with no room for all of them, More holds them, or the last had no width (B312).
+                let actions = self.actions(id);
+                let taken = measure(&actions, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+                cell.push(if taken <= self.tags_wide(width) { actions } else { more() });
             }
             columns.push(Node::stack((Bias::END, Bias::START), cell).weighted(1.0, true));
             let age = kit.words_line(&self.age(stored), false, TextAlign::Right);
@@ -650,7 +671,8 @@ impl Sheet<'_> {
         let (wide, high) = (self.kit.px(COVER.0), self.kit.px(COVER.1));
         let most = if self.phone { 1 } else { deck_covers::MAX };
         let face = |card: &&Card| {
-            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, Shown::default())
+            let shown = Shown { corner: self.app.builder.plainly(card), ..Shown::default() };
+            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, shown)
         };
         let faces: Vec<Node> = self.faces(stored).iter().take(most).map(face).collect();
         let row = Node::row(self.px(tokens().grid.unit * 2), Bias::START, faces);

@@ -5,8 +5,8 @@
 //! Parity lanes: `operator-scripts`, and `crash-loop` for [`crash_loop`].
 
 use super::operator_log::OperatorAlive;
+use crate::kotlin;
 use crate::kotlin::regex::Regex;
-use crate::kotlin::{self, NumberFormatError};
 use crate::kotlinx::Map;
 use crate::update::AppVersion;
 use crate::update::mac_install::{self, quote};
@@ -527,26 +527,19 @@ pub fn schema_change(notes: &str) -> Option<&str> {
 }
 
 /// `schemaChanges(notes, from, to)`: every release after one version up to another whose notes say so, with the line.
-///
-/// # Errors
-///
-/// Where Kotlin throws: a version with a number too long to be read.
-pub fn schema_changes(
-    notes: &Map<String, String>,
-    from: &str,
-    to: &str,
-) -> Result<Vec<(String, String)>, NumberFormatError> {
+#[must_use]
+pub fn schema_changes(notes: &Map<String, String>, from: &str, to: &str) -> Vec<(String, String)> {
     let mut out: Vec<(AppVersion, String, String)> = Vec::new();
     for (v, n) in &notes.0 {
-        if AppVersion::is_newer(from, v)?
-            && !AppVersion::is_newer(to, v)?
+        if AppVersion::is_newer(from, v)
+            && !AppVersion::is_newer(to, v)
             && let Some(line) = schema_change(n)
         {
-            out.push((AppVersion::parse(v)?, v.clone(), line.to_string()));
+            out.push((AppVersion::parse(v), v.clone(), line.to_string()));
         }
     }
     out.sort_by(|a, b| a.0.compare(&b.0));
-    Ok(out.into_iter().map(|(_, v, line)| (v, line)).collect())
+    out.into_iter().map(|(_, v, line)| (v, line)).collect()
 }
 
 /// `busyWords(busy)`: what runs now, for an update or a restart to wait on or refuse with.

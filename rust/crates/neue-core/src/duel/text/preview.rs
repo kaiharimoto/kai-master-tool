@@ -68,8 +68,8 @@ pub fn of(text: &str, parsed: Parsed, s: &Rc<DuelState>, eyes: Eyes<'_>) -> Resu
         Parsed::Problem(p) => {
             let fixes = match &p.query {
                 Some(q) => p.choices.iter().map(|c| replace_words(text, q, &kotlin::lowercase(c))).collect(),
-                None => Ok(Vec::new()),
-            }?;
+                None => Vec::new(),
+            };
             return Ok(Preview {
                 ok: false,
                 problem: Some(p.text.clone()),
@@ -133,15 +133,13 @@ fn chrome(ui: &Ui, s: &DuelState, eyes: Eyes<'_>) -> String {
 ///
 /// # Errors
 /// Where lower case has more letters than the text, Kotlin's cut runs past its end.
-fn replace_words(text: &str, q: &str, with: &str) -> Result<String, Thrown> {
-    let (whole, lower, needle) = (units(text), units(&kotlin::lowercase(text)), units(&kotlin::lowercase(q)));
-    let last = (0..=lower.len().saturating_sub(needle.len())).rev().find(|i| lower[*i..].starts_with(&needle));
-    let Some(i) = last else { return Ok(text.to_string()) };
-    let end = i + kotlin::length(q);
-    if end > whole.len() {
-        return Err(Thrown::INDEX);
-    }
-    Ok(format!("{}{with}{}", unit_slice(&whole, 0, i), unit_slice(&whole, end, whole.len())))
+fn replace_words(text: &str, q: &str, with: &str) -> String {
+    // Letter by letter, never on a text made lower case: "\u{130}" is two letters then, and the place found another's.
+    let (whole, needle) = (units(text), units(q));
+    let same = |i: &usize| whole[*i..].iter().zip(&needle).all(|(a, b)| kotlin::unit_equals_ignore_case(*a, *b));
+    let last = whole.len().checked_sub(needle.len()).and_then(|most| (0..=most).rev().find(same));
+    let Some(i) = last else { return text.to_string() };
+    format!("{}{with}{}", unit_slice(&whole, 0, i), unit_slice(&whole, i + needle.len(), whole.len()))
 }
 
 /// The heads whose move says what it was read as, nothing of the cards it reads.
@@ -417,7 +415,7 @@ fn phrase(
         DuelAction::EndTurn => "End the turn".to_string(),
         DuelAction::Propose(a) if a.end => "Ask to end the turn".to_string(),
         DuelAction::Propose(a) => {
-            format!("Ask for the {} Phase", a.phase.map_or("null", crate::board::board_card::DuelPhase::label))
+            a.phase.map_or_else(|| "Ask for another phase".into(), |p| format!("Ask for the {} Phase", p.label()))
         }
         DuelAction::Decline(_) => "Not yet".to_string(),
         DuelAction::Lock(a) => format!("Lock: {}", a.text),

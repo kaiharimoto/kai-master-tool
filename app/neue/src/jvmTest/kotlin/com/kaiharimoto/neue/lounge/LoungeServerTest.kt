@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAddress
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeCodec
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
@@ -15,6 +16,7 @@ import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -22,11 +24,19 @@ import java.net.http.HttpResponse
 import java.net.http.WebSocket
 import java.nio.file.Files
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -68,13 +78,13 @@ class LoungeServerTest {
     )
 
     /** A friend's socket: what it hears, queued. */
-    private inner class Friend(cookie: String?, origin: String? = base) {
+    private inner class Friend(cookie: String?, origin: String? = base, at: Int = port) {
         val heard = LinkedBlockingQueue<LoungeWire>()
         val closed = LinkedBlockingQueue<Int>()
         val ws: WebSocket = http.newWebSocketBuilder().apply {
             cookie?.let { header("Cookie", it) }
             origin?.let { header("Origin", it) }
-        }.buildAsync(URI("ws://127.0.0.1:$port/ws"), object : WebSocket.Listener {
+        }.buildAsync(URI("ws://127.0.0.1:$at/ws"), object : WebSocket.Listener {
             private val buffer = StringBuilder()
             override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
                 buffer.append(data)
@@ -174,6 +184,18 @@ class LoungeServerTest {
         runCatching { ash.say(LoungeWire.Decks) }
         assertNotNull(ash.closed.poll(5, TimeUnit.SECONDS), "and so was the socket it opened")
         assertEquals(204, known(cookie()))
+    }
+
+    /** The app closed and opened again knows nobody: a page that comes back is told so by the code its own test goes by. */
+    @Test
+    fun aDoorOpenedAnewAsksForThePasscodeAgain() {
+        val c = cookie()
+        server.stop()
+        server.start(port, lan = false)
+        val back = Friend(c)
+        val me = http.send(HttpRequest.newBuilder(URI("$base/api/me")).header("Cookie", c).build(), HttpResponse.BodyHandlers.discarding()).statusCode()
+        assertTrue(LoungeAuth.asksAgain(assertNotNull(back.closed.poll(5, TimeUnit.SECONDS)), me))
+        Friend(cookie()).run { say(LoungeWire.Hi(nick = "Ash")); next<LoungeWire.Welcome>() }
     }
 
     @Test
@@ -395,6 +417,108 @@ class LoungeServerTest {
         rin.say(LoungeWire.Enter(d.room))
         val chat = rin.next<LoungeWire.Chat> { it.room == d.room }
         assertTrue(chat.lines.any { it.nick == "Kim" && it.text == "Nice opener" })
+    }
+
+    /** A page on a slow line: it reads one message, and then nothing until it [reads] on. */
+    private inner class Slow(at: Int, cookie: String = cookie()) : WebSocket.Listener {
+        val lines = LinkedBlockingQueue<Int>()
+        val ended = CountDownLatch(1)
+        private val buffer = StringBuilder()
+        @Volatile private var reads = false
+        val ws: WebSocket = http.newWebSocketBuilder().header("Cookie", cookie).header("Origin", "http://127.0.0.1:$at")
+            .buildAsync(URI("ws://127.0.0.1:$at/ws"), this).get(5, TimeUnit.SECONDS)
+
+        override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+            buffer.append(data)
+            if (last) {
+                (LoungeCodec.decode(buffer.toString()) as? LoungeWire.Said)?.let { lines.add(it.text.substringBefore(' ').toInt()) }
+                buffer.setLength(0)
+            }
+            if (reads) webSocket.request(1)
+            return null
+        }
+        override fun onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? { ended.countDown(); return null }
+        override fun onError(webSocket: WebSocket, error: Throwable) = ended.countDown()
+
+        fun reads() { reads = true; ws.request(1) }
+    }
+
+    /** Lines of kai's in the lobby, each with its number, as fast as they can be said. */
+    private fun saysMany(lines: Int) = runBlocking(Dispatchers.Main) {
+        val kai = host.open(out = {}, close = {})
+        host.hostJoin(kai, "kai")
+        repeat(lines) { kai.hear(LoungeWire.Say("$it " + "a long line ".repeat(30))) }
+    }
+
+    /** It held the window for two seconds with a friend there (B986). */
+    @Test
+    fun theLoungeClosesWithoutHoldingTheWindow() {
+        val at = ServerSocket(0).use { it.localPort }
+        val hash = LoungeAuth.hash(passcode!!, ByteArray(16) { it.toByte() }, iterations = 1_000)
+        assertEquals(null, LoungeDoor.open(host, LoungePrefs(port = at), { Result.success(hash) }, { emptyList() }, { null }, dir.resolve("art")))
+        fun knocks() = http.send(
+            HttpRequest.newBuilder(URI("http://127.0.0.1:$at/api/enter")).POST(HttpRequest.BodyPublishers.ofString("""{"passcode":"$passcode"}""")).build(),
+            HttpResponse.BodyHandlers.ofString(),
+        ).headers().firstValue("Set-Cookie").get().substringBefore(';')
+        val ash = Friend(knocks(), "http://127.0.0.1:$at", at)
+        ash.say(LoungeWire.Hi(nick = "Ash"))
+        ash.next<LoungeWire.Welcome>()
+        val ran = AtomicInteger()
+        var longest = 0L
+        runBlocking(Dispatchers.Main) {
+            host.shutdown()
+            val closes = launch(start = CoroutineStart.UNDISPATCHED) { LoungeDoor.close() }
+            // Said after the goodbye, it is heard by nobody.
+            ash.ws.sendText(LoungeCodec.encode(LoungeWire.Hi(nick = "Ash")), true)
+            var last = System.nanoTime()
+            while (closes.isActive) {
+                delay(10)
+                longest = maxOf(longest, (System.nanoTime() - last) / 1_000_000).also { last = System.nanoTime() }
+                ran.incrementAndGet()
+            }
+        }
+        assertEquals("kai closed the Lounge", ash.next<LoungeWire.Rejected>().reason)
+        assertEquals(emptyList(), host.lounge.members, "nobody is in it again")
+        assertTrue(ran.get() > 0 && longest < 1_000, "the window went on ${ran.get()} times, and waited $longest ms at most")
+        assertFailsWith<java.net.ConnectException>("closed, once it says so") { Socket("127.0.0.1", at).close() }
+    }
+
+    @Test
+    fun aFriendOnASlowLineMissesNothing() {
+        val ash = Slow(port)
+        ash.ws.sendText(LoungeCodec.encode(LoungeWire.Hi(nick = "Ash")), true).get(5, TimeUnit.SECONDS)
+        Thread.sleep(500)
+        saysMany(20_000)
+        ash.reads()
+        repeat(20_000) { assertEquals(it, ash.lines.poll(10, TimeUnit.SECONDS), "every line, in its order") }
+    }
+
+    @Test
+    fun aPageTooFarBehindIsLetGoOfAndKnownToBe() {
+        val at = ServerSocket(0).use { it.localPort }
+        val small = LoungeServer(
+            host, { Result.success(LoungeAuth.hash(passcode!!, ByteArray(16) { i -> i.toByte() }, iterations = 1_000)) }, { emptyList() }, { null },
+            dir.resolve("art"), { null }, behind = 100_000,
+        )
+        small.start(at, lan = false)
+        try {
+            val r = http.send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:$at/api/enter")).POST(HttpRequest.BodyPublishers.ofString("""{"passcode":"$passcode"}""")).build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+            val ash = Slow(at, r.headers().firstValue("Set-Cookie").get().substringBefore(';'))
+            ash.ws.sendText(LoungeCodec.encode(LoungeWire.Hi(nick = "Ash")), true).get(5, TimeUnit.SECONDS)
+            Thread.sleep(500)
+            saysMany(20_000)
+            val until = System.currentTimeMillis() + 10_000
+            while (host.lounge.members.any { it.nick == "Ash" && it.online } && System.currentTimeMillis() < until) Thread.sleep(50)
+            assertEquals(listOf(false), host.lounge.members.filter { it.nick == "Ash" }.map { it.online }, "gone, and known to be")
+            // It hears of it once it reads on, and so comes back.
+            ash.reads()
+            assertTrue(ash.ended.await(10, TimeUnit.SECONDS), "told that the line is over")
+        } finally {
+            small.stop()
+        }
     }
 
     @Test

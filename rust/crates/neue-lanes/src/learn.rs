@@ -2,8 +2,8 @@
 //! does. A text is folded in the fixtures (forty or more of one character on end are the character and how many), so a
 //! runner's input is unfolded before it is asked ([`asked`]) and its answer folded after.
 
+use crate::sums as sha256;
 use neue_core::kotlin;
-use neue_core::sync::sha256;
 use serde_json::{Map, Value, json};
 
 /// A lane's answer: `answer` asked of the input as it was before it was folded, and folded again.

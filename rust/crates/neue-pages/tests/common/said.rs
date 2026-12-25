@@ -239,9 +239,36 @@ fn hashed(text: &str) -> String {
     out
 }
 
+/// `text` with the time put into each run a World keeps that says none: one of less than a millisecond is kept without it,
+/// since that is the field's default, and whether a run is that quick is the computer's doing.
+fn at_once(text: &str) -> String {
+    let mut runs = text.split("\"run\":{");
+    let mut out = runs.next().unwrap_or_default().to_string();
+    for run in runs {
+        // The fields that are written before the time.
+        let mut from = 0;
+        for field in ["\"lang\":\"", "\"path\":\""] {
+            if let Some(end) = run[from..].strip_prefix(field).and_then(|rest| rest.find("\",")) {
+                from += field.len() + end + 2;
+            }
+        }
+        if run[from..].starts_with("\"ok\":false,") {
+            from += "\"ok\":false,".len();
+        }
+        let (before, after) = run.split_at(from);
+        let time = match after {
+            _ if after.starts_with("\"ms\":") => "",
+            _ if after.starts_with('}') => "\"ms\":0",
+            _ => "\"ms\":0,",
+        };
+        out += &format!("\"run\":{{{before}{time}{after}");
+    }
+    out
+}
+
 /// `text` with how long a run took left out: a World's "in 12 ms", the Mapper's "engine moves in 0.6 s", `"ms":12`.
 fn took(text: &str) -> String {
-    let mut out = text.to_string();
+    let mut out = at_once(text);
     for (before, after) in [("in ", &[" ms"][..]), ("engine moves in ", &[" s"][..]), ("\"ms\":", &[",", "}"][..])] {
         let mut parts = out.split(before);
         let mut said = parts.next().unwrap_or_default().to_string();

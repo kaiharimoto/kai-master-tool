@@ -7,10 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::Scope;
 use std::time::Duration;
 
-use neue_core::ai::swarm::campaign::{Campaign, PAUSED};
+use neue_core::ai::swarm::campaign::{Campaign, PAUSED, RUNNING};
 use neue_core::ai::swarm::campaign_decisions as decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, UNIT_QUEUED, UnitView, kinds};
-use neue_core::ai::swarm::failover::{self, Choice, Conn, PATIENCE_MS};
+use neue_core::ai::swarm::failover::{self, Choice, Conn, PATIENCE_MS, for_review};
 use neue_core::ai::swarm::gap_board::{self, GapBoard};
 use neue_core::ai::swarm::keep::draft::{Draft, OPEN, UNDONE, WAITING};
 use neue_core::ai::swarm::progress_chapter;
@@ -45,11 +45,29 @@ impl Swarms {
         c.quiet.is_some_and(|q| q.quiet(self.0.home.local(self.now()).hour))
     }
 
+    /// `reviewTurn(c)`: it begins to wait for the person's review, or goes on ([`for_review`]): a line of its log, and one quiet
+    /// note as it begins. The line is written first: with none of it kept the note would come again at every step.
+    fn review_turn(&self, c: &Campaign) -> Result<(), String> {
+        let waiting = for_review::held(&self.drafts_of(&c.id));
+        let Some(turn) = for_review::turn(&self.log_known(&c.id)?, waiting) else { return Ok(()) };
+        let (words, most) = (for_review::words(RUNNING, waiting), for_review::MOST);
+        self.append(&c.id, CampaignEntry { why: words.clone(), ..self.entry(turn) })?;
+        if words.is_empty() {
+            self.0.home.note(&format!("campaign {} goes on: fewer than {most} drafts wait for review", c.id));
+        } else {
+            self.0.home.note(&format!("campaign {} waits: {waiting} drafts to review", c.id));
+            let name = &c.name;
+            self.0.home.tells(&format!("{name}. {words}. It starts nothing new until fewer than {most} wait."));
+        }
+        Ok(())
+    }
+
     /// `tick(scope, c, v)`.
     pub(super) fn tick<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), Cut> {
         if self.quiet(c) {
             return Ok(());
         }
+        self.review_turn(c)?;
         let log = self.log_known(&c.id)?;
         let began = log.iter().rev().find(|e| e.kind == kinds::CYCLE_BEGAN).map(|e| e.at);
         let lasts = i64::from(c.cycle_hours) * 3_600_000;
@@ -88,10 +106,10 @@ impl Swarms {
         if running >= lanes {
             return Ok(());
         }
-        // Past the advisor's backlog only units that need no model start; and none writes while a sitting of the deck's exam
-        // reads what it would write.
+        // Past the advisor's backlog, or while too much waits for the person, only units that need no model start; and none
+        // writes while a sitting of the deck's exam reads what it would write.
         let backlog = failover::waiting(&self.drafts_of(&c.id));
-        let writing = failover::writing_allowed(backlog, c) && !self.0.home.sitting(&c.deck);
+        let writing = failover::writing_allowed(backlog, c) && !self.reviewing(&c.id) && !self.0.home.sitting(&c.deck);
         let read = held(&self.0.campaigns.cycle).get(&c.id).cloned();
         let Some((parts, ratings)) = read else { return Ok(()) };
         // The seminar first: while any part of it is unread, a unit that reads it goes ahead of the allocation.
@@ -452,7 +470,7 @@ impl Swarms {
         // The planner on the first step of the keeper's order that answers, once a cycle: remembered in the log, so that a
         // restart does not ask it again.
         let planned = self.log_known(&c.id)?.iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
-        if let Some(on) = self.decider(c).filter(|_| !planned) {
+        if let Some(on) = self.decider(c).filter(|_| !planned && !self.reviewing(&c.id)) {
             // In the log before it is asked: on a disk that takes nothing no model is paid for an answer nobody could keep.
             let why = "the planner is asked".to_string();
             self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;

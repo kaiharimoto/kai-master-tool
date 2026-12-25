@@ -72,7 +72,7 @@ pub fn stream(input: &Value) -> Value {
 fn turn(input: &Value) -> Vec<BackendEvent> {
     let model = text(input, "model");
     let said = text(input, "text");
-    let failed = |why: &Wrong| anthropic_stream::failed(why, model);
+    let failed = |why: &Wrong| anthropic_stream::failed(why, model, input["base"].as_str());
     if flag(input, "refused") {
         return vec![failed(&anthropic_stream::broken_off("Request failed"))];
     }

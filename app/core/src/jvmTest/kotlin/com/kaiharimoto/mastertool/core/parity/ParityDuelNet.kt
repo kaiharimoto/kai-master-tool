@@ -331,6 +331,8 @@ internal object ParityDuelNet {
                 val few = some(all, 16).flatMap { r -> naming(seat, r, mine) }
                 add(resolved("a guest's moves: $name, seat $seat", g, seat, (if ("leak" in name || "other" in name) every else emptyList()) + few + plain(seat, g.state.cards.size)))
             }
+            val numbered = A.game(T.main)
+            for (seat in 0..1) add(resolved("a guest's token and lock that bring numbers, seat $seat", numbered, seat, listOf(listOf(DuelAction.Token(seat, T.zone(seat, ZoneKind.MONSTER, 4), uid = 7), DuelAction.Lock(seat, "x", id = 9)), listOf(DuelAction.Token(seat, T.zone(7, ZoneKind.MONSTER, 4), name = "Made-up")))))
             for ((name, g) in tables) for (seat in 0..1) {
                 add(late("a move that comes late: $name, seat $seat", g, seat))
                 add(settled("a card its player does not know: $name, seat $seat", g, seat))

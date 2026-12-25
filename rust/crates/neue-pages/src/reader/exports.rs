@@ -399,7 +399,7 @@ pub(crate) fn deck_fit(
     if !book.home.enabled || !blocks.into_iter().any(overview) {
         return None;
     }
-    let FittedDeck { deck, groups, shown } = fitted;
+    let FittedDeck { deck, groups, shown, .. } = fitted;
     let Deck { main, extra, side } = deck;
     let mut ids: Vec<(String, i32)> = Vec::new();
     for id in main.iter().chain(extra).chain(side) {

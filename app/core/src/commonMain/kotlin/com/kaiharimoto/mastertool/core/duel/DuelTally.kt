@@ -58,8 +58,11 @@ object DuelTally {
                     if (card != null && to is Place.Zone && (to.kind == ZoneKind.MONSTER || to.kind == ZoneKind.EMZ) && from !is Place.Zone && from != null) {
                         val seat = to.seat.coerceIn(0, 1)
                         val fromHand = from is Place.Pile && from.kind == PileKind.HAND
-                        if (fromHand && (a.how == "normal" || a.how == "tribute" || a.how == "set" || (a.how == null && DuelVerbs.kindOf(card, catalog) == CardKind.MONSTER))) normal[seat]++
-                        else if (DuelVerbs.kindOf(card, catalog).let { it == CardKind.MONSTER || it == CardKind.EXTRA_MONSTER }) special[seat]++
+                        val kind = DuelVerbs.kindOf(card, catalog)
+                        // A card put there face-down counts as a monster whatever it is: left out, the count would tell it is none.
+                        val down = a.pos?.faceUp == false
+                        if (fromHand && (a.how == "normal" || a.how == "tribute" || a.how == "set" || (a.how == null && (down || kind == CardKind.MONSTER)))) normal[seat]++
+                        else if (down || kind == CardKind.MONSTER || kind == CardKind.EXTRA_MONSTER) special[seat]++
                     }
                 }
                 is DuelAction.Token -> special[a.to.seat.coerceIn(0, 1)]++

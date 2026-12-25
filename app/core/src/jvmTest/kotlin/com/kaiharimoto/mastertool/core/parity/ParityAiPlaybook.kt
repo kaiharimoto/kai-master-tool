@@ -189,7 +189,7 @@ internal object ParityAiPlaybook {
         val folds = listOf(
             Triple("line-1", listOf("line-20"), "nothing new"), Triple("line-1", listOf("line-21"), "needs more"), Triple("line-1", listOf("line-22"), "the same"), Triple("line-20", listOf("line-1"), "takes the steps"),
             Triple("line-20", listOf("line-21", "line-1"), "the first that has it"), Triple("line-1", listOf("line-21", "line-23", "line-21"), "one twice"), Triple("LINE-1", listOf("line-1", " line-20 "), "itself by another case"),
-            Triple("line-1", listOf(" line-1"), "itself with a space"), Triple("line-1", listOf("line-1"), "itself"), Triple("line-1", emptyList(), "none"), Triple("line-1", listOf("line-99"), "unknown"), Triple("line-99", listOf("line-1"), "unknown keep"),
+            Triple("line-1", listOf(" line-1"), "itself with a space"), Triple("line-1", listOf("LINE-1 ", "line-20"), "itself with a space, beside another"), Triple(" line-1", listOf("line-1"), "the kept one with a space"), Triple("line-1", listOf("line-1"), "itself"), Triple("line-1", emptyList(), "none"), Triple("line-1", listOf("line-99"), "unknown"), Triple("line-99", listOf("line-1"), "unknown keep"),
             Triple("line-1", listOf("decision-2"), "another kind"), Triple("decision-2", listOf("decision-24"), "a decision"), Triple("decision-24", listOf("decision-2"), "a decision back"), Triple("card-3", listOf("card-25"), "past the cap"), Triple("card-26", listOf("card-3"), "into an empty one"),
         )
         a.ask("merge", "merge", "book" to text(twins), "folds" to folds.map { (keep, fold, what) -> mapOf("keep" to keep, "fold" to fold, "what" to what) }) {

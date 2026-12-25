@@ -409,12 +409,14 @@ draw by the processor; Kotlin's own window on a desk draws by the graphics card.
 | world | 17 → 14 | 6 → 4 | 6 → 6 | 7 | 69 / 7 (launcher) | 9 / 7 |
 | zen | 212 → 164 | 99 → 80 | 112 → 79 | 32 | 281 / 93 (coming) | 50 / 28 |
 
-Five of Kotlin's states ran out of memory at this size and one had no picture; their pages have another state here, or none.
+Seven of Kotlin's states did not finish at this size, the ones looked at for want of memory; their pages have another state here, or none. A 0 is a
+place where nothing asked to be drawn. The art of `foil` and all of `zen` were not touched between the two runs: what moved there is the machine.
 
 Mended, the same to the pixel:
 
 - **A move that changes the caption alone** laid the whole page out. It is painted over the page, and asks for that alone now (`tests/notch.rs`, 18
-  pages held to being laid out afresh). It is most moves over anything that can be pressed.
+  pages held to being laid out afresh). It is most moves over anything that can be pressed. Another builder's work did the same for the window's own
+  chrome meanwhile (`tests/laid_once.rs`); theirs is kept there, and this adds the builder's cards.
 - **A notch over the pool** laid it out twice.
 - **Material's window** was filled with paper, and then covered whole by its picture; and the app's own window was wiped before every frame that
   paints all of it (33 MB at this size; that one is not in the table, which has no window).

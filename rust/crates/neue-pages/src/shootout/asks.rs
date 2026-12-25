@@ -297,7 +297,7 @@ impl Shootouts {
 
     /// Ai reads the deck on the page (`ask`): its answer kept, and the bench built again from it.
     pub fn ask_to_read(&mut self, app: &mut App) {
-        let (Some((deck, opponent)), Some(input)) = (self.target(app), self.input.clone()) else { return };
+        let (Some((deck, opponent)), Some(input)) = (self.target(), self.input.clone()) else { return };
         if self.is_reading() {
             return;
         }
@@ -361,7 +361,7 @@ impl Shootouts {
             app.note(format!("The reading could not be written: {why}"));
             return true;
         }
-        if self.target(app) == Some((deck, opponent)) {
+        if self.target() == Some((deck, opponent)) {
             // The bench is built again from it, but never under a session's feet, or an exam's.
             self.came = Reread::Files;
         }
@@ -545,7 +545,7 @@ impl Shootouts {
 
     /// When the rubric's file last changed, a little late rather than early.
     fn rubric_at(&self, app: &App) -> Option<i64> {
-        let (deck, opponent) = self.target(app)?;
+        let (deck, opponent) = self.target()?;
         let file = app.folder.as_ref()?.file_path(&shootout_paths::rubric(&deck, opponent.as_deref())).ok()?;
         let since = file.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
         rubric::file_time(i64::try_from(since.as_millis()).ok()?)
