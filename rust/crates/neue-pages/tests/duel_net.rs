@@ -1405,10 +1405,13 @@ fn spoilt(socket: table::Socket, mut hears: table::Hears) -> Result<table::Says,
             left -= 1;
             for n in 0..hurt::cases(12) {
                 let bad = if n % 12 == 11 { hurt::large(&mut dice, good) } else { hurt::bad(&mut dice, good, good) };
-                // An end that is well said is an end.
-                let ends =
-                    |wire: &Wire| matches!(wire, Wire::Bye | Wire::Rejected(_) | Wire::Welcome(_) | Wire::TakeBack(_));
-                if !duel_wire::decode(&bad).as_ref().is_some_and(ends) {
+                // An end that is well said is an end, and a greeting that is well said takes the seat: whoever greets the
+                // host after it is turned away.
+                let counts = |wire: &Wire| {
+                    let ends = matches!(wire, Wire::Bye | Wire::Rejected(_) | Wire::Welcome(_) | Wire::TakeBack(_));
+                    ends || matches!(wire, Wire::Hello(_))
+                };
+                if !duel_wire::decode(&bad).as_ref().is_some_and(counts) {
                     hears(Ok(bad));
                 }
             }
@@ -1427,6 +1430,15 @@ fn a_table_whose_other_end_says_anything_at_all_goes_on() {
         let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
         table_over(&mut t.window.hands.app, Network { open, dial: table::dial, talk: spoilt });
     }
+    // What was spoilt may stand for a moment before what is good.
+    let same = |two: &[&mut Table]| {
+        let [theirs, ours] = [0, 1].map(|at| {
+            let state = two[at].state();
+            let hands: Vec<_> = (0..2).map(|seat| state.seat(seat).ok().map(|s| s.hand.len())).collect();
+            (state.active, hands)
+        });
+        theirs == ours
+    };
     let code = hosted(&mut host);
     joins(&mut guest, &code);
     until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
@@ -1438,11 +1450,6 @@ fn a_table_whose_other_end_says_anything_at_all_goes_on() {
         assert!(one.duels(|d, app| d.act(app, &[draw], Some(seat))), "turn {turn}: {:?}", one.duel().problem);
         until(&mut [one, other], "what was said", |_| begun.elapsed() > Duration::from_millis(400));
         assert!(one.duels(|d, app| d.act(app, &[DuelAction::EndTurn], Some(seat))));
-        until(&mut [&mut host, &mut guest], "the next turn", level);
-    }
-    let (theirs, ours) = (host.state(), guest.state());
-    for seat in 0..2 {
-        let hands = [&theirs, &ours].map(|s| s.seat(seat).expect("a seat").hand.len());
-        assert_eq!(hands[0], hands[1], "both see the same table");
+        until(&mut [&mut host, &mut guest], "the next turn, the same to both", |two| level(two) && same(two));
     }
 }
