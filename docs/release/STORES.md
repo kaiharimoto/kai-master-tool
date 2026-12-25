@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 7 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 74 |
+| The Rust app opens these | 75 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
