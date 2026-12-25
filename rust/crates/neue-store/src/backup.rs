@@ -19,6 +19,7 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, TierPrefs, UiPreferences, WebLibrary};
+use neue_profile::names::Names;
 use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
 
@@ -301,11 +302,15 @@ fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
     root.write(name, data)
 }
 
-/// Why `name` cannot be put back here, if it cannot: this system has no files of that name ([`paths::named`]); or a file stands where a
+/// Why `name` cannot be put back here, if it cannot: this system has no files of that name ([`paths::named`]); a file here has it but for
+/// capitals, on a disk that has one file for both ([`Names`]); or a file stands where a
 /// folder of it would, or a folder where it would. One such entry never stops the rest from coming back.
-fn in_the_way(root: &DataRoot, name: &str, windows: bool) -> Option<&'static str> {
+fn in_the_way(root: &DataRoot, name: &str, windows: bool, names: &Names) -> Option<&'static str> {
     if !paths::named(name, windows) {
         return Some(UNNAMED);
+    }
+    if names.other(root, name, true).unwrap_or(false) {
+        return Some(FOLDED);
     }
     let is = |path: &str, dir: bool| root.file_path(path).is_ok_and(|at| if dir { at.is_dir() } else { at.is_file() });
     let taken = is(name, true) || name.match_indices('/').any(|(at, _)| is(&name[..at], false));
@@ -314,6 +319,9 @@ fn in_the_way(root: &DataRoot, name: &str, windows: bool) -> Option<&'static str
 
 /// Why a file was left out ([`Restored::left`]) that this system has none of the name of.
 pub const UNNAMED: &str = "this system has no files of its name";
+
+/// Why one was that would have been written over another, whose name this disk takes for its own.
+pub const FOLDED: &str = "a file here differs from it only in capitals";
 
 /// `BackupCenter.restore`, after the "Before restoring" backup the caller makes with [`write`]: every entry put back
 /// by its name at `now`, nothing made since deleted. For a folder nobody has open: an app that holds the settings documents
@@ -339,7 +347,7 @@ pub fn restore_work(
     backup: &Backup,
     now: i64,
 ) -> Result<Restored, RestoreError> {
-    work_on(connection, root, backup, now, cfg!(windows))
+    work_on(connection, root, backup, now, cfg!(windows), &Names::default())
 }
 
 /// [`restore_work`] by the names Windows has files of, or not.
@@ -349,13 +357,14 @@ fn work_on(
     backup: &Backup,
     now: i64,
     windows: bool,
+    names: &Names,
 ) -> Result<Restored, RestoreError> {
     let mut done = Restored::default();
-    put_logs(root, backup, now, windows, &mut done)?;
+    put_logs(root, backup, now, windows, names, &mut done)?;
     for (name, data) in backup.entries() {
         let route = paths::route(name);
         let file = matches!(route, paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign);
-        if let Some(why) = file.then(|| in_the_way(root, name, windows)).flatten() {
+        if let Some(why) = file.then(|| in_the_way(root, name, windows, names)).flatten() {
             done.left.push((name.to_string(), why.to_string()));
             continue;
         }
@@ -370,12 +379,14 @@ fn work_on(
             },
             paths::Route::Ai | paths::Route::File => {
                 put(root, name, &as_put_back(name, data)).map_err(RestoreError::Wall)?;
+                names.made(name);
                 done.files += 1;
             }
             // Its log went first.
             paths::Route::AiCampaign if log_of(name).is_some() => {}
             paths::Route::AiCampaign => {
                 put(root, name, data).map_err(RestoreError::Wall)?;
+                names.made(name);
                 done.files += 1;
             }
             paths::Route::None => {}
@@ -396,6 +407,7 @@ fn put_logs(
     backup: &Backup,
     now: i64,
     windows: bool,
+    names: &Names,
     done: &mut Restored,
 ) -> Result<(), RestoreError> {
     let campaigns = |name: &str| paths::route(name) == paths::Route::AiCampaign;
@@ -411,13 +423,14 @@ fn put_logs(
             continue;
         }
         // It is said where the rest are put back.
-        if in_the_way(root, &log, windows).is_some() {
+        if in_the_way(root, &log, windows, names).is_some() {
             continue;
         }
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
         match campaign_log::paused(&was, now, campaign_log::RESTORED) {
             Ok(text) => {
                 put(root, &log, text.as_bytes()).map_err(RestoreError::Wall)?;
+                names.made(&log);
                 done.files += usize::from(own);
             }
             Err(why) => done.left.push((name.to_string(), format!("its campaign could not be paused: {}", why.what))),
@@ -852,11 +865,41 @@ mod tests {
             }
             let dir = tempfile::tempdir().expect("a temporary folder");
             let (connection, root) = store(dir.path());
-            let done = work_on(&connection, &root, &backup, 900, windows).expect("restored");
+            let done = work_on(&connection, &root, &backup, 900, windows, &Names::default()).expect("restored");
             assert_eq!(root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             assert_eq!(left, if windows { odd.map(|name| (name, UNNAMED)).to_vec() } else { Vec::new() });
             assert_eq!(done.files, if windows { 1 } else { 4 });
+        }
+    }
+
+    /// Of two whose names differ only in capitals a PC holds one: the second is left out by name, and none here is written over.
+    #[test]
+    fn a_file_that_differs_in_capitals_alone_is_left_out() {
+        let at = "world/w1/files";
+        let all =
+            ["Notes.md", "notes.md", "here.md", "after.md"].map(|name| (format!("{at}/{name}"), format!("of {name}")));
+        let mut entries: Vec<(&str, &[u8])> = all.iter().map(|(name, text)| (name.as_str(), text.as_bytes())).collect();
+        entries.push(("manifest.json", br#"{"format":1}"#));
+        let backup = read(&zipped(&entries)).expect("one");
+        for folds in [true, false] {
+            // A disk that has one file for both has one, whatever it is taken for.
+            if cfg!(any(windows, target_os = "macos")) && !folds {
+                continue;
+            }
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (connection, root) = store(dir.path());
+            put(&root, &format!("{at}/Here.md"), b"written since").expect("written");
+            let done = work_on(&connection, &root, &backup, 900, false, &Names::new(folds)).expect("restored");
+            let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
+            let second = [("world/w1/files/notes.md", FOLDED), ("world/w1/files/here.md", FOLDED)];
+            assert_eq!(left, if folds { second.to_vec() } else { Vec::new() });
+            for (name, text) in &all {
+                let held = root.list(at).expect("listed").contains(&name[at.len() + 1..].to_string());
+                assert_eq!(held, !left.iter().any(|(out, _)| out == name), "{name}");
+                assert!(!held || root.read(name).expect("read") == text.as_bytes(), "{name}");
+            }
+            assert_eq!(root.read(&format!("{at}/Here.md")).expect("still here"), b"written since");
         }
     }
 
