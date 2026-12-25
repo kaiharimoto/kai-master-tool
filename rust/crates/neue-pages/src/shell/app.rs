@@ -697,11 +697,24 @@ impl App {
 
     /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
     pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
+        self.each_dialog(|dialog, app| dialog.settle(app, drawn))
+    }
+
+    /// Before the window is laid out at `size`: what each dialog takes over from the app ([`Dialog::prepare`]).
+    pub(super) fn prepare_dialogs(&mut self, size: (i32, i32)) {
+        self.each_dialog(|dialog, app| {
+            dialog.prepare(app, size);
+            false
+        });
+    }
+
+    /// `change` made to every dialog, out of the app's hands meanwhile; one that shuts itself is gone. Whether any changed.
+    fn each_dialog(&mut self, change: impl Fn(&mut dyn Dialog, &mut App) -> bool) -> bool {
         let mut open = Vec::new();
         let mut changed = false;
         for mut dialog in std::mem::take(&mut self.dialogs) {
             self.shut = None;
-            changed |= dialog.settle(self, drawn);
+            changed |= change(dialog.as_mut(), self);
             if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
                 self.scrolls.remove(&dialog::scroll(open.len()));
                 choosing::shut(self, open.len());

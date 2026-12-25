@@ -1407,6 +1407,14 @@ fn while_ai_types_its_last_line_is_kept_in_sight() {
     w.settled();
     let (at, most) = w.hands.page.scroll("scroll:world:code").expect("its lines");
     assert!(most > 0 && most - at <= 60, "{at} of {most}");
+    // The place kept is where the lines are, not somewhere past their end; and the wheel turned back is felt at once.
+    assert_eq!(w.hands.app.scrolled("scroll:world:code"), at);
+    let (x, y) = w.at("world:field:code");
+    w.hands.dispatch(Input::Moved(x, y));
+    let turned = Wheel { notches: -1.0, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+    w.hands.dispatch(Input::Wheel(turned));
+    let (back, _) = w.hands.page.scroll("scroll:world:code").expect("its lines");
+    assert!(back < at && at - back < 400, "{back}, from {at}");
 }
 
 /// Ai stood still over the bare desktop at `at`, running a file.

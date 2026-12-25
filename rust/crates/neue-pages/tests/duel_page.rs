@@ -367,6 +367,54 @@ fn a_move_lays_the_page_out_once_and_as_afresh() {
     assert_eq!(again, 0, "of {moves} moves, those the page was laid out again for");
 }
 
+/// The log of a window made wider and narrower stands as the log of one that was always as wide: how tall a line is, is kept
+/// for the widths it is as tall at.
+#[test]
+fn a_log_whose_window_is_resized_stands_as_one_that_never_was() {
+    let sized = |width: i32| {
+        let mut t = Table::new(Form::Desk, (width, 700), 1.0);
+        t.duels(|d, app| {
+            for n in 1..=90_i32 {
+                if n % 3 == 0 {
+                    d.say(app, &"still here at the table ".repeat(usize::try_from(n % 7).expect("a few") + 1));
+                } else {
+                    let lp = Lp { seat: n % 2, delta: 0, set: Some(n * n * n) };
+                    assert!(d.act(app, &[DuelAction::Lp(lp)], Some(0)));
+                }
+            }
+        });
+        t
+    };
+    let shown = |t: &mut Table, by: i32| {
+        t.window.hands.app.scrolls.insert("scroll:duel:log".into(), by as f32);
+        t.window.settled();
+        let size = t.window.hands.size;
+        let list = t.window.hands.page.whole("scroll:duel:log").expect("the list");
+        // The log alone, from where its words begin: the cards beside it had further to come.
+        let drawn = common::window::painted(size, |canvas| {
+            canvas.clip_rect(skia_safe::Rect::new(list[0] + 12.0, list[1], list[2], list[3]), None, false);
+            t.window.hands.page.paint(canvas);
+        });
+        (t.window.hands.page.scroll("scroll:duel:log").expect("it scrolls"), drawn)
+    };
+    let mut t = sized(1366);
+    let mut rails = std::collections::BTreeSet::new();
+    for width in [1352, 1300, 1160, 1161, 1240, 1500, 1920, 1100, 1366] {
+        t.window.hands.size.0 = width;
+        t.window.settled();
+        t.still();
+        let mut fresh = sized(width);
+        let list = fresh.window.hands.page.whole("scroll:duel:log").expect("the list");
+        rails.insert((list[2] - list[0]) as i32);
+        for by in [0, 400, 1_100, 9_000] {
+            let (was, now) = (shown(&mut fresh, by), shown(&mut t, by));
+            assert_eq!(was.0, now.0, "{width} wide, scrolled by {by}");
+            assert!(was.1 == now.1, "{width} wide, scrolled by {by}: drawn as in a window that was always so");
+        }
+    }
+    assert!(rails.len() > 3, "the rail is as wide as its window lets it be: {rails:?}");
+}
+
 /// A frame lays out the lines in view and few more, wherever a log of 300 entries is scrolled to, and every one of them can
 /// be scrolled to and stands under the one before it.
 #[test]
