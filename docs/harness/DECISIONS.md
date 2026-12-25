@@ -1103,7 +1103,9 @@ decisions are at the top of each section, each with its date (UTC).
   a newer setting than its own until the switch.
 - **The Rust tests are gathered into fewer programs last of all**, by r78a, with nothing lost and a law that names every test file.
 - **B901 does not hold the sync release.** Its first form made one simple case worse and was sent back.
-- **B901 joins after all**, and goes out with the sync release: its second form passed reviewer B's play, and loses one of 4,000 where 74 were lost.
+- **B901 is joined on the lead's branch and not decided.** Reviewer B's play passes; r62-book found an everyday one that loses what was kept before (a
+  setting on, off and on again beside another). It goes out only with both their yeses, and comes out of the branch if they are not there when the rest of
+  the release is ready.
 - **Sleep's part of B400 was read by the lead**: an entry merged away before it ever synced no longer points at another device's of the same old id.
 - **A file whose name Windows cannot have** (B572) is left out of a restore there, and said, and the rest comes back.
 - **In a duel on a phone lying down the table is seen while a place on it is asked for** (B998), in both apps.
