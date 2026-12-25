@@ -910,6 +910,18 @@ word on why, never deleted.
 - **Size**: L; the empty Decks page saying "or drop your .ydk files here" is S by itself. **Release**: after the switch, before
   the public release, in the Rust app alone.
 
+### 111. From an empty builder to a first game, for somebody with nothing
+
+- **What happens** (two strangers from an empty home on 25 December, at a desk and at a phone's size; `docs/usability/from-nothing.md`
+  on `usability/practice` has each step): both reached a legal deck, kept, and one turn played without help, in 94 and 82 actions.
+  Two places are where a beginner would leave. The empty builder shows 14,752 cards by the alphabet and "1 issue", and nothing says
+  where to begin. At the table a Spell resolved and nothing happened, and nothing says that cards are moved by hand. A finished deck
+  has no word for playing it.
+- **Change**: over an empty deck, *Start from a deck…* and *Import…*. *Test hand* beside "Legal in TCG" from the fortieth card on, and
+  in the deck's menu. On the first table: "You move the cards yourself. Neue keeps the zones and the count, not the effects." Then the
+  walk again with somebody new.
+- **Size**: M. **Release**: after the switch (Rust), before the public release.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
