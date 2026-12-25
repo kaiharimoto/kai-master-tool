@@ -167,6 +167,11 @@ fn the_models_are_read_live() {
     let why = one.models().expect_err("refused");
     let said = unreachable::key_tried(&at, &why);
     assert_eq!(said, "That key did not work: HTTP 401: bad [a key, withheld]");
+    // Google refuses with a 400, its error in a list of one.
+    let refused = r#"[{"error":{"code":400,"message":"API key not valid."}}]"#;
+    let (at, _asked) = server(vec![answer("400 Bad Request", refused)]);
+    let why = backend(&at, &Stop::new()).models().expect_err("refused");
+    assert_eq!(unreachable::key_tried(&at, &why), "That key did not work: HTTP 400: API key not valid.");
     // Down, and gone: the key was not tried (B1013).
     let (at, _asked) = server(vec![answer("503 Service Unavailable", "{\"error\":\"Overloaded\"}")]);
     let one = backend(&at, &Stop::new());
