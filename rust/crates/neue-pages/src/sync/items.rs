@@ -199,9 +199,9 @@ impl<'a> Items<'a> {
             Ok(Element::Object(o)) => Some(o),
             _ => None,
         };
-        let shelf = self.shelf.borrow();
-        let came = shelf.bytes(item)?;
-        let made = shelf.made(item).as_deref().and_then(read);
+        let kept = self.shelf.borrow();
+        let came = kept.bytes(item)?;
+        let made = kept.made(item).as_deref().and_then(read);
         let (Some(made), Some(mine), Some(theirs)) = (made, read(mine), read(&came)) else { return Ok(None) };
         let both = json_merge::three_way(Some(&made), &mine, &theirs, mine_newer, DEEP);
         if both == theirs {
