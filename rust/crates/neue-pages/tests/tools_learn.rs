@@ -961,8 +961,8 @@ fn a_unit_means_its_own_deck_with_another_open() {
         let read = asked_by(&mut w, at_work(&unit), "get_deck", input);
         assert!(!read.is_error && read.content.contains(&studied) && !read.content.contains(&open), "{}", read.content);
     }
-    let write = r#"{"op":"add","entry":{"kind":"principle","title":"Hold the lantern","body":"Hold it for their starter, and never for their second monster.","sources":["Ai's own study"]}}"#;
-    let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", write);
+    let entry = r#"{"op":"add","entry":{"kind":"principle","title":"Hold the lantern","body":"Hold it for their starter, and never for their second monster.","sources":["Ai's own study"]}}"#;
+    let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", entry);
     assert!(!wrote.is_error, "{}", wrote.content);
     assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
 }
