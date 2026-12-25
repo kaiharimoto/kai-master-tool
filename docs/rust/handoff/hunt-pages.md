@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B362 (to B369, then ask the lead).
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B368 (to B369, then ask the lead).
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -127,3 +127,8 @@
   mended here. Not read so: the pages' own `LaunchedEffect`s, which mostly read a page's files as it is opened.
 - **Not run**: the whole gate, all of `:neue`, a real model for B356, Android, a real server for sync. The guide and its suggestions were put
   there as files and pressed at random; no model wrote them.
+- **What Rust does not name** is a tool now, `tools/rewrite/unnamed.py`, with [its list](../start/unnamed.txt): it fails for a name that is new. A
+  reason in the list says what kind of thing a name is, from its declaration, and is no proof by itself; the list's head says what was read.
+  B362 to B367 came of it, all Rust alone and mended here, B361 (a tablet's keyboard) with them. B365 and B366 change what every
+  tap of a finger does, on the window's chrome and in dialogs: Android was not tried with them.
+- **Linking all of `neue-pages`' tests at once fills the disk** here (some 190 binaries). Eight files at a time, each lot's deleted after.
