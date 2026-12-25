@@ -196,7 +196,7 @@ Read from it all the same: at rest 0 frames in a minute, and 148 MB from round 5
 - *B10*: the study's browser presses less. One rule judges an address, a press's or the study's own, and prefers to refuse. A link is
   opened by its address. A chapter the contents name whose address is refused is said, to Ai and to the person. Held by
   `course-guard`, `neue-net/tests/browser.rs` and `neue-pages/tests/study.rs`.
-- *B135, B136*: `world-hands` and `world_studies`. Not read by a critic yet.
+- *B135, B136*: `world-hands` and `world_studies`. Reviewer A's yes, as for B10.
 - The day's limits out of sight, `WAKES` and `TICKS` in `day.py`, are guesses still: they wait for the first whole day.
 
 **B178, B194, B196 and B197**, in both. The base 56fc9b34a is merged.

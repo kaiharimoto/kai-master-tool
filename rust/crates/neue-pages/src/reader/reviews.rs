@@ -879,7 +879,8 @@ impl Dialog for Reviews {
             let report = String::from_utf8_lossy(&bytes).into_owned();
             if let Some(count) = self.save(app, &Change::Findings(&report)) {
                 self.show(app, String::new(), Filter::Findings);
-                self.message = format!("{count} findings added for review");
+                let many = if count == 1 { "" } else { "s" };
+                self.message = format!("{count} finding{many} added for review");
             }
             changed = true;
         }

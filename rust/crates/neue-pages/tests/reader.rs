@@ -1379,6 +1379,17 @@ fn a_title_wanted_is_kept_in_a_pass_and_never_changes_the_guide() {
     assert_eq!(reading.file(&guide_book::path(&reading.deck)), before);
 }
 
+/// A chapter is struck out as a block is: a reason may be given, and none is asked for (B178).
+#[test]
+fn a_chapter_is_struck_out_without_a_word_as_a_block_is() {
+    let mut reading = marking(Reading::desk());
+    reading.over("start");
+    reading.click("suggest:ask:delete|start");
+    reading.click("suggest:keep:delete|start");
+    let kept = reading.suggestions().items;
+    assert_eq!(kept.iter().map(|s| (s.kind.as_str(), s.text.as_str())).collect::<Vec<_>>(), [("delete", "")]);
+}
+
 #[test]
 fn a_chapter_is_moved_by_its_number_or_by_a_key_and_moved_back() {
     let mut reading = marking(Reading::desk());
