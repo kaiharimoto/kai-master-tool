@@ -100,7 +100,7 @@ private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismi
         }
         numbered.reversed().forEach { (n, v) ->
             key(v.print) {
-                val parent = numbered.firstOrNull { it.second.print == v.parent }
+                val parent = DeckVersions.changedFrom(v, r.versions)
                 val games = by[v.print]
                 // A version is its words on the grid, no box (NEUE-UI §3.1): its number and date in Label, the one in use Now in Medium.
                 Column(Modifier.fillMaxWidth()) {

@@ -113,7 +113,7 @@ fun PoolPane(
     DisposableEffect(drag) { onDispose { drag.registerPool(Rect.Zero) } }
 
     // Zen: the search and its controls fade with the chrome; the pool, cards and all, goes at ten seconds.
-    val gutter = if (neue.phone || (neue.railPinned && !neue.immersive)) 0.dp else RAIL_GUTTER
+    val gutter = if (neue.phone || neue.indexStands) 0.dp else RAIL_GUTTER
     Column(
         modifier
             .zenDeep()

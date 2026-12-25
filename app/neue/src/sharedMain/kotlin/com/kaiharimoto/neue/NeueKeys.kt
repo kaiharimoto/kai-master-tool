@@ -174,7 +174,7 @@ fun NeueHolders.deskContext() = DeskContext(
 fun NeueHolders.runFromMenu(action: DeskAction) {
     wake()
     if (!DeskMenuBar.enabled(action, deskContext())) return
-    if (echo.admit(action, System.currentTimeMillis())) run(action)
+    if (echo.admit(action, System.currentTimeMillis(), menu = true)) run(action)
 }
 
 fun NeueHolders.run(action: DeskAction) {

@@ -1076,6 +1076,7 @@ internal object ParityLanes {
                 put("id", m.id); put("name", m.name); put("deck", m.deckId?.let { JsonPrimitive(it) } ?: JsonNull); put("note", m.note)
                 put("first", planJson(m.first)); put("second", planJson(m.second)); put("covers", buildJsonArray { m.covers.forEach { add(it.value) } })
                 put("marks", "${m.mark(Turn.FIRST)}${m.mark(Turn.SECOND)}")
+                put("started", m.started)
             })
         }
     }

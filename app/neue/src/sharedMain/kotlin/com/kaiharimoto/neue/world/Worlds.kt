@@ -682,7 +682,7 @@ class Worlds(val dir: File) {
     private suspend fun runPython(w: World, path: String?, source: String, seconds: Int, api: WorldApi, whole: RunLog.Collector): Pair<RunRecord, String?> {
         val p = prefs()
         check(WorldPython.possible) { "Python does not run on this device; write JavaScript (.js)." }
-        check(p.python) { "Python is off on this computer: the person allows it in Settings › Ai World. Write JavaScript (.js) meanwhile." }
+        check(p.python) { "Python is off on this computer: the person allows it in Settings › Runs & usage. Write JavaScript (.js) meanwhile." }
         val python = withContext(Dispatchers.IO) { WorldPython.find(p.pythonPath) }
             ?: error("No Python 3 was found${if (p.pythonPath.isNotBlank()) " at ${p.pythonPath}" else " on the PATH"}.")
         val base = filesDir(w)

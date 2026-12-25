@@ -109,18 +109,18 @@ object SyncMerges {
         return ReportLog.write(all).encodeToByteArray()
     }
 
-    /**
-     * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
-     * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
-     */
-    /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
     /** A guide's Editor Suggestions three ways, by suggestion; null when a side will not read ([BookSuggestions.merge]). */
     fun suggestions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? =
         BookSuggestions.merge(base?.decodeToString(), mine.decodeToString(), theirs.decodeToString())?.encodeToByteArray()
 
+    /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
     fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray =
         Feedback.write(Feedback.merge(Feedback.read(mine.decodeToString()), Feedback.read(theirs.decodeToString()))).encodeToByteArray()
 
+    /**
+     * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
+     * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
+     */
     fun predictions(mine: ByteArray, theirs: ByteArray): ByteArray {
         val all = (Predictions.read(mine.decodeToString()) + Predictions.read(theirs.decodeToString()))
             .groupBy { it.id }.values.map { copies -> copies.firstOrNull { !it.open } ?: copies.first() }

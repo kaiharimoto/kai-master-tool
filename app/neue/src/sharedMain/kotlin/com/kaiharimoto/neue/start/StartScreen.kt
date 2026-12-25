@@ -329,7 +329,7 @@ private fun Body(h: NeueHolders, step: StartStep, passcode: PasscodeStep, next: 
                 })
                 Action("JavaScript is enough", { next() })
             }
-            Words("Change it any time in Settings › Ai World.", quiet = true)
+            Words("Change it any time in Settings › Runs & usage.", quiet = true)
         }
         // Recording a take (1.1.13): the camera and microphone, chosen once; on a Mac the system asks the first time.
         StartStep.RECORD -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -363,7 +363,7 @@ private fun Body(h: NeueHolders, step: StartStep, passcode: PasscodeStep, next: 
                 }, enabled = passcode.typed.isNotEmpty(), reason = "Type a passcode first")
                 Action("Later", { next() })
             }
-            Words("The address friends open and Cloudflare's tunnel are in Settings › The Lounge; docs/LOUNGE.md walks through them. Open it from Duel › New duel › The Lounge.", quiet = true)
+            Words("The address friends open and Cloudflare's tunnel are in Settings › Lounge hosting; docs/LOUNGE.md walks through them. Open it from Duel › New duel › The Lounge.", quiet = true)
         }
         // Seminars (kai, 2026-12): only offered on the desk while the speech model is still to download.
         StartStep.SEMINAR -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

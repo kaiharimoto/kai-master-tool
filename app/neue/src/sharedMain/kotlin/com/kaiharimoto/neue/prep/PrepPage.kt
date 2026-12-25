@@ -188,7 +188,7 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
 }
 
 /** The least a page is wide, in dp at letters of their own size, for the bar to hold Prep's five tabs beside its name and actions. */
-private val TABS_IN_BAR = 1120.dp
+private val TABS_IN_BAR = 1060.dp
 
 /** A new event, a fortnight out, on the web and deck in view: the likeliest start. */
 private fun newEvent(prep: Prep, webs: Webs, state: DeckBuilderState) {
