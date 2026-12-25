@@ -48,7 +48,9 @@ fn keys_in(rel: &str) -> bool {
 
 /// Whether the file at `rel`, a path under the data folder, may be seen.
 pub fn may(rel: &str) -> bool {
-    data_tree::visible(rel) && !rel.chars().any(char::is_control) && (rel.is_empty() || !keys_in(rel))
+    // One half written stands beside its own place (`DataRoot::write`), and is no file of anybody's yet.
+    let whole = !rel.contains(".writing-");
+    data_tree::visible(rel) && whole && !rel.chars().any(char::is_control) && (rel.is_empty() || !keys_in(rel))
 }
 
 /// Where the document `id` is, and what it is; none when it is not there or may not be seen.
@@ -215,6 +217,18 @@ mod tests {
             assert!(document(root, &id).is_none() && children(root, &id).is_none(), "{path}");
             assert!(open(root, &id, "r").is_none() && !under(ROOT, &id), "{path}");
         }
+    }
+
+    /// As every other list of the folder leaves it out.
+    #[test]
+    fn a_file_half_written_is_not_lent() {
+        let scratch = folder();
+        let root = scratch.root();
+        puts(root, "decks/two.ydk", "whole");
+        puts(root, "decks/two.ydk.writing-7-0", "ha");
+        let ids: Vec<String> = children(root, "data/decks").expect("a folder").into_iter().map(|row| row.id).collect();
+        assert_eq!(ids, ["data/decks/A deck of two words.ydk", "data/decks/two.ydk"]);
+        assert!(open(root, "data/decks/two.ydk.writing-7-0", "r").is_none());
     }
 
     #[test]

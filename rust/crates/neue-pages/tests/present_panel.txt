@@ -757,7 +757,7 @@ Arena: .theme "neue" > "arena"
 Neon: .theme "neue" > "neon"
 Duel: .theme "neue" > "duel"
 Clean: .theme "neue" > "clean"
-Restyle with Ai: 
+Restyle with Ai: asks
 Flat: .themeOverride nothing > there; .themeOverride.flat nothing > false
 Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.bg nothing > "#E5383B"
 Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.surface nothing > "#E5383B"

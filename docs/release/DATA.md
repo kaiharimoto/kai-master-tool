@@ -9,6 +9,7 @@ What the Rust app does with a data folder the Kotlin one wrote, and what holds i
 | Can two apps write one folder at once? | No. The lock is Java's own kind, so each sees the other's | `neue-profile/tests/lock.rs`, with a real Java |
 | Is a file that cannot be read ever written over? | Not the database's rows, nor the pages' files that are ported | `neue-store`'s `prefs`; each page's own store |
 | Does a full disk leave a half-written file? | No. A file is written beside its place and moved in | `neue-store/tests/homes.rs`, with a small limit on a file's size |
+| Does a power cut lose anything in the move? | [Not on any of 5,082 disks made by hand](../rust/R8.md#a-power-cut-and-a-full-disk) | `tools/rewrite/power-cut.sh`, by hand, on Linux |
 
 ## The first start
 
