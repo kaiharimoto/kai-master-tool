@@ -23,7 +23,7 @@ use super::carry::Carry;
 use super::playbook_order;
 use super::regret::{self, Ask, Decision, jcompare};
 use super::search_version::{self, SearchVersion};
-use super::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
+use super::seat_door::{self, Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use super::seen::Seen;
 use super::turn_search::{Root, TurnOption, TurnStep};
 use super::turn_value::TurnValue;
@@ -328,11 +328,14 @@ fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Opt
     }
 }
 
-/// Nothing could be valued, or the table refused the choice: pass where a pass is asked, else end the turn.
+/// Nothing could be valued, or the table refused the choice: its own link resolved, a pass where one is asked, else the turn's end.
 fn fallback(door: &mut dyn SeatDoor, seen: &Seen) {
     let turn = seen.view().active == seen.seat;
     if door.kind() == CueKind::Play && turn {
         door.ops(&["end"]);
+    } else if door.kind() == CueKind::Resolve {
+        // Its own link, which a typed pass would leave where it is: resolved with the first of every choice.
+        seat_door::resolve_own(door, &mut FirstChoice);
     } else {
         door.ops(&["pass"]);
     }
