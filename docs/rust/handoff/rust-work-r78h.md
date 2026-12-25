@@ -326,3 +326,8 @@ APK's installer open. The script waits that box out now, and opens the old APK f
 **An update pressed with work half done** (reviewer A's hand test): `tools/android/rehearse-update.sh`, from `today-unsaved` and `mended-unsaved`. Auto save off, a deck
 renamed, a web's note and a message to Ai written on, then the app's own Update, Download and Android's own button. From 1.5.12 it says what is gone; from this
 branch's build nothing may be. Not run: `android-key-rehearsal.yml` with `unsaved` ticked.
+
+**The rehearsal with work unsaved, first run (51842856616).** Both jobs stopped in the script, before the update was pressed, so it says nothing
+of either app yet: Ai's box was looked for by the words an empty field shows, and an empty field gives the tree no words. It is known now by being
+an empty field, and every line written is looked for on the screen before the next step. What to expect of it: from 1.5.12 the deck and the message are
+gone, as before 1.5.13; from this branch's build all three are there.
