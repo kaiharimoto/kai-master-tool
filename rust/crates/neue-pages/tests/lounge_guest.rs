@@ -1223,8 +1223,22 @@ fn a_deck_is_built_on_a_phone() {
         b.click("decks:take:0");
         assert!(b.has("decks:card:0:0"), "{shape:?}");
         // Save is over all that was found.
-        let top = |name: &str| b.hands.page.whole(name).expect(name)[1];
-        assert!(top("decks:save") < top("decks:find") && top("decks:find") < top("decks:card:0:0"), "{shape:?}");
+        let top = |b: &Browser, name: &str| b.hands.page.whole(name).expect(name)[1];
+        let find = top(&b, "decks:find");
+        assert!(top(&b, "decks:save") < find && find < top(&b, "decks:card:0:0"), "{shape:?}");
+        // And so are the words of a Save that is refused.
+        let folder = t.window.hands.app.folder.clone().unwrap().file_path("lounge/decks").unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(b.client().me.clone().unwrap()), "in the way").unwrap();
+        b.click("decks:save");
+        b.runs(&mut t);
+        let read = b.hands.page.readings();
+        let why = read.iter().find(|r| r.value.contains("The deck could not be kept")).expect("why");
+        assert!(
+            top(&b, "decks:save") < why.exact[1] && why.exact[3] <= top(&b, "decks:find"),
+            "{shape:?}: {:?}",
+            why.exact
+        );
     }
 }
 
@@ -1261,4 +1275,25 @@ fn a_passcode_on_its_way_is_given_once() {
     assert_eq!(given.iter().filter(|ask| matches!(ask, Asks::Enter(_))).count(), 1, "{given:?}");
     b.told(Answer::Entered(0, String::new()));
     assert!(b.says("kai's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
+}
+
+/// Each deck is asked about by itself: a yes to one is no yes to another (B961).
+#[test]
+fn a_second_press_on_another_deck_asks_about_that_one() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    let card = monsters(&b)[0];
+    for name in ["One.ydk", "Two.ydk"] {
+        b.told(Answer::File(name.into(), format!("#main\n{card}\n")));
+        b.runs(&mut t);
+    }
+    assert_eq!(b.client().decks.len(), 2, "{:?}", b.said());
+    b.click("decks:delete:0");
+    b.click("decks:delete:1");
+    b.runs(&mut t);
+    assert!(b.client().decks.len() == 2 && b.says("Delete it?"), "{:?}", b.said());
+    b.click("decks:delete:1");
+    b.runs(&mut t);
+    assert_eq!(b.client().decks.len(), 1);
 }
