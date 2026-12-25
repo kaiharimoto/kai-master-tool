@@ -492,6 +492,10 @@ mod tests {
                 for back in [
                     [1.0, 0.0, 0.25, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
                     [0.98, 0.17, -3.0, -0.17, 0.98, 4.0, 0.0004, -0.0002, 1.0],
+                    // Each that leans it alone.
+                    [1.0, 0.0, 0.25, 0.0, 1.0, 0.0, 0.0, -0.0006, 1.0],
+                    [0.98, 0.17, -3.0, -0.17, 0.98, 4.0, 0.0, 0.0, 1.0],
+                    [1.0, 0.0, 0.25, 0.0, 1.0, 0.0, 0.0006, 0.0, 1.0],
                 ] {
                     let whole = Place { at: (-3, -2), size: (w as usize + 7, h as usize + 5) };
                     // The one row and the few that an edge leaves, too.
@@ -511,7 +515,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(foils, 72, "foil on each of them");
+        assert_eq!(foils, 180, "foil on each of them");
     }
 
     /// `cargo test --release -p neue-foil -- --ignored --nocapture`: from how large a foil it is worth asking the others.
@@ -549,15 +553,6 @@ mod tests {
             };
             println!("{width} by {h}: alone {:?} µs, two {:?}, three {:?}", took(&alone), took(&two), took(&three));
         }
-    }
-
-    #[test]
-    fn helpers_who_ended_leave_it_whole() {
-        let gone = Helpers::gone(2);
-        let foil = Uniforms { size: [40.0, 58.0], groove: 3.0, sheet: true, ..Uniforms::default() };
-        let same = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
-        let place = Place { at: (0, 0), size: (40, 58) };
-        assert_eq!(gone.shade(&foil, &same, place), Helpers::new(0).shade(&foil, &same, place));
     }
 
     #[test]

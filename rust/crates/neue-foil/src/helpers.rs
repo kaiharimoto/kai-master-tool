@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
@@ -34,6 +34,29 @@ impl Shared {
         let from = self.next.fetch_add(self.rows, Ordering::Relaxed);
         let height = self.sheet.place.size.1;
         (from < height).then(|| from..height.min(from + self.rows))
+    }
+
+    /// All of it, by whoever asked for it: what nobody has taken yet, and what comes of the others' by `done`.
+    fn whole(&self, done: &Receiver<Strip>) -> Vec<u8> {
+        let (width, height) = self.sheet.place.size;
+        let row = width * 4;
+        let mut out = vec![0; height * row];
+        let mut left = vec![true; height.div_ceil(self.rows)];
+        while let Some(rows) = self.take() {
+            left[rows.start / self.rows] = false;
+            self.sheet.shade(&rows, &mut out[rows.start * row..rows.end * row]);
+        }
+        while left.contains(&true) {
+            let Ok((from, strip)) = done.recv() else { break };
+            left[from / self.rows] = false;
+            out[from * row..from * row + strip.len()].copy_from_slice(&strip);
+        }
+        // One who took it and ended before it was done.
+        for from in left.iter().enumerate().filter(|(_, left)| **left).map(|(n, _)| n * self.rows) {
+            let rows = from..height.min(from + self.rows);
+            self.sheet.shade(&rows, &mut out[rows.start * row..rows.end * row]);
+        }
+        out
     }
 }
 
@@ -65,21 +88,6 @@ impl Helpers {
         Helpers((0..count).map_while(begun).collect())
     }
 
-    /// As many that ended before they were asked: one takes a strip and never gives it back.
-    #[cfg(test)]
-    pub(crate) fn gone(count: usize) -> Self {
-        let begun = |_| {
-            let (to, handed) = channel::<Handed>();
-            thread::spawn(move || {
-                let taken = handed.recv().map(|(foil, _)| foil.take());
-                drop(handed);
-                taken
-            });
-            to
-        };
-        Helpers((0..count).map(begun).collect())
-    }
-
     /// The app's: with whoever asks, one fewer than there are cores.
     fn all() -> &'static Helpers {
         static ALL: OnceLock<Helpers> = OnceLock::new();
@@ -94,13 +102,12 @@ impl Helpers {
     pub fn shade(&self, foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
         let sheet = Sheet::new(foil, back, place);
         let height = place.size.1;
-        let mut out = vec![0; sheet.bytes(&(0..height))];
-        if self.0.is_empty() || out.is_empty() {
+        if self.0.is_empty() || height == 0 {
+            let mut out = vec![0; sheet.bytes(&(0..height))];
             sheet.shade(&(0..height), &mut out);
             return out;
         }
         let rows = height.div_ceil(STRIPS * (self.0.len() + 1));
-        let row = place.size.0 * 4;
         let foil = Arc::new(Shared { sheet, rows, next: AtomicUsize::new(0) });
         let (to, done) = channel();
         for helper in &self.0 {
@@ -108,22 +115,7 @@ impl Helpers {
             let _ = helper.send((Arc::clone(&foil), to.clone()));
         }
         drop(to);
-        let mut left = vec![true; height.div_ceil(rows)];
-        while let Some(rows) = foil.take() {
-            left[rows.start / foil.rows] = false;
-            foil.sheet.shade(&rows, &mut out[rows.start * row..rows.end * row]);
-        }
-        while left.contains(&true) {
-            let Ok((from, strip)) = done.recv() else { break };
-            left[from / foil.rows] = false;
-            out[from * row..from * row + strip.len()].copy_from_slice(&strip);
-        }
-        // One who took it and ended before it was done.
-        for from in left.iter().enumerate().filter(|(_, left)| **left).map(|(n, _)| n * foil.rows) {
-            let rows = from..height.min(from + foil.rows);
-            foil.sheet.shade(&rows, &mut out[rows.start * row..rows.end * row]);
-        }
-        out
+        foil.whole(&done)
     }
 }
 
@@ -134,5 +126,42 @@ pub(crate) fn shade(foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
         NONE.shade(foil, back, place)
     } else {
         Helpers::all().shade(foil, back, place)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_that_were_taken_and_never_came_are_done_again() {
+        let foil = Uniforms { size: [40.0, 58.0], groove: 3.0, sheet: true, ..Uniforms::default() };
+        let same = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        let place = Place { at: (0, 0), size: (40, 58) };
+        let one = Helpers::new(0).shade(&foil, &same, place);
+        // Eight strips, the last of two rows: none came, and then the second alone.
+        for came in [false, true] {
+            let foil = Shared { sheet: Sheet::new(&foil, &same, place), rows: 8, next: AtomicUsize::new(0) };
+            let (to, done) = channel();
+            for taken in 0..3 {
+                let rows = foil.take().expect("a strip");
+                if came && taken == 1 {
+                    let mut out = vec![0; foil.sheet.bytes(&rows)];
+                    foil.sheet.shade(&rows, &mut out);
+                    to.send((rows.start, out)).expect("it is waited for");
+                }
+            }
+            drop(to);
+            assert_eq!(foil.whole(&done), one);
+        }
+    }
+
+    #[test]
+    fn helpers_who_ended_are_done_without() {
+        let foil = Uniforms { size: [40.0, 58.0], groove: 3.0, sheet: true, ..Uniforms::default() };
+        let same = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        let place = Place { at: (0, 0), size: (40, 58) };
+        let gone = Helpers(vec![channel().0, channel().0]);
+        assert_eq!(gone.shade(&foil, &same, place), Helpers::new(0).shade(&foil, &same, place));
     }
 }

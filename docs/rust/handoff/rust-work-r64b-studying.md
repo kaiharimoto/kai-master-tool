@@ -310,4 +310,6 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   19 in 20 41 and 29, all pages' 79 and 66, the worst 164 and 132. Only four cores were there to try, so eight is a guess.
 - **Guides' files on Decks**: the folder is listed once and only the books there are opened, not one looked for beside every deck.
   Decks from Shootout: 40 to 22 ms, 48 to 30 at 4K.
-- **Next in the list**: Filters the first time (38 ms before drawing), then a letter in the search.
+- **Filters the first time**: the monster types of fourteen thousand cards were sorted to list some twenty-five; each is asked about
+  once now, 22 ms before drawing where it was 27 to 38. **A letter in the search** has nothing to mend: 6 ms before drawing, 25 to
+  draw, and only the cards that were not in the list before are shaded.
