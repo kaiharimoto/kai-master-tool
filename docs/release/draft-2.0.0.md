@@ -46,6 +46,7 @@ On a quick computer you notice less of it. How it was measured, and what was not
 ## What is different
 
 - **A file it can't read is never written over.** Neue leaves it as it is and says so.
+- **With Auto save off, a change you did not save is no longer lost when you close Neue on a computer.** The next start names the copy it kept, and Open brings it back as a deck of its own.
 - **Settings › Sync says which version each of your other devices runs.**
 - **Old swarms of Ai's are cleared** 30 days after they end, and one line of each stays. None that waits for your Keep is cleared, and none at all in the first 14 days.
 - **If another program holds the file with your decks**, Neue says so and closes. Close that program and open Neue again. The older one waited.
