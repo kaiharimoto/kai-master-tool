@@ -247,3 +247,15 @@ Two reds, neither the app's fault to a person:
 - *Don't keep activities*, read and not tried: what a process keeps holds no activity, and what waits for a picker is saved as for an app
   Android ended, which the walks do. Ai's answer ends with the activity here; Kotlin's outlives it. The setting is read by Android as it
   starts, so a walk cannot turn it on by itself.
+
+**The first whole day** (51775152998, at ac47e118f): 20 rounds in 55 minutes, put away 26 times, ended by Android twice. Nothing crashed and
+nothing was lost: every card, line of the duel, question and word of the event was in its file each time. Seven reds, of two kinds:
+
+- *The grey page is back*, after both ends (rounds 3 and 5), and stayed to the end of the day (`ends.png`). What the three have in common, and
+  no white walk has, is a message half written: the keyboard was up as the app was put away. Android's warning that a second opening screen could not be
+  put up is no sign of it: white walks have it too. Walk 20m and the day keep Android's layers now where it is grey. Not known: whether Kotlin's app
+  does the same, or a real phone.
+- *The phone was not turned* (rounds 2, 6, 10, 14, 18): the setting was written, and Android began no turn; the app had asked to follow it. The
+  same passes in the walk, which says "do not turn by yourself" just before. The day does so now, and writes down Android's own words where it fails.
+- *Its limits are measured now*: 2 threads woken in a minute out of sight and no processor time, so 12 and 5 hundredths are the most, for 120 and 20; 165 MB
+  warm and 169 at the end, so 15 MB more, for 30.
