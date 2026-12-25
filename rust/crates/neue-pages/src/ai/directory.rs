@@ -60,6 +60,11 @@ pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
     kotlinx::decode(&text, &SESSION_JSON).ok()
 }
 
+/// Whether a conversation is kept.
+pub(super) fn is_kept(root: &DataRoot, id: &str) -> bool {
+    root.file_path(&file(id)).is_ok_and(|at| at.exists())
+}
+
 /// A conversation kept as Kotlin keeps it.
 pub(super) fn keep(root: &DataRoot, session: &AiSession) -> Result<(), String> {
     let text = kotlinx::encode(session, &SESSION_JSON).map_err(|why| format!("{why:?}"))?;

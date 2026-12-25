@@ -40,6 +40,7 @@ use super::notice::Ended;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
 use super::recheck;
+use super::reflect::{self, Reflections};
 use super::review::Lesson;
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Checked, Checking, Problem, Run, Told, Work};
@@ -253,6 +254,8 @@ pub struct AiState {
     run: Option<Box<dyn Run>>,
     /// Ai's own computer, which asks here and shows what is said.
     pub(super) in_world: InWorld,
+    /// The conversations left that are read back for what to remember.
+    pub(super) reflections: Reflections,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
     /// The lesson that Finish asked for its report, until that answer is done (`wrapping`): its conversation.
@@ -425,6 +428,9 @@ impl AiState {
             self.opened = HashSet::new();
             self.follow = Follow::default();
             self.place.set(None);
+            if let Some(left) = self.session.take() {
+                self.reflections.left(left);
+            }
         }
         self.told_at += 1;
         self.counted.set(None);
@@ -448,6 +454,20 @@ impl AiState {
         }
         self.checking = false;
         self.show(None);
+        self.reflections.end();
+    }
+
+    /// Whether a connection's model runs its own loop.
+    pub(super) fn own_loop(&self, connection: &AiConnection) -> bool {
+        self.run.as_ref().is_some_and(|run| run.own_loop(connection))
+    }
+
+    /// A conversation left kept as it is now.
+    pub(super) fn keeps(&self, app: &App, session: &AiSession) -> Result<(), String> {
+        if self.run.as_ref().is_some_and(|run| run.keeps(session)) {
+            return Ok(());
+        }
+        super::directory::keep(app.folder.as_ref().ok_or("there is no folder")?, session)
     }
 
     /// What it waits on the person for.
@@ -950,7 +970,7 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
-            heard | ai.hears_the_check(app) | ai.directory.hear() | setup::hear(ai, app)
+            heard | ai.hears_the_check(app) | ai.directory.hear() | setup::hear(ai, app) | reflect::hear(ai, app)
         })
     }
 
