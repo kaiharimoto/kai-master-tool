@@ -61,6 +61,8 @@ import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -310,8 +312,12 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
             try {
                 load(chosen, opponent)
             } catch (e: Exception) {
-                problem = "The deck could not be read: ${e.message ?: e::class.simpleName}"
+                problem = if (e is UnreadableFile) e.message else "The deck could not be read: ${e.message ?: e::class.simpleName}"
                 bench = null
+                // The hands of the deck read before are not this one's: a note, or a comparison, would be kept with them.
+                input = null
+                log = null
+                results = null
             } finally {
                 loading = false
             }
@@ -358,7 +364,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
             h.webs.sidingOf(them, state).against(me.entry.id, me.entry.name)?.let { m -> Turn.entries.forEach { theirs[it] = m.plan(it) } }
         }
         val path = ShootoutPaths.file(deck, them?.entry?.id)
-        val kept = withContext(Dispatchers.IO) { File(dataDir, path).takeIf { it.isFile }?.readText() }?.let(ShootoutCodec::decode)
+        val kept = readToChange(path)
         val log = (kept ?: ShootoutLog(deck = deck, opponent = them?.entry?.id)).copy(opponentName = them?.entry?.name)
         val index = state.index
         // Ai's reading of the deck (S4.3): where the ratings start, when there is one.
@@ -1021,6 +1027,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         teach.end()
         if (view == View.TRIAL) view = View.SETUP
     }
+
+    /** The hands at [path], to be added to: null where there are none, and [UnreadableFile] for those that do not read, which stay (B102). */
+    internal suspend fun readToChange(path: String): ShootoutLog? =
+        withContext(Dispatchers.IO) { FileToChange.read(File(dataDir, path), path, ShootoutCodec::decode) }
 
     /** The log written whole, then put in place: a crash mid-write leaves the last one. */
     internal suspend fun save(log: ShootoutLog) = write(ShootoutPaths.file(log.deck, log.opponent), log)

@@ -209,7 +209,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
             try {
                 val now = h.deps.now()
                 val file = ShootoutPaths.versus(deck, input.opponent?.id, c, sub)
-                val kept = withContext(Dispatchers.IO) { File(s.dataDir, file).takeIf { it.isFile }?.readText() }?.let(ShootoutCodec::decode)
+                val kept = s.readToChange(file)
                 val log = (kept ?: ShootoutLog(deck = deck, opponent = input.opponent?.id, versus = VersusPick(c, sub)))
                     .copy(opponentName = input.opponent?.name, versus = VersusPick(c, sub))
                 val (b, r) = withContext(Dispatchers.Default) {

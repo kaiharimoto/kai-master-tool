@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.duel
 
+import kotlinx.coroutines.delay
+
 /**
  * Where the duel keeps its files (`<data>/duel/`): the duel in play, replays, records, combos, house rulings, the
  * command line's history. On the desk and Android, the disk ([FileDuelStore], the same paths as always); in the
@@ -35,6 +37,32 @@ suspend fun <T : Any> DuelStore.change(path: String, decode: (String) -> T?, non
     val held = if (text == null) none else decode(text) ?: return null
     return change(held).also { write(path, encode(it)) }
 }
+
+/** What a file of the duel's holds: [OnDisk.Is] what it was read as, [OnDisk.None] where there is none, else why it does not read. */
+sealed interface OnDisk<out T> {
+    data class Is<T>(val it: T) : OnDisk<T>
+    data object None : OnDisk<Nothing>
+
+    /** There, and nothing to this version: damaged, or a newer one's. */
+    data object Unread : OnDisk<Nothing>
+
+    /** There, and another program has it: asked again a little later, it may read. */
+    data object Busy : OnDisk<Nothing>
+}
+
+/** What [path] holds as [decode] makes it, asked for a few times where another program holds it for a moment. */
+suspend fun <T : Any> DuelStore.held(path: String, decode: (String) -> T?): OnDisk<T> {
+    repeat(HELD_TRIES) { again ->
+        val text = read(path)
+        if (text != null) return decode(text)?.let { OnDisk.Is(it) } ?: OnDisk.Unread
+        if (!exists(path)) return OnDisk.None
+        if (again < HELD_TRIES - 1) delay(HELD_MS)
+    }
+    return OnDisk.Busy
+}
+
+private const val HELD_TRIES = 3
+private const val HELD_MS = 40L
 
 /** A file in a [DuelStore]: its [name] in its folder, its text, and when it was last written (ms). */
 class StoredFile(val name: String, val text: String, val modified: Long)

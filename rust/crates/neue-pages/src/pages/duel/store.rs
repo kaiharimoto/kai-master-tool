@@ -103,7 +103,8 @@ impl Store {
                 Some(_) => {
                     return Err(format!(
                         "{file} is there but this version of Neue cannot read what it says, so nothing was written and it \
-                         is as it was. A newer version may have written it."
+                         is as it was. A newer version may have written it: update Neue. If it is damaged, put it \
+                         back from a backup."
                     ));
                 }
                 None if again < tries => std::thread::sleep(TRY_AGAIN),
