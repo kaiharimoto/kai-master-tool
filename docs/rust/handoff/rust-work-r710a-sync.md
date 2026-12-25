@@ -313,3 +313,9 @@ and B117's mend, which stops that, would be some 300 lines in an engine that shi
 - **A narrower rule keeps both**: where the marks do not read, a folder is lost only if it has no mark of its own inside (one made anew has
   none). Their tests pass with it, and damaged marks alone change nothing in 42 cases (`handoff/tests/damaged_marks_alone.rs`).
 - What it leaves: marks damaged and a folder put back from an older copy, both at once. That was so before.
+
+## B1096, B1097 and B1098 read (r62-book, `3ef7c3869`): yes to all three
+
+- Played: a prediction no document can hold, on one of two devices that both changed the file: it waits, and the rest syncs.
+- Seven mistakes planted in Rust, three caught. Not caught: the note that says a conversation could not be saved, the wake that brings it,
+  a call's provider fields left with such a number, and an empty goldfish file written where the new one cannot be.
