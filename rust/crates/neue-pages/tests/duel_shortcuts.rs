@@ -1030,7 +1030,12 @@ fn a_name_is_declared_over_the_soft_keyboard() {
             t.window.hands.lay_out();
             t.duels(|d, app| shortcut::stand_at(app, d, "declare"));
             t.window.hands.lay_out();
+            // Lying down the question is read first: nothing asks for the keyboard until the field is pressed.
+            t.still();
+            let asked = |t: &Table| t.window.hands.shell.field(&t.window.hands.app).is_some();
+            assert_eq!(asked(&t), tall, "{said}: the keyboard is asked for unasked");
             t.tap("duel:shortcut:name");
+            assert!(asked(&t), "{said}: a press asks for it");
             t.window.hands.app.ime = keyboard;
             t.still();
             t.window.hands.lay_out();

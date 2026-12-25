@@ -260,7 +260,7 @@ impl Duel {
         if duels.spot.open.is_some() {
             self.writing = None;
         }
-        self.fields(duels);
+        self.fields(duels, app.builder.form == crate::builder::Form::Phone { tall: false });
         let dealt = duels.shown().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
             self.dealt = dealt;
@@ -291,7 +291,7 @@ impl Duel {
     }
 
     /// The Shortcut window's own field has the keys as it opens (`RequestFocusOnce`), and holds what the window does.
-    fn fields(&mut self, duels: &Duels) {
+    fn fields(&mut self, duels: &Duels, lying: bool) {
         let choosing = duels.choosing();
         let kept = choosing.and_then(|c| c.typed.as_deref()).unwrap_or_default();
         let wants = choosing.and_then(|c| {
@@ -304,7 +304,9 @@ impl Duel {
         });
         if self.fielded != wants {
             self.fielded = wants;
-            if let Some((name, _)) = wants {
+            // On a phone lying down a name's field takes no keys until it is pressed: the soft keyboard would stand over a
+            // question nobody has read.
+            if let Some((name, _)) = wants.filter(|(name, _)| !lying || *name != shortcut_window::NAME) {
                 self.writing = Some(Writing::new(name, kept, false));
             } else if self.in_window() {
                 self.writing = None;
