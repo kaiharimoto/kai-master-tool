@@ -342,9 +342,10 @@ internal object ParityRemote {
             stored, kept(3, parts[3].uppercase()), kept(3, parts[3].dropLast(2)), kept(3, parts[3].dropLast(1)), kept(3, ""), kept(2, ""), kept(2, "xx"), kept(2, "7361+c74"), kept(1, "0"), kept(1, "-3"), kept(1, "+3"), kept(1, "10000001"), kept(1, "x"), kept(0, "sha256"), "$stored$", parts.take(3).joinToString("$"), "", kept(2, "+1-1"), kept(2, "\uff17\uff13616c74"), kept(2, "\uff26\uff26"), kept(3, "00".repeat(32)),
         )
         for (t in texts) for (p in listOf("made-up-code", "Made-up-code", "")) c.ask("verify", { put("code", p); put("stored", t) }, JsonPrimitive(LoungeAuth.verify(p, t)))
-        // The salts above that are read an odd way, held by what they come to.
-        c.ask("verify", { put("code", "a"); put("stored", "pbkdf2-sha256$1$0g$" + ParityJson.hex(LoungeAuth.pbkdf2("a".encodeToByteArray(), byteArrayOf(16), 1, 20))) }, JsonPrimitive(false))
-        for (s in listOf("+1-1", "\uff26\uff26", "\uff41\uff46", "\u0661\u0662")) for (p in listOf("a", "b")) c.ask("verify", { put("code", "a"); put("stored", "pbkdf2-sha256$1$$s$" + ParityJson.hex(LoungeAuth.pbkdf2(p.encodeToByteArray(), oddBytes(s), 1, 20))) }, JsonPrimitive(p == "a"))
+        // Salts and hashes that could be read an odd way, with the hash that reading would come to: none is one the app writes.
+        fun odd(salt: String, bytes: ByteArray, hash: (String) -> String = { it }) = "pbkdf2-sha256$1$$salt$" + hash(ParityJson.hex(LoungeAuth.pbkdf2("a".encodeToByteArray(), bytes, 1, 32)))
+        val wide = { h: String -> h.map { if (it in '0'..'9') it + ('\uff10' - '0') else it }.joinToString("") }
+        for (t in listOf(odd("0g", byteArrayOf(16)), odd("01", byteArrayOf(1)), odd("01", byteArrayOf(1), wide), odd("01", byteArrayOf(1)) { it.take(40) }, odd("01", byteArrayOf(1)) { it + it }) + listOf("+1-1", "\uff26\uff26", "\uff41\uff46", "\u0661\u0662").map { odd(it, oddBytes(it)) }) c.ask("verify", { put("code", "a"); put("stored", t) }, JsonPrimitive(LoungeAuth.verify("a", t)))
         for ((k, m) in listOf("" to "", "0b".repeat(20) to "4869205468657265", "aa".repeat(131) to "00", "aa".repeat(64) to "ff".repeat(100))) c.ask("hmac", { put("key", k); put("message", m) }, JsonPrimitive(ParityJson.hex(LoungeAuth.hmacSha256(ParityJson.unhex(k), ParityJson.unhex(m)))))
         for (n in listOf(0, 1, 32, 33, 70)) c.ask("pbkdf2", { put("length", n) }, JsonPrimitive(ParityJson.hex(LoungeAuth.pbkdf2("password".encodeToByteArray(), "salt".encodeToByteArray(), 2, n))))
 
