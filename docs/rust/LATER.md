@@ -29,6 +29,7 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 32 | At the same size "Fitted" is cut to dots on its button over the main deck. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the button wraps under the counts | Yes: only at the very largest |
 | 33 | At the same size the main deck's own count gives way beside it. A screen reader still says it. Kotlin's too. | `handoff/rust-work-r78h.md` | Small, with 32 | Yes: only at the very largest |
 | 34 | At the same size the Mapper's bar on a tablet pushes off Ai's badge and full window. Both are in the menu. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the bar in two rows, as on a phone | Yes: only at the very largest |
+| 35 | A library another program holds as the app starts. Kotlin puts up a window, waits, and opens by itself once it is let go. Rust says so in a dialog after 5 s and ends: the other program is closed and Neue opened again by hand. Nothing is lost either way. | `handoff/rust-work-r76b.md` | Small to middling: a window before there is a library, as the first start's copy has one (`neue-app/src/waiting.rs`), that asks again every quarter of a second. Left as it is on 25 December, by the lead | Yes, said |
 
 **Tests that are owed**, none of which stops the week:
 

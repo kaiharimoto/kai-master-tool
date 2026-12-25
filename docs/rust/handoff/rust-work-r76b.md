@@ -624,3 +624,18 @@ copy is passed by, and a `sums.txt` that does not read keeps its place on the li
   the same dialog back after every OK. It is a quit now, written once the dialog is closed and never into a folder that is away. Keep Neue
   running itself was not run: it is for Windows and the Mac.
 - *Left*: Rust does not wait for a held file as Kotlin does. Windows and the Mac were not run for any of this.
+
+### The first start over a library that was cut off, and on a disk that fills
+
+25 December, the switched app on a virtual Linux screen over made-up homes of the power cut's test.
+
+- **Killed as it wrote**, the library's file an hour older than what lies beside it: with a log whose last deck is nowhere else, and with a
+  write cut off in the middle. The app opens at once with all decks, the last one too, the kept copy holds them, and the second start is the
+  same. Nothing is said of it, and nothing needs to be.
+- **The disk full during the copy** (300 files, 19 MB, on a small disk made for it): a dialog says how much room it needs, nothing of the
+  person's is changed and nothing half made is left. With room again the next start makes the copy, every file in it and its sums right.
+- **Found there and mended**: with 48 to about 100 KB too little, every file fits and SQLite finds no room to settle the copy. That was taken
+  for damage, and since B1087's words the person would have been told to move a whole library out of the way. Only what is wrong with the file
+  itself is damage now (`adopt::unread`). The dialog says that nothing was changed, and where to make room.
+- With only just enough room the app opens on a full disk, and nothing says that the disk is full until something cannot be saved. What each page
+  does then was not looked at here.
