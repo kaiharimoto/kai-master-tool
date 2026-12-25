@@ -1,22 +1,36 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.BackendEvent
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.ModelBackend
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.StopReason
+import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.model.Answer
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
+import com.kaiharimoto.mastertool.core.shootout.store.StoredTrial
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
+import com.kaiharimoto.neue.shootout.ShootoutTeach
 import com.kaiharimoto.neue.shootout.Shootouts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -145,6 +159,38 @@ class ShootoutDeckTest {
         assertEquals("b", s.deckNamed)
         assertNull(s.results)
         assertEquals(Shootouts.View.SETUP, s.view)
+    }
+
+    /** B1080: nothing is read while Ai sits its exam, so a setup come back to meanwhile is read as the exam ends. */
+    @Test
+    fun aDeckOpenedBeforeAnExamIsThePagesAsTheExamEnds() = on("a") { h, s ->
+        val conn = AiConnection("c-judge", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val verdict = buildJsonObject { put("answer", JsonPrimitive("3")); put("sure", JsonPrimitive(0.8)); put("why", JsonPrimitive("a made-up reason")) }
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow {
+                emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("j1", "shootout_judge", verdict))), usage = Usage(1, 1)))
+            }
+        }
+        s.read(null)
+        s.teach.begin(ShootoutTeach.Mode.CALIBRATION)
+        until("a hand") { !s.thinking && s.proposal != null }
+        s.answer(Answer.LEAN_WIN)
+        until("it kept") { !s.thinking && s.sessionAnswers == 1 }
+        s.stop()
+        until("the results") { !s.thinking && s.results != null }
+        h.builder.load("b")
+        until("the other deck") { h.builder.deckId == "b" }
+        s.teach.startExam()
+        assertTrue(s.teach.examRunning)
+        s.toSetup()
+        assertEquals("a", s.readDeck, "not while it is sat")
+        until("the exam's end") { !s.teach.examRunning }
+        until("the other deck's bench") { !s.loading && s.readDeck == "b" }
+        assertEquals("b", s.deckNamed)
+        val kept = ShootoutCodec.decode(File(s.dataDir, ShootoutPaths.file("a", null)).readText())!!.trials
+        assertEquals(listOf(StoredTrial.PERSON, StoredTrial.AI), kept.map { it.judge }, "Ai's answer is with the hand it is of")
     }
 
     private fun File.hands() = ShootoutCodec.decode(readText())!!.trials.map { it.id }
