@@ -74,7 +74,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   36 points, 8 levels off, was noticed on the app's own pictures. `after-the-switch.sh` was run in a worktree of its own: with
   `neue-android/tests/wiring.rs` set aside the workspace compiles; that test still reads Kotlin's manifest (line 106), and the script has to
   mend it before its day.
-- **Next**: the lead's next push as one difference from `bb350779e`; `rust-work/r712`'s `6d7b35cd6`, `4471c326a` and `5c183bc4e`, if the
-  lead gives them.
+  Its later `b841abe6d`: yes; the script is tried again on the last tree.
+- **`rust-work/r68a`'s B400 at `3d77434b9`** (two devices that each learn about a deck): read, **not yet**. Adds alone lose nothing. An entry
+  deleted, or merged by Sleep, on one device after another's merge gave it a new id takes the other device's entry with it; so, rarely, does
+  one edited on both. A source and a pin can be left behind. The cases went to its builder. The Rust half is read, not run.
+- **Next**: B400's mend, read alone, with the random test again (devices that add, edit, delete and sync to one cloud); the campaign's pause
+  when `rust-work/r68a` sends it; the lead's next push as one difference from `bb350779e`; `hunt/duel`'s last piece on B4.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
