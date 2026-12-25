@@ -567,8 +567,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-flow",
         file: FLOW,
-        from: "BookRefs::new(book, reading.is_some())?",
-        to: "BookRefs::new(book, false)?",
+        from: "let named = reading.is_some();",
+        to: "let named = false;",
         what: "the reader's references to a chapter by its number",
     },
     Mutant {

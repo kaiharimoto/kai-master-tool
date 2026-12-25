@@ -657,6 +657,41 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
+        from: "is_some_and(|came| came.is_empty() || opens(came))",
+        to: "is_some()",
+        what: "a part taken for done by an item that begins with its words",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "let own = |d: &String| d.strip_prefix(&part).is_some_and(|came| came.is_empty() || opens(came));",
+        to: "let own = |d: &String| d.contains(&part);",
+        what: "a part taken for done by an item that only holds its words",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "let bare = after.map_or(said.as_str(), kotlin::trim);",
+        to: "let bare = said.as_str();",
+        what: "an item that is numbered not known for its part",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "trim_end_matches(['.', ':', ';', ','])",
+        to: "trim_end_matches(['.'])",
+        what: "only a full stop taken off an item",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
+        from: "if bare.is_empty() { said }",
+        to: "if bare.is_empty() { String::new() }",
+        what: "a part that is no words done by any item with none",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
         from: "if ended.stopped {\n        return end(STOPPED);\n    }",
         to: "",
         what: "a crew the person stopped cued on",
@@ -713,8 +748,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
-        from: "marked.iter().any(|d| d.contains(&part))",
-        to: "marked.contains(&part)",
+        from: "came.is_empty() || opens(came)",
+        to: "came.is_empty()",
         what: "a part done only in its very words",
     },
     Mutant {

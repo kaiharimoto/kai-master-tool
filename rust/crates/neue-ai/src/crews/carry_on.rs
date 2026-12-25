@@ -162,7 +162,7 @@ pub fn opening(brief: &str, profile: &RunProfile, by: Option<&str>, deck: &dyn F
     } else {
         let parts: Vec<String> = sane.parts.iter().enumerate().map(|(n, p)| format!("{}. {p}", n + 1)).collect();
         format!(
-            " Its parts: {} Keep your plan with todo_write and mark each part [x] once it is done: the run goes on while one is open.",
+            " Its parts: {} Keep your plan with todo_write and mark each part [x], in its own words, once it is done: the run goes on while one is open.",
             parts.join(" ")
         )
     };

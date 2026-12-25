@@ -139,6 +139,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-book",
         file: BOOK,
+        from: "VIEWS.contains(&chapter.id.as_str())",
+        to: "chapter.id.starts_with(\"swarm-\")",
+        what: "a person's chapter that begins with Swarm taken for a campaign's",
+    },
+    Mutant {
+        lane: "guide-book",
+        file: BOOK,
+        from: "{ format!(\"{id}-2\") } else { id }",
+        to: "{ id } else { id }",
+        what: "a chapter given a campaign's id by its title",
+    },
+    Mutant {
+        lane: "guide-book",
+        file: BOOK,
         from: "    chapter.written() && !is_view(chapter)",
         to: "    chapter.written()",
         what: "a campaign's view exported",

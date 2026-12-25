@@ -1172,6 +1172,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
+        from: ".filter(|e| !matches!(e, Element::Null))",
+        to: "",
+        what: "an error that is null taken for one",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
         from: "                _ if broke => StopReason::MaxTokens,\n",
         to: "",
         what: "an answer cut off half way taken as whole",
