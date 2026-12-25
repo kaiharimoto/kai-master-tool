@@ -39,6 +39,7 @@ pub mod pool;
 pub mod reader;
 pub mod seed;
 pub mod system;
+pub mod waiting;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

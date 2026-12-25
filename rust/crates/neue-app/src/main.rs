@@ -31,6 +31,7 @@ mod soak;
 mod study;
 mod system;
 mod versions;
+mod waiting;
 mod ways;
 mod zone;
 
@@ -70,6 +71,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
+use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 use crate::beside::Slides;
@@ -1159,13 +1161,16 @@ fn main() -> std::process::ExitCode {
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
+    let mut early = None;
     let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
         if root.taken() && !matches!(held, Some(Ok(Some(_)))) {
             return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
         }
-        neue_store::start::begin(root, VERSION)
+        waiting::begin(root, VERSION, &mut early)
     }) {
         Ok(began) => began,
+        // The person closed its window: they know.
+        Err(Stops::Asked) => return std::process::ExitCode::SUCCESS,
         Err(why) => return stopped(&why.to_string()),
     };
     let own = before.clone();
@@ -1175,14 +1180,7 @@ fn main() -> std::process::ExitCode {
         crashes::closed();
         return std::process::ExitCode::SUCCESS;
     }
-    let mut building = EventLoop::<AppEvent>::with_user_event();
-    #[cfg(target_os = "macos")]
-    {
-        // The bar at the top of the screen is the app's own (`menu`).
-        use winit::platform::macos::EventLoopBuilderExtMacOS;
-        building.with_default_menu(false);
-    }
-    let Ok(event_loop) = building.build() else {
+    let Some(mut event_loop) = early.or_else(event_loop) else {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
@@ -1207,7 +1205,8 @@ fn main() -> std::process::ExitCode {
         failed: false,
         stopped: false,
     };
-    match event_loop.run_app(&mut preview) {
+    // Run as one that may have run before, for the window over a first start's copy: `run_app` would find that one's end and end too.
+    match event_loop.run_app_on_demand(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
         Ok(()) => {
             if preview.app.is_some_and(|app| app.again) {
@@ -1220,6 +1219,18 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// The windows' own loop, which a process makes once; none where the system has no windows.
+fn event_loop() -> Option<EventLoop<AppEvent>> {
+    let mut building = EventLoop::<AppEvent>::with_user_event();
+    #[cfg(target_os = "macos")]
+    {
+        // The bar at the top of the screen is the app's own (`menu`).
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        building.with_default_menu(false);
+    }
+    building.build().ok()
 }
 
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
@@ -1374,9 +1385,12 @@ mod tests {
         let main = own().split("\nfn main() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("refused(neue_core::edition::SWITCHED, root)");
-        for later in
-            ["root.hold(OTHER_WAIT)", "neue_store::start::begin(root, VERSION)", "crashes::begun(root", "run_app("]
-        {
+        for later in [
+            "root.hold(OTHER_WAIT)",
+            "waiting::begin(root, VERSION, &mut early)",
+            "crashes::begun(root",
+            "run_app_on_demand(",
+        ] {
             assert!(asked < at(later), "{later}");
         }
         let hosted = own().split("\nfn hosted(").nth(1).expect("it is hosted");

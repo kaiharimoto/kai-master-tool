@@ -31,6 +31,7 @@ pub mod secrets;
 pub mod start;
 pub mod tree_place;
 pub mod trial;
+pub mod watch;
 
 /// The database's name inside the preview's data folder.
 pub const FILE: &str = "neue-rs-store.db";

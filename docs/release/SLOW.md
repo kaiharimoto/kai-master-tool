@@ -57,8 +57,10 @@ such a disk it is put back when the folder holds more than about 9,000 files. No
 the old app opens the data as it was. But each such update would end the same way. On a fast disk 10,100 files take 2.5 seconds, and a solid
 state drive is far nearer to that.
 
-**The window shows nothing meanwhile**: there is none until the copy is made. A second start of the app in that time waits 20 seconds and
-says that Neue is already open.
+**What a person sees meanwhile**: a window that says a copy of their data is being made and counts the files, once it has taken a second (two here,
+the program itself loaded from that disk). Closed after 358 of 987 files it was gone at once, the program ended a tenth of a second later, and every file
+of the folder was as it had been. The next start made the whole copy and opened. Between that window and the app's first picture lie three
+seconds more here. The day the switch comes, the update is pressed by the person and not by the operator.
 
 The limit holds back what the program reads and what it waits for as it writes, not what the system writes later by itself.
 
