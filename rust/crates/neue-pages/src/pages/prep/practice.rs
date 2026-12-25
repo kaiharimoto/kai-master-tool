@@ -364,7 +364,8 @@ fn summary(sheet: &Sheet<'_>, games: &[TestGame], odds: &Reading, width: i32) ->
         return sheet.column(14.0, lines);
     }
     lines.extend(
-        plan::next_words(odds).map(|words| sheet.words(&format!("{words}: the games that narrow the range most."))),
+        plan::next_words(odds, sheet.webs)
+            .map(|words| sheet.words(&format!("{words}: the games that narrow the range most."))),
     );
     lines.push(matrix(sheet, &rows, &shares, &risk, width));
     if !risk.is_empty() {

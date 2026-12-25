@@ -2,11 +2,14 @@
 //! of its tier, and whether the deck is ready to register.
 
 use neue_core::ai::code::code_reading;
-use neue_core::deck::deck_validator;
+use neue_core::deck::deck_rules::DeckRules;
+use neue_core::deck::deck_validator::{self, DeckValidation};
 use neue_core::kotlin;
 use neue_core::model::card::Card;
+use neue_core::model::deck::Deck;
 use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
+use neue_core::prep::prep_plan::Item;
 use neue_core::prep::{pct, policy, practice_plan, prep_plan};
 use neue_core::stored::generated::PrepEvent;
 use neue_kit::kit::Role;
@@ -260,7 +263,7 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     } else if sheet.event.attendance == 0 {
         lines.push(sheet.quiet("Give the expected players for the chance of making the cut."));
     }
-    lines.extend(next_words(r).map(|words| sheet.words(&format!("{words}."))));
+    lines.extend(next_words(r, sheet.webs).map(|words| sheet.words(&format!("{words}."))));
     if let Some(o) = &r.other {
         let words = format!("{}% of the room is decks the web does not hold, at {}.", o.share, pct(o.match_win));
         lines.push(sheet.quiet(&words));
@@ -273,11 +276,15 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     sheet.column(6.0, lines)
 }
 
+/// The games behind a reading: "1 game", "37 games".
+pub(in crate::pages) fn games_words(r: &Reading) -> String {
+    event_odds::games_words(i32::try_from(r.games).unwrap_or(i32::MAX))
+}
+
 /// "41%–58% · 37 games".
 fn range_words(r: &Reading) -> String {
     let Some(i) = r.interval else { return String::new() };
-    let games = if r.games == 1 { "game" } else { "games" };
-    format!("{}\u{2013}{} \u{b7} {} {games}", pct(i.low), pct(i.high), r.games)
+    format!("{}\u{2013}{} \u{b7} {}", pct(i.low), pct(i.high), games_words(r))
 }
 
 /// The chance of the cut and the record it takes, when the event has one.
@@ -287,9 +294,12 @@ pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
 }
 
 /// The games that narrow the range most, while they narrow it by anything.
-pub(in crate::pages) fn next_words(r: &Reading) -> Option<String> {
+pub(in crate::pages) fn next_words(r: &Reading, webs: &Webs) -> Option<String> {
     let step = r.next.as_ref().filter(|step| step.gain() >= WORTH)?;
-    Some(format!("Practise next: {}", practice_plan::words(step)))
+    Some(format!(
+        "Practise next: {}",
+        practice_plan::words(&step.named(|id| webs.deck(id).map(|d| d.entry.name.clone())))
+    ))
 }
 
 /// Readings of Ai's code for the event's deck (`CodeReadingsBox`), beside the odds and never part of them.
@@ -350,6 +360,27 @@ fn policy_box(sheet: &Sheet<'_>) -> Node {
     sheet.column(6.0, lines)
 }
 
+/// The deck checked by the rules of the event's own day (`checkedOn`), and those rules once they are known.
+fn checked(app: &App, e: &PrepEvent, deck: &Deck) -> (DeckValidation, Option<DeckRules>) {
+    let state = &app.builder;
+    let find = |id| state.cards.by_id(id);
+    let day = Some(e.date.as_str()).filter(|day| prep_plan::epoch_day(Some(day)).is_some());
+    let rules = day.and_then(|day| rules::on_day(app, day));
+    let validation = match &rules {
+        Some(rules) => rules.validate(deck, find, day.unwrap_or(&state.today)),
+        None => deck_validator::validate(deck, find, state.format, day, None),
+    };
+    (validation, rules)
+}
+
+/// What stops the event's deck from being legal on its day (`NotLegal`), for the page its list is handed in from.
+pub(super) fn not_legal(app: &App, e: &PrepEvent, mine: &StoredDeck) -> Option<Item> {
+    let deck = webs::deck_of(app, mine);
+    let (validation, _) = checked(app, e, deck);
+    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, None);
+    items.into_iter().next().filter(|legal| !legal.ok)
+}
+
 /// Whether the deck is ready to register (`ReadyBox`), by the rules of the event's own day.
 fn ready(sheet: &Sheet<'_>) -> Node {
     let (kit, app, e) = (sheet.kit, sheet.app, sheet.event);
@@ -359,15 +390,9 @@ fn ready(sheet: &Sheet<'_>) -> Node {
         lines.push(sheet.quiet(words));
         return sheet.column(8.0, lines);
     };
-    let state = &app.builder;
-    let find = |id| state.cards.by_id(id);
-    let day = Some(e.date.as_str()).filter(|day| prep_plan::epoch_day(Some(day)).is_some());
-    let rules = day.and_then(|day| rules::on_day(app, day));
+    let find = |id| app.builder.cards.by_id(id);
     let deck = webs::deck_of(app, mine);
-    let validation = match &rules {
-        Some(rules) => rules.validate(deck, find, day.unwrap_or(&state.today)),
-        None => deck_validator::validate(deck, find, state.format, day, None),
-    };
+    let (validation, rules) = checked(app, e, deck);
     let extra = |id| find(id).map(Card::is_extra_deck);
     let mut items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
     let name = |id: neue_core::model::card::CardId| find(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());

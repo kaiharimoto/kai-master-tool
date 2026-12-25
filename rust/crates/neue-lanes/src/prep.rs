@@ -592,13 +592,14 @@ fn one_number(input: &Value) -> Value {
         "step" => {
             let step = Step {
                 opponent: "k".to_string(),
-                name: "Made-up One".to_string(),
+                name: text(input, "name").to_string(),
                 kind: Kind::ENTRIES[usize::try_from(int(input, "kind")).expect("a kind")],
                 games: int(input, "games"),
                 before: dbl(input, "before"),
                 after: dbl(input, "after"),
             };
-            json!({ "words": practice_plan::words(&step), "gain": bits(step.gain()) })
+            let named = step.named(|_| Some("Made-up Two".to_string())).name;
+            json!({ "words": practice_plan::words(&step), "named": named, "gain": bits(step.gain()) })
         }
         "odds-words" => {
             let i = Interval { point: dbl(input, "point"), low: dbl(input, "low"), high: dbl(input, "high") };

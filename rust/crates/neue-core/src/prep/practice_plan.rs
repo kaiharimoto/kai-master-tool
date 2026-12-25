@@ -67,6 +67,13 @@ impl Step {
     pub fn gain(&self) -> f64 {
         self.before - self.after
     }
+
+    /// `named(nameOf)`: said by the deck's own name while no game against it has said one; until then `name` is its id.
+    #[must_use]
+    pub fn named(&self, name_of: impl FnOnce(&str) -> Option<String>) -> Self {
+        let name = (self.name == self.opponent).then(|| name_of(&self.opponent)).flatten();
+        Step { name: name.unwrap_or_else(|| self.name.clone()), ..self.clone() }
+    }
 }
 
 /// `PRIOR`: the games' worth of prior each rate leans on.

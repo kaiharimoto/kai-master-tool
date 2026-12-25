@@ -1046,6 +1046,20 @@ fn the_mistakes_a_review_found_are_drilled_too() {
     window.is_set(&[("T", "3:00"), ("tm", "Siding plans")]);
 }
 
+/// B89: with no game against a deck yet, what to practise next named it by its id.
+#[test]
+fn a_deck_no_game_has_named_is_said_by_its_own_name() {
+    let mut window = on(Tab::Plan);
+    let mut doc = doc(&window);
+    doc.games.clear();
+    window.prepare(doc);
+    window.settled();
+    let decks = window.hands.app.held::<Webs>().expect("webs").saved().to_vec();
+    let line = window.said().into_iter().find(|s| s.contains("Practise next")).expect("what to practise");
+    assert!(decks.iter().any(|d| line.contains(&format!("against {} (", d.entry.name))), "{line}");
+    assert!(decks.iter().all(|d| !line.contains(&d.entry.id)), "{line}");
+}
+
 /// A shorter tab forgets how far down a longer one stood (`ScrollState`): each game logged slid the page up a line, and the
 /// next press on *Won* fell beside it.
 #[test]
@@ -1120,6 +1134,20 @@ fn the_decklist_is_copied_as_text_and_made_a_document() {
     window.settled();
     says(&window, "Choose your deck on Plan to make its decklist.");
     assert!(!window.has("prep:pdf"));
+}
+
+/// The sheet a judge is handed was made of a deck that is not legal, and only Plan said so.
+#[test]
+fn the_decklist_says_when_the_deck_is_not_legal() {
+    let mut window = on(Tab::Decklist);
+    never(&window, "The deck is not legal");
+    window.keep("own", "One of mine", &[0, 1], None);
+    let mut doc = doc(&window);
+    doc.events[0].deck_id = Some("own".to_string());
+    window.prepare(doc);
+    window.settled();
+    window.is_set(&[("tm", "The deck is not legal")]);
+    assert!(window.has("prep:pdf"), "it can still be made: the day's list may yet change");
 }
 
 #[test]
