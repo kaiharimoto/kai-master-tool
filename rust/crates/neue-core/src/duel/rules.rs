@@ -19,6 +19,7 @@ use super::Thrown;
 use super::action::{self, DuelAction, Pile, Place, Zone};
 use super::dice::throw::DiceThrow;
 use super::dice::toss::Toss;
+use super::ids::LAST;
 use super::opening;
 use super::state::{
     Arrow, Attack, CardInst, ChainLink, Chance, DuelState, Lock, PileKind, Proposal, SeatState, UNTIL_CHAIN,
@@ -669,7 +670,7 @@ fn token(s: &DuelState, a: &action::Token) -> Applied {
     if a.to.kind == ZoneKind::Field {
         return refused("A token goes to a Monster Zone");
     }
-    if !(0..zone_count(a.to.kind)).contains(&a.to.index) {
+    if !(0..=1).contains(&a.to.seat) || !(0..zone_count(a.to.kind)).contains(&a.to.index) {
         return refused("No such zone");
     }
     if s.at(&a.to)?.is_some() {
@@ -678,6 +679,10 @@ fn token(s: &DuelState, a: &action::Token) -> Applied {
     // Stamped on commit, so a token put into the past never renumbers the ones after it; a log written before has
     // none, and takes the table's next uid as it did.
     let uid = a.uid.unwrap_or(s.next_uid);
+    // Past every number the table hands out, one a damaged file wrote would leave none for the next.
+    if uid > LAST && uid > s.next_uid {
+        return refused("No token has that number");
+    }
     if s.cards.contains(uid) {
         return refused("That token is already on the table");
     }
@@ -707,6 +712,9 @@ fn token(s: &DuelState, a: &action::Token) -> Applied {
 /// `lock`: its stamped id, or in a log from before the highest held + 1.
 fn lock(s: &DuelState, a: &action::Lock) -> Applied {
     let id = a.id.unwrap_or_else(|| s.locks.iter().map(|l| l.id).max().unwrap_or(0).wrapping_add(1));
+    if id > LAST && id > s.last_lock.wrapping_add(1) {
+        return refused("No lock has that number");
+    }
     if s.locks.iter().any(|l| l.id == id) {
         return refused(format!("Lock {id} is already written"));
     }

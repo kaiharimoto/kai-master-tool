@@ -89,11 +89,6 @@ pub(super) fn past(re: &Regex, text: &str) -> Option<String> {
     re.find(text).map(|f| text.chars().skip(f.end).collect())
 }
 
-/// `toInt()` of digits, thrown past an Int.
-pub(super) fn number(digits: &str) -> Result<i32, Thrown> {
-    kotlin::to_int_or_null(digits).ok_or(Thrown::NUMBER)
-}
-
 /// `find(query, …)`: the card the query names, or none, for a caller that needs only one.
 pub fn find(
     query: &str,
@@ -160,7 +155,9 @@ fn spelt(q: &mut String, s: &DuelState, seat: i32, catalog: &dyn DuelCatalog, ho
     let found = |l: Lookup| Ok(Spelt::Found(l));
     // "#17": a card by its uid, only one the seat may see (or its own deck's).
     if let Some(m) = UID.find(q) {
-        let uid = number(m.group(1))?;
+        let Some(uid) = kotlin::to_int_or_null(m.group(1)) else {
+            return found(missing(format!("No card {q} you can see")));
+        };
         let seen = s.card(uid).is_some() && (DuelSight::sees(s, uid, Some(seat)) || listed(s, uid, seat));
         return found(if seen { Lookup::One(uid) } else { missing(format!("No card #{uid} you can see")) });
     }

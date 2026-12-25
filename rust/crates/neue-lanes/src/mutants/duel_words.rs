@@ -582,4 +582,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "after.locks.iter().find(|l| l.id == a.id)",
         what: "a lifted lock said without its words",
     },
+    Mutant {
+        lane: "duel-lookup",
+        file: LOOKUP,
+        from: "No card {q} you can see",
+        to: "No card you can see",
+        what: "a number past an Int said without it",
+    },
 ];

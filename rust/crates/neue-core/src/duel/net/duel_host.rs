@@ -357,7 +357,8 @@ impl Resolver<'_> {
             }
             A::Keep(k) => A::Keep(action::Keep { uid: self.uid(k.uid) }),
             A::Negate(n) => A::Negate(action::Negate { seat, ..n }),
-            A::Token(t) => A::Token(action::Token { seat, name: cut(&t.name), ..t }),
+            // Its number is the host's to give, and a lock's.
+            A::Token(t) => A::Token(action::Token { seat, name: cut(&t.name), uid: None, ..t }),
             // Theirs is changed by an amount, as damage is dealt; set outright it would be a duel won by typing 0.
             A::Lp(lp) => {
                 if lp.set.is_some() && lp.seat != seat {
@@ -367,7 +368,7 @@ impl Resolver<'_> {
             }
             A::Propose(p) => A::Propose(action::Propose { seat, ..p }),
             A::Decline(_) => A::Decline(action::Decline { seat }),
-            A::Lock(l) => A::Lock(action::Lock { seat, text: cut(&l.text), until: cut(&l.until), ..l }),
+            A::Lock(l) => A::Lock(action::Lock { seat, text: cut(&l.text), until: cut(&l.until), id: None }),
             // The turn player moves the phase; the other player asks. Two End Turns must not end the host's turn too.
             turn @ (A::Phase(_) | A::EndTurn) => {
                 if *active != seat {
