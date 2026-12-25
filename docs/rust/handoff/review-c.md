@@ -85,6 +85,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   B924, the files of judged hands) were not read here.
 - **`hunt/duel` at `3fd358f40`** (B70, B72, B92, B96, parts of B57 and B58): read, not run, yes, with one guard asked for in `spentAtEnd`. B13, B97
   and what is left of B57 and B58 change what the app's own players choose: after the switch, together, so that the ladder is played once.
+- **`release-prep/security` at `00da3a6e5`** (B49, B50, B55, B59, B78, B100, B644): read as one difference from `21ca28f2c`, yes. Run here once:
+  Kotlin's own tests of them in `:core`; Rust's `shootout`, `odd_values`, `stale` and the pins of Shootout, Ai, takes, the Mapper and the
+  Lounge. Not run: `:neue`'s tests, the lanes, the wrong ports. `hunt/duel`'s guard `8dda5c96c` is what was asked for.
 - **Next**: that piece of B400; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
