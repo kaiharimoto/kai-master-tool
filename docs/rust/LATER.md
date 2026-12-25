@@ -19,6 +19,7 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
 | 15 | A picture dragged in from a web browser as a link is not taken for a card's own art. Kotlin takes it (`Pictures.jvm.kt`). | R7.2a | Not possible yet: the window's library (winit 0.30) hands on files alone, on every system. Copied and pasted, or saved and dropped, it is taken | Yes |
 | 18 | A script of a World whose one step is long goes on after Stop until the engine looks again. Kotlin's too. | R7.6b | Large: the engine in a process of its own | Yes |
+| 22 | An item that changed here while its newer version was on its way stops the whole sync: "Something changed here during the sync. Nothing was lost." What came before it is known (`sync/taken.jsonl`), and the next sync settles it as two edits. Something that changed at every sync would hold up all the rest; by reading, nothing that travels does. Kotlin passes that one by and goes on (B144, `NeueSyncLocal.replaced`). | R7.10b | Middling: `SyncLocal::apply` answers written or failed. It needs a third answer, not placed, and Kotlin's `refuse` in `neue-core/src/sync/sync_engine.rs`, with cases in the lane `sync-engine` and its wrong ports; then `window::MOVED` and `GUIDE_MOVED` in `neue-pages/src/sync/` go by it, a guide as Kotlin has it. Decided 25 December: not before the switch | Yes |
 
 **Tests that are owed**, none of which stops the week:
 
@@ -113,7 +114,7 @@ trip of every store. What is left:
 
 None of these can be closed here. All but the last two are in R8's lists.
 
-- **Before day 1**: both checks on a copy of the real folder (R2, R8), which need the next preview published. The new Android key, if
+- **Before day 1**: both checks on a copy of the real folder (R2, R8), by the program taken out of 1.90.n's installer. The new Android key, if
   kai takes it.
 - **On the PC**: the graphics card and the 240 Hz screen, a real microphone, speaker and camera, a night left open with the memory flat,
   FFmpeg on Windows, *Keep Neue running* and an update by Claude.
