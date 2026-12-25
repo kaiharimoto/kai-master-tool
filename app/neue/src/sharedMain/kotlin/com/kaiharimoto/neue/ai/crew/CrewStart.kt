@@ -97,11 +97,11 @@ fun CrewStartDialog(ai: AiState) {
             Action("Cancel", close)
             Action("Start the swarm", {
                 val profile = read.profile
-                if (profile != null) {
+                // Ai may have begun to answer since this was drawn: then nothing starts, and the brief stays (B674).
+                if (profile != null && ai.startCrew(brief, profile) != null) {
                     close()
                     // What each route came to as the person said yes, to say next time if it moves.
                     ai.files.write(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)), whole = true)
-                    ai.startCrew(brief, profile)
                 }
             }, primary = true, enabled = why == null, reason = why)
         },
