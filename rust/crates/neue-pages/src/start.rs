@@ -167,10 +167,10 @@ pub(crate) fn follow(app: &mut App) -> bool {
     true
 }
 
-/// This version counts as seen from now on.
+/// This version counts as seen from now on, unless a newer one was here.
 fn seen(app: &mut App) {
-    if app.settings().start.seen != app.version {
-        let version = app.version.clone();
+    let version = steps::seen(&app.settings().start.seen, &app.version);
+    if app.settings().start.seen != version {
         app.update_settings(|s| s.start.seen = version);
     }
 }

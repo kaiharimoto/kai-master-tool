@@ -103,6 +103,7 @@ pub fn start_steps(input: &Value) -> Value {
             let ids: Vec<&str> = steps.into_iter().map(StartStep::id).collect();
             json!({"ok": {"steps": ids, "new": start_steps::is_new(&prefs, &state)}})
         }
+        "seen" => json!(start_steps::seen(text(input, "kept"), text(input, "current"))),
         other => panic!("no op {other:?}"),
     }
 }

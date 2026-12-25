@@ -189,6 +189,15 @@ pub fn pending_in(
     steps
 }
 
+/// `StartSteps.seen`: what the version last seen becomes once `current` has opened: it only rises, so that an older version
+/// opened over newer settings leaves the newer one's setup as it was (B110).
+#[must_use]
+pub fn seen(kept: &str, current: &str) -> String {
+    let newer =
+        !kotlin::is_blank(kept) && AppVersion::parse(kept).compare(&AppVersion::parse(current)) == Ordering::Greater;
+    if newer { kept } else { current }.to_string()
+}
+
 /// `StartSteps.isNew`: whether this is a new install: no version ever opened here, and no decks.
 #[must_use]
 pub fn is_new(prefs: &StartPrefs, state: &StartState) -> bool {

@@ -158,13 +158,17 @@ fn someone_updating_hears_only_of_what_came_since() {
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app));
     assert_eq!((seen(&window).as_str(), window.hands.app.take_unsaved()), ("0.4.0", true));
-    // The same version opened again changes nothing, and an older one offers nothing and is the one seen last.
+    // The same version opened again changes nothing, and an older one offers nothing and leaves what the newer one had seen: it
+    // wrote its own number, and the newer one then offered its setup again (B110).
     offered(&mut window, false);
     assert_eq!((seen(&window).as_str(), window.hands.app.unsaved()), ("0.4.0", false));
     window.hands.app.version = "0.3.0".into();
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app));
-    assert_eq!((seen(&window).as_str(), window.hands.app.unsaved()), ("0.3.0", true));
+    assert_eq!((seen(&window).as_str(), window.hands.app.unsaved()), ("0.4.0", false));
+    window.hands.app.version = "0.4.0".into();
+    offered(&mut window, false);
+    assert!(!start::open(&window.hands.app), "and the newer one, opened again, has nothing new to offer");
     // Settings that were never opened by a version, over decks: not someone new, so only the steps that are here.
     let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
     window.hands.app.version = "0.4.0".into();

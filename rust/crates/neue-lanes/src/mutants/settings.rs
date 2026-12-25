@@ -59,6 +59,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "start-steps",
         file: STEPS,
+        from: "if newer { kept } else { current }.to_string()",
+        to: "if newer { current } else { current }.to_string()",
+        what: "an older version opened over newer settings written down as the one last seen",
+    },
+    Mutant {
+        lane: "start-steps",
+        file: STEPS,
+        from: "compare(&AppVersion::parse(current)) == Ordering::Greater;\n    if newer",
+        to: "compare(&AppVersion::parse(current)) != Ordering::Less;\n    if newer",
+        what: "a version written another way kept as it was first written",
+    },
+    Mutant {
+        lane: "start-steps",
+        file: STEPS,
         // Not the return over it for a version seen already: nothing arrived after it and by now, so without it no answer moves.
         from: "arrived.compare(&seen) == Ordering::Greater;",
         to: "arrived.compare(&seen) != Ordering::Less;",

@@ -218,7 +218,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val fresh = remember(steps) { StartSteps.isNew(neue.prefs.start, startState(h)) }",
             "if (done) neue.update { it.copy(start = it.start.copy(done = (it.start.done + step.id).distinct())) }",
-            "neue.update { it.copy(start = it.start.copy(seen = Platform.version)) }",
+            "neue.update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }",
             "val wide = maxWidth >= 840.dp",
             "Label(if (fresh) \"Welcome to Neue Master Tool\" else \"New since you last opened it · ${Platform.version}\", Modifier.weight(1f))",
             "Action(\"Later\", { neue.startLater() })",
@@ -256,7 +256,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "startSteps = emptyList()",
             "page = Page.BUILDER",
             "drawer = it",
-            "update { it.copy(start = it.start.copy(seen = Platform.version)) }",
+            "update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }",
             "starting -> { startLater(); true }",
         ],
     ),
@@ -267,7 +267,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "decksKnown = deps.deckRepository.hasAny()",
             "StartSteps.pending(Platform.version, StartPrefs(), state, android)",
             "StartSteps.pending(Platform.version, neue.prefs.start, state, android)",
-            "if (neue.prefs.start.seen != Platform.version) neue.update { it.copy(start = it.start.copy(seen = Platform.version)) }",
+            "if (neue.prefs.start.seen != Platform.version) neue.update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }",
         ],
     ),
     (
