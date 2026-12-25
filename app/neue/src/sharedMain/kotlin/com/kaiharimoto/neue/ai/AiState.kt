@@ -68,6 +68,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
@@ -1102,6 +1103,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** Waits until every conversation saved so far is on the disk; a test may hold it. */
     internal var saved: suspend () -> Unit = { withContext(Dispatchers.Main) { saves.settle() } }
+
+    /** Every conversation saved so far written on [off], for the app that closes on the thread these saves are made on (B478). */
+    internal fun flushSaves(off: CoroutineScope): Job = saves.flush(off)
 
     /** A saved conversation, the newest copy: one still on its way to the disk before the file. */
     internal fun stored(id: String): AiSession? = if (saves.has(id)) saves.pending(id) else files.loadSession(id)

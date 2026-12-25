@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import kotlinx.coroutines.CoroutineDispatcher
@@ -57,6 +59,16 @@ class ClosingTest {
             // What was set a moment ago is written too, before the process may end.
             assertEquals(auto, h.deps.preferencesRepository.loadNeue().autoSave)
         }
+    }
+
+    /** B478: what Ai said last is on its way to the disk as the app closes, on the very thread that would write it. */
+    @Test
+    fun aConversationSavedAsTheAppClosesIsKept() = onTheWindow { h ->
+        val turns = listOf(ChatTurn.user("How many lanterns?"), ChatTurn.assistant("There are three."))
+        h.ai.commit(AiSession("s-closing", turns = turns.take(1)))
+        h.ai.commit(AiSession("s-closing", turns = turns))
+        h.closing()
+        assertEquals("There are three.", assertNotNull(h.ai.files.loadSession("s-closing")).turns.last().text)
     }
 
     @Test
