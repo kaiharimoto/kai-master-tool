@@ -538,7 +538,7 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
     NuDialog(
         "New duel",
         { duels.setupOpen = false },
-        description = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing.",
+        description = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing. The one on the table now goes to Replays.",
         footer = {
             if (where != "here") {
                 Action("Close", { duels.setupOpen = false })

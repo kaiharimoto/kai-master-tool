@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool
 
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.input.LaunchIntent
 import com.kaiharimoto.neue.onKey
 import android.content.Intent
 import android.net.Uri
@@ -185,6 +186,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     /** A deck file handed to the app from another (VIEW), waiting for the builder to ask for it. */
     private var incoming: ImportedFile? = null
 
+    /** Whether what the launch asked for is still to be done ([LaunchIntent.asks]). */
+    private var asks = false
+
     private val openDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             val deferred = pendingImport
@@ -329,7 +333,10 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         // preview of going home — plays, rather than the app vanishing.
         onBackPressedDispatcher.addCallback(this, backCallback)
 
-        incoming = intent?.data?.let(::readDeckFile)
+        // Made again by the system, or come back to from the recent apps, the intent is the one the task began with, answered long
+        // ago: its deck was opened again over the one on the builder, and the companion with it (B9).
+        asks = LaunchIntent.asks(savedInstanceState?.getBoolean(ANSWERED) == true, intent?.flags ?: 0)
+        incoming = intent?.data?.takeIf { asks }?.let(::readDeckFile)
 
         setContent {
             var showCrash by remember { mutableStateOf(pendingCrash != null) }
@@ -384,7 +391,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 }
                 LaunchedEffect(h) {
                     val launch = intent
-                    if (launch?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
+                    if (asks && launch?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
                         h.neue.openCompanion()
                         launch.action = Intent.ACTION_MAIN
                     }
@@ -545,10 +552,19 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         h.flushOutOfSight()
     }
 
+    /** Whether what opened the app was answered: a deck file still waiting to be read is asked for again. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ANSWERED, incoming == null)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
-            holders?.neue?.openCompanion() ?: setIntent(intent)
+            holders?.neue?.openCompanion() ?: run {
+                asks = true
+                setIntent(intent)
+            }
             return
         }
         // Back from signing in to a cloud (sync, 1.0.68): the app is in front again, and that is all.
@@ -824,5 +840,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     private companion object {
         const val MIME_TYPE = "text/plain"
+
+        /** In the state the system keeps for it: what the launch asked for was done. */
+        const val ANSWERED = "answered"
     }
 }

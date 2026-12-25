@@ -131,7 +131,7 @@ internal object ParityDuelLog {
     /** What a game answers after a step: where it stands, what it can do, and what the table and the log came to. */
     private fun gameAnswer(g: DuelGame, problem: String?): JsonObject = buildJsonObject {
         put("cursor", g.cursor); put("floor", g.floor)
-        put("can", buildJsonArray { add(g.canUndo); add(g.canRedo); add(g.canUndoMove) })
+        put("can", buildJsonArray { add(g.canUndo); add(g.canRedo); add(g.canUndoMove); add(g.begun()); add(g.begun(g.cursor / 2)) })
         put("problem", problem?.let { JsonPrimitive(it) } ?: JsonNull)
         put("state", sha(stateText(g.state)))
         put("record", sha(recordText(g)))

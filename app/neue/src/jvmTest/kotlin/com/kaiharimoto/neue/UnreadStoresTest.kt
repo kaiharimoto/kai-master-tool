@@ -228,6 +228,56 @@ class UnreadStoresTest {
         assertTrue("could not be read just now" in other.saveProblem.orEmpty(), "${other.saveProblem}")
     }
 
+    /** A change whose save failed is tried again once another is edited, and is in the list meanwhile (B649). */
+    @Test
+    fun aChangeThatCouldNotBeSavedIsNotGivenUp() = runBlocking {
+        val dir = File(root, "present")
+        val present = Presentations(dir)
+        onPage { present.create(Presentation(id = "p-first", name = "First")) }
+        present.renamed("Written")
+        val file = File(dir, "p-first.json")
+        val whole = file.readText()
+        file.writeText("{ not this version's")
+        present.renamed("Not saved")
+        onPage { present.create(Presentation(id = "p-second", name = "Second")) }
+        present.renamed("Of its own")
+        assertEquals("Of its own", PresentCodec.decode(File(dir, "p-second.json").readText())?.name)
+        assertTrue(present.saving && present.saveProblem != null, "still said")
+        onPage { present.reload() }
+        delay(300)
+        assertEquals(setOf("Not saved", "Of its own"), present.library.map { it.name }.toSet())
+        file.writeText(whole)
+        present.renamed("Again")
+        assertEquals("Not saved", PresentCodec.decode(file.readText())?.name)
+        assertTrue(!present.saving && present.saveProblem == null)
+    }
+
+    /** One deleted while the folder is being read does not come back into the list (B649). */
+    @Test
+    fun aPresentationDeletedWhileTheFolderIsReadStaysGone() = runBlocking {
+        val dir = File(root, "present").apply { mkdirs() }
+        for (n in 1..300) File(dir, "p-$n.json").writeText(PresentCodec.encode(Presentation(id = "p-$n", name = "Made up $n")))
+        val present = Presentations(dir)
+        present.ensureLoaded()
+        val gone = HashSet<String>()
+        repeat(20) { k ->
+            onPage {
+                present.reload()
+                present.reload()
+                gone += "p-${k + 1}"
+                present.delete(present.library.first { it.id == "p-${k + 1}" })
+                present.reload()
+            }
+            repeat(15) {
+                delay(4)
+                assertEquals(emptyList(), onPage { present.library.map { it.id }.filter { it in gone } }, "back in the list")
+            }
+        }
+        until("taken out") { (1..20).none { File(dir, "p-$it.json").exists() } }
+        delay(300)
+        assertEquals(280, onPage { present.library.size })
+    }
+
     // ---- the duel left in play ------------------------------------------------------------------------------------------------
 
     private fun dealt(id: String): DuelHeader {
