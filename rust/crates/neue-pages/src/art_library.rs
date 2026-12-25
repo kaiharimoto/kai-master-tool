@@ -624,7 +624,7 @@ pub fn described(app: &App) -> String {
     let Some(art) = app.held::<Art>() else { return String::new() };
     let on = app.settings().hd_art;
     let waits = if on && art.waits { "Waiting for Wi-Fi. " } else { "" };
-    let enabled = on && !art.waits;
+    let enabled = on && !art.waits && !start::art_unanswered(app);
     format!("{waits}{}", offline::art_line(&art.told.count, enabled, art.told.problem, on))
 }
 

@@ -698,6 +698,7 @@ fn nothing_is_fetched_before_somebody_agrees_to_it() {
     silent(&mut one, "nobody was asked yet");
     one.w.click("start:next");
     silent(&mut one, "asked, and not answered");
+    assert!(art_library::described(&one.w.hands.app).ends_with(" \u{b7} paused"), "as Kotlin says it");
     one.w.click("start:art:all");
     one.until("whole", |one| one.told().count.complete());
     assert!(one.w.hands.app.settings().hd_art);
