@@ -186,6 +186,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     /** A deck file handed to the app from another (VIEW), waiting for the builder to ask for it. */
     private var incoming: ImportedFile? = null
 
+    /** Where [incoming] is, to be read again by the activity made in this one's place. */
+    private var incomingFrom: String? = null
+
     /** The companion's shortcut, waiting for the app to be there to open it. */
     private var companionAsked = false
 
@@ -334,12 +337,14 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         onBackPressedDispatcher.addCallback(this, backCallback)
 
         // Taken once: Android opens the app again with the intent it was first opened with (B9).
-        val taken = savedInstanceState?.getBoolean(TAKEN, true)
-        val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (HandedOver.waits(taken, fromRecents)) {
-            incoming = intent?.data?.let(::readDeckFile)
-            companionAsked = intent?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION
-        }
+        val waiting = HandedOver.waiting(
+            opened = HandedOver(intent?.data?.toString(), intent?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION),
+            kept = savedInstanceState?.let { HandedOver(it.getString(WAITING_DECK), it.getBoolean(WAITING_COMPANION)) },
+            fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
+        )
+        incoming = waiting.deck?.let(Uri::parse)?.let(::readDeckFile)
+        incomingFrom = waiting.deck
+        companionAsked = waiting.companion
 
         setContent {
             var showCrash by remember { mutableStateOf(pendingCrash != null) }
@@ -543,10 +548,11 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         super.onDestroy()
     }
 
-    /** Whether what the app was opened with has been taken, for the activity made again in this one's place (B9). */
+    /** What was handed over and not taken yet, for the activity made again in this one's place (B9). */
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(TAKEN, incoming == null && !companionAsked)
+        outState.putString(WAITING_DECK, incomingFrom.takeIf { incoming != null })
+        outState.putBoolean(WAITING_COMPANION, companionAsked)
     }
 
     override fun onStop() {
@@ -563,18 +569,14 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
-            holders?.neue?.openCompanion() ?: run {
-                setIntent(intent)
-                companionAsked = true
-            }
+            holders?.neue?.openCompanion() ?: run { companionAsked = true }
             return
         }
         // Back from signing in to a cloud (sync, 1.0.68): the app is in front again, and that is all.
         if (intent.data?.scheme == "neuemastertool") return
         val file = intent.data?.let(::readDeckFile) ?: return
-        // The one to be read again, should the app be put away before the builder takes it.
-        setIntent(intent)
         incoming = file
+        incomingFrom = intent.data?.toString()
         holders?.let { h ->
             h.neue.page = Page.BUILDER
             h.builder.importFromFile()
@@ -845,7 +847,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private companion object {
         const val MIME_TYPE = "text/plain"
 
-        /** What the app was opened with has been taken. */
-        const val TAKEN = "opened-with-taken"
+        /** Where the deck that waits to be taken is, and whether the companion waits to be opened. */
+        const val WAITING_DECK = "waiting-deck"
+        const val WAITING_COMPANION = "waiting-companion"
     }
 }

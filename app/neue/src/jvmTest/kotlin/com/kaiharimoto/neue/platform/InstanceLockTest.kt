@@ -1,6 +1,10 @@
 package com.kaiharimoto.neue.platform
 
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -121,5 +125,20 @@ class InstanceLockTest {
         } finally {
             SecondStart.stop()
         }
+    }
+
+    /** With no file left to open a listener fails at once, every time: it waits between, and ends when it is closed. */
+    @Test
+    fun aListenerThatFailsIsNotAskedWithoutEnd() {
+        val tries = AtomicInteger()
+        val server = object : ServerSocket(0, 1, InetAddress.getLoopbackAddress()) {
+            override fun accept(): Socket { tries.incrementAndGet(); throw SocketException("Too many open files") }
+        }
+        val serving = kotlin.concurrent.thread { SecondStart.serve(server) {} }
+        Thread.sleep(600)
+        server.close()
+        serving.join(5_000)
+        assertFalse(serving.isAlive, "it ends with its socket")
+        assertTrue(tries.get() in 1..5, "tried ${tries.get()} times in 0.6 seconds")
     }
 }

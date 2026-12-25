@@ -34,6 +34,7 @@ object SecondStart {
     private const val HEAR_MS = 2_000
     private const val ANSWER_MS = 4_000
     private const val MOST = 200
+    private const val AGAIN_MS = 250L
 
     private class Listening(val server: ServerSocket, val file: File)
 
@@ -50,14 +51,20 @@ object SecondStart {
             listening = Listening(server, file)
             file.writeText("${server.localPort}\n$word\n$version\n")
             Background.thread("a second start's asking") {
-                while (!server.isClosed) {
-                    val asked = runCatching { server.accept() }.getOrNull() ?: continue
-                    runCatching { asked.use { answer(it, "$word $version", show, server) } }
-                }
+                serve(server) { answer(it, "$word $version", show, server) }
             }
         }.onFailure {
             DiagnosticLog.event("a second start cannot be answered: ${it::class.simpleName}")
             stop()
+        }
+    }
+
+    /** Every start that comes is answered until [server] is closed. One that cannot be taken in is tried again after a moment. */
+    internal fun serve(server: ServerSocket, answer: (Socket) -> Unit) {
+        while (!server.isClosed) {
+            val asked = runCatching { server.accept() }.getOrNull()
+            // With no file left to open it fails at once, each time.
+            if (asked == null) { if (!server.isClosed) Thread.sleep(AGAIN_MS) } else runCatching { asked.use(answer) }
         }
     }
 
