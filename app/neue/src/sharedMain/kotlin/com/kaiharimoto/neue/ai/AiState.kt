@@ -720,6 +720,7 @@ class AiState(internal val h: NeueHolders) {
         // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
         val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)
         else ChatTurn.user(if (by == OperatorWords.BY) OperatorWords.led(words) else words, context, System.currentTimeMillis(), images).copy(by = by)
+        stood = current.id to Stood(scope, deckId.takeUnless { secret }, deckName)
         val next = current.copy(
             turns = current.turns + turn,
             updatedAt = System.currentTimeMillis(),
@@ -1227,6 +1228,9 @@ class AiState(internal val h: NeueHolders) {
     internal fun activity(line: Part.Activity) {
         if (backend?.second?.runsOwnLoop == true) activity = activity + line
     }
+
+    /** The conversation last written in, and what it was about then: of this run of the app, as a conversation keeps none of it. */
+    internal var stood: Pair<String, Stood>? = null
 
     /** A rename the conversation on screen has not been told of yet. */
     internal var renamedTo: String? = null

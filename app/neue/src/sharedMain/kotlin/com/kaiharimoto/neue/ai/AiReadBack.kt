@@ -4,9 +4,23 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryScope
 import com.kaiharimoto.neue.ai.swarm.Swarms
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
-// Which conversations are read back by themselves once they are over (AiState.reflect).
+// Which conversations are read back by themselves once they are over (AiState.reflect), and whose notes that writes in.
+
+/** What a conversation was about at its last message, as that message told Ai: whose notes, and the deck whose guide it is. */
+internal class Stood(val scope: MemoryScope?, val deckId: String?, val deckName: String)
+
+/**
+ * A conversation being read back, in the coroutine as a [com.kaiharimoto.neue.ai.course.StudyRun] is: its notes go to the deck and
+ * web it was about ([stood]), whatever is open by then (B1156). None known: the person's notes and Ai's own alone.
+ */
+internal class ReadBack(val stood: Stood?) : AbstractCoroutineContextElement(ReadBack) {
+    companion object Key : CoroutineContext.Key<ReadBack>
+}
 
 /** Whether [turn] holds something read from outside the app: by one of its tools, or by the provider on its own side. */
 private fun readOutside(turn: ChatTurn): Boolean = turn.parts.any { part ->

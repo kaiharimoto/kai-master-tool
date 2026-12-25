@@ -620,7 +620,8 @@ internal fun AiState.reflect(finished: AiSession) {
         "low",
     )
     backgroundJobs.removeAll { it.isCompleted }
-    backgroundJobs += scope.launch {
+    val about = stood?.takeIf { it.first == finished.id }?.second
+    backgroundJobs += scope.launch(ReadBack(about)) {
         if (!withContext(Dispatchers.IO) { mayReadBack(finished) }) return@launch
         // Only what it was offered answers: a tool it names anyway is refused, not run.
         val names = allowed.map { it.name }.toSet()
