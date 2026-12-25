@@ -492,9 +492,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-api",
         file: API,
-        from: "rfind(|c| c.id.0 == code)",
-        to: "rfind(|c| c.passcodes().contains(&CardId(code)))",
-        what: "another printing by its name",
+        from: "let known = self.host.card_by_id(code)",
+        to: "let known = cards.iter().rfind(|c| c.id.0 == code)",
+        what: "another printing by its number",
+    },
+    Mutant {
+        lane: "world-hands",
+        file: HANDS,
+        from: "let token = steps.iter().find_map(",
+        to: "let token = steps.iter().take(1).find_map(",
+        what: "a group swept from none of it never counted",
     },
     Mutant {
         lane: "world-api",

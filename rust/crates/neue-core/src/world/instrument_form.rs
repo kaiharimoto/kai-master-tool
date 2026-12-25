@@ -149,7 +149,7 @@ pub const ALL: &[InstrumentForm] = &[
                 options: &["first", "second", "both"],
                 ..field("turn", "Turn", FieldKind::Choice, "")
             },
-            number("top", "Rows", "", "10", (1, 100)),
+            number("top", "Rows", "", "10", (1, 50)),
             DECK,
         ],
     },
