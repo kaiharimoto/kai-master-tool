@@ -33,7 +33,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "while (n < text.length && !skipTyping && !stopAsked && !takenOver) {",
             "val safe = WorldPaths.safe(path) ?: error(\"“$path” is not a path inside the world\")",
             "val from = WorldPaths.safe(path) ?: error(\"“$path” is not a path inside the world\")",
-            "val text = readRaw(from) ?: error(\"There is no $from.\")",
+            "Files.move(source.toPath(), f.toPath())",
             "while (edited && !typing) {",
             "if (editorPath == path && editorText == text) edited = false",
             "if (list.none { it.id == id } || !keepEditor()) return null",

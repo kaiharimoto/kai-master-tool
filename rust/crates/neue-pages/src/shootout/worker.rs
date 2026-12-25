@@ -22,7 +22,7 @@ use neue_core::shootout::versus::versus_run::VersusRun;
 use neue_core::siding::deck_siding::SidePlan;
 use neue_profile::DataRoot;
 
-use super::Shootouts;
+use super::{Shootouts, UNREAD};
 use crate::shell::{App, Waker};
 
 /// Something asked of a thread.
@@ -178,13 +178,15 @@ impl<'b, 'c> Table<'b, 'c> {
         taken.err().map(|thrown| thrown.message)
     }
 
-    /// What the file holds now; none where there is none, or no hands to be read in it.
+    /// What the file holds now; none where there is none. One that does not read (torn, or a newer version's) is not taken for
+    /// none, and is not written over.
     fn there(&self) -> Result<Option<ShootoutLog>, String> {
         if self.root.file_path(&self.path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
             return Ok(None);
         }
         let bytes = self.root.read(&self.path).map_err(|why| why.to_string())?;
-        Ok(shootout_log::decode(Some(&String::from_utf8_lossy(&bytes))))
+        let text = String::from_utf8(bytes).ok();
+        text.and_then(|text| shootout_log::decode(Some(&text))).map(Some).ok_or_else(|| UNREAD.to_string())
     }
 }
 
