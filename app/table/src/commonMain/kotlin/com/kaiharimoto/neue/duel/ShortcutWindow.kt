@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.Given
 import com.kaiharimoto.mastertool.core.duel.PileKind
@@ -164,10 +165,12 @@ fun ShortcutLayer(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout, frame
     ShortcutPrompt(h, duels, s, l, frames, viewers, step, a, lit, source)
 }
 
-/** A card's name where it may be said at this screen ([DuelShortcuts.names]), else where it is. */
-internal fun nameFor(duels: Duels, s: DuelState, uid: Int?, seat: Int): String {
+/** A card's name where the choosing seat may name it — one it sees, or its own Deck's as a search shows them — else where it is. */
+private fun nameFor(duels: Duels, s: DuelState, uid: Int?, seat: Int): String {
     val c = uid?.let { s.cards[it] } ?: return "it"
-    return if (duels.shortcutPart.names(s, c.uid, seat)) duels.catalog.nameOf(c)
+    val p = s.placeOf(c.uid)
+    val own = c.owner == seat && p is Place.Pile && (p.kind == PileKind.DECK || p.kind == PileKind.EXTRA)
+    return if (DuelSight.sees(s, c.uid, seat) || own) duels.catalog.nameOf(c)
     else ShortcutWindow.coord(s, c.uid, seat, duels.shown?.header?.seed ?: 0L)?.let { "the card in $it" } ?: "a card"
 }
 
@@ -317,8 +320,8 @@ private fun ShortcutPrompt(
                         ShortcutWindow.Body.YES_NO -> YesNoBody(duels, q as Decision.YesNo)
                         ShortcutWindow.Body.PICK -> PickBody(h, duels, s, q as Decision.Cards, a, phone)
                         ShortcutWindow.Body.PLACE -> PlaceBody(h, duels, s, q as Decision.Zone, step, a, phone, small = aside != null)
-                        ShortcutWindow.Body.POSITION -> PositionBody(duels, q as Decision.Position, a, small = aside != null)
-                        ShortcutWindow.Body.ORDER -> OrderBody(duels, part.told(s, q, a.seat) as Decision.Order)
+                        ShortcutWindow.Body.POSITION -> PositionBody(duels, q as Decision.Position, small = aside != null)
+                        ShortcutWindow.Body.ORDER -> OrderBody(duels, q as Decision.Order)
                         ShortcutWindow.Body.DECLARE -> if (!typedHere) DeclareBody(h, duels, q as Decision.Declare)
                     }
                 }
@@ -358,11 +361,10 @@ private fun ShortcutPrompt(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: ShortcutAsking, source: Int?, small: Boolean = false) {
+    val q = step.decision
     val part = duels.shortcutPart
-    val q = part.told(s, step.decision, a.seat)
     val inst = source?.let { s.cards[it] }
-    val named = inst != null && part.names(s, inst.uid, a.seat)
-    val name = inst?.takeIf { named }?.let { duels.catalog.nameOf(it) }
+    val name = inst?.let { duels.catalog.nameOf(it) }
     val label = when (q) {
         is Decision.Cards -> q.effect?.label
         is Decision.Zone -> q.effect?.label
@@ -382,7 +384,7 @@ private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.As
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Words(ShortcutWindow.sentence(q, s, a.seat, duels.catalog), medium = true)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label(ShortcutWindow.who(name, label.takeIf { named && !step.which }))
+                Label(ShortcutWindow.who(name, if (step.which) null else label))
                 if (!verified) Label("Unverified", quiet = true)
                 ShortcutWindow.step(q)?.let { Label(it, quiet = true) }
                 ShortcutWindow.crumbs(step).forEach { cr -> Label(cr.word, quiet = cr.state != ShortcutWindow.Crumb.State.NOW) }
@@ -392,10 +394,10 @@ private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.As
         return
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        if (source != null) Thumb(h, duels, s, source, 30.dp, a.seat)
+        if (source != null) Thumb(h, duels, s, source, 30.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label(ShortcutWindow.who(name, label.takeIf { named && !step.which }), Modifier.weight(1f, fill = false))
+                Label(ShortcutWindow.who(name, if (step.which) null else label), Modifier.weight(1f, fill = false))
                 if (!verified) Label("Unverified", quiet = true)
             }
             Words(ShortcutWindow.sentence(q, s, a.seat, duels.catalog), medium = true, maxLines = 3)
@@ -439,7 +441,7 @@ private fun entered(duels: Duels, s: DuelState, a: ShortcutAsking, q: Decision):
 private fun AnswerLine(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: ShortcutAsking, body: ShortcutWindow.Body) {
     val part = duels.shortcutPart
     val q = step.decision
-    val back = ShortcutWindow.back(a, ShortcutWindow.lastWords(a, step.asked.map { part.told(s, it, a.seat) }, s, a.seat, duels.catalog))
+    val back = ShortcutWindow.back(a, ShortcutWindow.lastWords(a, step.asked, s, a.seat, duels.catalog))
     part.hint?.let { Words(it) }
     Row(Modifier.fillMaxWidth().flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Action(back.substringBefore(":"), { part.back() }, caption = back)
@@ -462,7 +464,7 @@ private fun AnswerLine(h: TableHost, duels: Duels, s: DuelState, step: ShortcutS
 private fun Foot(duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: ShortcutAsking, body: ShortcutWindow.Body, phone: Boolean) {
     val part = duels.shortcutPart
     val q = step.decision
-    val back = ShortcutWindow.back(a, ShortcutWindow.lastWords(a, step.asked.map { part.told(s, it, a.seat) }, s, a.seat, duels.catalog))
+    val back = ShortcutWindow.back(a, ShortcutWindow.lastWords(a, step.asked, s, a.seat, duels.catalog))
     val (enter, waits) = entered(duels, s, a, q)
     part.hint?.let { Words(it) }
     // An answer typed (/, or any letter that is not a key here): a coordinate, a label, yes or no — the line's own words.
@@ -493,9 +495,11 @@ private fun Foot(duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: Short
 
 /** A card's face, small: its art where the pool has it, its name in a paper box where it does not, its back unseen. */
 @Composable
-private fun Thumb(h: TableHost, duels: Duels, s: DuelState, uid: Int, width: Dp, seat: Int, modifier: Modifier = Modifier) {
+private fun Thumb(h: TableHost, duels: Duels, s: DuelState, uid: Int, width: Dp, seat: Int = duels.bottom, modifier: Modifier = Modifier) {
     val inst = s.cards[uid] ?: return
-    val sees = duels.shortcutPart.names(s, uid, seat)
+    val p = s.placeOf(uid)
+    val own = inst.owner == seat && p is Place.Pile && (p.kind == PileKind.DECK || p.kind == PileKind.EXTRA)
+    val sees = DuelSight.sees(s, uid, seat) || own || (duels.eyes.viewers.isNotEmpty() && duels.eyes.viewers.any { DuelSight.sees(s, uid, it) })
     val card = if (sees && !(inst.token && inst.code == 0)) h.cards.byId(CardId(inst.code)) else null
     Box(modifier.size(width, width / CARD_RATIO)) {
         when {
@@ -675,7 +679,7 @@ private fun PickBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards
                 ) {
                     Label("${k + 1}")
                     Words(nameFor(duels, s, uid, seat), maxLines = 1)
-                    Label(uid?.let { ShortcutWindow.coord(s, it, seat, duels.shown?.header?.seed ?: 0L) } ?: "", quiet = true)
+                    Label(uid?.let { ShortcutWindow.coord(s, it, seat) } ?: "", quiet = true)
                     Words("×")
                 }
             }
@@ -758,17 +762,16 @@ private fun PlaceBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Zone
             }
         }
     }
-    // What a card nobody at the screen sees may not be is its own to say.
-    val link = q.card?.takeIf { duels.shortcutPart.names(s, it, a.seat) }?.let { s.cards[it] }?.let { duels.catalog.info(it.code)?.link } == true
+    val link = q.card?.let { s.cards[it] }?.let { duels.catalog.info(it.code)?.link } == true
     PositionChips(duels, q.positions, link, big = phone, small = small)
     Words(if (phone) "Tap a lit zone" else "Click a lit zone, or press its number: ${q.among.joinToString(" · ") { ShortcutWindow.zoneKey(it) }}", quiet = true, maxLines = 2)
 }
 
 /** A position asked alone (§5¾.3): the three chips, large. */
 @Composable
-private fun PositionBody(duels: Duels, q: Decision.Position, a: ShortcutAsking, small: Boolean) {
+private fun PositionBody(duels: Duels, q: Decision.Position, small: Boolean) {
     val s = duels.shown?.state
-    val link = s?.cards?.get(q.card)?.takeIf { duels.shortcutPart.names(s, q.card, a.seat) }?.let { duels.catalog.info(it.code)?.link } == true
+    val link = s?.cards?.get(q.card)?.let { duels.catalog.info(it.code)?.link } == true
     PositionChips(duels, q.among, link, big = true, small = small)
 }
 
@@ -801,9 +804,8 @@ private data class DeclareRow(val name: String, val kind: String, val index: Int
 @Composable
 private fun declareRows(h: TableHost, duels: Duels, q: Decision.Declare): List<DeclareRow> {
     val query = duels.shortcutPart.typed ?: ""
-    return remember(q, query, duels.eyes.viewers) {
-        val onTable = q.among.mapIndexed { i, n -> DeclareRow(n, "Seen", index = i) }
-            .filter { (query.isBlank() || it.name.contains(query, ignoreCase = true)) && duels.shortcutPart.mayDeclare(q, it.name) }
+    return remember(q, query) {
+        val onTable = q.among.mapIndexed { i, n -> DeclareRow(n, "Seen", index = i) }.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
         val pool = if (!q.open || query.isBlank()) emptyList() else h.cards.search(query, limit = 12).cards
             .filter { card -> onTable.none { it.name.equals(card.name, ignoreCase = true) } }
             .map { card -> DeclareRow(card.name, listOfNotNull(card.frameType.substringBefore('_').replaceFirstChar(Char::titlecase), card.level?.let { "Level $it" }).joinToString(" · "), code = card.id.value) }

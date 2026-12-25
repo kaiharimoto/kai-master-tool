@@ -17,7 +17,6 @@ import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.DuelRecord
-import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.DuelTally
 import com.kaiharimoto.mastertool.core.duel.DuelVerb
@@ -188,9 +187,6 @@ class Duels(val store: DuelStore) {
     /** Whether the person is shown [uid]'s face now ([DuelSeats.shown]): what a verb, a menu and a carried card's words go by. */
     fun shows(uid: Int): Boolean = shown?.state?.let { DuelSeats.shown(it, uid, eyes.viewers, strip) } ?: true
 
-    /** Whether the eyes the table is drawn through see [uid]; not a card of a Deck, which nobody sees, even laid open. */
-    fun sees(uid: Int): Boolean = shown?.state?.let { s -> eyes.viewers.isEmpty() || eyes.viewers.any { DuelSight.sees(s, uid, it) } } ?: true
-
     /** [uid] by its name where the eyes at the table see it, and no more than what it is where they do not (B125). */
     fun nameShown(s: DuelState, uid: Int): String? = s.cards[uid]?.let { if (shows(uid)) catalog.nameOf(it) else "a face-down card" }
     /** Whether [uid]'s default is read as it is: a card shown, or one of their own Deck ([DuelSeats.ownDeck]), whose default is by its place. */
@@ -240,8 +236,7 @@ class Duels(val store: DuelStore) {
     fun defaultVerb(uid: Int, seat: Int = seatFor(uid)): DuelVerb {
         val s = shown?.state ?: return DuelVerb.TARGET
         if (!shows(uid)) return DuelVerbs.defaultTo(s, seat, uid, catalog, reads(uid))
-        // A card that plays itself says so by what its default gesture does, so only one the table's eyes see does (B154).
-        val plays = autoPlays()?.takeIf { sees(uid) } ?: return DuelVerbs.default(s, seat, uid, catalog)
+        val plays = autoPlays() ?: return DuelVerbs.default(s, seat, uid, catalog)
         return DuelVerbs.defaultWith(s, seat, uid, catalog, shortcuts(), plays)
     }
     /** The Shortcut window is open: its keys stand in for the duel's. */

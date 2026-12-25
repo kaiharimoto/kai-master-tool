@@ -402,7 +402,3 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 - **The camera's last picture** (after B1071): the second of two that came together at a take's end was put 33 ms past it. No frame of a video
   asks for one there, in either app, so nothing is wrong in what a person sees; Rust's file lets it go (`Writer::close_at`), and Kotlin's
   keeps it.
-- **Whose eyes the Shortcut window names cards for, in Kotlin** (B154): `DuelShortcuts.names`, `told` and `mayDeclare`, as Rust's
-  `names_it`, `told` and `may_declare`. Whatever the window writes of a card goes through one of them (`nameFor` for a name).
-  `ShortcutAcrossTheTableTest` draws the whole table through the other seat's eyes and reads every word on it.
-- **A press that began nothing keeps what was written** (B674): `AiState.startCrew` gives null, and `CrewStartDialog` closes only on an id.
