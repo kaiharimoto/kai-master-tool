@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelSight
+import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.ShortcutAsking
@@ -14,6 +17,7 @@ import com.kaiharimoto.mastertool.core.duel.ShortcutResult
 import com.kaiharimoto.mastertool.core.duel.ShortcutStep
 import com.kaiharimoto.mastertool.core.duel.Shortcuts
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
 import com.kaiharimoto.mastertool.core.duel.effects.FxMarks
@@ -111,7 +115,11 @@ class DuelShortcuts constructor(private val d: Duels) {
     }
 
     /** [uid]'s Shortcut used (U, the strip, the inspector, a finger's menu): [effect] by id or name, or asked which. */
-    fun use(uid: Int, effect: String? = null): Boolean = start(ShortcutAsking.use(uid, d.seatFor(uid), effect))
+    fun use(uid: Int, effect: String? = null): Boolean {
+        // Whether anything is written for a card the eyes at the table do not see would say what it is (B154).
+        if (!d.sees(uid)) { d.problem = DuelVerbs.UNSEEN; return false }
+        return start(ShortcutAsking.use(uid, d.seatFor(uid), effect))
+    }
 
     /** The chain resolved as written: its newest link, or with [all] the whole chain (§5½ 3). */
     fun resolve(all: Boolean): Boolean {
@@ -340,6 +348,42 @@ class DuelShortcuts constructor(private val d: Duels) {
         settles = null
     }
 
+    // ---- whose eyes (B154) --------------------------------------------------------------------------------------------
+
+    /**
+     * Whether the window may name [uid]: the eyes at the table's screen see it, or it is in the Deck or Extra Deck of the
+     * [seat] that chooses and that seat is one of them, as a search shows it. Never what the choosing seat alone may see: at
+     * a table two people share, the other one may be at the screen.
+     */
+    fun names(s: DuelState, uid: Int, seat: Int): Boolean {
+        val viewers = d.eyes.viewers
+        if (viewers.isEmpty() || viewers.any { DuelSight.sees(s, uid, it) }) return true
+        val p = s.placeOf(uid) as? Place.Pile ?: return false
+        return seat in viewers && s.cards[uid]?.owner == seat && (p.kind == PileKind.DECK || p.kind == PileKind.EXTRA)
+    }
+
+    /** [q] as its words may be read at this screen: the cards [names] refuses are none it knows. */
+    fun told(s: DuelState, q: Decision, seat: Int): Decision {
+        fun veiled(uid: Int) = if (names(s, uid, seat)) uid else 0
+        fun unnamed(uid: Int) = "an effect of ${nameFor(d, s, uid, seat)}"
+        return when (q) {
+            is Decision.Zone -> q.copy(card = q.card?.takeIf { names(s, it, seat) })
+            is Decision.Position -> q.copy(card = veiled(q.card))
+            is Decision.Cards -> q.copy(among = q.among.map(::veiled))
+            // These name the card whose effect waits, in words of the engine's own.
+            is Decision.YesNo -> q.effect?.uid?.takeIf { !names(s, it, seat) }?.let { q.copy(why = "Use ${unnamed(it)}?") } ?: q
+            is Decision.Order -> q.copy(labels = q.triggers.zip(q.labels) { t, label -> if (names(s, t.uid, seat)) label else unnamed(t.uid) })
+            is Decision.Option, is Decision.Declare -> q
+        }
+    }
+
+    /** Whether [name], one a declaration [q] offers from the table, is a card's that the eyes at the screen have seen. */
+    fun mayDeclare(q: Decision.Declare, name: String): Boolean {
+        val viewers = d.eyes.viewers
+        if (q.kind != DeclareKind.NAME || viewers.isEmpty() || asking?.seat in viewers) return true
+        return d.shown?.state?.cards?.values?.any { d.sees(it.uid) && d.catalog.nameOf(it) == name } == true
+    }
+
     // ---- the answers by kind ---------------------------------------------------------------------------------------
 
     /**
@@ -471,7 +515,8 @@ class DuelShortcuts constructor(private val d: Duels) {
             is Decision.Cards -> {
                 val i = q.among.indexOfFirst { u ->
                     ShortcutWindow.coord(s, u, seat, secret)?.equals(w, ignoreCase = true) == true ||
-                        s.cards[u]?.let { d.catalog.info(it.code)?.name }?.equals(w, ignoreCase = true) == true
+                        // A name finds a card that may be named, or it would tell which face-down one it is.
+                        (names(s, u, q.by ?: seat) && s.cards[u]?.let { d.catalog.info(it.code)?.name }?.equals(w, ignoreCase = true) == true)
                 }
                 if (i >= 0) { togglePick(i); true } else false
             }
@@ -490,7 +535,7 @@ class DuelShortcuts constructor(private val d: Duels) {
             }
             is Decision.Position -> com.kaiharimoto.mastertool.core.duel.text.AnswerChooser.positionOf(w)?.let { choosePosition(it) } ?: false
             is Decision.Declare -> {
-                val i = q.among.indexOfFirst { it.equals(w, ignoreCase = true) }
+                val i = q.among.indexOfFirst { it.equals(w, ignoreCase = true) }.takeIf { it >= 0 && mayDeclare(q, q.among[it]) } ?: -1
                 if (i >= 0) answer(listOf(i)) else false
             }
             is Decision.Order -> false
@@ -596,7 +641,7 @@ class DuelShortcuts constructor(private val d: Duels) {
     /** The question's ask in words, for the line and Ai: what a Shortcut waits on when the window is open. */
     fun waitingWords(): String? = question?.let { st ->
         val s = d.shown?.state ?: return@let null
-        ShortcutWindow.sentence(st.decision, s, asking?.seat ?: d.bottom, d.catalog)
+        (asking?.seat ?: d.bottom).let { seat -> ShortcutWindow.sentence(told(s, st.decision, seat), s, seat, d.catalog) }
     }
 
     /** Whether the line [ask] should open the window: a Shortcut line at a table with written effects. */
