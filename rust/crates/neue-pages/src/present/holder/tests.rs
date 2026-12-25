@@ -293,6 +293,31 @@ fn a_read_that_began_before_a_save_does_not_bring_the_older_back() {
     assert_eq!(names(&present), ["Saved since", "Put back"]);
 }
 
+/// An edit of one whose clock was ahead is the newer of the two, and a read that ends after a later one is let go of.
+#[test]
+fn an_edit_stands_over_a_clock_ahead_and_the_last_read_begun_is_taken() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    let far = Presentation { updated_at: now() + 3_600_000, ..talk("p") };
+    present.files.write(&far, 1).expect("written");
+    present.ensure_loaded();
+    let far = present.library.first().cloned().expect("read");
+    present.open_it(&far);
+    let saw = present.files.read_all();
+    present.reads += 1;
+    let number = present.reads;
+    present.rename("Edited here");
+    present.flush_now();
+    present.took(number, Read { library: saw.library.clone(), unread: Vec::new() });
+    assert_eq!(present.library.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Edited here"]);
+    assert_eq!(present.open.as_ref().expect("open").name, "Edited here");
+    // The later first, which another device's deletion came before.
+    present.reads += 2;
+    present.took(present.reads, Read { library: Vec::new(), unread: Vec::new() });
+    present.took(present.reads - 1, saw);
+    assert!(present.library.is_empty());
+}
+
 #[test]
 fn each_talk_s_last_edit_waits_for_its_own_file() {
     let (_dir, root) = folder();

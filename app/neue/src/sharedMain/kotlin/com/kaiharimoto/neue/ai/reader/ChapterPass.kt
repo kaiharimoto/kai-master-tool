@@ -113,7 +113,8 @@ internal class ChapterPass(private val deckId: String, book: GuideBook, val chap
     }
 }
 
-private val percentage = Regex("""\d+(?:[.,]\d+)*%""")
+// `*+`: `BookProse.NUMBER` says why.
+private val percentage = Regex("""\d+(?:[.,]\d+)*+%""")
 
 private fun checkReplacement(line: PassLine, after: String) {
     val problem = BookProse.prose("Passage ${line.number}", line.field.value, after)
