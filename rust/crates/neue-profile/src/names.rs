@@ -99,13 +99,14 @@ impl Names {
     fn files(&self, root: &DataRoot, folder: &str) -> Result<bool, Refusal> {
         let mut folders = vec![folder.to_string()];
         while let Some(folder) = folders.pop() {
+            let path = root.file_path(&folder)?;
             for name in self.list(root, &folder)? {
                 if name.starts_with('.') || name.contains(".writing-") {
                     continue;
                 }
-                let child = format!("{folder}/{name}");
-                match fs::symlink_metadata(root.file_path(&child)?) {
-                    Ok(at) if at.is_dir() => folders.push(child),
+                // Looked at as it stands in its folder, before the wall resolves it: a link is passed by, wherever it points.
+                match fs::symlink_metadata(path.join(&name)) {
+                    Ok(at) if at.is_dir() => folders.push(format!("{folder}/{name}")),
                     Ok(at) if at.is_file() && !name.ends_with(".tmp") => return Ok(true),
                     _ => {}
                 }
@@ -189,5 +190,19 @@ mod tests {
             names.made(&file);
         }
         assert!(names.listings() - before < 6, "{}", names.listings() - before);
+    }
+
+    /// A link is no file of the folder it stands in, wherever it points: out of the data folder too, which the wall would refuse.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_out_of_the_data_folder_is_in_nobodys_way() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.create_dir("world/w/files/notes").expect("made");
+        let outside = dir.path().join("outside.md");
+        fs::write(&outside, b"made up").expect("written");
+        let link = root.file_path("world/w/files/notes").expect("inside").join("0.md");
+        std::os::unix::fs::symlink(&outside, link).expect("linked");
+        assert_eq!(Names::new(true).other(&root, "world/w/files/Notes/0.md", false).ok(), Some(false));
     }
 }
