@@ -29,6 +29,7 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 32 | At the same size "Fitted" is cut to dots on its button over the main deck. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the button wraps under the counts | Yes: only at the very largest |
 | 33 | At the same size the main deck's own count gives way beside it. A screen reader still says it. Kotlin's too. | `handoff/rust-work-r78h.md` | Small, with 32 | Yes: only at the very largest |
 | 34 | At the same size the Mapper's bar on a tablet pushes off Ai's badge and full window. Both are in the menu. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the bar in two rows, as on a phone | Yes: only at the very largest |
+| 35 | An update, or anything else that ends the app, while Ai answers: the question stands in the conversation with no answer, and nothing says that none will come. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line under the question, and *Ask again* | Yes |
 
 **Tests that are owed**, none of which stops the week:
 
