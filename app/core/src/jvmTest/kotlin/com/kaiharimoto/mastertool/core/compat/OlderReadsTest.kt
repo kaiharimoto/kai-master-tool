@@ -86,9 +86,13 @@ import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import com.kaiharimoto.mastertool.core.world.apps.AppCodec
 import com.kaiharimoto.mastertool.core.world.desk.DeskCodec
+import com.kaiharimoto.mastertool.core.ai.swarm.rate.Rating
+import com.kaiharimoto.mastertool.core.operator.OperatorReader
+import com.kaiharimoto.mastertool.core.prefs.UiPreferences
 import java.io.File
 import kotlin.test.Test
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -201,6 +205,9 @@ class OlderReadsTest {
         "ComboCodec.decode" to { t -> ComboCodec.read(t)?.let(ComboCodec::encode) },
         "GuideHome.parse" to { t -> GuideHome.parse(t)?.let(GuideHome::write) },
         "HarnessVariant" to { t -> HarnessVariant.read(t).getOrNull()?.let(HarnessVariant::write) },
+        "Rating.list" to { t -> typed(ListSerializer(Rating.serializer()), plain)(t) },
+        "OperatorReader.read" to { t -> OperatorReader.read(t).takeIf { it.isNotEmpty() }?.let(OperatorReader::write) },
+        "UiPreferences" to { t -> typed(UiPreferences.serializer(), plain)(t) },
         "EvalLog.read" to { t -> EvalLog.read(t).let(EvalLog::write) },
         "StressSuite.decode" to { t -> StressSuite.decode(t)?.encode() },
         "TrainLadder.decode" to { t -> TrainLadder.decode(t)?.encode() },
