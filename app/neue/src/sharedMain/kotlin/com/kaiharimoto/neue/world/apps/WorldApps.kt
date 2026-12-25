@@ -450,6 +450,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     fun startFresh(slug: String) {
         val h = hosts[slug] ?: return
         scope.launch {
+            if (gone(h)) return@launch
             val store = store() ?: return@launch
             h.save?.cancel()
             withContext(Dispatchers.IO) { store.startFresh(slug) }

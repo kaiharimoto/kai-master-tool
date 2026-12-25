@@ -158,7 +158,6 @@ class BackupRoundTripTest {
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
     }
 
-    /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */
     /** B184: what is put back counts as changed now, so it goes to the other devices: said before it is, and only where they are. */
     @Test
     fun whoSyncsIsToldThatTheOtherDevicesGetItToo() {
@@ -176,6 +175,7 @@ class BackupRoundTripTest {
         }
     }
 
+    /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */
     @Test
     fun aBackupIsNotPutBackWhileADuelIsOpenToAnotherDevice() {
         if (!inTestsFolder()) return

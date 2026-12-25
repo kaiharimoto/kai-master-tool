@@ -171,6 +171,24 @@ class WorldAppsTest {
         assertEquals("1", stat(again))
     }
 
+    /** The same of *Start fresh*, pressed as another world is opened: the app of that name there keeps its state. */
+    @Test
+    fun startFreshNeverReachesTheWorldOpenedNext() = runBlocking {
+        val w = worlds()
+        val next = made(w)
+        main { w.apps.send(next, "add", UiEvent.PRESS, JsonPrimitive(true)) }
+        until("one press") { next.answered == 1 && next.idle }
+        val folder = File(w.dir, w.open!!.id)
+        made(w)
+        main {
+            w.apps.startFresh("counter")
+            w.apps.load(folder)
+        }
+        delay(AppLimits.SAVE_AFTER_MS + 500)
+        val state = File(folder, AppPaths.state("counter"))
+        assertTrue(state.isFile && "\"n\":1" in state.readText().replace(" ", ""), "the state there is gone")
+    }
+
     @Test
     fun aThrowIsShownWithItsLineAndTheStateIsKept() = runBlocking {
         val w = worlds()
