@@ -865,6 +865,26 @@ fn what_was_missed_is_said_and_a_board_can_be_started_over() {
     }
 }
 
+/// The plan on show gone, as Ai may take it (B778): what was sided of it is not of the next.
+#[test]
+fn a_drill_whose_plan_goes_leaves_the_next_with_nothing_sided_and_its_time_whole() {
+    let mut window = on(Tab::Drills);
+    let plan = plan(&window, Turn::First);
+    side(&mut window, &plan.out[..1], "main");
+    says(&window, "Out");
+    window.settled();
+    window.hands.wait(3_000);
+    never(&window, "3:00");
+    let me = window.ids()[0].clone();
+    let mut siding = webs::siding_of(&window.hands.app, &window.deck(&me));
+    siding.matchups[0].first = SidePlan::default();
+    window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &me, &siding)).expect("kept");
+    window.settled();
+    says(&window, "Going second \u{b7}");
+    never(&window, "Out");
+    says(&window, "3:00");
+}
+
 #[test]
 fn the_three_minutes_run_a_second_at_a_time_until_the_plan_is_checked() {
     let mut window = on(Tab::Drills);

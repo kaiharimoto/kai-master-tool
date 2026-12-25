@@ -23,6 +23,7 @@ public static class Hands {
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, Input[] of, int size);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint how);
     static void Send(Input one) {
@@ -54,7 +55,10 @@ $script:failed = @()
 if ((Test-Path $Out) -and (Get-ChildItem $Out)) { throw "$Out is not empty" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
-$data = Join-Path $Out 'data'
+# Inside the system's temporary folder: a program built to be tested opens no other.
+$folders = Join-Path ([IO.Path]::GetTempPath()) ('neue-walk-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory $folders | Out-Null
+$data = Join-Path $folders 'data'
 
 function Wait-For([string] $what, [scriptblock] $asks, [double] $seconds = 15) {
     $end = (Get-Date).AddSeconds($seconds)
@@ -123,11 +127,17 @@ function Drag-Hand($from, $to) {
     Start-Sleep -Milliseconds 500
 }
 
+# The keys go to whatever window is in front, so it is the program's before one is pressed.
+function Assert-Front {
+    if ([Hands]::GetForegroundWindow() -ne (Get-Window)) { throw 'the program is not in front, and the keys would go to another window' }
+}
+
 # `ctrl+s`: every key by its Windows name, the last pressed while the others are held.
 function Press-Key([string[]] $chords) {
     $named = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; enter = 0x0D; escape = 0x1B; down = 0x28; back = 0x08; f4 = 0x73; f11 = 0x7A
         slash = 0xBF; comma = 0xBC }
     foreach ($chord in $chords) {
+        Assert-Front
         $keys = $chord.Split('+') | ForEach-Object { if ($named.ContainsKey($_)) { $named[$_] } else { [int][char]$_.ToUpper() } }
         foreach ($key in $keys) { [Hands]::Press($key, $false) }
         [array]::Reverse($keys)
@@ -137,6 +147,7 @@ function Press-Key([string[]] $chords) {
 }
 
 function Type-Words([string] $words) {
+    Assert-Front
     foreach ($c in $words.ToCharArray()) { [Hands]::Letter($c); Start-Sleep -Milliseconds 40 }
     Start-Sleep -Milliseconds 300
 }
@@ -163,12 +174,29 @@ function Save-Picture([string] $name) {
 
 function Start-Program([string] $folder) {
     $env:NEUE_RS_DATA_DIR = $folder
-    $script:app = Start-Process -FilePath $Program -PassThru
+    # What stands on the desk already is put away, and the program has no console of its own: a debug build would open one in front.
+    (New-Object -ComObject Shell.Application).MinimizeAll()
+    Start-Sleep -Milliseconds 700
+    $script:app = Start-Process -FilePath $Program -PassThru -NoNewWindow
     # Without this its exit code is not kept.
     [void]$script:app.Handle
     $window = Wait-For 'the window' { Get-Window } 60
     [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30)
-    [void][Hands]::SetForegroundWindow($window)
+    # Nothing after it would mean anything.
+    foreach ($thing in Get-Things) {
+        if ($thing.Current.Name -like 'Nothing you do here will be kept*') {
+            Save-Picture 'not-kept'
+            Write-Host "the program opened no folder of its own: $($thing.Current.Name)"
+            $script:app.Kill()
+            exit 1
+        }
+    }
+    # Windows lets a program bring another forward only just after a press of its own.
+    [void](Wait-For 'the program in front' {
+        [Hands]::Button(1)
+        [void][Hands]::SetForegroundWindow($window)
+        [Hands]::GetForegroundWindow() -eq $window
+    })
     Start-Sleep -Milliseconds 700
 }
 
@@ -180,7 +208,7 @@ function Stop-Program {
 
 $steps = [ordered]@{
     'first-start'  = {
-        Start-Program (Join-Path $Out 'nothing')
+        Start-Program (Join-Path $folders 'nothing')
         Save-Picture 'first-start'
         Stop-Program
         & $Seeder $data
@@ -232,7 +260,7 @@ $steps = [ordered]@{
         $room = [Windows.Forms.Screen]::PrimaryScreen.Bounds
         $now = { [Windows.Automation.AutomationElement]::FromHandle((Get-Window)).Current.BoundingRectangle }
         Press-Key 'f11'
-        [void](Wait-For 'the whole screen' { $r = & $now; $r.Width -ge $room.Width -and $r.Height -ge $room.Height })
+        [void](Wait-For 'the whole screen' { $r = & $now; $r -ne $was -and $r.Width -ge $room.Width -and $r.Height -ge $room.Height })
         Save-Picture 'immersive'
         Press-Key 'f11'
         [void](Wait-For "the window at $was" { (& $now) -eq $was })
@@ -265,5 +293,6 @@ foreach ($name in $steps.Keys) {
     try { Save-Picture "after-$name" } catch { Write-Host "no picture: $_" }
 }
 if ($script:app -and -not $script:app.HasExited) { [void]$script:app.CloseMainWindow(); [void]$script:app.WaitForExit(20000) }
+Remove-Item -Recurse -Force $folders -ErrorAction SilentlyContinue
 if ($script:failed) { Write-Host "failed: $($script:failed -join ', ')"; exit 1 }
 Write-Host 'the walk is whole'

@@ -10,6 +10,8 @@ use neue_core::kotlin::trim;
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
+    // On a friend's page in the Lounge alone, which says there that it is not on the Lounge's page.
+    ("neue-pages/src/pages/duel/voice.rs", "Speaking a command"),
     ("neue-pages/src/pages/settings/rows.rs", "Not in this version yet"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "label, &about(label, &name)"),
     ("neue-pages/src/shell/app.rs", "what"),

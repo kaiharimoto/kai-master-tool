@@ -7,6 +7,7 @@
 - A swarm that was cut off while one of its agents worked carries on when the app opens again. One that was done says so. (B457, B459)
 - Starting a lesson, or *Learn About You*, no longer stops a swarm you have at work. Deleting a swarm's conversation does stop it. (B754, B458)
 - Of two Keeps of Heavy Swarm's, the first can no longer be lost where the app ends in the middle of it. (B462)
+- What such a draft adds to the playbook is added once, even where the app ends in that moment. (B465)
 - A Heavy Swarm draft that read from outside the app is kept by two advisors of different makers, or waits for you. With connections of one maker alone, such drafts wait for you.
 - "Spent in this conversation" counts answers that were stopped or failed. (B460)
 - In talk mode the microphone is closed while an answer is read aloud. What you type while it listens is kept, and *Not now* to the speech model ends talk mode. (B346 to B348)
@@ -19,7 +20,9 @@
 - *Remove all copies* removes the copies in another picture too. (B762)
 - A file with no deck in it is refused. Before, it took your deck's place in the builder as an empty one. A deck file in UTF-16, which Notepad calls "Unicode", opens. (B870, B873)
 - A guide saved as PDF or HTML leaves out your own highlights and notes. *Include my highlights and notes* in Guide tools adds them. (B169)
+- On a guide with a home page of its own, the cover's line and tagline show card names and bold words as they are meant, not as they were typed. (B891)
 - Siding goes to another matchup when the one you look at is taken away by sync or by Ai. (B770)
+- Prep, with one version of your deck chosen on Practice, no longer works on without end. Its checks follow what Ai writes, and the due date takes a space as you type. (B775 to B777)
 - A card's art alone fills the window it is shown in. (B880)
 - Card art goes on downloading past a picture that can't be kept. Before, the app could say "The disk is full" when it was not. (B750)
 - A deck of more than 1,000 cards, or a web of more than 500 decks, is not opened, and the app says so.
@@ -36,6 +39,8 @@
 - A monster dropped in the Spell & Trap row is placed there, not activated.
 - Monsters can't go in the Field Zone.
 - At a table for two, the other player's hidden card offers only what can be done with a hidden card.
+- What Ai writes, and what is read aloud, names no card you have not seen, while the words are still coming in too.
+- At a table for two, a message that holds no table is refused in words, and the table stays as it was.
 - Over a slow connection, a late Pass or Resolve no longer answers the wrong thing, and a move is not made twice.
 
 ## The Lounge
@@ -47,5 +52,6 @@
 ## Claude at your desk
 
 - It can start a crew while a Heavy Swarm campaign runs, and its answers about crews no longer grow slower by the night. (B812, B813)
+- It is no longer told that messages were let go unread when none was. (B816)
 
 Stored settings, the database and deck files keep their format. Update every device you use before you sync them.

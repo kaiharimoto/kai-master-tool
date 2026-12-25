@@ -1,4 +1,5 @@
-// Run :neue:jvmTest --tests '*GuideBrowserTest' --rerun from app/ first.
+// Run :neue:jvmTest --tests '*GuideBrowserTest' --rerun from app/ first, or name a folder of the same pages with GUIDE_PAGES,
+// as tools/guide/walk.sh does with the Rust app's.
 // Reuse the Lounge's Playwright via NODE_PATH. Set CHROMIUM_PATH to test a local browser.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -7,7 +8,7 @@ const { pathToFileURL } = require('node:url')
 const { chromium } = require('playwright')
 
 const root = path.join(__dirname, '../..')
-const guide = pathToFileURL(path.join(root, 'app/neue/build/guide-browser/index.html')).href
+const guide = pathToFileURL(path.resolve(process.env.GUIDE_PAGES || path.join(root, 'app/neue/build/guide-browser'), 'index.html')).href
 const shots = path.join(root, 'shots/guide')
 
 async function checkReadingBookmark(browser) {

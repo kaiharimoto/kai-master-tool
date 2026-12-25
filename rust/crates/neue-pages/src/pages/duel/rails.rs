@@ -236,7 +236,7 @@ fn watcher_rows(running: bool) -> Vec<(String, &'static str)> {
 
 /// `Keys`: a key's name, where there are keys to press.
 pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
-    (!kit.touch).then(|| kit.keys(words))
+    kit.has_keys().then(|| kit.keys(words))
 }
 
 /// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.

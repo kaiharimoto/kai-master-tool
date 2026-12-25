@@ -129,7 +129,8 @@ pub fn reflow(before: &DeckFit, after: &DeckFit, top: i32) -> i32 {
     }
     let row = float_to_int(float(top.wrapping_sub(section_top(before, section))) / old.card_height)
         .min((old.rows - 1).max(0));
-    section_top(after, section) + rounded(float(row.wrapping_mul(old.columns) / next.columns) * next.card_height)
+    section_top(after, section)
+        .wrapping_add(rounded(float(row.wrapping_mul(old.columns) / next.columns) * next.card_height))
 }
 
 /// `PhoneDeck.dock`: Split shows the selector, the tabs, the search and a row of results where there is room. In dp.

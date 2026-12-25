@@ -200,7 +200,7 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
             then(id)
         }
 
-    /** A web's deck copied out to the library, as a deck of its own: as it is kept now, not as [shown] was read (B921). */
+    /** A web's deck copied out to the library, as a deck of its own: as it is kept now, not as [shown] was read (B930). */
     fun copyToLibrary(shown: StoredDeck, then: (String) -> Unit = {}) {
         scope.launch {
             val stored = deps.deckRepository.byId(shown.entry.id) ?: shown
@@ -291,14 +291,16 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     /**
      * A `.ydkw` opened: a new web, each of its decks saved as a new deck (new ids, so
      * opening the same file twice makes two webs, never one web fighting over decks).
-     * The web it made, or null when [text] is not a web.
+     * The web it made, or null when [text] is not a web; one that holds far more than a web could is not opened, and
+     * [refused] hears why.
      */
-    fun open(text: String, then: (DeckWeb?) -> Unit = {}) {
+    fun open(text: String, refused: (String) -> Unit = {}, then: (DeckWeb?) -> Unit = {}) {
         val file = WebCodec.read(text)
         if (file == null) {
             then(null)
             return
         }
+        file.tooMany()?.let { return refused(it) }
         scope.launch {
             // New ids first, so a siding plan against another deck of the file follows it to its new id.
             val ids = file.decks.associate { it.id to deps.newDeckId() }

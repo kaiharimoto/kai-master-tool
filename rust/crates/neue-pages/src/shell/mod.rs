@@ -202,7 +202,13 @@ impl Shell {
     /// Turns to `page`, `about` what it is to open (`neue.go`): what is on top closes, the index folds, the page on show
     /// closes, and the other opens.
     pub fn go(&mut self, app: &mut App, page: PageId, about: Option<&str>) {
+        // A field of the page's that was given the keys on the way there keeps them, whatever is put away here takes them up.
+        let writes = |shell: &Shell, app: &App| shell.pages[shell.at(page)].field(app).is_some();
+        let keeps = writes(self, app) && crate::ai::hands::field(app).is_none();
         app.dismiss_top();
+        if keeps && writes(self, app) {
+            crate::ai::hands::lets_go(app);
+        }
         self.held = false;
         self.focus.leave();
         let (from, to) = (self.at(self.on), self.at(page));
@@ -335,7 +341,7 @@ impl Shell {
 
     /// `kit` as the app's settings and its form have it.
     fn worn(kit: &Kit, app: &App) -> Kit {
-        kit.clone().for_touch(app.builder.form.touch()).with_text(app.text_scale())
+        kit.clone().for_touch(app.builder.form.touch()).with_keyboard(app.keyboard).with_text(app.text_scale())
     }
 
     /// The page in the window's frame: its bar, the index, and what stands over the page alone; and how high a phone's tabs
@@ -629,6 +635,10 @@ impl Shell {
             for action in doing {
                 outcome.with(self.run_at(app, drawn, action, time));
             }
+        }
+        // A field's own menu does what its keys do.
+        if let Some(key) = app.editing.take() {
+            outcome.with(self.hears(app, drawn, Input::Key(key, true, false, false), time));
         }
         // What a page turned to puts away may ask for a page of its own.
         for _ in 0..2 {

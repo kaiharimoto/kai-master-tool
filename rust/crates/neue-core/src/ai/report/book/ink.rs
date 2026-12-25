@@ -509,6 +509,21 @@ impl Ink {
     }
 }
 
+/// How many units of `text` are worth measuring for a line of `width`: from so many on, all are wider, for a word never
+/// grows narrower by more words after it. A word of a hundred thousand letters is never measured whole for every line it
+/// makes, nor for every letter it loses. None where the whole of it fits.
+pub(crate) fn room_for(text: &[u16], measure: &dyn Fn(&str) -> f32, width: f32) -> Option<usize> {
+    let mut long = 64;
+    while long < text.len() {
+        if measure(&text_of(&text[..long])) > width {
+            // Twice as many: the last letter alone may have been cut from the mark that makes it narrower.
+            return Some((2 * long).min(text.len()));
+        }
+        long *= 2;
+    }
+    (measure(&text_of(text)) > width).then_some(text.len())
+}
+
 /// `text.dropLast(1)`, by the unit.
 pub(crate) fn drop_last(units: &mut Vec<u16>) -> String {
     units.pop();

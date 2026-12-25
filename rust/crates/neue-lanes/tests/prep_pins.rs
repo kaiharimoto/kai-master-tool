@@ -118,6 +118,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Words(\"Choose your deck, and it is checked here: its legality on the day and every siding plan.\", quiet = true)",
             "val validation = rules?.validate(deck, state.index::byId, onTheDay ?: state.today)",
             "?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)",
+            "val siding = webs.sidingOf(mine, state)",
             "EventCheck.check(deck, validation, siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }",
             "value = EventCheck.coverage(webs.coverage(mine, state)) { state.index.byId(it)?.name ?: \"#${it.value}\" }",
             "(items + listOfNotNull(coverage)).forEach { item ->",

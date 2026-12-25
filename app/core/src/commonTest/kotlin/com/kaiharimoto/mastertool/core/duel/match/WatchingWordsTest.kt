@@ -87,6 +87,16 @@ class WatchingWordsTest {
     }
 
     @Test
+    fun aWinnerOfNoSeatIsNobodysWin() {
+        val (opus, gpt) = ("claude-opus-5-5" to "lab") to ("gpt-5" to "lab")
+        for (other in listOf(opus, gpt)) {
+            val score = DuelResults.aiVsAi(listOf(match("1", 0, 0, opus, other), match("2", 7, 7, opus, other), match("3", -1, 0, opus, other))).single()
+            assertEquals(1, score.aWon + score.bWon, "$other")
+            assertEquals(1, score.goingFirstWon, "$other")
+        }
+    }
+
+    @Test
     fun aTallyAgainstAPersonReadsInSentencesAndColumns() {
         val score = DuelResults.Score(
             "kai", DuelResults.Settings(DuelBrief.SELF, DuelPrefs.KNOW_SEAT, net = false, peeked = false, clean = true, rolled = true),
