@@ -160,7 +160,11 @@ fn image_of(exe: &str) -> &str {
 /// Holds the keeper off, unless the person's own quit is there already.
 const HOLD_LINE: &str = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo update)";
 /// Lets the hold go: only the script's own word.
-const RELEASE_LINE: &str = "findstr /X /C:\"update\" \"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\"";
+const RELEASE_LINE: &str = "findstr /X /C:\"update\" <\"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\"";
+
+/// A Windows script's first lines: the system's own folder to stand in, and what follows read as UTF-8 and not by the computer's
+/// old code page, by which a folder with an accent in its name is another.
+const WINDOWS_HEAD: &str = "@echo off\ncd /d \"%SystemRoot%\"\nchcp 65001 >nul\nsetlocal\n";
 
 /// A Windows script, a line at a time.
 struct Cmd(String);
@@ -168,7 +172,7 @@ struct Cmd(String);
 impl Cmd {
     /// Its first lines: each name set to its value, and the keeper held off.
     fn new(set: &[(&str, &str)]) -> Self {
-        let mut out = Self("@echo off\nsetlocal\n".to_string());
+        let mut out = Self(WINDOWS_HEAD.to_string());
         for (name, value) in set {
             out.set(name, value);
         }
@@ -274,9 +278,9 @@ fn update(u: &WindowsUpdate<'_>, ours: bool) -> String {
     let WindowsUpdate { version, from, .. } = u;
     let seconds = alive_seconds(u.server);
     // Alive is the version, and when the server must open its stamp too, above nought.
-    let mut said = format!("findstr /C:\"\\\"{version}\\\"\" \"%ALIVE%\" >nul 2>&1");
+    let mut said = format!("findstr /C:\"\\\"{version}\\\"\" <\"%ALIVE%\" >nul 2>&1");
     let late = if u.server {
-        said += " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1";
+        said += " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" <\"%ALIVE%\" >nul 2>&1";
         format!("its server did not open within {seconds} s")
     } else {
         format!("it did not say it was alive within {seconds} s")

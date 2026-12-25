@@ -265,10 +265,7 @@ fn an_update_is_a_script_begun_beside_the_installers() {
     of.install(&UPDATE).expect("begun");
     assert_eq!(place.asked.ran(), ["begun neue-update.cmd"]);
     let script = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
-    assert!(
-        script.starts_with("@echo off\r\ncd /d \"%SystemRoot%\\System32\"\r\nchcp 65001 >nul\r\nsetlocal\r\n"),
-        "{script}"
-    );
+    assert!(script.starts_with("@echo off\r\ncd /d \"%SystemRoot%\"\r\nchcp 65001 >nul\r\nsetlocal\r\n"), "{script}");
     assert!(
         script.lines().count() > 20 && !script.replace("\r\n", "").contains('\n'),
         "every line ends as Windows' do"

@@ -126,18 +126,15 @@ fn local(at: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}", of_day / 3_600, of_day / 60 % 60, of_day % 60)
 }
 
-/// `text` as Windows' own programs read any letter: UTF-16, its mark first. Kotlin writes the script's in UTF-8, which the script
-/// host reads by the computer's old code page, so that a folder with an accent in its name is another.
+/// `Unattended.vbsFile`: `text` as Windows' own programs read any letter, UTF-16, its mark first. UTF-8 the script host reads by the
+/// computer's old code page, so that a folder with an accent in its name is another.
 fn wide(text: &str) -> Vec<u8> {
     [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
 }
 
-/// `script` for Windows' shell: its lines ended as that shell ends them, and read as UTF-8, which Kotlin's leaves to the
-/// computer's old code page. It goes to the system's own folder first: a program it names is looked for where it stands, and that
-/// is where they are.
+/// `Unattended.cmdFile`: `script` for Windows' shell, its lines ended as that shell ends them.
 fn cmd(script: &str) -> Vec<u8> {
-    const FIRST: &str = "@echo off\ncd /d \"%SystemRoot%\\System32\"\nchcp 65001 >nul\n";
-    script.replacen("@echo off\n", FIRST, 1).replace('\n', "\r\n").into_bytes()
+    script.replace('\n', "\r\n").into_bytes()
 }
 
 fn xml(text: &str) -> String {

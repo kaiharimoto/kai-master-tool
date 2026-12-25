@@ -28,7 +28,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * console: javaw), so a wait that needs a console fails here as it failed on kai's PC (1.2.19, `timeout`). Stand-ins:
  * a short-lived process for the old build's pid, a .cmd for the new build that writes alive.json (or stays silent), a
  * msiexec.cmd ahead of the real one on PATH that notes each call and whether the keeper was held at that moment, and
- * the real msiexec with a file that is no MSI for the installer's error path. Every scenario runs at once, in its own
+ * the real msiexec with a file that is no MSI for the installer's error path. Those that name a person's folder run again
+ * in one with an accent and the shell's own letters and in one in Japanese (B730). Every scenario runs at once, in its own
  * folder; the longest is the alive window (Unattended.ALIVE_SECONDS). Exit 1 when a scenario fails.
  */
 public class WinScripts {
@@ -44,6 +45,12 @@ public class WinScripts {
 
     record Result(String name, boolean ok, boolean skipped, List<String> seen) {}
 
+    /** Folders as people's names make them: an accent and what the shell reads as its own, and letters no Western code page has. */
+    static final Map<String, String> PEOPLE = Map.of(
+        "accent", "Zo\u00eb M\u00fcller & S\u00f8n (100%)", "japanese", "\u65e5\u672c \u592a\u90ce");
+    /** Which of them the scenario on this thread stands in; none for the work folder itself. */
+    static final ThreadLocal<String> person = new ThreadLocal<>();
+
     /** One scenario's folder, files and observations. */
     static class Scene {
         final String name;
@@ -57,10 +64,11 @@ public class WinScripts {
         Instant pidEnded;
 
         Scene(String name) throws IOException {
-            this.name = name;
-            image = "neue-" + name.replaceAll("[^a-z0-9]+", "-");
+            String who = person.get();
+            this.name = who == null ? name : name + ", " + who;
+            image = "neue-" + this.name.replaceAll("[^a-z0-9]+", "-");
             images.add(image);
-            dir = work.resolve(name);
+            dir = (who == null ? work : work.resolve(PEOPLE.get(who))).resolve(name);
             bin = dir.resolve("bin");
             Files.createDirectories(bin);
             Files.copy(standInExe, dir.resolve(image + ".exe"));
@@ -71,15 +79,20 @@ public class WinScripts {
 
         String read(String f) throws IOException { return Files.exists(at(f)) ? Files.readString(at(f), StandardCharsets.ISO_8859_1) : ""; }
 
+        String readUtf8(String f) throws IOException { return Files.readString(at(f), StandardCharsets.UTF_8); }
+
         void expect(boolean ok, String what) { (ok ? seen : wrong).add(what); }
 
         /** The script as this build wrote it, with this scene's folder and the pid to wait for. */
         String script(String file, long pid) throws IOException {
-            String s = Files.readString(scripts.resolve(file), StandardCharsets.ISO_8859_1)
-                .replace("@DIR@", dir.toString())
+            // Read and written in what the app writes each in (Unattended.cmdFile, vbsFile): a mark, and UTF-16, for the script host.
+            var in = file.endsWith(".vbs") ? StandardCharsets.UTF_16LE : StandardCharsets.UTF_8;
+            String s = Files.readString(scripts.resolve(file), in)
+                // A percent sign is written twice for the shell (Unattended.cmdValue).
+                .replace("@DIR@", file.endsWith(".cmd") ? dir.toString().replace("%", "%%") : dir.toString())
                 .replace("@IMAGE@", image)
                 .replace(Long.toString(pidToken), Long.toString(pid));
-            Files.writeString(at(file), s, StandardCharsets.ISO_8859_1);
+            Files.writeString(at(file), s, in);
             return at(file).toString();
         }
 
@@ -102,12 +115,13 @@ public class WinScripts {
 
         /** A msiexec ahead of the real one: notes its verb, its package and whether the keeper is held, and succeeds. */
         void stubMsiexec() throws IOException {
-            String q = at("quit").toString();
+            // Its own folder by `%~dp0`: a path written in it would be read by whichever code page the script has set.
+            String q = "%~dp0..\\quit";
             Files.writeString(bin.resolve("msiexec.cmd"), String.join("\r\n",
                 "@echo off",
                 "set \"H=none\"",
                 "if exist \"" + q + "\" set /p H=<\"" + q + "\"",
-                ">>\"" + at("msiexec.log") + "\" echo %1 %~nx2 hold=%H%",
+                ">>\"%~dp0..\\msiexec.log\" echo %1 %~nx2 hold=%H%",
                 "exit 0") + "\r\n", StandardCharsets.ISO_8859_1);
         }
 
@@ -125,7 +139,8 @@ public class WinScripts {
 
         /** Runs [script] as the app hands off to it, watching the quit file meanwhile; its time, or null when it did not end. */
         Duration run(String script, int timeoutSeconds, boolean stub) throws Exception {
-            ProcessBuilder pb = new ProcessBuilder("cmd", "/c", script).directory(dir.toFile())
+            // As DeskLaunch.windowsScript: by its name, in its own folder.
+            ProcessBuilder pb = new ProcessBuilder("cmd", "/c", ".\\" + Path.of(script).getFileName()).directory(dir.toFile())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
             if (stub) pb.environment().put("PATH", bin + ";" + System.getenv("PATH"));
             Instant started = Instant.now();
@@ -397,6 +412,19 @@ public class WinScripts {
         return s.result();
     }
 
+    /** What the mend is for (B730): the same script without its `chcp`, as builds before it wrote theirs. Told, and held to nothing. */
+    static Result unmended() throws Exception {
+        Scene s = new Scene("manual-unmended");
+        s.standIn("alive");
+        s.stubMsiexec();
+        Process old = s.oldBuild(2);
+        String script = s.script("manual.cmd", old.pid());
+        Files.writeString(s.at("manual.cmd"), s.readUtf8("manual.cmd").replace("chcp 65001 >nul\r\n", ""));
+        Duration took = s.run(script, 90, true);
+        s.seen.add("without chcp 65001 " + (took == null ? "the script never ended" : s.starts().isEmpty() ? "the app was not started again" : "the app was started all the same"));
+        return s.result();
+    }
+
     /** Keep Neue running's check, as the scheduled task runs it (`wscript //B`), in each state of the quit file. */
     static Result keeper() throws Exception {
         Scene all = new Scene("keeper");
@@ -408,7 +436,7 @@ public class WinScripts {
             cases.add(new Case("a hold " + stale + " minutes old (a script killed half-way)", hold, stale, true));
         }
         for (Case c : cases) {
-            Scene s = new Scene("keeper/" + c.name.replaceAll("[^a-z0-9]+", "-"));
+            Scene s = new Scene("keeper-" + c.name.replaceAll("[^a-z0-9]+", "-"));
             s.standIn("alive");
             if (c.quit != null) {
                 Files.writeString(s.at("quit"), c.quit + "\r\n");
@@ -449,6 +477,18 @@ public class WinScripts {
             new Named("restart-persons-quit", WinScripts::restartAfterPersonsQuit), new Named("ceiling", WinScripts::ceiling),
             new Named("manual", WinScripts::manual), new Named("keeper", WinScripts::keeper), new Named("pid-reused", WinScripts::pidReused)));
         if (has("rollback.cmd")) scenes.add(new Named("rollback", WinScripts::rollback));
+        List<Named> plain = new ArrayList<>(scenes);
+        plain.add(new Named("unmended", WinScripts::unmended));
+        // Every script once more where a person's folder has other letters, the way back after a build that never answers among them.
+        for (String who : new java.util.TreeSet<>(PEOPLE.keySet())) {
+            for (Named n : plain) {
+                if (!List.of("update-alive", "update-silent", "restart", "manual", "keeper", "rollback", "unmended").contains(n.name())) continue;
+                scenes.add(new Named(n.name() + ", " + who, () -> {
+                    person.set(who);
+                    try { return n.run().call(); } finally { person.remove(); }
+                }));
+            }
+        }
         ExecutorService pool = Executors.newFixedThreadPool(scenes.size());
         List<Future<Result>> futures = new ArrayList<>();
         for (Named n : scenes) futures.add(pool.submit(n.run()));
