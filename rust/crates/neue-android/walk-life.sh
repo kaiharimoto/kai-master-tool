@@ -299,7 +299,8 @@ put_ai_away
 # Where the soft keyboard begins, in pixels of the screen, as the app has it; nothing while it is down.
 keyboard_top() { layout | sed -n 's/.* ends: form .* page [0-9]*x\([0-9]*\) at [0-9]*,\([0-9]*\); keyboard \([1-9][0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 - $3 }'; }
 foot() { layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' | cut -d, -f4; }
-# over_the_keyboard <held> <the picture's>: the keyboard comes, by a tap where the question did not bring it, and both are whole over it.
+# over_the_keyboard <held> <the picture's>: the keyboard comes, by a tap where the question did not bring it, and both are whole over it,
+# with something of the first name that answers.
 over_the_keyboard() {
   local name back top least end
   wait_named duel:shortcut:name 10 || { fail "$1: no field for a name on the page"; shot "$2"; return 1; }
@@ -312,13 +313,13 @@ over_the_keyboard() {
     top=$(keyboard_top)
     name=$(foot duel:shortcut:name)
     back=$(foot duel:shortcut:back)
-    if [ -n "$top" ] && [ "${name:-0}" -gt 0 ] && [ "$name" -le "${back:-0}" ] && [ "$back" -le "$top" ] &&
-      [ "$(tall duel:shortcut:name)" -ge "$least" ] && [ "$(tall duel:shortcut:back)" -ge "$least" ]; then
-      pass "$1: the name's field ends at $name and the way back at $back, over the keyboard from $top"
+    if [ -n "$top" ] && [ "${name:-0}" -gt 0 ] && [ "$name" -le "$top" ] && [ "${back:-0}" -gt 0 ] && [ "$back" -le "$top" ] &&
+      [ "$(tall duel:shortcut:name)" -ge "$least" ] && [ "$(tall duel:shortcut:back)" -ge "$least" ] && [ "$(tall duel:shortcut:declare:0)" -ge 20 ]; then
+      pass "$1: the name's field ends at $name and the way back at $back, with a card's name in sight, over the keyboard from $top"
       break
     fi
     if [ "$SECONDS" -ge "$end" ]; then
-      fail "$1: the name's field ends at ${name:-nothing} ($(tall duel:shortcut:name) tall), the way back at ${back:-nothing} ($(tall duel:shortcut:back) tall); the keyboard from ${top:-nowhere}"
+      fail "$1: the name's field ends at ${name:-nothing} ($(tall duel:shortcut:name) tall), the way back at ${back:-nothing} ($(tall duel:shortcut:back) tall), $(tall duel:shortcut:declare:0) of a card's name in sight; the keyboard from ${top:-nowhere}"
       break
     fi
     sleep 1
@@ -353,6 +354,11 @@ question() {
   tap_name duel:verb:1
   wait_named duel:shortcut:enter 10 || { fail "the made-up card's Shortcut asks for no zone"; shot 63-question; return; }
   tap_name duel:shortcut:enter
+  wait_named duel:shortcut:name 10 || true
+  sleep 4
+  shot 63-question-asked
+  # The keyboard takes two thirds of the screen, and the question's own words with it: they are read first.
+  if [ -z "$(keyboard_top)" ]; then pass "lying down, no keyboard comes over the question unasked"; else fail "lying down, the keyboard comes unasked, over the question"; fi
   over_the_keyboard "lying down" 63-question-lying || return
   # Every card of the scene is called "Made-up …", and one of them "Made-up Rafter".
   adb shell input text 'Rafter'
