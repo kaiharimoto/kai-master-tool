@@ -24,6 +24,7 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint what, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr said);
     // Whether the window's own thread hears a message that asks nothing of it, within a second.
     public static bool Answers(IntPtr window) {
@@ -189,6 +190,32 @@ function Get-Cards {
 }
 
 function Assert-Cards([int] $many) { [void](Wait-For "$many cards in the Main deck" { (Get-Cards) -eq $many }) }
+
+# The frames the program's own log counts in the first minute that began at `$after` or later.
+function Get-Minute([datetime] $after) {
+    $log = Join-Path $data 'logs/neue.log'
+    # The log's clock is in whole seconds.
+    $from = $after.AddSeconds(61)
+    $line = Wait-For "a minute's line in the log" {
+        foreach ($one in Get-Content $log -Encoding UTF8) {
+            if ($one -match '^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  memory .*?(\d+) frames in the last minute') {
+                $frames = $Matches[2]
+                if ([datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) -ge $from) {
+                    return "frames $frames"
+                }
+            }
+        }
+    } ([Math]::Max(0, ($from - (Get-Date)).TotalSeconds) + 70)
+    [int]($line -replace 'frames ')
+}
+
+# The frame meter shown, or put away again.
+function Switch-Meter {
+    Press-Key 'ctrl+k'
+    Type-Words 'frame times'
+    Press-Key 'enter'
+    Start-Sleep 1
+}
 
 function Save-Picture([string] $name) {
     $room = [Windows.Forms.SystemInformation]::VirtualScreen
@@ -389,6 +416,34 @@ $steps = [ordered]@{
         Press-Thing (Get-Shown 'Light')
         Press-Key 'ctrl+1'
         [void](Get-Shown 'Deck name' 'Edit')
+    }
+    # Left with nobody there and the pointer still on a card, and then minimised with something that asks for every frame: nothing
+    # is drawn.
+    'left-alone'   = {
+        $at = Get-Middle (Get-Shown 'Made-up Anchor(,.*)?' 'ListItem')
+        Move-Hand $at[0] $at[1]
+        # Awake for a minute after the last hand on it (docs/PERFORMANCE.md).
+        $drew = Get-Minute (Get-Date).AddSeconds(62)
+        if ($drew -ne 0) { throw "$drew frames in a minute with nobody there" }
+        Switch-Meter
+        $drew = Get-Minute (Get-Date).AddSeconds(-45)
+        if ($drew -le 100) { throw "the frame meter asks for every frame, and $drew came in a minute" }
+        $window = Get-Window
+        [void][Hands]::ShowWindow($window, 6)
+        try {
+            $drew = Get-Minute (Get-Date).AddSeconds(1)
+            if ($drew -ne 0) { throw "$drew frames in a minute, minimised" }
+        } finally {
+            [void][Hands]::ShowWindow($window, 9)
+            [void](Wait-For 'the program in front' {
+                [Hands]::Button(1)
+                [void][Hands]::SetForegroundWindow($window)
+                [Hands]::GetForegroundWindow() -eq $window
+            })
+        }
+        $drew = Get-Minute (Get-Date).AddSeconds(-45)
+        if ($drew -eq 0) { throw 'it never drew again' }
+        Switch-Meter
     }
     'opened-again' = {
         Stop-Program
