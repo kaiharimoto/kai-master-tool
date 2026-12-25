@@ -169,6 +169,9 @@ class Mappers(private val effectsDir: File) {
     /** A phone's inspector, open over the list. */
     var inspecting by mutableStateOf(false)
 
+    /** Whether the page was last drawn with no room for a pane beside another, as a phone's is: what is chosen opens over the list. */
+    internal var narrow = false
+
     data class Only(val words: String, val keys: Set<String>)
 
     /** The starter row chosen on the Starters tab (its cards). */
