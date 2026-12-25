@@ -38,6 +38,7 @@ mod deck;
 mod duel;
 mod duel_ai;
 mod duel_dice;
+pub mod duel_evening;
 mod duel_match;
 mod duel_net;
 mod duel_search;
@@ -305,6 +306,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-terminal", at_least: 13, answer: |i| effects::packed(world_study::world_terminal(i)) },
     LaneRunner { name: "world-api", at_least: 116, answer: |i| effects::packed(world_study::world_api(i)) },
     LaneRunner { name: "world-table", at_least: 13, answer: |i| effects::packed(world_study::world_api(i)) },
+    LaneRunner { name: "duel-evening", at_least: 2, answer: duel_evening::duel_evening },
+    LaneRunner { name: "duel-hands", at_least: 8, answer: duel_evening::duel_hands },
     LaneRunner { name: "duel-records", at_least: 58, answer: |i| effects::packed(duel_match::duel_records(i)) },
     LaneRunner { name: "duel-replays", at_least: 87, answer: |i| effects::packed(duel_net::duel_replays(i)) },
     LaneRunner { name: "duel-secrets", at_least: 14, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },

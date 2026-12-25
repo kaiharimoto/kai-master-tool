@@ -767,6 +767,7 @@ impl Page for Duel {
         let mut used = 0;
         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
             let around = replay_bar::Around {
+                width: room.width,
                 phone: app.builder.form.phone(),
                 noting: self.noted(),
                 unsolved: duels.and_then(|d| d.solve_refusal(app)),
