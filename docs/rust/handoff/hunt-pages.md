@@ -11,7 +11,7 @@
   with the kit it is handed. On `rust-work/r713`, `pool_header`'s own `for_touch` can go when the two meet. The
   menus of choices are the second improvement pair's; in Rust a menu is never wider than 320 dp, so only Kotlin's opens so wide.
 - **Two worktrees must not share a `target` folder**: cargo gives their crates one name, and one is linked with the other's.
-- **Listed and open**: B301, B302, B310 to B313 and B317 in both apps, and what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
+- **Listed and open**: B311 to B313 in both apps, and what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
 - **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
   window sizes, with odd deck names. Nothing stopped the app. In the last 2,400 of them, after every step, the open deck, the webs and their decks were
   the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
@@ -132,3 +132,4 @@
   B362 to B367 came of it, all Rust alone and mended here, B361 (a tablet's keyboard) with them. B365 and B366 change what every
   tap of a finger does, on the window's chrome and in dialogs: Android was not tried with them.
 - **Linking all of `neue-pages`' tests at once fills the disk** here (some 190 binaries). Eight files at a time, each lot's deleted after.
+- **B301, B302 and B317** (the lead's ask, 25 December) are mended in both, Kotlin's in a commit of its own, `PageWidthTest`; improve-a reads them. B310 was B535 and done.

@@ -892,3 +892,15 @@ fn a_deck_put_in_a_web_takes_ai_s_notes_on_it_along() {
         assert_eq!(theirs.contains("Keep the lamp for the second turn."), on, "{theirs}");
     }
 }
+
+/// The menu offered the thirty changed last and said nothing of the rest (B317).
+#[test]
+fn every_deck_of_a_large_library_can_be_brought_into_a_web() {
+    let mut window = format();
+    for i in 0..45 {
+        window.keep(&format!("deck{i}"), &format!("Made-up deck {i}"), &[0, 1, 2], None);
+    }
+    window.click("format:library");
+    let offered = window.menu().iter().filter(|row| row.contains("Made-up deck")).count();
+    assert_eq!(offered, 45);
+}
