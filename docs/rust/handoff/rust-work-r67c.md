@@ -328,6 +328,6 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **`bugs-below-500.tsv`**, a line for each of the 367. 157 say plainly that they are mended in both and were not looked into: their note says
   "The row's own word". The other 210 were each looked for in the code of both apps, and no test was run again for them.
 - **"Its mend was not followed line by line"**: the function the row names is there, and the row's word for the rest was taken.
-- **Mended as I passed**: B475 in both (B416 was mended in the base already). The pin of
-  `AiPrep.kt` in `tools_pins.rs` moved with it, and `fixtures/tools/prep.json` has one more plan in a scene.
+- **B23, mended in both**: `against` is the matchup used for an opponent wherever one is asked for. Which of two was made last is told by
+  their order in the file, the only thing kept of it. A name that two decks of a web share means neither, and is kept as a name.
 - **States the lead did not name**: *Mended. Rust alone had it*, and a few that need a sentence.

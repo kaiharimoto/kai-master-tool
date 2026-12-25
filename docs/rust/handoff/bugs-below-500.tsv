@@ -21,7 +21,7 @@ B19	Mended in both	Middling	app/core/src/commonTest/kotlin/com/kaiharimoto/maste
 B20	Mended in both	Middling	core/deck/DeckDependents.kt:41; neue-core/src/deck/deck_dependents.rs:90	The row says open in both: old (`a40a30f9a`, `ddd41f5a1`)
 B21	Mended in both	Middling	core/deck/DeckEditor.kt:149; neue-core/src/deck/deck_editor.rs:154	The row says open in both: old (`a40a30f9a`, `ddd41f5a1`)
 B22	Mended in both	Middling	core/ai/report/book/BookProse.kt:85	The row's own word
-B23	Open in both	Middling	core/siding/DeckSiding.kt:146; neue-core/src/siding/deck_siding.rs:240	A plan by name stays when one by deck is made: `against` finds the linked one first
+B23	Mended in both	Middling	core/siding/DeckSiding.kt (against), neue/ai/AiWebs.kt (setSidingPlan); neue-core/src/siding/deck_siding.rs, neue-pages/src/tools/webs.rs	It was open in both when this list was first written. Mended on rust-work/r67c: a name that means one deck means its plan, and of two kept already the later with anything in it is used and the other stays
 B25	Mended in Kotlin (`e2b844df7`); right in Rust	Middling	neue/remote/RemoteServer.kt:296; neue-net/src/remote_server.rs:363	The row says open in Kotlin: old. Every line is cut as the remote closes
 B26	Open in Kotlin alone	Middling	app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt:36	Nothing hides a keyboard that ends its show over no field. Not run
 B27	Open in Kotlin alone	Middling	neue/builder/TallBuilder.kt:17	Never measured on a real tablet
@@ -101,7 +101,7 @@ B101	Open in Kotlin alone	Small	core/ai/swarm/StartOrders.kt:27; neue-core/src/a
 B102	Mended in both	Serious	neue/shootout/Shootouts.kt:1125	The row's own word
 B103	Mended in both	Small	core/ai/brain/DecisionCheck.kt:126; neue-core/src/ai/brain/decision_check.rs:220	The row's own word
 B104	Mended in both	Small	core/duel/match/MatchTable.kt:453; neue-core/src/duel/matches/match_table.rs:136	The row's own word
-B105	Open in both	Serious	neue/shootout/ShootoutPage.kt:491; neue-pages/src/pages/shootout/trial.rs:143	The row reads as if Rust had it: `9f70dee6` is on usability/first-deck and not in this tree. fixtures/ui/shootout/trial-lying.png shows no card
+B105	Open in both	Serious	neue/shootout/ShootoutPage.kt:491; neue-pages/src/pages/shootout/trial.rs:143	Mended in both on usability/first-deck (14b7a9319 in Kotlin, 9f70dee6 and 9d949a526 in Rust), and not in this tree yet
 B106	Mended in both	Small	core/duel/match/AiMatch.kt:198; neue-core/src/duel/matches/ai_match.rs:309	The row's own word
 B107	Mended in both	Middling	core/layout/WindowPlace.kt:8	The row's own word
 B108	Mended in both	Middling	core/update/AppVersion.kt:71; neue-core/src/update/app_version.rs:48	The row's own word
@@ -306,7 +306,7 @@ B409	Mended in both	Middling		The row's own word, not opened
 B410	Mended in both	Middling	core/ai/CardWords.kt:76; neue-core/src/ai/card_words.rs:157	The row's own word
 B411	Mended. Rust alone had it	Middling	neue-core/src/ai/rules/wikitext.rs:93	The place is there; its mend was not followed line by line in Rust
 B412	Mended. Rust alone had it	Middling	neue-core/src/kotlin/regex.rs:957	The place is there; its mend was not followed line by line in Rust
-B416	Mended in both	Serious	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/UnreadableFilesTest.kt:225; neue-pages/tests/tools_guards.rs (what_ai_learned_and_cannot_read_is_never_written_over)	It was open in Rust when this list was first written: the proposals, the reports and the brain checks were written over, seen by the test on the old code; the hypotheses by reading. Mended on rust-work/r67c with a test each way, and the person's Add to the playbook too. The row's own words are out of date
+B416	Mended in both	Serious	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/UnreadableFilesTest.kt:225; neue-pages/tests/tools_guards.rs (what_ai_learned_and_cannot_read_is_never_written_over)	It was open in Rust when this list was first written: the proposals, the reports and the brain checks were written over, seen by the test on the old code; the hypotheses by reading. Mended in the base by rel-security. The row's own words are out of date
 B417	Mended in both	Middling	core/ai/crew/CrewCarryOn.kt:100; neue-core/src/ai/crew/crew_carry_on.rs:143	The row's own word
 B418	Mended in both	Small	core/ai/crew/Schedules.kt:152; neue-ai/src/crews/schedules.rs:18	The row's own word
 B419	Mended in both	Middling	core/ai/report/book/GuideBook.kt:166; neue-core/src/ai/report/book/guide_book.rs:30	The row's own word
@@ -365,4 +365,4 @@ B471	Mended in both	Small	neue/ai/CliBackend.kt:129; neue-ai/src/cli_backend.rs:
 B472	Mended in both	Small	neue/remote/PhoneRemote.kt:154; neue-ai/src/remote/phone_remote.rs:268	The place is there; its mend was not followed line by line in Rust
 B473	Mended in both	Small	neue/ai/AiRun.kt:253; neue-pages/src/ai/notice.rs:14	The place is there; its mend was not followed line by line in Rust
 B474	Mended in both	Small	neue/ai/crew/Crews.kt:324; neue-ai/src/crews/asked.rs:172	The place is there; its mend was not followed line by line in Rust
-B475	Mended in both	Small	neue/ai/AiPrep.kt (nobodys); neue-pages/src/tools/prep.rs (nobodys)	It was open in both when this list was first written. Mended on rust-work/r67c: the matchups' names of every deck prep_state may name are among those whose numbers prove nothing, held in both by the scene "names that state a rate" of fixtures/tools/prep.json
+B475	Mended in both	Small	neue/ai/AiPrep.kt (nobodys); neue-pages/src/tools/prep.rs (nobodys)	It was open in both when this list was first written. Mended on hunt/ai (783cfec4f, 1767563e8)
