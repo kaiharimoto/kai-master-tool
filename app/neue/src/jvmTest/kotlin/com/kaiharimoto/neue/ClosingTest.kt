@@ -126,6 +126,30 @@ class ClosingTest {
         assertFalse(left.exists(), "said, and let go of")
     }
 
+    /** An activity ended and opened again in one process begins it anew while its note stands: that note is the offer, and there is one. */
+    @Test
+    fun anOfferBegunAgainWhileItStandsIsMadeOnce() = onTheWindow { h ->
+        val data = Files.createTempDirectory("closing").toFile()
+        val left = File(data, "operator/guard-restart.txt")
+        suspend fun settle() = repeat(20) { Snapshot.sendApplyNotifications(); delay(5) }
+        val own = CoroutineScope(currentCoroutineContext())
+        // Answered by the press, and also where the copy cannot be read, which is said and stands.
+        leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
+        val first = own.launch { h.sayWhatWasLeft(data) }
+        settle()
+        first.cancel()
+        val again = own.launch { h.sayWhatWasLeft(data) }
+        settle()
+        val note = assertNotNull(h.neue.note)
+        h.neue.answer(note)
+        settle()
+        assertTrue("could not be read" in assertNotNull(h.neue.note).message, h.neue.note!!.message)
+        assertTrue(again.isCompleted && !left.exists())
+        h.neue.note = null
+        settle()
+        assertNull(h.neue.note, "offered once")
+    }
+
     /** A crash in the window: Auto save's moment does not come any more, and nobody is asked whether the library has the deck. */
     @Test
     fun aDeckNobodySavedIsCopiedAtACrash() {
