@@ -193,14 +193,9 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 - **`docs/releases/neue-v1.3.7.md` and `v1.5.13.md`** are drafted from the Kotlin commits after `cd49bcd36` on the lead's base `f1592b332` and
   sync's join `dc1559641`. What joins later is not in them. B770, B775 to B777 were in 1.3.6's already.
-- **If this branch joins before that release**, these lines go in too:
-  - A duel you play against the same deck on one screen is no longer logged in Prep as that deck's win or loss. (B705)
-  - A playbook ruling that has a position can be checked on the engine. (B689)
-  - Chessy asks less of your computer in moods where she doesn't blink. A gift you take out of her chest stays out, however many you hold. (B620, B622, B623)
-  - (The desk alone.) What Claude reads of the window keeps each name on its own line. (B606)
-  - Two backups made in the same minute are both kept. (B109)
-  - At a table of two devices, a guest sees a replay of their own when they open one, and the host hears when the guest changes what waits
-    for them. A friend who joins with the code of a game that has ended is told that it is over. (B173, B187)
+- **This branch's own mends are in the notes**, since the two join together: B109, B173, B187, B606, B620, B622, B623, B689, B705. If the
+  branch is not joined before that release, those lines come out of both notes.
+- **B689 after its reading**: a position needs half its hands to decide, as a line does, and shares the lines' minute in one call.
 - **B109, B152, B173, B187**: mended after the notes were drafted. The new Kotlin tests fail on the code before. B152 was mended already;
   only its row was behind. Rust's half of B187 is `usability/practice`'s own (`d9f1f16c2`), taken over as it is, so the two join alike.
 - **Left on purpose**: B608 wants a device, B668 is kai's to say, B696 has its reason in its row.
