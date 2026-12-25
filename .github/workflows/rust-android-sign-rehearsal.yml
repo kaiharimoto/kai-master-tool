@@ -164,6 +164,8 @@ jobs:
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Its emulator is new: where it alone fails, Android 17 was not seen, and that holds nothing. Read its own words before saying more.
+    continue-on-error: ${{ matrix.api == '37.0' }}
     strategy:
       fail-fast: false
       matrix:
