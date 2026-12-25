@@ -33,13 +33,12 @@ STORE = "neue-rs-store.db"
 DECK = "made-up-scene"
 PORT = 8092
 
-# What is held to. The first run (51705716633) lay on its side the whole hour, by a fault of this script, and still said: 148 MB at
-# rest from its fifth round to its end, and no frame in a minute at rest. The two of a minute out of sight are guesses until a run
-# has reached them.
-GROWS_MB = 30  # at rest at the end, over what it held at rest once it was warm: more than a duel, its log and a few pictures
+# What is held to, from the first whole day (51775152998, 25 December): 165 MB at rest once warm and 169 after fifty minutes more, no frame
+# in a minute at rest, and in each of four minutes out of sight 2 threads woken and no hundredth of a second of the processor.
+GROWS_MB = 15  # at rest at the end, over what it held at rest once it was warm: Android's own count moves by a few between two looks
 DRAWS = 0  # frames in a minute at rest
-WAKES = 120  # times a thread of the app's woke in a minute out of sight
-TICKS = 20  # hundredths of a second of the processor in a minute out of sight
+WAKES = 12  # times a thread of the app's woke in a minute out of sight: one that looks every five seconds is one too many
+TICKS = 5  # hundredths of a second of the processor in a minute out of sight: a phone in a pocket for a day gives it a minute at most
 
 
 class Gone(Exception):
@@ -259,6 +258,12 @@ class Emulator(Phone):
         seen = collections.Counter(raw[at:at + 3] for at in range(head, len(raw) - 3, 4 * 97))
         return "#" + seen.most_common(1)[0][0].hex() if seen else "nothing"
 
+    def layers(self, name):
+        """Whose layers are on the screen, and what Android thinks it is still doing."""
+        for of in ("SurfaceFlinger", "window", "input_method"):
+            with open(os.path.join(self.out, f"{name}-{of}.txt"), "w", encoding="utf-8") as to:
+                to.write(self.shell(f"dumpsys {of}"))
+
     def front(self):
         self.shell(f"am start -W -n {self.activity}")
 
@@ -281,7 +286,15 @@ class Emulator(Phone):
         return not self.pid()
 
     def turned(self, lying):
+        # Which way it is held counts only while it does not turn by itself: said each time, as the walk says it just before.
+        self.shell("settings put system accelerometer_rotation 0")
         self.shell(f"settings put system user_rotation {1 if lying else 0}")
+
+    def way(self):
+        """Which way Android has the screen, and what it goes by."""
+        said = self.shell("dumpsys window displays")
+        lines = [line.strip() for line in said.splitlines() if re.search(r"m(Current|Last|User)\w*(Rotation|Orientation)", line)]
+        return "; ".join(dict.fromkeys(lines))[:900]
 
     def file(self, path):
         got = subprocess.run(["adb", "exec-out", f"run-as {self.pkg} cat files/neue-rs-preview/{path} 2>/dev/null"],
@@ -442,6 +455,12 @@ class StandIn(Phone):
 
     def paper(self):
         return "#ffffff"
+
+    def layers(self, name):
+        pass
+
+    def way(self):
+        return ""
 
     def front(self):
         if self.app.poll() is None:
@@ -714,6 +733,8 @@ class Day:
         phone.turned(True)
         phone.wait(4)
         lying = phone.page()["form"]
+        if lying != "phone lying down":
+            self.note(f"- round {n}: Android's own words on the turn: {phone.way()}")
         pool = next((name for name in sorted(phone.page()["boxes"]) if name.startswith("card:pool:")), "card:main:0")
         l, t, r, b = phone.named(pool)
         phone.swipe((l + r) // 2, b, (l + r) // 2, t)
@@ -819,6 +840,8 @@ class Day:
                       f"round {n}: opened again in a new process with {phone.page()['total']} cards")
             paper = phone.paper()
             self.held(paper == self.paper, f"round {n}: Android shows its paper as {paper}, {self.paper} as the day began")
+            if paper != self.paper:
+                phone.layers(f"grey-{n}")
             if not phone.stands("ai:box", 2):
                 phone.tap("ai:badge", 2)
             if ends == "kept":
