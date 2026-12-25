@@ -38,7 +38,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -96,7 +99,13 @@ class BackupCenter(private val h: NeueHolders) {
                 // Only the newest is read: the others' manifests are not needed to decide.
                 val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
                 val reason = Backups.due(last, Platform.version, lastAt, h.deps.now(), hasData)
-                if (reason != null) runCatching { write(reason) }
+                val failed = if (reason != null) runCatching { write(reason) }.exceptionOrNull() else null
+                if (failed != null) {
+                    // Said, and this version not marked as backed up, so the next opening tries again (B116).
+                    val why = failed.message ?: failed::class.simpleName
+                    h.neue.note = Note("A backup could not be made: $why. Neue tries again when it next opens", lastsMs = 30_000)
+                    return@withLock
+                }
                 dir.mkdirs()
                 runCatching { marker.writeText(Platform.version) }
             }
@@ -304,7 +313,13 @@ class BackupCenter(private val h: NeueHolders) {
                 }
             }
             return withContext(Dispatchers.IO) {
-                temp.renameTo(target)
+                // A backup that never came to its place was not made, and a rename only says so by its answer.
+                try {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: IOException) {
+                    temp.delete()
+                    throw e
+                }
                 Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).forEach { File(dir, it).delete() }
                 revision++
                 target
