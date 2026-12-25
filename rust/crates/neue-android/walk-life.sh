@@ -268,5 +268,5 @@ if killed_and_back killed-lying; then
     adb shell dumpsys window > "$out/grey-window.txt" 2>&1
   fi
 fi
-[ "$form" = tablet ] || { rotate auto; rotate portrait; }
+[ "$form" = tablet ] || { rotate auto; turned "phone upright" "Auto stands it up again"; rotate portrait; }
 sleep 2

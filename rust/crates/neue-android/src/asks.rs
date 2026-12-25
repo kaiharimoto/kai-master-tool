@@ -403,12 +403,14 @@ impl Asks {
             Answer::Ended {
                 ask: what::CREATE_DOCUMENT,
                 outcome: ended @ (outcome::DONE | outcome::FAILED),
+                name: at,
                 text,
-                ..
             } => {
                 let name = Some(std::mem::take(&mut self.exporting)).filter(|name| !name.is_empty());
                 let name = name.unwrap_or_else(|| "The deck".to_string());
-                say(ASK, &format!("{}: {ended} {text}", source(what::CREATE_DOCUMENT)));
+                let how =
+                    if ended == outcome::DONE { format!("done: {at} ({text})") } else { format!("failed: {text}") };
+                say(ASK, &format!("{}: {how}", source(what::CREATE_DOCUMENT)));
                 let wrote = if ended == outcome::DONE { Ok(()) } else { Err(text) };
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
             }
