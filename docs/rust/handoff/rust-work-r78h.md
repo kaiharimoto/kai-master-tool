@@ -331,3 +331,11 @@ branch's build nothing may be. Its first run is told of at the end of this note.
 of either app yet: Ai's box was looked for by the words an empty field shows, and an empty field gives the tree no words. It is known now by being
 an empty field, and every line written is looked for on the screen before the next step. What to expect of it: from 1.5.12 the deck and the message are
 gone, as before 1.5.13; from this branch's build all three are there.
+
+**The two emulator scripts read for a "kept" that nothing looked at** (eleven points, all taken). In `switch-android-keeps.sh`: the old APK counts as
+refused only when Android says so; a screen that could not be read is never the last one read again; a folder is lent when Android has the grant
+of this app's *persisted*; "Always" counts only where Android asked before; the recent apps count only from the home screen, and "ended" only by
+another process; on a full phone every file of the old app's is compared, its log and SQLite's scratch aside; and the report ends with how many
+were not tried. In `rehearse-update.sh`: the deck is compared with its cards; the version it begins with is 1.5.12 by its tag, which must lose the
+deck's new name or the walk fails; the note and the message are read before the press too; and the message is looked for in Ai's box. The readers
+were tried on made-up answers; neither script has run on an emulator since.
