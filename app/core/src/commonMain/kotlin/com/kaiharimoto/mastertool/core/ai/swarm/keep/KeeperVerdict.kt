@@ -35,6 +35,8 @@ data class Verdict(
 object KeeperVerdict {
     const val TOOL = "swarm_verdict"
     const val UNREAD = "the advisor's answer could not be read"
+    /** Why a single maker's Keep of an outside-sourced draft waits, and what lets drafts through. */
+    const val ONE_MAKER = "It read from outside the app, and every advisor here is of one maker: an outside-sourced draft needs two advisors of different makers to keep it. None is marked so while Reaching outside the app is Off in Settings › Ai"
     const val MOST_REASONS = 4
     const val REASON_CHARS = 300
 
@@ -109,11 +111,12 @@ object KeeperVerdict {
 
     /**
      * Two keepers' verdicts on an outside-sourced draft (§5.4): both must keep; a split is a Hold (H2); any Hold holds; both
-     * undo, it is undone. One keeper's verdict is itself.
+     * undo, it is undone. One keeper's verdict is itself, but for a Keep of a draft that read from [outside] the app: that takes
+     * two of different makers ([KeeperPick]), and waits for the person where only one is set up.
      */
-    fun combine(verdicts: List<Verdict>): Pair<Outcome, String> {
+    fun combine(verdicts: List<Verdict>, outside: Boolean = false): Pair<Outcome, String> {
         if (verdicts.isEmpty()) return Outcome.HOLD to UNREAD
-        if (verdicts.size == 1) return verdicts.single().outcome to verdicts.single().void
+        if (verdicts.size == 1) return verdicts.single().let { if (outside && it.outcome == Outcome.KEEP) Outcome.HOLD to ONE_MAKER else it.outcome to it.void }
         val outcomes = verdicts.map { it.outcome }.toSet()
         return when {
             Outcome.HOLD in outcomes -> Outcome.HOLD to (verdicts.firstOrNull { it.void.isNotBlank() }?.void ?: "an advisor held it")

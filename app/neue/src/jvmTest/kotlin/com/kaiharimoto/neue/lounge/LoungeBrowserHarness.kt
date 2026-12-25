@@ -121,7 +121,6 @@ class LoungeBrowserHarness {
                 return CueResult(tokens = 10)
             }
         }
-        override fun spent(tokens: Long) = Unit
         override fun release(player: MatchPlayer) = Unit
         override fun talker(roomName: String, seatName: String?, strength: String): LoungeTalker = object : LoungeTalker {
             override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {

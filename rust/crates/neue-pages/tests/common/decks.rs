@@ -47,9 +47,12 @@ use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 use tempfile::TempDir;
 
+use neue_pages::present::takes::recorded_with;
+
 use super::demo::{self, bare};
 use super::frame::Framed;
 use super::shootout as made_up;
+use super::takes::MadeUp;
 
 /// The day the pictures are said to be of; the studio's say the day they are shot.
 pub const DAY: i64 = 1_797_300_000_000;
@@ -313,8 +316,6 @@ impl Shot {
             // Where a control's part is not here yet, a line says so.
             "cards" => vec![[1416, 216, 1896, 240]],
             "start-art" => vec![[866, 236, 1370, 260]],
-            // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
-            "exam" => vec![[32, 72, 204, 100]],
             // Its day is the one it was shot on.
             "library" if self.page == "present" => vec![[24, 364, 199, 384]],
             "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],
@@ -332,6 +333,9 @@ impl Shot {
             _ if self.page == "world" => {
                 self.taskbar_clock().into_iter().chain(self.moments()).chain(self.pages()).collect()
             }
+            // The greeting over a course's strip has less room than it takes: Kotlin's is squeezed and its last line cut through, and
+            // this one scrolls (B793).
+            "course-phone" => [self.faces(), vec![[42, 1755, 1038, 1967]]].concat(),
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
@@ -417,7 +421,7 @@ impl Shot {
             || self.page == "world"
             || self.page == "effects"
             || self.name.starts_with("drills")
-            || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
+            || ["event-unplayed", "cards", "start-art"].contains(&self.name.as_str())
     }
 
     /// The studio's shot of what stands behind this one, whose words are read with it and are not judged here: a phone's
@@ -627,7 +631,15 @@ impl Shot {
                 vec![StartStep::Play, StartStep::Sync, StartStep::Ai, StartStep::Art]
             };
             let at = spec.split_once(':').map_or(0, |(_, at)| at.parse().expect("a place"));
+            if steps[at] == StartStep::Record {
+                // The studio's computer has neither a camera nor a microphone.
+                recorded_with(&mut framed.app, Arc::new(MadeUp { none: true, ..MadeUp::default() }));
+            }
+            let looks = steps[at] == StartStep::Record;
             start::show(&mut framed.app, steps, at);
+            if looks {
+                looked(framed);
+            }
         }
         if self.says("immersive", "true") {
             framed.run(DeskAction::Immersive);
@@ -1109,6 +1121,20 @@ fn recovered(app: &mut App, deck: &str, from: &Path) {
         sync::follow(app);
     }
     sync::book_changed(app);
+}
+
+/// The camera's step, once what there is to record with has been looked for on a thread of its own.
+fn looked(framed: &mut Framed) {
+    for _ in 0..4_000 {
+        let said = super::ours(&framed.lay_out());
+        let has = |words: &str| said.iter().any(|r| r.1.starts_with(words));
+        if has("No camera was found") && has("No microphone was found") {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        framed.dispatch(Input::Tick);
+    }
+    panic!("it never looked");
 }
 
 /// Test scores, once its sets and what is measured beside them have been read on their own thread.

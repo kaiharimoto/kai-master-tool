@@ -870,3 +870,19 @@ fn fingers_tapped_together_undo_and_redo_in_deep_zen_and_wake_nothing() {
     assert!(hands.app.zen.layer.rect_of(0).is_some());
     assert_eq!(tapped(&mut hands, 3, 60, 0.0), deep(before - 1), "three redo");
 }
+
+/// Woken by a key, and faded: its corner is there no more, to be read out or pressed unseen. It was for as long as a screen reader
+/// listened, over the page that had come back.
+#[test]
+fn once_it_has_faded_its_corner_is_neither_read_nor_pressed() {
+    let mut hands = deep();
+    mouse(&mut hands, (SIZE.0 as f32 - 3.0, SIZE.1 as f32 - 3.0));
+    hands.wait(200);
+    assert!(hands.page.press_at("zen:leave").is_some());
+    hands.app.listened = true;
+    hands.dispatch(Input::Key("escape", false, false, false));
+    hands.wait(3_000);
+    assert!(hands.page.press_at("zen:leave").is_none(), "nor pressed");
+    assert!(!hands.page.readings().iter().any(|r| r.value == "Leave zen"));
+    assert_eq!(ticks(&mut hands, 1_000), 0, "and nothing asks for a frame");
+}

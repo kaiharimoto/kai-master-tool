@@ -45,7 +45,13 @@ fn made() -> Arc<Identity> {
 
 /// The phone's own files, or the desk's, or one synced folder both see.
 #[derive(Clone, Default)]
-struct Kept(Arc<Mutex<BTreeMap<String, String>>>, Arc<AtomicBool>, Arc<Mutex<&'static str>>);
+struct Kept(
+    Arc<Mutex<BTreeMap<String, String>>>,
+    Arc<AtomicBool>,
+    Arc<Mutex<&'static str>>,
+    /// What begins the names of the files that are not written, though the others are.
+    Arc<Mutex<String>>,
+);
 
 impl Kept {
     fn get(&self, path: &str) -> Option<String> {
@@ -71,6 +77,10 @@ impl Files for Kept {
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
         if self.1.load(Ordering::SeqCst) {
             return Err("The disk is full.".into());
+        }
+        let stuck = held(&self.3).clone();
+        if !stuck.is_empty() && path.starts_with(&stuck) {
+            return Err(format!("{stuck} is held."));
         }
         match text {
             Some(text) => self.put(path, text),
@@ -742,6 +752,107 @@ fn a_letter_is_seen_before_it_is_done() {
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
     mail.folder.write(&remote_mail::replies(&print(&mail)), None).expect("written");
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
+}
+
+/// Each answer of `mail`'s phone: its letter, whether it was done, and the words.
+fn answers(mail: &Mail) -> Vec<(i64, bool, String)> {
+    mail.one.phone.synced_replies().into_iter().map(|r| (r.seq, r.done, r.said)).collect()
+}
+
+/// A letter done whose answer could not be written: the answer is owed, said at the next sync, and nothing is done again.
+#[test]
+fn an_answer_that_could_not_be_written_is_said_at_the_next_sync() {
+    let mail = Mail::new();
+    let mut desk = Mailed {
+        files: Some(mail.folder.clone()),
+        shown: vec![("mail/desk/feed.json".into(), "{}".into())],
+        ..Mailed::default()
+    };
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    *held(&mail.folder.3) = "mail/desk/replies".into();
+    assert_eq!(mail.take(&mut desk, now()), Err("mail/desk/replies is held.".into()));
+    assert_eq!((desk.applied.len(), answers(&mail).len()), (1, 0));
+    // Again with nothing new, and again with another letter: owed still.
+    assert!(mail.take(&mut desk, now()).is_err());
+    assert!(mail.one.phone.send_by_sync(&stop(), now(), ""));
+    assert!(mail.take(&mut desk, now()).is_err());
+    assert_eq!(desk.applied.len(), 2);
+    held(&mail.folder.3).clear();
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 2));
+    assert_eq!(answers(&mail), [(1, true, "Started.".into()), (2, true, "Started.".into())]);
+    assert!(mail.folder.get("remote/mail-owed.json").is_none(), "nothing is owed any more");
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 2));
+}
+
+/// The desk ended in the middle of a letter, or could write nothing more: the phone is told that it is not known.
+#[test]
+fn a_letter_cut_off_in_the_middle_is_said_to_be_not_known() {
+    struct Ends(Kept);
+    impl mail_desk::Desk for Ends {
+        fn profiles(&self) -> Vec<String> {
+            vec!["study".into()]
+        }
+
+        fn apply(&mut self, _: &RemoteDevice, _: &RemoteMessage) -> Result<String, String> {
+            self.0.1.store(true, Ordering::SeqCst);
+            Ok("Started.".into())
+        }
+
+        fn shown(&mut self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    let who = mail.one.who.clone();
+    let took = mail_desk::take(&mail.folder, &mut Ends(mail.folder.clone()), move || Ok(Arc::new(Own(who))), now());
+    assert_eq!(took, Err("The disk is full.".into()));
+    mail.folder.1.store(false, Ordering::SeqCst);
+    let mut desk = Mailed::default();
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 0));
+    let said = answers(&mail);
+    assert!(matches!(&said[..], [(1, false, why)] if why.starts_with("Not known: ")), "{said:?}");
+}
+
+/// What is owed is written before a letter's number is: one whose number was not is done at the next sync, once.
+#[test]
+fn a_letter_whose_number_was_not_written_is_owed_nothing_and_is_done_later() {
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    *held(&mail.folder.3) = remote_mail::SEEN.into();
+    let mut desk = Mailed::default();
+    assert!(mail.take(&mut desk, now()).is_err() && desk.applied.is_empty());
+    held(&mail.folder.3).clear();
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
+    assert_eq!(answers(&mail), [(1, true, "Started.".into())]);
+    // Nor is anything done where what would be owed cannot be written.
+    assert!(mail.one.phone.send_by_sync(&stop(), now(), ""));
+    *held(&mail.folder.3) = "remote/mail-owed".into();
+    assert!(mail.take(&mut desk, now()).is_err() && desk.applied.len() == 1);
+}
+
+/// One phone's answers that cannot be written hold up nobody else's letters.
+#[test]
+fn an_answer_owed_to_one_phone_holds_up_no_other() {
+    let mail = Mail::new();
+    let theirs = Kept::default();
+    let (keys, _pocket, second) = a_phone(&theirs);
+    second.pair(&mail.one.code(), "Another made-up phone", 1).expect("paired");
+    mail.folder.put(remote_devices::PATH, &remote_devices::write(&held(&mail.one.told.devices)).expect("written"));
+    assert!(mail.one.phone.send_by_sync(&stop(), now(), "") && second.send_by_sync(&start(), now(), ""));
+    let own = identity::fingerprint(keys.tls().expect("paired").certificate());
+    let at = remote_mail::path(&own, 1);
+    mail.folder.put(&at, &theirs.get(&at).expect("written"));
+    *held(&mail.folder.3) = remote_mail::replies(&print(&mail));
+    let feed = "remote/feed.json".to_string();
+    let mut desk = Mailed { shown: vec![(feed.clone(), "{}".into())], ..Mailed::default() };
+    assert!(mail.take(&mut desk, now()).is_err());
+    assert_eq!(desk.applied.len(), 2);
+    assert!(mail.folder.get(&remote_mail::replies(&own)).is_some(), "the other's is written");
+    assert!(mail.folder.get(&feed).is_some(), "and so is what both are shown");
+    held(&mail.folder.3).clear();
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 2));
+    assert_eq!(answers(&mail), [(1, true, "Started.".into())]);
 }
 
 /// Two phones of one desk: each has numbers, letters and answers of its own.

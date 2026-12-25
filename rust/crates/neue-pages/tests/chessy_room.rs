@@ -513,6 +513,7 @@ fn what_holds_still_of_her_room_and_its_drawer_is_kotlins() {
     let given = ["heart", "photo", "cupcake"].map(|id| (id.to_string(), 1));
     window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
     let mut window = out(window);
+    window.hands.app.held::<Pictures>().and_then(Pictures::here).expect("her pictures").as_kotlin_asks();
     holds(&mut window, "chessy-room-parts.png", &ROOM);
     // The rug under her is shaded, all the way to its end.
     let mut surface = surfaces::raster_n32_premul(window.hands.size).expect("a surface");
@@ -544,6 +545,37 @@ fn while_all_is_still_her_aura_moves_about_thirty_times_a_second() {
         was = now;
     }
     assert!((45..=75).contains(&steps), "{steps} in two seconds");
+}
+
+#[test]
+fn what_she_was_drawn_from_goes_a_while_after_she_has_left_and_nothing_is_painted_for_it() {
+    let mut window = desk();
+    let copies =
+        |window: &Window| window.hands.app.held::<Pictures>().and_then(Pictures::here).expect("hers").copies().0;
+    let paint = |window: &mut Window| {
+        let mut surface = surfaces::raster_n32_premul(window.hands.size).expect("a surface");
+        window.hands.page.paint(surface.canvas());
+        stage::painted(&window.hands.app, window.hands.clock);
+    };
+    paint(&mut window);
+    let last = window.hands.clock;
+    assert!(copies(&window) > 10);
+    window.click(BYE);
+    window.settled();
+    assert!(!is_open(&window));
+    // She is Ai's stand-in no longer either, and the window is painted once without her.
+    window.hands.app.update_settings(|s| s.ai.persona = "ai".into());
+    window.hands.lay_out();
+    paint(&mut window);
+    assert!(copies(&window) > 10, "she may be back in a moment");
+    while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|_| copies(&window) > 0)
+    {
+        assert!(at <= last + 5_000, "a wake at {at} from {last}");
+        window.hands.clock = at.max(window.hands.clock + 1);
+        window.hands.dispatch(Input::Tick);
+    }
+    assert_eq!(copies(&window), 0);
+    assert!(window.hands.clock >= last + 5_000, "not before a while: {} from {last}", window.hands.clock);
 }
 
 /// `NEUE_SHOTS_OUT=<folder>`: her room as it is drawn, for somebody to look at beside Kotlin's studio's.

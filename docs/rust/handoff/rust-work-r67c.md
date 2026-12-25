@@ -35,7 +35,7 @@
 | The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`) |
 | Simulated matches (`tools/matches.rs`): offered on the Mapper's page, where the person alone presses Play, and read back | done |
 | Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
-| Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, but the session that writes (`Effects::begin`, `ended`): whoever joins the run calls them, and keeps `Talk::spent` |
+| Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, and the session that writes (`effects/asks.rs`) |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (`duel_ladder`, `value_propose`: Test scores', on rust-work/r713) |
 | Present (`tools/present.rs`), on its real holder: a talk read, edited in one step of Undo, made of a deck, its guide or an outline, and a slide shown as a picture to a model that sees over an API | done |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
@@ -111,7 +111,35 @@
   table has given it the pool: before then an entry that names a card finds "0 moments".
 - A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
-**Merged**: review/c f061ff1b2, which has the lead's base fe032db40, the crews behind the panel and R7.5 joined; wherever R7.5 is concerned its files are
+- Restyle's way back is offered at the end of any answer while there is a look to go back to, not of the restyle's alone
+  (`RestyleWatcher`). The port does the same: it is a restyle gone on with, too.
+- "Repair it" and the stress suite's Write these are not off while Ai answers, and the press ends that answer. The port says that Ai
+  is answering and begins nothing.
+- The reader's "Make a deck profile" says nothing when the talk open on Present cannot be saved. The port says why.
+- Start a swarm prices its effects by the model alone, and what was measured is kept by provider and model, so it is always the
+  assumed figure (`CrewStart.kt`, `FxCost.perCard`). The port does the same.
+
+**Where no model is reached**: `App::unreached`, `shell::{UNREACHED, UNKEPT}`. Said only where the data folder could not be used; both
+windows' hand-over is held in `neue-runs/src/crews_tests.rs`. Android with a folder but a database it cannot open is given its ways all
+the same. `tools/mod.rs`'s "not in this version of the app yet" and `study/ways.rs` are `rust-work/r64b-studying`'s.
+
+**Words picked out by dragging** wherever Kotlin has a `SelectionContainer`: a card's text (the inspector, opened large, the search
+pop-out), a version's notes, a recovered copy, a study's monitor, a replay's turns and notes, and a crash's trace
+(`crash_screen.rs`, which keeps its own). `App::builder.chosen` is what the drawing reads, so what is drawn without the app at hand
+has it too (`choosing::chooses_of`). `Ctrl C` is for what stands on top: what was chosen under a dialog waits. Each box's name carries
+what its words are of, so another card's or page's are never shown as chosen.
+
+**R7.8g, my half** (Fine Tuning's lessons, the guide written, Shootout's interview and a seminar learned are improve/a's): done.
+- The siding guide (`siding_guide.rs`, `reader/exports.rs`, lane `siding-guide`), Present's "Open chapter", the reader's "Make a deck
+  profile".
+- Present built with Ai and restyled (`pages/present/with_ai.rs`, the dialogs; `ai/slides.rs`, the conversations). What the page is to
+  ask next is `Presentations::asks`, since a page turned to puts away the dialogs over it. Present's rows are in the palette.
+- Writing a card's effect (`effects/asks.rs`): every press is named by where from, which cards and what for (`fx:write:`), so what
+  is asked for is what stood there; a page passes its presses to `asks::chose`. `Host::talk.spent` counts every round
+  (`AiState::take`), and an answer's end or its Stop reaches `Effects::ended`.
+- A conversation begun by a press elsewhere is `AiState::opens`, then `goes_on_with`; `opens_showing` sends the box's pictures too.
+
+**Merged**: the lead's 5c349adf5 of 24 December, on top of review/c f061ff1b2, which has the lead's base fe032db40, the crews behind the panel and R7.5 joined; wherever R7.5 is concerned its files are
 review/c's. By hand on top of it: `effects/goldfish.rs` (a job may have a ticket, for Ai's `fx_target`; Ai's own change moves nothing
 the person has on show, `Does::Beside`), `effects/mod.rs` (`Shelf::compiled`), `mapper/series.rs` (what Ai offers, the kept runs read),
 `tools/mapper.rs` (`in_play` asks the duel's own record too), `tests/mapper_tabs.rs`.
@@ -140,3 +168,33 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   a chapter opened from Present's check; "Make a deck profile" from the reader's tools.
 - A siding guide goes on being made when its page is left. Kotlin drops it without a word.
 - Next: Present built with Ai and restyled, then a card's effect. Both need the panel's run.
+- **Joined to the base `275df182c` on 24 December** (`834f3f8b0`), with R7.8k's record written for `rust-work/r713`: the ladder, the
+  playbook's series and agents together.
+  Reviewer B's one must on the words picked out by dragging is mended after it: what a field is told by the keys lets go of what is
+  picked out beside it, and so does shutting its dialog or turning its page. The crash window's own Ctrl C has no test.
+
+**The odds and ends nobody owned** (24 December, evening; a commit each, reviewer B reads)
+
+- Found done, by reading the code: a lost session's queue in `cli_backend.rs`, which has tests; *Play them out* in Siding; a guide's
+  files made from the originals; a deck kept before another takes its place (`library::keep_standing`, whose answer must be used);
+  the builder's two fields, now `effect` and `typing`; B438 and B441 in Rust; Shootout's Undo, which reads both files before it writes.
+- Mended, with a test: the diagnostics file's keys; what a guide says again, in `reader_guide`'s outline (`tests/guide_outline.rs`);
+  the training's settings that cannot be kept; the Lounge's guests written at every hello; B840.
+- Mended, and not held by a test of its own: a message of the network read off the window's thread; the round that would train on a
+  held-out hand; Heavy Swarm's Keep that waits for the Mapper (only `mapper::runs_now` is tested, not the campaign's question).
+- Read and left as they are, for B430: the Mapper, the goldfish, the Lounge and the ladder.
+- Kotlin writes a World's late answer into the world opened after it: B841, open.
+- Ai's duel tools while a match is watched: a test holds `duel_act` alone.
+
+**The 865 mistakes planted in Ai's tools that got through** (24 December, late)
+
+- Planted again in the tools as they are now, by file and by what was changed (`tools/mistakes/pages.py`, all the pages' tests but the
+  pictures'): 716 of the 768 different ones still have a line. They stand in 1,174 places that build: 430 are noticed by now, 730 get
+  through and 14 are never reached.
+- All that got through were read. Most are a limit one off, a thread's name, a space between words, or a default that nothing shows.
+- What guards something has a test now: Ai at a table of two, a combo recorded past its own seat, a change proposed on no number, a
+  guide or its suggestions that do not read, a deck deleted, groups sorted anew, and a playbook's check of a deck that changed
+  meanwhile (`tests/tools_guards.rs`, `duel_net.rs`, `mapper_runs.rs`). So has whose a move is after one of Ai's, and
+  Ai's reach for a card it cannot see. Thirteen were planted by hand against these: eight are noticed, and five change nothing, since a second place does the same (`library::gone`, `Duels::line`).
+- Not held by a test here: that a search stops when it is told to or its time is up (`learn.rs`, `measure.rs`), and what a tool is
+  told of a player's page that does not read (`meta.rs`). The operator's own proofs are held in `neue-operator`'s tests.

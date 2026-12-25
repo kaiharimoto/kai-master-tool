@@ -88,7 +88,7 @@ object DuelMouse {
         DuelBinding(DuelTarget.MY_CARD, CLICK, DuelInputAction.INSPECT, "Select it: what it can do stands beside it, and the inspector reads it"),
         DuelBinding(DuelTarget.MY_CARD, RIGHT, DuelInputAction.DEFAULT_VERB, "The default action: summon, activate, set, flip summon; in the Battle Phase, attack with it"),
         DuelBinding(DuelTarget.MY_CARD, DOUBLE, DuelInputAction.DEFAULT_VERB, "The default action, as a right-click"),
-        DuelBinding(DuelTarget.MY_CARD, DRAG, DuelInputAction.MOVE, "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly; Alt sets it, Shift puts it under a pile"),
+        DuelBinding(DuelTarget.MY_CARD, DRAG, DuelInputAction.MOVE, "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly; a Trap from your hand onto the Spell & Trap row is Set, and Alt sets any card; Shift puts it under a pile"),
         DuelBinding(DuelTarget.MY_CARD, HOLD, DuelInputAction.VERBS, "Every verb for it, beside it"),
         DuelBinding(DuelTarget.MY_CARD, CTRL_CLICK, DuelInputAction.ADD_TO_SELECTION, "Put it in the selection, or take it out: each card gets its number, and one key, verb or drag then moves them all, as one undo"),
         DuelBinding(DuelTarget.MY_CARD, SHIFT_CLICK, DuelInputAction.ADD_TO_SELECTION, "Select a run: every card from the last one picked to this one, in one hand, pile or row"),
@@ -142,7 +142,7 @@ object DuelTouch {
     val all: List<DuelBinding> = listOf(
         DuelBinding(DuelTarget.MY_CARD, TAP, DuelInputAction.INSPECT, "Select it: what it can do stands beside it, and the inspector reads it"),
         DuelBinding(DuelTarget.MY_CARD, DOUBLE, DuelInputAction.DEFAULT_VERB, "The default action: summon, activate, set, flip summon; in the Battle Phase, attack with it"),
-        DuelBinding(DuelTarget.MY_CARD, DRAG, DuelInputAction.MOVE, "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly"),
+        DuelBinding(DuelTarget.MY_CARD, DRAG, DuelInputAction.MOVE, "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly; a Trap from your hand onto the Spell & Trap row is Set"),
         DuelBinding(DuelTarget.MY_CARD, HOLD, DuelInputAction.VERBS, "Every verb for it, beside it, Point among them — and select mode: each tap after it adds a card"),
         DuelBinding(DuelTarget.MY_CARD, SEVERAL, DuelInputAction.ADD_TO_SELECTION, "Put it in the selection, or take it out; the bar over your hand then moves them all"),
         DuelBinding(DuelTarget.MY_CARD, "Hold, then Point", DuelInputAction.PING, "Point at it for the other player"),

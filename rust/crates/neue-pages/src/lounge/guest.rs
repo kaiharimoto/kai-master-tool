@@ -26,9 +26,9 @@ use crate::desk::{Input, Outcome};
 use crate::faces::Faces;
 use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
-use crate::pages::duel::room::SIGHTS;
+use crate::pages::duel::room::{SIGHTS, chose_who_hears, who_hears};
 use crate::parts::{self, Writing, Wrote, written};
-use crate::shell::{App, Drawn, Field, Held, Page, PageId, Room, Shell};
+use crate::shell::{App, Drawn, Field, Held, Note, Page, PageId, Room, Shell};
 
 /// What is kept in the browser: who this friend is, their name, whose hands they watch, and the duel's own settings.
 pub const TOKEN: &str = "lounge.token";
@@ -43,6 +43,8 @@ pub const PREFS: &str = "lounge.duelPrefs";
 const TRIES_FOR: i64 = 3 * 60_000;
 /// `RECONNECT_STEPS_MS`: its pauses.
 const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
+/// Said to whoever comes back later than that.
+const SEAT_GONE: &str = "You were away longer than a seat is kept, which is three minutes. If it is still free, sit down again in the Lobby.";
 /// The page's own row, in dp, and a phone's second.
 const ROW: f32 = 48.0;
 const SECOND: f32 = 40.0;
@@ -84,6 +86,8 @@ pub enum Asks {
     Send(String),
     /// It is let go of.
     Shut,
+    /// The page fetched and opened anew.
+    Reload,
     /// Kept in this browser under a name, or forgotten.
     Keep(&'static str, Option<String>),
     /// A deck's file chosen: answered with [`Answer::File`].
@@ -114,8 +118,8 @@ pub enum Answer {
     Opened,
     /// It said something.
     Heard(String),
-    /// It closed.
-    Closed,
+    /// It closed, as far as the browser knows so many milliseconds ago: a phone that slept finds out when it wakes.
+    Closed(i64),
     /// A file was chosen: its name and its text.
     File(String, String),
     /// The time asked for went by.
@@ -144,6 +148,12 @@ pub enum Screen {
     Table,
 }
 
+/// A seat in a duel whose player lost the connection: the room, and when, on the wall's clock.
+struct Left {
+    room: String,
+    at: i64,
+}
+
 /// The page's state, beside the friend's own side of the Lounge ([`Client`]).
 #[allow(clippy::struct_excessive_bools)] // Facts of the page, each read alone.
 pub struct Guest {
@@ -158,7 +168,12 @@ pub struct Guest {
     problem: Option<String>,
     /// The socket is open.
     open: bool,
-    /// A dropped connection is being tried again: how often it was, and how long that has taken.
+    /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
+    /// page to give, and this one would be lost.
+    outdated: bool,
+    /// The seat they had in a duel as the connection went, until they are told where they are now.
+    left: Option<Left>,
+    /// A dropped connection is being tried again: how often it was, and since when on the wall's clock.
     tries: Option<(usize, i64)>,
     lobby: Lobby,
     pub(super) decks: Decks,
@@ -181,6 +196,8 @@ impl Held for Guest {
             nick: String::new(),
             code: String::new(),
             problem: None,
+            left: None,
+            outdated: false,
             open: false,
             tries: None,
             lobby: Lobby::default(),
@@ -280,7 +297,7 @@ impl Guest {
                     self.heard(app, wire);
                 }
             }
-            Answer::Closed => self.closed(app),
+            Answer::Closed(ago) => self.closed(app, ago),
             Answer::File(name, text) => {
                 let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
@@ -348,6 +365,8 @@ impl Guest {
             LoungeWire::Rejected(w) => {
                 self.tries = None;
                 self.stage = Stage::Away(w.reason.clone());
+                // The one mark there is of it, in both apps' words.
+                self.outdated = w.reason.contains("another version of the Lounge");
                 self.asks.push(Asks::Shut);
                 self.open = false;
                 app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
@@ -364,22 +383,40 @@ impl Guest {
                 self.asks_a_name();
                 return;
             }
+            // Kotlin's page says nothing of it. Only a duel's seat is kept, and only of a room that is still there; one that was
+            // free at once, or went with its room, is no matter of how long they were away.
+            LoungeWire::Seated(w) => {
+                if let Some(left) = self.left.take().filter(|_| w.seat.is_none()) {
+                    let now = app.with(|duels: &mut Duels, _| duels.now());
+                    let room = app.held::<Client>().and_then(|c| c.lounge.room(Some(&left.room)));
+                    if now.saturating_sub(left.at) >= TRIES_FOR
+                        && room.is_some_and(|room| room.playing || room.siding())
+                    {
+                        app.notes.say(Note::new(SEAT_GONE).lasting(12_000));
+                    }
+                }
+            }
             _ => {}
         }
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.hear(app, duels, wire)));
     }
 
     /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
-    fn closed(&mut self, app: &mut App) {
+    fn closed(&mut self, app: &mut App, ago: i64) {
         self.open = false;
         self.decks.lost();
+        let now = app.with(|duels: &mut Duels, _| duels.now());
+        if let Some(room) = app.held::<Client>().and_then(Client::dueling).filter(|_| self.left.is_none()) {
+            self.left = Some(Left { room, at: now.saturating_sub(ago) });
+        }
         if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
             return;
         }
-        let (tries, waited) = self.tries.unwrap_or((0, 0));
-        if self.stage == Stage::In && waited < TRIES_FOR {
+        // Counted from when it was known: a phone that slept for longer tries as long as any.
+        let (tries, since) = self.tries.unwrap_or((0, now));
+        if self.stage == Stage::In && now.saturating_sub(since) < TRIES_FOR {
             let pause = PAUSES[tries.min(PAUSES.len() - 1)];
-            self.tries = Some((tries + 1, waited + pause));
+            self.tries = Some((tries + 1, since));
             self.asks.push(Asks::Wait(pause));
         } else {
             self.tries = None;
@@ -509,6 +546,7 @@ impl Guest {
         if duels.watching() && whole {
             parts.push(choice(kit, SEES, &SIGHTS.map(|(words, _)| words), self.sight));
         }
+        parts.extend(who_hears(kit, duels));
         if crate::pages::duel::can_concede(duels) {
             let (words, style) = if self.conceding {
                 ("Concede the duel?", ActionStyle { primary: true, ..ActionStyle::default() })
@@ -517,7 +555,8 @@ impl Guest {
             };
             parts.push(act(kit, CONCEDE, words, style, None));
         }
-        if phone {
+        // On its side the log is a tab beside the table, and there is no drawer for this to open.
+        if phone && duels.layout.borrow().as_ref().is_none_or(|l| l.drawers) {
             let on = duels.drawer == Some(Drawer::Log);
             parts.push(act(kit, LOG, "Log", ActionStyle { toggled: Some(on), ..ActionStyle::default() }, None));
         }
@@ -603,6 +642,7 @@ impl Guest {
             CODE => self.writing = Some(secret(&self.code)),
             NAME => self.writing = Some(Writing::new(NAME, &self.nick, false)),
             COME_IN | JOIN => self.goes_in(),
+            AGAIN if self.outdated => self.asks.push(Asks::Reload),
             // Asked who it is first: the passcode may be another since.
             AGAIN => {
                 self.stage = Stage::Loading("Joining the Lounge");
@@ -625,7 +665,7 @@ impl Guest {
                     self.sight = sight;
                     self.asks.push(Asks::Keep(SIGHT, Some(SIGHTS[sight].0.to_string())));
                 } else {
-                    return false;
+                    return app.with(|duels: &mut Duels, _| chose_who_hears(duels, name));
                 }
             }
         }
@@ -663,6 +703,9 @@ impl Page for GuestPage {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let (Some(guest), none) = (app.held::<Guest>(), Client::default()) else { return Node::space() };
         let client = app.held::<Client>().unwrap_or(&none);
+        // What a soft keyboard leaves of the page; the table keeps its place under it, and its log's box stands over it.
+        let covered = if Self::at_table(app) { 0 } else { app.ime.clamp(0, room.height) };
+        let room = Room { height: room.height - covered, ..room };
         let held = match &guest.stage {
             Stage::Checking => Node::space(),
             Stage::Loading(what) => middle(kit.working(what, None)),
@@ -686,6 +729,11 @@ impl Page for GuestPage {
                 rows.push(shown.weighted(1.0, true));
                 Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
             }
+        };
+        let held = if covered > 0 {
+            held.outside(vec![Modifier::FillMaxSize, Modifier::Padding(0, 0, 0, covered)])
+        } else {
+            held
         };
         if guest.tries.is_none() {
             return held;

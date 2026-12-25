@@ -4,7 +4,7 @@
 //!   ticked, so a tool changes the same state the person's clicks do and two never change one thing at once. What takes long
 //!   is worked off that thread and asked after ([`Reply::Waits`]).
 //! - **One policy** ([`policy`]) in front of every group, and one list of groups tried in turn ([`Host::new`]): a group
-//!   answers its own tools and passes on the rest. A tool nobody answers says that it is not in this version yet.
+//!   answers its own tools and passes on the rest. A tool nobody answers says so.
 //! - **A stop is heard at once.** Letting go of the wait for an answer withdraws the call: what it asked the person goes, and
 //!   whatever it began is let go of.
 //! - **A tool that fails never ends the run**: what it threw is its answer, in words.
@@ -54,8 +54,9 @@ pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
 pub use edits::{apply_proposal, steps_refused};
+pub use files::soul_of;
 pub(crate) use files::{carry_learning, delete, forget_deck};
-pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
+pub(crate) use files::{known as known_file, read as read_file, soul, unread, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
@@ -71,6 +72,8 @@ use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, ToolUse};
+use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
@@ -418,7 +421,7 @@ impl Drop for To {
 }
 
 /// Something a run's thread has the window do.
-type Does = Box<dyn FnOnce(&mut App) + Send>;
+type Does = Box<dyn FnOnce(&mut Host, &mut App) + Send>;
 
 /// The way from a run's thread to the window: cloned into it, and asked with a call.
 #[derive(Clone, Default)]
@@ -526,20 +529,26 @@ impl Calls {
         until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
     ) -> String {
         let (session, connection) = (session.clone(), connection.clone());
-        self.window(move |app| told::standing(app, &session, Some(&connection)), until)
+        let does = move |host: &mut Host, app: &mut App| {
+            let mut given = Vec::new();
+            let said = told::standing(app, &session, Some(&connection), &mut given);
+            // What cannot be weighed is not given: what is written after it would pass for untainted.
+            host.weigh(&session.id, given).map_or_else(|_| String::new(), |()| said)
+        };
+        self.window(does, until)
     }
 
     /// What the window makes of `does`, asked from another thread and waited for; nothing where it lets go of the ask unanswered,
     /// or the wait is ended by what `until` keeps.
     fn window(
         &self,
-        does: impl FnOnce(&mut App) -> String + Send + 'static,
+        does: impl FnOnce(&mut Host, &mut App) -> String + Send + 'static,
         until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
     ) -> String {
         let (to, from) = channel();
         let ends = to.clone();
         let answer = Standing(to);
-        let does: Does = Box::new(move |app| answer.is(does(app)));
+        let does: Does = Box::new(move |host, app| answer.is(does(host, app)));
         self.does.lock().unwrap_or_else(PoisonError::into_inner).push_back(does);
         self.waker.wake();
         let kept = until(Box::new(move || drop(ends.send(String::new()))));
@@ -558,7 +567,7 @@ impl Calls {
         until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
     ) -> Option<String> {
         let (deck, tool, input) = (deck.to_string(), tool.to_string(), input.clone());
-        let said = self.window(move |app| learn::of_a_seat(app, &deck, &tool, &input).unwrap_or_default(), until);
+        let said = self.window(move |_, app| learn::of_a_seat(app, &deck, &tool, &input).unwrap_or_default(), until);
         (!said.is_empty()).then_some(said)
     }
 
@@ -723,6 +732,18 @@ impl Host {
         self.calls.clone()
     }
 
+    /// What `conversation` was told of Ai's knowledge without asking: what of it rests on a write that waits taints its root
+    /// (`weighGiven`).
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: what it was told is not to be given to it.
+    pub(crate) fn weigh(&mut self, conversation: &str, given: Vec<KnowledgeReach>) -> Result<(), String> {
+        given.into_iter().try_for_each(|reach| {
+            self.crews.read(conversation, crew_log::ROOT, &crews::Read::Knowledge(reach)).map(drop)
+        })
+    }
+
     /// The tools there are here ([`offered`]).
     pub fn tools(&self, app: &App) -> Vec<&'static neue_core::ai::tool_spec::ToolSpec> {
         offered(app, &self.talk)
@@ -756,7 +777,7 @@ impl Host {
     fn hear(&mut self, app: &mut App) -> bool {
         let mut any = self.withdraw();
         while let Some(does) = self.calls.does() {
-            if held::held(|| does(app)).is_err() {
+            if held::held(|| does(self, app)).is_err() {
                 app.mend();
             }
             any = true;
@@ -901,18 +922,14 @@ impl Host {
         self.asks
     }
 
-    /// Every group in turn; none of them answering, that it is not here yet.
+    /// Every group in turn; none of them answering, that nothing here answers it.
     fn dispatched(&mut self, app: &mut App, judged: &mut policy::Judged) -> Step {
         let (groups, talk) = (&mut self.groups, &mut self.talk);
         let (name, input) = (judged.call.name.as_str(), &judged.input);
         guarded(app, |app| {
             let mut desk = Desk { app, talk, caller: &judged.caller, book: judged.book.as_mut() };
             let reply = groups.iter_mut().find_map(|group| group.answer(&mut desk, name, input));
-            Step::Replied(
-                reply.unwrap_or_else(|| {
-                    Reply::Done(Answer::fail(format!("{name} is not in this version of the app yet.")))
-                }),
-            )
+            Step::Replied(reply.unwrap_or_else(|| Reply::Done(Answer::fail(format!("Nothing here answers {name}.")))))
         })
     }
 }
@@ -959,6 +976,9 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
 
 /// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
 pub(crate) fn asked(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let waits = |host: &Host| {
         !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
     };

@@ -5,7 +5,6 @@
 //! with Skia on GLES when something drawn changed, and saves a changed deck as the activity leaves the screen, as
 //! Kotlin's `MainActivity.onStop` does.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -19,7 +18,6 @@ use android_activity::input::{
 };
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
-use neue_core::model::deck::DeckSection;
 use neue_core::motion::lean_pose::LeanPose;
 use neue_devices::sound::SystemSpeaker;
 use neue_host::companion::Matches;
@@ -56,8 +54,9 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
+use crate::turns::Turns;
 use crate::work::{System, Work};
-use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
+use crate::{crashes, keys, named, platform, remote_keys, takes, text, voice, ways};
 
 /// The version it was packaged as (`build.gradle.kts`), which an update is held against; the workspace's own where it was not.
 const VERSION: &str = match option_env!("NEUE_VERSION") {
@@ -70,7 +69,10 @@ const SEED: &str = "seed";
 /// How the sensors are asked for the light on the cards alone (`Tilt.java`).
 const LIGHT: &str = "light";
 
-/// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
+/// How long the loop sleeps at most with nothing owed. Whatever Java or a thread has to say wakes it, as it does a desk's.
+const NAP: Duration = Duration::from_mins(1);
+
+/// The same before there is a window, where a thread's end is asked after.
 const IDLE: Duration = Duration::from_secs(1);
 
 /// The most characters a layout's line holds: well under where the device's log cuts a line.
@@ -166,6 +168,7 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
     reader: Reader,
@@ -235,8 +238,8 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
-    given(&mut host, root.as_ref());
     backups::began(&mut host.app, &began);
+    given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
@@ -257,6 +260,7 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
         keyboard: -1,
@@ -269,6 +273,13 @@ pub fn run(app: &AndroidApp) {
     app.enable_motion_axis(Axis::Vscroll);
     shell.caught_up(&waited);
     while !shell.gone {
+        // What waits is heard before the time that went by is acted on: after a slow frame the second tap of a double-tap is here
+        // already, and a tick first would open the card for the first alone.
+        app.poll_events(Some(Duration::ZERO), |event| shell.event(event));
+        shell.after_events();
+        if shell.gone {
+            break;
+        }
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
@@ -443,6 +454,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
+        if neue_pages::saved_keys::looked_at(&mut host.app, &secrets) {
+            say(START, "the saved keys cannot be read: nothing is written over them");
+        }
         if let Some(said) = neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone()) {
             say(START, &said);
         }
@@ -485,6 +499,12 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
 
 /// The system's text size and the device's name, and whether its animations were removed, once Java said them.
 fn named(host: &mut Host) {
+    if let Some(form) = handed::form() {
+        host.set_device(form);
+    }
+    if handed::take_network() {
+        host.network_back();
+    }
     if let Some(still) = handed::take_still() {
         host.keep_still(still);
     }
@@ -552,13 +572,14 @@ impl Shell {
     /// How long the loop may sleep: until a hold or a save is owed, else a while.
     fn next_look(&mut self) -> Duration {
         let wake = self.host.tick();
+        handed::MISSES.store(self.host.misses_pictures(), Ordering::SeqCst);
         if self.host.take_redraw() {
             self.owed = true;
         }
         if self.owed && self.target.is_some() {
             return Duration::ZERO;
         }
-        wake.map_or(IDLE, |at| at.saturating_duration_since(Instant::now()).min(IDLE))
+        wake.map_or(NAP, |at| at.saturating_duration_since(Instant::now()).min(NAP))
     }
 
     fn event(&mut self, event: PollEvent<'_>) {
@@ -609,7 +630,7 @@ impl Shell {
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
-            MainEvent::LowMemory => say(LIFE, "memory is low"),
+            // Among them that memory is low: how low is its level's to say ([`Shell::short_of_memory`]).
             _ => {}
         }
     }
@@ -617,6 +638,8 @@ impl Shell {
     /// What came before there was a shell to hear it ([`Waited`]).
     fn caught_up(&mut self, waited: &Waited) {
         if waited.in_sight {
+            // An answer told of by a process the system has ended since is seen now.
+            self.work.sight(true);
             neue_pages::present::takes::in_sight(&mut self.host.app);
         }
         if waited.focused {
@@ -1079,8 +1102,11 @@ impl Shell {
         if self.target.is_some() && self.host.window().is_some() {
             let (look, _) = self.host.app.look();
             let look = self.host.companion.as_ref().map_or(look, |open| open.look(look));
-            let screen =
-                Screen { way: self.host.orientation(), paper: look == Look::Light, on: self.host.keeps_screen_on() };
+            let screen = Screen {
+                way: self.turns.way(self.host.turn_asked(), self.host.orientation()),
+                paper: look == Look::Light,
+                on: self.host.keeps_screen_on(),
+            };
             if self.screen != Some(screen) {
                 self.screen = Some(screen);
                 say(SCREEN, &format!("asked for: {}", screen.words()));
@@ -1141,6 +1167,7 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        self.short_of_memory();
         self.follow_companion();
         self.work.follow(&mut self.host.app);
         self.follow_keys();
@@ -1167,6 +1194,19 @@ impl Shell {
         }
     }
 
+    /// Android wants memory back: what is kept only to be quicker is let go of.
+    fn short_of_memory(&mut self) {
+        let Some(short) = handed::take_short() else { return };
+        let resident = || neue_host::health::Memory::read_proc().resident.unwrap_or_default();
+        let before = resident();
+        self.host.short_of_memory(short == crate::short::Short::Some);
+        // The context is current while there is a surface; without one it holds nothing by now ([`Gl::end`]).
+        if let (Some(gl), Some(_)) = (self.gl.as_mut(), self.target.as_ref()) {
+            gl.skia.free_gpu_resources();
+        }
+        say(LIFE, &format!("memory is low: {short:?} let go of, {before} MB, now {} MB", resident()));
+    }
+
     /// `TalkBack` come or gone, and what it asked done.
     fn follow_reader(&mut self) {
         match self.reader.follow(&self.app) {
@@ -1188,6 +1228,7 @@ impl Shell {
         for found in fetch::take() {
             match found {
                 Found::Picture(passcode, image) => self.host.picture(passcode, image),
+                Found::Missed(passcode) => self.host.picture_missed(passcode),
                 Found::Step(step) => self.host.pool_step(&step),
                 Found::Checked(check) => self.host.pool_checked(check),
                 Found::Asked(job) => {
@@ -1306,65 +1347,18 @@ impl Shell {
             return;
         }
         let Some(laid) = self.host.laid() else { return };
-        let page = &laid.placed;
-        let mut names: BTreeSet<String> = BTreeSet::new();
-        let mut parts = Vec::new();
-        for prefix in [
-            "field:",
-            "dock:",
-            "action:",
-            "ai:",
-            "menu:",
-            "pool",
-            "wheel:",
-            "pane:",
-            "card:",
-            "c:",
-            "s:",
-            "shell:",
-            "prep:",
-            "place:",
-            "present:",
-            "presentnew:",
-        ] {
-            let pressed = page.presses().into_iter().filter(|(press, _)| press.name.starts_with(prefix));
-            let pressed = pressed.map(|(press, r)| (press.name.clone(), r));
-            for (name, r) in page.targets(prefix).into_iter().chain(pressed) {
-                if names.insert(name.clone()) {
-                    parts.push(format!(
-                        "{name}={},{},{},{}",
-                        r[0] as i32 + left,
-                        r[1] as i32 + top,
-                        r[2] as i32 + left,
-                        r[3] as i32 + top
-                    ));
-                }
-            }
-        }
-        parts.extend(spoken::on(page).into_iter().map(|(name, r)| {
-            let [l, t, r, b] = r.map(|at| at as i32);
-            format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top)
-        }));
-        // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
-        let state = &self.host.app.builder;
-        let (results, _) = state.results();
-        let mut addable: Vec<usize> = page
-            .targets("card:pool:")
+        let size = laid.size;
+        let parts: Vec<String> = named::on(&self.host)
             .into_iter()
-            .filter_map(|(name, _)| name.strip_prefix("card:pool:")?.parse::<usize>().ok())
-            .filter(|row| {
-                results
-                    .get(*row)
-                    .is_some_and(|card| card.required_section() == DeckSection::Main && state.remaining(card) > 0)
-            })
+            .map(|(name, [l, t, r, b])| format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top))
             .collect();
-        addable.sort_unstable();
-        let addable: Vec<String> = addable.iter().map(ToString::to_string).collect();
+        let state = &self.host.app.builder;
+        let addable: Vec<String> = named::addable(&self.host).iter().map(ToString::to_string).collect();
         let ends = format!(
             "form {} page {}x{} at {},{}; keyboard {}; addable={}",
             state.form.name(),
-            laid.size.0,
-            laid.size.1,
+            size.0,
+            size.1,
             left,
             top,
             self.host.app.ime,

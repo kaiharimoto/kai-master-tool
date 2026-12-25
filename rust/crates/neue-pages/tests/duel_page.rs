@@ -12,8 +12,6 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Drawer;
 
-const NOT_YET: &str = "not in this version yet";
-
 fn file(t: &Table, name: &str) -> std::path::PathBuf {
     t.window.dir.path().join("data").join("duel").join(name)
 }
@@ -344,6 +342,31 @@ fn the_log_says_each_move_and_follows_the_last() {
     assert!(t.window.says(&first), "and a move made since does not take the reader away");
 }
 
+/// A move at the end of the log lays the page out once, where it took a second time to go on to the new line; and what is
+/// drawn is, pixel for pixel, the page laid out afresh.
+#[test]
+fn a_move_lays_the_page_out_once_and_as_afresh() {
+    let mut t = Table::desk();
+    let moves = 60;
+    let mut again = 0;
+    for i in 0..moves {
+        t.duels(|d, app| d.say(app, &format!("line {i}{}", " and more of it".repeat(i % 9))));
+        let hands = &mut t.window.hands;
+        let (width, height) = hands.size;
+        let mut page = hands.shell.lay_out(&hands.kit, &hands.app, width, height);
+        let drawn = neue_pages::shell::Drawn { placed: &page, size: hands.size, density: hands.kit.density };
+        again += i32::from(hands.shell.settle(&mut hands.app, &drawn));
+        let (at, most) = page.scroll("scroll:duel:log").expect("the log");
+        assert_eq!(at, most, "line {i} is in sight");
+        hands.lay_out();
+        let once = common::window::painted((width, height), |canvas| page.paint(canvas));
+        let afresh = common::window::painted((width, height), |canvas| hands.page.paint(canvas));
+        assert!(once == afresh, "line {i} is drawn as it is afresh");
+        t.window.settled();
+    }
+    assert_eq!(again, 0, "of {moves} moves, those the page was laid out again for");
+}
+
 /// A frame lays out the lines in view and few more, wherever a log of 300 entries is scrolled to, and every one of them can
 /// be scrolled to and stands under the one before it.
 #[test]
@@ -537,7 +560,7 @@ fn a_links_menu_is_walked_and_done_by_the_keys() {
 // ---- the menus and the bar
 
 #[test]
-fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
+fn every_row_of_the_table_menu_does_what_it_says() {
     let mut t = Table::desk();
     t.click("duel:bar:table");
     let rows = t.window.hands.app.menu.as_ref().expect("the menu").rows.len();
@@ -550,20 +573,9 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
         t.choose(&entry.label);
         let after = (t.window.hands.app.settings().duel.clone(), t.bottom(), t.state().conceded, t.duel().drawer);
         let opened = t.window.hands.app.top_dialog().is_some();
-        assert!(
-            before != after || opened || t.note().contains(NOT_YET),
-            "{:?} did nothing and said nothing",
-            entry.label
-        );
+        assert!(before != after || opened, "{:?} did nothing and said nothing", entry.label);
         assert!(t.window.hands.app.menu.is_none(), "{:?} leaves the menu open", entry.label);
     }
-}
-
-#[test]
-fn what_is_still_to_come_says_so() {
-    let mut t = Table::desk();
-    t.click("hold:duel:speak");
-    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
 }
 
 #[test]

@@ -163,7 +163,8 @@ fn copied(from: &Path, to: &Path) -> Result<(), String> {
     }
     let mut part = to.as_os_str().to_owned();
     part.push(".part");
-    let done = std::fs::copy(from, &part).and_then(|_| std::fs::rename(&part, to));
+    let whole = |_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|file| file.sync_all());
+    let done = std::fs::copy(from, &part).and_then(whole).and_then(|()| std::fs::rename(&part, to));
     done.map_err(|why| {
         let _ = std::fs::remove_file(&part);
         why.to_string()

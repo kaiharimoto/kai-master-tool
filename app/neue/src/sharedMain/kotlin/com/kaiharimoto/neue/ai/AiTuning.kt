@@ -254,7 +254,8 @@ fun AiState.startTuning(mode: String, intensity: TuneIntensity, against: Pair<St
         h.neue.note = com.kaiharimoto.neue.Note("Save the deck first: Fine Tuning writes a guide to a saved deck")
         return
     }
-    stop()
+    // A swarm the person started works on, as it does past a new chat (REDTEAM R1): only its root's answer ends here.
+    stop(keepProfiledCrew = true)
     // The teaching notes can be opened over the reader. Only leave it once a session really starts.
     if (h.neue.reading == h.builder.deckId) h.neue.reading = null
     h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true, tuneIntensity = intensity.id)) }
@@ -357,7 +358,8 @@ fun AiState.startProfile(intensity: TuneIntensity) {
         openWizard()
         return
     }
-    stop()
+    // A swarm the person started works on, as it does past a new chat (REDTEAM R1): only its root's answer ends here.
+    stop(keepProfiledCrew = true)
     h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true, tuneIntensity = intensity.id)) }
     wizardOpen = false
     historyOpen = false

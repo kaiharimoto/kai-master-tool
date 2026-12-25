@@ -51,7 +51,7 @@
 
 /// Whether this build is the Lounge's page in a friend's browser and nothing more (docs/rust/LOUNGE-PAGE.md). What a guest never
 /// comes to asks this first, where it would begin, so none of it is in what they fetch.
-pub(crate) const GUESTS_ALONE: bool = cfg!(target_family = "wasm");
+pub(crate) const GUESTS_ALONE: bool = cfg!(any(target_family = "wasm", guests_alone));
 
 pub mod ai;
 pub mod ai_face;
@@ -124,6 +124,7 @@ pub mod questions;
 pub mod reader;
 pub mod remote;
 pub(crate) mod rules;
+pub mod saved_keys;
 pub mod scene;
 pub mod seminars;
 pub mod sets;

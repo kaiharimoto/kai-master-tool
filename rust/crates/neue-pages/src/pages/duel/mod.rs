@@ -4,6 +4,7 @@
 //!
 //! Not here yet, and said so where a press would open one: the microphone.
 
+use crate::effects::asks;
 pub(crate) use library::ai_name;
 use std::cell::RefCell;
 
@@ -21,7 +22,6 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 use crate::cursor;
 use crate::desk::{self, Button, Holding, Input, Outcome};
-use crate::effects::coverage;
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -64,6 +64,7 @@ pub mod replays;
 pub mod reviews;
 pub(crate) use reviews::version_of;
 pub(crate) mod room;
+mod saves;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
@@ -232,6 +233,7 @@ impl Duel {
     /// Something done to the table with the page's own hands, and what follows from it said and set right.
     fn on_table<R>(&mut self, app: &mut App, does: impl FnOnce(&mut Self, &mut App, &mut Duels) -> R) -> R {
         app.with(|duels: &mut Duels, app| {
+            duels.finds_the_voice(app);
             let answer = does(self, app, duels);
             self.after(app, duels);
             answer
@@ -246,6 +248,7 @@ impl Duel {
             duels.poke_the_search(app, false);
         }
         duels.mind_the_voice();
+        duels.hear_the_saves();
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
         if !duels.effects.reading() {
@@ -254,9 +257,6 @@ impl Duel {
         words.extend(duels.problem.take());
         if !words.is_empty() {
             app.note(words.join(" "));
-        }
-        if let Some(what) = duels.later.take() {
-            app.missing(what);
         }
         // The box has the keys while it is open.
         if duels.spot.open.is_some() {
@@ -717,6 +717,7 @@ impl Duel {
             }
             bar::LOG => app.update_settings(|s| s.duel.log_shown = !s.duel.log_shown),
             bar::FULL => app.run(DeskAction::Immersive),
+            _ if room::chose_who_hears(duels, name) => {}
             _ if match_bar::chose(app, duels, name) => {}
             around::TEST => setup::test_hand(app, duels),
             _ => return false,
@@ -809,8 +810,7 @@ impl Page for Duel {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
-        if name == coverage::WRITE {
-            coverage::not_written(app);
+        if asks::chose(app, name) {
             return Outcome::done();
         }
         let known = self.on_table(app, |page, app, duels| {
@@ -895,7 +895,7 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
-        let mut changed = log::follow(app, drawn, &mut self.read);
+        let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));

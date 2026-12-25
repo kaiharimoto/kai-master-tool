@@ -128,6 +128,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, app| match input {
             Input::Moved(x, y) => hover(library, under(drawn, (x, y))),
             Input::Left => hover(library, None),
+            Input::Tick if library.hear(app) => Outcome::done(),
             // A press on the page's own paper lets go of the field, as a press on anything does.
             Input::Pressed(..) if library.finding => {
                 library.finding = false;
@@ -471,7 +472,7 @@ impl Sheet<'_> {
         let mut top =
             heads.as_ref().map_or(0, |heads| measure(heads, Constraints::up_to(room.0, INFINITY)).bounds.height);
         let rows: Vec<(usize, &[String], i32)> =
-            found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(&decks[f.at], &f.cards))).collect();
+            found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(f.at, &decks[f.at], &f.cards))).collect();
         let whole = top + rows.iter().map(|(_, _, tall)| tall).sum::<i32>();
         let from = scrolled.min(whole - room.1).max(0);
         let mut lines: Vec<Node> = heads.into_iter().collect();
@@ -536,8 +537,17 @@ impl Sheet<'_> {
     }
 
     /// How tall a deck's row is.
-    fn tall(&self, stored: &StoredDeck, cards: &[String]) -> i32 {
-        let words = measure(&self.named(0, stored, cards), Constraints::up_to(self.px(400), INFINITY)).bounds.height;
+    fn tall(&self, at: usize, stored: &StoredDeck, cards: &[String]) -> i32 {
+        // All that `named` says, and what it is set in.
+        let (kit, entry) = (self.kit, &stored.entry);
+        let current = self.app.builder.deck_id.as_deref() == Some(entry.id.as_str());
+        let guide = self.library.guide(&entry.id);
+        let set = (kit.density.to_bits(), kit.text_scale.to_bits(), self.phone, self.touch);
+        let under = self.phone.then(|| (counts(stored), self.age(stored), self.library.tags(at)));
+        let said = format!("{set:?}{current}{:?}{:?}{guide:?}{cards:?}{under:?}", entry.name, self.standing(&entry.id));
+        let words = self.library.tall(said, || {
+            measure(&self.named(at, stored, cards), Constraints::up_to(self.px(400), INFINITY)).bounds.height
+        });
         let finger = if self.touch { self.kit.line() } else { 0 };
         words.max(self.kit.px(COVER.1)).max(finger) + 2 * self.px(tokens().grid.unit * 2)
     }

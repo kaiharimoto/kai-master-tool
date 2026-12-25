@@ -2,6 +2,7 @@
 //! and over the table's top edge what it waits on or that the duel has ended.
 
 use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::effects::fx_asks::DUEL;
 use neue_core::duel::state::{CardInst, DuelState};
 use neue_core::duel::text::words;
 use neue_core::duel::verbs::DuelVerb;
@@ -118,7 +119,7 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
         out.push(kit.words(&card.description, false, false));
         let b = &v.app.builder;
         out.extend(b.effect.as_ref().map(|written| {
-            let parts = vec![kit.section("Effect as code"), written.node(kit, &b.cards, card)];
+            let parts = vec![kit.section("Effect as code"), written.node(kit, &b.cards, card, DUEL)];
             Node::column(kit.px(6.0), Bias::START, parts)
         }));
     }

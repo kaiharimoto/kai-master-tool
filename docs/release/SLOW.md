@@ -1,10 +1,90 @@
 # Neue on a slow computer
 
-The Rust app runs on one core, two gigabytes and no graphics card. The builder scrolls at about 40 frames a second there, and
-its memory never passed 250 MB. The Mapper is the one part that makes a person wait. No real old computer or phone has been
-tried yet.
+The Rust app runs on one slow core, two gigabytes of memory and no graphics card. With a library as large as a year's use makes it, its window
+is there in a second and no page takes half of one. The Kotlin app takes eight on the same machine. Its downloads are about 40 % of
+Kotlin's on a desk. No real old computer or phone has been tried yet.
 
-## What was measured
+## The whole app, beside Kotlin's
+
+24 December 2026, Rust at `a5fa1a057` built as the app itself, Kotlin's 1.3.5. One core of a cloud server, memory limited to 2 GB, a window
+of 1920 by 1080 drawn on the processor, no network. The library is made up: 200 decks, 40 guides with books of 420 kB, 300 replays, 14,000 cards without
+pictures, 500 conversations and a World. Seconds from the press until the screen had stopped changing, the least of three runs where it says so.
+
+| | Rust | Kotlin |
+| --- | --- | --- |
+| The first start of the switched app, everything copied first \* | 0.8 | |
+| An ordinary start | 0.4 | 8.0 \* |
+| Decks, first opened \* | 0.20 | 0.83 |
+| Siding, Format, Prep, Present, Duel, World, Shootout, Mapper, Settings \* | 0.05 to 0.07 | 0.35 to 0.64 |
+| Back to the builder \* | 0.05 | 0.67 |
+| The list of 300 replays: there, and filled \* | 0.08, 0.35 | 2.1 |
+| A guide with a book, opened \* | 0.31 | 0.58 |
+| A turn of the wheel over the pool \* | 0.11 | 0.32 |
+| The first letter typed in the pool \* | 0.28 | 1.00 |
+| Ai's panel \* | 0.09 | 0.34 |
+| A message sent, its first words back \* | 0.11 | 0.36 |
+| Another page while the answer streams \* | 0.13 | 0.40 |
+| A duel dealt | 0.1 | 2.8 |
+| A card drawn, moving included | 0.1 to 0.3 | 0.6 to 1.8 |
+| The first sync's 1,390 files in a folder, after the start | 5 | 23 |
+| A backup whole, after the start | 6 | 15 |
+| Closing \* | 0.1 | 0.2 |
+| The most memory, over all of it | 174 MB | 446 to 589 MB |
+| The same during the first sync | 228 MB | 421 MB |
+
+\* The least of three. The others are one or two runs. With 4 GB instead of 2 the numbers are the same: neither app comes near 2. The machine's own
+speed moves a number by half from one run to the next, so small differences between two of them mean nothing.
+
+Two pages were slow because they read a whole library on the window's own thread. Both read it away from the window now, and it stands meanwhile:
+
+- **The list of replays** read all 300, 0.43 seconds in which nothing could be pressed, and it was the one place slower than Kotlin.
+- **Decks** read every guide's book to say how many chapters it has: 17 MB, again after each deck saved. It counts a book once now, until
+  its file changes. The reader of a deck with no guide did the same.
+
+## A slow disk
+
+The folder and the program both on a disk held to 80 reads and 80 writes a second, as an old laptop's drive, with nothing of either in memory. One core.
+
+| | Rust | Kotlin |
+| --- | --- | --- |
+| The first start of the switched app, 988 files | 17 | |
+| The same with 5,988 files | 80 | |
+| An ordinary start | 5 to 6 | 37 |
+| Decks, first opened | 0.2 to 0.3 | 2.3 to 2.5 |
+
+**The copy takes one read a file**: 12 or 13 seconds for every thousand. The operator's update waits 120 seconds for the new app, so on
+such a disk it is put back when the folder holds more than about 9,000 files. Nothing is lost then: the copy is not whole, so it is thrown away, and
+the old app opens the data as it was. But each such update would end the same way. On a fast disk 10,100 files take 2.5 seconds, and a solid
+state drive is far nearer to that.
+
+**The window shows nothing meanwhile**: there is none until the copy is made. A second start of the app in that time waits 20 seconds and
+says that Neue is already open.
+
+The limit holds back what the program reads and what it waits for as it writes, not what the system writes later by itself.
+
+`tools/rewrite/year.py` makes the library and `tools/rewrite/hands.py` drives either app through its window.
+
+## The downloads
+
+Megabytes, from the switch's trial of 24 December (51663019711) and Kotlin's 1.3.5 and 1.5.11.
+
+| | Rust | Kotlin |
+| --- | --- | --- |
+| Windows, `.msi` | 79 | 205 |
+| Mac, Apple silicon | 73 | 211 |
+| Mac, Intel | 82 | 203 |
+| Linux, `.deb` | 61 | 196 |
+| Android, `.apk` | 173, about 76 with the next build | 35 |
+
+The APK carried its library twice, once for each kind of processor, and not packed. It is packed now, which no build has shown yet:
+76 is worked out from the files. One for phones' own processors alone would be about 39, but then it would not run on the emulator that tests it
+and might not on an Intel Chromebook.
+
+## Each part by itself
+
+What `slow.sh` measures and CI holds, without a window, earlier the same day.
+
+### What was measured
 
 One core of a cloud server's processor, memory limited to 2 GB with a program past it ended, a window of 1920 by 1080 drawn on
 the processor, 14,000 made-up cards, each picture a JPEG of the web's own size. The least of three runs, 24 December 2026, with
@@ -33,7 +113,7 @@ seconds (0.29 the first time) and held 90 MB. The most was 242 MB, once, while i
 For comparison, the Kotlin app's builder takes 263 ms to draw once on CI's machine in software, with several cores
 (`tools/budgets.json`).
 
-## Large screens
+### Large screens
 
 The window is drawn on the processor on every desk, so a larger screen costs more. Four cores of the same machine, though one
 does nearly all of the work; the middle frame, and the one that 19 in 20 are under, in milliseconds. The least of
@@ -76,13 +156,14 @@ The picture is the same: no colour of the foil is more than 2 of 255 from the sh
 - **A real old phone.** A phone draws with its graphics chip and lays out with its processor. The laying out is 2 ms here, so
   even ten times slower it leaves the drawing the most of the time. CI's emulator can be held to 2 GB and one core with
   `ram-size: 2048M` and `cores: 1` beside `profile` in `rust-android.yml`, which is the lead's file.
-- Ai, sync, the pages not ported yet, and a slow disk.
+- A model running on the same slow computer: the one here only sent made-up words, from another core.
 
 ## What is fair to ask
 
 | | The least | Why |
 | --- | --- | --- |
 | Memory | 2 GB, 4 GB to be comfortable | The system itself needs most of 2 GB. Neue needs 300 MB |
+| Disk | 500 MB, and twice your data for the first start over the Kotlin app | The program, and the copy that is kept. Card pictures in full are 2 GB more, if they are wanted |
 | Processor | Any 64-bit one | |
 | Graphics | None | The desk draws on the processor |
 | Windows | 10, 64-bit | What Rust itself supports |

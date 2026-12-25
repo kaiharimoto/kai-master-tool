@@ -4,8 +4,8 @@
 mod common;
 
 use common::ai::{
-    DESK, Made, ai, called, connection, draft, found, kept, long, open, put_on, queued, results, send, show, tell,
-    window,
+    DESK, Made, ai, called, connected, connection, draft, found, kept, long, open, put_on, queued, results, send, show,
+    tell, window,
 };
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
@@ -389,14 +389,12 @@ fn a_thought_a_check_and_a_summary_open_and_stay_so() {
 
 #[test]
 fn effects_offered_are_written_by_the_person_s_own_press_or_not_now() {
-    let (mut w, made) = open(DESK);
+    let (mut w, _) = open(DESK);
     put_on(&mut w, "offered");
     assert!(w.says("The starters of this deck") && w.says("Write these 4"), "{:?}", w.said());
     assert!(w.says("1 Normal Monster has no effect to write."));
     let (write, not_now) = (called(&w, "ai:write:")[0].clone(), called(&w, "ai:notnow:")[0].clone());
-    w.click(&write);
-    assert!(w.mentions("Writing a card's effect is not in this version yet"), "{:?}", w.said());
-    assert!(made.0.borrow().begun.is_empty() && w.has(&write), "nothing is asked that cannot be written");
+    // Written, it is `effects_asks.rs`'s.
     w.click(&not_now);
     assert!(w.says("Not now: nothing was asked.") && !w.has(&write) && !w.has(&not_now));
     // Put off, it stays so when the conversation is come back to.
@@ -935,4 +933,149 @@ fn what_is_typed_in_the_panel_is_its_own_on_every_page_whatever_its_letters_do_t
     w.click("ai:directory:find");
     w.typed("a lamp, for 2");
     assert!(w.says("a lamp, for 2"), "{:?}", w.said());
+}
+
+/// The message box stands over a soft keyboard wherever the panel does, and so does the first setup (`AiPanel.kt` and
+/// `SetupScreen.kt`, `imePadding`).
+#[test]
+fn what_is_written_to_ai_stands_over_a_soft_keyboard() {
+    let phone = |tall| Form::Phone { tall };
+    for (form, size, density, page, keyboard) in [
+        (phone(true), (1080, 2400), 2.625, PageId::Builder, 950),
+        (phone(true), (1080, 2400), 2.625, PageId::Decks, 950),
+        (phone(false), (2400, 1080), 2.625, PageId::Builder, 560),
+        (Form::Tablet, (2560, 1600), 2.0, PageId::Builder, 836),
+        (Form::Tablet, (2560, 1600), 2.0, PageId::Decks, 836),
+    ] {
+        let (mut w, made) = open((form, size, density));
+        w.go(page);
+        hands::set_open(&mut w.hands.app, true);
+        w.settled();
+        w.click("ai:box");
+        w.hands.app.ime = keyboard;
+        w.settled();
+        let clear = (size.1 - keyboard) as f32;
+        let [_, top, _, foot] = w.hands.page.whole("ai:box").unwrap_or_else(|| panic!("no box: {form:?} {page:?}"));
+        assert!(top > 0.0 && foot > top && foot <= clear, "{form:?} {page:?}: {top} to {foot}, over {clear}");
+        send(&mut w, "Good luck");
+        assert_eq!(made.0.borrow().begun.len(), 1, "{form:?} {page:?}");
+        w.hands.app.ime = 0;
+        w.settled();
+        let back = w.hands.page.whole("ai:box").expect("the box")[3];
+        assert!(back > clear, "{form:?} {page:?}: down again, {back}");
+        w.hands.app.update_settings(|s| s.ai.connections = Vec::new());
+        hands::set_open(&mut w.hands.app, false);
+        hands::toggle(&mut w.hands.app);
+        w.settled();
+        assert!(hands::setting_up(&w.hands.app));
+        // Its steps scroll by as much more as the keyboard takes, so the last of them comes out from under it.
+        let most = |w: &Window| w.hands.page.scroll("scroll:setup").expect("its box").1;
+        let under = |w: &Window| w.hands.page.whole("scroll:setup").expect("its box")[3];
+        let was = (most(&w), under(&w));
+        w.hands.app.ime = keyboard;
+        w.settled();
+        assert!(most(&w) > was.0 && under(&w) <= clear, "{form:?}: {was:?}, now {} and {}", most(&w), under(&w));
+    }
+}
+
+/// A conversation with nothing in it greets whole over a soft keyboard (B793): its face as large as ever, and a finger or a wheel
+/// brings its last row up from under the box.
+#[test]
+fn the_greeting_scrolls_where_a_soft_keyboard_leaves_it_no_room() {
+    let phone = |tall| Form::Phone { tall };
+    for (form, size, density, keyboard) in [
+        (phone(true), (1080, 2400), 2.625, 950),
+        // Lying down there is no room for it over a keyboard at all, and too little without one.
+        (phone(false), (2400, 1080), 2.625, 0),
+        (Form::Tablet, (2560, 1600), 2.0, 836),
+    ] {
+        let (mut w, _) = open((form, size, density));
+        let face = |w: &Window| w.hands.page.whole("spot:face.greeting").expect("the face");
+        let tall = |r: [f32; 4]| r[3] - r[1];
+        let was = tall(face(&w));
+        w.click("ai:box");
+        w.hands.app.ime = keyboard;
+        w.settled();
+        assert!((tall(face(&w)) - was).abs() < 1.0, "{form:?}: {was}, now {}", tall(face(&w)));
+        let greets = "scroll:ai:greeting";
+        let most = w.hands.page.scroll(greets).expect("its box").1;
+        assert!(most > 0, "{form:?}: it is taller than its room");
+        let [_, top, _, foot] = w.hands.page.whole(greets).expect("its box");
+        assert!(w.hands.page.whole("ai:demo").is_none_or(|r| r[3] > foot), "{form:?}: not on show yet");
+        wheel(&mut w, 100.0);
+        assert_eq!(w.hands.page.scroll(greets).expect("its box").0, most, "{form:?}: all the way");
+        let last = w.hands.page.whole("ai:demo").expect("what it can do");
+        assert!(last[1] >= top && last[3] <= foot, "{form:?}: {last:?} in {top} to {foot}");
+    }
+}
+
+/// The same folder opened again by an app that has just begun: what the one before had in memory is gone (B790).
+fn again(w: Window) -> Window {
+    let (form, size, density) = DESK;
+    let mut next = Window::bare(form, size, density);
+    next.hands.app.folder = w.hands.app.folder.clone();
+    next.dir = w.dir;
+    connected(&mut next.hands.app);
+    hands::set_open(&mut next.hands.app, true);
+    next.settled();
+    next
+}
+
+#[test]
+fn what_is_half_written_is_back_with_its_conversation_after_the_app_was_ended() {
+    let (mut w, _made) = open(DESK);
+    kept(&w, "lamps", "Lamps", "Three");
+    kept(&w, "boats", "Boats", "Four");
+    let file = |w: &Window| w.hands.app.folder.as_ref().expect("a folder").read("ai/run/unsent.json").ok();
+    let writes = |w: &mut Window, id: Option<&str>, words: &str| {
+        match id {
+            Some(id) => hands::open_kept(&mut w.hands.app, id),
+            None => hands::new_chat(&mut w.hands.app),
+        }
+        w.settled();
+        w.click("ai:box");
+        w.typed(words);
+        hands::keep_unsent(&mut w.hands.app);
+    };
+    writes(&mut w, Some("lamps"), "Half a \"question\"");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let at = w.hands.app.folder.as_ref().expect("a folder").file_path("ai/run/unsent.json").expect("its place");
+        assert_eq!(std::fs::metadata(at).expect("there").permissions().mode() & 0o777, 0o600, "its owner's alone");
+    }
+    let mut w = again(w);
+    assert_eq!(draft(&w), "", "it is not this conversation's");
+    // Written to none meanwhile, it is back at once the next time, and the other goes on waiting.
+    writes(&mut w, None, "To nobody yet");
+    let mut w = again(w);
+    assert_eq!(draft(&w), "To nobody yet");
+    // The box holds other words as its conversation is opened: they are not written over.
+    hands::open_kept(&mut w.hands.app, "lamps");
+    w.settled();
+    assert_eq!(draft(&w), "To nobody yet");
+    send(&mut w, "");
+    let mut w = again(w);
+    hands::open_kept(&mut w.hands.app, "boats");
+    w.settled();
+    assert_eq!(draft(&w), "");
+    hands::open_kept(&mut w.hands.app, "lamps");
+    w.settled();
+    assert_eq!(draft(&w), "Half a \"question\"");
+    // Sent, it is kept nowhere but in its conversation.
+    send(&mut w, "");
+    let left = file(&w).map(|bytes| String::from_utf8(bytes).expect("words"));
+    assert!(left.as_deref().is_none_or(|text| !text.contains("question")), "{left:?}");
+}
+
+#[test]
+fn a_file_of_half_written_words_that_cannot_be_read_is_never_written_over() {
+    let (w, _made) = open(DESK);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/run").and_then(|()| root.write("ai/run/unsent.json", b"[1, 2")).expect("written");
+    let mut w = again(w);
+    w.click("ai:box");
+    w.typed("Good luck");
+    hands::keep_unsent(&mut w.hands.app);
+    assert_eq!(root.read("ai/run/unsent.json").expect("there"), b"[1, 2");
 }

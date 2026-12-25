@@ -31,6 +31,7 @@ const ASKED: &[&str] = &[
     "present:asked:",
     "present:foot:",
     "presentnew:",
+    "presentai:",
     "present:frame:",
     "present:ask:",
     "present:cards:done",
@@ -403,6 +404,12 @@ fn pressed(
     }
     waited(window);
     let mut came = beside(window);
+    if window.has("presentai:cancel") && present(window).open().is_some_and(|open| open.id != p.id) {
+        // Made to be filled in by Ai: what is asked next is `present_with_ai.rs`'s.
+        came.push("asks how Ai is to build it".to_string());
+        window.click("presentai:cancel");
+        waited(window);
+    }
     if window.hands.app.dialog_open() && !was_menu {
         came.push(brief(&turned(&before, &window.said())));
     } else if window.hands.app.dialog_open() {

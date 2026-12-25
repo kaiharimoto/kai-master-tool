@@ -8,7 +8,6 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.ai.DuelGuide
-import com.kaiharimoto.mastertool.core.duel.lounge.AiSpend
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeTalk
 import com.kaiharimoto.mastertool.core.duel.match.AgentPlayer
 import com.kaiharimoto.mastertool.core.duel.match.AiMatch
@@ -27,9 +26,6 @@ import com.kaiharimoto.neue.ai.playbook
 import com.kaiharimoto.neue.ai.windowOf
 import com.kaiharimoto.neue.duel.DuelMatches
 import com.kaiharimoto.neue.duel.tableGuide
-import com.kaiharimoto.neue.platform.FileToChange
-import com.kaiharimoto.neue.platform.UnreadableFile
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.time.LocalDate
@@ -50,29 +46,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
 
     private val backends = HashMap<MatchPlayer, ModelBackend>()
     private val talkBackends = HashMap<LoungeTalker, ModelBackend>()
-    private val spendFile get() = File(dir, "ai-spend.json")
-
-    /** What the file says is spent; null while it is there and cannot be read, when nothing more is spent either (B430). */
-    private var kept: AiSpend? = readSpend()
-
-    private fun readSpend(): AiSpend? = try {
-        FileToChange.read(spendFile, spendFile.name, { runCatching { json.decodeFromString(AiSpend.serializer(), it) }.getOrNull() ?: allSpent() }, tries = 1) ?: AiSpend()
-    } catch (e: UnreadableFile) {
-        null
-    }
-
-    /** For a file that says nothing this version knows: as if today's were spent, kept so, and tomorrow starts at nothing. */
-    private fun allSpent() = AiSpend(today(), Long.MAX_VALUE / 2).also(::keep)
-
-    private fun keep(spend: AiSpend) {
-        runCatching {
-            dir.mkdirs()
-            spendFile.writeText(json.encodeToString(AiSpend.serializer(), spend))
-        }
-    }
-
-    private fun spend(): AiSpend? = kept ?: readSpend()?.also { kept = it }
-
+    private val spending = LoungeSpending(dir)
     private fun today(): String = LocalDate.now().toString()
 
     override fun cardText(name: String): String? = h.builder.index.byName(name)?.let { c -> "${c.type}\n${c.description}" }
@@ -83,7 +57,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         if (DuelMatches.unusable(c) != null) return "kai's Ai runs on a plan's command-line app; the Lounge's tables need an API connection"
         val cap = h.lounge.prefs.aiDailyTokens
         if (cap <= 0) return "kai keeps Ai out of the Lounge"
-        val spend = spend() ?: return "what Ai has spent here today cannot be read just now; try again in a moment"
+        val spend = spending.now() ?: return "what Ai has spent here today cannot be read just now; try again in a moment"
         if (spend.spent(today(), cap)) return "today's Ai budget is spent (${cap / 1000}k tokens); it comes back tomorrow"
         return null
     }
@@ -109,11 +83,15 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
             deckId = library,
             deckName = deckName,
         )
+        val meter = LoungeMeter(backend, spending)
         // Its conversation is the table's, not kai's: never kept among kai's.
-        val player = AgentPlayer(
-            backend, system, specs, c.model, effort, DuelPrefs.steps(strength, rules.cueSteps), h.ai.windowOf(c), System::currentTimeMillis, session,
+        val agent = AgentPlayer(
+            meter, system, specs, c.model, effort, DuelPrefs.steps(strength, rules.cueSteps), h.ai.windowOf(c), System::currentTimeMillis, session,
             trace = { events -> h.ai.traced(events, "lounge-seat", session.id, c) },
         )
+        val player = object : MatchPlayer by agent {
+            override suspend fun cue(text: String, tools: ToolRunner): CueResult = meter.cue(agent, text, tools)
+        }
         backends[player] = backend
         return player
     }
@@ -140,15 +118,16 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
             system = system,
             mode = AiSession.MODE_MATCH,
         )
+        val meter = LoungeMeter(backend, spending)
         val agent = AgentPlayer(
-            backend, system, specs, c.model, effort, TALK_STEPS, h.ai.windowOf(c), System::currentTimeMillis, session,
+            meter, system, specs, c.model, effort, TALK_STEPS, h.ai.windowOf(c), System::currentTimeMillis, session,
             trace = { events -> h.ai.traced(events, "lounge-talk", session.id, c) },
         )
         val talker = object : LoungeTalker {
             override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
                 val before = agent.session.turns.size
                 agent.onText = saying
-                val result = try { agent.cue(cue, tools) } finally { agent.onText = null }
+                val result = try { meter.cue(agent, cue, tools) } finally { agent.onText = null }
                 // Its answer is the last thing it said to this question — never an earlier one's.
                 val reply = agent.session.turns.drop(before).lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text
                 return reply to result
@@ -162,19 +141,11 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         talkBackends.remove(talker)?.let(::closeBackend)
     }
 
-    override fun spent(tokens: Long) {
-        // Spent under a cap that was read, so it is there: [unavailable] lets nobody ask otherwise.
-        val spend = (spend() ?: return).add(today(), tokens)
-        kept = spend
-        keep(spend)
-    }
-
     override fun release(player: MatchPlayer) {
         backends.remove(player)?.let(::closeBackend)
     }
 
     private companion object {
-        val json = Json { ignoreUnknownKeys = true }
         /** Rounds of tools for one answer in a room's conversation: a card or two read, the table looked at again. */
         const val TALK_STEPS = 4
     }

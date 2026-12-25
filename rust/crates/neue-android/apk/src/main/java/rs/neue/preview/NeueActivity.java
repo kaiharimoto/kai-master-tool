@@ -17,7 +17,11 @@ import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.graphics.drawable.Icon;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,10 +31,12 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
@@ -175,6 +181,8 @@ public final class NeueActivity extends GameActivity {
     private ActivityResultLauncher<String[]> chooseFile;
     /** What the file being chosen is for: {@link #PICTURE}, {@link #BACKUP}, {@link #TALK}, {@link #ART} or {@link #FINDINGS}. */
     private int choosing;
+    /** Where {@link #choosing} is kept while the picker stands over the app: Android may make the app again under it. */
+    private static final String CHOOSING = "choosing";
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
     private ActivityResultLauncher<String> microphone;
@@ -196,6 +204,8 @@ public final class NeueActivity extends GameActivity {
     /** Whether anything reads the screen, and what is told when that changes. */
     private AccessibilityManager readers;
     private final AccessibilityManager.AccessibilityStateChangeListener reading = Rust::reading;
+    /** What hears that the device is on a network, while the app is in sight. */
+    private ConnectivityManager.NetworkCallback online;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
 
@@ -221,7 +231,8 @@ public final class NeueActivity extends GameActivity {
         Rust.watched(debuggable());
         // Upright on a phone, lying down on a tablet, before the first frame: the stored choice replaces it once the
         // settings are read (MainActivity).
-        turn(Rust.firstWay(getResources().getConfiguration().smallestScreenWidthDp));
+        sized(getResources().getConfiguration());
+        turn(Rust.firstWay());
         Rust.pinnable(canPin());
         Rust.device(getResources().getConfiguration().fontScale, name());
         Rust.recognises(Hearing.there(this));
@@ -245,6 +256,7 @@ public final class NeueActivity extends GameActivity {
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> picture(uri)));
+        choosing = savedInstanceState != null ? savedInstanceState.getInt(CHOOSING) : 0;
         chooseFile = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
             int what = choosing;
             off(() -> chosen(uri, what));
@@ -267,12 +279,13 @@ public final class NeueActivity extends GameActivity {
             if (granted) {
                 photo();
             } else {
-                Rust.answered(PHOTO, CANCELLED, "", "");
+                Rust.answered(PHOTO, NO_CAMERA, "", "");
             }
         });
         takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        if (getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
+        // An activity made again has the first one's intent still, and a deck saved since: the scene is put there once.
+        if (savedInstanceState == null && getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
             seedScene();
         }
         super.onCreate(savedInstanceState);
@@ -313,6 +326,25 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
+    /** How large the device's display is, which the window may be much less of: beside another app, or in a small window. */
+    @SuppressWarnings("deprecation")
+    private void sized(Configuration now) {
+        Display display = getWindowManager().getDefaultDisplay();
+        Display.Mode panel = display.getMode();
+        Point most = new Point();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Rect bounds = getWindowManager().getMaximumWindowMetrics().getBounds();
+            most.set(bounds.width(), bounds.height());
+        } else {
+            display.getRealSize(most);
+        }
+        int turned = display.getRotation();
+        boolean across = turned == Surface.ROTATION_90 || turned == Surface.ROTATION_270;
+        int wide = across ? panel.getPhysicalHeight() : panel.getPhysicalWidth();
+        int tall = across ? panel.getPhysicalWidth() : panel.getPhysicalHeight();
+        Rust.size(most.x, most.y, wide, tall, now.densityDpi);
+    }
+
     /** What the device is called ({@code SyncPlatform.deviceName}): its own name, or its maker's for it. */
     private String name() {
         String named = null;
@@ -328,11 +360,31 @@ public final class NeueActivity extends GameActivity {
         return (maker.isEmpty() ? maker : Character.toTitleCase(maker.charAt(0)) + maker.substring(1)) + " " + Build.MODEL;
     }
 
+    @Override
+    public void onTrimMemory(int level) {
+        Rust.trim(level);
+        super.onTrimMemory(level);
+    }
+
+    /** The whole phone is short, and nothing is left to end: the worst there is to say. */
+    @Override
+    public void onLowMemory() {
+        Rust.trim(TRIM_MEMORY_COMPLETE);
+        super.onLowMemory();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(CHOOSING, choosing);
+    }
+
     /** The system's own text size may be another: the activity is not made again for it (the manifest's configChanges). */
     @Override
     public void onConfigurationChanged(Configuration now) {
         super.onConfigurationChanged(now);
         if (tilt != null) {
+            sized(now);
             Rust.device(now.fontScale, name());
         }
     }
@@ -340,6 +392,20 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (hearing != null) {
+            hearing.sight(true);
+        }
+        // Heard of only while the app is in sight: a picture that could not be had is asked for again (B792).
+        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+        if (networks != null && online == null) {
+            online = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    Rust.network();
+                }
+            };
+            networks.registerDefaultNetworkCallback(online);
+        }
         // onStop let the screen sleep; whatever kept it on keeps it on again (MainActivity.onStart).
         if (staysOn) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -367,9 +433,14 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+        if (networks != null && online != null) {
+            networks.unregisterNetworkCallback(online);
+            online = null;
+        }
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (hearing != null) {
-            hearing.away();
+            hearing.sight(false);
         }
     }
 
@@ -881,7 +952,7 @@ public final class NeueActivity extends GameActivity {
                 return;
             }
             String name = displayName(uri);
-            Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
+            Rust.answered(what, DONE, name != null ? name : "deck.ydk", Rust.words(bytes));
         } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");
         } catch (OutOfMemoryError e) {

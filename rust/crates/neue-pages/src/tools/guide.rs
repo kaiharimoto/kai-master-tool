@@ -10,6 +10,7 @@ use neue_core::ai::report::book::book_writer::Context;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::lookups::CardStats;
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs, WRITES};
+use neue_core::ai::report::book::said_again;
 use neue_core::ai::report::book::suggestions_tool;
 use neue_core::ai::report::reader_guide;
 use neue_core::ai::tool_spec;
@@ -164,7 +165,14 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         "read_chapter" => marks(tool_spec::string(i, "id")),
         _ => String::new(),
     };
-    let said = if kotlin::is_blank(&marks) { result.message } else { format!("{}\n\n{marks}", result.message) };
+    // Not Kotlin's: what the guide says over across its chapters, for whoever writes it to look at.
+    let again = if action == "outline" && tool_spec::string(i, "for").is_none() {
+        said_again::listed(&result.book)
+    } else {
+        String::new()
+    };
+    let parts = [result.message, marks, again];
+    let said = parts.into_iter().filter(|part| !kotlin::is_blank(part)).collect::<Vec<_>>().join("\n\n");
     Ok(Answer::ok(said, summary(action, &book, &result.book)))
 }
 

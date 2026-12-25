@@ -30,7 +30,7 @@ use crate::inspector::{self, attribute_words};
 use crate::lists;
 use crate::own_art::Artwork;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Field, Held, Menu, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Field, Held, Menu, Stands, choosing};
 
 /// `STUDIO_LIMIT`: how many results it lists.
 const LIMIT: usize = 1000;
@@ -399,7 +399,8 @@ impl Studio {
         }
         said.push(Node::flow(px(8.0), Along::Start, px(8.0), does).with(Modifier::Width(inner)));
         let text = if kotlin::is_blank(&card.description) { "No card text." } else { &card.description };
-        said.push(kit.words(text, false, false));
+        let chooses = choosing::chooses_of(kit, state.chosen.as_ref(), format!("{OWN}words:{}", card.id.0));
+        said.push(kit.words(text, false, false).outside(vec![chooses]));
         let by = |part: String, words: &str, on: bool| {
             let style = ActionStyle { toggled: Some(on), ..ActionStyle::default() };
             let press = Press::new(format!("{BY}{part}")).caption("Filter");

@@ -10,6 +10,7 @@
 use std::sync::LazyLock;
 
 use crate::ai::chat::{ChatTurn, Role};
+use crate::ai::crew::knowledge_reach;
 use crate::ai::report::book::{book_style, reader_guide_tool, suggestions_tool};
 use crate::ai::tool_spec;
 use crate::ai::{crew_tools, seminar_tools, take};
@@ -384,17 +385,18 @@ pub fn sources(turns: &[ChatTurn]) -> Vec<Source> {
         if t.is_tool_results() {
             for r in t.tool_results().into_iter().filter(|r| !r.is_error) {
                 let call = call_of(&r.id);
+                let content = knowledge_reach::without(&r.content);
                 let name = r.name.strip_prefix("mcp__neue__").unwrap_or(&r.name);
                 let input = call.map(|c| json::to_text(&Element::Object(c.input.clone()))).unwrap_or_default();
                 let arg = |key: &str| call.and_then(|c| tool_spec::string(&c.input, key));
-                let starts = |mark: &str| kotlin::trim_start(&r.content).starts_with(mark);
+                let starts = |mark: &str| kotlin::trim_start(content).starts_with(mark);
                 if seminar_tools::names().iter().any(|n| n == name) {
-                    let said = spoken(&r.content);
+                    let said = spoken(content);
                     if !kotlin::is_blank(&said) {
                         out.push(Source::new(PERSON, &input, &said));
                     }
                 } else if name == "reader_guide" && arg("action") == Some(suggestions_tool::READ) {
-                    let said = suggestions_tool::person_lines(&r.content);
+                    let said = suggestions_tool::person_lines(content);
                     if !kotlin::is_blank(&said) {
                         out.push(Source::new(PERSON, &input, &said));
                     }
@@ -406,9 +408,9 @@ pub fn sources(turns: &[ChatTurn]) -> Vec<Source> {
                 {
                     // A passage under review proves nothing, nor the private style: neither is a source.
                 } else if name == "reader_guide" {
-                    out.push(Source::new(name, &input, &book_style::without_preference(&r.content)));
+                    out.push(Source::new(name, &input, &book_style::without_preference(content)));
                 } else {
-                    out.push(Source::new(name, &input, &r.content));
+                    out.push(Source::new(name, &input, content));
                 }
             }
             out.extend(t.person_words().iter().map(|w| Source::new(PERSON, "", w)));

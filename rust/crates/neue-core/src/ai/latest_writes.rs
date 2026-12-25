@@ -68,3 +68,23 @@ impl<K: PartialEq + Clone, V: Clone> LatestWrites<K, V> {
         self.waiting.is_empty() && self.writing.is_none()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_save_at_a_time_and_the_newest_of_a_key_last() {
+        let mut w = LatestWrites::default();
+        assert!(w.put("deck", 1), "the first save starts the worker");
+        assert_eq!(w.take_next(), Some(("deck", 1)));
+        assert!(!w.put("deck", 2), "a save put while one is being written starts no second worker");
+        assert!(!w.put("deck", 3));
+        assert_eq!(w.take_next(), None, "nothing is handed out while one is being written");
+        assert_eq!(w.pending(&"deck"), Some(&3), "the newest is what counts, not the one being written");
+        w.written();
+        assert_eq!(w.take_next(), Some(("deck", 3)), "the one between is dropped");
+        w.written();
+        assert!(w.settled());
+    }
+}

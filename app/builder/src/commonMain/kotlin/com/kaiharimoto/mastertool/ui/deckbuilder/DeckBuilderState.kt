@@ -48,6 +48,7 @@ import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.search.SearchScope
 import com.kaiharimoto.mastertool.core.web.WebCodec
 import com.kaiharimoto.mastertool.core.ydk.DeckCodes
+import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.core.ydk.DeckRead
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
@@ -1382,7 +1383,9 @@ class DeckBuilderState(
                 web(file.content)
                 return@launch
             }
-            adopt(YdkCodec.parse(file.content), file.name.substringBeforeLast('.').ifBlank { "Imported Deck" })
+            val read = YdkCodec.parse(file.content)
+            val refusal = DeckFile.refusal(file.name, read)
+            if (refusal != null) showToast(refusal) else adopt(read, file.name.substringBeforeLast('.').ifBlank { "Imported Deck" })
         }
     }
 

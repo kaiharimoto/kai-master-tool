@@ -71,7 +71,7 @@ impl Drawing<'_> {
 
     fn pic(&self, p: Option<&Pic>, layer: &str, alpha: f32, tune: impl FnOnce(&mut LayerPose)) {
         let Some(p) = p.filter(|_| alpha > 0.0) else { return };
-        let Some(paint) = self.all.paint(p) else { return };
+        let Some(sized) = self.all.sized(p, self.fit[0]) else { return };
         let face = if layer == "tongue" { TONGUE } else { self.face };
         let Ok(mut pose) = chessy_warp::pose(&self.all.pack, layer, Some(p), self.f, face) else { return };
         let ears = self.stands[3];
@@ -81,7 +81,7 @@ impl Drawing<'_> {
             _ => {}
         }
         tune(&mut pose);
-        self.all.mesh(p, self.cell).draw(self.canvas, paint, alpha, |q| self.lands(&pose, q));
+        self.all.mesh(p, self.cell).draw(self.canvas, &sized, alpha, |q| self.lands(&pose, q));
     }
 
     fn feature(&self, p: Option<&Pic>, alpha: f32) {
@@ -113,7 +113,7 @@ impl Drawing<'_> {
 
     /// A half-lid's picture bent as the eyes are: its skin kept above the cut where `crop`, else its lash moved down.
     fn half_lid(&self, h: &HalfLid, p: &Pic, open: f32, crop: bool) {
-        let Some(paint) = self.all.paint(p) else { return };
+        let Some(sized) = self.all.sized(p, self.fit[0]) else { return };
         let Ok(pose) = chessy_warp::pose(&self.all.pack, "features", Some(p), self.f, self.face) else { return };
         let (top, low) = (p.y as f32, (p.y + p.h) as f32);
         let row = |x: f32, j: f32| {
@@ -126,7 +126,7 @@ impl Drawing<'_> {
                 (y, y + chessy_lids::drop(h, x, open))
             }
         };
-        mesh::lid(self.canvas, paint, (p, self.cell), row, |q| self.lands(&pose, q));
+        mesh::lid(self.canvas, &sized, (p, self.cell), row, |q| self.lands(&pose, q));
     }
 
     /// One eye's lid, as far down as its mood and the blink have it.
@@ -291,7 +291,7 @@ impl Drawing<'_> {
 
 /// Her holding still in a mood (`ChessyAvatar(still = true)`), her light standing: in a square of `side` pixels at the canvas'
 /// corner, her `head` alone where it is small.
-pub(super) fn still(canvas: &Canvas, side: f32, all: &Assets, worn: Expression, head: bool) {
+pub fn still(canvas: &Canvas, side: f32, all: &Assets, worn: Expression, head: bool) {
     let (mut body, mut blend) = (ChessyMarks::new(true), ChessyMoodBlend::new(true));
     body.show(worn);
     body.step(0.016);

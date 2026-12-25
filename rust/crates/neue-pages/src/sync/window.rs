@@ -205,6 +205,9 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     still(here.as_ref().map(deck_text).transpose()?.as_deref(), was)?;
     let Some(deck) = deck else {
         decks::delete(library, id).map_err(unwritten)?;
+        // What runs for it ends here too, as the person's own press ends it (B342, B350).
+        crate::study::deck_gone(app, id);
+        crate::ai::playbook_series::deck_gone(app, id);
         crate::site::deleted_elsewhere(app, id);
         return Ok(Put::default());
     };

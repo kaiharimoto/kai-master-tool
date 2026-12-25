@@ -1,0 +1,48 @@
+# The guide's book: its writer, its reader and its exports
+
+Paths are under `rust/crates/`. The format: `docs/guide/FORMAT.md`; how it is written: `docs/guide/STYLE.md`.
+
+**What it does.** Each deck may have a book: chapters, sections and blocks (words, tables, lines of play, odds, charts). Ai writes it a
+chapter at a time, checked by code. The person reads it in the app, edits its words, marks it up and hands it on as a PDF, a page or
+slides.
+
+## The files that matter
+
+Under `neue-core/src/ai/report/book/`, but for the last two.
+
+| File | What |
+| --- | --- |
+| `guide_book.rs` | The book and every kind of block. A kind it does not know is kept as it was (`Block::Unknown`) |
+| `book_writer.rs`, `book_checks.rs`, `reader_guide_tool.rs` | How Ai writes, and what is refused |
+| `guide_facts.rs`, `lookups.rs` | The numbers, worked out from the deck and never by Ai |
+| `book_flow/` | **The layout, made once**: every block as drawings on a grid |
+| `pdf_ink.rs`, `svg_ink.rs` | Two painters of those drawings. The third is `neue-pages/src/reader/drawing.rs` |
+| `guide_reading_html.rs` | The other page: words that flow, for a guide with a home of its own |
+| `book_notes.rs`, `book_suggestions.rs`, `guide_review.rs` | What the person keeps beside a book |
+| `neue-pages/src/reader/` | The reader |
+| `neue-pages/src/tools/guide.rs` | `reader_guide`, Ai's one way in |
+
+## Add a kind of block
+
+1. `guide_book.rs`: its class and its line in `blocks!`, with its stored name. **A new kind, never a new field on an old one**: an older app
+   keeps an unknown block, and loses an unknown field at its next save.
+2. `book_checks.rs`: what makes it wrong or thin. Its words with numbers in them join `number_texts`, so that each is held to a proof.
+3. `book_flow/`: how it is laid out on a page and in the scroll's three widths. The PDF, the page and the reader draw it from there.
+4. `guide_reading_html.rs`: the same in flowing words.
+5. `neue-pages/src/reader/`: `editing.rs` for what of it can be typed over, `item.rs` if it is pressed.
+6. `docs/guide/FORMAT.md`, and what Ai is told of it: `reader_guide`'s words in `neue-core/src/ai/ai_tools.rs`, and the `write-guide` skill
+   in `neue-core/src/ai/skills/`.
+7. Follow the compiler, then `git grep "Block::Objectives"`, a small kind that stands everywhere one must. The lanes `guide-book`,
+   `guide-writer`, `guide-flow`, `guide-export` and `guide-reading` have to agree: no old case may differ.
+
+## What breaks when done wrong
+
+- **A stable id lost.** Notes, suggestions and links hang on a chapter's, a section's and a block's id. A rewrite keeps them.
+- **A save over what somebody else wrote.** Every write takes the book's lock, reads the file again and changes only its part
+  (`reader/shelf.rs`). A phone never writes a book the desk is writing.
+- **Something of the person's in an export.** Notes, suggestions, private reviews and the chapters named `swarm-` stay home.
+- **A suggestion cleared by a model's word.** It clears only when code sees its change in the book.
+- **A custom home's page trusted**: it runs shut in, with no way back into the app.
+
+Its tests: in `neue-pages/tests/` `reader`, `guide_edits`, `guide_reviews`, `guide_pass`, `reader_shots`; the lanes that start `guide-`.
+Look at a chapter's body on a phone, on a desk and in the PDF, not at the cover.

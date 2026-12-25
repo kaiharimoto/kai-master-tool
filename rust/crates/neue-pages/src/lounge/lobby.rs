@@ -1,15 +1,13 @@
 //! The Lounge's lobby (`LoungeLobby.kt`, `SidingStrip.kt`): who is here, every room with its two seats and its watchers, and,
 //! in a room, sitting, standing, swapping, getting ready with a deck, siding between a match's games, and the duel ending.
 //! The same in a friend's browser and in the app's own window; the host also keeps a room's watchers to the public table,
-//! closes it and sends people away.
-//!
-//! Ai in a room is not here yet (R6.7), and the room says so where Kotlin's has its switch.
+//! lets Ai into it, closes it and sends people away. Ai sits down with a deck of whoever asks it to, where it is let in.
 
 use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{
-    Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Side, Siding, Sit, Swap,
+    AiSeat, Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Side, Siding, Sit, Swap,
 };
-use neue_core::duel::lounge::rooms::{Lounge, Member, Room, Seat};
+use neue_core::duel::lounge::rooms::{self, EMPTY, Lounge, Member, Room, SEEN, Seat};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -28,9 +26,12 @@ const PUT_AWAY: &str = "lounge:ok";
 const DECKS: &str = "lounge:decks";
 const TABLE: &str = "lounge:table";
 const GO: &str = "lounge:go:";
+const TAKE: &str = "lounge:take:";
 const NAME: &str = "lounge:name";
 const MAKE: &str = "lounge:make";
 const BACK: &str = "lounge:back";
+const LEAVE: &str = "lounge:leave";
+const STAY: &str = "lounge:stay";
 const BEST: &str = "lounge:best:";
 const SIT: &str = "lounge:sit:";
 const STAND: &str = "lounge:stand";
@@ -39,6 +40,11 @@ const SWAP: &str = "lounge:swap";
 const SWAP_NO: &str = "lounge:swap:no";
 const SWAP_YES: &str = "lounge:swap:yes";
 const END: &str = "lounge:end";
+const AI: &str = "lounge:ai:";
+const AI_SITS: &str = "lounge:ai-sits:";
+const AI_PLAYS: &str = "lounge:ai-plays:";
+const AI_STANDS: &str = "lounge:ai-stands:";
+const HARD: &str = "lounge:hard:";
 const PUBLIC: &str = "lounge:public:";
 const LEGAL: &str = "lounge:legal:";
 const CLOSE: &str = "lounge:close";
@@ -49,6 +55,9 @@ const PILE: &str = "lounge:pile:";
 const FIRST: &str = "lounge:first:";
 const AS_IT_CAME: &str = "lounge:side:undo";
 const SIDED: &str = "lounge:side:done";
+
+/// How hard Ai may think in a room, as the host chooses it (`LoungeRules.STRENGTHS`).
+const STRENGTHS: [(&str, &str); 3] = [(rooms::FAST, "Fast"), (rooms::STRONG, "Strong"), (rooms::MAX, "Max")];
 
 /// A card to side, in dp.
 const CARD: (f32, f32) = (44.0, 64.0);
@@ -127,6 +136,8 @@ pub struct Lobby {
     name: String,
     line: String,
     sides: Option<Sides>,
+    /// The room and the seat of it Ai is being sat down at, while its deck is chosen.
+    ai_at: Option<(String, usize)>,
 }
 
 fn quiet(kit: &Kit, words: &str) -> Node {
@@ -235,6 +246,7 @@ impl Lobby {
             named.extend(r.siding().then(|| kit.label("Siding", false)));
             named.extend((r.best_of > 1).then(|| kit.label(&best_of(r.best_of), true)));
             named.extend(r.legal_only.then(|| kit.label("Legal decks", true)));
+            named.extend((r.ai && lounge.ai_off.is_none()).then(|| kit.label("Ai", true)));
             let seats: Vec<&str> = r.seats.iter().map(|s| seat_name(lounge, s)).collect();
             let watching = |m: &&Member| m.room.as_ref() == Some(&r.id) && r.seated(&m.id).is_none();
             let watching = match lounge.members.iter().filter(watching).count() {
@@ -243,10 +255,16 @@ impl Lobby {
             };
             let line = quiet(kit, &format!("{}{watching}", seats.join("  v  ")));
             let gap = kit.px(8.0);
-            let said = Node::column(0, Bias::START, vec![Node::flow(gap, Along::Start, 0, named), line]);
-            let words = if r.seats.iter().any(Seat::empty) { "Go in" } else { "Watch" };
+            let mut said = vec![Node::flow(gap, Along::Start, 0, named), line];
+            // Said before anyone goes in: going in is seeing both hands.
+            let open = me.is_some_and(|me| r.open(&me.id).is_some());
+            said.extend(open.then(|| quiet(kit, EMPTY)));
+            let words = if r.seats.iter().any(Seat::empty) && !r.playing { "Go in" } else { "Watch" };
             let goes = ActionStyle { goes: true, ..plain() };
-            parts.push(row(kit, 6.0, vec![said.weighted(1.0, true), does(kit, format!("{GO}{i}"), words, goes, None)]));
+            let mut one = vec![Node::column(0, Bias::START, said).weighted(1.0, true)];
+            one.extend(open.then(|| does(kit, format!("{TAKE}{i}"), "Take the seat", plain(), None)));
+            one.push(does(kit, format!("{GO}{i}"), words, goes, None));
+            parts.push(row(kit, 6.0, one));
         }
         if me.is_some() {
             let none = kotlin::is_blank(&self.name);
@@ -276,16 +294,23 @@ impl Lobby {
             let words = if mine.is_some() { "To the table" } else { "Watch the duel" };
             head.push(does(kit, TABLE, words, ActionStyle { goes: true, ..primary() }, None));
         }
-        let mut parts = vec![line(kit, 12.0, head), match_row(kit, client, room, me)];
-        let ai = if me.host {
-            "Ai at a room's table is not in this version yet. The app you have now has it."
-        } else {
-            "Ai is not in this room. kai can let it in."
-        };
-        let ai = quiet(kit, ai).weighted(1.0, true);
-        parts.push(line(kit, 12.0, vec![wide(kit, kit.label("Ai", true)), ai]));
+        let mut parts = vec![line(kit, 12.0, head)];
+        if let Some(words) = client.asks_first().filter(|_| client.leaving) {
+            // The answer that keeps the duel last.
+            let presses =
+                vec![does(kit, LEAVE, "Leave the duel", plain(), None), does(kit, STAY, "Stay", primary(), None)];
+            let presses = Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]);
+            parts.push(section(vec![kit.words(words, true, false), presses]));
+        }
+        parts.push(match_row(kit, client, room, me));
+        parts.push(ai_row(kit, lounge, room, me));
         for (i, seat) in room.seats.iter().enumerate() {
-            parts.push(seat_row(kit, lounge, room, (i, seat), mine));
+            let off = room.barred(&me.id).then_some(SEEN);
+            parts.push(seat_row(kit, lounge, room, (i, seat), mine, off));
+            let chosen = self.ai_at.as_ref().is_some_and(|(of, at)| *of == room.id && *at == i);
+            if chosen && seat.empty() && !room.playing {
+                parts.push(ai_decks(kit, client));
+            }
         }
         parts.extend(swap_row(kit, lounge, room, me, mine));
         match (mine, client.siding.as_ref().filter(|s| s.room == room.id && room.siding())) {
@@ -414,13 +439,23 @@ fn match_row(kit: &Kit, client: &Client, room: &Room, me: &Member) -> Node {
     Node::flow(kit.px(12.0), Along::Start, 0, parts)
 }
 
-fn seat_row(kit: &Kit, lounge: &Lounge, room: &Room, (i, seat): (usize, &Seat), mine: Option<usize>) -> Node {
+/// `off`: why this member may not sit down here, when they may not.
+fn seat_row(
+    kit: &Kit,
+    lounge: &Lounge,
+    room: &Room,
+    (i, seat): (usize, &Seat),
+    mine: Option<usize>,
+    off: Option<&str>,
+) -> Node {
     let game = room.score.as_ref().map_or(1, lounge_match::MatchScore::game);
     let sided = room.score.as_ref().and_then(|m| m.sided.get(i).copied()).unwrap_or(false);
     let state = if seat.held_until.is_some() {
         Some("Away: the seat waits for them".to_string())
     } else if room.siding() {
         Some(if sided { format!("Ready for game {game}") } else { format!("Siding for game {game}") })
+    } else if seat.ai {
+        Some(format!("Ai, on kai's connection \u{b7} plays {}", seat.deck_name))
     } else if seat.ready {
         Some(format!("Ready with {}", seat.deck_name))
     } else {
@@ -428,6 +463,8 @@ fn seat_row(kit: &Kit, lounge: &Lounge, room: &Room, (i, seat): (usize, &Seat), 
     };
     let mut said = vec![kit.words(seat_name(lounge, seat), mine == Some(i), false)];
     said.extend(state.map(|state| quiet(kit, &state)));
+    // The seat says why it is not theirs, before it is pressed and after.
+    said.extend(off.filter(|_| seat.empty() && mine.is_none()).map(|why| quiet(kit, why)));
     let mut parts = vec![
         wide(kit, kit.label(&format!("Seat {}", i + 1), true)),
         Node::column(0, Bias::START, said).weighted(1.0, true),
@@ -436,12 +473,60 @@ fn seat_row(kit: &Kit, lounge: &Lounge, room: &Room, (i, seat): (usize, &Seat), 
     parts.extend(match mine {
         Some(at) if at == i => (!room.playing && !room.siding()).then(|| does(kit, STAND, "Stand", plain(), None)),
         None if seat.empty() => {
-            Some(does(kit, name, if room.playing { "Take the seat" } else { "Sit" }, primary(), None))
+            Some(does(kit, name, if room.playing { "Take the seat" } else { "Sit" }, primary(), off))
         }
         Some(_) if seat.empty() && !room.playing => Some(does(kit, name, "Move here", plain(), None)),
+        _ if seat.ai && !room.playing => Some(does(kit, format!("{AI_STANDS}{i}"), "Stand Ai up", plain(), None)),
         _ => None,
     });
+    // Ai across the table, or at both seats for the room to watch: where it is let in.
+    if seat.empty() && room.ai && !room.playing {
+        let opens = ActionStyle { opens: true, ..plain() };
+        parts.push(does(kit, format!("{AI_SITS}{i}"), "Ai sits here", opens, lounge.ai_off.as_deref()));
+    }
     row(kit, 6.0, parts)
+}
+
+/// `AiDeckRow`: the deck Ai plays, chosen from the member's own: it sits down with it, ready.
+fn ai_decks(kit: &Kit, client: &Client) -> Node {
+    let mut parts = vec![kit.label("The deck Ai plays", false)];
+    if client.decks.is_empty() {
+        parts.push(quiet(kit, "No decks here yet: bring one in Your decks, and Ai can play it."));
+    }
+    for (i, d) in client.decks.iter().enumerate() {
+        let none = (d.main == 0).then_some("An empty Main Deck");
+        let one = vec![
+            kit.words(&d.name, false, false).weighted(1.0, true),
+            kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true),
+            does(kit, format!("{AI_PLAYS}{i}"), "Ai plays this", plain(), none),
+        ];
+        parts.push(line(kit, 12.0, one));
+    }
+    section(parts).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(SEAT + 12.0), 0, 0, 0)])
+}
+
+/// `AiRow`: Ai in a room, said where everyone looks: whether it is here, how to use it, and why not when it cannot be; and the
+/// host's switch for it.
+fn ai_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member) -> Node {
+    let words = match &lounge.ai_off {
+        _ if !room.ai && me.host => {
+            "Let Ai into this room: anyone here can then sit it across from them, or ask it things in the duel's log. It runs on \
+             your connection, within today's budget."
+                .to_string()
+        }
+        _ if !room.ai => "Ai is not in this room. kai can let it in.".to_string(),
+        Some(why) => format!("Ai is allowed here, but cannot play now: {why}."),
+        None => "Ai is here. Ask it anything in the duel's log (to everyone, or just you from a seat), or press Ai sits here on \
+                 an empty seat to play against it."
+            .to_string(),
+    };
+    let words = kit.words(&words, false, !room.ai || lounge.ai_off.is_some()).weighted(1.0, true);
+    let mut parts = vec![wide(kit, kit.label("Ai", true)), words];
+    if me.host {
+        let ways = choice(kit, AI, &["On".into(), "Off".into()], usize::from(!room.ai));
+        parts.push(ways.outside(vec![Modifier::Describes("Ai in this room".into())]));
+    }
+    line(kit, 12.0, parts)
 }
 
 fn swap_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member, mine: Option<usize>) -> Option<Node> {
@@ -506,12 +591,19 @@ fn hosts(kit: &Kit, client: &Client, room: &Room) -> Node {
         let ways = ways.outside(vec![Modifier::Describes(called.into())]);
         line(kit, 12.0, vec![kit.words(words, false, false).weighted(1.0, true), ways])
     };
-    section(vec![
-        kit.label("Your settings for this room", false),
+    let mut parts = vec![kit.label("Your settings for this room", false)];
+    if room.ai {
+        let words = "How hard Ai thinks here: a stronger Ai is slower, and reads more of your budget";
+        let now = STRENGTHS.iter().position(|(kept, _)| *kept == room.ai_strength).unwrap_or(1);
+        let ways = choice(kit, HARD, &STRENGTHS.map(|(_, said)| said.to_string()), now);
+        parts.push(line(kit, 12.0, vec![kit.words(words, false, false).weighted(1.0, true), ways]));
+    }
+    parts.extend([
         switch("Watchers see only what is face-up", "Watchers see only what is face-up", PUBLIC, room.public_only),
         switch(&format!("Only decks legal in {rules}"), "Only legal decks", LEGAL, room.legal_only),
         does(kit, CLOSE, "Close the room", plain(), None).outside(vec![kit.flush_start()]),
-    ])
+    ]);
+    section(parts)
 }
 
 fn people(kit: &Kit, lounge: &Lounge, me: Option<&Member>) -> Node {
@@ -545,6 +637,7 @@ impl Lobby {
             return Went::Elsewhere;
         }
         self.writing = None;
+        client.leaving = false;
         let at = |prefix: &str| name.strip_prefix(prefix).and_then(|i| i.parse::<usize>().ok());
         let room = client.room().cloned();
         let asked = match name {
@@ -561,7 +654,13 @@ impl Lobby {
             }
             MAKE => self.make(),
             SAY => self.say(),
-            BACK => Some(LoungeWire::Enter(Enter { room: None })),
+            // A duel is left by a second press: it cannot be undone.
+            BACK if client.asks_first().is_some() => {
+                client.leaving = true;
+                None
+            }
+            STAY => None,
+            BACK | LEAVE => Some(LoungeWire::Enter(Enter { room: None })),
             STAND => Some(LoungeWire::Stand),
             SWAP => Some(LoungeWire::Swap(Swap { yes: None })),
             SWAP_NO => Some(LoungeWire::Swap(Swap { yes: Some(false) })),
@@ -576,12 +675,34 @@ impl Lobby {
             _ => {
                 if let Some(i) = at(GO) {
                     client.lounge.rooms.get(i).map(|r| LoungeWire::Enter(Enter { room: Some(r.id.clone()) }))
+                } else if let Some(i) = at(TAKE) {
+                    let me = client.me.as_deref().unwrap_or_default();
+                    let open = client.lounge.rooms.get(i).and_then(|r| Some((r.open(me)?, r.id.clone())));
+                    open.map(|(seat, room)| {
+                        LoungeWire::Sit(Sit { seat: i32::try_from(seat).unwrap_or(-1), room: Some(room) })
+                    })
                 } else if let Some(i) = at(SIT) {
-                    Some(LoungeWire::Sit(Sit { seat: i32::try_from(i).unwrap_or(-1) }))
+                    Some(LoungeWire::Sit(Sit { seat: i32::try_from(i).unwrap_or(-1), room: None }))
                 } else if let Some(i) = at(READY) {
                     client.decks.get(i).map(|d| LoungeWire::Ready(Ready { deck: d.id.clone() }))
                 } else if let Some(i) = at(KICK) {
                     client.lounge.members.get(i).map(|m| LoungeWire::Kick(Kick { who: m.id.clone() }))
+                } else if let (Some(i), Some(room)) = (at(AI), &room) {
+                    Some(LoungeWire::RoomSet(RoomSet { ai: Some(i == 0), ..set(room) }))
+                } else if let (Some(i), Some(room)) = (at(HARD), &room) {
+                    let ai_strength = STRENGTHS.get(i).map(|(kept, _)| (*kept).to_string());
+                    Some(LoungeWire::RoomSet(RoomSet { ai_strength, ..set(room) }))
+                } else if let (Some(i), Some(room)) = (at(AI_SITS), &room) {
+                    let there = (room.id.clone(), i);
+                    self.ai_at = (self.ai_at.as_ref() != Some(&there)).then_some(there);
+                    None
+                } else if let Some(i) = at(AI_PLAYS) {
+                    let (seat, deck) = (self.ai_at.take(), client.decks.get(i).map(|d| d.id.clone()));
+                    let seat = seat.and_then(|(_, seat)| i32::try_from(seat).ok()).filter(|_| deck.is_some());
+                    seat.map(|seat| LoungeWire::AiSeat(AiSeat { seat, on: true, deck }))
+                } else if let Some(i) = at(AI_STANDS) {
+                    let seat = i32::try_from(i).unwrap_or(-1);
+                    Some(LoungeWire::AiSeat(AiSeat { seat, on: false, deck: None }))
                 } else if let (Some(i), Some(room)) = (at(BEST), &room) {
                     let best_of = lounge_match::BEST_OF.get(i).copied();
                     Some(LoungeWire::RoomSet(RoomSet { best_of, ..set(room) }))

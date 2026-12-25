@@ -344,6 +344,8 @@ pub struct BuilderState {
     pub(crate) judged: Option<crate::shootout::Judged>,
     /// The library of written effects, for the card read beside the deck, while Ai is on.
     pub(crate) effect: Option<crate::effects::card::Written>,
+    /// What words of the window are chosen, for the card read beside the deck.
+    pub(crate) chosen: Option<crate::shell::choosing::Choice>,
     /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
     /// How many pools were read after the first.
@@ -561,6 +563,7 @@ impl BuilderState {
             like: None,
             judged: None,
             effect: None,
+            chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
             deck,
@@ -730,7 +733,10 @@ impl BuilderState {
         let found = &mut *self.found.borrow_mut();
         let heard = found.hear();
         if found.answer().is_some() {
-            found.away(self.question(), SEARCH_PAUSE, waker);
+            let question = self.question();
+            // Only a letter waits for the next one (`runSearch(immediate)`): a facet, the scope and the rules are asked at once.
+            let typed = found.asked().is_some_and(|asked| asked.query != question.query);
+            found.away(question, if typed { SEARCH_PAUSE } else { Duration::ZERO }, waker);
         }
         heard
     }
@@ -2340,6 +2346,34 @@ fn nth(seen: &mut Vec<(CardId, usize)>, id: CardId) -> usize {
     0
 }
 
+/// How the cell at place `p` of the section `of` is laid over the others: in deep zen it floats, and while one group is seen
+/// alone, the cards of the others are faint.
+fn cell_layers(
+    state: &BuilderState,
+    faces: &Faces,
+    section: &Section,
+    (slot, of, p): (Slot, usize, usize),
+) -> Vec<Modifier> {
+    let zen = &state.zen;
+    let layer = zen.layer_of(zen::key(section.section, p));
+    let mut layers = Vec::new();
+    if layer > 0 {
+        layers.push(Modifier::Above(layer));
+    }
+    layers.push(zen.card_layer(faces.shared_lights(), slot, (of, p)));
+    if state.alone.is_some() && section.keying.of_cell.get(p).and_then(Option::as_ref) != state.alone.as_ref() {
+        layers.push(Modifier::Alpha(COVERED));
+    }
+    layers
+}
+
+/// A card the pool cannot draw keeps its place and its passcode, quiet, and hears no press (B872).
+fn number_in_place(kit: &Kit, id: CardId, (width, height): (i32, i32)) -> Node {
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&id.0.to_string(), true)])
+        .with(Modifier::Width(width))
+        .with(Modifier::Height(height))
+}
+
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2369,15 +2403,21 @@ fn section_pane(
         let y = top.round_ties_even() as i32;
         let right = (left + fit.card_width).round_ties_even() as i32;
         let bottom = (top + fit.card_height).round_ties_even() as i32;
-        let Some(card) = state.cards.by_id(*id) else { continue };
         let slot = Slot::Deck(section.section, id.0, copy);
+        let own = zen::key(section.section, p);
+        highest = highest.max(zen.layer_of(own));
+        let layers = cell_layers(state, faces, section, (slot, of, p));
+        let Some(card) = state.cards.by_id(*id) else {
+            cells.push(number_in_place(kit, *id, (right - x, bottom - y)).outside(layers));
+            at.push((x, y));
+            continue;
+        };
         let selected = matches!(state.selection, Some(Selection::InDeck(_, s, at)) if s == section.section && at == p);
         if selected {
             raised = Some(cells.len());
         }
         let name = format!("{TARGET}{word}:{p}");
         // In deep zen, the cards picked out to move together.
-        let own = zen::key(section.section, p);
         let selected = if zen.asleep() { zen.is_selected(own) } else { selected || zen.is_selected(own) };
         let shown = Shown {
             selected,
@@ -2389,18 +2429,8 @@ fn section_pane(
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
         let face = lean::leaning(face, &state.lean, (faces.shared_lights(), slot), &name, (true, selected));
         let face = if state.ringed == Some((section.section, p)) { ringed(kit, face) } else { face };
-        let mut layers = vec![zen.card_layer(faces.shared_lights(), slot, (of, p))];
-        let layer = zen.layer_of(own);
-        if layer > 0 {
-            highest = highest.max(layer);
-            layers.insert(0, Modifier::Above(layer));
-        }
         let is = Is::a(What::Item).called(&card.name).on(selected).place(p, ids.len());
         let is = is.hands(name.clone(), "Remove from the deck");
-        // While one group is seen alone, the cards of the others are faint.
-        if state.alone.is_some() && section.keying.of_cell.get(p).and_then(Option::as_ref) != state.alone.as_ref() {
-            layers.push(Modifier::Alpha(COVERED));
-        }
         cells.push(faces::targeted(face, name).is(is).outside(layers));
         at.push((x, y));
     }
