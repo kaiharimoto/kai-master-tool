@@ -436,9 +436,6 @@ class Swarms(private val h: NeueHolders) {
         return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck), reviewing = reviewing(d.campaign))
     }
 
-    /** Whether [campaign] waits for the person's review ([ForReview]). A unit started by hand is of no campaign. */
-    internal fun reviewing(campaign: String): Boolean = !campaign.startsWith(HAND) && ForReview.full(ForReview.held(draftsOf(campaign)))
-
     private fun settledState(outcome: JournalOutcome): String = when (outcome) {
         JournalOutcome.KEPT -> DraftState.KEPT
         JournalOutcome.UNDONE -> DraftState.UNDONE
