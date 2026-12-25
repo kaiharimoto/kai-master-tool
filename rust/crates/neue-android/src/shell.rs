@@ -208,7 +208,9 @@ pub fn run(app: &AndroidApp) {
         say(START, said);
     }
     if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
-        return stopped(app, why);
+        // A folder that was refused says why in whole sentences; a library that then did not open has SQLite's words.
+        let why = if root.is_ok() { format!("Your library could not be opened. It says: {why}.") } else { why.clone() };
+        return stopped(app, &why);
     }
     let state = &loaded.app.builder;
     say(
@@ -345,7 +347,7 @@ fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     }
     // A library that will not open stops the app before anything of the first start is written.
     let root = root.and_then(|root| match neue_store::start::opens(&root) {
-        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        Err(why) if neue_core::edition::SWITCHED => Err(neue_store::start::not_opened(&why)),
         _ => Ok(root),
     });
     let mut waited = Waited::default();

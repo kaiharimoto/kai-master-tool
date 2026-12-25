@@ -662,4 +662,57 @@ updated and a third joining empty. The first sync after the update was done 5.2 
   Rust app was done after 3.2 seconds, and the second time over it put its kept copy in a folder of its own (`before-1.3.7-2`).
 - **Found and mended**: a deck in a web lost its name in the builder's bar. Rust did not take the web's switcher (208 dp) off the room its actions
   are chosen by, so it kept every action and the name got 6 pixels in every window up to 1,480 wide. It folds them into More now, as Kotlin does.
-- *Not tried*: the way back from Settings › Backups, Windows, the Mac, the installers, Google Drive, WebDAV, and Ai at work.
+- **The way back from inside the app**, all of it by hand in the window: a day on the Rust app (a deck made, one deleted, one changed, a guide
+  gone, notes added, the look changed), Settings › Backups › Before this Neue › Put back, the app closed and opened. Every deck, setting and file
+  was as 1.3.7 left it, what was made since stayed, and what was replaced lay in `backups/replaced`, the day's library whole. 1.3.7 opened on it
+  with nothing changed, and the Rust app once more too.
+- **Asked for, and 1.3.7 opened before the Rust app was**: nothing goes back, as meant, and nobody had said so. The dialog and the row say now that
+  this Neue is to be opened once more first. The next kept copy then holds the day on the Rust app, and it is the one Settings offers; the first
+  stays in the folder.
+- *Not tried*: Windows, the Mac, the installers, Google Drive, WebDAV, and Ai at work.
+
+## The bugs from B500 up, read again
+
+25 December, over the base of `26301adb1`. [`bugs-500-up.tsv`](bugs-500-up.tsv) has the 79 rows whose state was in question: what the code of both
+apps does today, how serious, and where it was seen. The rest of the 369 say in so many words that they are mended wherever they were, and were not
+opened again. B619 (two of Kotlin's tests with random inputs), B703 and B704 (both open in part, and say so) were not looked at.
+
+- **Said open or half open, and mended**: B503, B515, B522, B538 (Rust), B551 (Kotlin), B603, B604, B607 (Rust), B609 and B611 (Kotlin), B629, B651,
+  B706, B826 (Kotlin), B1087.
+- **Said mended or only Kotlin's, and open**: B617 in Rust too, as nothing reads the other seat's moves aloud; B873 on Rust's own Lounge page.
+- **Said unknown for Kotlin, and open there by reading**: B502 for Prep alone (its webs are safe), B550, B558, B713, B716.
+
+The row of the deck's name, for the table under *Small*:
+
+| B1093 | In the Rust app a deck that belongs to a web lost its name in the builder's bar: it was 6 pixels wide in every window up to 1,480. The bar did not count the room the web's switcher takes, so it folded nothing into *More*. Seen in the window. | `neue-pages/src/pages/builder.rs` (`bar`); Kotlin's `builder/BuilderPage.kt` (`BuilderBar`) is right | Rust only. Mended: the switcher's 208 dp are taken off first, with a test at every width from 1,240 to 1,920 |
+
+## A full disk, met before the first start's copy
+
+Found by r67b-apps, reading: the library is asked after (`start::opens`) before anything of a first start, and on a disk so full that SQLite
+cannot make its log's index that answered "disk I/O error" and stopped the app. The copy's own sentence, with the size, was never reached. `opens`
+leaves it to that now, and a later start with no copy to make says that there is too little free space. The desk and Android say why a library did
+not open in the same words (`start::not_opened`), and a phone is told to make room "on this device", having no disk to name. Not run on Android:
+r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence. Where not
+even a new file can be made (no inode left; tried on such a file system) the first start says its sentence too. A later start says "unable to open
+database file" there: SQLite does not tell that from a folder that may not be written.
+
+## Prep, and what else is read once and written from then on (Kotlin, B502)
+
+For the release after 25 December's. What was changed in Prep before the stored document had been read stood in an empty one and was written over
+all of the person's. It is put with what is stored now, thing by thing (`PrepCodec.over`), and a first read that fails is made again until it does not
+fail, for the webs too (`KeepTrying.read`). `BeforeTheyAreReadTest`: a first read that fails with a game, an event and a web made meanwhile.
+What was changed early is still lost where the app closes before the read is done, as with the webs.
+
+The others, by reading:
+
+- **The settings and the builder's layout**: guarded (B573). A read that fails for another reason than a busy library is not made again: the settings
+  are then not written in that run, so nothing is lost, but the failure goes to the window. Open, small.
+- **The ladder, the site's state, the schedules, Mapper's presets and suites, the goldfish's files**: guarded; a file that cannot be read is never
+  written over. The site's file alone is written in place and not beside itself, so a power cut can leave half of it, which is then said and left.
+- **The seminars' list**: read anew from the files, and each seminar is written to its own; nothing is written from the list.
+- **The operator's**: its inbox is guarded (B737), and what was read of it falls to unread, the careful side. `operator/settings.json` is not: one
+  that is damaged, and not merely held, counts as empty and is written over with the newest change alone. Lost are Claude's own changes of thirty
+  days, which the 30-day law looks at; the log has them too. Open, small.
+- **`operator/hours.json`** (how long the app ran, for the measures) and **a World's `desk.json`** (where its windows stand): not guarded. Open, trifling.
+- **`sync`'s marks of the folders** (B834): marks that could not be read counted as none, and were made anew. Mended in both (B1100), as is
+  `operator/settings.json` (B1102). What is left of this list is B1103.

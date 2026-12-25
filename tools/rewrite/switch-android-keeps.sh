@@ -179,4 +179,45 @@ if adb shell dumpsys package "$id" | tr -d '\r' | grep -E "versionName=$(basenam
 else
   fail "the old APK went over the new one"
 fi
+
+# A phone with no room left as the new app is first opened: it says how much it needs, changes nothing, and opens once there is room.
+# The room is taken by one file of this script's, and given back whatever happens.
+full() {
+  local at=/data/data/$id filler=/data/local/tmp/neue-filler free was now words by
+  adb uninstall "$id" > /dev/null 2>&1
+  adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed anew"; return; }
+  adb shell am start -W -n "$door" > /dev/null
+  sleep 25
+  adb shell am force-stop "$id"
+  adb install -r "$rust" > /dev/null || { fail "Android refused the Rust app over the Kotlin one"; return; }
+  free=$(adb shell df /data | tr -d '\r' | awk 'NR == 2 { print $4 }')
+  if [ -z "$free" ] || [ "$free" -gt 8000000 ]; then skip "a full phone (free: ${free:-unknown} KB)"; return; fi
+  was=$(adb shell "md5sum $at/databases/kai_master_tool.db" | cut -d' ' -f1)
+  adb shell "dd if=/dev/zero of=$filler bs=1048576 2>/dev/null; dd if=/dev/zero bs=4096 >> $filler 2>/dev/null"
+  adb logcat -c
+  adb shell am start -W -n "$door" > /dev/null
+  sleep 15
+  shot 12-no-room
+  words=$(adb logcat -d -s NeueStart | tr -d '\r' | sed -n 's/.*the data is not opened: //p' | tail -1)
+  now=$(adb shell "md5sum $at/databases/kai_master_tool.db" | cut -d' ' -f1)
+  by=$(adb shell cat "$at/files/backups/taken-by.txt" 2> /dev/null)
+  adb shell rm -f "$filler"
+  sleep 5
+  case "$words" in
+    *"MB of free space"*) say "On a full phone it says: $words" ;;
+    *) fail "on a full phone it says no word of room: \`${words:-nothing}\`" ;;
+  esac
+  if [ -n "$was" ] && [ "$now" = "$was" ] && [ -z "$by" ]; then say "And the library is as the old app left it"; else fail "on a full phone something of the old app's data was changed (${by:-the library})"; fi
+  press "Close" 3 > /dev/null || adb shell am force-stop "$id"
+  adb shell am start -W -n "$door" > /dev/null
+  for _ in $(seq 60); do
+    by=$(adb shell cat "$at/files/backups/taken-by.txt" 2> /dev/null | tr -d '\r')
+    [ -n "$by" ] && break
+    sleep 1
+  done
+  shot 13-room-again
+  if [ -n "$by" ] && alive; then say "With room again it takes the data over and opens"; else fail "with room again it does not open"; fi
+}
+full
+adb shell rm -f /data/local/tmp/neue-filler
 exit $failed

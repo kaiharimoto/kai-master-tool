@@ -86,7 +86,7 @@ pub fn is_there(root: &DataRoot) -> Result<(), Stops> {
 
 /// Whether the library in `root` can be opened, asked of a file that is read and never written, before anything of a start is. None
 /// there is somebody new. One that is damaged is not refused: it is set aside ([`crate::set_aside`]), and a backup put in its place;
-/// nor is one with a write cut off beside it, which opening it settles; nor any where a way back was asked for, which may be the
+/// nor is one with a write cut off beside it, which opening it settles; nor one on a full disk; nor any where a way back was asked for, which may be the
 /// mending of it.
 ///
 /// # Errors
@@ -98,12 +98,16 @@ pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
         return Ok(());
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    match Connection::open_with_flags(path, flags).and_then(|library| schema::version(&library)) {
+    match Connection::open_with_flags(&path, flags).and_then(|library| schema::version(&library)) {
         Ok(version) if version > schema::VERSION => Err(OpenError::Newer { version }),
         Ok(_) => Ok(()),
         // Read only, SQLite will not settle what was cut off (`SQLITE_READONLY_ROLLBACK` and its like).
         Err(why) => match why.sqlite_error_code() {
             Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::ReadOnly) => Ok(()),
+            // Said by what comes next, which knows how much is needed: the copy of a first start, or the opening itself.
+            _ if crate::no_room(&why) => Ok(()),
+            // The same where not even a new file can be made: it is the log's index that would not open, and the library does.
+            Some(ErrorCode::CannotOpen) if path.is_file() && std::fs::File::open(&path).is_ok() => Ok(()),
             _ => Err(why.into()),
         },
     }
@@ -114,6 +118,17 @@ pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
 pub fn busy(why: &OpenError) -> bool {
     matches!(why, OpenError::Sqlite(why)
         if matches!(why.sqlite_error_code(), Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)))
+}
+
+/// Why the library did not open, as the person is told it.
+#[must_use]
+pub fn not_opened(why: &OpenError) -> String {
+    let why = match why {
+        why if busy(why) => "Another program has it open. Close that program, then open Neue again.".to_string(),
+        OpenError::Newer { version } => Stops::Newer(*version).to_string(),
+        why => format!("It says: {why}."),
+    };
+    format!("Your library could not be opened, and nothing was changed. {why}")
 }
 
 /// The start of `version` on `root`, which is held.

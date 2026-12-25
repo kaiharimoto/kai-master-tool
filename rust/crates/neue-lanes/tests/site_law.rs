@@ -34,6 +34,8 @@ const MAY: &[&str] = &[
     "neue-lanes/src/mutants/site.rs",
     "neue-lanes/src/site.rs",
     "neue-lanes/tests/coverage.rs",
+    // Names the file's path alone, among those whose sentences say the settings' old places until the switch.
+    "neue-lanes/tests/settings_places.rs",
     "neue-lanes/tests/site_law.rs",
     "neue-lanes/tests/sync_pins.rs",
     "neue-pages/src/pages/settings/site.rs",

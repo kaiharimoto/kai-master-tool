@@ -115,7 +115,7 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     fun load() {
         reading = true
         scope.launch {
-            val stored = deps.preferencesRepository.loadWebs()
+            val stored = KeepTrying.read("webs") { deps.preferencesRepository.loadWebs() }
             val made = early
             early = null
             reading = false

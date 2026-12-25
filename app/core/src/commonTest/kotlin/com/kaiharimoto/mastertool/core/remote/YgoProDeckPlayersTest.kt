@@ -146,6 +146,16 @@ var deckname = "@Ignister Maliss""""
         assertNull(PlayerPages.deckPage("<html>not a deck</html>", 1))
     }
 
+    /** The page is the web's: a name of any length is read or passed over, and takes no more stack than a short one. */
+    @Test
+    fun aDecksNameOfAnyLengthIsRead() {
+        fun page(name: String) = "var deckname = \"$name; var maindeckjs = '[900000001]';"
+        val long = "Lantern \\\"x\\\" ".repeat(20_000)
+        assertEquals("Lantern \"x\" ".repeat(20_000).trim(), PlayerPages.deckPage(page("$long\""), 7)?.name)
+        // With no end to it there is no name.
+        assertEquals("Deck 7", PlayerPages.deckPage(page(long), 7)?.name)
+    }
+
     @Test
     fun namesAndAddressesAreReadAsAPersonWritesThem() {
         assertEquals("/tournaments/by-player/Matthew+Cane", PlayerPages.playerPath(" Matthew  Cane "))
