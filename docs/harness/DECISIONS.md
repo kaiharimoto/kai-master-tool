@@ -1057,3 +1057,13 @@ decisions are at the top of each section, each with its date (UTC).
   both, what was added since the kept copy. It was found by playing the fortnight with cuts, and the release waits for its mend.
 - **A base may be pushed for the others with `[skip ci]`** while a Kotlin release's run is going, once clippy, Android's lint and the build are clean: it
   stops no run. Its own run is started by hand afterwards, and nothing of it goes to `main` before that run is green.
+- **neue-v1.3.6 and v1.5.12 are out** (25 December), from cd49bcd36, the second run after two that failed on tests alone. `main` is that commit.
+- **A recording of Kotlin's leaves out what the machine's pace writes.** A crew that works through a slow machine's whole suite says that its half an hour
+  is nearly gone, and a page read a field another test had left in the shared folder. Neither is an answer to what was asked, so the first is left out
+  of the recording and the second cleared before it. No recording changed.
+- **A wheel over the Builder's pool, or over Decks, may lay the page out twice**, since another card or row comes to stand under the still pointer. Every
+  other input lays a page out once, and the test says which.
+- **A seminar tells a deck's first save from another deck opened by its cards alone** (B924), not by its name, which a first save may change.
+- **What would change the search's choices waits for after the switch, all of it together** (B13, B97, and what is left of B57 and B58): it is a new
+  player on the ladder, and the ladder is played once for it.
+- **A named deck with no card in it is kept** when it is left with Auto save on, in both apps (B983). One nobody named and nobody put a card in is not.
