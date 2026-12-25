@@ -150,8 +150,8 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     let under = open.or_else(|| held(&slot).take().map(Under::from));
     app.shut::<Review>();
     app.with(|ai: &mut AiState, _| ai.under.extend(under));
-    let filed = report.map(|report| Filed::of(app, report));
-    puts(app, slot, Under { before: before.unwrap_or_default(), changes, filed });
+    let next = Under { before: before.unwrap_or_default(), changes, filed: report.map(|of| Filed::of(app, of)) };
+    puts(app, slot, next);
     true
 }
 
