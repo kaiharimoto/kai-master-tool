@@ -990,3 +990,12 @@ decisions are at the top of each section, each with its date (UTC).
 - **An improvement stands under *Open* until its release ships.** Entries 107 to 109 stood under *Done*.
 - **The questions somebody wrote for Shootout go only when their group stands in no set of the deck** (B761). Choosing another set of groups dropped those
   of the first for good, in both apps.
+- **A reader reads a branch as one difference from the lead's base, not commit by commit** (`git diff <base>..<tip>`). A merge on one branch had taken a
+  Kotlin policy of the guide's window and its test out again, and neither its commits nor its two readers showed it. The lead saw it at the join, and it
+  stands.
+- **The recordings of whole crews leave the day of the week out.** They had "Thursday" in them, and both apps' tests would have failed on any other day.
+- **A World's script has as deep a stack on an Intel Mac as on an Apple one** (B555): it went 7,800 calls deep there, not 10,000.
+- **The APK carries both 64-bit libraries**, packed (about 76 MB, worked out, not measured yet): what CI tries on its emulator is the file that is published.
+- **The first update to the Rust app is pressed by kai**, not by the operator. Before its first start the app copies the old data, and on a slow disk with
+  very many files that could outlast the two minutes the old app's script waits. Nothing would be lost: the old app would be put back.
+- **While that copy is made a window says so**, with how many files of how many. On a slow disk it can take a minute, and nothing stood on the screen.
