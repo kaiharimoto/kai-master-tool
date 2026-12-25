@@ -81,14 +81,22 @@ fn wordy(c: Option<&char>) -> bool {
     c.is_some_and(|c| kotlin::is_letter_code_point(u32::from(*c)) || kotlin::is_number_code_point(u32::from(*c)))
 }
 
-/// Where a name of these folded letters, standing as words, ends when it starts at `at`.
+/// Where a name of these folded letters, standing as words, one of it or more, ends when it starts at `at`.
 fn ends(text: &[char], name: &[u32], at: usize) -> Option<usize> {
     if at > 0 && wordy(text.get(at - 1)) {
         return None;
     }
     let end = at + name.len();
     let there = text.get(at..end)?;
-    (there.iter().zip(name).all(|(c, n)| folded(*c) == *n) && !wordy(text.get(end))).then_some(end)
+    if !there.iter().zip(name).all(|(c, n)| folded(*c) == *n) {
+        return None;
+    }
+    // "Herons", "Foxes": more than one of a card names it as well as one does.
+    let more = |letters: &[char]| {
+        let there = text.get(end..end + letters.len())?;
+        there.iter().zip(letters).all(|(c, n)| folded(*c) == folded(*n)).then_some(end + letters.len())
+    };
+    [more(&['e', 's']), more(&['s']), Some(end)].into_iter().flatten().find(|end| !wordy(text.get(*end)))
 }
 
 const OPEN: [char; 2] = ['[', '['];
@@ -140,6 +148,26 @@ impl Redactor {
             }
         }
         Redacted { text: out.into_iter().collect(), hidden }
+    }
+
+    /// `arriving(text)`: `text` as it stands while more of it comes, redacted: a name begun at its end waits until it is told
+    /// whether it is one, so the first words of a card's name are not read before the last ones make it a secret.
+    #[must_use]
+    pub fn arriving(&self, text: &str) -> String {
+        let chars: Vec<char> = text.chars().collect();
+        let names: Vec<Vec<u32>> = self.names.iter().map(|name| name.chars().map(folded).collect()).collect();
+        let longest = names.first().map_or(0, Vec::len);
+        let begun = |at: &usize| {
+            let end = &chars[*at..];
+            let begins =
+                |name: &Vec<u32>| name.len() > end.len() && end.iter().zip(name).all(|(c, n)| folded(*c) == *n);
+            !wordy(at.checked_sub(1).and_then(|before| chars.get(before))) && names.iter().any(begins)
+        };
+        let Some(from) = (chars.len().saturating_sub(longest)..chars.len()).find(begun) else {
+            return self.once(text).text;
+        };
+        let told: String = chars[..from].iter().collect();
+        self.once(told.strip_suffix("[[").unwrap_or(&told)).text
     }
 }
 

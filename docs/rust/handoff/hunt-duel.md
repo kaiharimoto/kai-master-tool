@@ -138,3 +138,17 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Open:**
   A take-back followed by another move can bring the cursor back to the number it was, and then a move on its way is not seen to be
   late. It needs the consent of both and a move in between: left.
+
+## A hot-seat, and Ai's seat
+
+- `neue-pages/tests/duel_hot_seat.rs` plays each duel twice by the same keys, presses and lines, the cards of the seat that is not
+  looking of one kind in the first and of another in the second. While none of them was seen, the two windows are one to the pixel and
+  in every word drawn, read aloud, by the pointer or in a note; and Ai's sixteen tools at the table answer alike, as does the copy of
+  the table a script is handed. The seat across acts too while the table is turned to it, and what it leaves behind is held to the
+  same. Ai's words are given its own card's name to say. Two ignored tests go on as long as `NEUE_SEAT_MINUTES` says.
+- Found: B227, B228, B229.
+- **There is no cover between turns, in either app.** *Tab* and the seat's button turn the table at once, so the next hand is on the
+  screen before the players have changed places. Nothing is said to be hidden there, so nothing was changed: it would be new, in one
+  app or both, and is for kai to want.
+- The window's title is the app's name alone, and the duel has no picture of its own to take.
+- Not looked at: the panel's own view of the duel's conversation, which shows Ai's words whole to whoever opens it, as in 1.3.5.
