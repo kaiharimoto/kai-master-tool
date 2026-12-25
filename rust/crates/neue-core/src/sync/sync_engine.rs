@@ -294,6 +294,15 @@ impl Pass<'_> {
         Ok(())
     }
 
+    /// One of its sides does not read here: nothing is made of it, and it is looked at again at every sync. What this device does
+    /// not hold is not agreed, or its absence would go out as a deletion.
+    fn waits(&mut self, path: &str) {
+        self.report.unread.push(path.to_string());
+        if !self.snapshot.contains_key(path) {
+            self.agreed.remove(path);
+        }
+    }
+
     fn put_blob(&mut self, hash: &str, bytes: &[u8]) -> Result<(), SyncError> {
         // One that stands there short was cut off as it was sent: it is sent again.
         let length = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
@@ -346,14 +355,18 @@ impl Pass<'_> {
             // A guide that does not read never takes the place of one that does.
             let keep = if self.snapshot.contains_key(path) { Some(self.current(path)?) } else { None };
             let Some(keep) = keep.filter(|k| guide_merge::read(rule, k).is_some()) else {
-                return Err(SyncError::said(format!(
-                    "Cannot read {path}. The original is still in the store. Check the guide on the other device."
-                )));
+                self.waits(path);
+                return Ok(());
             };
             self.recover(path, theirs)?;
             self.report.conflicts += 1;
             let now = self.now();
             return self.send(path, &keep, now);
+        }
+        // Settings and Prep are looked at by who holds them, and kept on the shelf.
+        if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(rule, b)) {
+            self.waits(path);
+            return Ok(());
         }
         self.install(path, bytes.as_deref())?;
         if bytes.is_some()
@@ -387,10 +400,9 @@ impl Pass<'_> {
             Step::Send { path, at, .. } => {
                 let bytes = self.current(&path)?;
                 let rule = self.engine.local.rule(&path);
-                if rule.is_guide() && guide_merge::read(rule, &bytes).is_none() {
-                    return Err(SyncError::said(format!(
-                        "Cannot read {path} on this device. Check the local file before syncing it."
-                    )));
+                if !sync_merges::reads(rule, &bytes) {
+                    self.waits(&path);
+                    return Ok(());
                 }
                 self.send(&path, &bytes, at)
             }
@@ -416,10 +428,16 @@ impl Pass<'_> {
         local_wins: bool,
         apart: bool,
     ) -> Result<(), SyncError> {
-        self.report.conflicts += 1;
         let mine = self.current(path)?;
         let theirs = self.fetch(remote)?;
         let rule = self.engine.local.rule(path);
+        let (here, there) = (sync_merges::reads(rule, &mine), sync_merges::reads(rule, &theirs));
+        // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.
+        if if rule.is_guide() { !here && !there } else { !here || !there } {
+            self.waits(path);
+            return Ok(());
+        }
+        self.report.conflicts += 1;
         match rule {
             ConflictRule::GuideBook | ConflictRule::GuideNotes => {
                 let began = match base.filter(|b| b.content().is_some()) {

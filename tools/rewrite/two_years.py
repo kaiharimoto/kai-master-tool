@@ -8,7 +8,7 @@ The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a le
 Rust's after its first sync. The first holds a made-up year (year.py, and here 40 decks' playbooks, proofs, marks, suggestions,
 brains and seminars, 12 webs and 400 games), and each of the others begins with nothing. Then, round after round until the time is out:
 
-  - each writes, changes and deletes things of every kind, at the same things more often than chance would have it
+  - each writes, changes, takes back and deletes things of every kind, at the same things more often than chance would have it
   - now and then a deck goes with everything kept for it, while another device writes in what is kept
   - some or all of them sync at the same moment, and something is written while a sync runs
   - with --late each has a copy of the synced folder of its own, as a cloud's program keeps one: what changed reaches the others in
@@ -116,6 +116,8 @@ class Copy(Device):
         if args.late:
             self.place = f"{base}/{self.name}/place"
         self.had, self.book, self.began = {}, {}, 0.0
+        # What it wrote last, which it may take back: the way to write it, what was there before, and what stands now.
+        self.last = None
 
     def tells(self, now, what):
         self.began = time.monotonic()
@@ -229,9 +231,9 @@ class Years:
         self.base = f"{args.folder}/fortnight/year-{letters}-{seed}{'-late' if args.late else ''}"
         self.now, self.tokens, self.wrong, self.rounds = T0, 0, [], 0
         self.wrote, self.over, self.files = {}, {}, set()
-        self.gone, self.kept, self.by, self.crossed, self.unseen = set(), set(), {}, False, []
+        self.gone, self.kept, self.by, self.crossed, self.unseen, self.back = set(), set(), {}, False, [], set()
         self.times = {"k": [], "r": []}
-        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "edits": 0}
+        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0}
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
         self.cloud = Cloud(self.r) if args.late else None
@@ -295,12 +297,37 @@ class Years:
         d.write(path, held, self.now)
         d.book[path] = held
         self.notes(d, path, before, held)
+        d.last = (path, None, before, held)
 
     def tell(self, d, path, what, after, **more):
         before = d.book.get(path)
         d.do(self.now, what, **more)
         d.book[path] = after
         self.notes(d, path, before, after)
+        d.last = (path, what, before, after)
+
+    def undoes(self, d):
+        """What `d` did last taken back, where nothing has come to it since: exactly what stood before stands again."""
+        if d.last is None:
+            return
+        (path, what, before, after), d.last = d.last, None
+        if before is None or after is None:
+            return
+        if what is None:
+            if d.read(path) != after:
+                return
+            self.file(d, path, before)
+        elif d.book.get(path) != after:
+            return
+        elif what == "deck":
+            deck = json.loads(before)
+            self.tell(d, path, what, before, id=path[6:-5], name=deck["name"], cards=deck.get("main", []))
+        else:
+            self.tell(d, path, what, before, text=before)
+        d.last = None
+        self.told["taken back"] += 1
+        self.back.add(path)
+        self.say(f"  {d.name} takes back what it did to {path}")
 
     # ---- what people do
 
@@ -523,12 +550,14 @@ class Years:
                 last = self.wrote[item] - self.over.get(item, set())
                 if holds not in last:
                     what = "gone" if holds is None else "back" if holds in self.over.get(item, set()) else "from nowhere"
-                    self.lost(path, f"{name} is {what}: {holds}, and what was last said of it {sorted(map(str, last))}")
+                    # What was gone back to is no change to one who never saw what came after, and went on from it.
+                    if path not in self.back:
+                        self.lost(path, f"{name} is {what}: {holds}, and what was last said of it {sorted(map(str, last))}")
                 elif holds is None and last != {None} and ident is None:
                     self.lost(path, f"{name} is gone, and {sorted(map(str, last - {None}))} was written by one who did not know")
                 if path.startswith("decks/"):
                     lost = [each for each in last if each is not None and each not in decks]
-                    if lost:
+                    if lost and path not in self.back:
                         self.lost(path, f"{name}: the version that ends in {lost} is gone")
             if path in KINDS and now.get(path) is not None:
                 lost = [i for i in parts(path, base.get(path)) if i not in there and (path, i) not in self.wrote]
@@ -576,7 +605,7 @@ class Years:
         r = self.r
         self.say(f"round {self.rounds}")
         base = dict(self.devices[0].book)
-        self.wrote, self.over, self.files, self.kept, self.by, self.crossed = {}, {}, set(), set(), {}, False
+        self.wrote, self.over, self.files, self.kept, self.by, self.crossed, self.back = {}, {}, set(), set(), {}, False, set()
         about = [self.any() for _ in range(3)]
         if r.random() < 0.3:
             self.now += MINUTE
@@ -584,7 +613,9 @@ class Years:
         for _ in range(r.randint(3, 25)):
             self.now += r.randint(1, 90) * MINUTE
             what = r.random()
-            if what < 0.85:
+            if what < 0.08:
+                self.undoes(r.choice(self.devices))
+            elif what < 0.85:
                 self.edit(r.choice(self.devices), r.choice(about) if r.random() < 0.6 else self.any())
             else:
                 some = self.devices if what < 0.95 else [r.choice(self.devices)]

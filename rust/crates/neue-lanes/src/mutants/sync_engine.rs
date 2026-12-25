@@ -4,6 +4,7 @@
 use super::Mutant;
 
 const JSON: &str = "crates/neue-core/src/sync/json_merge.rs";
+const MERGES: &str = "crates/neue-core/src/sync/sync_merges.rs";
 const ENGINE: &str = "crates/neue-core/src/sync/sync_engine.rs";
 const HASHED: &str = "crates/neue-core/src/sync/hash_order.rs";
 const HISTORY: &str = "crates/neue-core/src/sync/guide_history.rs";
@@ -186,5 +187,26 @@ pub const MUTANTS: &[Mutant] = &[
         from: "guide_history::of(path, &[previous, peer])",
         to: "guide_history::of(path, &[previous])",
         what: "an edit forgets the other's it was made over",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "ConflictRule::Reports => session_report::read_or_none(Some(text)).is_some(),",
+        to: "ConflictRule::Reports => true,",
+        what: "a file of reports that does not read is merged as an empty one",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(rule, b)) {",
+        to: "if false {",
+        what: "what does not read is written over what does",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if !self.snapshot.contains_key(path) {\n            self.agreed.remove(path);\n        }",
+        to: "",
+        what: "what waits in the store goes out as deleted",
     },
 ];

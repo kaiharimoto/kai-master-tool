@@ -339,7 +339,8 @@ fn report(r: &SyncReport) -> Value {
         r.presentation_peers,
         r.peer_names,
         r.nothing(),
-        r.aside
+        r.aside,
+        r.unread
     ])
 }
 

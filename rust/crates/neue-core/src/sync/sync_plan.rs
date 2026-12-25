@@ -118,10 +118,10 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
         let common = guide_history::common(path, b, r).into_iter().next();
         if guide_deck(path).is_none() && common.is_some() {
             // Two devices that settled the same two hold the same under two versions: what was made of either is made of both.
-            if common == guide_history::name(path, r) {
+            if common == guide_history::name(path, r) && !guide_history::gone_back(path, r, b) {
                 return Some(send(l));
             }
-            if !local_changed && common == guide_history::name(path, b) {
+            if !local_changed && common == guide_history::name(path, b) && !guide_history::gone_back(path, b, r) {
                 return take(false);
             }
         }

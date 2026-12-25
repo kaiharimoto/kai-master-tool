@@ -417,6 +417,8 @@ pub struct SyncReport {
     pub copies: i32,
     /// The files whose other version was put aside.
     pub aside: Vec<String>,
+    /// What waits, for one of its sides does not read here.
+    pub unread: Vec<String>,
     /// When.
     pub at: i64,
     /// The other devices that have synced, by name.

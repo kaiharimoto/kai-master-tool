@@ -113,6 +113,8 @@ pub trait Ways: Send + Sync {
     /// The app kept awake while the browser is out for a sign-in, said by a title and a line; or no longer
     /// (`Platform.keepAwake`). A phone would stop listening for the browser's answer; a desk has nothing to do.
     fn wait_awake(&self, _waiting: Option<(&str, &str)>) {}
+    /// A line for the app's log (`DiagnosticLog.note`).
+    fn log(&self, _line: &str) {}
 }
 
 /// What was found out of a place, set on the settings as they are by then: the person may have changed the rest meanwhile.
@@ -561,6 +563,13 @@ impl SyncCenter {
                 // A copy kept beside a deck goes out with the next.
                 if report.copies > 0 {
                     self.queue.offer(Request::Save);
+                }
+                // Said in the log as one begins to wait, not at every look.
+                let known = self.last.as_ref().map_or(&[][..], |last| &last.unread);
+                for path in report.unread.iter().filter(|path| !known.contains(path)) {
+                    if let Some(ways) = &self.ways {
+                        ways.log(&format!("sync: {path} cannot be read on one of its sides: it waits as it is"));
+                    }
                 }
                 if let Some(first) = report.aside.first() {
                     app.note(aside(first, report.aside.len()));
@@ -1098,15 +1107,43 @@ fn art(art: Art) -> String {
     }
 }
 
+/// What a file that travels is to the person, by its path.
+fn called(path: &str) -> String {
+    let within = |folder: &str| path.strip_prefix(folder);
+    if path == "ai/SOUL.md" {
+        "Ai's voice".to_string()
+    } else if let Some(skill) = within("ai/skills/") {
+        format!("Ai's skill \u{201c}{}\u{201d}", skill.split('/').next().unwrap_or(skill))
+    } else if within("ai/sessions/").is_some() {
+        "A conversation with Ai".to_string()
+    } else if within("present/").is_some() {
+        "A presentation".to_string()
+    } else if within("duel/replays/").is_some() {
+        "A replay".to_string()
+    } else if within("world/").is_some() {
+        "A file of Ai's World".to_string()
+    } else if within("effects/").is_some() {
+        "A card's effect".to_string()
+    } else {
+        format!("\u{201c}{path}\u{201d}")
+    }
+}
+
 /// What is said of the files changed on two devices, whose older version was put aside.
-fn aside(first: &str, count: usize) -> String {
+pub(super) fn aside(first: &str, count: usize) -> String {
     let what = match count {
-        1 => format!("\u{201c}{first}\u{201d} was"),
-        2 => format!("\u{201c}{first}\u{201d} and one other file were"),
-        n => format!("\u{201c}{first}\u{201d} and {} other files were", n - 1),
+        1 => format!("{} was", called(first)),
+        2 => format!("{} and one other file were", called(first)),
+        n => format!("{} and {} other files were", called(first), n - 1),
     };
     let rest = if count == 1 { "The other is" } else { "The others are" };
-    format!("{what} changed on two devices. The newer is in use. {rest} in {} in the data folder.", super::items::ASIDE)
+    // A phone has no folder to open.
+    let place = if cfg!(target_os = "android") {
+        "kept on this device".to_string()
+    } else {
+        format!("in {} in the data folder", super::items::ASIDE)
+    };
+    format!("{what} changed on two devices. The newer is in use. {rest} {place}.")
 }
 
 /// `describe(r)`.
@@ -1116,6 +1153,9 @@ fn describe(app: &App, r: &SyncReport) -> String {
         counted.iter().filter(|(n, _)| *n > 0).map(|(n, word)| format!("{n} {word}")).collect();
     if !r.recoveries.is_empty() {
         parts.push("guide originals kept in ai/guide-recovery".to_string());
+    }
+    if let Some(first) = r.unread.first() {
+        parts.push(format!("{} waiting, as they cannot be read ({first})", r.unread.len()));
     }
     let with = if r.devices.is_empty() {
         " No other device has synced here yet.".to_string()

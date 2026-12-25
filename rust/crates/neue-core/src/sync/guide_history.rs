@@ -125,6 +125,15 @@ pub fn common(path: &str, ours: &Version, theirs: &Version) -> Vec<String> {
     line(ours).into_iter().filter(|hash| theirs.contains(hash)).collect()
 }
 
+/// Whether `one`, whose content `other` was made of, is that content made again: the other was made of something newer that both
+/// came from too, so whoever made this went back to what stood before, and it is an edit like any.
+#[must_use]
+pub fn gone_back(path: &str, one: &Version, other: &Version) -> bool {
+    let own = name(path, one);
+    let (Some(ones), Some(others)) = (&one.guide, &other.guide) else { return false };
+    others.bases.iter().take_while(|hash| Some(*hash) != own.as_ref()).any(|hash| ones.bases.contains(hash))
+}
+
 /// `GuideHistory.diverge(a, b)`: two edits, neither made with the other in it.
 #[must_use]
 pub fn diverge(a: &Version, b: &Version) -> bool {

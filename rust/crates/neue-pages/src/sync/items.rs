@@ -36,7 +36,7 @@ pub(super) trait Window {
 }
 
 /// Where the older of two versions of a file is put when both were changed and it can be only one of them: on this device alone.
-pub(super) const ASIDE: &str = "sync/kept";
+pub(crate) const ASIDE: &str = "sync/kept";
 
 /// The folders that travel: each one's own, and the name its files go by.
 const FOLDERS: [(&str, &str); 8] = [

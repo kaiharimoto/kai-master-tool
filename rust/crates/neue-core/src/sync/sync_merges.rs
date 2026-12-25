@@ -19,8 +19,12 @@ use crate::ai::playbook::playbook::{self, Play, Playbook};
 use crate::ai::predict::predictions::{self, Prediction};
 use crate::ai::report::book::book_suggestions;
 use crate::ai::report::session_report;
+use crate::json::{self, Element};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map, Set};
+
+use super::guide_merge;
+use super::sync::ConflictRule;
 
 /// A set three ways, biased to keep: what both sides still hold of `base`, and what either added since.
 fn three_way<T: PartialEq + Clone>(base: &[T], mine: &[T], theirs: &[T]) -> Vec<T> {
@@ -106,7 +110,39 @@ pub(crate) fn takes_theirs<T: PartialEq>(base: Option<&T>, mine: &T, theirs: &T)
 /// `feedback(mine, theirs)`: every tap either side was given, once each by id, oldest first.
 #[must_use]
 pub fn feedback(mine: &str, theirs: &str) -> String {
-    feedback::write(&feedback::merge(&feedback::read(Some(mine)), &feedback::read(Some(theirs))))
+    // What this app does not read of it stays as it is, after what it does.
+    let passed = feedback::passed_by(Some(mine)).into_iter().chain(feedback::passed_by(Some(theirs)));
+    let mut passed = crate::ai::distinct(passed);
+    passed.sort_by(|a, b| kotlin::compare(a, b));
+    let mut out = feedback::write(&feedback::merge(&feedback::read(Some(mine)), &feedback::read(Some(theirs))));
+    for line in passed {
+        out.push_str(&line);
+        out.push('\n');
+    }
+    out
+}
+
+/// `reads(rule, bytes)`: whether they read as what `rule` merges. What does not, on either side, is never merged, written over or
+/// sent: it waits as it is, and everything else syncs (`docs/rust/BUGS.md`, B145, B146).
+#[must_use]
+pub fn reads(rule: ConflictRule, bytes: &[u8]) -> bool {
+    if matches!(rule, ConflictRule::Newer | ConflictRule::KeepBoth) {
+        return true;
+    }
+    let Ok(text) = std::str::from_utf8(bytes) else { return false };
+    match rule {
+        ConflictRule::Reports => session_report::read_or_none(Some(text)).is_some(),
+        ConflictRule::Predictions => predictions::read_or_none(Some(text)).is_some(),
+        ConflictRule::Playbook => playbook::read(Some(text), "").is_some(),
+        ConflictRule::Ledger => proven(text).is_some(),
+        ConflictRule::Schedules => schedules(None, text, text).is_ok_and(|out| out.is_some()),
+        ConflictRule::BrainMarks => sleep::read_marks(Some(text)).is_some(),
+        ConflictRule::BrainArchive => sleep::read_archive(Some(text)).is_some(),
+        ConflictRule::Suggestions => suggestions(None, bytes, bytes).is_ok_and(|out| out.is_some()),
+        ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
+        ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
+        _ => true,
+    }
 }
 
 /// `predictions(base, mine, theirs)`: every one either side said, once each by its id, a settled copy over an open one, in the

@@ -23,6 +23,7 @@ use neue_profile::DataRoot;
 
 use art::Art;
 use copies::Copies;
+pub(crate) use items::ASIDE;
 use items::{Changed, Items, Window};
 
 /// The library's mark taken off: what was agreed is no longer of it, and every place is met afresh, where nothing is deleted.

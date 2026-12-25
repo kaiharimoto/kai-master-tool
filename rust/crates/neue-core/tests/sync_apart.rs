@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{
-    LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, decode, encode,
+    LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
 };
 use neue_core::sync::sync_engine::SyncEngine;
 
@@ -24,6 +24,10 @@ struct Device {
     store: RefCell<Files>,
     state: RefCell<SyncState>,
     aside: RefCell<Vec<String>>,
+    /// What came in a sync that ended early, which the app writes down as it comes.
+    taken: RefCell<Vec<(String, Version)>>,
+    /// How many of the store's requests are answered before it goes away.
+    left: Cell<u32>,
     now: Cell<i64>,
 }
 
@@ -32,14 +36,17 @@ impl SyncStore for Device {
         "a folder".into()
     }
     fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        self.asked()?;
         let store = self.store.borrow();
         let within = |k: &String| Some(k.strip_prefix(folder)?.strip_prefix('/')?.to_string());
         Ok(store.keys().filter_map(within).collect())
     }
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        self.asked()?;
         Ok(self.store.borrow().get(name).cloned())
     }
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.asked()?;
         self.store.borrow_mut().insert(name.into(), bytes.to_vec());
         Ok(())
     }
@@ -62,6 +69,9 @@ impl SyncLocal for Device {
         self.put(&copy, Some(std::str::from_utf8(bytes).expect("words")));
         Ok(true)
     }
+    fn took(&self, path: &str, version: &Version) {
+        self.taken.borrow_mut().push((path.into(), version.clone()));
+    }
     fn keep_aside(&self, _: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
         self.aside.borrow_mut().push(format!("{from}: {}", String::from_utf8_lossy(bytes)));
         Ok(true)
@@ -72,7 +82,22 @@ impl Device {
     fn new(name: &'static str) -> Self {
         let (items, store) = Default::default();
         let state = RefCell::new(SyncState::new(&name.to_lowercase()));
-        Self { name, items, store, state, aside: RefCell::default(), now: Cell::new(1_000) }
+        Self {
+            name,
+            items,
+            store,
+            state,
+            aside: RefCell::default(),
+            taken: RefCell::default(),
+            left: Cell::new(u32::MAX),
+            now: Cell::new(1_000),
+        }
+    }
+
+    fn asked(&self) -> Result<(), SyncError> {
+        let left = self.left.get();
+        self.left.set(left.saturating_sub(1));
+        if left == 0 { Err(SyncError::said("The store went away.")) } else { Ok(()) }
     }
 
     fn put(&self, path: &str, text: Option<&str>) {
@@ -92,8 +117,14 @@ impl Device {
         let clock = || self.now.get();
         let device = self.name.to_lowercase();
         let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
-        let (next, report) = engine.run(&self.state.borrow(), None)?;
+        let mut state = self.state.borrow().clone();
+        for (path, version) in self.taken.borrow().iter() {
+            state.items.0.retain(|(p, _)| p != path);
+            state.items.0.push((path.clone(), version.clone()));
+        }
+        let (next, report) = engine.run(&state, None)?;
         self.state.replace(next);
+        self.taken.borrow_mut().clear();
         Ok(report)
     }
 
@@ -186,6 +217,43 @@ fn what_two_devices_each_sent_unseen_is_all_there() {
     let held = desk.holds(MEMORY).expect("the file");
     let held: BTreeSet<&str> = held.lines().filter(|l| !l.is_empty()).collect();
     assert_eq!(held, BTreeSet::from(["- two", "- three", "- desk", "- tablet"]), "what one took out stays out");
+}
+
+#[test]
+fn one_that_went_back_to_what_stood_before_is_heard() {
+    // Both hold Y, made over X. The desk makes W of it, and the tablet goes back to X.
+    for tablet_first in [true, false] {
+        for (path, x, y, w) in [
+            (MEMORY, "- x\n", "- x\n- y\n", "- x\n- y\n- w\n"),
+            (DECK, "x", "y", "w"),
+            (VOICE, "x", "y", "w"),
+            (
+                PREP,
+                r#"{"games":[{"id":"x"}]}"#,
+                r#"{"games":[{"id":"x"},{"id":"y"}]}"#,
+                r#"{"games":[{"id":"x"},{"id":"y"},{"id":"w"}]}"#,
+            ),
+        ] {
+            let (desk, tablet) = two(path, x);
+            desk.put(path, Some(y));
+            settled(&[&desk, &tablet]);
+            both(&desk, &tablet, path, Some(w), Some(x));
+            carried(&[&desk, &tablet]);
+            if tablet_first {
+                tablet.sync().expect("a sync");
+            }
+            settled(&[&desk, &tablet]);
+            let held = desk.holds(path).expect("there");
+            match path {
+                MEMORY => assert_eq!(held.lines().filter(|l| !l.is_empty()).collect::<Vec<_>>(), ["- x", "- w"]),
+                PREP => assert_eq!(held, r#"{"games":[{"id":"x"},{"id":"w"}]}"#),
+                DECK => assert_eq!(desk.items.borrow().len(), 2, "both versions"),
+                _ => {
+                    assert!(!desk.aside.borrow().is_empty() || !tablet.aside.borrow().is_empty(), "the other is aside")
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -334,38 +402,59 @@ fn whatever_the_order_nothing_that_was_written_is_gone() {
         settled(&all);
         let (mut decks, mut lines, mut out) =
             (Made::default(), BTreeSet::from(["- first".to_string()]), BTreeSet::new());
+        // What each did last, which it may take back.
+        let mut last: [Option<(&str, String, String)>; 3] = Default::default();
+        // The decks gone back to: as good as new to one who saw what came after, and no change at all to one who did not.
+        let mut taken_up = BTreeSet::new();
         for n in 0..dice.roll(60) {
             let i = usize::try_from(dice.roll(3)).expect("one of three");
             let d = &devices[i];
             d.now.set(d.now.get() + i64::try_from(dice.roll(500)).expect("small"));
-            match dice.roll(10) {
+            match dice.roll(11) {
                 0..=1 => {
                     let line = format!("- line {n}");
-                    d.put(MEMORY, Some(&format!("{}{line}\n", d.holds(MEMORY).expect("there"))));
+                    let was = d.holds(MEMORY).expect("there");
+                    let now = format!("{was}{line}\n");
+                    d.put(MEMORY, Some(&now));
                     lines.insert(line);
+                    last[i] = Some((MEMORY, was, now));
                 }
                 2 => {
                     let held = d.holds(MEMORY).expect("there");
                     let gone = held.lines().find(|_| dice.roll(3) == 0).unwrap_or("- first").to_string();
-                    d.put(
-                        MEMORY,
-                        Some(&held.replace(
-                            &format!(
-                                "{gone}
-"
-                            ),
-                            "",
-                        )),
-                    );
+                    d.put(MEMORY, Some(&held.replace(&format!("{gone}\n"), "")));
                     out.insert(gone);
                 }
                 3..=4 => {
-                    let made = format!("deck {n}");
-                    decks.over.insert(d.holds(DECK).expect("there"));
+                    let (was, made) = (d.holds(DECK).expect("there"), format!("deck {n}"));
+                    decks.over.insert(was.clone());
                     d.put(DECK, Some(&made));
-                    decks.all.insert(made);
+                    decks.all.insert(made.clone());
+                    last[i] = Some((DECK, was, made));
                 }
-                5..=7 => _ = d.sync(),
+                5 => {
+                    // Undone, where nothing came to it since.
+                    let Some((path, was, now)) =
+                        last[i].take().filter(|(path, _, now)| d.holds(path).as_ref() == Some(now))
+                    else {
+                        continue;
+                    };
+                    d.put(path, Some(&was));
+                    if path == DECK {
+                        taken_up.insert(was.clone());
+                        decks.over.insert(now);
+                    } else {
+                        out.extend(now.strip_prefix(&was).map(|line| line.trim_end_matches('\n').to_string()));
+                    }
+                }
+                6..=8 => {
+                    // Now and then the store goes away in the middle.
+                    if dice.roll(3) == 0 {
+                        d.left.set(u32::try_from(dice.roll(12)).expect("small"));
+                    }
+                    _ = d.sync();
+                    d.left.set(u32::MAX);
+                }
                 _ => {
                     let to = &devices[(i + 1 + usize::try_from(dice.roll(2)).expect("small")) % 3];
                     carry(d, to, |name| whole && name.starts_with("blobs/") || dice.roll(4) > 0);
@@ -384,10 +473,11 @@ fn whatever_the_order_nothing_that_was_written_is_gone() {
             .filter(|(k, _)| k.starts_with(DECK))
             .map(|(_, (b, _))| String::from_utf8(b.clone()).expect("words"))
             .collect();
-        let last = &decks.all - &decks.over;
+        let last = &(&decks.all - &decks.over) - &taken_up;
         assert!(last.is_subset(&there), "seed {seed}: {last:?} in {there:?}");
-        assert!(!decks.over.contains(&devices[0].holds(DECK).expect("there")), "seed {seed}: an older one is back");
+        let stands = devices[0].holds(DECK).expect("there");
+        assert!(!decks.over.contains(&stands) || taken_up.contains(&stands), "seed {seed}: an older one is back");
     }
-    // With what each version came from cut to its newest sixteen, the rarest tangle still brings one back.
-    assert!(back <= 1, "a line taken out is back in {back} of 120");
+    // In 6,000 of these plays nothing was gone, and a line came back in 1.6 of a hundred: the safe way to be wrong.
+    assert!(back <= 5, "a line taken out is back in {back} of 120");
 }

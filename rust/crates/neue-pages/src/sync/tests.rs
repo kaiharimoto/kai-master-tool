@@ -658,6 +658,95 @@ fn a_sync_folder_emptied_here_or_there_loses_nothing() {
     assert_eq!((pair.desk.decks(), pair.phone.decks()), (vec!["Moss".to_string()], vec!["Moss".to_string()]));
 }
 
+/// Each device's own copy of the place, and what each wrote carried to the other: a folder that some program keeps in sync.
+fn unseen(pair: &Pair, one: impl FnOnce(&Device), other: impl FnOnce(&Device)) {
+    let copy = tempfile::tempdir().expect("a folder");
+    let carried = |from: &Path, to: &Path, but: &str| {
+        for folder in ["blobs", "devices"] {
+            let (from, to) = (from.join("NeueMasterTool").join(folder), to.join("NeueMasterTool").join(folder));
+            std::fs::create_dir_all(&to).expect("a folder");
+            for file in std::fs::read_dir(from).expect("a folder").flatten() {
+                if !file.file_name().to_string_lossy().contains(but) {
+                    std::fs::copy(file.path(), to.join(file.file_name())).expect("carried");
+                }
+            }
+        }
+    };
+    carried(pair.folder.path(), copy.path(), "nothing");
+    one(&pair.desk);
+    other(&pair.phone);
+    pair.sync(&pair.desk);
+    let phones = pair.phone.sync(&FolderPlace::new(copy.path())).expect("a sync");
+    assert!(phones.sent > 0);
+    let desks = super::memory::on_disk(&pair.desk.root).expect("a state").device;
+    carried(copy.path(), pair.folder.path(), &desks);
+}
+
+#[test]
+fn two_versions_neither_had_seen_are_both_kept() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.write("ai/SOUL.md", "a voice");
+    pair.settle();
+    unseen(
+        &pair,
+        |desk| {
+            desk.deck("a", "Moss", &[1, 2]);
+            desk.write("ai/SOUL.md", "the desk's");
+        },
+        |phone| {
+            phone.deck("a", "Moss", &[1, 3]);
+            phone.write("ai/SOUL.md", "the phone's");
+        },
+    );
+    let report = pair.sync(&pair.desk);
+    assert_eq!((report.copies, report.aside), (1, vec!["ai/SOUL.md".to_string()]));
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["Moss", "Moss (from Desk)"], "one copy, though both settled it");
+    assert_eq!(pair.desk.read("ai/SOUL.md").as_deref(), Some("the phone's"));
+    let kept = pair.desk.root.files("sync/kept").expect("a folder");
+    let [kept] = kept.as_slice() else { panic!("{kept:?}") };
+    assert!(kept.starts_with("sync/kept/ai/SOUL (from Desk) "), "{kept}");
+    assert_eq!(pair.desk.read(kept).as_deref(), Some("the desk's"));
+    assert!(!pair.phone.holds().keys().any(|path| path.contains("kept")), "it stays on the device it was put aside on");
+}
+
+#[test]
+fn what_was_put_aside_is_said_by_its_name() {
+    let said = super::centre::aside;
+    assert_eq!(
+        said("ai/SOUL.md", 1),
+        "Ai's voice was changed on two devices. The newer is in use. The other is in sync/kept in the data folder."
+    );
+    assert!(
+        said("ai/skills/made-up/SKILL.md", 2).starts_with("Ai's skill \u{201c}made-up\u{201d} and one other file were")
+    );
+    assert!(said("present/p1.json", 4).starts_with("A presentation and 3 other files were changed on two devices."));
+    assert!(said("duel/ladder.json", 1).starts_with("\u{201c}duel/ladder.json\u{201d} was"));
+}
+
+#[test]
+fn what_does_not_read_waits_and_the_rest_goes_on() {
+    let pair = Pair::new();
+    pair.desk.write("ai/reports/a.json", "[]");
+    pair.desk.write("ai/guides/a.book.json", r#"{"title":"Moss","chapters":[]}"#);
+    pair.settle();
+    // Cut off on the desk, by a disk that was full.
+    pair.desk.write("ai/reports/a.json", "[{\"at\"");
+    pair.desk.write("ai/guides/a.book.json", "{\"title\"");
+    pair.desk.deck("a", "Moss", &[1]);
+    let report = pair.sync(&pair.desk);
+    assert_eq!(report.unread, ["ai/guides/a.book.json", "ai/reports/a.json"]);
+    pair.sync(&pair.phone);
+    assert_eq!(pair.phone.decks(), ["Moss"], "the deck went all the same");
+    assert_eq!(pair.phone.read("ai/reports/a.json").as_deref(), Some("[]"));
+    // Mended by hand, it goes on.
+    pair.desk.write("ai/reports/a.json", "[ ]");
+    pair.desk.write("ai/guides/a.book.json", r#"{"title":"Reed","chapters":[]}"#);
+    pair.settle();
+    assert_eq!(pair.phone.read("ai/reports/a.json").as_deref(), Some("[ ]"));
+}
+
 /// The place written to as a device with a newer app would write.
 fn newer(pair: &Pair, items: &[(&str, &str)]) {
     use neue_core::kotlinx::Map;

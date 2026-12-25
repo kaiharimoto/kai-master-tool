@@ -39,15 +39,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-plan",
         file: PLAN,
-        from: "if common == guide_history::name(path, r) {",
+        from: "if common == guide_history::name(path, r) && !guide_history::gone_back(path, r, b) {",
         to: "if common.is_none() {",
         what: "what the other's was made of comes back",
     },
     Mutant {
         lane: "sync-plan",
         file: PLAN,
-        from: "if !local_changed && common == guide_history::name(path, b) {",
-        to: "if false {",
+        from: "if !local_changed && common == guide_history::name(path, b) && ",
+        to: "if false && ",
         what: "one made of the very same content is taken for a conflict",
     },
     Mutant {
@@ -335,5 +335,19 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if out.insert(id_of(one)?, one).is_some() {",
         to: "if out.insert(id_of(one)?, one).is_some() && false {",
         what: "two things under one id are made one",
+    },
+    Mutant {
+        lane: "sync-plan",
+        file: HISTORY,
+        from: ".any(|hash| ones.bases.contains(hash))",
+        to: ".any(|_| false)",
+        what: "a device that went back to what stood before is not heard",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "let passed = feedback::passed_by(Some(mine)).into_iter().chain(",
+        to: "let passed = Vec::<String>::new().into_iter().chain(",
+        what: "a tap of a kind this app does not know is lost in a merge",
     },
 ];
