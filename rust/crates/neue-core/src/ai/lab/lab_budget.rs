@@ -106,7 +106,6 @@ pub fn on(day: &Day, today: &str) -> Day {
     }
 }
 
-/// Thousands parted by commas, a minus sign counted as a digit, as Kotlin's `chunked(3)` counts it.
 fn dollars(cents: f64) -> String {
     let d = cents.round_ties_even() / 100.0;
     let whole = double_to_long(d);
