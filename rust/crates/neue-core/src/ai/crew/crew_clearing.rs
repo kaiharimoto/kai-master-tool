@@ -17,7 +17,7 @@ use super::{crew_history, crew_review};
 
 use crate::ai::chat::Usage;
 use crate::ai::memory::ai_memory::safe_id;
-use crate::ai::swarm::campaign;
+use crate::ai::swarm::{campaign, campaign_log};
 use crate::ai::web::one_line;
 use crate::json::{self, Element};
 use crate::kotlin;
@@ -119,8 +119,20 @@ pub struct Around {
     pub open: bool,
     /// The record of what they wrote.
     pub writes: Writes,
-    /// It is of no campaign, or of one that is finished ([`finished`]).
-    pub finished: bool,
+    /// The campaign they are of ([`campaign_of`]).
+    pub campaign: Campaign,
+}
+
+/// How a conversation's crews stand to Heavy Swarm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Campaign {
+    /// They are of a campaign that may go on, or whose log does not say.
+    #[default]
+    Going,
+    /// They are of one the person has ended.
+    Ended,
+    /// They are of none.
+    None,
 }
 
 /// `wrote.json`, as it is on the disk.
@@ -155,7 +167,7 @@ pub fn judge(folder: &str, crews: &[Logged], around: &Around, now: i64) -> Vec<(
     crews.sort_by(|a, b| a.began.cmp(&b.began).then_with(|| a.run.cmp(&b.run)));
     let mut out: Vec<(String, Result<EndedCrew, Stays>)> = Vec::new();
     for crew in &crews {
-        let one = whole.and_then(|()| ended(folder, crew, now));
+        let one = whole.and_then(|()| ended(folder, crew, around.campaign, now));
         out.push((crew.run.clone(), one));
     }
     // One that does not read may name any task, whose transcript is then not known to be the others'.
@@ -178,7 +190,7 @@ fn conversation(around: &Around, now: i64) -> Result<(), Stays> {
     if around.open {
         return Err(Stays::Open);
     }
-    if !around.finished {
+    if around.campaign == Campaign::Going {
         return Err(Stays::Campaign);
     }
     match &around.writes {
@@ -288,15 +300,16 @@ fn entries(text: &str) -> Result<Vec<CrewEntry>, Stays> {
 }
 
 /// The line of one crew, once its own log tells that it ended thirty days ago and that nothing takes it up again.
-fn ended(folder: &str, crew: &Logged, now: i64) -> Result<EndedCrew, Stays> {
+fn ended(folder: &str, crew: &Logged, campaign: Campaign, now: i64) -> Result<EndedCrew, Stays> {
     let all = entries(crew.text.as_deref().ok_or(Stays::Unread)?)?;
     let last = all.iter().map(|e| e.at).max().ok_or(Stays::NotOver)?;
     if crew.began <= 0 || all.iter().any(|e| e.at <= 0) {
         return Err(Stays::Unread);
     }
     let s = crew_fold::fold(&all, true);
-    // The panel's own scouts have no profile, and their crew no other end than each of theirs.
-    let over = s.over || s.profile.is_none() && !s.tasks.is_empty();
+    // The panel's own scouts have no profile, and their crew no other end than each of theirs. Nor has a unit's of a campaign: it has
+    // no root to answer, and its log never says that its run is over.
+    let over = s.over || !s.tasks.is_empty() && (s.profile.is_none() || campaign == Campaign::Ended);
     let waits = |t: &TaskView| !t.state.ended() || t.state == TaskState::Stopped && t.resumable || t.ended_at.is_none();
     if !over || s.asking.is_some() || s.tasks.iter().any(waits) {
         return Err(Stays::NotOver);
@@ -419,17 +432,20 @@ pub fn folder_of(conversation: &str) -> String {
     safe_id(conversation)
 }
 
-/// Whether a conversation's `folder` is of no campaign, or of one the person has ended: every campaign its name may be of is
-/// stopped. `campaigns` are their folders, each with its file's words.
+/// The campaign a conversation's `folder` is of: ended where every campaign its name may be of is
+/// stopped, as its log says, for its own file is never written again (hunt/ai). `campaigns` are their folders, each with its log's
+/// words.
 #[must_use]
-pub fn finished(prefix: &str, folder: &str, campaigns: &[(String, Option<String>)]) -> bool {
+pub fn campaign_of(prefix: &str, folder: &str, campaigns: &[(String, Option<String>)]) -> Campaign {
     if !folder.starts_with(prefix) {
-        return true;
+        return Campaign::None;
     }
     let mut its =
         campaigns.iter().filter(|(id, _)| folder.starts_with(&format!("{prefix}{}-", safe_id(id)))).peekable();
-    its.peek().is_some()
-        && its.all(|(_, text)| campaign::read(text.as_deref()).is_some_and(|c| c.state == campaign::STOPPED))
+    let ended = |log: &Option<String>| {
+        campaign_log::fold(&campaign_log::read(log.as_deref()), &|_| String::new()).state == campaign::STOPPED
+    };
+    if its.peek().is_some() && its.all(|(_, log)| ended(log)) { Campaign::Ended } else { Campaign::Going }
 }
 
 const BEGINS: &str = "ended-";

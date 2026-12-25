@@ -8,7 +8,7 @@
 //! - A history goes here too once any device's line says that its crew was cleared, so that none comes back from a device that still had
 //!   it.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
@@ -93,7 +93,7 @@ impl Crews {
         if !may || safe_id(&looks.whose) != looks.whose || looks.whose.is_empty() {
             return None;
         }
-        let done = self.clear(&core::file(&looks.whose, now), now, stop);
+        let done = self.clear(&looks.whose, now, stop);
         if done.crews > 0 && !looks.told {
             looks.told = true;
             let _ = files.write(LOOKS, Some(&looks.words()));
@@ -111,20 +111,21 @@ impl Crews {
         Some(done)
     }
 
-    fn clear(&self, into: &str, now: i64, stop: &Stop) -> Cleared {
+    fn clear(&self, whose: &str, now: i64, stop: &Stop) -> Cleared {
+        let into = &core::file(whose, now);
         let files = &*self.0.files;
         let era = self.0.era.load(Ordering::SeqCst);
         let mut done = Cleared::default();
-        let known = match lines(files, true) {
+        // This device's own lines alone: what a file of another's says of a crew here never stands in for the line of ours (hunt/ai).
+        let mut known = match lines(files, |name| core::is_of(name, whose)) {
             Ok(lines) => lines,
             Err(why) => return Cleared { broke: Some(why), ..done },
         };
-        let mut known: HashSet<String> = known.into_iter().map(|line| line.id).collect();
         let campaigns: Vec<(String, Option<String>)> = files
             .list(swarm_paths::ROOT)
             .into_iter()
             .filter(|id| files.is_folder(&format!("{}/{id}", swarm_paths::ROOT)))
-            .map(|id| (id.clone(), files.read(&swarm_paths::campaign(&id))))
+            .map(|id| (id.clone(), files.read(&swarm_paths::log(&id))))
             .collect();
         let mut folders = files.list(crew_log::FOLDER);
         folders.sort_unstable();
@@ -163,7 +164,7 @@ impl Crews {
             }
         }
         // What another device cleared, or a device that had not heard of it sent again.
-        for crew in lines(files, false).unwrap_or_default() {
+        for crew in every(files) {
             let (folder, run) = (core::folder_of(&crew.conversation), safe_id(&crew.run));
             let log = format!("{}/{folder}/{run}.jsonl", crew_log::FOLDER);
             if files.size(&log).is_none() && !stop.stopped() && self.0.era.load(Ordering::SeqCst) == era {
@@ -177,7 +178,7 @@ impl Crews {
     #[must_use]
     pub fn cleared(&self, conversation: &str) -> Vec<EndedCrew> {
         let of = core::folder_of(conversation);
-        let mut out = lines(&*self.0.files, false).unwrap_or_default();
+        let mut out = every(&*self.0.files);
         out.retain(|crew| crew.conversation == of);
         out.sort_by_key(|crew| crew.began);
         out
@@ -210,27 +211,29 @@ fn judged(
         None if there || files.size(&record).is_some() => Writes::Unread,
         None => Writes::None,
     };
-    let around = Around { open, writes, finished: core::finished(PREFIX, folder, campaigns) };
+    let around = Around { open, writes, campaign: core::campaign_of(PREFIX, folder, campaigns) };
     let judged = core::judge(folder, &logs, &around, now);
     (logs, judged)
 }
 
-/// Every line kept, of every device's.
+/// Every line of the files `of` takes by their names, each crew once.
 ///
 /// # Errors
 ///
-/// With `all`, one of the files is there and does not read.
-fn lines(files: &dyn Files, all: bool) -> Result<Vec<EndedCrew>, String> {
-    let names = files.list(crew_history::FOLDER).into_iter().filter(|name| core::is_file(name));
+/// One of them is there and does not read.
+fn lines(files: &dyn Files, of: impl Fn(&str) -> bool) -> Result<Vec<EndedCrew>, String> {
     let mut texts = Vec::new();
-    for name in names {
-        match kept(files, &format!("{}/{name}", crew_history::FOLDER)) {
-            Ok(text) => texts.extend(text),
-            Err(_) if all => return Err(UNREAD.to_string()),
-            Err(_) => {}
-        }
+    for name in files.list(crew_history::FOLDER).into_iter().filter(|name| of(name)) {
+        texts.extend(kept(files, &format!("{}/{name}", crew_history::FOLDER)).map_err(|_| UNREAD.to_string())?);
     }
     Ok(core::all(texts.iter().map(String::as_str)))
+}
+
+/// Every line kept, of every device's, but for a file that does not read.
+fn every(files: &dyn Files) -> Vec<EndedCrew> {
+    let names = files.list(crew_history::FOLDER).into_iter().filter(|name| core::is_file(name));
+    let texts: Vec<String> = names.filter_map(|name| files.read(&format!("{}/{name}", crew_history::FOLDER))).collect();
+    core::all(texts.iter().map(String::as_str))
 }
 
 /// One crew cleared: its line in `into` first, then what is deleted of it, its log last. A transcript of a task that one of the crews
@@ -240,16 +243,16 @@ fn goes(
     into: &str,
     crew: &EndedCrew,
     stays: &BTreeSet<String>,
-    known: &mut HashSet<String>,
+    known: &mut Vec<EndedCrew>,
 ) -> Result<(), String> {
-    if !known.contains(&crew.id) {
+    if !known.contains(crew) {
         let line = core::line_of(crew).map_err(|why| why.what)?;
         files.append_line(into, &format!("{line}\n"))?;
         let there = kept(files, into)?.unwrap_or_default();
         if !core::read(&there).iter().any(|one| one == crew) {
             return Err("the line of a crew did not read back as it was written".to_string());
         }
-        known.insert(crew.id.clone());
+        known.push(crew.clone());
     }
     let at = format!("{}/{}", crew_log::FOLDER, crew.conversation);
     for task in crew.tasks.iter().map(|task| safe_id(&task.id)).filter(|task| !stays.contains(task)) {

@@ -1,6 +1,8 @@
 //! Which crews may be cleared (B814): each thing that keeps one, by itself, and the line kept of one.
 
-use neue_core::ai::crew::crew_clearing::{self as crew_clearing, Around, EndedCrew, Logged, Looks, Stays, Writes};
+use neue_core::ai::crew::crew_clearing::{
+    self as crew_clearing, Around, Campaign, EndedCrew, Logged, Looks, Stays, Writes,
+};
 use neue_core::ai::crew::crew_fold::{self, TaskState};
 use neue_core::ai::crew::crew_log;
 
@@ -45,7 +47,7 @@ fn log(text: &str) -> Logged {
 }
 
 fn free() -> Around {
-    Around { finished: true, ..Around::default() }
+    Around { campaign: Campaign::None, ..Around::default() }
 }
 
 fn one(text: &str, around: &Around) -> Result<EndedCrew, Stays> {
@@ -165,17 +167,31 @@ fn a_crew_stays_while_anything_its_conversation_wrote_waits() {
 #[test]
 fn an_open_crew_and_a_campaigns_stay() {
     assert_eq!(one(&whole(), &Around { open: true, ..free() }), Err(Stays::Open));
-    assert_eq!(one(&whole(), &Around { finished: false, ..free() }), Err(Stays::Campaign));
+    let of = |campaign| Around { campaign, ..free() };
+    assert_eq!(one(&whole(), &of(Campaign::Going)), Err(Stays::Campaign));
+    assert_eq!(Around::default().campaign, Campaign::Going, "what nobody asked is no end");
+    // A unit's log never says that its run is over: that its campaign ended is its end, and a task of it still has its own.
+    let unit = profile() + &task("a1", "done");
+    assert_eq!(
+        (one(&unit, &of(Campaign::None)), one(&unit, &of(Campaign::Ended)).is_ok()),
+        (Err(Stays::NotOver), true)
+    );
+    let cut = profile() + &task("a1", "stopped");
+    assert_eq!(one(&cut, &of(Campaign::Ended)), Err(Stays::NotOver));
     let campaign = |id: &str, state: &str| {
-        (id.to_string(), Some(format!(r#"{{"id":"{id}","name":"Moss","deck":"d","state":"{state}"}}"#)))
+        let line = |n, kind| format!("{{\"n\":{n},\"at\":{n},\"kind\":\"{kind}\"}}\n");
+        (id.to_string(), Some(line(1, "resumed") + &line(2, state) + "{\"n\":3,\"a"))
     };
-    let is = |folder: &str, all: &[_]| crew_clearing::finished("swarm-", folder, all);
-    assert!(is("s-1", &[]), "of no campaign");
-    assert!(is("swarm-a-u1-5", &[campaign("a", "stopped"), campaign("b", "running")]));
-    assert!(!is("swarm-a-u1-5", &[campaign("a", "running")]) && !is("swarm-a-u1-5", &[campaign("a", "paused")]));
+    let is = |folder: &str, all: &[_]| crew_clearing::campaign_of("swarm-", folder, all);
+    assert_eq!(is("s-1", &[]), Campaign::None);
+    assert_eq!(is("swarm-a-u1-5", &[campaign("a", "stopped"), campaign("b", "resumed")]), Campaign::Ended);
+    for state in ["resumed", "paused"] {
+        assert_eq!(is("swarm-a-u1-5", &[campaign("a", state)]), Campaign::Going);
+    }
     // Its campaign is not there, does not read, or may be another of nearly the same name.
-    assert!(!is("swarm-a-u1-5", &[]) && !is("swarm-a-u1-5", &[("a".into(), None)]));
-    assert!(!is("swarm-a-u1-5", &[campaign("a", "stopped"), campaign("a-u1", "running")]));
+    for all in [vec![], vec![("a".into(), None)], vec![campaign("a", "stopped"), campaign("a-u1", "resumed")]] {
+        assert_eq!(is("swarm-a-u1-5", &all), Campaign::Going);
+    }
 }
 
 #[test]

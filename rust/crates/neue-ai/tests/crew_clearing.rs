@@ -170,9 +170,9 @@ fn two_hundred(desk: &Desk) -> BTreeSet<String> {
             go.insert(format!("{id}/log-{began}"));
         }
     }
-    let moss = r#"{"id":"moss","name":"Moss","deck":"d","state":"running"}"#;
+    let moss = "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n";
     for (path, text) in [
-        ("ai/swarm/moss/campaign.json", moss),
+        ("ai/swarm/moss/log.jsonl", moss),
         ("ai/MEMORY.md", "- One.\n"),
         ("ai/playbooks/d.json", "{}"),
         ("ai/sessions/s-7.json", "{}"),
@@ -296,9 +296,16 @@ fn a_history_another_device_cleared_goes_here_and_does_not_come_back() {
     *held(&phone.room.time.0) = Some(NOW + DAY_MS);
     phone.clear();
     assert!(!phone.has(&history));
+    // A line of another's never stands in for one of this device's own: a folder copied to a second computer has both.
+    let own = format!("ai/{}", crew_clearing::file("abc", NOW));
+    phone.crew("s-1", OLD, &["a1"], true);
+    *held(&phone.room.time.0) = Some(NOW + 2 * DAY_MS);
+    assert_eq!(phone.clear().crews, 1);
+    assert!(phone.has(&own) && !phone.has(&format!("ai/crews/s-1/log-{OLD}.jsonl")));
+    phone.put(&history, "{}", OLD);
     // Its log here is this device's own to judge.
     phone.crew("s-1", OLD, &["a1"], false);
-    *held(&phone.room.time.0) = Some(NOW + 2 * DAY_MS);
+    *held(&phone.room.time.0) = Some(NOW + 3 * DAY_MS);
     phone.clear();
     assert!(phone.has(&history) && phone.has(&format!("ai/crews/s-1/log-{OLD}.jsonl")));
 }

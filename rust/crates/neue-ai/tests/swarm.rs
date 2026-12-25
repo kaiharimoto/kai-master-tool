@@ -23,6 +23,7 @@ use neue_ai::swarm::{Checked, Home, Local, Swarms, files};
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{Part, ToolResult};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
 use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
@@ -1042,7 +1043,7 @@ fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
 /// everything within a second with nothing written after.
 #[test]
 fn a_campaign_works_and_stop_ends_it_within_a_second() {
-    let bed = bed();
+    let mut bed = bed();
     bed.inside();
     let deck = "deck-whole";
     bed.brains.book(deck, Vec::new());
@@ -1098,6 +1099,28 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     // What was at work is queued again with its draft, for a later Go on.
     let view = bed.swarms.view(&other.id);
     assert!(view.queued().count() >= 1, "{:?}", view.units);
+
+    // Forty days on, the units that really ran are cleared, each with the line kept of it (B814).
+    bed.again();
+    let logs = || -> Vec<String> {
+        let folders = bed.files().list("crews").into_iter().filter(|name| name.starts_with("swarm-"));
+        let logs = folders.flat_map(|folder| {
+            let names = bed.files().list(&format!("crews/{folder}")).into_iter();
+            names
+                .filter(|name| name.starts_with("log-"))
+                .map(move |name| format!("{folder}/{name}"))
+                .collect::<Vec<_>>()
+        });
+        logs.collect()
+    };
+    let ran = logs();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a day").as_millis();
+    let now = i64::try_from(now).expect("a day") + 40 * DAY_MS;
+    *held(&bed.room.time.0) = Some(now);
+    let looks = Looks { since: 1, looked: now - DAY_MS, whose: "abc".into(), told: true };
+    bed.files().write(LOOKS, Some(&looks.words())).expect("kept");
+    let done = bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
+    assert!(!ran.is_empty() && done.crews == ran.len() && logs().is_empty(), "{done:?}: {ran:?}, {:?}", logs());
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
@@ -1951,4 +1974,37 @@ impl neue_ai::crews::reviews::Follows for Nobody {
     }
 
     fn undone(&self, _: &neue_core::ai::crew::crew_review::CrewWrite) {}
+}
+
+/// B814: a unit's crew stays while its campaign may go on, and is cleared once the person has ended it: `Swarms::stop` says so in the
+/// campaign's log, and its own file never does.
+#[test]
+fn the_crews_of_a_campaign_are_cleared_once_it_is_stopped() {
+    let bed = bed();
+    let c = bed.campaign("deck-old");
+    let now = 1_800_000_000_000;
+    let began = now - 60 * DAY_MS;
+    let entry = |n: i64, kind: &str, rest: &str| {
+        format!("{{\"seq\":{n},\"at\":{},\"from\":\"a1\",\"kind\":\"{kind}\"{rest}}}\n", began + n)
+    };
+    let log = entry(0, "profile", r#","text":"{\"id\":\"study\"}""#)
+        + &entry(1, "spawned", r#","text":"Read","role":"scout""#)
+        + &entry(2, "ended", r#","state":"done""#);
+    let path = format!("crews/swarm-{}-u-1-{began}/log-{began}.jsonl", c.id);
+    bed.files().write(&path, Some(&log)).expect("kept");
+    let looks = Looks { since: 1, looked: now - DAY_MS, whose: "abc".into(), told: true };
+    bed.files().write(LOOKS, Some(&looks.words())).expect("kept");
+    let clear = |day: i64| {
+        *held(&bed.room.time.0) = Some(now + day * DAY_MS);
+        bed.room.crews.clear_old(None, &Stop::new()).expect("a look")
+    };
+    let kept = clear(0);
+    assert_eq!((kept.crews, kept.stay.get(&Stays::Campaign)), (0, Some(&1)));
+    bed.log(&c.id, &line(2, 2, kinds::PAUSED));
+    assert_eq!(clear(1).crews, 0, "a pause is no end");
+    bed.swarms.stop(&c.id).expect("stopped");
+    let state = campaign::read(bed.files().read(&swarm_paths::campaign(&c.id)).as_deref()).expect("a campaign").state;
+    assert_ne!(state, STOPPED, "its file says nothing of it");
+    assert_eq!(clear(2).crews, 1);
+    assert!(bed.files().read(&path).is_none());
 }
