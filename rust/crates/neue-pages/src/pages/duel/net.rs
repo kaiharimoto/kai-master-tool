@@ -581,6 +581,8 @@ impl Duels {
                 self.problem = Some(format!("{them} would rather you did not take it back"));
             }
             Wire::SetWindows(set) => self.net.guest_windows.clone_from(&set.windows),
+            // Said again, it is nothing.
+            Wire::Look(look) if look.open == self.net.guest_looks => {}
             Wire::Look(look) => {
                 self.net.guest_looks = look.open;
                 self.send_update(app, self.net.host_asked.then_some(0));

@@ -404,6 +404,9 @@ impl LoungeHost {
             LoungeWire::End => self.end(session, &me, around),
             LoungeWire::AiSeat(w) => self.seat_ai(session, &me, &w, around),
             LoungeWire::AskAi(w) => self.ask_ai(session, &me, &w, around),
+            LoungeWire::Table(w) if matches!(w.wire, Wire::Look(_) | Wire::SetWindows(_)) => {
+                return self.own_table(session, &me, &w.wire, around);
+            }
             LoungeWire::Table(w) => self.table(session, &me, w.wire, around),
             LoungeWire::Bye => return self.gone(session, around),
             _ => {}
@@ -805,8 +808,7 @@ impl LoungeHost {
                 self.ended.insert(room_id.into(), (id, around.now));
                 let seconds = ENDS_MS / 1000;
                 let text = format!(
-                    "The game is over. If that was a slip, take it back within {seconds} seconds: Ctrl Z, or a tap with \
-                     two fingers."
+                    "The game is over. If that was a slip, take it back within {seconds} seconds: Ctrl Z, or /undo in the log."
                 );
                 return self.room_says(room_id, text, around);
             }
@@ -834,6 +836,31 @@ impl LoungeHost {
         self.kept.push((format!("Lounge \u{b7} {room} \u{b7} {}", names.join(" v ")), game));
     }
 
+    /// What a player sets for their own screen alone: how much waits for them, which nobody is sent, and their own Deck laid open
+    /// or shut, which they are answered. Said again, it is nothing: nobody has the table worked out for them by it.
+    fn own_table(&mut self, session: u64, me: &str, wire: &Wire, around: &Around<'_>) {
+        let Some((room, seat)) = self.lounge.seat_of(me).map(|(room, seat)| (room.id.clone(), seat)) else {
+            return self.send(session, no_move(0, "Sit down to play"));
+        };
+        let Some(t) = self.tables.get_mut(&room) else {
+            let why = "No duel is on at this table yet: both players get ready";
+            return self.send(session, no_move(0, why));
+        };
+        let seat = i32::try_from(seat).unwrap_or(0);
+        let look = match wire {
+            Wire::SetWindows(w) => return *t = t.set_windows(seat, &w.windows),
+            Wire::Look(look) => look.open.then(|| (t.game.header.id.clone(), seat)),
+            _ => return,
+        };
+        if self.looks.get(me) != look.as_ref() {
+            match look {
+                Some(at) => drop(self.looks.insert(me.to_string(), at)),
+                None => drop(self.looks.remove(me)),
+            }
+            self.send_table(&room, around, Some(me));
+        }
+    }
+
     fn table(&mut self, session: u64, me: &str, wire: Wire, around: &Around<'_>) {
         // Answered, whichever way: a move refused here can be asked again.
         let number = if let Wire::Intent(w) = &wire { w.seq } else { 0 };
@@ -848,7 +875,7 @@ impl LoungeHost {
             return self.send(session, no_move(number, why));
         };
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
-        if self.ai_moving(&room.id) && !matches!(wire, Wire::SetWindows(_) | Wire::Look(_)) {
+        if self.ai_moving(&room.id) {
             let name = around.ai.as_ref().map_or("Ai", |players| players.name());
             return self.send(session, no_move(number, format!("A moment: {name} is moving")));
         }
@@ -886,14 +913,6 @@ impl LoungeHost {
                     self.tell(&asker, no_move(0, why));
                 }
                 made.table
-            }
-            Wire::SetWindows(w) => t.set_windows(seat, &w.windows),
-            Wire::Look(w) => {
-                self.looks.remove(me);
-                if w.open {
-                    self.looks.insert(me.to_string(), (t.game.header.id.clone(), seat));
-                }
-                t.clone()
             }
             _ => return,
         };
@@ -950,15 +969,18 @@ impl LoungeHost {
             self.looks.remove(&id);
         }
         for room_id in std::mem::take(&mut self.dirty) {
-            self.send_table(&room_id, around);
+            self.send_table(&room_id, around, None);
         }
     }
 
-    fn send_table(&mut self, room_id: &str, around: &Around<'_>) {
+    /// The table sent to everybody at it, or to one of them alone.
+    fn send_table(&mut self, room_id: &str, around: &Around<'_>, one: Option<&str>) {
         let (Some(t), Some(room)) = (self.tables.get(room_id), self.lounge.room(Some(room_id))) else { return };
         let mut updates = Vec::new();
         for (session, id) in &self.sessions {
-            if self.lounge.member(id).is_none_or(|m| m.room.as_deref() != Some(room_id)) {
+            if one.is_some_and(|one| one != id)
+                || self.lounge.member(id).is_none_or(|m| m.room.as_deref() != Some(room_id))
+            {
                 continue;
             }
             let viewer = match room.seated(id).and_then(|seat| i32::try_from(seat).ok()) {
