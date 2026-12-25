@@ -392,3 +392,12 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   program lets go of them there too, so it is taken to be the system's count and not the app's hold. **That is worked out, not seen**: the
   night now prints `vmmap`'s summary on a Mac before the first close and at the end (`inside`), and nothing is held to it.
 - **Not met in this night**: cards' pictures (it has none; `soak.rs` with `NEUE_SOAK_WHOLE=1` is for those), and what grows by real time over hours.
+
+## Two that could close the Kotlin app from a guide (B34, the rest of B401)
+
+- **B34**: `BookMath` refuses a formula nested past 300, in the words Rust had. Before, `BookWriter`'s check of what Ai wrote ran out of its stack.
+  Where a formula is drawn, that was caught already and it was set as plain words.
+- **B401**: `BookProse.NUMBER` and `ChapterPass`' percentages end in `*+` in place of `*`: the same matches, without a call deeper for each part.
+  The test reads 20,000 numbers joined by commas, and ran out of its stack before.
+- **Two fixtures written with these are not of these**: `backup-paths` (`freeName`, B1064) and `guide-export` (a chapter whose name only begins with "swarm")
+  stood behind their exporters at `330065ae54`, so `ParityFixturesTest` would have failed there. Rust gives the new answers.

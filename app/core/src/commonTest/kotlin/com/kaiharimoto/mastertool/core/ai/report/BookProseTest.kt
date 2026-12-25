@@ -149,4 +149,10 @@ class BookProseTest {
         val kept = call(GuidePages.stamp(chapter))
         assertTrue(kept.ok, kept.message)
     }
+
+    @Test
+    fun aChapterOfThousandsOfNumbersIsReadToItsEnd() {
+        val many = List(20_000) { "1" }.joinToString(",")
+        assertEquals(listOf(many, "0.1494", "658,008", "3"), BookProse.numbers("$many, then 0.1494 of 658,008. And 3."))
+    }
 }
