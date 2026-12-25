@@ -606,22 +606,25 @@ impl Sheet<'_> {
         let kit = self.kit;
         let kept = self.library.tag.as_deref();
         let mut said = Vec::new();
-        for (i, tag) in self.library.tags(at).iter().enumerate() {
-            if i > 0 {
-                said.push(kit.words(" \u{b7} ", false, true));
-            }
+        let tags = self.library.tags(at);
+        for (i, tag) in tags.iter().enumerate() {
             let chosen = kept == Some(tag.as_str());
             let role = if chosen { Role::TextMedium } else { Role::Text };
             let words = kit.nu_text(tag, role, kit.colors.ink, Some(1), TextAlign::Left);
-            said.push(match id {
+            let mut words = vec![match id {
                 Some(id) => {
                     let press = Press::new(format!("{TAG}{i}:{id}"));
                     words.pressing(press.caption(if chosen { "Clear" } else { "Filter" }))
                 }
                 None => words,
-            });
+            }];
+            if i + 1 < tags.len() {
+                words.push(kit.words(" \u{b7} ", false, true));
+            }
+            said.push(Node::row(0, Bias::CENTER, words));
         }
-        Node::row(0, Bias::CENTER, said)
+        // On to a second line where one has no room for them: the last was cut to nothing (B958).
+        Node::flow(0, Along::Start, 0, said)
     }
 
     /// How wide the tags' column is in a list `width` pixels wide: half of what the covers, the counts and the date leave.
