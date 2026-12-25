@@ -57,6 +57,8 @@ fun CrewStartDialog(ai: AiState) {
     var effectCards by remember(p) { mutableStateOf("") }
     // Nothing from outside the app (IMPROVEMENTS #74): the person's, never a preset's or a proposal's; off by default.
     var insideOnly by remember(p) { mutableStateOf(false) }
+    // Why the last press began nothing: the dialog stays, with what was written in it (B674).
+    var refused by remember(p) { mutableStateOf<String?>(null) }
     // The form read by core (CrewForm): a profile the engine can hold, or why not — never a quiet default.
     val connection = ai.prefs.connection
     // Each agent's model as its route resolves now (O.3c): said, priced or "price unknown", before the person starts.
@@ -98,10 +100,13 @@ fun CrewStartDialog(ai: AiState) {
             Action("Start the swarm", {
                 val profile = read.profile
                 if (profile != null) {
-                    close()
-                    // What each route came to as the person said yes, to say next time if it moves.
-                    ai.files.write(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)), whole = true)
-                    ai.startCrew(brief, profile)
+                    // An answer can begin between what is drawn and the press.
+                    refused = if (ai.startCrew(brief, profile) != null) null else NOT_BEGUN
+                    if (refused == null) {
+                        close()
+                        // What each route came to as the person said yes, to say next time if it moves.
+                        ai.files.write(Routes.SEEN_PATH, Routes.writeSeen(seen + (profile.name to models)), whole = true)
+                    }
                 }
             }, primary = true, enabled = why == null, reason = why)
         },
@@ -121,7 +126,7 @@ fun CrewStartDialog(ai: AiState) {
                     else -> Unit
                 }
                 // Why Start is closed, said under the budget it is about.
-                read.refusal?.takeIf { brief.isNotBlank() }?.let { Words(it) }
+                (refused ?: read.refusal)?.takeIf { brief.isNotBlank() }?.let { Words(it) }
                 Words(
                     "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. " +
                         "What a run used is never refunded: Undo takes back what it wrote, not what it spent.",
@@ -211,6 +216,9 @@ fun CrewStartDialog(ai: AiState) {
         }
     }
 }
+
+/** Said in the dialog when Start began nothing; what it needs is there still. */
+private const val NOT_BEGUN = "It has not started: an answer was under way. Your words are kept here. Press Start again once it is done."
 
 private fun presetName(id: String): String = when (id) {
     RunProfile.STUDY -> "Study this deck"
