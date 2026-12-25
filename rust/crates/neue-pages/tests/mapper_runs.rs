@@ -410,6 +410,8 @@ fn a_kept_line_opens_as_a_replay_that_is_not_kept() {
     // On a deck without its card the hand cannot be dealt, and that is said.
     let starter = line.starter()[0];
     app(&mut w).builder.deck.main.retain(|c| c.0 != starter);
+    // What the cut breaks is said as it is made.
+    w.settled();
     on(&mut w, |m, app, deck| m.replay(app, &line, deck));
     until(&mut w, "the refusal", |w| mapper(w).opening().is_none());
     assert!(w.mentions("The line could not be played: The hand could not be dealt again: "), "{:?}", w.said());

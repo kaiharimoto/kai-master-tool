@@ -70,6 +70,7 @@ pub mod companion;
 pub mod covers;
 pub mod crop_marks;
 pub mod cursor;
+mod cuts;
 pub mod deck_files;
 mod decklist_pdf;
 pub mod decode;

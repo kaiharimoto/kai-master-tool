@@ -301,7 +301,12 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
 }
 
 /// `foldIntoWeb`: a deck that joins a web takes its notes there, where the web's own are.
-fn fold_into_web(app: &App, deck: &str, name: &str, of: &neue_core::stored::generated::DeckWeb) -> Result<(), String> {
+pub(crate) fn fold_into_web(
+    app: &App,
+    deck: &str,
+    name: &str,
+    of: &neue_core::stored::generated::DeckWeb,
+) -> Result<(), String> {
     let Some(notes) = files::read(app, &ai_memory::path(MemoryKind::Deck, Some(deck))) else { return Ok(()) };
     let notes = ai_memory::parse(&notes);
     if notes.entries.is_empty() {
