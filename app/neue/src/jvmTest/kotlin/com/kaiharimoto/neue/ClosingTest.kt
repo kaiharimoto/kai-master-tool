@@ -73,9 +73,12 @@ class ClosingTest {
     @Test
     fun aConversationSavedAsTheAppClosesIsKept() = onTheWindow { h ->
         val turns = listOf(ChatTurn.user("How many lanterns?"), ChatTurn.assistant("There are three."))
-        h.ai.commit(AiSession("s-closing", turns = turns.take(1)))
-        h.ai.commit(AiSession("s-closing", turns = turns))
-        h.closing()
+        // On the thread Ai's saves are made on, as the window closes: held by the close, it writes none of them.
+        withContext(Dispatchers.Main) {
+            h.ai.commit(AiSession("s-closing", turns = turns.take(1)))
+            h.ai.commit(AiSession("s-closing", turns = turns))
+            h.closing()
+        }
         assertEquals("There are three.", assertNotNull(h.ai.files.loadSession("s-closing")).turns.last().text)
     }
 
