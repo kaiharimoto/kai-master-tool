@@ -476,4 +476,8 @@ Where r64b joins r710a, `ConflictRule.SHOOTOUT` needs its line in the engine's l
 last two it compiles and hands are merged key by key, or a torn file stands for a whole one.
 Should: a file of hands that does not read is still taken for none by Shootout itself, and written over.
 
-Expected: r76b's; the join of r64b with r710a, if asked.
+**r64b's seven, at `3e8dc2781`.** Yes to B634 `e338d0dd1`, B647 `706d212ac`, B630 with B633 `a5e348565`/`fdae2d024`, the
+file of judged hands `d2aec5560`/`3e8dc2781`, and B646 with B625 in `ae4c8fb4d`. Not yet to B626 in the same commit: one must
+is with r64b. 29 Kotlin tests pass and eight planted mistakes were each caught; Rust's tests of what it touches pass.
+
+Expected: r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
