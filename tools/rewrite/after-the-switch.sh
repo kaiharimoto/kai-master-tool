@@ -35,6 +35,8 @@ from tree import *
 
 if not Path("fixtures/SWITCHED").is_file():
     stop("fixtures/SWITCHED is not there: tools/rewrite/switched.sh comes first")
+if "as_the_studio" in Path("rust/crates/neue-pages/src/places.rs").read_text():
+    stop("the pages' tests still say Kotlin's names of places: tools/rewrite/true-words.sh comes first")
 
 # ---- what the Rust app carries ------------------------------------------------------------------------------------------
 

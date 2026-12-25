@@ -20,6 +20,8 @@ if [ ! -e fixtures/SWITCHED ]; then
     kept whole
     bash tools/rewrite/switched.sh --do-it
     kept switched
+    bash tools/rewrite/true-words.sh --words-only
+    kept words
 fi
 bash tools/rewrite/after-the-switch.sh --do-it
 python3 - <<'P'

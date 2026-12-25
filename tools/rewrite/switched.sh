@@ -12,6 +12,8 @@
 #   cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
 #   cargo test --workspace && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
 #
+# Then, committed and green: `tools/rewrite/true-words.sh --do-it`, which draws again what was drawn with Kotlin's words.
+#
 # When the way back is closed, `after-the-switch.sh` takes `app/` out.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -19,7 +21,7 @@ cd "$root"
 
 [ ! -e fixtures/SWITCHED ] || { echo "switched: fixtures/SWITCHED is there: it has been run" >&2; exit 1; }
 if [ "${1:-}" != "--do-it" ]; then
-    sed -n '2,16p' "$0"
+    sed -n '2,18p' "$0"
     exit 2
 fi
 [ -z "$(git status --porcelain)" ] || { echo "switched: the tree has changes of its own. Commit them first" >&2; exit 1; }
@@ -199,7 +201,7 @@ for page in Path("docs/areas").iterdir():
 for page in Path(START).glob("*.md"):
     page.write_text(page.read_text().replace("](CLAUDE.md", "](../../../CLAUDE.md").replace("](areas/", "](../../areas/"))
 git("add", "-A")
-print("switched: the Rust app is held by its own kept answers. Look at `git status`, then check it as the head of this script says.")
+print("switched: the Rust app is held by its own kept answers. Look at `git status`, then check it as the head of this script says, and then true-words.sh.")
 P
 (cd rust && cargo fmt --all)
 git add -A
