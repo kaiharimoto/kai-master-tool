@@ -9,6 +9,7 @@ mod memory;
 mod queue;
 mod seen;
 mod shelf;
+mod stores;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -22,6 +23,7 @@ use neue_profile::DataRoot;
 
 use art::Art;
 use items::{Changed, Items, Window};
+use stores::Stores;
 
 /// The library's mark taken off: what was agreed is no longer of it, and every place is met afresh, where nothing is deleted.
 ///
@@ -109,16 +111,24 @@ fn met(
     if memory::resume(who.root, &mut state, at, &mark) {
         items.agrees.replace(Some(mark.clone()));
     }
+    let stores = Stores::begin(who.root, &state.items).map_err(SyncError::Said)?;
+    let afresh = stores.forget_lost(&mut state);
+    items.stores.replace(Some(stores));
     let clock = || (who.clock)();
     let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
     let (next, report) = engine.run(&state, known)?;
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again.
-    if next.items != agreed || state.last_sync == 0 {
+    if next.items != agreed || state.last_sync == 0 || afresh || !Stores::settled(who.root, &agreed) {
         let again = crate::library::new_id();
         memory::write(who.root, &next, at, &again, &set_aside).map_err(SyncError::Said)?;
         window.mark_again(&mark, &again)?;
+        let stores = items.stores.borrow();
+        stores
+            .as_ref()
+            .map_or(Ok(()), |stores| stores.write(who.root, &agreed, &next.items))
+            .map_err(SyncError::Said)?;
     }
     memory::settled(who.root);
     Ok(report)

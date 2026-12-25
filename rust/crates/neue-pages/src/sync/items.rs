@@ -22,6 +22,7 @@ use super::art::{self, Art};
 use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
+use super::stores::Stores;
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
 
 /// What the sync's thread asks of the window. Each waits for its answer.
@@ -36,7 +37,7 @@ pub(super) trait Window {
 }
 
 /// The folders that travel: each one's own, and the name its files go by.
-const FOLDERS: [(&str, &str); 8] = [
+pub(super) const FOLDERS: [(&str, &str); 8] = [
     ("ai", "ai/"),
     ("custom-art", "art/"),
     ("present", "present/"),
@@ -48,7 +49,7 @@ const FOLDERS: [(&str, &str); 8] = [
 ];
 
 /// Whether `rel`, below `folder`, travels at all, by its name (`snapshot`'s filters).
-fn travels(folder: &str, rel: &str) -> bool {
+pub(super) fn travels(folder: &str, rel: &str) -> bool {
     match folder {
         "ai" => !paths::ai_private(rel) && !rel.starts_with("courses/"),
         "present" => paths::take_syncs(rel),
@@ -87,6 +88,8 @@ pub(super) struct Items<'a> {
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<String>>,
+    /// The folders as the sync began with them.
+    pub stores: RefCell<Option<Stores>>,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -105,6 +108,7 @@ impl<'a> Items<'a> {
             waiting: Cell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
+            stores: RefCell::default(),
             found: RefCell::default(),
             clock,
         })
@@ -166,6 +170,9 @@ impl<'a> Items<'a> {
                 };
                 out.insert(path, item);
             }
+        }
+        if self.stores.borrow().as_ref().is_some_and(|stores| !stores.stand(&self.root)) {
+            return Err(SyncError::said("A folder on this device changed while it was read. Sync again."));
         }
         Ok(out)
     }

@@ -18,7 +18,7 @@ use super::*;
 /// The Kotlin app's database, by its own name.
 const KOTLIN: &str = "kai_master_tool.db";
 
-fn copy(from: &Path, to: &Path, (was, name): (&str, &str)) {
+pub(super) fn copy(from: &Path, to: &Path, (was, name): (&str, &str)) {
     std::fs::create_dir_all(to).expect("a folder");
     for entry in std::fs::read_dir(from).expect("a folder").map(|entry| entry.expect("a file")) {
         let own = entry.file_name().into_string().expect("a name");

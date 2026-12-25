@@ -29,6 +29,13 @@ Nothing here is released, and no workflow was started.
 - **B183, both apps.** Kotlin deleted every deck on the other device when its own database was gone (`SyncAfterDamageTest`, four tests that failed
   first, `e5e9b25fd`). It marks the library now as Rust does, by the same row and file. Rust went by an agreement whose library was lost before
   its first start, and by one whose webs Kotlin had set aside: both mended. `stores.sh --sync` holds, Kotlin to Rust to Kotlin.
+- **B834, both apps: the same for the files.** With one of 14 kinds of folder gone (Ai's memory, notes of decks, playbooks, evidence, guides,
+  conversations, own pictures, presentations, replays, combos, worlds, Shootout, deck versions, effects), or made again empty, the next sync deleted
+  its files on the other device; with an older copy put back it undid what was written there since. Each folder has a mark now (`.agreed`, and
+  `sync/folders.json`), the same in both apps: `SyncStores.kt` and `sync/stores.rs`, held by `GoneStoresTest` and `tests/gone.rs`. Webs and Prep go
+  with the library, whose mark held them already: a test each. What a person deletes is still deleted everywhere, Forget everything too.
+  **Not told apart:** one single file gone or older, which reads as deleted or edited. A folder lost before its first marked sync is known only
+  if it is wholly missing, and not where it is Ai's (Forget everything used to take those away whole).
 - **B643 is closed**: `c94041bb6` and `d99f557dd` are in neue-v1.3.4 and v1.5.11, and Rust has had its own since R7.10b.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
