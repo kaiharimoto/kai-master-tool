@@ -35,7 +35,7 @@ pub fn deck_of(reference: i32) -> Option<(i32, i32)> {
 }
 
 /// `MOST`: the most cards in the decks of one table, two of the largest that are opened.
-const MOST: i64 = 2 * Deck::MOST as i64;
+const MOST: usize = 2 * Deck::MOST;
 
 /// The mirror being built: its cards and what the viewer knows, in the order they came.
 struct Mirror {
@@ -133,7 +133,8 @@ fn table<V>(entries: Vec<(i32, V)>) -> Vec<(i32, V)> {
 ///
 /// A deck of fewer than no cards, or more in the decks than decks hold (`DuelMirror.refusal`, which Kotlin asks first).
 pub fn state(v: &DuelView, names: &[String]) -> Result<DuelState, Thrown> {
-    if v.seats.iter().map(|sv| i64::from(sv.deck)).sum::<i64>() > MOST {
+    let decks = v.seats.iter().map(|sv| usize::try_from(sv.deck).unwrap_or_default());
+    if decks.fold(0, usize::saturating_add) > MOST {
         return Err(Thrown { what: "more cards than decks hold" });
     }
     let mut m = Mirror { viewer: v.viewer, cards: Vec::new(), seen: Vec::new() };
