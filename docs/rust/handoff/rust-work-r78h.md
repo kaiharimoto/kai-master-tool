@@ -356,3 +356,16 @@ was written by itself before it, in both, and says nothing of the update. *Not s
 **A crash with a deck unsaved, in the Kotlin app** (B996) is rel-installs' `tools/android/crash-keeps.sh`, last in `android-smoke.yml`. One of mine in
 `rehearse-update.sh` (e5aef82c3) was written in the same minutes and is taken out again; what it asked beyond theirs is in theirs. This branch has
 release-prep/installs joined at 7f52aa051. Git joins the two without a conflict and leaves `keepAll()` twice in `NeueHolders.kt`: one goes.
+
+**The app on Android 8 to 16** (the lead, 25 December; every walk before it was on Android 14). `versions.py`, on day.py's own phone, eight jobs of
+`rust-android-day.yml` where `versions` is ticked, never on a push: API 26, 28, 30, 33, 35 and 36, and a tablet on 28 and 36. It looks at the
+surface, the page between the bars, Back by its key and by a swipe, a field over the keyboard, Settings, the duel and its dialog, lying down, the
+picker, Ai out of sight with its notification, the app ended and opened, the scanner, a file handed over and a crash told; and it puts the Kotlin
+app's pictures beside. Not looked at: a take's recording, sync's folder, the update through Android's installer. Tried on the stand-in, as far as that
+goes; no emulator has run it.
+
+*Found by reading, before it ran, and mended: Back on Android 16.* The app is built for API 36, where Android sends an app no key for Back and calls no
+`onBackPressed`: it asks beforehand who takes it. Nobody had asked, so Back would have left the app with a card, a dialog or a panel open. The activity
+asks now while there is something to close (`takesBack`), as Kotlin's always did. The scanner's Back closed it, and only did not say so. Android's
+own lint finds this and what a call needs of a version: `gradle -p apk lintDebug` has no error left but twelve in `PhoneKeys.java`, which stand
+behind a look at the version two methods up.
