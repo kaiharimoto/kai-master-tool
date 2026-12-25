@@ -497,8 +497,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-secrets",
         file: SECRETS,
-        from: "&& !wordy(text.get(end))",
-        to: "",
+        from: ".flatten().find(|end| !wordy(text.get(*end)))",
+        to: ".flatten().last()",
         what: "a name that begins a longer word hidden",
     },
     Mutant {
