@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
@@ -82,7 +83,8 @@ internal fun HandsBeside(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     asks()
-                    if (!oneHand) ReadingStrip(if (pair) reading else null, said, swipes, READ_LYING)
+                    // Under theirs over yours no card is read there: it is as high as its words, and in sight under the answers.
+                    if (!oneHand) ReadingStrip(if (pair) reading else null, said, swipes, if (pair) READ_LYING else Dp.Unspecified)
                     more()
                 }
             }

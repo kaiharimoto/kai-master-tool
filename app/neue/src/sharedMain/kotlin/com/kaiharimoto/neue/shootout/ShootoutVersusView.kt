@@ -277,12 +277,12 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
                 SwipeHint(hint, bench.alone)
             },
             more = {
+                Action("Stop and see the results", v::stop, Modifier.align(Alignment.End), enabled = !v.thinking, reason = "Thinking")
                 Words(progressLine(h), quiet = true, maxLines = 2)
                 if (v.sessionMs >= VersusRun.SESSION_MS) Words("Ten minutes in: a good place to stop. Every answer is kept.")
             },
         ) {
             AnswerList(v.thinking, v::answer, bench.alone)
-            Action("Stop and see the results", v::stop, Modifier.align(Alignment.End), enabled = !v.thinking, reason = "Thinking")
         }
         return
     }

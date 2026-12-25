@@ -35,6 +35,7 @@ import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -96,7 +97,7 @@ class ShootoutLyingTest {
                 h.neue.touchOverride = true
                 set(h, mine, opponent)
                 setContent {
-                    CompositionLocalProvider(LocalPhone provides true) {
+                    CompositionLocalProvider(LocalPhone provides true, LocalTouchFirst provides true) {
                         NuTheme(NuLook.LIGHT) {
                             Box(Modifier.fillMaxSize().padding(start = 56.dp, top = 56.dp)) { ShootoutPage(h) }
                         }
@@ -193,7 +194,11 @@ class ShootoutLyingTest {
             }
             Thread.sleep(20)
         }
-        assertEquals(at, drawn().said("Clear win")!!.whole())
+        val next = drawn()
+        assertEquals(at, next.said("Clear win")!!.whole())
+        // The hand is another, so what was said of the last one is said now, and in sight.
+        val said = assertNotNull(next.firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("You answered: ") || it.text.startsWith("You chose ") } == true })
+        assertTrue(said.boundsInRoot.height > 0f, "in sight")
     }
 
     /** A card read moves no answer, and its words are put away by a press on them. */

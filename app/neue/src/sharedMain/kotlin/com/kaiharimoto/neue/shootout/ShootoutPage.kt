@@ -395,6 +395,7 @@ private fun TrialLying(h: NeueHolders, p: Proposal, alone: Boolean, opponent: St
             SwipeHint(hint, alone)
         },
         more = {
+            if (p is Proposal.Rate) WhyRow(h, s.marks.tags, s.marks.decisive, alone, true, s::toggleTag)
             Words(progressWords(s), quiet = true, maxLines = 2)
             SessionNotes(h)
         },
@@ -403,7 +404,6 @@ private fun TrialLying(h: NeueHolders, p: Proposal, alone: Boolean, opponent: St
         when (p) {
             is Proposal.Rate -> {
                 AnswerList(s.thinking, s::answer, alone, aiSaid = h.shootout.teach.shownVerdict(h.ai.enabled), aiName = h.ai.name)
-                WhyRow(h, s.marks.tags, s.marks.decisive, alone, true, s::toggleTag)
             }
             is Proposal.Compare -> {
                 Words("Which would you rather open with?")
