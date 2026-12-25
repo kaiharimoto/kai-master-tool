@@ -256,7 +256,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "files(present, \"present/\").forEach { (path, f) -> out[path] = seen.file(path, f) }",
             "\"present/\" -> rel.isNotEmpty() && TakePaths.syncs(rel)",
             "files(duel, \"duel/\").forEach { (path, f) -> out[path] = seen.file(path, f) }",
-            "\"duel/\" -> rel.isNotEmpty() && rel.substringAfterLast('/') != Duels.CURRENT",
+            "\"duel/\" -> rel.isNotEmpty() && rel.substringAfterLast('/') !in listOf(Duels.CURRENT, Duels.LOGGED)",
             "files(world, \"world/\").forEach { (path, f) -> out[path] = seen.file(path, f) }",
             "\"world/\" -> rel.isNotEmpty() && worldSyncs(rel)",
             "files(shootout, \"${ShootoutPaths.FOLDER}/\").forEach { (path, f) -> out[path] = seen.file(path, f) }",

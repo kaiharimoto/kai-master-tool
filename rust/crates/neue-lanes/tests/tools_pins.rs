@@ -19,7 +19,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "4d869d6b783a93bbcc77c64943a6d72908205cab46e061eca6e393687431d0d9",
+        "1028f89a6d854c0b9c4c5ca1061519f54abe7546dcb6aa78cf807e473fcbcb6d",
     ),
     ("tools::webs", "AiWebs.kt", "95b88072931a198e6104aaa1164ab319934e58409cd682f114be526a8452c8e4"),
     ("study::shelf", "course/ReplayShelf.kt", "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab"),
@@ -135,7 +135,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
-        "a90363b14f4b712ca29f067182f09874b1d3b71db6061d55467963e49433c9e4",
+        "2a9fa097f431bfb1b659ad1004becbc38dcb50e8764b7ebdc15d232060803c9a",
     ),
     (
         "tools::learn, playbooks (save)",

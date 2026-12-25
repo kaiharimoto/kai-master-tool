@@ -290,6 +290,45 @@ data class ShootoutLog(
         return copy(trials = out, notes = notes + e.notes.filter { it !in notes })
     }
 
+    /**
+     * This log and [theirs], both changed since [base], as one (B681): a hand judged on either side is kept, one that only one
+     * side answered again, marked or erased is as that side left it, and one that both changed goes to the answer changed
+     * last. Whichever side asks, it is the same log. [erased] is whether a hand that is missing from [theirs] was erased there;
+     * where that is not known, it is kept.
+     */
+    fun joined(base: ShootoutLog?, theirs: ShootoutLog, erased: Boolean = true): ShootoutLog {
+        val was = base?.trials.orEmpty().associateBy { it.id }
+        val here = trials.associateBy { it.id }
+        val there = theirs.trials.associateBy { it.id }
+        val known = was.keys + here.keys + there.keys
+        val left = (here.keys + there.keys).mapNotNull { id ->
+            val (b, m, t) = Triple(was[id], here[id], there[id])
+            when {
+                m == null -> t.takeIf { it != b }
+                t == null -> m.takeIf { !erased || it != b }
+                m == t || t == b -> m
+                m == b -> t
+                else -> listOf(m, t).maxWith(compareBy<StoredTrial> { it.adjusted ?: 0L }.thenBy { ShootoutCodec.json.encodeToString(StoredTrial.serializer(), it) })
+            }
+        }.sortedWith(compareBy({ it.at }, { it.id }))
+        // An answer of Ai's, or a note, to a hand that was erased has nothing left to be about.
+        val ids = left.map { it.id }.toSet()
+        val kept = left.filter { it.of == null || it.of in ids || it.of !in known }
+        val gone = known - kept.map { it.id }.toSet()
+        val said = (notes + theirs.notes).distinct().filter { n ->
+            val old = base != null && n in base.notes
+            n.trial !in gone && (!old || n in notes && (!erased || n in theirs.notes))
+        }.sortedWith(compareBy({ it.at }, { it.trial }, { it.text }))
+        fun <T> one(b: T?, m: T?, t: T?, words: (T) -> String): T? = if (m == b) t else if (t == b) m else listOfNotNull(m, t).maxByOrNull(words)
+        return copy(
+            version = maxOf(version, theirs.version),
+            opponentName = one(base?.opponentName, opponentName, theirs.opponentName) { it },
+            trials = kept,
+            notes = said,
+            trust = one(base?.trust, trust, theirs.trust) { ShootoutCodec.json.encodeToString(TrustSettings.serializer(), it) },
+        )
+    }
+
     /** The person's notes on [trial], oldest first. */
     fun notesOn(trial: String): List<TrialNote> = notes.filter { it.trial == trial }
 

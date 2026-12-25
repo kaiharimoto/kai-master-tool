@@ -1299,7 +1299,7 @@ fn a_document_this_build_cannot_read_is_never_written_over() {
 }
 
 #[test]
-fn the_day_is_the_clock_s_in_utc() {
+fn the_day_turns_at_the_person_s_midnight() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
     let today = |w: &mut Window, clock: fn() -> i64| {
         w.hands.app.with(|p: &mut Prep, _| {
@@ -1310,6 +1310,12 @@ fn the_day_is_the_clock_s_in_utc() {
     assert_eq!(today(&mut window, || 20_000 * DAY - 1), "2024-10-03");
     assert_eq!(today(&mut window, || 20_000 * DAY), "2024-10-04");
     assert_eq!(today(&mut window, || -1), "1969-12-31");
+    // Nine in the evening in New York is not tomorrow, and eight in the morning in Tokyo is not yesterday.
+    window.hands.app.with(|p: &mut Prep, _| p.zone = |_| -5 * 3_600_000);
+    assert_eq!(today(&mut window, || 20_000 * DAY + 2 * 3_600_000), "2024-10-03");
+    assert_eq!(today(&mut window, || 20_000 * DAY + 5 * 3_600_000), "2024-10-04");
+    window.hands.app.with(|p: &mut Prep, _| p.zone = |_| 9 * 3_600_000);
+    assert_eq!(today(&mut window, || 20_000 * DAY - 3_600_000), "2024-10-04");
 }
 
 #[test]

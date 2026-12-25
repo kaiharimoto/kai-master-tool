@@ -22,7 +22,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::ai::memory::ai_memory::MemoryWrite;
+use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
+use neue_core::model::deck::Deck;
 use neue_core::model::deck::DeckSection;
 use neue_core::shootout::Thrown;
 use neue_core::shootout::bench::deck_bench::{ALL_CARDS, Bench, Given};
@@ -299,6 +301,8 @@ enum Came {
     Nothing,
     /// The deck's files.
     Files,
+    /// They were, while a session went on, which has the hands of them: the rest is read when it is over.
+    Hands,
     /// The deck was, with its results on the page: those are next.
     Results,
 }
@@ -412,6 +416,8 @@ pub struct Shootouts {
     siding_target: Option<String>,
     /// The builder's deck the page was last read for.
     follows: Option<String>,
+    /// What the hands are dealt from, as it was read.
+    dealt_from: Option<DealtFrom>,
     /// What of a sync or a restore is still to be read.
     came: Came,
 }
@@ -463,6 +469,7 @@ impl Held for Shootouts {
             elsewhere: (Tally::default(), false),
             siding_target: None,
             follows: None,
+            dealt_from: None,
             came: Came::Nothing,
         }
     }
@@ -496,24 +503,67 @@ fn plans(app: &App, of: &StoredDeck, against: &StoredDeck) -> [Option<SidePlan>;
     Turn::ENTRIES.map(|turn| found.map(|m| m.plan(turn).clone()))
 }
 
-/// What a bench of `me` is built from, against `them` when there is one.
-fn input(
-    app: &App,
-    me: &StoredDeck,
-    them: Option<&StoredDeck>,
-    log: &ShootoutLog,
-    priors: Option<ShootoutPriors>,
-) -> Input {
+/// What a deck's hands are dealt from, by which a change to it is known (`DealtFrom`).
+#[derive(Debug, Clone, PartialEq)]
+struct DealtFrom {
+    name: String,
+    deck: Deck,
+    groups: DeckGroups,
+    /// The opponent's id, name and deck.
+    opponent: Option<(String, String, Deck)>,
+    mine: [Option<SidePlan>; 2],
+    theirs: [Option<SidePlan>; 2],
+    /// The opponents there are to choose.
+    others: Vec<(String, String)>,
+    /// Where Siding finds the matchup.
+    target: Option<String>,
+}
+
+/// What `deck` against `opponent` is dealt from now; none when the library has no such deck.
+fn dealt_from(app: &App, deck: &str, opponent: Option<&str>) -> Option<DealtFrom> {
+    let webs = app.held::<Webs>()?;
+    let me = webs.deck(deck)?;
+    let web = webs.library().web_of(Some(deck));
+    let siding = webs::siding_of(app, me);
+    // The field: the web's other decks, or those the deck's own siding links to.
+    let ids: Vec<&str> = match web {
+        Some(web) => web.entries.iter().map(|e| &*e.deck_id).filter(|id| *id != deck).collect(),
+        None => siding.matchups.iter().filter_map(|m| m.deck_id.as_deref()).collect(),
+    };
+    let mut others: Vec<&StoredDeck> = Vec::new();
+    for found in ids.into_iter().filter_map(|id| webs.deck(id)) {
+        if !others.iter().any(|o| o.entry.id == found.entry.id) {
+            others.push(found);
+        }
+    }
+    let them = opponent.and_then(|id| others.iter().find(|o| o.entry.id == id)).copied();
+    let target = them.map(|them| {
+        let matchup = siding.against(Some(&them.entry.id), Some(&them.entry.name)).filter(|_| web.is_none());
+        matchup.map_or_else(|| them.entry.id.clone(), |m| format!("m:{}", m.id))
+    });
     let state = &app.builder;
-    let groups = if state.deck_id.as_deref() == Some(&*me.entry.id) {
+    let groups = if state.deck_id.as_deref() == Some(deck) {
         state.groups.groups.clone()
     } else {
         deck_groups_codec::read(me.extended.as_ref()).groups
     };
-    let deck = webs::deck_of(app, me).clone();
-    let opponent = them.map(|t| (t.entry.id.clone(), t.entry.name.clone(), webs::deck_of(app, t).clone()));
     let none = [None, None];
     let (mine, theirs) = them.map_or((none.clone(), none), |them| (plans(app, me, them), plans(app, them, me)));
+    Some(DealtFrom {
+        name: me.entry.name.clone(),
+        deck: webs::deck_of(app, me).clone(),
+        groups,
+        opponent: them.map(|t| (t.entry.id.clone(), t.entry.name.clone(), webs::deck_of(app, t).clone())),
+        mine,
+        theirs,
+        others: others.iter().map(|o| (o.entry.id.clone(), o.entry.name.clone())).collect(),
+        target,
+    })
+}
+
+/// What a bench is built from: the deck as `from` has it, with the hands kept of it and Ai's reading.
+fn input(app: &App, from: &DealtFrom, log: &ShootoutLog, priors: Option<ShootoutPriors>) -> Input {
+    let DealtFrom { deck, groups, opponent, mine, theirs, .. } = from.clone();
     let both = [Some(&deck), opponent.as_ref().map(|(.., deck)| deck)];
     let decks = both.into_iter().flatten().flat_map(|d| d.main.iter().chain(&d.extra).chain(&d.side));
     let sided = mine.iter().chain(&theirs).flatten().flat_map(|p| p.out.iter().chain(&p.into));
@@ -521,7 +571,7 @@ fn input(
         p.roles.iter().map(|r| r.card).chain(p.pairs.iter().flat_map(|pair| [pair.a, pair.b])).collect::<Vec<_>>()
     });
     let ids = decks.chain(sided).map(|id| id.0).chain(read).chain(worker::in_trials(&log.trials));
-    let cards = Arc::new(worker::named(&state.cards, ids));
+    let cards = Arc::new(worker::named(&app.builder.cards, ids));
     Input { deck, groups, cards, opponent, mine, theirs, priors, swap: None }
 }
 
@@ -570,10 +620,16 @@ impl Shootouts {
         self.deck_id.as_deref().or(app.builder.deck_id.as_deref())
     }
 
+    /// The deck the bench, the kept hands and the results are of, chosen or the builder's when it was read (B127); none
+    /// before one is.
+    pub fn read_deck(&self) -> Option<&str> {
+        self.log.as_ref().map(|log| &*log.deck)
+    }
+
     /// The deck and the opponent what is kept is kept for (`target`); none before the deck is read.
-    fn target(&self, app: &App) -> Option<(String, Option<String>)> {
+    fn target(&self) -> Option<(String, Option<String>)> {
         let stand = self.stand.as_ref()?;
-        Some((self.deck(app)?.to_string(), self.opponent_id.clone().filter(|_| !stand.alone())))
+        Some((self.read_deck()?.to_string(), self.opponent_id.clone().filter(|_| !stand.alone())))
     }
 
     /// A deck's win rates against `opponent` as last read (`rates`); none until its results were.
@@ -583,7 +639,7 @@ impl Shootouts {
 
     /// The results on the page, when they are of `deck` against `opponent`.
     pub fn results_of(&self, deck: &str, opponent: &str) -> Option<&ShootoutResults> {
-        let on = self.deck_id.as_deref() == Some(deck) && self.opponent_id.as_deref() == Some(opponent);
+        let on = self.read_deck() == Some(deck) && self.opponent_id.as_deref() == Some(opponent);
         self.results.as_ref().filter(|_| on)
     }
 
@@ -600,12 +656,34 @@ impl Shootouts {
 
     // ---- the deck and its target ---------------------------------------------------------------------------------
 
-    /// The page is turned to, or the builder's deck changed under it: read while it follows that, and never under a session's
-    /// feet.
+    /// The page is turned to, or the builder's deck changed under it (`follow`): what follows the builder is read afresh, and a
+    /// deck chosen by hand is when its cards, its groups or its plans are no longer the ones read (B128). Never under a
+    /// session's feet.
     pub fn look(&mut self, app: &mut App) {
-        if !self.running() && (self.deck_id.is_none() || self.stand.is_none() && self.problem.is_none()) {
-            self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
+        if self.running() {
+            return;
         }
+        if let (Some(deck), true) = (self.deck_id.clone(), self.stand.is_some() || self.problem.is_some()) {
+            if self.busy() {
+                return;
+            }
+            app.with(|webs: &mut Webs, app| webs.reread(app));
+            if dealt_from(app, &deck, self.opponent_id.as_deref()) == self.dealt_from {
+                return;
+            }
+        }
+        self.prepare_again(app);
+    }
+
+    /// Whether a session goes on, or something of one is being worked out: nothing is then read afresh.
+    fn busy(&self) -> bool {
+        self.session.is_some()
+            || self.compares()
+            || self.thinking
+            || self.versus.thinking
+            || self.is_sitting()
+            || self.owes_answers()
+            || self.is_comparing()
     }
 
     /// Whether the builder's deck is another than the page was read for; it is then read.
@@ -618,34 +696,35 @@ impl Shootouts {
         true
     }
 
-    /// What came by a sync or a restore read (`reload`), never under a session's feet: Kotlin lets it be then, and here it is
-    /// read as soon as the session is over. Whether it was.
+    /// What came by a sync or a restore read (`reload`), never under a session's feet: the session takes in the hands that came
+    /// and goes on (B681), and the rest is read as soon as it is over, where Kotlin lets it be. Whether anything was.
     fn read_what_came(&mut self, app: &mut App) -> bool {
         if self.came == Came::Results && self.stand.is_some() && !self.thinking {
             self.came = Came::Nothing;
             self.show_results();
             return true;
         }
-        if self.came != Came::Files
-            || self.session.is_some()
-            || self.compares()
-            || self.thinking
-            || self.versus.thinking
-            || self.is_sitting()
-            || self.owes_answers()
-            || self.is_comparing()
-        {
+        if self.came == Came::Files && self.session.is_some() {
+            self.came = Came::Hands;
+            self.amend("The hands that came by sync could not be read", |_| ());
+        }
+        if !matches!(self.came, Came::Files | Came::Hands) || self.busy() {
             return false;
         }
         self.came = Came::Nothing;
         let was_read = self.stand.is_some() || self.input.is_some() || self.problem.is_some();
         if was_read {
-            if self.view == View::Results {
-                self.came = Came::Results;
-            }
-            self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
+            self.prepare_again(app);
         }
         was_read
+    }
+
+    /// The same deck and target read afresh, and its results after them when those are what is on the page.
+    fn prepare_again(&mut self, app: &mut App) {
+        if self.view == View::Results {
+            self.came = Came::Results;
+        }
+        self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
     }
 
     /// Another deck: its own hands, the deck alone first.
@@ -685,48 +764,28 @@ impl Shootouts {
             return;
         };
         if let Err(why) = self.load(app, &chosen) {
-            self.stand = None;
+            (self.stand, self.input, self.log) = (None, None, None);
             self.problem = Some(why);
         }
     }
 
     fn load(&mut self, app: &mut App, deck: &str) -> Result<(), String> {
-        let gone = "That deck is no longer in the library.";
-        let (me, others, web) = {
-            let webs = app.held::<Webs>().ok_or(gone)?;
-            let me = webs.deck(deck).ok_or(gone)?.clone();
-            let web = webs.library().web_of(Some(deck));
-            // The field: the web's other decks, or those the deck's own siding links to.
-            let ids: Vec<String> = match web {
-                Some(web) => web.entries.iter().map(|e| e.deck_id.clone()).filter(|id| id != deck).collect(),
-                None => webs::siding_of(app, &me).matchups.iter().filter_map(|m| m.deck_id.clone()).collect(),
-            };
-            let mut others: Vec<StoredDeck> = Vec::new();
-            for found in ids.iter().filter_map(|id| webs.deck(id)) {
-                if !others.iter().any(|o| o.entry.id == found.entry.id) {
-                    others.push(found.clone());
-                }
-            }
-            (me, others, web.is_some())
+        self.dealt_from = dealt_from(app, deck, self.opponent_id.as_deref());
+        let Some(from) = self.dealt_from.clone() else {
+            return Err("That deck is no longer in the library.".to_string());
         };
-        self.deck_name.clone_from(&me.entry.name);
-        self.opponents = others.iter().map(|o| (o.entry.id.clone(), o.entry.name.clone())).collect();
-        let them = self.opponent_id.as_ref().and_then(|id| others.iter().find(|o| o.entry.id == *id));
-        if them.is_none() {
-            self.opponent_id = None;
-        }
-        self.siding_target = them.map(|them| {
-            let siding = webs::siding_of(app, &me);
-            let matchup = siding.against(Some(&them.entry.id), Some(&them.entry.name)).filter(|_| !web);
-            matchup.map_or_else(|| them.entry.id.clone(), |m| format!("m:{}", m.id))
-        });
-        let against = them.map(|t| t.entry.id.as_str());
+        self.deck_name.clone_from(&from.name);
+        self.opponents.clone_from(&from.others);
+        self.siding_target.clone_from(&from.target);
+        self.opponent_id = from.opponent.as_ref().map(|(id, ..)| id.clone());
+        let against = self.opponent_id.clone();
+        let against = against.as_deref();
         let path = shootout_paths::file(deck, against);
         let begun = ShootoutLog { opponent: against.map(String::from), ..ShootoutLog::new(deck) };
         let log = kept(app, &path)?.unwrap_or(begun);
-        let log = ShootoutLog { opponent_name: them.map(|t| t.entry.name.clone()), ..log };
+        let log = ShootoutLog { opponent_name: from.opponent.as_ref().map(|(_, name, _)| name.clone()), ..log };
         self.priors = reading::read(app, deck, against);
-        let input = input(app, &me, them, &log, self.priors.clone());
+        let input = input(app, &from, &log, self.priors.clone());
         self.problem = input.read(&log.trials, Bench::problem);
         self.teach.rubric = text(app, &shootout_paths::rubric(deck, against));
         self.elsewhere = elsewhere(app, deck, &path);
@@ -1025,7 +1084,8 @@ impl Shootouts {
     fn amend(&mut self, failed: &'static str, change: impl for<'b, 'c> FnOnce(&mut Table<'b, 'c>) + Send + 'static) {
         self.ask(Box::new(move |t| {
             change(t);
-            let (log, why) = (t.kept().clone(), t.save());
+            let why = t.save();
+            let log = t.kept().clone();
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.log = Some(log);
                 if let Some(why) = why {
@@ -1072,13 +1132,19 @@ impl Shootouts {
         let shows = self.view == View::Results && self.session.is_none();
         self.ask(Box::new(move |t| {
             let (Some(next), gone) = change(t.kept()) else { return Box::new(|_, _| ()) };
-            let read = if let Some(run) = &mut t.run {
-                run.rewrite(|_| next).and_then(|()| run.settled()).map(|settled| (Some(settled), None))
+            let changed = if let Some(run) = &mut t.run {
+                run.rewrite(|_| next)
             } else {
                 t.log = next;
-                if shows { results(t, &[]).map(|read| (None, Some(read))) } else { Ok((None, None)) }
+                Ok(())
             };
-            let (log, why_not) = (t.kept().clone(), t.save());
+            let why_not = t.save();
+            let read = changed.and_then(|()| match &t.run {
+                Some(run) => run.settled().map(|settled| (Some(settled), None)),
+                None if shows => results(t, &[]).map(|read| (None, Some(read))),
+                None => Ok((None, None)),
+            });
+            let log = t.kept().clone();
             Box::new(move |s: &mut Shootouts, app: &mut App| {
                 s.log = Some(log);
                 match (read, why_not) {
@@ -1152,7 +1218,7 @@ impl Shootouts {
         let pin = self.pinned;
         self.end();
         self.view = View::Results;
-        let (classes, deck) = (self.classes.clone(), self.deck_id.clone());
+        let (classes, deck) = (self.classes.clone(), self.read_deck().map(String::from));
         self.thinking = self.ask(Box::new(move |t| {
             if t.run.is_none() {
                 t.pinned = pin;
@@ -1165,7 +1231,7 @@ impl Shootouts {
                 s.classifiers = classifiers;
                 match read {
                     Ok((results, reasons)) => {
-                        if let Some(deck) = s.deck_id.clone() {
+                        if let Some(deck) = s.read_deck().map(String::from) {
                             let opponent = s.opponent_id.clone().unwrap_or_default();
                             s.rates.insert((deck, opponent), results.win_rates.clone());
                         }
@@ -1182,7 +1248,9 @@ impl Shootouts {
     /// `groupByCode(name)`: the opening patterns read again with a classifier's classes, or without any. Said in a note when
     /// it cannot.
     pub fn group_by_code(&mut self, app: &mut App, name: Option<String>) {
-        let Some(deck) = self.deck_id.clone().filter(|_| self.stand.is_some() && !self.thinking) else { return };
+        let Some(deck) = self.read_deck().filter(|_| self.stand.is_some() && !self.thinking).map(String::from) else {
+            return;
+        };
         let sorts = match name.is_some().then(|| Sorts::of(app)).transpose() {
             Ok(sorts) => sorts,
             Err(why) => return app.note(format!("Ai's code did not sort the hands: {why}")),
@@ -1236,7 +1304,7 @@ impl Shootouts {
 
     /// A rule put in the rubric, or taken out of it.
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
-        let Some((deck, opponent)) = self.target(app) else { return };
+        let Some((deck, opponent)) = self.target() else { return };
         let path = shootout_paths::rubric(&deck, opponent.as_deref());
         if to_change(app, &path).is_err() {
             return app.note("The rubric could not be read, so nothing is written over it.");
@@ -1263,7 +1331,7 @@ impl Shootouts {
 
     /// `rubricChanged()`: the page's rubric read again.
     pub(crate) fn rubric_changed(&mut self, app: &App) {
-        let Some((deck, opponent)) = self.target(app) else { return };
+        let Some((deck, opponent)) = self.target() else { return };
         self.teach.rubric = text(app, &shootout_paths::rubric(&deck, opponent.as_deref()));
     }
 
@@ -1279,7 +1347,7 @@ impl Shootouts {
 
     /// "Try −1" and "Try +1": the builder on this deck, the card's copy picked out.
     pub fn try_in_builder(&self, app: &mut App, passcode: i32) {
-        let Some(deck) = self.deck_id.clone() else { return };
+        let Some(deck) = self.read_deck().map(String::from) else { return };
         library::open_kept(app, &deck);
         if app.builder.deck_id.as_ref() != Some(&deck) {
             return;
@@ -1294,12 +1362,14 @@ impl Shootouts {
 
     /// Whether "Side it out" can open.
     pub fn can_side(&self) -> bool {
-        self.deck_id.is_some() && self.opponent_id.is_some() && self.siding_target.is_some()
+        self.read_deck().is_some() && self.opponent_id.is_some() && self.siding_target.is_some()
     }
 
     /// "Side it out": Siding on this matchup, one copy of the card marked out for the turn it was called in.
     pub fn side_out(&self, app: &mut App, passcode: i32, first: bool) {
-        let (Some(deck), Some(target), Some(input)) = (&self.deck_id, &self.siding_target, &self.input) else { return };
+        let (Some(deck), Some(target), Some(input)) = (self.read_deck(), &self.siding_target, &self.input) else {
+            return;
+        };
         let held = input.deck.main.iter().copied().find(|id| input.canonical(id.0) == passcode);
         let card = held.unwrap_or(neue_core::model::card::CardId(passcode));
         let turn = if first { Turn::First } else { Turn::Second };
@@ -1390,7 +1460,7 @@ impl Shootouts {
 
     /// A deck deleted: its hands go with it.
     pub fn forget_deck(&mut self, app: &App, id: &str) {
-        if self.deck(app) == Some(id) {
+        if self.deck(app) == Some(id) || self.read_deck() == Some(id) {
             *self = Shootouts { clock: self.clock, rates: std::mem::take(&mut self.rates), ..Shootouts::make(app) };
         }
     }
@@ -1496,8 +1566,8 @@ pub(crate) struct Judged {
 
 /// The builder's card column told of the results on the page while they are its deck's. Whether that changed.
 fn beside(app: &mut App) -> bool {
-    let deck = app.builder.deck_id.as_ref();
-    let s = app.held::<Shootouts>().filter(|s| deck.is_some() && s.deck_id.as_ref() == deck);
+    let deck = app.builder.deck_id.as_deref();
+    let s = app.held::<Shootouts>().filter(|s| deck.is_some() && s.read_deck() == deck);
     let now = s.and_then(|s| Some((s, s.results.as_ref()?)));
     if now.map(|(s, _)| s.reads) == app.builder.judged.as_ref().map(|j| j.read) {
         return false;
