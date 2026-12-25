@@ -2,7 +2,7 @@
 //! begins, each change kept or undone by the person alone, and that a sleep ends as what it was begun from is closed.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;

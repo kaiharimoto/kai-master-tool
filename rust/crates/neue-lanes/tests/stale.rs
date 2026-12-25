@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use neue_lanes::mutants;
+use neue_lanes::{LANES, mutants};
 
 #[test]
 fn every_wrong_port_names_one_place() {
@@ -26,4 +26,16 @@ fn every_wrong_port_names_one_place() {
     }
     assert!(wrong.is_empty(), "wrong ports that name no one place:\n{}", wrong.join("\n"));
     assert!(read.len() > 20, "the wrong ports of {} files", read.len());
+}
+
+#[test]
+fn every_lane_names_wrong_ports_it_must_catch() {
+    for lane in LANES {
+        let count = mutants::all().filter(|mutant| mutant.lane == lane.name).count();
+        assert!(count >= 2, "lane {} lists {count} wrong ports: a lane says what it was written to refuse", lane.name);
+    }
+    for mutant in mutants::all() {
+        assert!(LANES.iter().any(|lane| lane.name == mutant.lane), "{}: no such lane", mutant.lane);
+        assert_ne!(mutant.from, mutant.to, "{}", mutant.what);
+    }
 }

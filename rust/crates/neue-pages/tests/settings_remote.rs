@@ -1,7 +1,7 @@
 //! Settings' Remote, on a desk with a door and on a phone with one to call (`RemoteRows`), each a stand-in that keeps what it
 //! was asked. Every name, address and code is made up.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};

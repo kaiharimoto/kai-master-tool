@@ -2,7 +2,7 @@
 //! hands judged beside the person and alone.
 //! Nothing of the person's answer to a hand, and nothing kept after it, is ever handed with the hand.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;

@@ -1,7 +1,7 @@
 //! What the hands do to Ai's panel, over a made-up run: what is sent, queued, stopped and asked (`AiQueueTest.kt`'s cases by
 //! their names), what is behind More, and how the conversation keeps its place.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{
     DESK, Made, ai, called, connected, connection, draft, found, kept, long, open, put_on, queued, results, send, show,

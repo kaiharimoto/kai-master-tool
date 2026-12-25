@@ -4,7 +4,7 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use common::steps::{Asked, Plays, Steps, difference, number, place};
 use neue_core::model::deck::DeckSection;

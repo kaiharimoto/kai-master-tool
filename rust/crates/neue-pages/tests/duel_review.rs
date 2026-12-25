@@ -1,7 +1,7 @@
 //! The misplay finder on the duel page: a replay's decisions weighed off the frame's thread, marked on its timeline and said where
 //! it stands; what a seat has not seen kept from it; the chart of the months; and Ai's own mistakes taught to its playbook.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::PathBuf;
 use std::sync::Arc;

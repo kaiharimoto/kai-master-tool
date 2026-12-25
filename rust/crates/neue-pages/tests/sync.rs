@@ -1,7 +1,7 @@
 //! Sync as the app runs it (`sync/centre.rs`): when it goes, that nothing else waits for it, and what is said of it, over a
 //! folder, a made-up `WebDAV` server and a made-up Google Drive that does wrong what it is told to.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::collections::BTreeMap;

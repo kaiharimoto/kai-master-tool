@@ -1,7 +1,7 @@
 //! A crew's start and the editor of what its agents run on: what is said of each choice, why Start waits, what is typed kept to
 //! what may be, and that the person's press begins nothing here and nobody else's could.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, Made, called, connection, open};
 use common::window::Window;

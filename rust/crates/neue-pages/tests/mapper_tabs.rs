@@ -2,7 +2,7 @@
 //! `MapperPuzzles.kt`, `MapperCompare.kt`, `RatioPanel.kt`, `SeriesPanel.kt`): the suite and what is kept through it, puzzles
 //! saved from the duel's page and solved, a change compared, the ratios searched, and a series begun and stopped.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
