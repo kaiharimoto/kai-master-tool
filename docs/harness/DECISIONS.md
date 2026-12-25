@@ -939,6 +939,8 @@ decisions are at the top of each section, each with its date (UTC).
   minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left,
   which another session had picked when kai left it the choice; the lead departs from that pick, since such a friend has seen no hand but their own, and
   puts it before kai to say which holds.
+  The rule stays so. On 25 December, 13:10 UTC, kai wrote "Yes, keep its version" in another chat, whose last words there were this very question;
+  the words came here without the mark that ties them to it, and nothing had to change for them.
 - **A card whose kind is not known may go in the Field Zone.** Only a card known to be a monster is refused there, on kai's word.
 - **Both apps count and say the same in the Lounge** (what a request under way or without told usage costs, and the words for a key refused). The next
   Kotlin release waits for it and for the duel's hash that holds kai's four answers.
