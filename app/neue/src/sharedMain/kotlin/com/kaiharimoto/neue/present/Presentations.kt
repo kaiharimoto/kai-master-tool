@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -114,6 +115,8 @@ class Presentations(
     val dir: File,
     private val onSaved: () -> Unit = {},
     private val onFailure: (String) -> Unit = {},
+    /** Where the folder is read. */
+    private val reading: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = Background.scope("Present", Dispatchers.Main)
     private val io = Mutex()
@@ -305,17 +308,17 @@ class Presentations(
 
     fun load() {
         scope.launch {
-            library = mine(readNow())
+            library = readNow()
             loaded = true
         }
     }
 
-    /** The folder read, less whatever was deleted while it was being read, which the reading may have seen (B649). */
+    /** The folder read, with what became of it while it was being read, which the reading may not have seen (B649): [mine]. */
     private suspend fun readNow(): List<Presentation> {
         synchronized(deleted) { busy++ }
         try {
-            val all = withContext(Dispatchers.Default) { readAll() }
-            return synchronized(deleted) { all.filterNot { it.id in deleted } }
+            val all = withContext(reading) { readAll() }
+            return synchronized(deleted) { mine(all.filterNot { it.id in deleted }) }
         } finally {
             settled()
         }
@@ -325,18 +328,34 @@ class Presentations(
     private val deleted = HashSet<String>()
     private var busy = 0
 
-    private fun settled() = synchronized(deleted) { if (--busy == 0) deleted.clear() }
+    /** Those written meanwhile, as they were written, by id. */
+    private val since = HashMap<String, Presentation>()
 
-    /** [read] with what this editor has not written yet in place of what the files say. */
+    private fun settled() = synchronized(deleted) {
+        if (--busy == 0) {
+            deleted.clear()
+            since.clear()
+        }
+    }
+
+    /**
+     * [read] with what this editor has not written yet in place of what the files say, and what it wrote while they were read: an
+     * older copy left in the list would be opened from there, and its next edit written over the newer.
+     */
     private fun mine(read: List<Presentation>): List<Presentation> {
-        val own = listOfNotNull(pending) + owed.values.map { it.first }
+        val unwritten = listOfNotNull(pending) + owed.values.map { it.first }
+        val just = since.values.filter { w -> unwritten.none { it.id == w.id } && read.none { it.id == w.id && it.updatedAt > w.updatedAt } }
+        val own = unwritten + just
         return own + read.filterNot { r -> own.any { it.id == r.id } }
     }
+
+    /** [p] is in its file, whose reading may have begun before. */
+    private fun isWritten(p: Presentation) = synchronized(deleted) { if (busy > 0) since[p.id] = p }
 
     /** The library read, if it has not been yet: Ai can ask before the page was ever opened. */
     suspend fun ensureLoaded() {
         if (loaded) return
-        library = mine(readNow())
+        library = readNow()
         loaded = true
     }
 
@@ -346,7 +365,7 @@ class Presentations(
             val all = readNow()
             // The JSON and its media can arrive on different syncs. Negative cache entries expire here.
             retryPictures()
-            library = mine(all)
+            library = all
             val o = open
             if (o != null) {
                 val fresh = all.firstOrNull { it.id == o.id }
@@ -527,6 +546,7 @@ class Presentations(
     private fun saved(p: Presentation, n: Long) {
         if (pending === p && pendingSeq == n) {
             pending = null
+            isWritten(p)
             unsaid()
             onSaved()
         }
@@ -547,6 +567,7 @@ class Presentations(
                 continue
             }
             owed.remove(id)
+            isWritten(last.first)
             unsaid()
             onSaved()
         }
@@ -612,6 +633,7 @@ class Presentations(
         if (open?.id == p.id) open = null
         synchronized(deleted) {
             deleted += p.id
+            since.remove(p.id)
             busy++
         }
         scope.launch {
