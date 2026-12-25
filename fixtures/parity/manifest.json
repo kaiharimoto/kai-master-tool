@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"db317534bf29a5ea1fa54fe9af6f125852fafd60","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"7cc26a9d2930abbad8211f95251b21b4fe9a3816","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -383,7 +383,7 @@
 "world-games":{"file":"world-games.json","kotlin":"com.kaiharimoto.mastertool.core.world: MatchupInstrument, MatchMath, Study","cases":10,"sha256":"f0450873d4573af2080856644598100bdb9b7bf48155a680a59b1f742dadea62"},
 "world-geometry":{"file":"world-geometry.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk: DeskPoint, DeskRect, DeskArea, DeskPlacer, DeskGrid, SnapZones; kotlin.math.hypot","cases":26,"sha256":"86fd189e0ffa788706d7ed0ba75b6c43762d1599c3a7665d015a483a36d40b32"},
 "world-goldfish":{"file":"world-goldfish.json","kotlin":"com.kaiharimoto.mastertool.core.world.GoldfishInstrument","cases":22,"sha256":"8b439d071ae59dcbbe634417c13490228144413d3818b0a69802ae53b1467af8"},
-"world-hands":{"file":"world-hands.json","kotlin":"com.kaiharimoto.mastertool.core.world: HandInstruments, HandMath, Goals, Instruments, Study","cases":127,"sha256":"89498c55035bbb2a063b130dad632f7261fdf7b086e17963980d448a2e28f73f"},
+"world-hands":{"file":"world-hands.json","kotlin":"com.kaiharimoto.mastertool.core.world: HandInstruments, HandMath, Goals, Instruments, Study","cases":127,"sha256":"2a54fbda690a7de0ca73aeb99499db83766d8c866d7424450ece70b69c170983"},
 "world-home":{"file":"world-home.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk: WorldHome, PageLead","cases":41,"sha256":"f6385350848205e25a335fd3dd6405b46a46873e3ab2012ef8c26c4addb73107"},
 "world-icons":{"file":"world-icons.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk.WorldIcons; core.world.apps.AppKind","cases":3,"sha256":"21a432559bf4e9e371d91b4776544d8c93c9b2ab5388dcd5144cd4221fb44311"},
 "world-kept":{"file":"world-kept.json","kotlin":"com.kaiharimoto.mastertool.core.world: World, WorldCanvas, WorldCodec","cases":45,"sha256":"ec018f10d4b1d8269a0799810adb76b80fef29aee899fe739736adeca5c6ff2f"},
