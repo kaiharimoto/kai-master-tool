@@ -721,10 +721,10 @@ fn queued_stopped_and_queued_again_nothing_is_lost_or_told_twice() {
         let mut app = App::opens(folder.root(), &models.at);
         plans.used_by(&mut app, on);
         // Moments of a made-up person, the same each time, or others where they are asked for.
-        let mut dice = std::env::var("NEUE_EVENING_DICE").ok().and_then(|d| d.parse().ok()).unwrap_or(7u64);
+        let mut moment = dice().unwrap_or(7);
         let mut wait = |app: &mut App, most: u64| {
-            dice = dice.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
-            let until = Instant::now() + Duration::from_millis((dice >> 33) % most);
+            moment = moment.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            let until = Instant::now() + Duration::from_millis((moment >> 33) % most);
             while Instant::now() < until {
                 app.host.dispatch(Input::Tick);
                 thread::sleep(Duration::from_millis(1));

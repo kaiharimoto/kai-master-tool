@@ -813,6 +813,38 @@ fn a_recovered_keep_lands_only_under_the_claim_and_once() {
     assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked again");
 }
 
+/// B481: the app ended between a Keep's save and its journal line, and its campaign stopped, or paused, before that draft was
+/// looked at again: its entries are in the playbook, so the journal says who kept them at the next launch, and asks nobody.
+#[test]
+fn a_keep_that_landed_is_written_down_though_its_campaign_was_stopped() {
+    for state in [kinds::STOPPED, kinds::PAUSED] {
+        let mut bed = bed();
+        let c = bed.campaign("deck-stopped");
+        bed.keep(&c);
+        let d = adding(&c, &principle("principle-1"));
+        let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
+        write(bed.files(), &applied.book);
+        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
+        // One that never landed waits as it did: judging it would ask the advisor.
+        let other = Draft { id: "d2".into(), ..adding(&c, &principle("principle-2")) };
+        bed.put(&other);
+        bed.line(&JournalEntry {
+            reasons: vec![KEEPING.into(), "Made-up words.".into()],
+            undo: applied.undo.clone(),
+            items: applied.items(),
+            ..entry(&c, 1, JournalOutcome::Waiting)
+        });
+        bed.log(&c.id, &line(2, 2, state));
+        bed.again();
+        bed.swarms.restore();
+        until("it is written down", || bed.state(&d) == KEPT);
+        assert!(bed.outcomes(&c.id).contains(&JournalOutcome::Kept), "{state}");
+        assert_eq!(read(bed.files(), &c.deck).entries.len(), 1, "never applied twice");
+        assert!(held(&bed.room.desk.made).is_empty() && bed.state(&other) != KEPT, "nobody is asked");
+        assert_ne!(bed.swarms.view(&c.id).state, RUNNING, "nor does it run again");
+    }
+}
+
 /// B462: the app stopped between a Keep's intent and its save, and the next Keep was given the same id: what stands under it is
 /// that one's, so the first lands afresh, under an id of its own.
 #[test]
