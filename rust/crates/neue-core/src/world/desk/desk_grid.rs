@@ -92,7 +92,7 @@ pub fn under(x: f64, y: f64, width: f64, height: f64) -> (i32, i32) {
 
 /// `cells(made, own, width, height)`: each icon's cell, the built-ins and then Ai's `made`. One the person moved stands
 /// where they put it while that cell is whole on the desktop, and in its own place where it is not; where another was put in
-/// an icon's own place, it takes the first one free.
+/// an icon's own place, it takes the first one free; of two put in one cell, the one put there last stands in it (B959).
 #[must_use]
 pub fn cells(made: &[String], own: &[IconCell], width: f64, height: f64) -> Vec<IconCell> {
     let (first, down, rows) = (built(height), built_rows(height), rows(height));
@@ -101,9 +101,14 @@ pub fn cells(made: &[String], own: &[IconCell], width: f64, height: f64) -> Vec<
     let of_ai = made.iter().zip(0..).map(|(app, i)| cell(app.clone(), (first + i / rows, i % rows)));
     let places: Vec<IconCell> = built_in.chain(of_ai).collect();
     let whole = |c: &&IconCell| c.col < across(width) && c.row < deep(c.col, height);
-    // The last of two for one app, as Kotlin's `associateBy` keeps it.
-    let kept = |app: &str| own.iter().rev().filter(whole).find(|c| c.app == app);
     let at = |c: &IconCell| (c.col, c.row);
+    let mut stands: Vec<&IconCell> = Vec::new();
+    for c in own.iter().rev().filter(whole).filter(|c| places.iter().any(|p| p.app == c.app)) {
+        if stands.iter().all(|s| s.app != c.app && at(s) != at(c)) {
+            stands.push(c);
+        }
+    }
+    let kept = |app: &str| stands.iter().find(|c| c.app == app).copied();
     let put: Vec<(i32, i32)> = places.iter().filter_map(|p| kept(&p.app)).map(at).collect();
     let mut taken = put.clone();
     taken.extend(places.iter().filter(|p| kept(&p.app).is_none()).map(at));
