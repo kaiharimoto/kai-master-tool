@@ -100,7 +100,7 @@ const PINS: &[(&str, &[&str])] = &[
             "val images = (unheard + listOfNotNull(last)).flatMap { it.images }",
             "val words = if (request.resume.isNullOrBlank()) CliCarry.message(request.history, message) else (unheard.map(::said) + message).joinToString(\"\\n\\n\")",
             "run.used?.let { send(BackendEvent.Spent(it)) }",
-            "get() = if (named != null) !named && finished !is BackendEvent.Finished else CliCarry",
+            "get() = if (named != null) !named && finished !is BackendEvent.Finished && !told else CliCarry",
             "if (!request.resume.isNullOrBlank() && !run.spoke && run.lostSession) {",
             "val words = (listOf(CliCarry.message(request.history, message)) + told.map { QueuedWords.line(it) }).joinToString(\"\\n\\n\")",
             "run = run(launch(words, null), request.inbox, told)",

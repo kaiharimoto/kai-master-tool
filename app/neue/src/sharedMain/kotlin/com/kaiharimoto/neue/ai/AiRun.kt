@@ -247,6 +247,10 @@ internal fun AiState.tuneCrew(start: AiSession): String? {
     return StudyClaims.tuneHolder(start.id)
 }
 
+/** Ai's last words since anybody spoke to it: none where its answer had none, never the answer before that (B473). */
+internal fun AiSession.answer(): ChatTurn? =
+    turns.takeLastWhile { it.role == Role.ASSISTANT || it.isToolResults }.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }
+
 /**
  * After an answer, or Stop: what was written is kept, and no tool call is left without its result — the real one
  * for a call that ran, "interrupted" for the one running, "not run" for the rest (1.0.98). Once per run, for that
@@ -306,14 +310,14 @@ internal fun AiState.finish(token: Int, runSession: String) {
                 }
             }
         }
-        session?.turns?.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.let {
+        session?.answer()?.let {
             lastReply = AiState.firstLine(it.text)
             repliedAt = System.currentTimeMillis()
         }
     }
     // Answered out of sight, on a phone or a tablet: a notification says so (1.0.61).
     if (!stopping) {
-        val said = session?.turns?.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text?.let { AiState.firstLine(it) }
+        val said = session?.answer()?.text?.let { AiState.firstLine(it) }
         val (title, line) = WorkNotice.answered(name, said, problem?.first)
         Platform.answered(title, line)
     }

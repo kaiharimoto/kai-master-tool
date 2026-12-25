@@ -124,9 +124,11 @@ class CliBackend(
 
     /** How one launch ended: its last word, its exit, and whether it showed any of an answer. */
     private class Run(val finished: BackendEvent?, val exit: ProcessLine.Exit?, val spoke: Boolean, val used: Usage?, private val named: Boolean?) {
-        /** Claude Code says so; Codex's words for it are not known, and one that ended before it named any had none (B471). */
+        private val told = (finished as? BackendEvent.Failed)?.let { it.auth || it.retryable } == true
+
+        /** Claude Code says so; Codex's words for it are not known, and one that ended before it named any had none, but where it says why (B471). */
         val lostSession: Boolean
-            get() = if (named != null) !named && finished !is BackendEvent.Finished else CliCarry.lostSession((finished as? BackendEvent.Failed)?.message) || CliCarry.lostSession(exit?.errTail)
+            get() = if (named != null) !named && finished !is BackendEvent.Finished && !told else CliCarry.lostSession((finished as? BackendEvent.Failed)?.message) || CliCarry.lostSession(exit?.errTail)
     }
 
     private suspend fun ProducerScope<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?, told: MutableList<List<Queued>>): Run {
