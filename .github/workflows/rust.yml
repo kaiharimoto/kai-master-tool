@@ -353,6 +353,16 @@ jobs:
         if: matrix.name == 'linux'
         run: cargo run --quiet --locked --release --package xtask -- ladder-gate --trace "$RUNNER_TEMP/reference/ladder"
 
+      # Whole duels between the app's own players, each again at a Lounge table: they come to the prints Kotlin's came to
+      # (fixtures/duel-evening), and each log is held to the game's rules, read from the log alone. The first 400 lack no kind of
+      # action, card's effect, ending or refusal that the thousand have; the thousand are played by hand before a release, and
+      # when the engine changes. Then a thousand tables of any verb on any card, undone and made again.
+      - name: Whole duels, to Kotlin's prints and to the game's rules
+        if: matrix.name == 'linux'
+        run: |
+          cargo run --quiet --locked --release --package xtask -- duel-gate --to 400
+          cargo run --quiet --locked --release --package xtask -- duel-gate --hands
+
       # The database Kotlin wrote, read on this system without a byte of it written, as the fixture says; and one
       # written here for the exchange job's Kotlin to read.
       - name: Read the database Kotlin wrote
