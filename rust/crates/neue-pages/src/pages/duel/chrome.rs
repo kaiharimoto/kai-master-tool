@@ -180,8 +180,8 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         let along = Along::At(if top { Bias::START } else { Bias::END });
         let does = if aimed(v.duels, s, seat) { "Attack directly" } else { "Change LP" };
         let mut outside = vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height + grow))];
-        // A match's life points are read, never changed.
-        if !v.duels.spectating() {
+        // The life points of others' duel are read, never changed.
+        if !v.duels.looks_on() {
             outside.push(Modifier::Press(Press::new(format!("{SCORE}{seat}")).caption(does)));
         }
         out.put(30.0, (slot.left, y), Node::column_along(0, along, Bias::START, said).outside(outside));
@@ -203,8 +203,8 @@ fn in_slot(kit: &Kit, slot: Slot, said: Vec<Node>) -> Node {
 /// column, the phase now with the turn, the phase next, and End turn.
 pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s) = (v.kit, v.state());
-    // A match's phases are its players': quiet, and nothing to press.
-    let watching = v.duels.spectating();
+    // The phases of others' duel are its players': quiet, and nothing to press.
+    let watching = v.duels.looks_on();
     let line = |words: &str, medium: bool, quiet: bool| {
         let role = if medium { Role::TextMedium } else { Role::Text };
         let tone = if quiet { kit.colors.quiet } else { kit.colors.ink };
@@ -487,8 +487,11 @@ impl VerbMenu {
     }
 }
 
-/// One list for the pointer's strip and the keyboard's menu.
+/// One list for the pointer's strip and the keyboard's menu. None for a room's watcher, who has no moves there.
 pub(super) fn verb_menu(app: &App, duels: &Duels, uid: i32, both: bool) -> Option<VerbMenu> {
+    if duels.watching() {
+        return None;
+    }
     let s = duels.state()?;
     s.card(uid)?;
     let actor = duels.seat_for(uid);
@@ -511,20 +514,25 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
     let Some(uid) = v.duels.inspected.filter(|u| s.card(*u).is_some()) else { return };
     let Some(f) = v.scene.shown(uid) else { return };
-    let Some(menu) = verb_menu(v.app, v.duels, uid, v.scene.both) else { return };
-    let cursor = v.duels.verb_cursor.map(|i| i.min(menu.size() - 1));
+    let menu = verb_menu(v.app, v.duels, uid, v.scene.both);
+    let cursor = menu.as_ref().and_then(|menu| v.duels.verb_cursor.map(|i| i.min(menu.size() - 1)));
     let mut rows = Vec::new();
     // Upright on a phone the inspector is a drawer, and a finger has no other way to it from the card.
-    if kit.touch && l.drawers {
+    if kit.touch && l.drawers && (menu.is_some() || v.duels.watching()) {
         rows.push(chip(kit, format!("{VERB}read"), "Read it", None, false, true));
     }
-    for (i, verb) in menu.verbs.iter().enumerate() {
-        let strong = cursor.map_or(i == 0, |c| c == i);
-        let key = verb_key(*verb);
-        rows.push(chip(kit, format!("{VERB}{i}"), &verb_words(*verb, s, false), key.as_deref(), strong, true));
+    if let Some(menu) = &menu {
+        for (i, verb) in menu.verbs.iter().enumerate() {
+            let strong = cursor.map_or(i == 0, |c| c == i);
+            let key = verb_key(*verb);
+            rows.push(chip(kit, format!("{VERB}{i}"), &verb_words(*verb, s, false), key.as_deref(), strong, true));
+        }
+        let point = menu.verbs.len();
+        rows.push(chip(kit, format!("{VERB}{point}"), "Point at it", Some("Alt click"), cursor == Some(point), true));
     }
-    let point = menu.verbs.len();
-    rows.push(chip(kit, format!("{VERB}{point}"), "Point at it", Some("Alt click"), cursor == Some(point), true));
+    if rows.is_empty() {
+        return;
+    }
     if cursor.is_some() {
         let pad = kit.px(8.0);
         let does = keys(kit, "\u{2191} \u{2193} choose \u{b7} Enter \u{b7} Esc");

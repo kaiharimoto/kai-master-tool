@@ -615,7 +615,9 @@ impl Guest {
         }
         let whole = client.and_then(|c| c.seated.as_ref()).is_some_and(|seated| !seated.public_only);
         if duels.watching() && whole {
-            parts.push(choice(kit, SEES, &SIGHTS.map(|(words, _)| words), self.sight));
+            // A phone's row has the log beside them, whose word had no room after "hands".
+            let named = SIGHTS.map(|(words, _)| if phone { words.trim_end_matches(" hands") } else { words });
+            parts.push(choice(kit, SEES, &named, self.sight));
         }
         parts.extend(who_hears(kit, duels));
         if crate::pages::duel::can_concede(duels) {

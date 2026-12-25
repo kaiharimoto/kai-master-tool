@@ -286,8 +286,15 @@ impl Decks {
         for (i, title) in PILES.iter().enumerate() {
             deck.push(pile(kit, app, i, title, &e.piles[i]));
         }
+        let wide = room.width as f32 / kit.density;
+        let mut title = vec![kit.label("Find cards", false)];
+        if narrow {
+            // The deck lies under all that is found: a card added is seen here.
+            let [main, extra, side] = [0, 1, 2].map(|i| e.piles[i].len());
+            title.push(kit.label(&format!("Main {main} \u{b7} Extra {extra} \u{b7} Side {side}"), true));
+        }
         let find = vec![
-            kit.label("Find cards", false),
+            Node::row(kit.px(12.0), Bias::CENTER, title),
             self.field(kit, FIND, &e.query, "A name, or text: words it says", 520.0),
             to_where(kit, e.to_side),
             Self::found(kit, app, e),
@@ -301,7 +308,6 @@ impl Decks {
         };
         let deck = Node::column(gap, Bias::START, deck).with(Modifier::FillMaxWidth);
         let find = Node::column(kit.px(10.0), Bias::START, find).with(Modifier::FillMaxWidth);
-        let wide = room.width as f32 / kit.density;
         if narrow {
             let parts = above.into_iter().chain([find, deck]).collect();
             let all = Node::column(kit.px(24.0), Bias::START, parts).with(Modifier::FillMaxWidth);
