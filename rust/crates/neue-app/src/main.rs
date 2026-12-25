@@ -76,6 +76,12 @@ use winit::keyboard::ModifiersState;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
+/// Built with `--workspace` a release takes in what the tests ask of the data folder's rules, and would open nobody's data.
+const _: () = assert!(
+    !neue_profile::FOR_TESTS || cfg!(debug_assertions),
+    "a release of the app is built by itself: cargo build --release -p neue-app"
+);
+
 use crate::beside::Slides;
 use crate::report::{Ended, Report};
 use crate::shown::Shown;

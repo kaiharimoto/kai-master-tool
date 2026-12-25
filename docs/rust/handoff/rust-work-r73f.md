@@ -142,3 +142,10 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   What is left, by size: `parity.rs`, 13 of the 44 minutes of running, on one core for most of it (`a_changed_answer_is_noticed_every_time`,
   810 s; two others answer all lanes twice over, about 200 s each); neue-pages and its 411 unit tests, each a build of its own of five
   minutes; and 441 programs run one after another, which keep the four cores busy 42 % of the time.
+
+  **Level 0 for neue-pages and its tests** (CI builds at level 1): its library 124 s of work for 454 and its unit tests 106 for 344, its
+  210 programs 1,814 s to run for 1,343, and 13 GB more of disk. So a whole run gains nothing by it, and one file of tests after a
+  small change gains: that is what `cargo test -p neue-pages --test <name>` does by itself, for level 0 is Cargo's own.
+
+  `cargo build --release --workspace` takes in neue-profile's `testing`, by which a data folder outside the temporary one is refused.
+  neue-app and neue-android refuse to be built so for a release; `-p neue-app`, as every workflow builds it, is as it was.

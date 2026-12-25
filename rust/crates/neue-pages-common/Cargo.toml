@@ -30,7 +30,5 @@ serde_json = { workspace = true }
 skia-safe = { workspace = true }
 tempfile = { workspace = true }
 
-# Tests' code, held to what it was held to as part of each of them: nothing here is named in a page of documentation.
-[lints.rust]
-unsafe_code = "forbid"
-unused_must_use = "deny"
+[lints]
+workspace = true
