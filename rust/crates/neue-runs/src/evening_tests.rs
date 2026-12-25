@@ -1278,7 +1278,6 @@ fn a_week_goes_by() {
     a_week(&models, &Home::new());
 }
 
-#[cfg(target_os = "linux")]
 fn a_week(models: &Models, home: &Home) {
     // 29 March 2027, 09:00 UTC: the week crosses into April.
     const MONDAY: i64 = 1_806_310_800;
