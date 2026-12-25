@@ -109,9 +109,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-math",
         file: MATRIX,
-        from: "            jitter *= 10.0;",
-        to: "            jitter *= 100.0;",
+        from: "            jitter *= 10.0;\n        }\n        if let Some(it) = Self::of(a, scale",
+        to: "            jitter *= 100.0;\n        }\n        if let Some(it) = Self::of(a, scale",
         what: "the jitter grown a hundredfold each try",
+    },
+    Mutant {
+        lane: "shootout-math",
+        file: MATRIX,
+        from: "            jitter *= 10.0;\n        }\n        Self::of(a, enough)",
+        to: "            jitter *= 100.0;\n        }\n        Self::of(a, enough)",
+        what: "the jitter grown a hundredfold each try for a small diagonal",
     },
     Mutant {
         lane: "shootout-math",
@@ -123,9 +130,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-math",
         file: MATRIX,
+        from: "let enough = 2.0 * a.largest_row();",
+        to: "let enough = 0.0;",
+        what: "a matrix small on its diagonal given up on",
+    },
+    Mutant {
+        lane: "shootout-math",
+        file: MATRIX,
+        from: "if j <= i { self.get(i, j) } else { self.get(j, i) }",
+        to: "self.get(i, j)",
+        what: "the upper triangle, which nothing reads, weighed in the last try",
+    },
+    Mutant {
+        lane: "shootout-math",
+        file: MATRIX,
         from: "let scale = max_of(a.max_diagonal(), 1e-12);",
-        to: "let scale = a.max_diagonal();",
-        what: "the jitter's scale with no floor, so a zero matrix gets none",
+        to: "let scale = max_of(a.max_diagonal(), 1e-9);",
+        what: "the jitter's floor a thousand times too high",
     },
     Mutant {
         lane: "shootout-math",
@@ -306,9 +327,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-hands",
         file: SPEC,
-        from: "                        Some(place) => place.1 = index,",
-        to: "                        Some(_) => {}",
-        what: "a card an older plan names twice read at its first place, where Kotlin's associate keeps the last",
+        from: "            if !once.contains(card) {",
+        to: "            if once.len() < 99 {",
+        what: "a card an older plan names twice counted twice",
     },
     Mutant {
         lane: "shootout-hands",
@@ -721,8 +742,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-report",
         file: RATES,
-        from: "                if key != Self::ALL {",
-        to: "                if !key.is_empty() || key.is_empty() {",
+        from: "if key != Self::ALL && ",
+        to: "if ",
         what: "a pattern named as the whole pool counted twice",
     },
     Mutant {
@@ -794,6 +815,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "fit.covariance.quadratic(&self.mean_gradient()) + self.sampling()",
         to: "fit.covariance.quadratic(&self.mean_gradient())",
         what: "a rate's range without the pool's own doubt",
+    },
+    Mutant {
+        lane: "shootout-report",
+        file: RATES,
+        from: " && !named[..i].contains(key)",
+        to: "",
+        what: "a hand counted twice in a pattern named twice",
     },
     Mutant {
         lane: "shootout-report",
