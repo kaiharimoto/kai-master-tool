@@ -132,13 +132,17 @@ object DuelHost {
         var problem: String? = null
         val named = LinkedHashMap<Int, Int>()
         val names = deck != null && actions.any { it is DuelAction.Move && DuelMirror.nameOf(it.uid) != null }
+        // A Deck that tells nothing answers nothing, whatever else is asked beside it: before the roll is decided, what is missing
+        // from it would be the hand.
+        if (names && silent(s)) return null to NOT_THERE
+        // Whether a card lies in the Deck a message names one out of. Said only of a card its player is shown: they know every
+        // card's number, which goes by the decklist, so it would tell which of them were drawn.
         fun inOwn(uid: Int): Boolean = names && s.seats.getOrNull(seat)?.deck?.contains(uid) == true
         /** The copy a [DuelMirror.nameRef] stands for, taken out of the Deck by the first Move of it. */
         fun take(ref: Int) {
             val (of, i) = DuelMirror.nameOf(ref) ?: return
             if (deck == null || problem != null || ref in named) return
-            // A Deck that tells nothing answers nothing: before the roll is decided, what is missing would be the hand.
-            val code = deck.getOrNull(i)?.takeIf { of == seat && !silent(s) }
+            val code = deck.getOrNull(i)?.takeIf { of == seat }
             val held = s.seats.getOrNull(seat)?.deck.orEmpty().filter { it !in named.values && s.cards.getValue(it).code == code }
             val copy = held.minWithOrNull(compareBy({ !s.seen[it].isNullOrEmpty() }, { it }))
             if (copy == null) problem = NOT_THERE else named[ref] = copy
@@ -146,16 +150,18 @@ object DuelHost {
         fun uid(ref: Int): Int {
             if (problem != null) return ref
             if (deck != null && DuelMirror.nameOf(ref) != null) return named[ref] ?: ref.also { problem = TAKE_IT_OUT }
-            if ((names && DuelMirror.deckOf(ref)?.first == seat) || inOwn(ref)) { problem = ONE_AT_A_TIME; return ref }
+            if (names && DuelMirror.deckOf(ref)?.first == seat) { problem = ONE_AT_A_TIME; return ref }
             DuelMirror.deckOf(ref)?.let { (deckSeat, i) ->
                 return s.seats.getOrNull(deckSeat)?.deck?.getOrNull(i) ?: ref.also { problem = NOT_THERE }
             }
             if (ref > 0) {
                 if (ref !in s.cards) { problem = "No such card"; return ref }
                 if (!DuelSight.sees(s, ref, seat)) { problem = "That card is not one you can see"; return ref }
+                if (inOwn(ref)) problem = ONE_AT_A_TIME
                 return ref
             }
-            val held = byVeil[ref] ?: return ref.also { problem = "That card has moved out of reach" }
+            // Of a card in their Deck they are not shown, a veil says no more than one that stands for nothing.
+            val held = byVeil[ref]?.takeIf { !inOwn(it) || DuelSight.sees(s, it, seat) } ?: return ref.also { problem = "That card has moved out of reach" }
             if (inOwn(held)) problem = ONE_AT_A_TIME
             return held
         }

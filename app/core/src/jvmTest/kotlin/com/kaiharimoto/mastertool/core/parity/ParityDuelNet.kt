@@ -347,7 +347,7 @@ internal object ParityDuelNet {
     /** Cards named out of an open Deck: each way, each twice, one that is not there, and with a card of it known in its middle. */
     private fun named(name: String, g: DuelGame, seat: Int): List<ParityCase> {
         val told = DuelHost.deck(g.state, seat, A.catalog)
-        if (told.isEmpty()) return emptyList()
+        if (told.isEmpty()) return listOf(resolved("a number beside a named card, in a Deck that says nothing: $name, seat $seat", g, seat, numbers(g, seat), g.state.seats[seat].deck.map { g.state.cards.getValue(it).code }.sorted()))
         val refs = told.indices.map { DuelMirror.nameRef(seat, it) }
         val gone = listOf(DuelMirror.nameRef(seat, told.size), DuelMirror.nameRef(1 - seat, 0))
         val hand = Place.Pile(seat, PileKind.HAND)
@@ -355,8 +355,18 @@ internal object ParityDuelNet {
             listOf(refs.map { DuelAction.Move(it, hand) }, listOf(DuelAction.Move(refs[0], hand), DuelAction.Move(refs[0], Place.Pile(seat, PileKind.GY))), listOf(DuelAction.Move(refs[0], hand), DuelAction.Reveal(seat, listOf(refs[0]))))
         val deck = g.state.seats[seat].deck
         val known = listOf(0, deck.size / 2, deck.size - 1).map { at -> g.act(listOf(DuelAction.Reveal(seat, listOf(deck[at]), to = 1 - seat)), seat, at = 1L).also { check(it.ok) { "${it.problem}" } }.game }
-        return listOf(resolved("cards named out of an open Deck: $name, seat $seat", g, seat, asks, told), resolved("and of one nobody was told of: $name, seat $seat", g, seat, asks.take(4))) +
-            known.mapIndexed { k, x -> resolved("a card known in it, $k: $name, seat $seat", x, seat, refs.map { listOf(DuelAction.Move(it, hand)) }, told) }
+        return listOf(resolved("cards named out of an open Deck: $name, seat $seat", g, seat, asks, told), resolved("and of one nobody was told of: $name, seat $seat", g, seat, asks.take(4)), resolved("a number beside a named card: $name, seat $seat", g, seat, numbers(g, seat), told)) +
+            known.mapIndexed { k, x -> resolved("a card known in it, $k: $name, seat $seat", x, seat, refs.map { listOf(DuelAction.Move(it, hand)) } + numbers(x, seat), told) }
+    }
+
+    /** The first card by name, taken with a card given by its number or its veil, each way round: of the hand, and of the Deck. */
+    private fun numbers(g: DuelGame, seat: Int): List<List<DuelAction>> {
+        val s = g.state
+        val takes = DuelAction.Move(DuelMirror.nameRef(seat, 0), Place.Pile(seat, PileKind.HAND))
+        val deck = s.seats[seat].deck
+        val some = s.seats[seat].hand.take(2) + s.seats[1 - seat].hand.take(1) + listOf(0, deck.size / 2, deck.size - 1).mapNotNull(deck::getOrNull)
+        return some.distinct().flatMap { listOf(it, DuelView.veil(g.header.seed, it, s.epoch[it] ?: 0)) }
+            .map { DuelAction.Move(it, Place.Pile(seat, PileKind.GY)) }.flatMap { listOf(listOf(takes, it), listOf(it, takes)) }
     }
 
     private fun host(): ParityLane = ParityLane(
