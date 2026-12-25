@@ -103,6 +103,7 @@ fn met(
     items: &Items<'_>,
 ) -> Result<SyncReport, SyncError> {
     let mark = window.mark()?;
+    let set_aside = memory::aside(who.root).map_err(SyncError::Said)?;
     let mut state = memory::read(who.root, at, &mark, who.switched);
     let agreed = state.items.clone();
     if memory::resume(who.root, &mut state, at, &mark) {
@@ -116,7 +117,7 @@ fn met(
     // The time alone is no reason to write it all again.
     if next.items != agreed || state.last_sync == 0 {
         let again = crate::library::new_id();
-        memory::write(who.root, &next, at, &again).map_err(SyncError::Said)?;
+        memory::write(who.root, &next, at, &again, &set_aside).map_err(SyncError::Said)?;
         window.mark_again(&mark, &again)?;
     }
     memory::settled(who.root);
