@@ -847,8 +847,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: BOARD,
-        from: "rest.is_empty() && !rest",
-        to: "rest.is_empty() || !rest",
+        from: "rest.is_empty() || rest.chars().any(kotlin::is_whitespace_char)",
+        to: "rest.is_empty()",
         what: "a claim with a space in it",
     },
     Mutant {
@@ -966,9 +966,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: SCOPE,
-        from: ".trim_start_matches('/')",
-        to: "",
-        what: "a path from the root claimed apart",
+        from: "world.and_then(|w| Claim::file(w, path)).map(|file| vec![file])",
+        to: "world.map(|w| vec![format!(\"world:{w}/{path}\")])",
+        what: "a file of a World judged as it was spelt",
     },
     Mutant {
         lane: "crew-claims",
