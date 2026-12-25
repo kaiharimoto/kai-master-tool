@@ -1,7 +1,7 @@
 """A long evening at the Lounge, hours of it in minutes: the Rust app as it really runs, its clocks hurried (`walk_clock.c`), and eight
 made-up friends in pages of real browsers, three rooms, a watcher that sees everything and one that may not.
 
-    evening.py --rust <the program> [--hours 3] [--faster 20] [--duels 20] [--engines chromium,firefox,webkit] [--keep <folder>]
+    evening.py --rust <the program> | --kotlin <its class path> [--hours 3] [--faster 20] [--duels 20] [--engines chromium,firefox,webkit] [--keep <folder>]
 
 At one table twenty duels are played one after another. At another a phone sleeps for four minutes and for ten, and a line drops for
 twenty seconds in the middle of a move. At the third Ai sits, on a pretend model, until its day's tokens are spent. Friends come and
@@ -102,7 +102,7 @@ class Evening:
     def __init__(self, app, given):
         self.app, self.given, self.faster = app, given, given.faster
         self.wall, self.steady = time.time_ns(), time.monotonic_ns()
-        app.more = {"WALK_CLOCK_FASTER": str(self.faster), "WALK_CLOCK_WALL": str(self.wall), "WALK_CLOCK_STEADY": str(self.steady),
+        app.more = {} if given.kotlin else {"WALK_CLOCK_FASTER": str(self.faster), "WALK_CLOCK_WALL": str(self.wall), "WALK_CLOCK_STEADY": str(self.steady),
                     "WALK_CLOCK_BEGINS": str(BEGINS * 10**9), "TZ": "UTC", "MALLOC_ARENA_MAX": "1", "LD_PRELOAD": str(app.home / "clock.so")}
         self.failed, self.rows, self.next, self.owner, self.whole, self.pages = [], [], CONTROL, {}, {}, {}
         self.strays, self.deals = [0, 0, 0], {}
@@ -117,7 +117,11 @@ class Evening:
         return (time.monotonic_ns() - self.steady) * self.faster / 6e10
 
     def waits(self, minutes):
-        time.sleep(minutes * 60 / self.faster)
+        end = time.monotonic() + minutes * 60 / self.faster
+        while (left := end - time.monotonic()) > 0:
+            if self.pause.is_set() and threading.current_thread() in self.tables:
+                raise Trouble("the app is away")
+            time.sleep(min(left, 0.5))
 
     def says(self, words):
         print(f"{int(self.minutes()) // 60}:{int(self.minutes()) % 60:02}  {words}")
@@ -141,15 +145,19 @@ class Evening:
     def tree(self):
         return said(self.app.rpc("tools/call", {"name": "desk_tree", "arguments": {}}))
 
-    def presses(self, words, nth=0):
-        """The button whose name begins with `words`, pressed where the window's own tree says it stands."""
+    def presses(self, words, nth=0, box=False):
+        """The button whose name begins with `words`, pressed where the window's own tree says it stands; or, of a `box` for both its ways, On."""
         def stands():
-            found = re.findall(rf'^\s*[\w ]*button "{re.escape(words)}(?![a-z])[^\n]*\((-?\d+),(-?\d+) (\d+)×(\d+)\)', self.tree(), re.M)
-            return found[nth] if len(found) > nth else None
+            tree = self.tree()
+            # Kotlin's window counts from the corner of its frame, title and all.
+            inside = re.search(r'^frame .*\n\s*groupbox \((\d+),(\d+) ', tree, re.M)
+            corner = tuple(map(int, inside.groups())) if inside else (0, 0)
+            found = re.findall(rf'^\s*[\w ]*{'check box' if box else 'button'} "{re.escape(words)}(?![a-z])[^\n]*\((-?\d+),(-?\d+) (\d+)×(\d+)\)', tree, re.M)
+            return (*found[nth], *corner) if len(found) > nth else None
 
-        x, y, w, h = map(int, self.until(stands, f"showed “{words}”\n{self.tree()[:3000] if self.given.show else ''}", 20))
+        x, y, w, h, left, top = map(int, self.until(stands, f"showed “{words}”\n{self.tree()[:3000] if self.given.show else ''}", 20))
         window = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(self.app.pid)], capture_output=True, text=True).stdout.split()[-1]
-        subprocess.run(["xdotool", "mousemove", "--window", window, str(x + w // 2), str(y + h // 2), "sleep", "0.05", "click", "1"], check=True)
+        subprocess.run(["xdotool", "mousemove", "--window", window, str(x - left + (w // 5 if box else w // 2)), str(y - top + h // 2), "sleep", "0.05", "click", "1"], check=True)
         time.sleep(0.4)
 
     def opens_the_door(self):
@@ -337,8 +345,16 @@ class Evening:
             self.finished += 1
         if waits:
             self.waits(0.5)
-        self.friends("asks", two[0], {"t": "end"})
-        self.until(lambda: not (self.room(two[0]) or {}).get("playing"), "put the table away", 30)
+
+        def away():
+            # Asked again where the line was down as it was said.
+            if (self.room(two[0]) or {}).get("playing"):
+                self.friends("asks", two[0], {"t": "end"})
+                time.sleep(1)
+                return False
+            return True
+
+        self.until(away, "put the table away", 30)
 
     # ---- what a page may hold
 
@@ -424,7 +440,10 @@ class Evening:
             self.goes_in(who, name)
             self.presses("Go in", nth)
             # A room's switches: Ai in it, and watchers who see only what is face-up.
-            self.presses("On", switch)
+            if self.given.kotlin:
+                self.presses(("Ai in this room", "Watchers see only what is face-up")[switch], box=True)
+            else:
+                self.presses("On", switch)
             key = ("ai", "publicOnly")[switch]
             self.until(lambda who=who, key=key: self.room(who).get(key), f"let kai set {name}'s ways", 20)
             self.presses("Back to the lobby")
@@ -453,7 +472,7 @@ class Evening:
             self.wrong(f"{self.finished} duels came to an end, and {len(records)} are written down")
         self.writes_down()
         for row in self.rows:
-            if row[1] > HOLDS:
+            if row[1] > HOLDS and not self.given.kotlin:
                 self.wrong(f"the app held {row[1]:.0f} MB")
         for who, pages in self.pages.items():
             if len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
@@ -647,7 +666,8 @@ def quarry(of, n):
 
 def main():
     ask = argparse.ArgumentParser()
-    ask.add_argument("--rust", type=Path, required=True)
+    ask.add_argument("--rust", type=Path)
+    ask.add_argument("--kotlin", type=Path, help="a file with its class path, a folder that holds lounge/ in it; at its own pace alone")
     ask.add_argument("--keep", type=Path)
     ask.add_argument("--hours", type=float, default=3)
     ask.add_argument("--faster", type=int, default=20)
@@ -658,8 +678,19 @@ def main():
     given.engines, given.port = given.engines.split(","), free()
     folder = (given.keep or Path(tempfile.mkdtemp())).resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    app = App("Rust", "0.0.0", "neue-rs-store.db", folder / "rust", lambda app: THIS.stands(app, given.rust))
-    app.out, app.model = pretends.GitHub(folder / "github", {}, False), Model()
+    github = pretends.GitHub(folder / "github", {}, bool(given.kotlin))
+    if given.kotlin:
+        if given.faster != 1:
+            fail("Kotlin's clocks are not hurried: --faster 1")
+        # As operator-walk.py starts it.
+        out = [f"-D{way}.proxy{part}" for way in ("http", "https") for part in ("Host=127.0.0.1", f"Port={github.port}")]
+        out += [f"-Djavax.net.ssl.trustStore={github.java}", "-Djavax.net.ssl.trustStorePassword=made-up"]
+        java = ["java", "-Dneue.version=9.9.9", "-Dfile.encoding=UTF-8", *out, "com.kaiharimoto.neue.MainKt"]
+        os.environ["CLASSPATH"] = given.kotlin.read_text()
+        app = App("Kotlin", "9.9.9", "kai_master_tool.db", folder / "kotlin", lambda app: (java, app.home / "share/neue-master-tool"))
+    else:
+        app = App("Rust", "0.0.0", "neue-rs-store.db", folder / "rust", lambda app: THIS.stands(app, given.rust))
+    app.out, app.model = github, Model()
     of = None
     try:
         app.process = app.start()
@@ -781,7 +812,8 @@ def the_tunnel_ends(of):
             of.friends("backs", who)
         of.flows.set()
     for who in all_:
-        of.until(lambda who=who: of.tells(who)["joined"], f"saw {who} back after the tunnel", 60)
+        # A phone that sleeps comes back as it wakes, and is looked for there.
+        of.until(lambda who=who: (t := of.tells(who))["joined"] or t["asleep"], f"saw {who} back after the tunnel", 60)
 
 
 def the_app_goes(of, kindly):
@@ -809,24 +841,30 @@ def goes_and_comes(of, kindly):
             if THIS.alive(pid):
                 THIS.kills(pid)
     here = of.here()
+    knocked = {who: of.tells(who)["knocks"] for who in here}
     if kindly:
         for who in here:
-            if not of.tells(who)["away"]:
+            # Kotlin's goes without a word.
+            if not of.tells(who)["away"] and not of.given.kotlin:
                 of.wrong(f"{who} was never told that the Lounge closed")
     of.app.comes_up()
     of.opens_the_door()
-    how = "closed" if kindly else "ended by force"
-
     def finds(who):
-        try:
-            if kindly:
-                raise Trouble("it was told that the Lounge closed, and waits to be asked")
-            of.until(lambda: of.tells(who)["joined"], "came back by itself", 2)
-            of.saw.add(f"a page found the Lounge again by itself after the app was {how}")
-        except Trouble:
+        told = of.tells(who)["away"]
+        if told:
+            # Told that the Lounge closed, it waits to be asked.
             of.friends("again", who)
-            of.until(lambda: of.tells(who)["joined"], f"let {who} in after the app came back", 60)
-            of.saw.add(f"a page was let in again by hand after the app was {how}")
+        else:
+            # Nobody told it: it knocks, and the app knows its passcode no more.
+            before = knocked[who]
+            of.until(lambda: of.tells(who)["knocks"] > before or of.tells(who)["joined"], f"heard {who} knock", 60)
+            of.waits(0.5)
+            t = of.tells(who)
+            if t["knocks"] - before > 1 or t["open"]:
+                of.wrong(f"{who}'s page knocked {t['knocks'] - before} times with a passcode that is no longer known")
+            of.friends("gives", who)
+        of.until(lambda: of.tells(who)["joined"], f"let {who} in after the app came back", 60)
+        of.saw.add("a page " + (f"{'joined again by hand' if told else 'asked for the passcode at once'} after the app was {'closed' if kindly else 'ended by force'}"))
 
     of.each(here, finds)
     of.makes_the_rooms()

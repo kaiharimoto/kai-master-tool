@@ -6,6 +6,7 @@
 //! [`answered`]; so the whole page runs under a test, against the real host. A dropped connection is tried again by itself
 //! for as long as a seat is held for its player.
 
+use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_wire::{self, Hi, LoungeWire};
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
@@ -120,6 +121,8 @@ pub enum Answer {
     Heard(String),
     /// It closed, as far as the browser knows so many milliseconds ago: a phone that slept finds out when it wakes.
     Closed(i64),
+    /// It closed with [`NOT_LET_IN`](lounge_auth::NOT_LET_IN): the door does not know this browser.
+    NotLetIn,
     /// A file was chosen: its name and its text.
     File(String, String),
     /// The time asked for went by.
@@ -171,6 +174,8 @@ pub struct Guest {
     /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
     /// page to give, and this one would be lost.
     outdated: bool,
+    /// The door closed on this page as one it does not know, and is being asked whether that is so.
+    refused: bool,
     /// The seat they had in a duel as the connection went, until they are told where they are now.
     left: Option<Left>,
     /// A dropped connection is being tried again: how often it was, and since when on the wall's clock.
@@ -198,6 +203,7 @@ impl Held for Guest {
             problem: None,
             left: None,
             outdated: false,
+            refused: false,
             open: false,
             tries: None,
             lobby: Lobby::default(),
@@ -266,6 +272,15 @@ impl Guest {
 
     fn answered(&mut self, app: &mut App, answer: Answer) {
         match answer {
+            Answer::Me(status) if std::mem::take(&mut self.refused) => {
+                if lounge_auth::asks_again(lounge_auth::NOT_LET_IN, status) {
+                    self.tries = None;
+                    app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
+                    self.no_passcode(lounge_auth::ASKED_AGAIN.into());
+                } else {
+                    self.closed(app, 0);
+                }
+            }
             Answer::Me(204) => self.wants_cards(app),
             Answer::Me(401) => {
                 self.stage = Stage::Passcode;
@@ -298,6 +313,10 @@ impl Guest {
                 }
             }
             Answer::Closed(ago) => self.closed(app, ago),
+            Answer::NotLetIn => {
+                (self.open, self.refused) = (false, true);
+                self.asks.push(Asks::Me);
+            }
             Answer::File(name, text) => {
                 let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
