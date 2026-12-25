@@ -1270,3 +1270,19 @@ decisions are at the top of each section, each with its date (UTC).
 - **Both privacy pages say the same** (25 December, 22:27 UTC, on kai's word): the sentence that nothing about a person or their decks is sent is now "These requests don't include your name
   or your deck lists, but YGOPRODeck can tell which cards you looked at", read against the code of 1.3.6 and 1.3.7 first (`3d3e84bed` on `main`, that file alone), and labrynth.info's copy has
   the same text (`cf87508` in its own repository, that file alone). The sync release goes out joined with it: `b0ce4a1f0`, whose tree differs from the one tested by the website's file alone.
+- **The evening of 25 December, 22:20 to 23:30 UTC.** Decided on the way:
+  - **Mended in both apps before the switch**, in the Kotlin release after the sync release: Back on Android 16 (B1158, one road on every Android), notes of Ai's filed in the wrong place
+    (B1156), a conversation that read from outside the app is not read back by itself (B1157), a swarm's lead agent that was cut off (B752), Undo at a table with the app's own player
+    or Ai (B1160: a table reached by Undo cues nobody until the person has moved), a device's own list half written on a WebDAV server (B1161), and a window that a dead disk
+    holds open for ever (B1181: the process ends itself 3 s past the close's limit).
+  - **B1161 does not hold the sync release up**: nobody loses anything by it, it is in every release today, and that commit is frozen.
+  - **After the switch, in Rust alone**: a call cut off that nobody counts (B1152, LATER 39). In Rust alone and now: B1153, B1154. *L* pressed on another page still lists a card chosen on
+    the builder, in both.
+  - **The whole duels are a job of their own** in `rust.yml` (`duels`: four hundred, and those made by hand); the thousand are played by hand before a release or when the engine changes.
+  - **Windows has 240 minutes and Linux 150** in `rust.yml`: the machine's time, and no test's. The sync release's own run has the old 150 for Windows; if that runs out, the whole run is
+    made again with the new one, and nothing is published before it is green.
+  - **A seat of Ai's in a match is told that its notes are its own** and are not to be read out at the table.
+  - **A run of the referee's words**: the promise to say the other seat's moves aloud (B617) is made true, not smaller.
+  - **Tried before the switch**: the two apps against each other at one table, the sync services' and the providers' bad days in both, the Rust app on Android 8 to 16, a friend's page kept
+    open over the switch, and the week of the switch followed word by word by somebody who did not write it.
+  - **The app's own opponent plays weakly** (a third stranger: "not against this opponent"): it waits for the mends of the search after the switch, B1035 and B232 with them.
