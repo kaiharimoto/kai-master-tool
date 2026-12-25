@@ -824,6 +824,19 @@ fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
         t.slide((x, r[3] - 40.0), (x, r[1] + 40.0));
     }
     assert_eq!(t.window.hands.page.scroll("scroll:duel:card"), Some((most, most)));
+    // Opened again it begins at the top, by the table's menu and by the card's own.
+    t.tap("duel:drawer:close");
+    t.tap("duel:bar:table");
+    let menu = t.window.hands.app.menu.as_ref().expect("the menu").name.clone();
+    t.reach(&format!("menu:{menu}:card"));
+    t.choose("The card");
+    assert_eq!(t.window.hands.page.scroll("scroll:duel:card"), Some((0, most)));
+    t.slide((x, r[3] - 40.0), (x, r[1] + 40.0));
+    assert!(t.window.hands.page.scroll("scroll:duel:card").is_some_and(|(at, _)| at > 0));
+    t.tap("duel:drawer:close");
+    t.tap_at(t.card(uid));
+    t.tap("duel:verb:read");
+    assert_eq!(t.window.hands.page.scroll("scroll:duel:card"), Some((0, most)));
 }
 
 #[test]

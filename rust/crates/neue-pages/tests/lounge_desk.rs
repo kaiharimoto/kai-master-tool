@@ -619,6 +619,16 @@ fn without_a_token_the_tunnel_is_not_begun_and_that_is_said() {
     t.click("loungedesk:open");
     assert_eq!(center(&t).tunnel.as_deref(), Some("No tunnel token yet: friends can only come in on this network"));
     assert_eq!(door.0.lock().unwrap().wants, 0);
+
+    // The address it gives is one a friend can open, and there is one to copy only then (B1037).
+    assert!(t.window.says("http://localhost:47380") && !t.window.has("loungedesk:copy"));
+    t.window.hands.app.update_settings(|s| s.lounge.lan = true);
+    t.window.hands.lay_out();
+    assert!(t.window.says("http://192.168.0.7:47380"), "{:?}", t.window.said());
+    t.click("loungedesk:copy");
+    assert!(
+        matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "http://192.168.0.7:47380")
+    );
 }
 
 #[test]

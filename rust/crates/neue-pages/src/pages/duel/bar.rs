@@ -339,6 +339,8 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     let drawer = |key: &str, label: &str, to: Drawer| {
         Row::new(key, label, move |app: &mut App| {
             app.with(|duels: &mut Duels, _| duels.read(to));
+            // A card is read from its first word, however far down the last one was left.
+            app.scrolls.remove(super::rails::READ);
         })
     };
     // Both beside the table, they are there to read already.

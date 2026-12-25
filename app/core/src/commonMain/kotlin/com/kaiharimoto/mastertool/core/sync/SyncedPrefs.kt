@@ -28,12 +28,19 @@ data class SyncPrefs(
     /** Sync on opening, after saving and every few minutes; off, only when asked. */
     val auto: Boolean = true,
 ) {
+    /**
+     * What a question before a deletion adds while sync is on: the other devices delete it too at their next sync, which
+     * "removed from this computer" alone denies (B1036). Nothing while it is off.
+     */
+    fun deletesToo(): String = if (service == OFF) "" else DELETES_TOO
+
     companion object {
         const val OFF = "off"
         const val FOLDER = "folder"
         const val WEBDAV = "webdav"
         const val GOOGLE_DRIVE = "gdrive"
         val SERVICES = listOf(OFF, FOLDER, WEBDAV, GOOGLE_DRIVE)
+        const val DELETES_TOO = " Sync is on: it is deleted on your other devices too."
     }
 }
 

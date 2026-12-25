@@ -250,7 +250,7 @@ fun FormatPage(
             title = "Delete “${target.name}”",
             onDismiss = { confirmDeleteWeb = null },
             width = 420.dp,
-            description = "The web and its ${target.entries.size} decks will be removed from this ${if (neue.touchFirst) "device" else "computer"}. Export it as a .ydkw first to keep a copy. This cannot be undone.",
+            description = "The web and its ${target.entries.size} decks will be removed from this ${if (neue.touchFirst) "device" else "computer"}. Export it as a .ydkw first to keep a copy. This cannot be undone." + neue.prefs.sync.deletesToo(),
             footer = {
                 Action("Cancel", { confirmDeleteWeb = null })
                 Action("Delete the web", {
@@ -265,7 +265,7 @@ fun FormatPage(
             title = "Remove “${stored.entry.name}”",
             onDismiss = { confirmRemove = null },
             width = 420.dp,
-            description = "The deck leaves ${target.name} and is deleted: a web's decks are nowhere else. Copy it to your library first to keep it. This cannot be undone.",
+            description = "The deck leaves ${target.name} and is deleted: a web's decks are nowhere else. Copy it to your library first to keep it. This cannot be undone." + neue.prefs.sync.deletesToo(),
             footer = {
                 Action("Cancel", { confirmRemove = null })
                 Action("Remove the deck", {

@@ -1148,6 +1148,25 @@ fn a_deletion_that_arrives_says_that_the_decks_guide_is_still_up() {
     assert_eq!(pair.phone.read("site/site.json").as_deref(), Some(up));
 }
 
+/// B1038: a deck open here that another device deletes stays on the builder, and that it was deleted is said.
+#[test]
+fn a_deletion_of_the_deck_open_here_is_said() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.deck("b", "Fern", &[1]);
+    pair.settle();
+    assert!(crate::library::load(&mut pair.phone.app.borrow_mut(), "a"));
+    pair.desk.drop_deck("b");
+    pair.settle();
+    let said = || pair.phone.app.borrow().notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+    assert!(!said().contains("deleted on another device"), "{}", said());
+    pair.desk.drop_deck("a");
+    pair.settle();
+    assert!(pair.phone.decks().is_empty());
+    assert!(said().contains("Moss\u{201d} was deleted on another device. It is still open here"), "{}", said());
+    assert_eq!(pair.phone.app.borrow().builder.deck_id.as_deref(), Some("a"));
+}
+
 #[test]
 fn an_app_brought_up_to_date_reads_what_it_could_not() {
     let mut pair = Pair::new();
