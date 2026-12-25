@@ -223,6 +223,53 @@ class WaitingWritesTest {
         assertEquals("[{", h.ai.files.read(CrewReview.path("s-torn")))
     }
 
+    /** An agent in the middle of a step when its conversation is deleted writes as the reader it is, and begins no record again. */
+    @Test
+    fun anAgentOfADeletedConversationIsTheReaderItWas() = app { h, deck ->
+        val reviews = h.ai.crews.reviews
+        val folder = h.ai.files.file("${CrewLog.FOLDER}/s-first")
+        h.ai.files.write("${CrewLog.FOLDER}/s-torn/outside.json", "{")
+        withContext(Dispatchers.Main) { listOf("s-first", "s-torn").forEach(h.ai::delete) }
+        assertFalse(folder.exists() || h.ai.files.file("${CrewLog.FOLDER}/s-torn").exists())
+        assertEquals(listOf(page), h.outside("s-first"))
+        assertEquals(listOf(Taint.UNREADABLE), h.outside("s-torn", "t9"), "nobody knows what it read")
+        // One that had read nothing leaves nothing behind.
+        val notes = AiMemory.path(MemoryKind.DECK, deck)
+        val before = reviews.snapshot("memory", listOf("notes:$deck"))
+        h.ai.files.write(notes, "# Notes\n\n- Plain.\n")
+        reviews.wrote(CrewRun("s-first", "t2", Roles.WORKER, AiSession.MODE_CHAT), "memory", "Noted.", before)
+        assertFalse(folder.exists())
+        h.play(deck, "pr-1")
+        assertEquals(listOf("s-first"), reviews.leftBehind())
+        h.waits("s-late", h.reads("s-late", "playbook_read", "ids" to ids("pr-1")), "pr-1")
+        // The last of it decided while it works still.
+        assertNull(reviews.undo("s-first", 1))
+        assertFalse(folder.exists())
+        reviews.taint("s-first", CrewEntry.ROOT, listOf("web_search tides"))
+        assertFalse(folder.exists())
+        h.play(deck, "pr-2")
+        assertEquals(listOf(page, "web_search tides"), reviews.of("s-first").single().outside)
+        assertTrue(File(folder, "deleted.json").isFile, "the next run of the app knows it as deleted")
+    }
+
+    /** A conversation that comes back, from another device or a backup, is one like any other. */
+    @Test
+    fun aConversationThatComesBackKeepsItsCrewsFiles() = app { h, deck ->
+        val reviews = h.ai.crews.reviews
+        val log = h.ai.files.file("${CrewLog.FOLDER}/s-first/log-2.jsonl")
+        h.play(deck, "pr-1")
+        withContext(Dispatchers.Main) { h.ai.delete("s-first") }
+        assertEquals(listOf("s-first"), reviews.leftBehind())
+        h.ai.files.saveSession(AiSession("s-first", connection = "c"))
+        reviews.arrived("s-first")
+        assertEquals(emptyList(), reviews.leftBehind(), "it is there to be opened")
+        log.writeText("{}")
+        assertNull(reviews.keep("s-first", 1))
+        assertTrue(log.exists())
+        // And what was read is in its record again, for the next run of the app.
+        assertEquals(listOf(page), CrewReviews(h.ai).outsideOf("s-first", CrewEntry.ROOT))
+    }
+
     /** The person finds it behind the panel's More, and decides it there. */
     @OptIn(ExperimentalTestApi::class)
     @Test
