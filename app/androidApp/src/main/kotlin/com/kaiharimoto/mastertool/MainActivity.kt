@@ -261,7 +261,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 val kept = keptExport.take()
                 val content = here ?: kept
                 val written = uri != null && content != null && runCatching {
-                    checkNotNull(contentResolver.openOutputStream(uri)).use { it.write(content.toByteArray()) }
+                    // "wt": some places keep the end of a longer old file unless they are asked to cut it (B509).
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(content.toByteArray()) }
                 }.isSuccess
                 // The file is there by now, and empty. Where nobody waits for the answer, nobody else would say so.
                 if (deferred == null && uri != null && !written) {
