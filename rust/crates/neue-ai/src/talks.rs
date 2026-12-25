@@ -95,7 +95,8 @@ impl Talks {
         self.put(&session.id, Some(session.clone()));
     }
 
-    /// `delete(id)`: the conversation and its pictures gone, after any save of it already on its way.
+    /// `delete(id)`: the conversation and its pictures gone, after any save of it already on its way. Its crew's files are the
+    /// crews' own to let go of ([`crate::crews::Crews::delete`]): a write may still wait there for the person.
     pub fn delete(&self, id: &str) {
         self.put(id, None);
     }
@@ -228,11 +229,8 @@ impl Kept {
     fn remove(&self, id: &str) {
         let _ = self.root.remove_file(&format!("{FOLDER}/{}", name(id)));
         held(&self.listed).retain(|(n, _, _)| *n != name(id));
-        for folder in ["images", "crews"] {
-            let of = format!("ai/{folder}/{}", ai_memory::safe_id(id));
-            for file in self.root.files(&of).unwrap_or_default() {
-                let _ = self.root.remove_file(&file);
-            }
+        for file in self.root.files(&format!("ai/images/{}", ai_memory::safe_id(id))).unwrap_or_default() {
+            let _ = self.root.remove_file(&file);
         }
     }
 

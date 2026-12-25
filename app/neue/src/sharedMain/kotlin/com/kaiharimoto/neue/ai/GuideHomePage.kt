@@ -107,7 +107,7 @@ internal object GuideHomePage {
         values["EXTRAS"] = if (home.elements.isBlank()) "" else """<div class="home-extras">${home.elements}</div>"""
         val links = card?.let { GuideCardLinks(book, deck.orEmpty() + extra.orEmpty() + side.orEmpty(), it) }
         fun words(s: String) = links?.words(s) ?: esc(s)
-        values["IDEA"] = words(book.bigIdea.ifBlank { book.subtitle })
+        values["IDEA"] = GuideReadingHtml.line(book, book.bigIdea.ifBlank { book.subtitle }, marks, links)
         values["COVER_TITLE"] = words(book.title)
         val facts = GuideFacts.of(book.roles, deck)
         val tagline = book.keyTagline.resolve(facts)
@@ -116,7 +116,7 @@ internal object GuideHomePage {
         values["TAG_HIDDEN"] = hidden(tagline == null)
         values["VALUE_HIDDEN"] = hidden(tagline?.value.isNullOrBlank())
         values["TAGLINE_VALUE"] = esc(tagline?.value.orEmpty())
-        values["TAGLINE_TEXT"] = words(tagline?.text.orEmpty())
+        values["TAGLINE_TEXT"] = GuideReadingHtml.line(book, tagline?.text.orEmpty(), marks, links)
         values["CARD_CSS"] = if (links != null) text("cards.css") else ""
         values["CARD_JS"] = if (links != null) text("cards.js") else ""
         values["NAV_CSS"] = text("navigation.css")

@@ -1102,6 +1102,13 @@ pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {
     })
 }
 
+/// Words of Ai's from the duel's own conversation as the person may read them: its hidden cards "a card".
+pub(crate) fn as_the_log_says(app: &mut App, words: String) -> String {
+    let Some((state, catalog)) = seen_by_both(app) else { return words };
+    let seat = app.settings().duel.ai_seat;
+    neue_core::duel::ai::secrets::redact(&words, &state, 1 - seat, seat, catalog.as_ref()).text
+}
+
 /// A table, and what its cards are called.
 pub(crate) type SeenByBoth =
     (std::rc::Rc<neue_core::duel::state::DuelState>, std::rc::Rc<dyn neue_core::duel::verbs::DuelCatalog>);

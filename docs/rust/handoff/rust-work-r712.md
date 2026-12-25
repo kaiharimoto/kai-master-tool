@@ -331,9 +331,9 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
 - **The program must hold the page**: `tools/lounge/page.sh`, then `NEUE_LOUNGE_PAGE=… cargo build --release -p neue-app`.
 - **The host's half is clicked**, where `desk_tree` says a button stands. It runs on Kotlin's app too, at its own pace alone (`--faster 1
   --kotlin <a file with its class path>`, made as `operator-walk.sh` makes it, with a folder in front that holds `lounge/`, the page).
-  With the Rust page its duels are played. With Kotlin's own page only the door is tried: its keyboard is dead after one line (B914).
+  Its duels are played with either page.
 - **The two hosts differ** in one thing seen: closed kindly, Rust tells every friend that kai closed the Lounge, and Kotlin says nothing.
-- **What it found**: B910, B911 and B913, mended; B912, mended in both apps; and B914, open in Kotlin.
+- **What it found**: B910, B911 and B913, mended; B912, mended in both apps; and B914, mended in Kotlin.
 - **Secrecy, three ways.** Every message a page is sent and every picture it asks for is checked card by card: each card has one owner, who
   says when it lay face-up. The third is the page's memory. Every page has the whole card list, so a number of it is left wherever that
   memory is used again, and one means nothing. Three unseen cards of the deck now played are a fault. The two watchers who may see

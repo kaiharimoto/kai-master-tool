@@ -27,6 +27,7 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::shell::App;
 use neue_pages::world::{LineKind, RunOutcome, WorldMount, Worlds, Written};
+use neue_parity::hurt::{self, Dice};
 use neue_script::python;
 
 const EDITOR: &str = "editor";
@@ -1006,4 +1007,32 @@ fn boards_are_taken_down_and_only_so_many_are_kept() {
         assert_eq!(x.remove_board(app, "b12", YOU), Err("There is no board b12.".to_string()));
         assert_eq!(ids(x).expect("a world").len(), 59);
     });
+}
+
+/// A World somebody else wrote, its files made bad: each is opened and drawn, or left and said, within a moment.
+#[test]
+fn a_world_of_broken_files_is_drawn_or_left() {
+    let mut w = window();
+    common::worlds::seed(&mut w.hands.app, false);
+    let id = id(&mut w);
+    world(&mut w, |x, _| {
+        x.desk.open(&BuiltInApp::Terminal.app());
+        x.desk.open(&BuiltInApp::Files.app());
+        x.desk.flush();
+    });
+    let [kept, desk] = ["world.json", "desk.json"].map(|name| format!("world/{id}/{name}"));
+    let good = [&kept, &desk].map(|at| file(&w, at).expect("written"));
+    let mut dice = Dice(hurt::seed());
+    for n in 0..hurt::cases(40) {
+        for (at, good) in [&kept, &desk].into_iter().zip(&good) {
+            let bad = hurt::spoilt(&mut dice, std::slice::from_ref(good));
+            put(&w, at, if dice.of(3) == 0 { good } else { &bad });
+        }
+        let begun = Instant::now();
+        let mut next = again(&w);
+        world(&mut next, |x, app| x.open_world(app, &id));
+        next.hands.app.go(neue_pages::shell::PageId::World, None);
+        next.settled();
+        assert!(begun.elapsed() < Duration::from_secs(10), "{n} took {:?}", begun.elapsed());
+    }
 }

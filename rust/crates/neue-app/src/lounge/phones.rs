@@ -36,7 +36,7 @@ fn a_paired_phone_comes_through_the_lounges_door_while_the_person_lets_it() {
     desk_by(&mut host.app, phones.clone());
     center::opened_by(
         &mut host.app,
-        Box::new(Desk::new(root, super::tunnel(secrets.clone()), phones.clone())),
+        Box::new(Desk::new(root.clone(), super::tunnel(root, secrets.clone()), phones.clone())),
         secrets,
     );
     // The first port that nobody else on this computer has.

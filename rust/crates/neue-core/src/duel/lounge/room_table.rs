@@ -91,15 +91,29 @@ impl RoomTable {
         Self { take_back_from: None, ..self.clone() }.refused(why)
     }
 
-    /// `intent(seat, w, at, by)`: a seat's moves made on the table, if they can be.
+    /// `intent(seat, w, at, by, catalog)`: a seat's moves made on the table, if they can be.
     ///
     /// # Errors
     ///
     /// Where Kotlin throws.
-    pub fn intent(&self, seat: i32, w: &Intent, at: i64, by: &Provenance) -> Result<Made, Thrown> {
+    pub fn intent(
+        &self,
+        seat: i32,
+        w: &Intent,
+        at: i64,
+        by: &Provenance,
+        catalog: Option<&dyn DuelCatalog>,
+    ) -> Result<Made, Thrown> {
         let moves = match duel_host::resolve(&self.game.state, seat, self.secret(), &w.actions()) {
             Ok(moves) => moves,
             Err(why) => return Ok(self.refused(why)),
+        };
+        if let Some(why) = duel_host::late(&self.game, seat, &moves, w.seen)? {
+            return Ok(self.refused(why));
+        }
+        let moves = match catalog {
+            Some(catalog) => duel_host::settle(&self.game.state, seat, moves, catalog)?,
+            None => moves,
         };
         let by = Provenance { net: true, ..by.clone() };
         let windows = [0, 1].map(|i: usize| Some(self.windows[i].as_str()));

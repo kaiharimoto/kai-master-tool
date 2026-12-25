@@ -199,6 +199,11 @@ pub trait Run {
         None
     }
 
+    /// A conversation not under way kept as it is now, after any save of it already on its way. Whether whoever runs keeps them.
+    fn keeps(&self, _: &AiSession) -> bool {
+        false
+    }
+
     /// Whether a connection's model runs its own loop (a plan's command-line app), so that what the tools did is told by them and not by
     /// the run.
     fn own_loop(&self, _: &AiConnection) -> bool {

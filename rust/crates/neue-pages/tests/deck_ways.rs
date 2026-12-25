@@ -268,11 +268,9 @@ fn a_tablet_s_pool_says_its_count_beside_its_switches_and_how_a_finger_adds() {
 }
 
 #[test]
-fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_does_not() {
+fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_opens_its_menu() {
     let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
     let at = w.hands.middle(builder::SEARCH);
-    w.click_at(at, Button::Secondary);
-    assert!(!w.hands.app.builder.search_focused);
     let field = w.hands.rect(builder::SEARCH);
     for beside in [(field[0] - 2.0, at.1), (field[2] + 2.0, at.1), (at.0, field[1] - 2.0), (at.0, field[3] + 2.0)] {
         w.click_at(beside, Button::Primary);
@@ -283,6 +281,11 @@ fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_does_not() {
     w.typed("lantern");
     assert_eq!(w.hands.shell.field(&w.hands.app), Some("lantern"));
     assert_eq!(w.hands.app.builder.query, "lantern");
+    // The other button's menu writes in the field it is over, so that has the keys (B363).
+    let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    w.click_at(at, Button::Secondary);
+    assert!(w.menu().iter().any(|row| row.contains("Paste")), "{:?}", w.menu());
+    assert!(w.hands.app.builder.search_focused);
 }
 
 #[test]

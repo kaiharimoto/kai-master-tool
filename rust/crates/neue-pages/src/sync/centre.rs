@@ -234,6 +234,8 @@ pub struct SyncCenter {
     look_at: Option<i64>,
     /// A phone's window without the keys: the other devices are not asked about until it has them again.
     rests: bool,
+    /// Whether it went by itself as this was last looked at.
+    auto: bool,
     /// The guide open in the reader.
     guide: Option<String>,
     /// How often a book changed here, how often it had when the last sync began, and which place that was with.
@@ -270,6 +272,7 @@ impl Held for SyncCenter {
             send_at: None,
             look_at: None,
             rests: false,
+            auto: true,
             guide: None,
             books: 0,
             checked: None,
@@ -680,7 +683,8 @@ pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Optio
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
         centre.watch(app);
         centre.look_at = Some((centre.clock)() + centre.looks_every(app));
-        if SyncCenter::prefs(app).auto {
+        centre.auto = SyncCenter::prefs(app).auto;
+        if centre.auto {
             centre.request(app, Request::Save);
         }
     });
@@ -704,6 +708,12 @@ pub fn follow(app: &mut App) -> bool {
         centre.watch(app);
         let now = (centre.clock)();
         let auto = SyncCenter::prefs(app).auto;
+        if auto && !std::mem::replace(&mut centre.auto, auto) {
+            // Turned on: what changed here while it was off goes now, and what the others wrote comes (B360).
+            centre.request(app, Request::Save);
+            any = true;
+        }
+        centre.auto = auto;
         if centre.send_at.is_some_and(|at| now >= at) {
             centre.send_at = None;
             if auto {
