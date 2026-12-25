@@ -210,9 +210,10 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
             )
             Action("Cancel", onClose)
         }
+        // A Save refused is said beside Save, which on a phone is some screens over the deck.
+        client.problem?.let { Words(it, medium = true) }
     }
     val theDeck: @Composable () -> Unit = {
-        client.problem?.let { Words(it, medium = true) }
         client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->
             // Legality in words, not marks the family lacks: quiet when legal, Medium when not, each problem a line.
             if (ch.issues.isEmpty()) Words("Legal in ${client.rules}", quiet = true)
