@@ -146,7 +146,9 @@ pub fn diverge(a: &Version, b: &Version) -> bool {
 }
 
 /// `GuideHistory.resume(state, published, snapshot)`: what this device agreed, with each edit it had published
-/// before its state could be saved, so that edit is never merged into a later one as another device's.
+/// before its state could be saved, so that edit is never merged into a later one as another device's. Only for a list `published`
+/// by a sync that ended there: a device put back to an older copy of itself finds a newer list of its own too, and what it lacks of
+/// that was never taken out (`docs/rust/BUGS.md`, B902).
 #[must_use]
 pub fn resume(
     state: &Map<String, Version>,

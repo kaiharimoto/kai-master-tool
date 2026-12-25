@@ -404,6 +404,14 @@ impl SyncLocal for Items<'_> {
         Ok(())
     }
 
+    fn publishes(&self, at: i64) -> Result<(), SyncError> {
+        memory::publishes(&self.root, at)
+    }
+
+    fn published(&self, at: i64) -> bool {
+        memory::published(&self.root, at)
+    }
+
     fn took(&self, path: &str, version: &Version) {
         // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
         let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);

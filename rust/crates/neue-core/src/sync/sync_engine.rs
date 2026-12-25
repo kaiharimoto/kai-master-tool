@@ -80,7 +80,7 @@ impl SyncEngine<'_> {
         let snapshot = self.local.snapshot()?;
         let metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
-        let base = guide_history::resume(&state.items, mine, &metas);
+        let base = guide_history::resume(&state.items, mine.filter(|m| self.local.published(m.at)), &metas);
         let remote = guide_history::peers(&manifests, &base, self.device);
         let base_by: HashMap<String, Version> = base.0.iter().cloned().collect();
         let steps = sync_plan::plan(&base_by, &metas, &remote, self.device);
@@ -111,7 +111,9 @@ impl SyncEngine<'_> {
                 items: items.clone(),
                 format: FORMAT,
             };
-            self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&manifest)?.as_bytes())?;
+            let list = encode(&manifest)?;
+            self.local.publishes(manifest.at)?;
+            self.store.write(&format!("{DEVICES}/{}.json", self.device), list.as_bytes())?;
         }
         let others: Vec<&Manifest> = manifests.iter().filter(|m| m.device != self.device).collect();
         let mut report = std::mem::take(&mut pass.report);

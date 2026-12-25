@@ -300,6 +300,22 @@ pub trait SyncLocal {
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
 
+    /// This device's list is about to be put into the store, saying `at`. Written down, and let go once what was agreed is saved, it
+    /// tells a sync that ended in between from a device put back to an older copy of itself: [`Self::published`] knows only the
+    /// first.
+    ///
+    /// # Errors
+    ///
+    /// It cannot be written down: the list is not put into the store.
+    fn publishes(&self, _at: i64) -> Result<(), SyncError> {
+        Ok(())
+    }
+
+    /// Whether this device's list that says `at` was put into the store by a sync that ended before it could save what it agreed.
+    fn published(&self, _at: i64) -> bool {
+        false
+    }
+
     /// `rule(path)`.
     fn rule(&self, path: &str) -> ConflictRule {
         rule(path)

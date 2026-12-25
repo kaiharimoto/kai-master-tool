@@ -168,11 +168,21 @@ impl SyncStore for Memory<'_> {
 struct Own<'a> {
     brief: bool,
     items: Items,
+    lists: &'a RefCell<Vec<i64>>,
     asked: &'a RefCell<Vec<String>>,
     now: &'a dyn Fn() -> i64,
 }
 
 impl SyncLocal for Own<'_> {
+    fn publishes(&self, at: i64) -> Result<(), SyncError> {
+        self.lists.borrow_mut().push(at);
+        Ok(())
+    }
+
+    fn published(&self, at: i64) -> bool {
+        self.lists.borrow().contains(&at)
+    }
+
     fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
         let of = |(path, (was, at)): &(String, (Vec<u8>, i64))| {
             let (items, key, was, hash) = (self.items.clone(), path.clone(), was.clone(), sha256::hex(was));
@@ -223,11 +233,18 @@ impl SyncLocal for Own<'_> {
     }
 }
 
+/// A copy of a device: its items, its state and the lists it had put into the store since.
+type Kept = (Linked<(Vec<u8>, i64)>, SyncState, Vec<i64>);
+
 struct Device {
     skew: i64,
     items: Items,
     state: SyncState,
+    /// The lists it put into the store since its state was last saved.
+    lists: RefCell<Vec<i64>>,
     cache: Option<ManifestCache>,
+    /// The copy of itself it can be put back to.
+    kept: Option<Kept>,
 }
 
 struct World {
@@ -251,7 +268,14 @@ impl World {
     }
 
     fn device(&mut self, id: &str) -> &mut Device {
-        let new = || Device { skew: 0, items: empty(), state: SyncState::new(id), cache: None };
+        let new = || Device {
+            skew: 0,
+            items: empty(),
+            state: SyncState::new(id),
+            lists: RefCell::default(),
+            cache: None,
+            kept: None,
+        };
         self.devices.entry(id.to_string()).or_insert_with(new)
     }
 
@@ -268,6 +292,18 @@ impl World {
             "skew" => self.device(at(1)).skew = step[2].as_i64().expect("a time"),
             "cache" => self.device(at(1)).cache = Some(ManifestCache::default()),
             "forget" => self.device(at(1)).state = SyncState::new(at(1)),
+            "keep" => {
+                let device = self.device(at(1));
+                device.kept =
+                    Some((device.items.borrow().clone(), device.state.clone(), device.lists.borrow().clone()));
+            }
+            "back" => {
+                let device = self.device(at(1));
+                let (items, state, lists) = device.kept.clone().expect("a copy was kept");
+                *device.items.borrow_mut() = items;
+                device.state = state;
+                device.lists.replace(lists);
+            }
             "plant" => self.store(at(1)).borrow_mut().put(at(2), bytes(at(3))),
             "drop" => self.store(at(1)).borrow_mut().remove(at(2)),
             "copy" => {
@@ -299,12 +335,13 @@ impl World {
             tick.get().wrapping_add(skew)
         };
         let memory = Memory { files: files.clone(), items: device.items.clone(), fault, asked: &asked, now: &now };
-        let own = Own { brief, items: device.items.clone(), asked: &asked, now: &now };
+        let own = Own { brief, items: device.items.clone(), lists: &device.lists, asked: &asked, now: &now };
         let engine = SyncEngine { store: &memory, local: &own, device: id, device_name: name(id), clock: &now };
         let end = outcome(engine.run(&device.state, device.cache.as_mut()).map(|(state, done)| {
             let text = sync::encode(&state).expect("a state is written");
             if !forgets {
                 device.state = state;
+                device.lists.borrow_mut().clear();
             }
             json!([shown(brief, text.as_bytes()), report(&done)])
         }));

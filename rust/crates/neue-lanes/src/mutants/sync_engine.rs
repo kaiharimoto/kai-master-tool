@@ -230,4 +230,18 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "what a script wrote in a world is held to the app's own form",
     },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "mine.filter(|m| self.local.published(m.at))",
+        to: "mine",
+        what: "a device put back to an older copy takes out what its newer list holds",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "            self.local.publishes(manifest.at)?;\n",
+        to: "",
+        what: "an edit whose list went up as the sync ended is taken for another device's",
+    },
 ];

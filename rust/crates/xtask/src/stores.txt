@@ -267,7 +267,7 @@ backups/unread/ | Stored documents that did not read, kept whole | opened | neue
   neue/platform/UnreadDocuments.kt : *-*.json @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
   neue/sync/SyncCenter.kt : *.json @"sync" seen.json
-  neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt place.txt state.json taken.jsonl
+  neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
   neue/sync/SyncStores.kt : **/x.json @folder @root folders.json
 sync/kept/ | The older of two versions of a file that two devices changed | opened | neue-pages/src/sync/items.rs :: sync/kept
   neue/ai/AiFiles.kt : @"${KeptAside.FOLDER}/ai"

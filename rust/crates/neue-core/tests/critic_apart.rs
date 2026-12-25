@@ -29,6 +29,7 @@ struct Device {
     now: Cell<i64>,
     left: Cell<u32>,
     had: RefCell<Vec<(String, neue_core::sync::sync::Version)>>,
+    sent: RefCell<Vec<i64>>,
 }
 
 impl SyncStore for Device {
@@ -70,6 +71,13 @@ impl SyncLocal for Device {
         self.put(&copy, Some(std::str::from_utf8(bytes).expect("words")));
         Ok(true)
     }
+    fn publishes(&self, at: i64) -> Result<(), SyncError> {
+        self.sent.borrow_mut().push(at);
+        Ok(())
+    }
+    fn published(&self, at: i64) -> bool {
+        self.sent.borrow().contains(&at)
+    }
     fn took(&self, path: &str, v: &neue_core::sync::sync::Version) {
         self.had.borrow_mut().push((path.into(), v.clone()));
     }
@@ -92,6 +100,7 @@ impl Device {
             now: Cell::new(1_000),
             left: Cell::new(u32::MAX),
             had: RefCell::default(),
+            sent: RefCell::default(),
         }
     }
 
@@ -119,6 +128,7 @@ impl Device {
         }
         let (next, report) = ran?;
         self.state.replace(next);
+        self.sent.borrow_mut().clear();
         Ok(report)
     }
 
