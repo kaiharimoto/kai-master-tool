@@ -494,4 +494,13 @@ draft of its unit waits. Its tests pass and four planted mistakes were each caug
 **r67c's.** Yes to B12, B22, B158, B159 (`2f1425adb`, `cabcaedd3`) and B894 (`6d3ea3e2e`, `94903431f`). One should: the prose pass
 refuses a title that another chapter has even where the pass left it alone. Kotlin's tests and five lanes pass; the walk not run.
 
-Expected: r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
+**hunt/ai's seven, at `ba2b4fda8`.** Yes to B467, B468, B469, B471, B472 and B473 in both apps. Not yet to B470: reviewer B found that
+a message whose first step was a tool is sent again after a Stop, so an order can be carried out twice. I had missed it.
+
+**Reviewer C's B986** (`422f71b33`): yes. **r76b's** `15ffbaabf` and `352fa325c`: yes.
+
+**Two tests that fail now and then**, both in the lead's base: `a_swarm_the_app_was_ended_under_is_carried_on` (`neue-runs`), 2 whole runs
+of 14, which may be a real fault (hunt/ai has it); and `what_is_clear_is_left_out_and_not_a_pixel_is_changed` (`neue-pages`), 1 of 7,
+since another test switches Skia to its fast drawing between its two pictures (r76b has it).
+
+Expected: r64b's mend of B626; hunt/ai's of B470; r710a's join with r64b (the three lines for `SHOOTOUT`).
