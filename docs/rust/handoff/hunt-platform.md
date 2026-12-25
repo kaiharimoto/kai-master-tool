@@ -98,6 +98,11 @@
 - **An account in other letters**: `windows-letters.yml` makes a Windows account called Zoë Müller and one called 日本 太郎, signs in to each
   (`as-somebody.ps1`), and has it use both apps by their real installers (`letters-walk.ps1`). **Yet to be run.** Until B730 is joined its part
   *app* is likely red on the Kotlin app's own scripts, which is that bug seen.
+- **The pool where it has given way** (B575): `bringPool` / `bring_pool` is the one way it comes for what is asked of it, and `poolAway` / `pool_away` says
+  whether it is out of sight. A new key that acts on the pool asks the second first. Both walks try it: the Windows one's screen is 1,024 wide, the
+  Linux one has a step *narrow*. On this machine the Linux walk needs `python3.12` (its `gi` is built for that one).
+- **Before a whole run of `neue-pages`** make room on the disk: its 90 test programs take some 20 GB, and with under 420 MB free the takes' and videos'
+  tests fail by rights, since the app will not record then.
 - **The next free number** is B576; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
