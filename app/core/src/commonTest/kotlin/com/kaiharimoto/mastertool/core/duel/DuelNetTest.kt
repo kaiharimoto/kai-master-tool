@@ -69,6 +69,27 @@ class DuelNetTest {
     }
 
     @Test
+    fun aTableIsDrawnWithTwoSeatsAndAsMuchOnItAsADuelHas() {
+        val view = DuelView.of(DuelGame.start(header()).state, 1, secret)
+        fun decks(vararg sizes: Int) = view.copy(seats = view.seats.mapIndexed { i, s -> s.copy(deck = sizes[i]) })
+        listOf(view, decks(0, 0), decks(1_000, 1_000), decks(1_700, 300)).forEach { assertNull(DuelMirror.refusal(it)) }
+        val card = view.seats[1].hand.first()
+        val many = List(2_300) { card }
+        fun seat(of: (SeatView) -> SeatView) = view.copy(seats = listOf(of(view.seats[0]), view.seats[1]))
+        val piled = generateSequence(card) { it.copy(under = List(6) { _ -> it }) }.elementAt(5)
+        listOf(
+            decks(-1, 40), decks(1_201, 1_000), decks(Int.MAX_VALUE, Int.MAX_VALUE),
+            view.copy(seats = emptyList()), view.copy(seats = view.seats.take(1)), view.copy(seats = view.seats + view.seats[0]),
+            seat { it.copy(hand = many) }, seat { it.copy(extra = many) }, seat { it.copy(gy = many) }, seat { it.copy(banished = many) },
+            seat { it.copy(monsters = many) }, seat { it.copy(spells = List(2_300) { null }) }, seat { it.copy(field = piled) },
+            seat { it.copy(field = card.copy(counters = (1..2_300).associateBy { n -> "$n" })) },
+            seat { it.copy(deck = 1, deckKnown = mapOf(0 to card, 1 to card)) }, seat { it.copy(deckKnown = mapOf(0 to piled)) },
+            view.copy(emz = many), view.copy(resolved = List(2_300) { 1 }), view.copy(arrows = listOf(Arrow(0, to = List(2_300) { 1 }))),
+            view.copy(chain = listOf(ChainLink(0, targets = List(2_300) { 1 }))),
+        ).forEachIndexed { i, v -> assertEquals("The host sent a table that cannot be drawn.", DuelMirror.refusal(v), "$i") }
+    }
+
+    @Test
     fun theHostTurnsRefsBackIntoCardsAndRefusesWhatWasNeverShown() {
         var g = DuelGame.start(header())
         val hostHand = g.state.seats[0].hand

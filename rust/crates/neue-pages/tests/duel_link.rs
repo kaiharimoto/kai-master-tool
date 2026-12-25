@@ -16,14 +16,17 @@ use neue_core::duel::action::{self, DuelAction, Move, Zone};
 use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, Rejected, SetWindows, TakeBack, Update, Welcome, Wire};
 use neue_core::duel::net::{duel_host, pair_code};
-use neue_core::duel::state::ZoneKind;
+use neue_core::duel::state::{Arrow, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
+use neue_core::duel::view::{DuelView, ViewCard};
+use neue_core::kotlinx::Map;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::mapper::puzzles;
 use neue_pages::pages::duel::duels::{Aim, Duels};
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::shell::PageId;
+use neue_parity::hurt;
 
 type Hears = Box<dyn FnMut(Result<String, String>) + Send>;
 type Says = Box<dyn Fn(Option<String>)>;
@@ -782,10 +785,44 @@ fn a_table_that_cannot_be_drawn_is_said_and_one_that_turns_away_is_left() {
     let (Wire::Update(turned), Wire::Update(bad)) = (&mut turned, &mut bad) else { panic!("a table") };
     turned.view.turn = 4;
     say(&mut t, &Wire::Update(turned.clone()));
-    (bad.view.turn, bad.view.seats[0].deck) = (6, -1);
-    say(&mut t, &Wire::Update(bad.clone()));
-    assert!(t.note().starts_with("The host sent a table that cannot be drawn: "), "{}", t.note());
-    assert_eq!(t.state().turn, 4, "the last that could be drawn stays");
+    bad.view.turn = 6;
+    let card = bad.view.seats[1].hand[0].clone();
+    let mut piled = card.clone();
+    for _ in 0..5 {
+        piled.under = vec![piled.clone(); 6];
+    }
+    let many = vec![card.clone(); 2_300];
+    let some: Vec<_> = many.iter().cloned().map(Some).collect();
+    let counted = (0..2_300).map(|n| (n.to_string(), 1)).collect();
+    let worse: Vec<Box<dyn Fn(&mut DuelView)>> = vec![
+        Box::new(|v| v.seats[0].deck = -1),
+        Box::new(|v| v.seats[0].deck = 2_201),
+        Box::new(|v| v.seats[0].deck = i32::MAX),
+        Box::new(|v| v.seats.clear()),
+        Box::new(|v| v.seats.truncate(1)),
+        Box::new(|v| v.seats.push(v.seats[0].clone())),
+        Box::new(|v| v.seats[0].hand.clone_from(&many)),
+        Box::new(|v| v.seats[0].extra.clone_from(&many)),
+        Box::new(|v| v.seats[0].gy.clone_from(&many)),
+        Box::new(|v| v.seats[0].banished.clone_from(&many)),
+        Box::new(|v| v.seats[0].monsters.clone_from(&some)),
+        Box::new(|v| v.seats[0].spells = vec![None; 2_300]),
+        Box::new(|v| v.seats[0].field = Some(piled.clone())),
+        Box::new(|v| v.seats[0].field = Some(ViewCard { counters: Map(Vec::clone(&counted)), ..card.clone() })),
+        Box::new(|v| (v.seats[0].deck, v.seats[0].deck_known) = (1, Map(vec![(0, card.clone()), (1, card.clone())]))),
+        Box::new(|v| v.seats[0].deck_known = Map(vec![(0, piled.clone())])),
+        Box::new(|v| v.emz.clone_from(&some)),
+        Box::new(|v| v.resolved = vec![1; 2_300]),
+        Box::new(|v| v.arrows = vec![Arrow { seat: 0, from: None, to: vec![1; 2_300] }]),
+    ];
+    for (i, worse) in worse.iter().enumerate() {
+        let mut bad = bad.clone();
+        worse(&mut bad.view);
+        t.duels(|d, _| d.problem = None);
+        say(&mut t, &Wire::Update(bad));
+        assert!(t.note().starts_with("The host sent a table that cannot be drawn: "), "{i}: {}", t.note());
+        assert_eq!(t.state().turn, 4, "the last that could be drawn stays");
+    }
     // Turned away.
     say(&mut t, &Wire::Rejected(Rejected { reason: "A duel is in play at this table.".into() }));
     assert_eq!((t.note().as_str(), t.duel().net.role, t.bottom()), ("A duel is in play at this table.", None, 0));
@@ -990,4 +1027,40 @@ fn the_row_says_what_there_is_to_say() {
     assert!(!t.window.says("Joining\u{2026}") && t.window.has("duel:setup:open"));
     t.click("duel:setup:where:2");
     assert!(t.window.says("Joining\u{2026}"));
+}
+
+/// Whatever number the other end tells of itself, the window goes on within a moment, holds no more than the message warrants,
+/// and draws the next good table.
+#[test]
+fn a_number_told_at_the_other_end_is_not_believed() {
+    let held = |t: &mut Table, text: String, kind: &str| {
+        let ((), took, more) = hurt::weighed(|| {
+            FAR.with_borrow_mut(|far| far.hears.as_mut().expect("a link")(Ok(text)));
+            heard(t);
+        });
+        assert!(took < Duration::from_secs(4) && more < 512, "{kind}: {took:?}, {more} MB");
+    };
+    let mut asked = 0;
+    // The guest's window, by what a host sends.
+    let (mut t, mut host) = sits();
+    host.acts(0, DuelAction::Draw(action::Draw { seat: 0, n: 1 }));
+    let live = duel_wire::encode(&host.sends(0, None)).expect("a message");
+    let mut good: Vec<_> = hurt::documents("duel-wire").into_iter().chain([live]).collect();
+    good.retain(|text| duel_wire::decode(text).is_some());
+    let mut known = std::collections::BTreeSet::new();
+    let told: Vec<_> =
+        good.iter().flat_map(|text| hurt::told(text)).filter(|(kind, _)| known.insert(kind.clone())).collect();
+    for (kind, text) in &told {
+        if t.duel().net.role.is_none() {
+            (t, host) = sits();
+        }
+        held(&mut t, text.clone(), kind);
+        asked += 1;
+    }
+    if t.duel().net.role.is_none() {
+        (t, host) = sits();
+    }
+    say(&mut t, &host.sends(0, None));
+    assert_eq!(t.state().seats.len(), 2);
+    assert!(asked > 300, "{asked}");
 }

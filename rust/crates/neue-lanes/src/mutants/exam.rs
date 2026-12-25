@@ -13,6 +13,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "replay-convert",
         file: CONVERT,
+        from: "i64::from(main) + i64::from(extra) < i64::from(SEAT_UIDS)",
+        to: "i64::from(main) + i64::from(extra) <= i64::from(SEAT_UIDS)",
+        what: "one card more than a seat has numbers for a deck",
+    },
+    Mutant {
+        lane: "replay-convert",
+        file: CONVERT,
+        from: "let whole = main >= 0 && extra >= 0 &&",
+        to: "let whole = main >= 0 &&",
+        what: "an Extra Deck of fewer than no cards a deck",
+    },
+    Mutant {
+        lane: "replay-convert",
+        file: CONVERT,
         from: "(id >= start && id < start.wrapping_add(r.main).wrapping_add(r.extra))",
         to: "(id >= start)",
         what: "a card of the other player's this one's",
@@ -188,8 +202,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "replay-convert",
         file: CONVERT,
-        from: "unwrap_or(now + if key == \"add counter\" { 1 } else { -1 })",
-        to: "unwrap_or(now + 1)",
+        from: "unwrap_or(now.wrapping_add(if key == \"add counter\" { 1 } else { -1 }))",
+        to: "unwrap_or(now.wrapping_add(1))",
         what: "a counter removed added",
     },
     Mutant {
@@ -370,15 +384,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "replay-convert",
         file: CONVERT,
-        from: "if numbered && r.main < 0 {",
-        to: "if numbered && r.main < 1 {",
+        from: "let whole = main >= 0 && extra >= 0 &&",
+        to: "let whole = main > 0 && extra >= 0 &&",
         what: "a Main Deck of no cards refused with one of fewer",
     },
     Mutant {
         lane: "replay-convert",
         file: CONVERT,
-        from: "if numbered && r.main < 0 {",
-        to: "if false {",
+        from: "let whole = main >= 0 && extra >= 0 &&",
+        to: "let whole = extra >= 0 &&",
         what: "a Main Deck of fewer than no cards taken for none",
     },
     Mutant {

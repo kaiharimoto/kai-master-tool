@@ -383,3 +383,88 @@ pub fn spoilt(d: &mut Dice, good: &[String]) -> String {
     let (one, other) = (d.pick(good).clone(), d.pick(good).clone());
     if d.of(12) == 0 { large(d, &one) } else { bad(d, &one, &other) }
 }
+
+/// What a number is told as in its place: fewer than none, far more than is there, and the ends of what a number is kept in.
+const TOLD: [i64; 6] = [-1, 100_000, 10_000_000, 2_147_483_647, -2_147_483_648, i64::MAX];
+
+/// `document` with each number in it, or the place of one, told as something else: one at a time, and one of each kind, by the
+/// names that lead to it. Each with those names. Whoever wrote it may tell of anything; nobody has to believe it.
+#[must_use]
+pub fn told(document: &str) -> Vec<(String, String)> {
+    fn within(v: &serde_json::Value, at: &str, kind: &str, out: &mut Vec<(String, String)>) {
+        match v {
+            serde_json::Value::Number(_) | serde_json::Value::Null => {
+                if out.iter().all(|(_, known)| known != kind) {
+                    out.push((at.to_string(), kind.to_string()));
+                }
+            }
+            serde_json::Value::Array(all) => {
+                all.iter().enumerate().for_each(|(i, v)| within(v, &format!("{at}/{i}"), &format!("{kind}/"), out));
+            }
+            serde_json::Value::Object(all) => all.iter().for_each(|(k, v)| {
+                let named = if k.parse::<i64>().is_ok() { "#" } else { k };
+                let step = k.replace('~', "~0").replace('/', "~1");
+                within(v, &format!("{at}/{step}"), &format!("{kind}/{named}"), out);
+            }),
+            _ => {}
+        }
+    }
+    let Ok(whole) = serde_json::from_str::<serde_json::Value>(document) else { return Vec::new() };
+    let mut places = Vec::new();
+    within(&whole, "", "", &mut places);
+    let mut out = Vec::new();
+    for (at, kind) in places {
+        for told in TOLD {
+            let mut other = whole.clone();
+            if let Some(place) = other.pointer_mut(&at) {
+                *place = told.into();
+                out.push((format!("{kind} = {told}"), other.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// What the system says of this process's memory, in megabytes, where it does.
+fn held(what: &str) -> u64 {
+    let told = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let line = told.lines().find(|l| l.starts_with(what)).unwrap_or_default();
+    line.split_whitespace().nth(1).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) / 1024
+}
+
+/// Whether [`weighed`] can say anything of memory here.
+#[must_use]
+pub fn weighs() -> bool {
+    held("VmHWM") > 0
+}
+
+/// What `does` came to, how long it took, and how many megabytes more than before the whole process held at its most.
+pub fn weighed<T>(does: impl FnOnce() -> T) -> (T, std::time::Duration, u64) {
+    let before = held("VmRSS");
+    // The most held is counted from now on.
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+    let begun = std::time::Instant::now();
+    let came = does();
+    let took = begun.elapsed();
+    (came, took, held("VmHWM").saturating_sub(before))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_kind_of_number_is_told_as_every_other() {
+        let of = told(r#"{"a":[{"n":1},{"n":2,"m":null}],"b":{"7":3,"8":4},"c":"5"}"#);
+        let kinds: Vec<_> = of.iter().step_by(TOLD.len()).map(|(kind, _)| kind.as_str()).collect();
+        assert_eq!(kinds, ["/a//n = -1", "/a//m = -1", "/b/# = -1"]);
+        assert_eq!(of[1].1, r#"{"a":[{"n":100000},{"m":null,"n":2}],"b":{"7":3,"8":4},"c":"5"}"#);
+        assert!(told("no document").is_empty());
+    }
+
+    #[test]
+    fn what_takes_much_memory_is_seen_to() {
+        let (long, _, more) = weighed(|| vec![1_u8; 200 << 20].len());
+        assert!(long == 200 << 20 && (!weighs() || more > 100), "{more} MB");
+    }
+}
