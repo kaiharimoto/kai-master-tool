@@ -90,7 +90,13 @@ impl Reading {
 /// `words(i, games)`: "49% (41%–58%), 37 games".
 #[must_use]
 pub fn words(i: Interval, games: i32) -> String {
-    format!("{} ({}–{}), {games} {}", pct(i.point), pct(i.low), pct(i.high), if games == 1 { "game" } else { "games" })
+    format!("{} ({}–{}), {}", pct(i.point), pct(i.low), pct(i.high), games_words(games))
+}
+
+/// `gamesWords(n)`: "1 game", "14 games".
+#[must_use]
+pub fn games_words(n: i32) -> String {
+    if n == 1 { "1 game".to_string() } else { format!("{n} games") }
 }
 
 /// `callWords(call)`: "go second (83% sure, 14 games)", or why not yet.

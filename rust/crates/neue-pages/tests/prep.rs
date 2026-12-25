@@ -1132,6 +1132,20 @@ fn the_decklist_is_copied_as_text_and_made_a_document() {
     assert!(!window.has("prep:pdf"));
 }
 
+/// The sheet a judge is handed was made of a deck that is not legal, and only Plan said so.
+#[test]
+fn the_decklist_says_when_the_deck_is_not_legal() {
+    let mut window = on(Tab::Decklist);
+    never(&window, "The deck is not legal");
+    window.keep("own", "One of mine", &[0, 1], None);
+    let mut doc = doc(&window);
+    doc.events[0].deck_id = Some("own".to_string());
+    window.prepare(doc);
+    window.settled();
+    window.is_set(&[("tm", "The deck is not legal")]);
+    assert!(window.has("prep:pdf"), "it can still be made: the day's list may yet change");
+}
+
 #[test]
 fn the_decklist_stands_in_as_many_columns_as_there_is_room_for() {
     let across = |window: &Window| {

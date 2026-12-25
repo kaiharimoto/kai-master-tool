@@ -3211,6 +3211,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("prep/decklist_sheet.rs", "pages_for", "Content::pages counts each column through it"),
     ("prep/mod.rs", "pct", "the event's, the rounds' and Shootout's words write their percentages through it"),
     ("prep/opponent_match.rs", "match_game", "fold finds each game's opponent through it"),
+    ("prep/event_odds.rs", "games_words", "words says the games through it"),
     ("prep/practice_plan.rs", "ENTRIES", "steps weighs every kind of game in it"),
     ("prep/practice_plan.rs", "next", "event_odds::read asks what to practise next through it"),
     ("prep/prep_plan.rs", "lines", "content writes the three sections through it"),
