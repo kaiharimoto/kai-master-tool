@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel
 
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.header
 import com.kaiharimoto.mastertool.core.duel.net.NetReplay
 import kotlin.test.Test
@@ -51,5 +52,20 @@ class NetReplayTest {
         assertFalse(NetReplay.networked(here))
         // Read back from its file it says the same.
         assertTrue(NetReplay.networked(DuelGame.of(DuelCodec.decode(DuelCodec.encode(moved.record()))!!)))
+    }
+
+    /** A duel that another takes the place of is kept once it was played (B172). */
+    @Test
+    fun aDuelThatWasPlayedIsKeptAsItIsLeft() {
+        val dealt = DuelGame.start(header())
+        val opened = dealt.act(DuelAction.Phase(DuelPhase.MAIN1), 0).game.act(DuelAction.Chat(0, "Good luck"), 0).game
+        for (g in listOf(dealt, opened)) assertFalse(NetReplay.keepsLeft(g))
+        val played = opened.act(DuelAction.Lp(0, delta = -100), 0).game
+        assertTrue(NetReplay.keepsLeft(played))
+        assertFalse(NetReplay.keepsLeft(played.undo()), "taken back")
+        assertFalse(NetReplay.keepsLeft(played, from = played.cursor), "a what-if nobody has played on from")
+        val theirs = played.copy(header = played.header.copy(id = NetReplay.id(1_790_000_000_000L)))
+        assertFalse(NetReplay.keepsLeft(theirs), "two people's, still going")
+        assertTrue(NetReplay.keepsLeft(theirs.act(DuelAction.Lp(0, delta = -100_000), 0).game), "ended")
     }
 }

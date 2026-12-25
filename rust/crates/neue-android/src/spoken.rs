@@ -39,6 +39,13 @@ pub fn answer(page: &Placed, first_line: &str) -> Option<(String, [f32; 4])> {
     (r[3] > r[1] && r[2] > r[0]).then(|| (format!("ai:answer:{}", first_line.chars().count()), r))
 }
 
+/// Where the page says that a deck was exported, by how many letters it says it in: the deck's name is its owner's.
+pub fn exported(page: &Placed) -> Option<(String, [f32; 4])> {
+    let shown = page.readings().into_iter().find(|reading| reading.value.starts_with("Exported "))?;
+    let r = shown.exact;
+    (r[3] > r[1] && r[2] > r[0]).then(|| (format!("note:exported:{}", shown.value.chars().count()), r))
+}
+
 #[cfg(test)]
 mod tests {
     use neue_kit::fonts::Fonts;
@@ -57,6 +64,16 @@ mod tests {
         let (name, at) = answer(&page, "Three lanterns, all made up.").expect("it is there");
         assert!(name == "ai:answer:28" && at[3] > at[1], "{name}");
         assert!(answer(&page, "Four.").is_none() && answer(&page, "").is_none());
+    }
+
+    #[test]
+    fn an_export_is_found_where_the_page_says_it_and_its_name_not_told() {
+        let fonts = Fonts::new().expect("the fonts");
+        let kit = Kit::new(fonts, *tokens().colors(Look::Light, false), 1.0);
+        let page = |says: &str| measure(&kit.words(says, false, false), Constraints::up_to(900, 200));
+        let (name, at) = exported(&page("Exported deck.ydkx")).expect("it is there");
+        assert!(name == "note:exported:18" && at[3] > at[1], "{name}");
+        assert!(exported(&page("deck.ydkx could not be saved: no room")).is_none());
     }
 
     #[test]

@@ -70,7 +70,8 @@ internal fun ResultsView(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
     val r = s.results
     if (r == null) {
-        if (s.thinking) Working("Reading every trial", modifier = Modifier.padding(32.dp))
+        // The deck is being read again, and its results after it.
+        if (s.thinking || s.loading) Working("Reading every trial", modifier = Modifier.padding(32.dp))
         else Words(s.problem ?: "No results yet.", Modifier.padding(32.dp))
         return
     }

@@ -31,7 +31,7 @@ pub(super) struct Words {
 }
 
 /// The words of an element, their paragraphs joined by line ends.
-fn plain(e: &Element) -> String {
+pub(super) fn plain(e: &Element) -> String {
     rich_text::flatten(&e.paras).0
 }
 

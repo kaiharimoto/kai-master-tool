@@ -289,7 +289,8 @@ impl App {
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
-        shown.present(size, |canvas| host.paint(canvas));
+        // Laid out, and at this size: it begins with a ground over all of it.
+        shown.present_whole(size, |canvas| host.paint(canvas));
         crashes::drew();
         if let Some(times) = &mut self.times {
             times.drawn(began, laid_out, self.host.shell.on().title());
@@ -992,11 +993,11 @@ fn reaching_out(
         }),
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
-    updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| neue_net::releases::said(&why))));
     updates::installers_by(
         app,
         Arc::new(|url, from, on_piece| {
-            neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+            neue_net::releases::installer(url, from, on_piece).map_err(|why| neue_net::releases::said(&why))
         }),
     );
     backups::opened(app);

@@ -547,7 +547,7 @@ impl Training {
             &format!("Set the training{why}: {}", config.json()),
             now(),
         );
-        let text = next.encode().map_err(|why| format!("{why:?}"))?;
+        let text = next.encode().map_err(|why| format!("{why}"))?;
         files.keeps(STATE, &text)?;
         if self.deck_id.as_ref() == Some(id) {
             self.state = next;

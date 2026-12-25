@@ -198,6 +198,14 @@ pub struct Asks {
     exporting: String,
 }
 
+/// What is said of a file handed to another app: `missing` of its cards had no picture yet.
+fn ready(what: &str, missing: usize) -> String {
+    match missing {
+        0 => format!("The {what} is ready"),
+        n => format!("The {what} is ready \u{b7} {n} without a picture"),
+    }
+}
+
 impl Asks {
     /// Nothing asked by this process yet; and who asked the one before it, whose answer may be on its way.
     pub fn after(root: Option<&DataRoot>) -> Self {
@@ -271,15 +279,12 @@ impl Asks {
                 Ask::TakePhoto => ask(app, what::PHOTO, "", ""),
                 Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
                 Ask::KeepPicture { name, png, missing } => {
-                    self.given = if missing == 0 {
-                        "The picture is ready".to_string()
-                    } else {
-                        format!("The picture is ready \u{b7} {missing} without a picture")
-                    };
+                    self.given = ready("picture", missing);
                     give(app, &name, "image/png", &png);
                 }
-                Ask::KeepDocument { name, bytes } => {
-                    self.given = String::new();
+                Ask::KeepDocument { name, bytes, missing } => {
+                    // What another app does with it nobody tells, but what it lacks is known.
+                    self.given = if missing == 0 { String::new() } else { ready("guide", missing) };
                     give(app, &name, kind(&name), &bytes);
                     // Nobody tells what another app did with a course's copy.
                     if study::copies(&host.app, &name) {
@@ -690,10 +695,10 @@ fn ydkx(host: &Host) -> (String, String) {
     (format!("{base}.{extension}"), text)
 }
 
-/// Export's seam (R7's menu calls it): the deck written to a document the platform makes.
-pub fn export(app: &AndroidApp, host: &Host) {
+/// The deck exported as the menu does it, for the walk: asked of the window, so what comes after is what comes after a press.
+pub fn export(host: &mut Host) {
     let (name, text) = ydkx(host);
-    ask(app, what::CREATE_DOCUMENT, &name, &text);
+    host.app.asked.push(Ask::Keep { name, text });
 }
 
 /// Sharing's seams (`shareEntries`): the deck's `ydke://` code, or its `.ydkx` file, to the share sheet.

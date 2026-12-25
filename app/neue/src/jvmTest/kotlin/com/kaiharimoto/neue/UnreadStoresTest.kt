@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.neue.sync.SeenTimes
 import com.kaiharimoto.neue.sync.NeueSyncLocal
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -32,22 +33,32 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
  * A store of the person's that is there and does not read, damaged or a newer version's, is never taken for an empty one and
- * written over: it stays as it is to the byte, and its page says so (B102, B431).
+ * written over: it stays as it is to the byte, and its page says so (B102, B431). The duel left in play is set aside, as whole.
  */
 class UnreadStoresTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val root = Files.createTempDirectory("stores").toFile()
 
+    private val folder = UnreadDocuments.folder
+
+    @BeforeTest
+    fun here() {
+        UnreadDocuments.folder = { File(root, "backups/unread") }
+    }
+
     @AfterTest
     fun away() {
+        UnreadDocuments.folder = folder
         scope.cancel()
         root.deleteRecursively()
     }
@@ -228,6 +239,86 @@ class UnreadStoresTest {
         assertTrue("could not be read just now" in other.saveProblem.orEmpty(), "${other.saveProblem}")
     }
 
+    /** A change whose save failed is tried again once another is edited, and is in the list meanwhile (B649). */
+    @Test
+    fun aChangeThatCouldNotBeSavedIsNotGivenUp() = runBlocking {
+        val dir = File(root, "present")
+        val present = Presentations(dir)
+        onPage { present.create(Presentation(id = "p-first", name = "First")) }
+        present.renamed("Written")
+        val file = File(dir, "p-first.json")
+        val whole = file.readText()
+        file.writeText("{ not this version's")
+        present.renamed("Not saved")
+        onPage { present.create(Presentation(id = "p-second", name = "Second")) }
+        present.renamed("Of its own")
+        assertEquals("Of its own", PresentCodec.decode(File(dir, "p-second.json").readText())?.name)
+        assertTrue(present.saving && present.saveProblem != null, "still said")
+        onPage { present.reload() }
+        delay(300)
+        assertEquals(setOf("Not saved", "Of its own"), present.library.map { it.name }.toSet())
+        file.writeText(whole)
+        present.renamed("Again")
+        assertEquals("Not saved", PresentCodec.decode(file.readText())?.name)
+        assertTrue(!present.saving && present.saveProblem == null)
+    }
+
+    /** Deleted, the presentation that could not be saved leaves no word behind it, which stops every sync (B994); another's stays. */
+    @Test
+    fun aDeletedPresentationLeavesNoWordOfItsSave() = runBlocking {
+        val dir = File(root, "present")
+        val present = Presentations(dir)
+        fun broken(id: String) = File(dir, "$id.json").writeText("{ not this version's")
+        onPage { present.create(Presentation(id = "p-first", name = "First")) }
+        present.renamed("Written")
+        broken("p-first")
+        present.renamed("Not saved")
+        assertTrue(present.saving && present.saveProblem != null, "said")
+        // Left for another that cannot be saved either: the word is the second's too.
+        onPage { present.create(Presentation(id = "p-second", name = "Second")) }
+        present.renamed("Written")
+        broken("p-second")
+        present.renamed("Not saved either")
+        onPage { present.delete(present.library.first { it.id == "p-first" }) }
+        assertTrue(present.saving && "p-second" in present.saveProblem.orEmpty(), "the other is still unsaved")
+        onPage { present.create(Presentation(id = "p-third", name = "Third")) }
+        present.renamed("Not saved")
+        onPage { present.delete(present.library.first { it.id == "p-third" }) }
+        onPage { present.flushNow() }
+        assertTrue(present.saving && "p-second" in present.saveProblem.orEmpty(), "${present.saveProblem}")
+        onPage { present.delete(present.library.first { it.id == "p-second" }) }
+        assertTrue(!present.saving)
+        assertNull(present.saveProblem)
+        until("taken out") { dir.listFiles().orEmpty().none { it.name.endsWith(".json") } }
+        assertNull(present.saveProblem)
+    }
+
+    /** One deleted while the folder is being read does not come back into the list (B649). */
+    @Test
+    fun aPresentationDeletedWhileTheFolderIsReadStaysGone() = runBlocking {
+        val dir = File(root, "present").apply { mkdirs() }
+        for (n in 1..300) File(dir, "p-$n.json").writeText(PresentCodec.encode(Presentation(id = "p-$n", name = "Made up $n")))
+        val present = Presentations(dir)
+        present.ensureLoaded()
+        val gone = HashSet<String>()
+        repeat(20) { k ->
+            onPage {
+                present.reload()
+                present.reload()
+                gone += "p-${k + 1}"
+                present.delete(present.library.first { it.id == "p-${k + 1}" })
+                present.reload()
+            }
+            repeat(15) {
+                delay(4)
+                assertEquals(emptyList(), onPage { present.library.map { it.id }.filter { it in gone } }, "back in the list")
+            }
+        }
+        until("taken out") { (1..20).none { File(dir, "p-$it.json").exists() } }
+        delay(300)
+        assertEquals(280, onPage { present.library.size })
+    }
+
     // ---- the duel left in play ------------------------------------------------------------------------------------------------
 
     private fun dealt(id: String): DuelHeader {
@@ -251,7 +342,7 @@ class UnreadStoresTest {
     }
 
     @Test
-    fun aDuelLeftInPlayThatDoesNotReadIsNotWrittenOver() = runBlocking {
+    fun aDuelLeftInPlayThatDoesNotReadIsSetAsideWhole() = runBlocking {
         val file = File(root, "duel/${Duels.CURRENT}")
         // The first of all: there is no file, and one is made and read back.
         val first = table()
@@ -265,12 +356,11 @@ class UnreadStoresTest {
             file.writeText(text)
             val d = table()
             assertNull(d.game)
-            assertTrue("cannot be read" in onPage { d.problem }.orEmpty(), "${d.problem}")
+            assertTrue("kept in backups/unread" in onPage { d.problem }.orEmpty(), "${d.problem}")
+            assertTrue(text in aside(), "kept whole")
             d.played("two")
-            onPage { d.flushNow() }
-            assertEquals(text, file.readText(), "written over")
-            assertTrue("This duel is not kept" in onPage { d.problem }.orEmpty(), "${d.problem}")
-            assertEquals("two", d.game?.header?.id, "and the table goes on")
+            assertEquals("two", DuelCodec.decode(file.readText())?.header?.id, "and the next duel is kept")
+            assertNull(onPage { d.problem })
             // Put back while the app is open: the next duel is kept as any other.
             file.writeText(whole)
             onPage { d.reload() }
@@ -279,6 +369,40 @@ class UnreadStoresTest {
             d.played("three")
             assertEquals("three", DuelCodec.decode(file.readText())?.header?.id)
         }
+    }
+
+    private fun aside() = File(root, "backups/unread").listFiles().orEmpty().map { it.readText() }
+
+    /** Come while the app is open, it is set aside as well; and sync, which goes by the documents there, hears nothing of it. */
+    @Test
+    fun aDuelThatCannotBeReadWhenTheNextIsWrittenIsSetAside() = runBlocking {
+        val d = table()
+        val file = File(root, "duel/${Duels.CURRENT}")
+        file.parentFile.mkdirs()
+        file.writeBytes(byteArrayOf(0x7b, -1, -2))
+        d.played("one")
+        assertEquals("one", DuelCodec.decode(file.readText())?.header?.id)
+        val kept = File(root, "backups/unread").listFiles().orEmpty().single()
+        assertEquals(listOf<Byte>(0x7b, -1, -2), kept.readBytes().toList(), "byte for byte")
+        assertEquals(emptyList(), UnreadDocuments.names())
+        assertFalse(UnreadDocuments.setAside(file) { DuelCodec.decode(it) != null }, "one that reads by now stays")
+        assertTrue(file.isFile)
+    }
+
+    /** With no room to set it aside it is left as it is, the table goes on, and that the next is not kept is said. */
+    @Test
+    fun aDuelThatCannotBeSetAsideIsNotWrittenOver() = runBlocking {
+        val file = File(root, "duel/${Duels.CURRENT}")
+        file.parentFile.mkdirs()
+        file.writeText("[]")
+        File(root, "backups").writeText("in the way")
+        val d = table()
+        assertTrue("cannot be read" in onPage { d.problem }.orEmpty(), "${d.problem}")
+        d.played("two")
+        onPage { d.flushNow() }
+        assertEquals("[]", file.readText(), "written over")
+        assertTrue("This duel is not kept" in onPage { d.problem }.orEmpty(), "${d.problem}")
+        assertEquals("two", d.game?.header?.id, "and the table goes on")
     }
 
     @Test

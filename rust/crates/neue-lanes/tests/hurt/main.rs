@@ -98,7 +98,8 @@ fn texts(v: &Value, at: &str, out: &mut Vec<(String, usize)>) {
 /// Where a panic began, by the port's own calls: none when it was the lane's reader, not the port.
 fn watch() {
     panic::set_hook(Box::new(|info| {
-        let place = info.location().map(ToString::to_string).unwrap_or_default();
+        // Windows writes a file's place with the other stroke.
+        let place = info.location().map(ToString::to_string).unwrap_or_default().replace('\\', "/");
         let trace = Backtrace::force_capture().to_string();
         let calls = trace.lines().filter_map(|l| l.split_once(": ").map(|(_, call)| call));
         let calls: Vec<&str> = calls.filter(|c| c.starts_with("neue_") && !c.starts_with("neue_kit")).take(6).collect();

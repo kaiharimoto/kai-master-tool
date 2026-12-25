@@ -151,6 +151,9 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     ] {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
     }
+    // The walk hears of it from the log, in these words.
+    let walk = include_str!("../walk.sh");
+    assert!(asks.contains(r#"format!("done: {at} ({text})")"#) && walk.contains("'export: done: walk-export.ydkx'"));
 }
 
 /// The log begins with the app's version, which the crash journal reads there: without it a crash was put down to version "\u{b7}"

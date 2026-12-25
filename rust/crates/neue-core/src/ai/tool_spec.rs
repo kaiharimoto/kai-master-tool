@@ -318,8 +318,64 @@ pub fn problem(spec: &ToolSpec, input: &Object) -> Option<String> {
         let takes: Vec<&str> = props.keys().collect();
         return Some(format!("{} takes no {}. It takes: {}.", spec.name, unknown.join(", "), takes.join(", ")));
     }
-    None
+    let long = |v: &Element| match v {
+        Element::Primitive { content, is_string: true } => kotlin::length(content) > NAME_MOST,
+        _ => false,
+    };
+    let key = input.entries().find(|(key, v)| {
+        (NAMES.contains(key) || key.ends_with("_id"))
+            && match v {
+                Element::Array(all) => all.iter().any(long),
+                one => long(one),
+            }
+    })?;
+    Some(format!("{} is too long for {}: {NAME_MOST} characters at most.", key.0, spec.name))
 }
+
+/// `ToolArgs.NAME_MOST`: the most characters of a name, an id or a search. One of a megabyte held the window for seconds, and a
+/// deck kept it (B828).
+pub const NAME_MOST: usize = 1_000;
+
+/// `ToolArgs.NAMES`: the fields that hold a name or a search, whatever the tool; an id is known by its ending.
+pub const NAMES: &[&str] = &[
+    "id",
+    "ids",
+    "name",
+    "title",
+    "query",
+    "card",
+    "cards",
+    "and_cards",
+    "key_cards",
+    "main",
+    "extra",
+    "side",
+    "in",
+    "out",
+    "with",
+    "without",
+    "add",
+    "cut",
+    "group",
+    "and_group",
+    "archetype",
+    "archetypes",
+    "player",
+    "author",
+    "event",
+    "strategy",
+    "against",
+    "combo_id",
+    "course",
+    "key",
+    "date",
+    "as_of",
+    "deadline",
+    "check_in",
+    "released_after",
+    "path",
+    "slug",
+];
 
 /// A schema's text as `JsonObject.toString()` writes it.
 #[must_use]

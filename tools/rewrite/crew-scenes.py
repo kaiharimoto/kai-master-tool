@@ -72,7 +72,7 @@ scenes = [
     scene("a write after reading outside waits for the person", "Learn from the others.", {**FREE, "tiers": {**WRITES, "outward": "ask"}},
         rule("reads", "Job one", does(call("course_search", query="keeper")), does(call("rulings", card="Lantern Keeper")), does(play("The Keeper waits", GOOD)), says("**Wrote**: one principle.")),
         rule("clean", "Job two", does(play("The Colossus last", MORE)), says("**Wrote**: another.")),
-        rule("knows", "Job three", does(call("playbook_read", deck_id=DECK, ids=["principle-1", "principle-2"])), says("**Found**: two of them.")),
+        rule("knows", "Job three", does(call("playbook_read", deck_id=DECK, ids=["principle-t8s27-1", "principle-1b6nn-2"])), says("**Found**: two of them.")),
         rule("root", "Learn from the others",
             does(spawn("worker", "Job two: the Colossus.", claims=[f"write playbook:{DECK}"])), does(wait()),
             does(call("memory", action="add", scope="agent", text="The harbour stays lit without the Colossus.")),
@@ -94,7 +94,7 @@ scenes = [
     *[scene(f"a self-study {how} beside a worker of the same deck", "Write the lanterns down.", {**FREE, "tiers": {**WRITES, "outward": "ask"}},
         rule("first", "Job one", does(call("course_search", query="keeper"), rests=2500, after="root:2"), does(play("The Keeper waits", GOOD), after=then), says("**Wrote**: one principle.")),
         rule("root", "Write the lanterns down", does(spawn("worker", "Job one: the Keeper.", claims=[f"write playbook:{DECK}"])), does(wait()), says("Never said.")),
-        rule("study", "think out loud", does(call("playbook_read", deck_id=DECK, ids=["principle-1"])), does(play("The Colossus last", MORE)),
+        rule("study", "think out loud", does(call("playbook_read", deck_id=DECK, ids=["principle-1b6nn-1"])), does(play("The Colossus last", MORE)),
             does(call("memory", action="add", scope="guide", text=MORE)), says("Studied.")),
         beside=beside, crews=crews, then=[["keep", 1], ["undo", 1]])
       for how, crews, then, beside in (

@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B369, then B950 to B969.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B960 to B969.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -138,3 +138,10 @@
 - **On the base `56fc9b34a`**, the lead's ask of 25 December: B601, B602 and B15, then B341 with B325, and B312, each Kotlin's commit
   and Rust's; B368 found beside them, Kotlin's alone. B311 was mended with B525, and has a test in each app now. `unnamed.py` lists nothing.
   `deck-reorder`'s reference was shot again (twice, the same): only what is picked out changed. Not run: the whole gate, all of `:neue`.
+- **Passed by improve-a**: B634, B88, B82, B313 and B83. B83's test now notices the board marking by today's list, and points in Genesys.
+  **Not looked at**: Windows' own save dialog where Explorer hides endings (B88), and that dialog has no test in Rust.
+- **The lead's twelve of 25 December** are done (their rows); B369 and B950 came of them. B60 is left as taste.
+- **Read at 1,000 dp with text at 130 %**: every desk scene the studio's lists have (about 700), put in a window 1,000 by 720 with a throwaway
+  test that names each line or control narrower than its words, and then by eye. B951 to B955 and B957 are mended, B958 is open, and
+  the duel table's (the replay's bar, a finished match's) are told to hunt/duel. Not looked at so: a tablet's scenes, Material, dark.
+- **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.

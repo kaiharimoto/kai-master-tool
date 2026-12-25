@@ -166,6 +166,9 @@ impl Phone {
                 std::fs::write(rest, data.as_bytes()).map_err(|why| why.to_string())?;
             }
             "say" => return Ok(self.says()),
+            "met" => {
+                return Ok(self.host.shell.take_chosen().map_or_else(|| "nothing".to_string(), |name| name.clone()));
+            }
             _ => return Err(format!("what is {line:?}?")),
         }
         self.turns()?;

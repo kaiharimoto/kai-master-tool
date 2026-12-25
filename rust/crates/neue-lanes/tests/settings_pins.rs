@@ -122,7 +122,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "SettingRow(\"Version\", host.updateStatus) {",
             "if (host.checking) Working(\"Checking\")",
             "Action(\"Check now\", host.onCheckUpdates, enabled = !host.checking, reason = \"Checking\")",
-            "SettingRow(\"Setup\", \"The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones are left out.\") {",
+            "SettingRow(\"Setup\", \"The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Those the app can see are done are left out.\") {",
             "Action(\"Show again\", again, goes = true)",
             "SettingRow(\"Report an issue\", \"Opens a new issue on GitHub with the version and the system filled in.\") {",
             "Action(\"Report\", host.onReportIssue, goes = true)",
@@ -252,7 +252,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "(if (neue.phone) \"the line under the deck's name, or More › Legality.\" else \"“Legal in …” beside the deck's name, or I.\") +",
             "Words(\"Coming from another device? Set up sync next, and your decks arrive by themselves.\")",
             "Action(\"Import a deck file\", { h.builder.importFromFile() })",
-            "Words(\"Change it any time in Settings › Ai World.\", quiet = true)",
+            "Words(\"Change it any time in Settings › Runs & usage.\", quiet = true)",
         ],
     ),
     (
@@ -372,7 +372,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt",
         &[
             "if (echo.admit(shortcut.action, System.currentTimeMillis())) run(shortcut.action)",
-            "if (echo.admit(action, System.currentTimeMillis())) run(action)",
+            "if (echo.admit(action, System.currentTimeMillis(), menu = true)) run(action)",
             "neue.immersive = !neue.immersive",
         ],
     ),
@@ -381,9 +381,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/WindowPointer.kt",
         &[
             "val typing = (state.textInputFocused && !neue.searchFocused) || (neue.page == Page.DUEL && h.textFocus.any)",
-            "at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.top",
+            "at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.topOr(NuGrid.bar.toPx())",
             "if (event.type == PointerEventType.Press && neue.immersive && neue.revealed.top &&",
-            "typing && at != null && at.y > measured.top",
+            "typing && at != null && at.y > measured.topOr(NuGrid.bar.toPx())",
             "railWidth = (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx(),",
             "holdTop = typing,",
             "suppress = h.drag.held != null || neue.menu != null || neue.zen == ZenPhase.DEEP || (neue.page == Page.DUEL && h.duel.carrying),",
@@ -399,7 +399,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::shell and neue_pages::builder (immersive mode)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt",
         &[
-            "val pinned = neue.railPinned && !immersive",
+            "val pinned = neue.indexStands",
             "if (!immersive) titleBar()",
             "if (phoneTall && !immersive && !imeOpen) TabBar(neue)",
         ],

@@ -17,6 +17,7 @@ use super::reviews::{ReviewView, mark_of};
 use super::table::line_of;
 use crate::library::fixed;
 use crate::parts::{Writing, written};
+use crate::shell::App;
 
 /// The timeline's own box, in which every press is the arbiter's.
 pub(super) const TIMELINE: &str = "duel:replay:timeline";
@@ -295,7 +296,7 @@ pub(super) enum Asked {
 }
 
 /// What is pressed in the bar is done; none where it was not the bar's.
-pub(super) fn chose(duels: &mut Duels, name: &str) -> Option<Asked> {
+pub(super) fn chose(app: &App, duels: &mut Duels, name: &str) -> Option<Asked> {
     if name == NOTE_FIELD {
         return Some(Asked::Write);
     }
@@ -317,7 +318,7 @@ pub(super) fn chose(duels: &mut Duels, name: &str) -> Option<Asked> {
         "on" => duels.step(ReplayUnit::Group, true),
         "turn-on" => duels.step(ReplayUnit::Turn, true),
         "cut" => duels.delete_step(),
-        "branch" => duels.branch(),
+        "branch" => duels.branch(app),
         "keep" => duels.keep_open(),
         "close" => duels.close_replay(),
         _ => return None,
@@ -326,7 +327,7 @@ pub(super) fn chose(duels: &mut Duels, name: &str) -> Option<Asked> {
 }
 
 /// The replay's keys (`runDuel` with a replay open), which stand for every one of the table's.
-pub(super) fn run(duels: &mut Duels, action: DeskAction) {
+pub(super) fn run(app: &App, duels: &mut Duels, action: DeskAction) {
     match action {
         DeskAction::ReplayBack => duels.step(ReplayUnit::Group, false),
         DeskAction::ReplayForward => duels.step(ReplayUnit::Group, true),
@@ -338,7 +339,7 @@ pub(super) fn run(duels: &mut Duels, action: DeskAction) {
         DeskAction::ReplayEnd => duels.seek(usize::MAX),
         DeskAction::ReplayPlay => duels.play(1),
         DeskAction::ReplayDelete => duels.delete_step(),
-        DeskAction::ReplayBranch => duels.branch(),
+        DeskAction::ReplayBranch => duels.branch(app),
         _ => {}
     }
 }

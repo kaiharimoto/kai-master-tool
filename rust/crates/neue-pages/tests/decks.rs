@@ -788,8 +788,11 @@ fn a_duplicate_s_versions_say_where_it_came_from() {
         shelf.says("Duplicated from \u{201c}Lantern Parade\u{201d} at its v1: its games at that list count here too."),
         "{said:?}"
     );
-    // Its print is its source's, so Kotlin finds its parent in itself.
-    assert!(shelf.says("From v1: no change by card"), "{said:?}");
+    // Its print is its source's, and so its own parent's (B74).
+    assert!(
+        shelf.says("The list it was duplicated as.") && !said.iter().any(|s| s.contains("no change by card")),
+        "{said:?}"
+    );
     shelf.click("versions:close");
     assert!(!shelf.hands.app.dialog_open());
     // A copy of the copy came from the copy, not from where that came from.
@@ -1154,14 +1157,14 @@ fn a_deck_past_one_code_shows_them_all_at_once_numbered_in_the_grid_that_fits() 
     // The dialog is the grid's width and 48 dp more, its actions ending there.
     let done = shelf.hands.page.press_at("qr:done").expect("Done").map(|v| v as i32);
     assert_eq!(done[2] - one[0], 3 * 496 + 2 * 16 + 48);
-    // A phone's grid is two across with each held to the least a code is, 200 dp, as Kotlin's is: wider than the dialog.
+    // A phone's grid is as many across as leave each what a camera reads: two were squeezed into its 280 dp (B73).
     let mut shelf = Shelf::with(Form::Phone { tall: true }, (720, 1560), 2.0, noisy);
     shelf.hands.tap(shelf.at("decks:more:n"));
     shelf.hands.tap(shelf.at("menu:deck:export"));
     shelf.hands.tap(shelf.at("menu:export:qr"));
     assert!(shelf.says("Done") && shelf.says("Copy the YDKe code"), "{:?}", shelf.said());
     let (one, two) = (stands(&shelf, "1 of 3"), stands(&shelf, "2 of 3"));
-    assert!(two[0] - one[0] == 432 && one[1] == two[1], "{one:?} {two:?}");
+    assert!(two[0] == one[0] && two[1] - one[1] >= 400, "one under the other: {one:?} {two:?}");
 }
 
 #[test]

@@ -153,6 +153,8 @@ fn a_deck_deleted_by_ai_takes_with_it_what_is_kept_of_it_and_no_other_decks() {
             format!("effects/mapper/{id}/train/loop.json"),
             format!("seminar-audio/{id}/one.wav"),
             format!("duel/combos/{id}.json"),
+            format!("sync/kept/ai/proposals/{id} (from Desk) 1a2b3c4d.json"),
+            format!("sync/kept/shootout/{id}/alone (from Desk) 1a2b3c4d.json"),
         ]
     };
     for path in files(&gone).iter().chain(&files(&stays)) {

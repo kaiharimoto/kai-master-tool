@@ -147,4 +147,12 @@ class WebDavStoreTest {
         }))
         s.write("blobs/a", byteArrayOf(1))
     }
+
+    /** B150: a list with an address nobody can read stops in words, and nothing is synced by what else it says. */
+    @Test
+    fun aListWithAnAddressNobodyCanReadIsSaidInWords() = runTest {
+        val broken = MockEngine { respond("""<d:multistatus xmlns:d="DAV:"><d:response><d:href>/x/%zz.json</d:href></d:response></d:multistatus>""", HttpStatusCode.MultiStatus) }
+        val e = assertFailsWith<SyncException> { at("https://cloud.example/dav", HttpClientFactory.create(broken)).list("devices") }
+        assertTrue("list of files" in e.message.orEmpty(), e.message)
+    }
 }

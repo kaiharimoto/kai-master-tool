@@ -1747,8 +1747,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "            if leaning.leaned {\n                return None;\n            }\n",
-        to: "",
+        from: "leaning.leaned || !same",
+        to: "!same",
         what: "a kind of card spent at the turn's end no luck",
     },
     Mutant {

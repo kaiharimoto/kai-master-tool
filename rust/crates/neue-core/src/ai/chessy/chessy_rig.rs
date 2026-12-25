@@ -588,7 +588,7 @@ impl ChessyRig {
     }
 
     fn settle(&mut self, m: &Moment, (gx, gy): (f32, f32), (swing, sway): (f32, f32)) -> &ChessyFrame {
-        let blink_soon = self.blink_soon();
+        let blink_soon = self.blink_soon(m.blinks);
         let f = &mut self.frame;
         f.rim_mix = coerce((swing - 0.5) / 2.5, 0.0, 1.0);
         f.ear_l = f.swing_x[SwingGroup::EarL.ordinal()];
@@ -618,9 +618,10 @@ impl ChessyRig {
         u * u * (3.0 - 2.0 * u)
     }
 
-    /// A blink about to start: stepped every frame just before, so it is never caught late.
-    fn blink_soon(&self) -> bool {
-        self.next_blink - self.clock < 70.0 || self.next_ear - self.clock < 70.0
+    /// A blink about to start: stepped every frame just before, so it is never caught late. Where her mood has none (`blinks`) her
+    /// last one stays due for as long as it lasts, and is no reason to draw her.
+    fn blink_soon(&self, blinks: bool) -> bool {
+        blinks && self.next_blink - self.clock < 70.0 || self.next_ear - self.clock < 70.0
     }
 
     /// The wait to the next blink, in ms: log-normal about [`BLINK_MEDIAN`], `rate` times as often, within [`GAP_MIN`] and

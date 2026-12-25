@@ -87,7 +87,7 @@ pub(super) fn run(app: &mut App, duels: &mut Duels, action: DeskAction) -> Asked
         return Asked::Nothing;
     }
     if duels.replay.is_some() {
-        super::replay_bar::run(duels, action);
+        super::replay_bar::run(app, duels, action);
         return Asked::Nothing;
     }
     let Some(s) = duels.state().cloned() else { return Asked::Nothing };

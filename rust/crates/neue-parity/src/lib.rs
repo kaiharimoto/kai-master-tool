@@ -735,24 +735,19 @@ impl LaneOutcome {
     }
 }
 
-/// What `actual` answers `input` with, or the words of its panic.
-fn answered(actual: &dyn Fn(&Value) -> Value, input: &Value) -> Result<Value, String> {
-    panic::catch_unwind(AssertUnwindSafe(|| actual(input))).map_err(|payload| {
-        let words = payload
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
-            .unwrap_or_else(|| "a panic with no words".to_string());
-        format!("panicked: {words}")
-    })
-}
-
 /// Where `actual`'s answer to one case differs from Kotlin's. A panic inside `actual` is a difference, with the
 /// panic's words.
 fn asked(case: &Case, actual: &dyn Fn(&Value) -> Value) -> Vec<Difference> {
-    match answered(actual, &case.input) {
+    match panic::catch_unwind(AssertUnwindSafe(|| actual(&case.input))) {
         Ok(value) => diff(&case.expect, &value),
-        Err(actual) => vec![Difference { path: "$".into(), expected: brief(&case.expect), actual }],
+        Err(payload) => {
+            let words = payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                .unwrap_or_else(|| "a panic with no words".to_string());
+            vec![Difference { path: "$".into(), expected: brief(&case.expect), actual: format!("panicked: {words}") }]
+        }
     }
 }
 

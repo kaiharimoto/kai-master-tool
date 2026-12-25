@@ -138,6 +138,24 @@ class ReviewTest {
         assertEquals(j, review(g, Decisions.of(g).single()))
     }
 
+    /** B174: the search always Sets what it can as it ends a turn; who left a card in the hand is judged all the same. */
+    @Test
+    fun endingTheTurnWithACardStillToSetIsJudged() {
+        val (table, _) = FxRef.game(Side(hand = listOf(FxRef.SNARE)), Side(deck = listOf(FxRef.PAWN)), turn = 2)
+        val g = table.copy(floor = table.cursor)
+        val left = g.then(0, DuelAction.EndTurn, by = person)
+        val j = review(left, Decisions.of(left).single())
+        assertTrue(j.judged, "${j.why}")
+        assertEquals("end", j.played)
+        assertTrue(j.regret > 0.0, "the card Set is worth something: $j")
+        // The same turn ended with it Set gives nothing up.
+        val snare = g.state.seats[0].hand.single()
+        val set = g.then(0, DuelAction.Move(snare, Place.Zone(0, ZoneKind.SPELL, 0), com.kaiharimoto.mastertool.core.board.CardPosition.FACE_DOWN_DEF, "set"), by = person).then(0, DuelAction.EndTurn, by = person)
+        val done = review(set, Decisions.of(set).last())
+        assertTrue(done.judged, "${done.why}")
+        assertEquals(0.0, done.regret)
+    }
+
     @Test
     fun theOtherSeatOutsideItsMomentsIsNotJudgedAndSaysWhy() {
         val g = lethal().then(1, DuelAction.Lp(1, delta = -1), by = person)

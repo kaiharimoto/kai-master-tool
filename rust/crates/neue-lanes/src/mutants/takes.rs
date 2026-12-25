@@ -203,6 +203,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "take-log",
         file: LOG,
+        from: "if unchanged && !slide_changed {",
+        to: "if unchanged {",
+        what: "the pen's lines lost at a change of slide",
+    },
+    Mutant {
+        lane: "take-log",
+        file: LOG,
         from: "&& same_stroke(&now[whole.len()][..last.len()], last)",
         to: "",
         what: "a stroke changed taken for one that grows",

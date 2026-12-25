@@ -113,7 +113,7 @@ fun PoolPane(
     DisposableEffect(drag) { onDispose { drag.registerPool(Rect.Zero) } }
 
     // Zen: the search and its controls fade with the chrome; the pool, cards and all, goes at ten seconds.
-    val gutter = if (neue.phone || (neue.railPinned && !neue.immersive)) 0.dp else RAIL_GUTTER
+    val gutter = if (neue.phone || neue.indexStands) 0.dp else RAIL_GUTTER
     Column(
         modifier
             .zenDeep()
@@ -269,9 +269,10 @@ fun PoolPane(
                     ) {
                         itemsIndexed(state.results, key = { _, card -> card.id.value }) { i, card ->
                             val left = state.remaining(card)
-                            // The keyboard's cursor in the results: on a tablet only with a keyboard, and
+                            // The keyboard's cursor in the results: never under the search pop-out, whose
+                            // field has the keys (B604); on a tablet only with a keyboard, and
                             // then an outline, never a second selection (rec 17).
-                            val cursorHere = neue.searchFocused && i == cursor
+                            val cursorHere = neue.searchFocused && neue.studio == null && i == cursor
                             val selected = (neue.selection as? Selection.InPool)?.card?.id == card.id || cursorHere && !touch
                             val outlined = cursorHere && touch && keyboard
                             val held = drag.held?.let { it.from == null && it.card.id == card.id } == true
@@ -372,7 +373,7 @@ private fun ListsRow(neue: NeueState) {
         neue.likeness?.let { like -> Tag(like.label, true, { neue.likeness = null }, tag, count = "${like.ids.size}", caption = "Every card") }
         lists.forEach { list ->
             var at by remember { mutableStateOf(Offset.Zero) }
-            Tip(if (touch) "Hold to edit, rename or delete" else "Right-click to edit, rename or delete. L puts the card you are reading on it") {
+            Tip(if (touch) "Hold to add cards to it or delete it" else "Right-click to add cards to it or delete it. L puts the card you are reading on it") {
                 Tag(
                     list.name,
                     showing?.id == list.id,

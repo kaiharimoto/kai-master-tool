@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -137,6 +138,7 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.keepsTaps
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.recede
 import com.kaiharimoto.neue.platform.Platform
@@ -318,6 +320,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
     ) {
         val lay = remember(maxWidth) { ReaderLayout(maxWidth.value) }
         val wide = lay.desktop
+        // The strip under the bar goes too, unless it is what is being written in.
+        val stripped = maxHeight >= HEAD_ROOM + 48.dp || suggestions.namesPass
         val authoring = editing && !suggesting && book != null && book.chapters.isNotEmpty()
         val edit: ((GuideEdit) -> Unit)? = if (authoring) ({ editingText = it }) else null
         LaunchedEffect(suggesting) { if (suggesting) editing = false }
@@ -358,8 +362,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
         val drawer = contents && !autoRail
         // How tall the running head stands over the scroll, in pixels: set where it is laid out. A row gone to (a landing, a
         // contents line, a reference) is put under it, never beneath it — a formula's top line was lost there (2026-12-08).
-        var headPx by remember { mutableIntStateOf(0) }
-        fun under(at: Int): Int = rows.getOrNull(at)?.let { r -> if (r.chapter in 0 until (book?.chapters?.size ?: 0) && !r.opener) -headPx else 0 } ?: 0
+        var headPx by remember { mutableIntStateOf(-1) }
+        fun under(at: Int): Int = rows.getOrNull(at)?.let { r -> if (r.chapter in 0 until (book?.chapters?.size ?: 0) && !r.opener) -headPx.coerceAtLeast(0) else 0 } ?: 0
         // The rows come once the faces are read: then go to the block asked for once, else the place kept for this deck.
         var placed by remember(deckId) { mutableStateOf(false) }
         LaunchedEffect(rows.isNotEmpty()) {
@@ -368,7 +372,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 val asked = ai.bookLanding.remove(deckId)?.let { id -> rows.rowOf(id).takeIf { it >= 0 } }
                 val at = (asked ?: ai.bookPlaces[deckId] ?: 0).coerceIn(0, rows.lastIndex)
                 if (at > 0) {
-                    snapshotFlow { headPx }.first { it > 0 }
+                    snapshotFlow { headPx }.first { it >= 0 }
                     list.scrollToItem(at, under(at))
                 }
             }
@@ -416,6 +420,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 else -> returnToPlace()
             }
         }
+        val drafts = remember(h.neue, deckId) { h.neue.noteDrafts.getOrPut(deckId) { NoteDrafts() } }
         DisposableEffect(h.neue, deckId) {
             h.neue.guideBack = { readerBack() }
             onDispose { h.neue.guideBack = null }
@@ -436,10 +441,10 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
         }
 
         val hasPages = book != null && book.chapters.isNotEmpty()
-        val compact = maxWidth < 620.dp
+        val room = guideBar(maxWidth.value, wordScale(), stale && !dismissed, trail.previous != null, authoring)
+        val compact = room.compact
         val publishInBar = hasPages && !compact
-        val short = maxWidth < 410.dp
-        val showProgress = maxWidth >= 350.dp
+        val short = room.short
         val style = {
             more = false
             val title = (if (onBuilder) h.builder.deckName else ai.deckNames[deckId]).orEmpty().ifBlank { "Player's guide" }
@@ -467,7 +472,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp),
             ) {
                 Glyph("×", { h.neue.reading = null }, label = "Close")
-                if (hasPages) Action("Contents", { contents = !contents }, toggled = contents)
+                if (hasPages && room.contents) Action("Contents", { contents = !contents }, toggled = contents)
                 Column(Modifier.weight(1f)) {
                     if (!compact || !hasPages) {
                         Label(if (ai.writing && onBuilder) "${ai.name} is writing" else "Player's guide", quiet = true)
@@ -475,26 +480,26 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                     }
                 }
                 if (hasPages && book != null) {
-                    if (trail.previous == null && chapter in book.chapters.indices && showProgress) {
+                    if (trail.previous == null && chapter in book.chapters.indices && room.count) {
                         Words("${two(chapter + 1)}/${two(book.chapters.size)}", quiet = true, maxLines = 1)
                     }
-                    if (trail.previous != null) Action("Back", { returnToPlace() }, caption = "Back to ${trail.previous?.title}")
+                    if (trail.previous != null && room.back) Action("Back", { returnToPlace() }, caption = "Back to ${trail.previous?.title}")
                     if (!suggesting && (!short || authoring)) Action(if (authoring) "Done" else "Edit", editMode,
                         toggled = authoring, caption = if (authoring) "Finish editing" else "Edit the guide")
                     if (!authoring && !compact) Action(if (suggesting) "Suggesting" else "Suggest", suggestMode, toggled = suggesting)
                     if (publishInBar) Action("Publish", publish, opens = true)
-                    if (!short || !authoring) Action(updateLabel, update)
+                    if (room.update) Action(updateLabel, update)
                 }
-                Action(if (short && authoring && stale && !dismissed) "More (!)" else "More", { more = true }, opens = true)
+                Action(if (!room.update && stale && !dismissed) "More (!)" else "More", { more = true }, opens = true)
             }
-            if (authoring && book != null) {
+            if (authoring && stripped && book != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Words("Choose a heading or passage to edit.", Modifier.weight(1f), quiet = true)
                     Action("Edit title", { editingText = book.editAt(GuidePlace()) }, opens = true)
                     if (!compact) Action("Writing style", style, opens = true)
                 }
             }
-            if (suggesting) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
+            if (suggesting && stripped) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
             if (book == null || book.chapters.isEmpty()) {
                 Empty(h, deckId, onBuilder, reviewCopies, write)
                 return@Column
@@ -513,7 +518,9 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 val coverScale = ((coverRoom - 2 * coverGrid.margin) / coverGrid.content).coerceIn(0.5f, 1f)
                 val coverColumn = (coverGrid.content * coverScale).dp
                 // The running head's height below: its line, then a line under it (the Box over the scroll).
-                val headHeight = with(LocalDensity.current) { ((f.grid.headLine + 2 * f.grid.line) * z).dp.roundToPx() }
+                // None where a soft keyboard leaves the page too little for both.
+                val headed = maxHeight >= HEAD_ROOM
+                val headHeight = if (headed) with(LocalDensity.current) { ((f.grid.headLine + 2 * f.grid.line) * z).dp.roundToPx() } else 0
                 SideEffect { headPx = headHeight }
                 // The chapter whose head stands at the top: once its opener has gone under it (§8: an opener's head is its folio).
                 val headOf by remember(rows) {
@@ -523,7 +530,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                     }
                 }
                 Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
-                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideEdit provides edit, LocalGuideRevision provides version) {
+                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideEdit provides edit, LocalGuideRevision provides version, LocalNoteDrafts provides drafts) {
                         Box(Modifier.fillMaxSize()) {
                             LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = !previewing, horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(rows, key = { it.id }) { row ->
@@ -600,9 +607,9 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                             }
                         }
                         // The running head over the scroll, on the line 24 below its top, once the chapter's opener is gone.
-                        headOf?.let { ci ->
+                        headOf?.takeIf { headed }?.let { ci ->
                             val head = remember(f, ci) { f.runningHead(ci + 1, f.book.chapters[ci].title, "") }
-                            Box(Modifier.offset(x = shift).width(column).hold().padding(top = (f.grid.headLine * z).dp, bottom = (f.grid.line * z).dp), contentAlignment = Alignment.TopStart) {
+                            Box(Modifier.offset(x = shift).width(column).hold().keepsTaps().padding(top = (f.grid.headLine * z).dp, bottom = (f.grid.line * z).dp), contentAlignment = Alignment.TopStart) {
                                 DrawingView(head.drawing, z, cards)
                             }
                         }
@@ -637,7 +644,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
         if (flow != null && target != null && visit != null) {
             val close = { trail.close() }
             if (wide) Box(Modifier.fillMaxSize().recede(0.4f).muClickable { close() })
-            CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideRevision provides version) {
+            CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideRevision provides version, LocalNoteDrafts provides drafts) {
                 PassagePreview(Modifier.align(Alignment.TopEnd), lay.previewWidth, flow, target, fitted, visit,
                     cards, open, notes, keep, ai.name, trail.nested, { trail.back() }, close,
                     { id -> follow(rows.rowOf(id).takeIf { it >= 0 } ?: rows.rowOf(visit.id)) })
@@ -650,7 +657,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
             Box(Modifier.fillMaxSize().padding(top = 48.dp).recede().muClickable { contents = false })
             Column(Modifier.padding(top = 48.dp).width(minOf(maxWidth - 24.dp, BookGrid.PHONE.width.dp)).fillMaxHeight().hold()) {
                 // The drawer stands over the mode's strip, so it carries the strip itself: Save, Close and the passes in reach.
-                if (suggesting) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
+                if (suggesting && stripped) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
                 if (suggesting) {
                     Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) {
                         SuggestOutline(book, suggestions, false)
@@ -670,7 +677,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                         if (compact && hasPages) {
                             if (short && !authoring && !suggesting) Action("Edit", editMode)
                             if (!authoring) Action(if (suggesting) "Stop suggesting" else "Suggest", suggestMode)
-                            if (short && authoring) Action(updateLabel, update)
+                            if (!room.update) Action(updateLabel, update)
                         }
                         Action("Writing style", style, opens = true)
                         if (hasPages) Action("Review Center", { more = false; reviewCenter = true }, opens = true)
@@ -1108,7 +1115,7 @@ private fun ItemView(
     }
     val head = b != null && item.id == b.id
     val mark = if (head) notes.of(b!!.id) else null
-    Column {
+    PassedOver { passed ->
         if (mark?.highlight == true) DrawingView(remember(f) { f.labelPiece("Highlighted") }.drawing, z, cards)
         if (inlinePhoto && head && b is Block.Text && b.imageAsset.isNotBlank()) TextPhoto(f.book.home, b, (f.bodyX * z).dp)
         when {
@@ -1151,13 +1158,37 @@ private fun ItemView(
         when {
             // While suggesting, a block's suggestions stand where the person's marks would (under it; the margin on the wide desk).
             head && suggestions != null && target != null -> BlockSuggestions(suggestions, target, b!!, f.bodyX * z)
-            head && targets == null || head && suggestions == null -> Marked(f, b!!.id, mark, z, cards, notes, keep)
+            head && targets == null || head && suggestions == null -> Marked(f, b!!.id, mark, z, cards, notes, passed, keep)
         }
     }
 }
 
+/** A block and the line its marks stand on: their words come out as the pointer passes any of it, not that line alone. */
+@Composable
+internal fun PassedOver(content: @Composable ColumnScope.(passed: Boolean) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val passed by source.collectIsHotAsState()
+    Column(Modifier.hoverable(source)) { content(passed) }
+}
+
 /** Where a reference in the book's words goes: the reader's jump to a row by its id, from any item. */
 private val LocalBookJump = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** The least room the page has with a running head over it, or a strip over it. */
+private val HEAD_ROOM = 240.dp
+
+/** A note begun on a block and neither kept nor cancelled: its words so far, and what the note said when it was begun. */
+internal data class NoteDraft(val text: String, val base: String)
+
+/**
+ * The notes begun in one deck's guide, by block. They are the app's and not the row's, whose own state goes as it scrolls out of
+ * sight and as the reader closes: a note half written is there again until its own words end it.
+ */
+internal class NoteDrafts {
+    val begun = mutableStateMapOf<String, NoteDraft>()
+}
+
+internal val LocalNoteDrafts = staticCompositionLocalOf { NoteDrafts() }
 
 /** Which frame each stepper shows, by the stepper's id (TEXTBOOK.md §3.6): one at a time, Back a step and Next step under it. */
 private object StepperFrames {
@@ -1227,7 +1258,7 @@ private fun LineBoard(f: BookFlow, b: Block.Line, z: Float, cards: (String) -> C
 @Composable
 internal fun Word(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier.height(BookGrid.LINE.dp).then(if (enabled) Modifier.cursorPointer(caption = text).muClickable(onClick = onClick) else Modifier),
+        Modifier.heightIn(min = BookGrid.LINE.dp).then(if (enabled) Modifier.cursorPointer(caption = text).muClickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.CenterStart,
     ) {
         Label(text, quiet = !enabled)
@@ -1290,32 +1321,42 @@ private fun OddsView(f: BookFlow, b: Block.Odds, z: Float, cards: (String) -> Ca
  * the pointer passes it, always on a touch screen, and always once the block is marked.
  */
 @Composable
-private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, keep: (BookNotes) -> Boolean) {
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
+internal fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, cards: (String) -> Card?, notes: BookNotes, hot: Boolean, keep: (BookNotes) -> Boolean) {
     val touch = LocalTouchFirst.current
-    var editing by remember { mutableStateOf(false) }
+    val drafts = LocalNoteDrafts.current.begun
     val note = mark?.note.orEmpty()
-    var draft by remember(block) { mutableStateOf(note) }
-    var base by remember(block) { mutableStateOf(note) }
+    // Opened, and nothing written in it yet: what the note said then.
+    var opened by remember(block) { mutableStateOf<String?>(null) }
+    val written = drafts[block]
+    val editing = opened != null || written != null
+    val draft = written?.text ?: opened.orEmpty()
+    val base = written?.base ?: opened.orEmpty()
+    val write = { words: String, from: String ->
+        opened = from
+        if (words == from) drafts.remove(block) else drafts[block] = NoteDraft(words, from)
+    }
+    val end = {
+        drafts.remove(block)
+        opened = null
+    }
     val highlighted = mark?.highlight == true
-    Column(Modifier.fillMaxWidth().hoverable(source)) {
+    Column(Modifier.fillMaxWidth()) {
         if (editing) {
             Column(Modifier.fillMaxWidth().padding(start = (f.bodyX * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
+                Field(draft, { write(it.take(BookNotes.NOTE_MAX), base) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
                 if (note != base) {
                     Words("Your note changed elsewhere. The saved text is below.", medium = true)
                     Words(note.ifBlank { "Note removed" })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (note != base) {
-                        Word("Use saved") { draft = note; base = note }
-                        Word("Keep draft") { base = note }
+                        Word("Use saved") { write(note, note) }
+                        Word("Keep draft") { write(draft, note) }
                     } else {
-                        Word("Keep") { if (keep(notes.note(block, draft, System.currentTimeMillis()))) editing = false }
-                        if (note.isNotBlank()) Word("Remove") { if (keep(notes.note(block, "", System.currentTimeMillis()))) editing = false }
+                        Word("Keep") { if (keep(notes.note(block, draft, System.currentTimeMillis()))) end() }
+                        if (note.isNotBlank()) Word("Remove") { if (keep(notes.note(block, "", System.currentTimeMillis()))) end() }
                     }
-                    Word("Cancel") { draft = note; editing = false }
+                    Word("Cancel") { end() }
                 }
             }
         } else if (note.isNotBlank()) {
@@ -1323,11 +1364,11 @@ private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, 
                 Pieces(remember(f, note) { listOf(f.labelPiece("Your note"), f.wordsPiece(note, body = true)) }, z, cards) {}
             }
         }
-        Box(Modifier.height(BookGrid.LINE.dp)) {
+        Box(Modifier.heightIn(min = BookGrid.LINE.dp)) {
             if (hot || touch || mark != null) {
                 Row(Modifier.padding(start = (f.bodyX * z).dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Word(if (highlighted) "Unhighlight" else "Highlight") { keep(notes.highlight(block, !highlighted, System.currentTimeMillis())) }
-                    if (!editing) Word(if (note.isBlank()) "Note" else "Edit note") { draft = note; base = note; editing = true }
+                    if (!editing) Word(if (note.isBlank()) "Note" else "Edit note") { opened = note }
                 }
             }
         }

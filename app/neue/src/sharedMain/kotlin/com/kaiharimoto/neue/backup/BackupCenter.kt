@@ -307,7 +307,8 @@ class BackupCenter(private val h: NeueHolders) {
         try {
             val now = h.deps.now()
             dir.mkdirs()
-            val target = File(dir, Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason))
+            val named = Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason)
+            val target = File(dir, Backups.freeName(named, dir.listFiles { f -> f.isFile }.orEmpty().map { it.name }))
             val temp = File(dir, ".${target.name}.tmp")
             var decks = 0
             var files = 0

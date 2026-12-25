@@ -14,9 +14,6 @@ object LoungeAuth {
     /** The shortest passcode the Lounge takes: it stands between the internet and kai's computer. */
     const val MIN_LENGTH = 8
 
-    /** The bytes of a hash as [hash] keeps it: a shorter one is damaged, and one of none would let every passcode in (B100). */
-    private const val HASH_BYTES = 32
-
     /** The code a socket is closed with when its browser is not let in (RFC 6455's policy violation). */
     const val NOT_LET_IN = 1008
 
@@ -28,6 +25,9 @@ object LoungeAuth {
      * door says so itself, by [status] of `/api/me`; anything else is a line that dropped, and is tried again.
      */
     fun asksAgain(close: Int, status: Int): Boolean = close == NOT_LET_IN && status == 401
+
+    /** The bytes of a hash as [hash] keeps it: a shorter one is damaged, and one of none would let every passcode in (B100). */
+    private const val HASH_BYTES = 32
 
     /** [passcode] kept as `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`. */
     fun hash(passcode: String, salt: ByteArray, iterations: Int = ITERATIONS): String =

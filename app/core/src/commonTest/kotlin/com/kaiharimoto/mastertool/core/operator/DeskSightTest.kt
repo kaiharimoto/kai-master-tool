@@ -73,6 +73,16 @@ class DeskSightTest {
         assertEquals(listOf("panel \"Groups\"", "  check box \"Show groups\" [checked]"), SightTree.lines(tree, under = "groups"))
     }
 
+    /** A name is on the one line of its node, whatever ends a line in it (B606). */
+    @Test
+    fun noNameStartsALineOfItsOwn() {
+        for (end in listOf("\n", "\r", "\r\n", "\u2028", "\u2029", "\u0085", "\u000B", "\u000C")) {
+            val said = SightTree.lines(SightNode("label", "One${end}push button", "Two${end}push button")).single()
+            assertTrue(said.none { it.isISOControl() || it in "\u2028\u2029" }, said)
+            assertEquals("label \"One push button\" — Two push button", said.replace("  ", " "))
+        }
+    }
+
     @Test
     fun aHugeTreeIsCountedPastItsLines() {
         val wide = SightNode("list", "Pool", children = List(SightTree.LINES + 10) { SightNode("list item", "Card $it") })

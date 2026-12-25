@@ -566,13 +566,16 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
     named(host);
-    updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::fetched_by(
+        &mut host.app,
+        Arc::new(|| neue_net::releases::newest().map_err(|why| neue_net::releases::said(&why))),
+    );
     if neue_core::edition::SWITCHED {
         // The app itself installs its own updates; no APK of the preview's is ever published.
         updates::installers_by(
             &mut host.app,
             Arc::new(|url, from, on_piece| {
-                neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+                neue_net::releases::installer(url, from, on_piece).map_err(|why| neue_net::releases::said(&why))
             }),
         );
     }
@@ -1263,11 +1266,11 @@ impl Shell {
         self.work.follow(&mut self.host.app);
         self.follow_keys();
         self.follow_reader();
+        self.provoked();
         if self.asks.after_events(&self.app, &mut self.host) {
             self.owed = true;
         }
         self.found();
-        self.provoked();
         platform::WANTS_BACK.store(self.host.may_go_back(), Ordering::SeqCst);
         self.saved("auto save");
         if self.host.take_redraw() {
@@ -1345,7 +1348,7 @@ impl Shell {
         match provoked {
             Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
             Provoked::Abort => std::process::abort(),
-            Provoked::Export => asks::export(&self.app, &self.host),
+            Provoked::Export => asks::export(&mut self.host),
             Provoked::ShareText => asks::share(&self.app, &self.host, false),
             Provoked::ShareFile => asks::share(&self.app, &self.host, true),
             Provoked::NetCheck => fetch::check(),

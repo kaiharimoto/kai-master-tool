@@ -102,6 +102,20 @@ impl Matrix {
         }
         m
     }
+
+    /// `largestRow`: the largest sum of a row's sizes, read as [`Cholesky::of`] reads a symmetric matrix: from its lower
+    /// triangle.
+    fn largest_row(&self) -> f64 {
+        let mut m = 0.0;
+        for i in 0..self.n {
+            let mut row = 0.0;
+            for j in 0..self.n {
+                row += if j <= i { self.get(i, j) } else { self.get(j, i) }.abs();
+            }
+            m = max_of(m, row);
+        }
+        m
+    }
 }
 
 /// `Cholesky`: the factor L of a symmetric positive-definite matrix (A = L Lᵀ), with the jitter that had to be added
@@ -198,7 +212,7 @@ impl Cholesky {
 
     /// `robust`: the factor of `a`, adding the smallest jitter (from a millionth of a millionth of its largest diagonal
     /// entry, tenfold each try) that makes it positive definite. Kotlin's `error` where even the last try, a jitter
-    /// larger than the matrix itself, fails: a NaN, or no symmetric matrix.
+    /// larger than every row put together (B36), fails: a NaN or an infinity in the lower triangle, the only part read.
     pub fn robust(a: &Matrix) -> Result<Self, Thrown> {
         if let Some(it) = Self::of(a, 0.0) {
             return Ok(it);
@@ -211,8 +225,18 @@ impl Cholesky {
             }
             jitter *= 10.0;
         }
-        Self::of(a, scale * 1e4 + double_of(a.n) * scale).ok_or_else(|| {
-            Thrown::state("the matrix is not symmetric or holds a NaN; no jitter makes it positive definite")
-        })
+        if let Some(it) = Self::of(a, scale * 1e4 + double_of(a.n) * scale) {
+            return Ok(it);
+        }
+        // The diagonal is small beside what is off it: twice the largest row outweighs that row and its diagonal both.
+        let enough = 2.0 * a.largest_row();
+        while jitter < enough {
+            if let Some(it) = Self::of(a, jitter) {
+                return Ok(it);
+            }
+            jitter *= 10.0;
+        }
+        Self::of(a, enough)
+            .ok_or_else(|| Thrown::state("the matrix holds a NaN or an infinity; no jitter makes it positive definite"))
     }
 }
