@@ -216,4 +216,5 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   slide edits (B12), since a slide is named by its number and the later steps would land on the wrong one.
 - **A guide read on a phone** by drawn steps: 360 and 411 dp upright, lying down, letters to 200 %; the contents, the search, a
   reference's sheet, a card, notes, ticks, a hand's answer, turning, Back. B895 to B898 are mended; B899 is kai's to choose.
-  Not looked at: editing and suggesting by finger, a real phone, its own keyboard, and Kotlin's window (its code was read).
+  Then what a finger writes, with 300 dp of keyboard upright and 220 lying down: B842 to B844, mended.
+  Not looked at: a real phone, a real keyboard, and Kotlin's window (its code was read, its parts are tested).

@@ -766,7 +766,7 @@ fn ai_width(kit: &Kit, app: &App) -> i32 {
 
 /// How much of the last `tall` pixels of the window the soft keyboard takes: all it stands over, but for a field's room left at
 /// the top. A tablet's lying down takes more than half.
-fn over(kit: &Kit, app: &App, tall: i32) -> i32 {
+pub(crate) fn over(kit: &Kit, app: &App, tall: i32) -> i32 {
     app.ime.clamp(0, (tall - kit.px(CLEAR)).max(0))
 }
 

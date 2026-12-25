@@ -8,7 +8,8 @@ use neue_core::ai::report::book::book_suggestions::{
 use neue_core::ai::report::book::guide_book::{Block, GuideBook};
 use neue_core::kotlin;
 
-use super::{cut, shelf};
+use super::cut;
+use super::shelf::{self, Books};
 use crate::desk::Input;
 use crate::library;
 use crate::parts::{Writing, Wrote};
@@ -59,7 +60,7 @@ fn target(name: &str) -> Target {
 
 /// Words being written: for a pass, a part or a suggestion, by what they are for and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Asking {
+pub struct Asking {
     /// What for, `|`, and the part or the suggestion.
     pub key: String,
     /// What is typed.
@@ -68,6 +69,15 @@ pub(super) struct Asking {
     pub base: String,
     /// The run of the block's words it is about.
     pub quote: Option<(usize, usize)>,
+    /// Those words, as they were chosen.
+    pub quoted: String,
+}
+
+impl Asking {
+    /// The run of `words` it is about, while they still say there what they did.
+    pub fn run(&self, words: &str) -> Option<(usize, usize)> {
+        self.quote.filter(|(from, to)| words.get(*from..*to) == Some(self.quoted.as_str()))
+    }
 }
 
 /// `SuggestionsState`: a deck's suggestions, and what is being done with them.
@@ -98,13 +108,20 @@ impl Suggestions {
     pub fn new(app: &App, deck: &str) -> Self {
         let path = book_suggestions::path(deck);
         let doc = book_suggestions::read(shelf::read(app, &path).as_deref());
+        let (pass, mut asking) =
+            app.held::<Books>().and_then(|b| b.left.get(deck)).map(|left| left.asking.clone()).unwrap_or_default();
+        // They go on in the pass they were begun in; its own name's are nothing without it.
+        let pass = Some(pass).filter(|pass| !asking.is_empty() && doc.pass(pass).is_some());
+        if pass.is_none() {
+            asking.retain(|a| a.key != "pass");
+        }
         Suggestions {
             path,
-            pass: doc.latest().map(|p| p.id.clone()).unwrap_or_default(),
+            pass: pass.or_else(|| doc.latest().map(|p| p.id.clone())).unwrap_or_default(),
             doc,
             saved: 0,
             record: false,
-            asking: Vec::new(),
+            asking,
             writing: None,
             hot: Vec::new(),
             sweep: None,
@@ -112,6 +129,17 @@ impl Suggestions {
             zone: app.zone,
             count: 0,
         }
+    }
+
+    /// Whether the name of the pass is being written, which is done in the strip.
+    pub fn names_pass(&self) -> bool {
+        self.asked("pass").is_some()
+    }
+
+    /// The words neither kept nor cancelled, and the pass worked in.
+    pub fn left(&self) -> (String, Vec<Asking>) {
+        let written = self.asking.iter().filter(|a| a.text != a.base || a.quote.is_some()).cloned();
+        (self.pass.clone(), written.collect())
     }
 
     /// The file as it is now; none when it is there and could not be read just now.
@@ -324,7 +352,7 @@ impl Suggestions {
     pub(super) fn ask(&mut self, book: &GuideBook, key: &str) {
         let text = self.begins(book, key);
         self.asking.retain(|a| a.key != key);
-        self.asking.push(Asking { key: key.into(), base: text.clone(), text, quote: None });
+        self.asking.push(Asking { key: key.into(), base: text.clone(), text, quote: None, quoted: String::new() });
     }
 
     fn drop(&mut self, key: &str) {
@@ -359,7 +387,7 @@ impl Suggestions {
             kind => {
                 let target = target(of);
                 let words = block(book, &target).map(words_of).unwrap_or_default();
-                let quote = asking.quote.and_then(|(from, to)| words.get(from..to)).unwrap_or_default().to_string();
+                let quote = if asking.run(&words).is_some() { asking.quoted.clone() } else { String::new() };
                 self.add(app, book, kind, target, (text, &quote));
             }
         }
@@ -435,6 +463,17 @@ impl Suggestions {
         true
     }
 
+    /// The field that has the keys, and the block it stands under: none for one in the strip or the outline.
+    pub fn written_on(&self) -> Option<(String, String)> {
+        let name = &self.writing.as_ref()?.name;
+        let (what, of) = name.strip_prefix(FIELD)?.split_once('|')?;
+        let block = match what {
+            "edit" | "reply" | "reopen" => self.doc.of(of)?.target.block.clone(),
+            _ => target(of).block,
+        };
+        (!block.is_empty()).then(|| (name.clone(), block))
+    }
+
     /// Whether the row the pointer is on hears the keys: not while its words are being written.
     fn part(&self) -> Option<Target> {
         let part = self.hot.iter().rev().map(|name| target(name)).find(|t| t.block.is_empty())?;
@@ -487,7 +526,7 @@ impl Suggestions {
     }
 
     /// The words swept, once `caret` can say which are under the hand. Whether that changed what is chosen.
-    pub fn choose(&mut self, caret: impl Fn(&str, (f32, f32)) -> Option<usize>) -> bool {
+    pub fn choose(&mut self, book: &GuideBook, caret: impl Fn(&str, (f32, f32)) -> Option<usize>) -> bool {
         let Some((name, from, at, down)) = self.sweep.clone() else { return false };
         let Some(to) = caret(&name, at) else { return false };
         let from = if down { to } else { from };
@@ -495,6 +534,8 @@ impl Suggestions {
         let key = name.strip_prefix(CHOOSE).map(|of| format!("{CHANGE}|{of}")).unwrap_or_default();
         let Some(asking) = self.asking.iter_mut().find(|a| a.key == key) else { return false };
         let run = Some((from.min(to), from.max(to))).filter(|(from, to)| from < to);
+        let words = block(book, &target(&name[CHOOSE.len()..])).map(words_of).unwrap_or_default();
+        asking.quoted = run.and_then(|(from, to)| words.get(from..to)).unwrap_or_default().to_string();
         std::mem::replace(&mut asking.quote, run) != run
     }
 

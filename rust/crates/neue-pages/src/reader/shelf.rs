@@ -19,6 +19,7 @@ use neue_core::json::Element;
 use neue_core::kotlin;
 use neue_profile::DataRoot;
 
+use super::suggestions::Asking;
 use crate::library;
 use crate::shell::{App, Held};
 use crate::sync;
@@ -31,8 +32,8 @@ pub struct Books {
     pub version: u64,
     /// The row each deck's guide was left at (`bookPlaces`).
     pub places: HashMap<String, (String, i32)>,
-    /// The notes begun in each deck's guide, neither kept nor cancelled when it was left (`noteDrafts`).
-    pub begun: HashMap<String, Vec<Begun>>,
+    /// What was half written in each deck's guide when it was left (`guideDrafts`).
+    pub left: HashMap<String, Left>,
     /// Where a deck's guide is to open, once (`bookLanding`).
     pub landing: HashMap<String, String>,
     /// The step a line's board shows, by the line's id (`LineSteps`).
@@ -47,6 +48,15 @@ pub struct Books {
     pub picked: Option<(String, Vec<u8>)>,
     /// The passage a card's own page asked it to go to: the block, its section, and the card.
     pub passage: Option<(String, String, i32)>,
+}
+
+/// What is neither kept nor cancelled as a guide is left, to be there again.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Left {
+    /// The notes.
+    pub notes: Vec<Begun>,
+    /// The words for suggestions, and the pass they were being written in.
+    pub asking: (String, Vec<Asking>),
 }
 
 /// A note begun on a block, neither kept nor cancelled (`NoteDraft`).

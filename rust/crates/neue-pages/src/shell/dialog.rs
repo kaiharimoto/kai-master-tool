@@ -327,6 +327,9 @@ fn anchored(kit: &Kit, app: &App, dialog: &dyn Dialog, at: (i32, i32), (width, h
         .is(is(app, dialog))
 }
 
+/// The room, in dp, under which a dialog's words have none left between its title and its actions.
+const LOW: f32 = 260.0;
+
 /// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.
 fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, height): (i32, i32)) -> Node {
     let grid = tokens().grid;
@@ -363,13 +366,23 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
     };
     body.push(Node::column(0, Bias::START, vec![content]).with(Modifier::Padding(0, kit.px(24.0), 0, 0)));
     let mut body = Node::column(0, Bias::START, body);
-    if dialog.scrolls() {
+    // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round.
+    let low = tall < LOW && dialog.scrolls() && !dialog.fitted();
+    if dialog.scrolls() && !low {
         body = body.outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll))]).named(scroll);
     }
-    children.push(body.weighted(1.0, false));
-    children.extend(footer);
+    let whole = if low {
+        children.push(body);
+        children.extend(footer);
+        let all = Node::column(0, Bias::START, children);
+        all.outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll))]).named(scroll)
+    } else {
+        children.push(body.weighted(1.0, false));
+        children.extend(footer);
+        Node::column(0, Bias::START, children)
+    };
     let pad = kit.px(field);
-    Node::column(0, Bias::START, children).outside(vec![
+    whole.outside(vec![
         Modifier::Width(outer),
         Modifier::HeightIn(0, kit.px(most)),
         Modifier::Press(Press::hold()),

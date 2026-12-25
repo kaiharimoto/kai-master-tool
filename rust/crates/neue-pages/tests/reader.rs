@@ -557,6 +557,142 @@ fn a_note_begun_on_a_sheet_is_gone_on_with_on_the_page() {
     assert!(reading.has("reader:note-field:lines/formula") && reading.says("By heart"), "{:?}", reading.said());
 }
 
+/// Whether what is called `name` stands whole in the window over a soft keyboard `ime` dp high, under the reader's bar.
+fn clear(reading: &Reading, name: &str, ime: f32) -> bool {
+    let hands = &reading.hands;
+    let (density, foot) = (hands.kit.density, hands.size.1 as f32 - ime * hands.kit.density);
+    let whole = hands.page.whole(name).filter(|r| r[1] >= 48.0 * density && r[3] <= foot);
+    whole.is_some() && hands.page.press_at(name).is_some_and(|r| Some(r) == whole)
+}
+
+fn keyboard(reading: &mut Reading, dp: f32) {
+    reading.hands.app.ime = (dp * reading.hands.kit.density) as i32;
+    reading.settle();
+}
+
+fn turn(reading: &mut Reading) {
+    let (width, height) = reading.hands.size;
+    reading.hands.size = (height, width);
+    reading.hands.app.builder.form = Form::Phone { tall: width > height };
+    reading.settle();
+}
+
+#[test]
+fn what_a_finger_writes_stands_over_the_keyboard_whichever_way_the_phone_is() {
+    let mut reading = Reading::phone();
+    for block in ["start/tip", "start/lesson", "lines/caption", "against/term"] {
+        keyboard(&mut reading, 0.0);
+        reading.go(block);
+        // Low on the screen, where the keyboard comes.
+        reading.hands.drag((360.0, 500.0), (360.0, 1_000.0), 10);
+        reading.hands.wait(1_500);
+        let note = format!("reader:note:{block}");
+        if !reading.has(&note) {
+            reading.go(block);
+        }
+        reading.click(&note);
+        let field = format!("reader:note-field:{block}");
+        keyboard(&mut reading, 300.0);
+        assert!(clear(&reading, &field, 300.0), "{block}: as the keyboard comes");
+        reading.typed("Said here");
+        assert!(clear(&reading, &field, 300.0), "{block}: as it is written");
+        keyboard(&mut reading, 0.0);
+        turn(&mut reading);
+        keyboard(&mut reading, 220.0);
+        assert!(clear(&reading, &field, 220.0), "{block}: lying down");
+        reading.typed(" too");
+        keyboard(&mut reading, 0.0);
+        turn(&mut reading);
+        keyboard(&mut reading, 300.0);
+        assert!(clear(&reading, &field, 300.0), "{block}: upright again");
+        assert_eq!(reading.hands.shell.field(&reading.hands.app), Some("Said here too"));
+        // And it may be read away from.
+        reading.hands.drag((360.0, 800.0), (360.0, 400.0), 10);
+        reading.hands.wait(1_500);
+        let there = reading.down();
+        reading.settle();
+        assert_eq!(reading.down(), there, "{block}: held where it was");
+        reading.click("reader:close");
+        reading.open();
+    }
+}
+
+#[test]
+fn the_foot_of_the_guide_is_reached_with_the_keyboard_out() {
+    let mut reading = Reading::phone();
+    let foot = |reading: &mut Reading| {
+        for _ in 0..60 {
+            reading.hands.drag((360.0, 800.0), (360.0, 200.0), 10);
+            reading.hands.wait(1_500);
+        }
+        reading.down()
+    };
+    let without = foot(&mut reading);
+    keyboard(&mut reading, 300.0);
+    // The same last line at the foot of a list 300 dp shorter.
+    assert_eq!(foot(&mut reading), without + 600);
+}
+
+#[test]
+fn a_passage_s_editor_keeps_its_field_over_the_keyboard_lying_down() {
+    let mut reading = writing(Reading::phone());
+    reading.go("start/why");
+    reading.click("reader:words:start/why/0");
+    reading.click("editor:field:text");
+    turn(&mut reading);
+    keyboard(&mut reading, 220.0);
+    let caret = reading.hands.page.caret_in();
+    assert!(!caret.is_empty(), "no caret");
+    let shows = |reading: &Reading| {
+        let r = reading.hands.page.press_at("editor:field:text").unwrap_or_default();
+        r[3] - r[1]
+    };
+    assert!(shows(&reading) >= 40.0, "{} px of the field", shows(&reading));
+    reading.typed("Said lying down. ");
+    assert!(shows(&reading) >= 40.0);
+    // What stands round it is reached by scrolling, and all of it by putting the keyboard away.
+    keyboard(&mut reading, 0.0);
+    assert!(reading.has("editor:save") && reading.has("editor:cancel"));
+}
+
+#[test]
+fn a_suggestion_half_written_is_there_again_however_the_reader_was_left() {
+    let mut reading = marking(Reading::phone());
+    let other = "another-deck";
+    shelf::write(&reading.hands.app, &guide_book::path(other), GUIDE).expect("the other guide is written");
+    let (change, rename) = ("change|start|start/idea|start/why", "rename|start|start/deck");
+    reading.click(page::INDEX);
+    if !reading.has(&format!("suggest:ask:{rename}")) {
+        reading.click(page::INDEX);
+    }
+    reading.click(&format!("suggest:ask:{rename}"));
+    reading.click(&format!("suggest:field:{rename}"));
+    reading.typed("Forty ");
+    reading.click(page::INDEX);
+    reading.go("start/why");
+    reading.click(&format!("suggest:ask:{change}"));
+    reading.click(&format!("suggest:field:{change}"));
+    reading.typed("Plainer");
+    let before = reading.suggestions();
+    reading.click(page::CLOSE);
+    page::open(&mut reading.hands.app, Some(other));
+    reading.settle();
+    let mut reading = marking(reading);
+    reading.click(page::INDEX);
+    reading.go("start/why");
+    assert!(!reading.has(&format!("suggest:field:{change}")), "in another deck's guide");
+    reading.click(page::CLOSE);
+    reading.open();
+    let mut reading = marking(reading);
+    assert_eq!(reading.suggestions(), before, "nothing of it is kept by itself");
+    assert!(reading.has(&format!("suggest:field:{rename}")), "the title");
+    reading.click(page::INDEX);
+    reading.go("start/why");
+    assert!(reading.has(&format!("suggest:field:{change}")) && reading.says("Plainer"), "{:?}", reading.said());
+    reading.click(&format!("suggest:keep:{change}"));
+    assert!(reading.suggestions().items.iter().any(|s| s.text == "Plainer"));
+}
+
 #[test]
 fn a_note_changed_elsewhere_is_never_written_over() {
     let mut reading = Reading::desk();
