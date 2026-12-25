@@ -211,8 +211,8 @@ internal object ParityAiEvidence {
         // The sources a made-up conversation holds, newest first.
         cases += ParityCase("sources", buildJsonObject { put("op", "sources"); put("turns", ParityAiSession.turnsText(conversation)) },
             buildJsonArray { Evidence.sources(conversation).forEach { add(srcJson(it)) } })
-        val names = listOf("A cup, about 62% ours", "62% ours", "Round 2", "3 in 4 of them", "", "62%", "\u0661\u0662 0.25")
-        val said = listOf("A cup, about 62% ours: Round 2, 62%; 62% ours", "3 in 4 of them and \u0661\u0662 0.25", "", "nothing of 61%")
+        val names = listOf("A cup, about 62% ours", "62% ours", "Round 2", "3 in 4 of them", "", "62%", "\u0661\u0662 0.25", "3 in 5, 62%")
+        val said = listOf("A cup, about 62% ours: Round 2, 62%; 62% ours", "3 in 4 of them and \u0661\u0662 0.25", "", "nothing of 61%", "3 in 5, 62% of us")
         cases += ParityCase("names that state a rate", buildJsonObject { put("op", "unproved"); put("texts", strs(said)); put("names", strs(names)) }, strs(said.map { Evidence.unproved(it, names) }))
         judgeCases(cases)
         ledgerCases(cases)

@@ -421,6 +421,7 @@ internal object ParityAiServers {
         carry("one the program had begun on", listOf(listOf("P", "Add three"), listOf("A", "Yes"), listOf("K", "Add two more"), listOf("P", "And one"), listOf("P", "What is a comet?")), "What is a comet?", CliCarry.CAP)
         carry("queued and never read", listOf(listOf("P", "Add three"), listOf("Q", "Add two"), listOf("Q", "Not two")), "Not two", CliCarry.CAP)
         carry("queued, the first of them read", listOf(listOf("K", "Add three"), listOf("QK", "Add two"), listOf("Q", "Not two"), listOf("P", "go")), "go", CliCarry.CAP)
+        carry("queued and read, the last word said", listOf(listOf("K", "Add three"), listOf("QK", "Add two")), "go", CliCarry.CAP)
         carry("queued after an answer", listOf(listOf("P", "Add three"), listOf("A", "So"), listOf("Q", "Add two")), "go", CliCarry.CAP)
         carry("queued on a tool's answer", listOf(listOf("Q", "One"), listOf("T", "a result"), listOf("Q", "Two")), "go", CliCarry.CAP)
         carry("the supervisor's words", listOf(listOf("P", "Build it"), listOf("S", "Carry on"), listOf("A", "Yes"), listOf("P", "go")), "go", CliCarry.CAP)
