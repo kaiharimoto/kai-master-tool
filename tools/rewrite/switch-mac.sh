@@ -25,6 +25,7 @@ as_before() {
   return 1
 }
 close() { pkill -f "$app/Contents/MacOS/" || true; sleep 3; }
+untried=""
 # Asked to quit as the Mac asks at a logout, a shutdown and ⌘Q: with an Apple event, which waits for the answer. "Called off" (-128)
 # would stop the logout. Kotlin up to 1.3.7 answers so (B1115). It has to go by itself then, and say in its log that it closed.
 asked_to_quit() { # <kotlin|rust>
@@ -32,7 +33,7 @@ asked_to_quit() { # <kotlin|rust>
   [ -n "$pid" ] || fail "asked to quit: $1's app is not open"
   answer=$(osascript -e 'with timeout of 60 seconds' -e 'tell application id "com.kaiharimoto.neue" to quit' -e 'end timeout' 2>&1 || true)
   for at in $(seq 60); do kill -0 "$pid" 2> /dev/null || break; sleep 0.5; done
-  if grep -q -- '-1743' <<< "$answer"; then say "NOT KNOWN: this Mac lets no script ask $1's app to quit: \`$answer\`"; close; return; fi
+  if grep -q -- '-1743' <<< "$answer"; then untried="$untried $1's app asked to quit;"; say "NOT KNOWN: this Mac lets no script ask $1's app to quit: \`$answer\`"; close; return; fi
   ! kill -0 "$pid" 2> /dev/null || fail "asked to quit, $1's app stayed open: ${answer:-it said nothing}"
   tail -3 "$data/logs/neue.log" | grep -q ' closed' || { tail -5 "$data/logs/neue.log"; fail "asked to quit, $1's app went without saying that it closed"; }
   if ! grep -q -- '-128' <<< "$answer"; then say "Asked to quit, $1's app went, and said that it closed${answer:+ (\`$answer\`)}"
@@ -164,3 +165,4 @@ hdiutil detach -quiet "$at"
 xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$work/NeueMasterTool.app"
 say "Gatekeeper on the downloaded app (macOS $(sw_vers -productVersion)): \`$(spctl --assess --type execute --verbose=2 "$work/NeueMasterTool.app" 2>&1 | tr '\n' ' ' || true)\`"
 rm -rf "$app"
+[ -z "$untried" ] || say "**NOT TRIED here:$untried this Mac did not let it be**"
