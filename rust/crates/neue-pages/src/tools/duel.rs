@@ -23,6 +23,7 @@ use neue_core::duel::ai::duel_triggers::{self, Watch};
 use neue_core::duel::ai::secrets;
 use neue_core::duel::coach::review_words;
 use neue_core::duel::log::{DuelCodec, DuelGame, SeatSetup};
+use neue_core::duel::net::duel_host::MAX_ACTIONS;
 use neue_core::duel::record::duel_results::{AI_VS_AI, CONCEDE, DuelResult, LIMIT, ROLL};
 use neue_core::duel::record::duel_scores;
 use neue_core::duel::replay::past;
@@ -564,6 +565,9 @@ fn act(app: &mut App, i: &Object) -> Reply {
         if ops.is_empty() {
             return fail("No ops to play.");
         }
+        if ops.len() > MAX_ACTIONS {
+            return fail(format!("That is too many moves at once: at most {MAX_ACTIONS}"));
+        }
         let g = table(d)?;
         if d.replay.is_some() {
             return fail("A replay is open on the table; the person must close it first.");
@@ -908,7 +912,7 @@ fn run(app: &mut App, book: &ComboBook, seat: i32, i: &Object) -> Reply {
     };
     app.go(PageId::Duel, None);
     let settings = &app.settings().duel;
-    let pace = tool_spec::int(i, "pace_ms").unwrap_or(settings.ai_pace);
+    let pace = tool_spec::int(i, "pace_ms").unwrap_or(settings.ai_pace).clamp(0, 5_000);
     let knowledge = settings.ai_knowledge.clone();
     let line = duels(app, |d, app| {
         let viewer = brief::viewer(&knowledge, ai_seat(d, app));

@@ -304,13 +304,14 @@ fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Opt
         Root::Attack { attacker, target } => {
             let s = world.map(|w| &w.state);
             let a = s.and_then(|s| coord(s, *attacker, seat));
-            let t = target.and_then(|u| s.and_then(|s| coord(s, u, seat))).unwrap_or_else(|| "direct".to_string());
+            // A target whose place cannot be said is no attack at all, never a direct one.
+            let t = match target {
+                None => Some("direct".to_string()),
+                Some(u) => s.and_then(|s| coord(s, *u, seat)),
+            };
             // Declared, then fought: the battle's damage and destruction are the attacker's own move, made once no
             // window waits on the other seat (else at its next cue).
-            let ok = match a {
-                Some(a) => !door.ops(&[&format!("a {a} {t}")]).1,
-                None => false,
-            };
+            let ok = a.zip(t).is_some_and(|(a, t)| !door.ops(&[&format!("a {a} {t}")]).1);
             if ok && !door.waits_on_other() {
                 door.settle();
             }

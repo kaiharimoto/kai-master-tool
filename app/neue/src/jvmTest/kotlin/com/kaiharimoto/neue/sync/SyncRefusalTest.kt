@@ -120,9 +120,9 @@ class SyncRefusalTest {
         val newer = Newer(store)
         val unknown = listOf(
             "seeds/one.json", "prefs/new.json", "decks/a/b.json", "webs/a.bin", "ai/courses/c/course.json", "deckversions/d/new.bin",
-            "present/p/takes/t/camera.mkv", "world/w/.py/ygo.py", "world/w/half.tmp", "effects/cache/new.bin", "duel/current.json",
+            "present/p/takes/t/camera.mkv", "world/w/.py/ygo.py", "world/w/half.tmp", "effects/cache/new.bin", "duel/current.json", "duel/logged.txt",
         ).filter { !NeueSyncLocal.known(it) }
-        assertTrue(unknown.size >= 9, "$unknown")
+        assertTrue(unknown.size >= 10, "$unknown")
         unknown.forEach { newer.put(it, "made up") }
         newer.sync()
         unknown.forEach { stays(it, here, newer) }

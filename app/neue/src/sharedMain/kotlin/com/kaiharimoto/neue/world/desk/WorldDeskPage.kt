@@ -21,6 +21,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +72,7 @@ import kotlin.math.roundToInt
 
 /*
  * Ai World as a desktop (1.1.x, `docs/world/DESKTOP.md` §1–§2): the page below Neue's bar is its own ground, edge to edge,
- * the taskbar along its foot. Icons stand in a column at the left — the seven built-ins, and Ai's apps in a column of their
+ * the taskbar along its foot. Icons stand in columns at the left — the built-ins, and Ai's apps in a column of their
  * own under *Made by Ai* — and with no window open, the plate: the desktop's wallpaper, in the kit's empty-state voice,
  * gone under the first window. Every window is one the person opened or one Ai is working in.
  *
@@ -82,8 +83,6 @@ import kotlin.math.roundToInt
 /** An icon's tile on the desktop's grid (§2.1, `DeskGrid`). */
 internal val TILE_W = DeskGrid.TILE_W.dp
 internal val TILE_H = DeskGrid.TILE_H.dp
-private val GRID_GAP = DeskGrid.GAP.dp
-private val INSET = DeskGrid.INSET.dp
 
 /** The heading over Ai's apps, *Made by Ai*: the column's tiles start under it. */
 private val MADE_HEAD = DeskGrid.MADE_HEAD.dp
@@ -133,7 +132,6 @@ private fun Desktop(h: NeueHolders, width: Dp, height: Dp, finger: Boolean) {
     val desk = world.desk
     val d = desk.desk
     val apps = desk.apps
-    val rows = DeskGrid.rows(height.value.toDouble())
     val area = DeskGrid.area(DeskArea(DeskRect(0.0, 0.0, width.value.toDouble(), height.value.toDouble())), apps.size)
     // The reducer reads the desk's measure; composition passes its own down.
     desk.area = area
@@ -162,7 +160,7 @@ private fun Desktop(h: NeueHolders, width: Dp, height: Dp, finger: Boolean) {
                     }
                 },
         )
-        DesktopIcons(h, apps, rows, finger)
+        DesktopIcons(h, apps, area.full, finger)
         if (d.visible.isEmpty()) Plate(h, area)
         val receding = d.working && h.neue.prefs.world.follow && h.neue.prefs.world.recede && !desk.recedeBroken && d.ai != null && d.ai == d.front
         d.visible.forEach { w ->
@@ -188,63 +186,33 @@ private fun desktopMenu(h: NeueHolders): List<MenuEntry> {
     return listOf(
         MenuEntry("Show desktop", hint = "Minimise every window", enabled = desk.desk.visible.isNotEmpty(), reason = "Nothing is open") { desk.apply(DeskOp.MinimiseAll) },
         MenuEntry("Put windows away", hint = "All but the kept", enabled = any, reason = "Nothing is open") { desk.apply(DeskOp.PutAway) },
-        MenuEntry("Tidy icons", enabled = desk.desk.icons.isNotEmpty(), reason = "They are in order") { tidyIcons(h) },
+        MenuEntry("Tidy icons", enabled = desk.desk.icons.isNotEmpty(), reason = "They are in order") { desk.apply(DeskOp.TidyIcons) },
         MenuEntry("New world", separatorBefore = true, hint = "Alt N") { newWorld(h) },
         MenuEntry("World settings", hint = "Python, typing, the avatar") { h.neue.go(Page.SETTINGS) },
     )
 }
 
-/** Every icon back to its own cell, in order (§2.1, the desktop's Tidy icons). */
-private fun tidyIcons(h: NeueHolders) {
-    val desk = h.world.desk
-    val moved = desk.desk.icons.map { it.app }.toSet()
-    defaultCells(desk.apps, Int.MAX_VALUE).filter { it.key in moved }.forEach { (app, cell) -> desk.apply(DeskOp.MoveIcon(app, cell.first, cell.second)) }
-}
-
-/** Each icon's own cell, before the person moves any: the built-ins down column 0, Ai's apps from column 1. */
-internal fun defaultCells(apps: List<AppManifest>, rows: Int): Map<String, Pair<Int, Int>> = buildMap {
-    BuiltInApp.entries.forEachIndexed { i, b -> put(b.id, 0 to i) }
-    apps.forEachIndexed { i, a -> put(AppRef.Made(a.slug).key, (1 + i / rows) to (i % rows)) }
-}
-
-/** Where an icon's cell stands on the desktop, in dp. */
-private fun cellAt(col: Int, row: Int): Pair<Dp, Dp> =
-    (INSET + (TILE_W + GRID_GAP) * col) to (INSET + (if (col >= 1) MADE_HEAD else 0.dp) + TILE_H * row)
-
-/** The cell under a point on the desktop, in dp. */
-private fun cellUnder(x: Float, y: Float): Pair<Int, Int> {
-    val col = ((x - INSET.value) / (TILE_W + GRID_GAP).value).roundToInt().coerceAtLeast(0)
-    val top = INSET.value + if (col >= 1) MADE_HEAD.value else 0f
-    val row = ((y - top) / TILE_H.value).roundToInt().coerceAtLeast(0)
-    return col to row
-}
-
 /** The icons, in their cells (§2.1). The person's moves are kept per world (`desk.json`'s icons). */
 @Composable
-private fun DesktopIcons(h: NeueHolders, apps: List<AppManifest>, rows: Int, finger: Boolean) {
+private fun DesktopIcons(h: NeueHolders, apps: List<AppManifest>, full: DeskRect, finger: Boolean) {
     val desk = h.world.desk
-    val cells = remember(apps, rows, desk.desk.icons) {
-        val own = desk.desk.icons.associate { it.app to (it.col to it.row) }
-        defaultCells(apps, rows).mapValues { (app, cell) -> own[app] ?: cell }
-    }
+    val cells = remember(apps, full, desk.desk.icons) { DeskGrid.cells(apps.map { AppRef.Made(it.slug).key }, desk.desk.icons, full.w, full.h) }
     if (apps.isNotEmpty()) {
-        val (x, _) = cellAt(1, 0)
         // The column's name over its tiles, in Label; the space under it does what its rule did (NEUE-UI §6.13).
         Box(
             Modifier
-                .offset(x, INSET)
+                .offset(DeskGrid.left(DeskGrid.built(full.h)).dp, DeskGrid.INSET.dp)
                 .width(TILE_W)
                 .height(MADE_HEAD - 4.dp),
             contentAlignment = Alignment.BottomCenter,
         ) { Label("Made by Ai", Modifier.padding(bottom = 6.dp)) }
     }
-    cells.forEach { (app, cell) ->
+    cells.forEach { (app, col, row) ->
         val ref = AppRef.parse(app)
         if (ref != null) {
             key(app) {
                 val made = (ref as? AppRef.Made)?.let { m -> apps.firstOrNull { it.slug == m.slug } }
-                val (x, y) = cellAt(cell.first, cell.second)
-                DeskIcon(h, ref, made, x, y, finger)
+                DeskIcon(h, ref, made, DeskGrid.left(col).dp, (DeskGrid.top(col, full.h) + DeskGrid.TILE_H * row).dp, finger)
             }
         }
     }
@@ -259,6 +227,9 @@ private fun DeskIcon(h: NeueHolders, ref: AppRef, made: AppManifest?, x: Dp, y: 
     val drag = remember { floatArrayOf(0f, 0f) }
     val moved = remember { mutableIntStateOf(0) }
     val at = remember { arrayOf(Offset.Zero) }
+    // Read as they are when it is let go: an icon moved once was put by its first cell ever after (B368).
+    val left = rememberUpdatedState(x.value)
+    val top = rememberUpdatedState(y.value)
     val mover = remember(key) {
         object : DeskDrag {
             override fun start(local: Offset) {
@@ -273,7 +244,8 @@ private fun DeskIcon(h: NeueHolders, ref: AppRef, made: AppManifest?, x: Dp, y: 
             }
 
             override fun end(local: Offset) {
-                val (col, row) = cellUnder(x.value + drag[0], y.value + drag[1])
+                val full = desk.area.full
+                val (col, row) = DeskGrid.under((left.value + drag[0]).toDouble(), (top.value + drag[1]).toDouble(), full.w, full.h)
                 drag[0] = 0f
                 drag[1] = 0f
                 moved.intValue++

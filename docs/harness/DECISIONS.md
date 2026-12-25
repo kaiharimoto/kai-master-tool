@@ -1034,3 +1034,36 @@ decisions are at the top of each section, each with its date (UTC).
 - **A Heavy Swarm campaign waits when too many drafts wait for the person** (kai, 25 December), so that it stops writing and spending until some are
   reviewed. The mark is 20 drafts held for them. At the mark nothing starts that asks a model; what is under way ends, and the campaign goes on by itself
   once fewer wait. No draft is ever kept or thrown away for it. Both apps, no new setting; in Kotlin with the release after the coming one.
+- **A synced folder that is gone, or older, on one device deletes nothing on the others** (B834): a hidden mark in each folder tells it from a deletion.
+  It goes out with sync's mend, and day 1 of the switch waits for that release on every device.
+- **The four mends that touch the sync engine are joined by the one who wrote it**, over the lead's batch, and the join itself is read by reviewer B and
+  critic A. Two of them would build when joined wrongly, and merge wrongly.
+- **What goes wrong in the background is written in the log by its kind and by the app's own first frames**, never by the error's own words, which can
+  hold a name, a path or a key.
+- **A bug's number is asked for before it is begun.** Two sessions mended five of the same bugs in one night, each well; the first to be read stays.
+- **What the tools' recordings hold is what the call did.** A swarm's sign of life, written once a minute, is no call's: the recorder leaves it out, and
+  a log of nothing else too, since a slow machine's scenes outlast a minute. The release's run failed on that alone.
+- **Prep's tabs stay in a tablet's bar.** They leave it under 1,060 dp of page, and not 1,120, which had moved them on a tablet where they fit (B301).
+- **Hands kept for a deck have one reader in Kotlin**, which asks again where another program holds the file, and says the same words as the Rust app's.
+- **A damaged duel in play is set aside whole, as documents are**, and an empty file counts as none. Left where it is, it would keep every later duel out.
+- **A refused step ends a change of a presentation there.** What came before it stays and what comes after it is not done, since slides are named by
+  number and a slide not added would make every later number another slide's (B12).
+- **What a list says is never the disk's order.** The Kotlin app listed the fields kept by day as the disk gave them, so what was said of them changed
+  from machine to machine and stopped a release's run. It sorts now, as the Rust app did; all of Kotlin's recordings were asked with every folder read
+  the other way round, and no other changed.
+- **The switch's trial is passed on all five systems** (run 51736625909): Windows, both Macs, Linux and Android, from today's Kotlin installers to the
+  Rust app and back.
+- **The sync release has a third condition.** A device put back with "Before this Neue" and edited before its first sync made the mended engine delete, on
+  both, what was added since the kept copy. It was found by playing the fortnight with cuts, and the release waits for its mend.
+- **A base may be pushed for the others with `[skip ci]`** while a Kotlin release's run is going, once clippy, Android's lint and the build are clean: it
+  stops no run. Its own run is started by hand afterwards, and nothing of it goes to `main` before that run is green.
+- **neue-v1.3.6 and v1.5.12 are out** (25 December), from cd49bcd36, the second run after two that failed on tests alone. `main` is that commit.
+- **A recording of Kotlin's leaves out what the machine's pace writes.** A crew that works through a slow machine's whole suite says that its half an hour
+  is nearly gone, and a page read a field another test had left in the shared folder. Neither is an answer to what was asked, so the first is left out
+  of the recording and the second cleared before it. No recording changed.
+- **A wheel over the Builder's pool, or over Decks, may lay the page out twice**, since another card or row comes to stand under the still pointer. Every
+  other input lays a page out once, and the test says which.
+- **A seminar tells a deck's first save from another deck opened by its cards alone** (B924), not by its name, which a first save may change.
+- **What would change the search's choices waits for after the switch, all of it together** (B13, B97, and what is left of B57 and B58): it is a new
+  player on the ladder, and the ladder is played once for it.
+- **A named deck with no card in it is kept** when it is left with Auto save on, in both apps (B983). One nobody named and nobody put a card in is not.

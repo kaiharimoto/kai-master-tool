@@ -345,6 +345,35 @@ mod tests {
         assert_eq!(pct_bare(odds[1].1), "0");
     }
 
+    /// A main deck of `a` cards in one group and `b` in another, then as many in none as make forty, laid out by `cache`.
+    fn bands(cache: &mut BandCache, deck: &str, a: i32, b: i32) -> Option<BandLayout> {
+        let room = BandRoom { pane: (1200.0, 760.0), others: 2, gaps: (8.0, 8.0), how: Bands::Fitted, columns: None };
+        let key = |i| if i < a { Some("a".to_string()) } else { (i < a + b).then(|| "b".to_string()) };
+        let of = BandsOf {
+            ids: (0..40).collect(),
+            keys: (0..40).map(key).collect(),
+            order: vec!["a".into(), "b".into()],
+            set_order: Vec::new(),
+            room,
+        };
+        cache.layout(Some(deck), of)
+    }
+
+    #[test]
+    fn the_shapes_an_edit_holds_are_never_another_deck_s() {
+        let mut held = 0;
+        for (a, b) in (4..20).flat_map(|a| [(a, 9), (a, 14)]) {
+            let fresh = bands(&mut BandCache::default(), "two", a, b);
+            let mut cache = BandCache::default();
+            bands(&mut cache, "one", a + 1, b);
+            assert_eq!(bands(&mut cache, "two", a, b), fresh, "{a} and {b}");
+            let mut cache = BandCache::default();
+            bands(&mut cache, "one", a + 1, b);
+            held += i32::from(bands(&mut cache, "one", a, b) != fresh);
+        }
+        assert!(held > 0, "an edit of the same deck holds some of them");
+    }
+
     #[test]
     fn a_pane_is_stepped_to_forty() {
         assert_eq!((step(1119.0), step(1140.0), step(10.0)), (1120.0, 1160.0, 40.0));

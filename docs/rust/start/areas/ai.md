@@ -38,7 +38,7 @@ left on screen.
    [kept answers](../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
    `ai-tiers` says what it is allowed as.
    `cargo test -p neue-pages --test tools` moves too, by words that count or list the tools: `agent_roles` names each one a look-only agent
-   has, and `context_status` says how much of the conversation the tools take.
+   has, and `context_status` says how much of the conversation the tools take. `NEUE_ANSWERS_WRITE=1` writes them.
 5. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks.
 
 ## Add a kind of conversation

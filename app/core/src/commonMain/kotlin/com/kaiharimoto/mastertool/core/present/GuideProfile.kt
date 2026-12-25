@@ -39,7 +39,7 @@ object GuideProfile {
 
     private val SHORTENED = listOf("e.g", "i.e", "vs")
 
-    private data class Citation(val chapter: String, val topic: String, val quote: String, val zone: String?, val copies: Int = 0)
+    private data class Citation(val chapter: String, val topic: String, val quote: String, val zone: String?, val copies: Int = 0, val role: Boolean = false)
 
     /** Only a caption from the deck-list block, keyed by the saved group or pile. No partial matches. */
     private fun captions(book: GuideBook?): Map<String, Citation> {
@@ -61,7 +61,8 @@ object GuideProfile {
     private fun zoneHint(label: String): String? {
         val name = label.trim().lowercase()
         return when {
-            Regex("""\bside(?:[ -]?deck|boarding|board)?\b|\bsiding\b|サイドデッキ""").containsMatchIn(name) -> DeckSnapshot.SECTION_SIDE
+            // The bare word is the pile only as the whole heading, or beside a word that makes it one: never "Side by side" (B159).
+            Regex("""\bside(?:[ -]?deck|[ -]?boarding|[ -]?board)\b|\bsiding\b|^(?:the |my |your )?side$|\bside (?:plans?|cards?)\b|^side (?:in|out)\b|サイドデッキ""").containsMatchIn(name) -> DeckSnapshot.SECTION_SIDE
             Regex("""\bextra[ -]?deck\b|エクストラデッキ""").containsMatchIn(name) -> DeckSnapshot.SECTION_EXTRA
             Regex("""\bmain[ -]?deck\b|メインデッキ""").containsMatchIn(name) -> DeckSnapshot.SECTION_MAIN
             else -> null
@@ -83,7 +84,7 @@ object GuideProfile {
         for (role in book.roles) for (c in role.cards) {
             val key = guideNameKey(c.card)
             if (c.note.isNotBlank() && notes[key].orEmpty().none { it.zone == DeckSnapshot.SECTION_MAIN }) {
-                notes.getOrPut(key) { mutableListOf() }.add(Citation("", "", clean(c.note, book), DeckSnapshot.SECTION_MAIN, c.copies))
+                notes.getOrPut(key) { mutableListOf() }.add(Citation("", "", clean(c.note, book), DeckSnapshot.SECTION_MAIN, c.copies, role = true))
             }
         }
         return notes
@@ -92,8 +93,9 @@ object GuideProfile {
     private fun select(candidates: List<Citation>, zone: String, zones: Set<String>): Citation? {
         val marked = candidates.filter { it.zone == zone }
         if (marked.isNotEmpty()) return marked.distinctBy { it.quote }.singleOrNull()
-        // Unlabelled notes only work if there is exactly one possible pile left.
-        val remaining = zones - candidates.mapNotNull { it.zone }.toSet()
+        // Unlabelled notes only work if there is exactly one possible pile left. A role's note is the Main Deck's by default,
+        // not by its heading: it does not say that an unlabelled one is another pile's (B158).
+        val remaining = zones - candidates.filterNot { it.role }.mapNotNull { it.zone }.toSet()
         if (remaining.singleOrNull() != zone) return null
         return candidates.filter { it.zone == null }.distinctBy { it.quote }.singleOrNull()
     }

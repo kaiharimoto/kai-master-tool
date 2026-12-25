@@ -42,6 +42,13 @@ object LoungeDecks {
     fun text(original: String, deck: Deck): String =
         if (original.trim().startsWith("ydke://")) YdkCodec.write(YdkDocument(deck)) else original.trim() + "\n"
 
+    /**
+     * Whether [name] and [text], which a page sent to be kept, are what came back as [cameName] and [cameText]: named as they are
+     * named here, card for card. Until they are, the page holds on to them.
+     */
+    fun keptAs(name: String, text: String, cameName: String, cameText: String): Boolean =
+        name(name) == cameName && read(text).let { it != null && it == read(cameText) }
+
     fun info(id: String, name: String, deck: Deck, issues: List<String> = emptyList()): DeckInfo =
         DeckInfo(id, name, deck.main.size, deck.extra.size, deck.side.size, legal = issues.isEmpty(), issues = issues)
 

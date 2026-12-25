@@ -23,7 +23,11 @@ fn regex(pattern: &str) -> Regex {
 static LINK: LazyLock<Regex> = LazyLock::new(|| regex(r"\[\[([^\]]+)]]"));
 static STOP: LazyLock<Regex> = LazyLock::new(|| regex("[\u{3002}\u{ff01}\u{ff1f}]|[.!?](?=\\s|$)"));
 static SIDE: LazyLock<Regex> = LazyLock::new(|| {
-    regex("\\bside(?:[ -]?deck|boarding|board)?\\b|\\bsiding\\b|\u{30b5}\u{30a4}\u{30c9}\u{30c7}\u{30c3}\u{30ad}")
+    // The bare word is the pile only as the whole heading, or beside a word that makes it one: never "Side by side".
+    regex(concat!(
+        "\\bside(?:[ -]?deck|[ -]?boarding|[ -]?board)\\b|\\bsiding\\b|^(?:the |my |your )?side$|",
+        "\\bside (?:plans?|cards?)\\b|^side (?:in|out)\\b|\u{30b5}\u{30a4}\u{30c9}\u{30c7}\u{30c3}\u{30ad}"
+    ))
 });
 static EXTRA: LazyLock<Regex> =
     LazyLock::new(|| regex("\\bextra[ -]?deck\\b|\u{30a8}\u{30af}\u{30b9}\u{30c8}\u{30e9}\u{30c7}\u{30c3}\u{30ad}"));
@@ -82,6 +86,8 @@ struct Citation {
     quote: String,
     zone: Option<&'static str>,
     copies: i32,
+    /// Of the roles, whose notes are the Main Deck's by default and not by their heading.
+    role: bool,
 }
 
 /// `captions(book)`: a deck list's captions by the group or pile they name, less any named twice.
@@ -95,7 +101,7 @@ fn captions(book: Option<&GuideBook>) -> HashMap<String, Citation> {
                     let quote = clean(words, book);
                     if !quote.is_empty() {
                         let (chapter, topic) = (chapter.id.clone(), part.id.clone());
-                        let citation = Citation { chapter, topic, quote, zone: None, copies: 0 };
+                        let citation = Citation { chapter, topic, quote, zone: None, copies: 0, role: false };
                         found.entry(label.clone()).or_default().push(citation);
                     }
                 }
@@ -139,6 +145,7 @@ fn index(book: Option<&GuideBook>) -> HashMap<String, Vec<Citation>> {
                         quote: clean(&c.note, book),
                         zone,
                         copies: c.copies,
+                        role: false,
                     });
                 }
             }
@@ -149,7 +156,8 @@ fn index(book: Option<&GuideBook>) -> HashMap<String, Vec<Citation>> {
         let said = notes.entry(guide_name_key(&c.card)).or_default();
         if said.iter().all(|it| it.zone != main) {
             let quote = clean(&c.note, book);
-            said.push(Citation { chapter: String::new(), topic: String::new(), quote, zone: main, copies: c.copies });
+            let (chapter, topic) = (String::new(), String::new());
+            said.push(Citation { chapter, topic, quote, zone: main, copies: c.copies, role: true });
         }
     }
     notes
@@ -167,7 +175,7 @@ fn select<'c>(candidates: &'c [Citation], zone: &str, zones: &[&str]) -> Option<
     if candidates.iter().any(|c| c.zone == Some(zone)) {
         return agreed(candidates.iter().filter(|c| c.zone == Some(zone)));
     }
-    let mut remaining = zones.iter().filter(|z| candidates.iter().all(|c| c.zone != Some(**z)));
+    let mut remaining = zones.iter().filter(|z| candidates.iter().all(|c| c.role || c.zone != Some(**z)));
     if remaining.next() != Some(&zone) || remaining.next().is_some() {
         return None;
     }

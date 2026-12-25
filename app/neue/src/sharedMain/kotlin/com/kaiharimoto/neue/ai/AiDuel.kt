@@ -32,6 +32,7 @@ import com.kaiharimoto.neue.duel.SearchSeat
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.duel.nameOf
+import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.replay.Past
@@ -196,6 +197,7 @@ internal class AiDuel(private val h: NeueHolders) {
             } else op
         }
         if (ops.isEmpty()) return fail("No ops to play.")
+        if (ops.size > DuelHost.MAX_ACTIONS) return fail("That is too many moves at once: at most ${DuelHost.MAX_ACTIONS}")
         if (duels.game == null) return fail("There is no duel on the table: ask the person to start one (New duel).")
         if (duels.replay != null) return fail("A replay is open on the table; the person must close it first.")
         val seat = seat(i)
@@ -373,7 +375,7 @@ internal class AiDuel(private val h: NeueHolders) {
                 h.neue.go(Page.DUEL)
                 duels.aiActing = true
                 val said = try {
-                    duels.playOut(c.steps, seat, (ToolArgs.int(i, "pace_ms") ?: prefs.aiPace).toLong(), DuelBrief.viewer(prefs.aiKnowledge, aiSeat()), guard = true)
+                    duels.playOut(c.steps, seat, (ToolArgs.int(i, "pace_ms") ?: prefs.aiPace).toLong().coerceIn(0, 5000), DuelBrief.viewer(prefs.aiKnowledge, aiSeat()), guard = true)
                 } finally { duels.aiActing = false }
                 ok("${c.name}: ${said.text}", "Ran ${c.name}")
             }

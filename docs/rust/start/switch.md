@@ -6,12 +6,13 @@
 
 ## The order
 
-1. **Before the switch**: what the Rust app takes out of `app/` moves (first table). Until then deleting `app/` breaks the build.
-2. **At the switch**: `docs/rust/start/CLAUDE.md` takes the place of `CLAUDE.md`, the areas become `docs/areas/`, `rust.yml` loses its Kotlin
-   jobs, and the lanes become the app's own answers.
+1. **Before the switch**: what is under [What had to be built](#what-had-to-be-built), so that the app can be changed without Kotlin.
+2. **At the switch**: `docs/rust/start/CLAUDE.md` takes the place of `CLAUDE.md` and the areas become `docs/areas/`. In the first page the links
+   `areas/` become `docs/areas/`; in the areas `../CLAUDE.md` becomes `../../CLAUDE.md`.
 3. **While the way back is open, `app/` stays and is not touched**: a bad 2.0.0 is followed by a Kotlin release, and its two workflows build
-   it from there.
-4. **Closed**: `app/` goes, with everything in the second table marked so. The tag of the last Kotlin release keeps it all.
+   it from there. Kotlin's exporter writes the kept answers until then.
+4. **Closed**: `tools/rewrite/after-the-switch.sh` does everything below that is marked so, once, on a branch of its own. The tag of the last
+   Kotlin release keeps it all.
 
 ## What the Rust app still takes out of `app/`
 
@@ -37,40 +38,50 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | What | Still guards something once Kotlin is gone? | Proposed |
 | --- | --- | --- |
 | **The lanes**: 403 files, 64,149 questions (`fixtures/parity/`) | **Yes, most of the app.** They are what it does today, and any change shows | Stay. `cargo xtask parity --write` writes them from then on (built; it refuses while Kotlin's exporter is there) |
-| **32 lanes that answer with a sum** where words belong, so a change cannot be read: `stored-docs` (1,380 of 1,425), `goldfish-run`, `duel-rules`, `ai-catalogue`, `swarm-journal`, `match-door`, `duel-view`, `ai-prompt` and others | A change, but not which. One new setting moves 928 answers of `stored-docs`, each from a sum to a sum | **Before the exporter goes**, have Kotlin write the words where they are made up. Where a sum hides a printed card's name, it stays a sum |
+| **32 lanes that answer with a sum** where words belong, so a change cannot be read: `stored-docs` (1,380 of 1,425), `goldfish-run`, `duel-rules`, `ai-catalogue`, `swarm-journal`, `match-door`, `duel-view`, `ai-prompt` and others | A change, but not which. One new setting moves 928 answers of `stored-docs`, each from a sum to a sum | They stay sums. Rust's words are Kotlin's wherever the sum agrees, so `--words` keeps them beside the build before a change, and the change is told in words |
 | Questions asked by place in a list (`desk-shortcuts`, `ai-catalogue`) | Yes, but one row put in the middle moves all after it | Ask by name. Until then new rows go at the end, which the pages say |
-| `stored-schema`, and `cargo xtask stored`, which writes `stored/generated.rs` from it | No: the Rust file is the truth then | Go. The file is renamed `documents_kept.rs` or so, and its first lines say it is written by hand |
+| `cargo xtask stored`, which writes `stored/generated.rs` from Kotlin's `stored-schema` | No: the Rust file is the truth then, and the command would undo it | Goes. `cargo xtask kept <tag>` holds the file to the last release's |
 | `traced-art`, `kotlin-chars` and `cargo xtask traced`, `tables`: numbers written into the code from Kotlin's | No | The commands go. The lanes may stay |
 | **The wrong ports**: 59,000 lines (`neue-lanes/src/mutants/`), 40 minutes on 12 machines | Yes: they show that a lane would notice. But every change to a line one names has to move it | Stay for the formats, sync, the duel's rules, hidden cards, tiers and evidence. For the rest, stop asking at each push; run weekly, and drop one when its line goes |
 | `coverage.rs`: every public function asked by a lane | Yes, as "every rule is tested" | Stays, and takes a unit test as an answer |
 | **The pins**: 36 files, 19,000 lines, each a line of Kotlin's | No | Go with `app/`, and `tools/rewrite/pins.py` with them. They fail on the day `app/` does |
 | Random inputs from Kotlin (`--stirred`), the engine's trace, the ladder's and Mapper's gates, the exchange of databases | No: each compares with a Kotlin that runs | Go. **First** keep one engine trace and one ladder book as committed answers: they are the only whole games there are |
-| `fixtures/ui/`: Kotlin's pictures and the words on them, 241 MB | Yes, as what the app looks like. But **nothing can write them** once Kotlin is gone, and any page that changes needs it | A writer has to be built before the switch ([below](#what-has-to-be-built-before-the-switch)) |
-| `fixtures/tools/`, `scores/`, `study/`, `lab/`, `world/`, `seminars/` | Yes: whole conversations with their tools | Stay, and need the same writer |
+| `fixtures/ui/`: Kotlin's pictures and the words on them, 241 MB | Yes, as what the app looks like. Any page that changes needs new ones | Stay, written by the test that holds them ([below](#what-had-to-be-built)) |
+| `fixtures/tools/`, `scores/`, `study/`, `lab/`, `world/`, `seminars/` | Yes: whole conversations with their tools | Stay. `tools/` is written by its test |
 | `fixtures/backups/`, `exchange/` | **Yes, for as long as anybody may restore an old backup** | Stay for good |
-| `OldDataTest`, read out of the Kotlin test as text by `neue-store/tests/old_data/` | **Yes: every shape an older build stored** | Its documents move into files under `fixtures/old/`. It is the one test that must not be lost with `app/` |
-| `waits.rs`, `duel_words.rs`, `builder_words.rs`, `packaging.rs`: lists and names read from Kotlin's sources | The lists, yes; Kotlin's copy, no | Each keeps its list, written out. `packaging.rs` keeps the permanent names as constants |
+| `fixtures/old/documents.json`: `OldDataTest`'s documents | **Yes: every shape an older build stored** | Stay for good. Kotlin's own test goes with `app/` |
+| `waits.rs`, `duel_words.rs`, `builder_words.rs`, `packaging.rs`: lists and names read from Kotlin's sources | The lists, yes; Kotlin's copy, no | `waits.rs` keeps its list, `packaging.rs` the permanent names, as constants. The two of words go: they only ask whether a sentence is Kotlin's |
 | `neue-specimen`, `cargo xtask specimen`, `kit-page`, `builder-page` | The look, yes | One of them is enough: the page tests |
-| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | It reads the Rust sources in place of Kotlin's |
+| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | The command goes. The list moves to `neue-store/tests/stores.txt`, where a new store is a row by hand |
 
 ## Workflows
 
+What each guarded, and what does afterwards: [workflows](workflows.md).
+
 | Workflow | At the switch | Closed |
 | --- | --- | --- |
-| `rust.yml` | Loses the jobs `kotlin`, `exchange`, `specimen` and `mapper` and their steps in `rust`. Its paths lose `app/**`. `mutants` weekly | Is `check.yml` |
+| `rust.yml` | Not touched | Loses its Kotlin jobs, gains two of `build-app.yml`'s |
 | `rust-android.yml`, `rust-release.yml` | Stay | Stay |
-| `rust-switch-trial.yml` | Stays: it proves the way back | Goes. **Its step that installs the last release under the new one stays**, as a trial of every update |
+| `rust-switch-trial.yml` | Stays: it proves the way back | **Stays**, for as long as anybody may have the Kotlin app |
 | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |
-| `android-key-*.yml`, `android-release-rehearsal.yml` | As the key is decided | |
+| `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | Stay | Go: they build Kotlin's APK |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Go: there is no preview beside the app. (Keep `release-rust-preview.yml` if kai wants a way to try before a release) | |
 | `class-archive.yml`, `memory-soak.yml`, `shots.yml` | Stay | Go. The README's pictures are then drawn by the page tests |
 | `pages.yml` | Stays | Stays |
+
+## What the script leaves to be done by hand
+
+- **Before it is run: one engine trace and one ladder book**, written by Kotlin's last run and kept as committed answers.
+- What is owed in [workflows](workflows.md).
+- `cargo xtask traced`, `tables`, `trace-gate`, `ladder-gate`, `mapper-gate` and `exchange` still build and have nothing to compare with.
+- `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
+- Comments that say `app/…`, and the pages of `docs/` that do. `NEUE.md` stays as history.
 
 ## Tools, documents and the rest
 
 | What | Proposed |
 | --- | --- |
-| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `slow.sh`, `backup.sh`'s idea, and `tools/mistakes`, which needs no Kotlin |
+| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, and `tools/mistakes`, which needs no Kotlin |
 | `tools/lounge/` | Stays: `page.sh`, `walk-rust.*`, `link/`. `smoke.sh` and `walk.js` were Kotlin's |
 | `tools/chessy/`, `avatar/`, `sounds/`, `fonts/`, `foil/`, `mapper-train/`, `release/`, `android/` | Stay: they make what the app carries. Their paths into `app/` move with the first table |
 | `docs/rust/`, `docs/perf/`, `docs/harness/` | Stay as history. `BUGS.md` and `LATER.md` go on as the lists they are, under `docs/` |
@@ -80,15 +91,18 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | `legacy/`, `docs/classic/` | As they are |
 | The names `neue_core::kotlin`, `kotlinx`, `Lane::kotlin`, "Kotlin's" in a thousand comments | Leave them. Renaming touches every file and helps nobody |
 
-## What has to be built before the switch
+## What had to be built
 
-Without the first two, somebody new is stuck on the first day ([how that was found](proof.md)); without the last two, `app/` can never go.
+| What | How |
+| --- | --- |
+| A writer for the lanes | `cargo xtask parity --write --lane <names>` |
+| The words behind the lanes' sums | `cargo xtask parity --words --lane <names>` keeps them beside the build, where Rust's sum is the kept one |
+| A writer for `fixtures/tools/` | `NEUE_ANSWERS_WRITE=1` with `neue-pages --test tools`. Each run of the test holds it: what it would write is what is kept, byte for byte |
+| A writer for the pages' pictures and their words | `NEUE_ANSWERS_WRITE=1` with the picture's own test. It writes only what differs. Kotlin's own pictures cannot come out byte for byte, as its Skia is another; the app is held to a whole set of its own instead (`NEUE_ANSWERS_ALL=1`, `NEUE_ANSWERS_FROM`) |
+| `OldDataTest`'s documents | `fixtures/old/documents.json`, written by Kotlin's own test as it runs |
+| What moves out of `app/`, and what goes | `tools/rewrite/after-the-switch.sh` |
 
-1. **A writer for the pictures.** One new setting moves the Navigation picture, one new key the palette's. The page tests draw already
-   (`NEUE_SHOTS_OUT`). Missing are the words beside each picture (`<name>.semantics.jsonl`) and a switch that puts both in `fixtures/ui/`.
-   With it goes each allowance `neue-pages/tests/common/compare.rs` makes for where Kotlin's own differs (its crosses, the World's ground, what
-   is ours alone): against our own pictures they are wrong, and some would fail.
-2. **A writer for `fixtures/tools/`.** One new tool or setting moves four conversations. `neue-pages/tests/tools.rs` makes the whole line of
-   each call already, in the fixture's own shape; missing is putting it back in the file. Smaller than the first.
-3. **The first table's moves.**
-4. **`OldDataTest`'s documents as files.**
+**Still without a writer**: the sheets of Ai's marks and of Chessy (`fixtures/ui/ai/marks-*`, `chessy-*`, `takeover-*`), which are kai's approved
+drawings; the kit's page and the type specimen, which the pages' pictures hold as well; the builder's gesture logs
+(`fixtures/ui/builder/gestures/*.log`); and the played conversations of `fixtures/study`, `lab`, `seminars`, `scores` and
+`fixtures/world/desk.json`, which change only when a prompt or a step of theirs does.

@@ -214,7 +214,7 @@ pub fn ai_library(input: &Value) -> Value {
         "query" => {
             let one = |q: LibraryQuery| {
                 let terms = q.terms.iter().map(|t| format!("Term(text={}, prefix={})", t.text, t.prefix));
-                format!("{} {}", many(terms), q.longest())
+                many(terms)
             };
             words(input, "of").iter().map(|q| or_null(LibraryQuery::parse(q).map(one))).collect()
         }

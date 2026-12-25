@@ -3,7 +3,7 @@
 //!
 //!     cargo run -p neue-android --example stand_in -- <folder> <width> <height> <density>
 //!
-//! `at down|move|up <x> <y>`, `key <name>`, `ctrl <name>`, `type <words>`, `back`, `home`, `front`, `turn <width> <height>`,
+//! `at down|move|up <x> <y>`, `key <name>`, `ctrl <name>`, `type <words>`, `back`, `home`, `front`, `held lying|upright`,
 //! `wait <ms>`, `picture <file>`, `say`: what stands on the page. Its folder is read and written as the phone's is. Killed, it
 //! writes nothing more, as an app Android ends does not.
 
@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use neue_android::{keys, named};
+use neue_core::layout::form_factor::ScreenOrientation;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Form;
@@ -28,6 +29,8 @@ struct Phone {
     density: f32,
     frames: u32,
     in_sight: bool,
+    /// Whether it is held lying down, which it follows while it is let (`ScreenOrientation::Auto`).
+    lying: bool,
 }
 
 impl Phone {
@@ -38,6 +41,18 @@ impl Phone {
         self.host.set_window(size.0, size.1, self.density);
         self.host.invalidate();
         Ok(())
+    }
+
+    /// The page as the app asks the screen to stand.
+    fn turns(&mut self) -> Result<(), String> {
+        let lying = match self.host.orientation() {
+            ScreenOrientation::Portrait => false,
+            ScreenOrientation::Landscape => true,
+            ScreenOrientation::Auto => self.lying,
+        };
+        let (short, long) = (self.size.0.min(self.size.1), self.size.0.max(self.size.1));
+        let size = if lying { (long, short) } else { (short, long) };
+        if size == self.size { Ok(()) } else { self.stands(size) }
     }
 
     /// The app's loop for so long: a tick, and a frame where one is asked for.
@@ -141,10 +156,7 @@ impl Phone {
             "back" => return Ok(self.goes_back()),
             "home" => self.sight(false),
             "front" => self.sight(true),
-            "turn" => {
-                let size = (number()? as u32, number()? as u32);
-                self.stands(size)?;
-            }
+            "held" => self.lying = rest == "lying",
             "wait" => {
                 let long = Duration::from_millis(number()? as u64);
                 self.runs(long);
@@ -156,6 +168,7 @@ impl Phone {
             "say" => return Ok(self.says()),
             _ => return Err(format!("what is {line:?}?")),
         }
+        self.turns()?;
         Ok("done".to_string())
     }
 }
@@ -176,7 +189,8 @@ fn main() -> Result<(), String> {
     let secrets = Secrets::new(root.clone(), None);
     neue_runs::talk::answers(&mut host.app, root, secrets, &neue_runs::Place::desk());
     let surface = surfaces::raster_n32_premul((1, 1)).ok_or("a surface")?;
-    let mut phone = Phone { host, surface, size: (1, 1), density: number(density)?, frames: 0, in_sight: true };
+    let mut phone =
+        Phone { host, surface, size: (1, 1), density: number(density)?, frames: 0, in_sight: true, lying: false };
     phone.stands((number(width)? as u32, number(height)? as u32))?;
     phone.host.set_focused(true);
     phone.runs(Duration::from_millis(500));

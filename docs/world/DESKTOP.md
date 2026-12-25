@@ -84,11 +84,11 @@ world's name as a picker (`lab openings ▾`: the worlds, newest first, and New 
 deck's name there. 1.0.97's 56 dp head row is gone; Run, Stop and Follow live where they act (the Editor, the
 taskbar's run status, the Ai cell).
 
-- **Icons**: a column of 88 × 80 dp tiles from the top-left, 16 dp in: the seven built-in apps in their numbered order
-  (§3). Ai's apps stand in a column of their own beside it, under a micro-caps heading *Made by Ai*, newest last, so
+- **Icons**: a column of 88 × 80 dp tiles from the top-left, 16 dp in: the built-in apps in their numbered order
+  (§3), in two columns where the desktop is too short for one. Ai's apps stand in a column of their own beside it, under a micro-caps heading *Made by Ai*, newest last, so
   the two kinds never share a column; further columns start when one is full.
   The person may drag an icon to another cell of the grid (snapped, never free); the order is kept per world in
-  `desk.json`.
+  `desk.json`. On a desktop too small for where an icon was put, it stands in its own place instead.
 - **A tile** is the 32 dp icon over its name (12 px, two lines at most, centred). Selected: the tile inverted. An app Ai
   made that the person has not opened yet wears a micro-caps `NEW` tag in ink under its name until it is opened.
 - **The plate.** With no window open, the work area (right of the icons) shows one block, centred, in the kit's

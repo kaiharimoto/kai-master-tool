@@ -71,7 +71,7 @@ object DuelToolScenes {
     private val moving = Scene(
         "a table moved", decks, "deck-lanterns", session = chat(), settings = table(), files = mapOf(current(dealt())),
         calls = listOf(
-            act(), act(" "), act("fly away"), act("s h1", "fly away"), act("s h9"),
+            act(), act(" "), act("fly away"), act("s h1", "fly away"), act("s h9"), act(*Array(401) { "lp -1" }),
             act("s h1 m3"), act("say I hold Tidecaller Nix and Snare of Echoes", "note nothing", "lock no Specials"), act("lp -500", "lp opp /2"), act("draw; mill 1"),
             act("s h1", more = listOf("seat" to 0)), act("bp", "m2"), act("gy om1"), act("shuffle", "coin", "dice"),
             act("set h1", more = listOf("at" to "t1 m1")), act("draw", more = listOf("at" to "t1 dp")), act("draw", more = listOf("at" to "then")), act("draw", more = listOf("at" to "t9 ep")), act("fly", more = listOf("at" to "t1 dp")), act("lp -100", more = listOf("at" to "t1 sp")),

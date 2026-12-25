@@ -185,6 +185,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import com.kaiharimoto.neue.platform.Platform
 import java.io.File
 import java.util.UUID
+import java.util.TimeZone
 
 /**
  * Neue Master Tool, photographed.
@@ -1728,7 +1729,7 @@ private fun dependencies(data: File, deck: File): AppDependencies {
         preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
         fileAccess = object : DeckFileAccess {
             override suspend fun importDeck(): ImportedFile? = runCatching { ImportedFile(deck.name, deck.readText()) }.getOrNull()
-            override suspend fun exportDeck(suggestedName: String, content: String) = false
+            override suspend fun exportDeck(suggestedName: String, content: String) = com.kaiharimoto.mastertool.ui.Exported.PutAway
             override suspend fun shareDeck(suggestedName: String, content: String) = Unit
         },
         updateChecker = UpdateChecker(GitHubReleaseApi(HttpClientFactory.create()), "studio"),
@@ -1740,6 +1741,7 @@ private fun dependencies(data: File, deck: File): AppDependencies {
         },
         newDeckId = { UUID.randomUUID().toString() },
         now = System::currentTimeMillis,
+        offsetAt = { TimeZone.getDefault().getOffset(it).toLong() },
         imageCacheDir = File(data, "card-art").absolutePath,
     )
 }

@@ -25,11 +25,9 @@ class SyncEngine(
             val stamp = stamps?.get(name)
             known?.get(name, stamp) ?: run {
                 val bytes = store.read("${Sync.DEVICES}/$name") ?: throw SyncException("A device list changed during sync. Try again.")
-                val m = runCatching { Sync.json.decodeFromString(Manifest.serializer(), bytes.decodeToString(throwOnInvalidSequence = true)) }
+                val m = runCatching { decoded(bytes) }
                     .getOrElse { throw SyncException("Could not read devices/$name. Wait for it to finish syncing and try again.", it) }
-                if (m.format != Manifest.FORMAT || m.device.isBlank() || m.items.values.any {
-                        it.at == Long.MAX_VALUE || (if (it.deleted) it.hash.isNotEmpty() else !validHash(it.hash))
-                    }) throw SyncException("Invalid or unsupported device list in devices/$name. Check the other device and sync again.")
+                if (!whole(m)) throw SyncException("Invalid or unsupported device list in devices/$name. Check the other device and sync again.")
                 known?.put(name, stamp, m)
                 m
             }
@@ -179,12 +177,12 @@ class SyncEngine(
                             agreed[step.path] = send(step.path, result.bytes, clock())
                             merged++
                         }
-                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS -> {
+                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS, ConflictRule.SHOOTOUT -> {
                             val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { runCatching { fetch(it) }.getOrNull() }
                             val result = when (local.rule(step.path)) {
                                 ConflictRule.ENTRIES -> SyncMerges.entries(base, mine, theirs, step.localWins)
                                 ConflictRule.REPORTS -> SyncMerges.reports(mine, theirs)
-                                ConflictRule.PREDICTIONS -> SyncMerges.predictions(mine, theirs)
+                                ConflictRule.PREDICTIONS -> SyncMerges.predictions(base, mine, theirs)
                                 ConflictRule.PLAYBOOK -> SyncMerges.playbook(base, mine, theirs)
                                 ConflictRule.LEDGER -> SyncMerges.ledger(base, mine, theirs)
                                 ConflictRule.SCHEDULES -> SyncMerges.schedules(base, mine, theirs)
@@ -192,6 +190,7 @@ class SyncEngine(
                                 ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(base, mine, theirs)
                                 ConflictRule.FEEDBACK -> SyncMerges.feedback(mine, theirs)
                                 ConflictRule.SUGGESTIONS -> SyncMerges.suggestions(base, mine, theirs)
+                                ConflictRule.SHOOTOUT -> SyncMerges.shootout(base, mine, theirs)
                                 else -> merge(base, mine, theirs, step.localWins)
                             }
                             if (result == null) {
@@ -253,7 +252,6 @@ class SyncEngine(
     }
 
     private val ConflictRule.isGuide get() = this == ConflictRule.GUIDE_BOOK || this == ConflictRule.GUIDE_NOTES
-    private fun validHash(hash: String) = hash.length == 64 && hash.all { it in 'a'..'f' || it in '0'..'9' }
 
     private fun merge(base: ByteArray?, mine: ByteArray, theirs: ByteArray, localNewer: Boolean): ByteArray? {
         fun obj(b: ByteArray?) = b?.let { runCatching { Sync.json.parseToJsonElement(it.decodeToString()) as? JsonObject }.getOrNull() }
@@ -261,6 +259,21 @@ class SyncEngine(
         val r = obj(theirs) ?: return null
         val merged = JsonMerge.threeWay(obj(base), l, r, localNewer)
         return Sync.json.encodeToString(JsonObject.serializer(), merged).encodeToByteArray()
+    }
+
+    companion object {
+        private fun validHash(hash: String) = hash.length == 64 && hash.all { it in 'a'..'f' || it in '0'..'9' }
+
+        private fun decoded(bytes: ByteArray): Manifest =
+            Sync.json.decodeFromString(Manifest.serializer(), bytes.decodeToString(throwOnInvalidSequence = true))
+
+        /** Whether [m] is a list this app understands, with nothing in it that no device writes. */
+        private fun whole(m: Manifest): Boolean = m.format == Manifest.FORMAT && m.device.isNotBlank() && m.items.values.none {
+            it.at == Long.MAX_VALUE || (if (it.deleted) it.hash.isNotEmpty() else !validHash(it.hash))
+        }
+
+        /** The device's list that [bytes] are, or null where no sync can be made with them. */
+        internal fun list(bytes: ByteArray): Manifest? = runCatching { decoded(bytes) }.getOrNull()?.takeIf(::whole)
     }
 }
 

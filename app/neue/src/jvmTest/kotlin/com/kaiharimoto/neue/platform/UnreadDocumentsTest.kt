@@ -23,6 +23,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.sync.NeueSyncLocal
 import com.kaiharimoto.neue.sync.SeenTimes
+import com.kaiharimoto.neue.sync.SyncMark
 import com.kaiharimoto.neue.sync.SyncMemory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -188,7 +189,7 @@ class UnreadDocumentsTest {
     private val seen = SeenTimes(File(root, "sync/seen.json")) { now++ }
 
     private suspend fun sync(h: NeueHolders, store: Store) {
-        val memory = SyncMemory(File(root, "sync").also { it.mkdirs() }) { UnreadDocuments.names() }
+        val memory = SyncMemory(File(root, "sync").also { it.mkdirs() }, SyncMark(h.deps.preferencesRepository)) { UnreadDocuments.names() }
         val files = NeueSyncLocal(h, seen)
         files.ready()
         val state = memory.read("folder:made-up") { "here" }

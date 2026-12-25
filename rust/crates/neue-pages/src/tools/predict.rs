@@ -33,12 +33,11 @@ pub(super) fn results(app: &App) -> Vec<DuelResult> {
 /// `AiState.predictions()`: every one Ai has said, each open one settled against what the app has seen end, and written back
 /// when any was.
 pub(super) fn all(app: &mut App) -> Result<Vec<Prediction>, String> {
-    let read = files::read(app, predictions::PATH);
-    settled(app, read.as_deref())
+    let read = predictions::read(files::read(app, predictions::PATH).as_deref());
+    settled(app, read)
 }
 
-fn settled(app: &mut App, read: Option<&str>) -> Result<Vec<Prediction>, String> {
-    let read = predictions::read(read);
+fn settled(app: &mut App, read: Vec<Prediction>) -> Result<Vec<Prediction>, String> {
     if !read.iter().any(Prediction::open) {
         return Ok(read);
     }
@@ -128,8 +127,8 @@ fn predict(desk: &mut Desk<'_>, i: &Object) -> Result<Result<Answer, String>, St
 
 fn kept(app: &mut App, p: &Prediction) -> Result<Answer, String> {
     // One more is written with all there are: refused where they cannot be read.
-    let read = files::known(app, predictions::PATH)?;
-    let mut all = settled(app, read.as_deref())?;
+    let read = files::known_as(app, predictions::PATH, predictions::read_or_none)?;
+    let mut all = settled(app, read)?;
     all.push(p.clone());
     files::write(app, predictions::PATH, &predictions::write(&all))?;
     let mine: Vec<Prediction> = all.into_iter().filter(|q| q.model == p.model).collect();

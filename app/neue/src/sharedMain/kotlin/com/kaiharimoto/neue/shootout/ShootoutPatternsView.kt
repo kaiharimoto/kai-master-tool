@@ -70,7 +70,7 @@ internal fun OpeningPatterns(h: NeueHolders, r: ShootoutResults, shown: List<Str
             quiet = true,
         )
         // A classifier's classes as one more grouping (2026-12): the deck's admitted classifiers, chosen by the person.
-        val deck = s.deckId
+        val deck = s.readDeck
         val classifiers by produceState(emptyList<String>(), deck, h.neue.prefs.ai.enabled) {
             value = if (deck == null || !h.neue.prefs.ai.enabled) emptyList() else withContext(Dispatchers.IO) { AiCodeTools(h, h.ai).classifiers(deck) }
         }

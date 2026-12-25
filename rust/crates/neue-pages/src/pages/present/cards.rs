@@ -172,7 +172,8 @@ impl Dialog for Picker {
             }
             let cells = row.iter().zip(&columns).map(|(card, wide)| {
                 let at = self.picked.iter().position(|id| *id == card.id.0);
-                let shown = Shown { copies: at.map_or(0, |at| at + 1), ..Shown::default() };
+                let shown =
+                    Shown { copies: at.map_or(0, |at| at + 1), corner: app.builder.listed(card), ..Shown::default() };
                 let slot = Slot::Slide(Place::Dialog as u8, card.id.0);
                 let face = faces::face(kit, &app.faces, slot, card, *wide, high, shown);
                 let dim = at.is_none() && !self.picked.is_empty();

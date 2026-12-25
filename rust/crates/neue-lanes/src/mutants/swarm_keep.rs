@@ -272,6 +272,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: DRAFT,
+        from: "REVIEW => !reviewing,",
+        to: "REVIEW => true,",
+        what: "the advisor asked while the campaign waits for the person",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: DRAFT,
         from: "now.wrapping_sub(waited_at) >= RETRY_MS",
         to: "now.wrapping_sub(waited_at) > RETRY_MS",
         what: "an advisor asked again a moment late",

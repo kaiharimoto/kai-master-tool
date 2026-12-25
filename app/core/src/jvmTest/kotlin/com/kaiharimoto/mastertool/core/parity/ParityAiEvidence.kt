@@ -290,10 +290,11 @@ internal object ParityAiEvidence {
             cases += ParityCase("ledger read \"$t\"", buildJsonObject { put("op", "ledgerRead"); put("text", t) }, buildJsonObject {
                 put("read", buildJsonArray { read.forEach { add(proven(it)) } })
                 put("written", Ledger.write(read))
+                put("reads", Ledger.readOrNull(t) != null)
             })
         }
         cases += ParityCase("ledger read null", buildJsonObject { put("op", "ledgerRead"); put("text", JsonNull) }, buildJsonObject {
-            put("read", buildJsonArray { }); put("written", Ledger.write(Ledger.read(null)))
+            put("read", buildJsonArray { }); put("written", Ledger.write(Ledger.read(null))); put("reads", Ledger.readOrNull(null) != null)
         })
         val ids = listOf("deck-1", "a b/c", "\u00e9t\u00e9_1", "\ud83c\udccfx", "x".repeat(90), "", "\u0661-\u00b2")
         cases += ParityCase("paths", buildJsonObject { put("op", "paths"); put("ids", strs(ids)) }, buildJsonObject {

@@ -9,7 +9,7 @@ use neue_core::kotlin::double_to_string as dec;
 use neue_core::kotlin::hypot::hypot;
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp, MADE};
 use neue_core::world::desk::browser_tabs::{BrowserTabs, Opening, Tab};
-use neue_core::world::desk::desk_model::{Desk, DeskOp, Direction, Edge};
+use neue_core::world::desk::desk_model::{Desk, DeskOp, Direction, Edge, IconCell};
 use neue_core::world::desk::focus_policy::{self, FocusDecision, PersonState};
 use neue_core::world::desk::geometry::{DeskArea, DeskPoint, DeskRect, DeskSize, Frame};
 use neue_core::world::desk::snap_zones::{self, Snap};
@@ -180,6 +180,23 @@ pub fn world_geometry(input: &Value) -> Value {
             };
             words(input, "apps").into_iter().map(said).collect()
         }
+        "icons" => {
+            let size = |name: &str| real(input[name].as_str().expect("a size"));
+            let (w, h) = (size("w"), size("h"));
+            let made: Vec<String> = words(input, "made").into_iter().map(str::to_string).collect();
+            let own = |c: &Vec<&str>| IconCell { app: c[0].to_string(), col: int(c[1]), row: int(c[2]) };
+            let own: Vec<IconCell> = steps(input, "own").iter().map(own).collect();
+            let tops: Vec<String> = (0..4).map(|col| dec(desk_grid::top(col, h))).collect();
+            let measures = format!("{} {} [{}]", desk_grid::built(h), dec(desk_grid::left(2)), tops.join(", "));
+            let cells = desk_grid::cells(&made, &own, w, h).into_iter();
+            let cells = cells.map(|c| format!("{} {} {}", c.app, c.col, c.row));
+            let drops = steps(input, "drops");
+            let dropped = drops.iter().map(|at| {
+                let (col, row) = desk_grid::under(real(at[0]), real(at[1]), w, h);
+                format!("({col}, {row})")
+            });
+            std::iter::once(measures).chain(cells).chain(dropped).collect()
+        }
         other => panic!("no op {other:?}"),
     }
 }
@@ -230,6 +247,7 @@ fn op(w: &[&str], d: &Desk) -> DeskOp {
         "keep" => DeskOp::Keep { app: app(), kept: yes(2) },
         "cycle" => DeskOp::Cycle { forward: yes(1), at: long(w[2]) },
         "minimise-all" => DeskOp::MinimiseAll,
+        "tidy-icons" => DeskOp::TidyIcons,
         "put-away" => DeskOp::PutAway,
         "icon" => DeskOp::MoveIcon { app: app(), col: int(w[2]), row: int(w[3]) },
         "turn-start" => DeskOp::TurnStart,

@@ -140,7 +140,7 @@ internal object ParityAiServers {
         val typed = listOf("", "x", "ok", "  !! ", "pond newt", "pond newt ", "\"pond newt\"", "\"pond newt\" rite", "rite \"pond newt", "\"\"", "\"!\" a", "a b", "a a", "pond pond", "\"pond\" pond", "pond \"pond\" ", "Pond-Newt's", "\u0130stanbul", "caf\u00e9", "\uff21\uff22", "\u00bd cup", "\u2167 x", "\ud835\udd52b", "ab\ud835\udd52", "x\"y\"z", "\"a\"\"b\"", "\"\" pond \"reed otter\"", "\"\" pond \"reed", "a\u0301b", "\u01c5x", "12 34", "a\"", "\"a\" \u00a0", "\u216b", "\u00b2x", "a\u05b0bc", "x\u24d0y")
         val pieces = listOf("pond", "newt", "rite", "\"", " ", "-", "\u00e9", "\u0130", "\ud835\udd52", "\u00bd", "\uff21", "!", "1", "x")
         val queries = typed + ParityStir.texts("a search", typed, pieces)
-        for ((i, some) in queries.chunked(120).withIndex()) add(case("searches as typed $i", "query", "of" to words(some), expect = words(some.map { q -> LibraryQuery.parse(q)?.let { "${it.terms} ${it.longest}" } })))
+        for ((i, some) in queries.chunked(120).withIndex()) add(case("searches as typed $i", "query", "of" to words(some), expect = words(some.map { q -> LibraryQuery.parse(q)?.let { "${it.terms}" } })))
 
         // Searches made.
         fun search(name: String, texts: List<List<Any>>, qs: List<String>, cuts: List<Int> = listOf(LibrarySearch.WINDOW), limit: Int = LibrarySearch.MAX_HITS, stopAt: Int = -1) {
@@ -163,9 +163,11 @@ internal object ParityAiServers {
         search("a pair across a window's end", listOf(listOf("a", w - 1, "\ud835\udd52b here ", 1, "c ", 20, "\nnewt \ud835\udd52b\n", 1)), listOf("here", "b here", "newt"))
         search("a pair across a small cut", listOf(listOf("newt \ud835\udd52b\ud835\udd52 \u00e9\n", 9)), listOf("newt", "\"newt b\"", "b"), listOf(6, 1, 4))
         search("lines longer than a window", listOf(listOf("xnewt", 1, "y", w, " newt ", 1, "z ", w, "newt\nnewt", 1), listOf("newt ", w)), listOf("newt", "\"newt newt\"", "newt z", "z newt", "y"))
-        // The end that is kept may begin inside a word, which Kotlin then takes for the start of one.
-        for (more in 0..24) search("the kept end begins $more in", listOf(listOf("q", w - 30 + more, "newtx newts", 1, " ", 9, "p", 60)), listOf("newt", "newtx", "ewtx", "wtx "), listOf(w))
+        // The end of a word is none, wherever a window ends in it.
+        for (more in 0..24) search("a window ends about $more in", listOf(listOf("q", w - 30 + more, "newtx newts", 1, " ", 9, "p", 60)), listOf("newt", "newtx", "ewtx", "wtx "), listOf(w))
         for (after in 14..22) search("a match $after from a cut line's end", listOf(listOf("q", w, " newt ", 1, "r", after)), listOf("newt"), listOf(w, 900))
+        search("words far apart on a line", listOf(listOf("a line\nnewt ", 1, "y ", w, "pond ", 1, "z ", w, "rite\nnewt", 1), listOf("newt ", 1, "y ", w * 2, "\npond", 1), listOf("newt", 1, " - ", w, "pond ", 1, "y", w, " end", 1)), listOf("newt rite", "rite pond newt", "newt pond", "\"newt pond\"", "newt nobody"), listOf(w, 5000))
+        search("a long line stopped", listOf(listOf("newt ", 1, "y ", w * 3, "end", 1)), listOf("newt end"), listOf(w), stopAt = 4)
         search("a line of just a window", listOf(listOf("a ", w / 2, "\nnewt\n", 1, "b ", w / 2 - 3, "\n\nnewt", 1)), listOf("newt", "a", "b"))
         for (n in listOf(200, 239, 240, 241, 400)) search("a line of about $n shown", listOf(listOf("x ", n / 2 - 5, "needle", 1, " y", 9, "\n", 1, "needle ", 1, "x ", n, "newt\n", 1, "newt ", 1, "x", n, " needle\n", 1)), listOf("needle", "needle newt", "newt needle", "x needle"))
         search("a pair where the shown line is cut", listOf(listOf("\ud835\udd52", 150, " needle ", 1, "\ud835\udd52", 150, "\n", 1, "\ud835\udd52", 151, " needle", 1), listOf("a", 1, "\ud835\udd52", 150, " needle ", 1, "\ud835\udd52", 150, "\n", 1)), listOf("needle"))

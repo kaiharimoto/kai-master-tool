@@ -469,6 +469,7 @@ object DuelCommand {
                 // A link negated (1.0.90): "negate" the newest, "negate 2", "negate link 2", "negate cl2". "Negate Attack" is a card.
                 "negate", "neg" -> linkNumber(rest)?.let { n0 ->
                     if (s.chain.isEmpty()) return Parsed.Problem("There is no chain to negate in")
+                    if (n0 == Int.MAX_VALUE) return Parsed.Problem("There are not that many Chain Links")
                     val k = if (n0 == 0) s.chain.size else n0
                     val r = DuelVerbs.negate(s, seat, k, catalog)
                     r.problem?.let { return Parsed.Problem(it) }
@@ -576,11 +577,11 @@ object DuelCommand {
             return null
         }
 
-        /** "negate" alone is 0 (the newest link); "2", "link 2", "chain link 2", "cl2", "l2" its number; anything else null. */
+        /** "negate" alone is 0 (the newest link); "2", "link 2", "chain link 2", "cl2", "l2" its number, the largest Int for one past it; anything else null. */
         fun linkNumber(rest: List<String>): Int? {
             if (rest.isEmpty()) return 0
             val t = rest.joinToString(" ").removePrefix("chain ").removePrefix("link ").trim()
-            return t.toIntOrNull() ?: Regex("^c?l(\\d+)$").find(t)?.groupValues?.get(1)?.toInt()
+            return t.toIntOrNull() ?: Regex("^c?l(\\d+)$").find(t)?.groupValues?.get(1)?.let { it.toIntOrNull() ?: Int.MAX_VALUE }
         }
 
         /**
@@ -765,7 +766,7 @@ object DuelCommand {
         fun counter(rest: List<String>): Parsed {
             val at = rest.indexOfFirst { it.matches(DELTA) }
             val q = rest.take(at).joinToString(" ").ifBlank { return Parsed.Problem("Counters on which card? “counter m3 +2”") }
-            val delta = rest[at].removePrefix("+").toInt()
+            val delta = rest[at].removePrefix("+").toIntOrNull() ?: return Parsed.Problem("That is too many counters")
             if (delta == 0) return Parsed.Problem("How many counters? “counter m3 +2” or “counter m3 -1”")
             val kind = rest.drop(at + 1).joinToString(" ").removeSuffix(" counters").removeSuffix(" counter").trim()
             val uid = when (val l = look(q, Want.AWAY)) {
@@ -1226,7 +1227,7 @@ object DuelCommand {
         val q0 = query.trim()
         // "#17": a card by its uid, as Ai is shown them — only one the seat may see (or its own deck's).
         Regex("^#(\\d+)$").find(q0)?.let { m ->
-            val uid = m.groupValues[1].toInt()
+            val uid = m.groupValues[1].toIntOrNull() ?: return Lookup.None("No card $q0 you can see")
             val own = s.cards[uid]?.owner == seat && s.placeOf(uid).let { it is Place.Pile && (it.kind == PileKind.DECK || it.kind == PileKind.EXTRA) }
             return if (uid in s.cards && (DuelSight.sees(s, uid, seat) || own)) Lookup.One(uid) else Lookup.None("No card #$uid you can see")
         }
@@ -1273,7 +1274,8 @@ object DuelCommand {
         val name = { uid: Int -> catalog.nameOf(s.cards.getValue(uid)) }
 
         fun pick(best: List<Int>): Lookup {
-            val names = best.map(name).distinct()
+            // By the alphabet: in the order found they would tell which comes first in the seat's own Deck.
+            val names = best.map(name).distinct().sorted()
             if (names.size > 1) return Lookup.Many(names)
             // Copies of one name on the field are different cards to a player: say which (1.0.87, the red team).
             val onField = best.filter { s.placeOf(it) is Place.Zone }.distinct()
@@ -1312,13 +1314,13 @@ object DuelCommand {
             val best = scored.maxOfOrNull { it.second } ?: continue
             if (best >= NameMatch.SURE) {
                 val top = scored.filter { it.second == best }.map { it.first }
-                val names = top.map(name).distinct()
+                val names = top.map(name).distinct().sorted()
                 if (names.size == 1) return pick(top)
                 return Lookup.None("$why. Did you mean: ${names.take(3).mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(" ")}?", names.take(3), q)
             }
             scored.forEach { (uid, score) -> if (score >= 0.45) near += name(uid) to score }
         }
-        val choices = near.sortedByDescending { it.second }.map { it.first }.distinct().take(3)
+        val choices = near.sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first }).map { it.first }.distinct().take(3)
         if (choices.isEmpty()) return Lookup.None(why, query = q)
         return Lookup.None("$why. Did you mean: ${choices.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(" ")}?", choices, q)
     }
