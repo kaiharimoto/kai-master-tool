@@ -13,6 +13,23 @@ Written 2026-12-23, last on 25 December at 19:15 UTC. The brief is `docs/harness
 - Left for later: letting backups go by the moment in their manifest, those dated ahead first.
 - Left as it was at the lead's word: one damaged entry refuses the whole backup (IMPROVEMENTS 113).
 
+## What to try by hand before Kotlin's next release
+
+Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one difference. After each, who could play it without a hand.
+
+1. Android, over the version people have: Auto save off, a deck changed and a note half typed, *Install* pressed, updated, opened: both are there.
+   An emulator (r67b-apps).
+2. Windows with two screens, one at 150 %: closed on the second and opened; with that screen unplugged; on a laptop at 200 %, with the Setup's
+   *Next* in sight. A runner has one screen, whose size can be set (r76b's rig); two screens are a person's.
+3. Windows: a backup put back while a world, a duel and a presentation are open; then with one of its files held open by another program. A
+   Windows runner: a test can hold the file.
+4. A small disk filled: a restore stops, says so, and the app opens again whole. Linux with a small disk made for it (r76b did so for the first
+   start). Not tried by me: my tests make the disk full by a word.
+5. A phone lying down, the largest letters: a card's name declared with the keyboard up, and the way back pressed. An emulator
+   (`QuestionWalkTest` walks a part of it).
+6. A phone at a Lounge table: Respond, Pass, Allow and Leave each pressed. An emulator and a door on one machine; the browser's page in Chromium.
+7. A take of a minute on a Mac and on a phone: lips and voice together at its end. A person's: no runner has a camera.
+
 **Waiting here:** hunt/pages' mend of B962's second half (`89b97c58d`, `74b0ef916`): the words of a refused Save are under all the search found.
 
 Read on 25 December, each with the lead's answer sent:
