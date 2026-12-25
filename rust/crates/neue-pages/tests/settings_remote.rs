@@ -781,7 +781,7 @@ fn ai_off_opens_no_desk() {
 
 const SWARM: &str = r#"{"swarm":{
   "campaigns":[
-    {"id":"c1","name":"First","deck":"d1","state":"running","running":2,"queued":3,"waiting":4,"held":2,"spot":[7],"spend":"A made-up spend","counts":{"kept":5},"targets":[{"id":"play:1","words":"A made-up play"}]},
+    {"id":"c1","name":"First","deck":"d1","state":"running","running":2,"queued":3,"waiting":4,"held":2,"spot":[7],"spend":"A made-up spend","review":"Waiting for you: 20 drafts to review","counts":{"kept":5},"targets":[{"id":"play:1","words":"A made-up play"}]},
     {"id":"c2","name":"Second","deck":"d2","state":"paused","counts":{}}],
   "journal":[
     {"campaign":"c1","n":7,"title":"Seven","outcome":"kept","by":"the advisor","sure":2,"reasons":["because"],"outside":true},
@@ -801,6 +801,7 @@ fn heavy_swarm_is_steered_from_the_phone() {
     let (c, print) = (&feed.campaigns[0], swarm_feed::print_campaign(&feed.campaigns[0]));
     assert!(says(&window, "First: running") && says(&window, "2 running \u{b7} 3 queued \u{b7} 4 drafts waiting"));
     assert!(says(&window, "5 kept") && says(&window, "A made-up spend"));
+    assert!(says(&window, "Waiting for you: 20 drafts to review"));
     let start = |op: &str| match op {
         "start" => format!(r#"{{"type":"swarm-start","campaign":"c1","print":"{print}"}}"#),
         op => format!(r#"{{"type":"swarm-start","campaign":"c1","op":"{op}","print":"{print}"}}"#),

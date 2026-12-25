@@ -424,3 +424,30 @@ fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
     assert!(of(4, 4).is_ok());
     assert_eq!(of(30_000, 30_000), Err("It is 30000\u{d7}30000 points: too large to send".to_string()));
 }
+
+/// Twenty drafts held for the person: the campaign's line, its own page and the digest say what it waits for, and at nineteen
+/// none of them does. The digest's reader is Claude, so there it is what the app tells kai.
+#[test]
+fn a_campaign_that_waits_for_review_is_said_so() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let draft = |n: usize, state: &str| {
+        let text = format!(r#"{{"id":"d{n}","campaign":"camp1","resource":"playbook:d1","state":"{state}"}}"#);
+        desk.write(&format!("ai/swarm/camp1/drafts/d{n}.json"), text);
+    };
+    (1..=19).for_each(|n| draft(n, "held"));
+    draft(20, "waiting");
+    let told = "tells kai \u{201c}Waiting for you: 20 drafts to review\u{201d}";
+    let said = || {
+        [(names::RUNS, r#"{"kind":"campaign"}"#), (names::RUNS, r#"{"id":"camp1"}"#), (names::DIGEST, "{}")]
+            .map(|(tool, input)| ask(&tools, tool, input).content)
+    };
+    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+    draft(20, "held");
+    assert!(said().iter().all(|text| text.contains(told)), "{:?}", said());
+    let line = format!("Paused for review: Overnight (camp1) {told}. [ai/swarm/]");
+    assert!(said()[2].contains(&line), "{}", said()[2]);
+    // One the person paused waits for their Go on, not for a review.
+    desk.write("ai/swarm/camp1/log.jsonl", "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n");
+    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+}
