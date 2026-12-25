@@ -2188,6 +2188,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "PARENT",
         "a profile's word or its budget's kind, which crew-profile's presets, forms and measures hold",
     ),
+    ("ai/crew/schedules.rs", "NO_REPORT", "report says it"),
     ("ai/crew/schedules.rs", "HOUR", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "DAY", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "WEEK", "rhythm, rhythm_words, print and card read it"),

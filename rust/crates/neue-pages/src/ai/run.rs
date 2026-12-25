@@ -175,6 +175,11 @@ pub trait Run {
     /// kept so: while it runs it alone may change it. Whether it runs.
     fn clear_results(&mut self, turn: i32) -> bool;
 
+    /// A scheduled run's report put in the conversation under way, which it alone may change. Whether it runs.
+    fn reported(&mut self, _words: &str, _now: i64) -> bool {
+        false
+    }
+
     /// Whether the connection it runs on reads the queue at its next step; one that does not is sent it at the end.
     fn reads_queue(&self) -> bool;
 
