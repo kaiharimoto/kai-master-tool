@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.update
 
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -67,7 +68,8 @@ class NeueUpdates(
 
     /** [installer] handed on by [hand] once what is unsaved is on its way to the disk; what the person is to be told, if anything. */
     internal fun handOn(installer: File, hand: (File) -> String? = ::handOffInstaller): String? {
-        beforeInstaller()
+        // One that fails is no reason to keep somebody from the new version.
+        runCatching { beforeInstaller() }.onFailure { DiagnosticLog.event("before the installer: not everything was kept (${it::class.simpleName})") }
         return hand(installer)
     }
 

@@ -398,7 +398,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     }
                 }
                 LaunchedEffect(h) {
-                    h.updates.beforeInstaller = { keepAll(h) }
+                    h.updates.beforeInstaller = h::keepAll
                     if (companionAsked) {
                         companionAsked = false
                         h.neue.openCompanion()
@@ -559,17 +559,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     override fun onStop() {
         super.onStop()
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        holders?.let(::keepAll)
-    }
-
-    /**
-     * What is unsaved, saved: before the tablet is put away and the app killed in the background, and before an update, whose
-     * prompt only pauses the app and then ends it.
-     */
-    private fun keepAll(h: NeueHolders) {
-        if (h.builder.unkept()) h.builder.save(quiet = true)
-        // A slide's last edit (B12), and every other debounced save.
-        h.flushOutOfSight()
+        holders?.keepAll()
     }
 
     override fun onNewIntent(intent: Intent) {
