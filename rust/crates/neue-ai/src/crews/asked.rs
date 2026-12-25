@@ -620,7 +620,13 @@ impl Crews {
                 TRAY_DEADLINE_MS / 60_000,
                 agent.label()
             );
-            self.0.app.event(&format!("crew {}: {words}", agent.crew));
+            // The log may be sent to somebody, and the question names what it is about: Claude at the desk hears it whole.
+            self.0.app.event(&format!(
+                "crew {}: no answer in {} minutes to a question of {}: taken as no",
+                agent.crew,
+                TRAY_DEADLINE_MS / 60_000,
+                agent.label()
+            ));
             self.0.app.tell(kind::NOTICE, &words, &about);
         }
         let yes = answer == Answer::Said(true);

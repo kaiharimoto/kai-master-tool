@@ -235,7 +235,7 @@ impl Desk for TheDesk {
 
     fn log(&self, line: &str) {
         self.0.logged.lock().expect("mine").push(line.to_string());
-        while line.ends_with(": paired") && self.0.stands.load(Ordering::SeqCst) {
+        while line.ends_with("was paired") && self.0.stands.load(Ordering::SeqCst) {
             thread::sleep(Duration::from_millis(5));
         }
     }
@@ -452,11 +452,12 @@ fn a_phone_pairs_over_its_own_certificate_and_then_talks_signed() {
         one.desk.applied.lock().expect("mine").iter().map(|m| matches!(m, RemoteMessage::Stop(_))).collect();
     assert_eq!(kinds, [true, false, false]);
     let logged = one.logged();
-    assert!(logged.contains("Remote: A made-up phone: paired") && logged.contains("Remote: A made-up phone: accepted"));
+    assert!(logged.contains("Remote: a phone was paired") && logged.contains("Remote: a paired phone: accepted"));
     assert!(!logged.contains(&paired.approval_key) && !logged.contains(&paired.fingerprint), "never a key: {logged}");
+    assert!(!logged.contains("made-up phone"), "nor what its owner calls it: {logged}");
     assert!(one.devices()[0].last_seen > 0);
     // Each refusal is in the desk's log, in its own words; and only the phone that came is one that was seen.
-    assert_eq!(logged.matches("Remote: A made-up phone: refused (").count(), 3, "{logged}");
+    assert_eq!(logged.matches("Remote: a paired phone: refused (").count(), 3, "{logged}");
     let stranger = Phone::new(&one.print());
     let other = one.pair(&stranger);
     Raw::new(&one, &phone).nonce();
@@ -908,7 +909,7 @@ fn a_pairings_place_is_free_before_the_phone_is_told() {
     one.desk.stands.store(true, Ordering::SeqCst);
     let (tls, print, key) = (phone.tls.clone(), print(&phone.who), phone.approval_public());
     let pairing = thread::spawn(move || phone_link::pair(&code, &tls, "A made-up phone", &print, &key));
-    eventually("paired", || one.logged().ends_with(": paired"));
+    eventually("paired", || one.logged().ends_with("was paired"));
     let back = Raw::over(TcpStream::connect((HERE, one.port())).expect("there"), &phone.tls);
     let heard = back.map(|mut line| line.read().is_some());
     one.desk.stands.store(false, Ordering::SeqCst);
