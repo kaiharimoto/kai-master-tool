@@ -176,4 +176,43 @@ mod tests {
         let java = read("rust/crates/neue-android/apk/src/main/java/rs/neue/preview/StartActivity.java");
         assert!(java.contains(&format!("KOTLINS = \"{}\"", neue_profile::KOTLIN_APK)), "Java looks where Rust does");
     }
+
+    /// Both apps' APKs go over the same installed one, so from the first release with the new Android key on, neither may be signed with
+    /// the old one alone (`docs/release/android-key.md`): both workflows open the same new key, or neither does and both patches wait.
+    #[test]
+    fn the_new_android_key_is_in_both_releases_or_in_neither() {
+        let file = |path: &str| fs::read_to_string(repository().join(path)).ok();
+        let prints = |text: &str| -> Vec<String> {
+            text.lines().filter_map(|line| Some(line.trim().strip_prefix("NEW_SHA256: ")?.to_string())).collect()
+        };
+        let rust = read(".github/workflows/rust-release.yml");
+        // Gone once the way back to the Kotlin app is closed.
+        let kotlin = file(".github/workflows/release.yml");
+        let patches = ["docs/release/rust-release-sign.patch", "docs/release/release-yml.patch"].map(file);
+        let new = rust.contains("ANDROID_NEW_KEYSTORE");
+        if let Some(kotlin) = &kotlin {
+            assert_eq!(
+                new,
+                kotlin.contains("ANDROID_NEW_KEYSTORE"),
+                "one release has the new key and the other has not"
+            );
+        }
+        if new {
+            let all: Vec<String> =
+                [Some(&rust), kotlin.as_ref()].into_iter().flatten().flat_map(|text| prints(text)).collect();
+            let one = all.first().expect("the new key's print");
+            assert!(
+                one.len() == 64 && one.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                "{one}: no print"
+            );
+            assert!(all.iter().all(|print| print == one), "one key for both: {all:?}");
+            assert!(patches.iter().all(Option::is_none), "a patch that is in is taken out of the tree");
+        } else {
+            assert!(prints(&rust).is_empty() && kotlin.as_deref().is_none_or(|text| prints(text).is_empty()));
+            assert!(
+                patches[0].is_some() && (kotlin.is_none() || patches[1].is_some()),
+                "both patches wait, or neither"
+            );
+        }
+    }
 }
