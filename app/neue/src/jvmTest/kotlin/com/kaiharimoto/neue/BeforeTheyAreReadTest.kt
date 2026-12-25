@@ -75,7 +75,7 @@ class BeforeTheyAreReadTest {
         val neue = NeueState(slowly, scope)
         withContext(window) {
             neue.start()
-            neue.update(debounce = true) { it.copy(window = WindowBounds(1f, 2f, 900f, 700f, false)) }
+            neue.update(debounce = true) { it.copy(window = WindowBounds(1f, 2f, 1200f, 800f, false)) }
             neue.update { it.copy(deckZoom = it.deckZoom / 2) }
         }
         // Longer than any of them waits to be written.
@@ -86,7 +86,7 @@ class BeforeTheyAreReadTest {
         val now = disk.loadNeue()
         assertEquals(1.25f, now.scale, "what nobody touched is as it was kept")
         assertEquals(0.4f, now.deckZoom, "a change is made to what was kept, not to a new app's")
-        assertEquals(900f, now.window?.width)
+        assertEquals(1200f, now.window?.width)
         assertEquals(now, neue.prefs)
     }
 
@@ -97,9 +97,27 @@ class BeforeTheyAreReadTest {
         assertNull(withContext(window) { neue.start(); neue.flush() }, "nothing was changed")
         val write = withContext(window) { neue.update { it.copy(railPinned = !it.railPinned) }; neue.flush() }
         slow.answers()
-        withTimeout(20_000) { write?.join() }
-        until("written") { disk.loadNeue().railPinned != kept.railPinned }
-        assertEquals(1.25f, disk.loadNeue().scale)
+        withTimeout(20_000) { write!!.join() }
+        // A tablet's app goes on from there: what the close wrote is not turned over a second time.
+        until("read") { neue.ready }
+        withTimeout(20_000) { withContext(window) { neue.flush() }?.join() }
+        assertEquals(kept.copy(railPinned = !kept.railPinned), disk.loadNeue())
+        assertEquals(disk.loadNeue(), neue.prefs)
+    }
+
+    @Test
+    fun aWindowThatWaitsOnItsLastWriteIsNotWaitedFor() = runBlocking {
+        disk.saveNeue(kept)
+        val neue = NeueState(slowly, scope)
+        // As `NeueHolders.closing` does it: on the window's own thread, which does nothing else meanwhile.
+        withContext(window) {
+            neue.start()
+            neue.update { it.copy(deckZoom = it.deckZoom / 2) }
+            val write = neue.flush()!!
+            slow.answers()
+            runBlocking { withTimeout(5_000) { write.join() } }
+        }
+        assertEquals(kept.copy(deckZoom = 0.4f), disk.loadNeue())
     }
 
     @Test
