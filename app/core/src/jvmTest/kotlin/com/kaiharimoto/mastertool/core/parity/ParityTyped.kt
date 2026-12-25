@@ -4,6 +4,8 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -225,6 +227,16 @@ internal object ParityTyped {
                         configs.forEach { (name, json) ->
                             put(name, outcome { report.encodeToString(ParityComputed.serializer(), json.decodeFromString(ParityComputed.serializer(), text)) })
                         }
+                    },
+                ))
+            }
+            // By their names, where a class that lacks nothing is asked for and what stands there is no JSON.
+            listOf("""{"a":{}}""", """{"a":{"later":{1 2}}}""", """{"a":{1 2}}""", """{"a":[1 2]}""").forEachIndexed { i, text ->
+                add(ParityCase(
+                    "read named ${i + 1}", buildJsonObject { put("op", "readNamed"); put("text", text) },
+                    buildJsonObject {
+                        val named = MapSerializer(String.serializer(), ParityComputed.serializer())
+                        configs.forEach { (name, json) -> put(name, outcome { report.encodeToString(named, json.decodeFromString(named, text)) }) }
                     },
                 ))
             }
