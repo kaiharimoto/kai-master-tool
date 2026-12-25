@@ -100,6 +100,8 @@ internal class SuggestionsState(
     private val busy: () -> Unit = {},
     /** Told why when the file could not be written: the change is not made. */
     private val failed: (String) -> Unit = {},
+    /** Told why when the suggestion became something meanwhile that will not take the words. */
+    private val moved: (String) -> Unit = {},
     /** The words half written for suggestions, which are the app's: the reader and its rows come and go. */
     internal val drafts: SuggestionDrafts = SuggestionDrafts(),
 ) {
@@ -150,10 +152,18 @@ internal class SuggestionsState(
      * The person's change, merged with the file as it is now, under the deck's lock: a writer's answer or comment that
      * arrived while the reader was open (or a sync) is kept, never written over by the copy the reader held — the same
      * three-way merge sync uses, by entry. A file this build cannot read is never written over. Whether the file holds the
-     * change now: the words it was made of are let go only then.
+     * change now: the words it was made of are let go only then. [holds] asks what is to be kept whether it has the words for
+     * the suggestion [id], which may have been answered or taken back meanwhile.
      */
-    private fun keep(s: BookSuggestions): Boolean {
-        if (s == doc) return true
+    private fun keep(s: BookSuggestions, id: String = "", holds: (BookSuggestions.Suggestion) -> Boolean = { true }): Boolean {
+        fun held(all: BookSuggestions): Boolean {
+            val one = all.of(id)
+            if (id.isEmpty() || one != null && holds(one)) return true
+            moved(if (one == null) "This suggestion was taken back meanwhile, so nothing was added to it."
+            else "This suggestion was ${one.state.lowercase()} meanwhile: reply to it or reopen it to say more.")
+            return false
+        }
+        if (s == doc) return held(s)
         var kept = false
         locked {
             val disk = load() ?: return@locked busy()
@@ -163,6 +173,7 @@ internal class SuggestionsState(
             }
             val out = if (disk == doc) s
             else BookSuggestions.merge(BookSuggestions.write(doc), BookSuggestions.write(s), BookSuggestions.write(disk))?.let { BookSuggestions.read(it) } ?: s
+            if (!held(out)) return@locked
             runCatching { save(out) }.onFailure { return@locked failed(it.message ?: "it could not be written") }
             doc = out
             kept = true
@@ -228,7 +239,7 @@ internal class SuggestionsState(
         val d = pending(BookSuggestions.RETITLE, target)
         return when {
             t.isEmpty() || t == was -> d == null || keep(Editor.remove(doc, d.id).let { if (it == doc) Editor.withdraw(doc, d.id, at = now()) else it })
-            d != null -> keep(Editor.edit(doc, d.id, title = t, at = now()))
+            d != null -> keep(Editor.edit(doc, d.id, title = t, at = now()), d.id)
             else -> suggest { s, p -> Editor.suggest(s, b, id("s-"), p, BookSuggestions.RETITLE, target, title = t, was = was, at = now()) }
         }
     }
@@ -251,10 +262,18 @@ internal class SuggestionsState(
         }
     }
 
-    fun edit(id: String, text: String) = keep(Editor.edit(doc, id, text = text, at = now()))
+    fun edit(id: String, text: String) = text.trim().take(BookSuggestions.TEXT_MAX).let { t ->
+        keep(Editor.edit(doc, id, text = t, at = now()), id) { it.text == t }
+    }
     fun remove(id: String) = keep(Editor.remove(doc, id))
-    fun comment(id: String, text: String) = keep(Editor.comment(doc, id, text, now()))
-    fun reopen(id: String, words: String): Boolean = book()?.let { b -> keep(Editor.reopen(doc, b, id, words, now())) } ?: false
+    fun comment(id: String, text: String) = keep(Editor.comment(doc, id, text, now()), id)
+
+    /** Opened again with [words]; on one that is open already, meanwhile, they are a reply. */
+    fun reopen(id: String, words: String): Boolean {
+        val b = book() ?: return false
+        val open = doc.of(id)?.let { it.state == BookSuggestions.OPEN && !it.declined } == true
+        return keep(if (open) Editor.comment(doc, id, words, now()) else Editor.reopen(doc, b, id, words, now()), id)
+    }
     fun withdraw(id: String, why: String) = keep(Editor.withdraw(doc, id, why, now()))
 }
 
@@ -322,6 +341,7 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
             refused = { h.neue.note = Note("This guide's suggestions cannot be read by this version of Neue, so nothing is written over them. Update Neue on this device.") },
             busy = { h.neue.note = Note("This guide's suggestions could not be read just now, so nothing is written over them. Try again.") },
             failed = { h.neue.note = Note("Your suggestion could not be saved: $it") },
+            moved = { h.neue.note = Note(it) },
             drafts = h.neue.suggestionDrafts.getOrPut(deckId) { SuggestionDrafts() },
         )
     }

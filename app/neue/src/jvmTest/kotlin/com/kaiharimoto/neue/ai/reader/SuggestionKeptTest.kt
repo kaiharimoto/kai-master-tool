@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Keep lets the words written for a suggestion go only once the file has them (B844): until then they stay in their field. */
 @OptIn(ExperimentalTestApi::class)
@@ -132,5 +133,39 @@ class SuggestionKeptTest {
         s.newPass()
         assertEquals(disk.latest?.id, s.pass)
         assertEquals(2, disk.passes.size)
+    }
+
+    /** What a writer or another device made of a suggestion while words were written for it: they are kept, or stay and it is said. */
+    @Test
+    fun aSuggestionThatBecameAnotherMeanwhileLosesNoWords() {
+        val signed = BookSuggestions.Signed(by = BookSuggestions.AI, name = "Ai", at = 3)
+        val withdrawn = one { Editor.withdraw(it, "one", at = 3) }
+        val declined = one { BookSuggestions.Writer.answer(it, book, "one", BookSuggestions.DECLINED, "No.", signed = signed).first }
+        for (seen in listOf(false, true)) {
+            var disk = one()
+            var said = ""
+            val s = SuggestionsState(load = { disk }, save = { disk = it }, initial = disk, book = { book }, moved = { said = it })
+            fun meanwhile(now: BookSuggestions) {
+                disk = now
+                if (seen) s.refresh()
+            }
+            fun kept(words: String) = words in BookSuggestions.write(disk)
+            meanwhile(withdrawn)
+            // The words of one still open here go into the file with what it became there.
+            assertEquals(!seen, s.edit("one", "Second words"), "edited, $seen")
+            assertEquals(!seen, kept("Second words"))
+            assertEquals(if (seen) "This suggestion was withdrawn meanwhile: reply to it or reopen it to say more." else "", said)
+            meanwhile(declined)
+            if (seen) {
+                meanwhile(one())
+                assertTrue(s.reopen("one", "Third words") && kept("Third words"), "open already")
+            }
+            meanwhile(BookSuggestions())
+            for (keep in listOf<() -> Boolean>({ s.comment("one", "Fourth") }, { s.reopen("one", "Fourth") })) {
+                assertEquals(false, keep(), "taken back, $seen")
+                assertEquals("This suggestion was taken back meanwhile, so nothing was added to it.", said)
+            }
+            assertEquals(BookSuggestions(), disk)
+        }
     }
 }
