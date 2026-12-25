@@ -478,6 +478,9 @@ impl Webs {
     /// The library cannot be written.
     pub fn open(&mut self, app: &mut App, text: &str) -> Kept<Option<(String, usize)>> {
         let Some(file) = web_codec::read(text) else { return Ok(None) };
+        if let Some(why) = file.too_many() {
+            return Err(why);
+        }
         let made: Vec<String> = file.decks.iter().map(|_| new_id()).collect();
         let ids: Vec<(&str, &str)> = file.decks.iter().zip(&made).map(|(d, to)| (d.id.as_str(), to.as_str())).collect();
         let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
@@ -644,6 +647,10 @@ pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
 
 /// A `.ydkw`'s words opened, and the Format page turned to with it.
 pub fn open_text(app: &mut App, text: &str) {
+    if let Some(why) = web_codec::read(text).and_then(|file| file.too_many()) {
+        app.note(why);
+        return;
+    }
     let opened = app.with(|webs: &mut Webs, app| webs.open(app, text));
     match opened {
         Ok(Some((name, size))) => {

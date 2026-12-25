@@ -10,8 +10,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
+use neue_core::ydk::{deck_exports::read_codes, deck_qr::Miniz};
 use neue_pages::builder::Form;
 use neue_pages::present::archive;
 use neue_pages::{faces, imports, lounge, shell::PageId};
@@ -222,4 +224,53 @@ fn a_deck_past_any_size_is_said_to_be_one_and_a_large_one_is_laid_out() {
         });
         assert_eq!(w.hands.app.builder.deck.total_cards(), 980);
     }
+}
+
+/// What holds far more than a web is said to, and one as large as a web may be is opened.
+#[test]
+fn a_web_past_any_size_is_said_to_be_one() {
+    let of = |decks: usize| {
+        let deck = |n: usize| format!("#deck d{n} One\n#main\n1\n2\n");
+        format!("#ydkw 1\n{}", (0..decks).map(deck).collect::<Vec<_>>().concat())
+    };
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    soon("a vast web", || {
+        imports::document(&mut w.hands.app, "Vast.ydkw", &of(20_000));
+        w.settled();
+    });
+    assert!(w.says("That holds 20000 decks, far more than a web can. It was not opened."), "{:?}", w.said());
+}
+
+/// A deck told in twenty-four codes that do not agree is not a deck, however they come, and what is kept of them is bounded.
+#[test]
+fn codes_that_do_not_agree_make_no_deck() {
+    let mut reading = imports::Reading::default();
+    soon("codes", || {
+        for n in 0..20_000 {
+            let code = format!("NMT1P:{}/24/{}:{}", n % 24 + 1, n % 977, "A0".repeat(500));
+            assert!(reading.read(&[code]).is_none_or(|whole| read_codes(&whole, &Miniz).is_none()), "{n}");
+        }
+        for of in ["0", "-1", "1", "25", "4294967296", "99999999999999999999"] {
+            for part in ["0", "-1", "1", "24", "2147483648"] {
+                let _ = reading.read(&[format!("NMT1P:{part}/{of}/a:A0")]);
+            }
+        }
+    });
+}
+
+/// A duel of many moves, which a file may tell in a few bytes each: read, stepped through and drawn within a moment.
+#[test]
+fn a_duel_of_many_moves_is_read_within_a_moment() {
+    let entry = |n: usize| {
+        format!(r#"{{"i":{n},"at":{n},"seat":{0},"group":{n},"action":{{"t":"lp","seat":{0},"delta":-1}}}}"#, n % 2)
+    };
+    let entries: Vec<String> = (0..50_000).map(entry).collect();
+    let seat = r#"{"name":"One","main":[1,2,3,4,5,6]}"#;
+    let text =
+        format!(r#"{{"header":{{"id":"long","seed":7,"seats":[{seat},{seat}]}},"entries":[{}]}}"#, entries.join(","));
+    let game = soon("a long duel", || {
+        let record = DuelCodec::decode(&text).expect("it reads");
+        DuelGame::of(&record)
+    });
+    assert_eq!(game.expect("a duel").cursor, 50_000);
 }
