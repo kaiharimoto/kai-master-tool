@@ -97,6 +97,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r712`'s `87a31d8b2`** (B9, B24): read, B24's tests run, yes. B9 was taken out again at `137dec171`, and is to be joined from
   `87a31d8b2`. **Its `02d6c5943`, `9d1c36dab`, `1257d97aa` and `e9e906a03`**: the code reads right, not yet: `coverage` fails (nine functions no
   lane asks), and `duel_shots` (eleven pictures to be drawn again, after `rust-work/r64b-studying`'s).
-- **Next**: r712's answer to that; what the lead gives; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
+- **`rust-work/r62-book` at `4b19e1de7`**, as one difference from `f1592b332` (B225, B213, B214, B221, B656, B657, B687, B688, B141, B133, B138,
+  B125, B76, B164, B180, B860, B881, and B103, B104, B106, B211, B654 before them): read, yes; reviewer A read part of it first. Its tests of
+  `:neue` (101) and `:core` pass here, and Rust's. 200,000 webs of cards at random are all laid out. `GuestApp.kt` was read only: the
+  libraries of the browser's page are not on this machine. Two lines asked for: the cards' tag as a tunnel weakens it, and `leaves` guarded.
+- **Next**: hunt/ai's B470; r712's one hash; what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
