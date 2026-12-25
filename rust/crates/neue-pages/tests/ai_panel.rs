@@ -1097,8 +1097,9 @@ fn ai_is_told_that_a_deck_waits_for_its_cards_in_the_bar_s_own_words() {
     let waits = told(&mut w, Vec::new(), "Is it any good?");
     assert!(waits.contains("not checked yet: No card pool yet"), "{waits}");
     assert!(!waits.contains("rule problems") && !waits.contains("legal in"), "{waits}");
-    for tool in ["get_deck", "validate_deck"] {
-        let (_, said) = common::mapper::asked(&mut w, tool, "{}");
+    let past = r#"{"date":"2025-04-15","format":"genesys"}"#;
+    for (tool, input) in [("get_deck", "{}"), ("validate_deck", "{}"), ("analyze_deck", "{}"), ("past_format", past)] {
+        let (_, said) = common::mapper::asked(&mut w, tool, input);
         assert!(said.contains("No card pool yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
     }
     let here = told(&mut w, pool, "And now?");
