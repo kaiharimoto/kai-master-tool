@@ -196,6 +196,9 @@ fun NeueHolders.run(action: DeskAction) {
         DeskAction.SHOOTOUT_ANSWER_4, DeskAction.SHOOTOUT_ANSWER_5, DeskAction.SHOOTOUT_LEFT, DeskAction.SHOOTOUT_RIGHT,
         DeskAction.SHOOTOUT_START, DeskAction.SHOOTOUT_STOP, DeskAction.SHOOTOUT_RESULTS, DeskAction.SHOOTOUT_ACCEPT, DeskAction.SHOOTOUT_TRUST,
         DeskAction.SHOOTOUT_DRAW_MINE, DeskAction.SHOOTOUT_DRAW_THEIRS,
+        // The reasons' keys and the deciding card's (S4.1), which the page names under every hand.
+        DeskAction.SHOOTOUT_TAG_BRICKED, DeskAction.SHOOTOUT_TAG_INTERRUPTED, DeskAction.SHOOTOUT_TAG_OUT_RESOURCED,
+        DeskAction.SHOOTOUT_TAG_THEY_BRICKED, DeskAction.SHOOTOUT_DECIDING,
         -> runShootout(this, action)
         // Gameplay Mapper's own (Phase M): from its keys, the palette and the menus alike.
         DeskAction.GO_MAPPER, DeskAction.MAPPER_LIBRARY, DeskAction.MAPPER_STARTERS, DeskAction.MAPPER_SIDE, DeskAction.MAPPER_PREV,
