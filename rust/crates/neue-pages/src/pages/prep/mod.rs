@@ -40,7 +40,7 @@ const BODY: &str = "scroll:prep";
 const EVENTS: &str = "scroll:prep:events";
 const TABS: &str = "scroll:across:prep:tabs";
 /// The least a page is wide, in dp at letters of their own size, for the bar to hold the five tabs beside its name and actions.
-const TABS_IN_BAR: f32 = 1120.0;
+const TABS_IN_BAR: f32 = 1060.0;
 
 /// Sizes in dp: the page's edges on the desk and on a phone, between its parts, and where two columns stand side by side.
 const ACROSS: f32 = 24.0;

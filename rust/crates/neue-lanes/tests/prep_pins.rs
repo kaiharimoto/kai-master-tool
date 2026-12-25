@@ -26,7 +26,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "actions = { Action(\"New event\", { newEvent(prep, webs, state) }, opens = true, caption = \"A new event, a fortnight out\") },",
             "EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())",
             "val tabsInBar = !phone && room >= TABS_IN_BAR * LocalDensity.current.fontScale",
-            "private val TABS_IN_BAR = 1120.dp",
+            "private val TABS_IN_BAR = 1060.dp",
             "Box(Modifier.weight(1f).fillMaxHeight()) {",
             "Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),",
             "verticalArrangement = Arrangement.spacedBy(16.dp),",
