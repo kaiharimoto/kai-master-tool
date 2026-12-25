@@ -240,6 +240,10 @@ class DeckGoneTest {
     fun aDeckOpenHereAndDeletedOnAnotherDeviceIsSaid() = runBlocking {
         val h = TestHolders.make(scope)
         for (id in listOf("b", "c")) h.deps.deckRepository.save(id, "Deck $id", Deck(cards, emptyList(), emptyList()))
+        // Its guide is up on this device's site too: that stays said in Settings, and does not take this one's place.
+        up("b")
+        h.site.client = Repository()::client
+        h.site.refresh()
         h.builder.load("b")
         until("open") { h.builder.deckId == "b" }
         val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
