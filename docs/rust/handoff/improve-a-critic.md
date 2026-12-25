@@ -480,4 +480,9 @@ Should: a file of hands that does not read is still taken for none by Shootout i
 file of judged hands `d2aec5560`/`3e8dc2781`, and B646 with B625 in `ae4c8fb4d`. Not yet to B626 in the same commit: one must
 is with r64b. 29 Kotlin tests pass and eight planted mistakes were each caught; Rust's tests of what it touches pass.
 
-Expected: r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
+**r62-book's.** Yes to B850 `9893021f2`. Not yet to B814 (`ea5dec37e`, `bd8ff51ce`, `33bd5c7f6`): nothing is deleted that should
+stay, but no crew of a Heavy Swarm campaign is ever cleared. "Stopped" is looked for in `campaign.json`, where neither app writes
+it, and a unit's crew never logs that its run is over. Once mended, a unit's draft that waits for a Keep must hold its crew too, and
+a test must use a campaign the app itself made. Tests pass, and three planted mistakes were caught.
+
+Expected: r62-book's mend of B814; r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
