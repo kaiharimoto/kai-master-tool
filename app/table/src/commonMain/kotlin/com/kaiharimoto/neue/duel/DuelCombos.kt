@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -71,11 +72,11 @@ class DuelCombos(private val d: Duels) {
         try {
             // not ambient: a combo played out step by step, once
             for ((text, actions) in plan.steps) {
-                if (stopRequested) return report("Stopped by the person after $done of ${plan.steps.size} steps:")
+                if (stopRequested) return report("Stopped by the person after $done of ${HandWords.steps(plan.steps.size)}:")
                 // Checked on the duel it was asked for, and played there alone: a new duel, a replay or another's table opened
                 // between two steps gets none of it.
                 if (d.game?.header?.id != duel || d.replayer.replay != null || d.network.role != role) {
-                    return report("Stopped after $done of ${plan.steps.size} steps: another table was opened meanwhile, and the rest was not played there. What was played:")
+                    return report("Stopped after $done of ${HandWords.steps(plan.steps.size)}: another table was opened meanwhile, and the rest was not played there. What was played:")
                 }
                 val before = d.game?.cursor ?: 0
                 d.aiWatch.aiActing = byAi
@@ -92,7 +93,7 @@ class DuelCombos(private val d: Duels) {
             playing = false
             d.aiWatch.aiActing = byAi
         }
-        return report("Played all ${plan.steps.size} steps:")
+        return report("Played all ${HandWords.steps(plan.steps.size)}:")
     }
 
     companion object {

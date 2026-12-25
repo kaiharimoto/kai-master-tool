@@ -763,11 +763,13 @@ private fun DeclareBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.De
             }
         }
     } else {
-        val shown = q.among.withIndex().filter { query.isBlank() || it.value.contains(query, ignoreCase = true) }
+        val shown = ShortcutWindow.offered(q, query)
+        val on = ShortcutWindow.declared(q, query, part.cursor)
         // A choice's options in words (NEUE-UI §6.5), the keys' one in Medium.
         FlowRow(Modifier.flushStart()) {
-            shown.forEach { (i, w) ->
-                Action(w, { part.answer(listOf(i)) }, primary = i == part.cursor, caption = "Declare $w")
+            shown.forEach { i ->
+                val w = q.among[i]
+                Action(w, { part.answer(listOf(i)) }, primary = i == on, caption = "Declare $w")
             }
         }
     }

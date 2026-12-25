@@ -96,6 +96,27 @@ data class DuelLayout(
         return spots.entries.firstOrNull { it.value.inflated(gap / 2f).contains(x, y) }?.key
     }
 
+    /** Where the log is read: beside the table, as a tab of the card's rail, or in a drawer over the table. */
+    enum class LogPlace { RAIL, TAB, DRAWER }
+
+    val logPlace: LogPlace get() = when {
+        drawers -> LogPlace.DRAWER
+        logInInspector -> LogPlace.TAB
+        else -> LogPlace.RAIL
+    }
+
+    /**
+     * Something [wide] stood over the middle of the table, by its left edge and its width: between the rails, whose words
+     * would else be drawn through its own (a phone lying down), and narrower where the room between them is.
+     */
+    fun overTable(wide: Float, edge: Float = 4f): Pair<Float, Float> {
+        val from = (inspector?.right ?: 0f) + edge
+        val to = (log?.left ?: width) - edge
+        val w = minOf(wide, to - from)
+        val middle = spots[DuelSpot.Chain]?.centerX ?: ((from + to) / 2f)
+        return (middle - w / 2f).coerceIn(from, to - w) to w
+    }
+
     /** The seat drawn at the bottom, full size, and the one across from it. */
     val near: Int get() = bottom
     val far: Int get() = 1 - bottom

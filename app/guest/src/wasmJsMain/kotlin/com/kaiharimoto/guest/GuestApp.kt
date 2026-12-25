@@ -1,5 +1,8 @@
 package com.kaiharimoto.guest
 
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -173,6 +176,9 @@ fun GuestApp() {
             stage = if (Kept.get(TOKEN) != null) Stage.Loading("Joining the Lounge…").also { connect("") } else Stage.Name
         }
 
+        val base = LocalDensity.current
+        val asked = remember { textScale }
+        CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * asked), LocalHardwareKeyboard provides !coarsePointer) {
         Box(Modifier.fillMaxSize().hold()) {
             when (val s = stage) {
                 Stage.Checking -> Unit
@@ -201,6 +207,7 @@ fun GuestApp() {
                     Words("Reconnecting to kai's computer… your seat is kept for you.", medium = true)
                 }
             }
+        }
         }
     }
 }

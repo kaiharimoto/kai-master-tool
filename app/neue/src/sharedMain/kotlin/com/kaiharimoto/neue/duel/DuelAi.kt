@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
@@ -440,7 +441,7 @@ internal fun DuelAiDialog(h: NeueHolders) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Words(combo.name)
-                            Words("${combo.steps.size} steps · needs ${combo.needs.joinToString().ifBlank { "nothing" }}" +
+                            Words("${HandWords.steps(combo.steps.size)} · needs ${combo.needs.joinToString().ifBlank { "nothing" }}" +
                                     if (missing.isNotEmpty()) " · not in hand: ${missing.joinToString()}" else "", quiet = true, maxLines = 2)
                         }
                         Action("Run", {
@@ -474,7 +475,7 @@ internal fun DuelAiDialog(h: NeueHolders) {
                                 if (next == null) { neue.note = Note(DuelCombos.HELD); return@launch }
                                 book = next
                                 name = ""
-                                neue.note = Note("Kept “${combo.name}”: ${steps.size} steps")
+                                neue.note = Note("Kept “${combo.name}”: ${HandWords.steps(steps.size)}")
                             }
                         })
                     }
