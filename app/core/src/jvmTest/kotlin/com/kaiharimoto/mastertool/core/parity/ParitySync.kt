@@ -319,6 +319,9 @@ internal object ParitySync {
             Triple("a brief of its own on each", base, list(s("a", brief = "Zeal"), s("b")) to list(s("a", ",\"lastRun\":8", "Alpha"), s("b"))), Triple("one id twice", base, list(s("a"), s("a", brief = "Again"), s("b")) to list(s("a", brief = "First"), s("a", brief = "Last"), s("b"))),
             Triple("a side that does not read", base, "{}" to base), Triple("an entry that does not read", base, list(s("a"), "{\"id\":\"c\"}") to base), Triple("a base that does not read", "x", list(s("a")) to list(s("b"))), Triple("a newer build's words", base, list(s("a", ",\"later\":[1]"), s("b")) to list(s("a", ",\"deskName\":\"Desk\""))),
             Triple("nothing", null, "[]" to "[]"),
+            // A clock that stood ahead put right on one side (B418).
+            Triple("a run put back from a clock ahead", list(s("a", ",\"lastRun\":900,\"lastConversation\":\"c9\",\"createdAt\":800")), list(s("a", ",\"lastRun\":50,\"lastConversation\":\"c9\",\"createdAt\":50")) to list(s("a", ",\"lastRun\":900,\"lastConversation\":\"c9\",\"createdAt\":800"))),
+            Triple("a run put back, and one there since", list(s("a", ",\"lastRun\":900")), list(s("a", ",\"lastRun\":50")) to list(s("a", ",\"lastRun\":60"))),
         )
         for ((name, b, sides) in schedules) both("schedules: $name", "schedules", b, sides.first, sides.second) { x, y, z, _ -> SyncMerges.schedules(x, y, z) }
         val whole = Schedules.write(listOf(json.decodeFromString(Schedule.serializer(), s("a", ",\"deskName\":\"Desk\",\"createdAt\":4"))))

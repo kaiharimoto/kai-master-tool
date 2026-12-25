@@ -145,6 +145,13 @@ object Schedules {
         desk.isNotBlank() && s.desk == desk && confirmed[s.id] == print(s)
 
     /**
+     * [s] with no moment later than [now] (B418): one that ran, or was made, while the computer's clock stood ahead would not
+     * run until that time came. Its rhythm goes from now instead.
+     */
+    fun righted(s: Schedule, now: Long): Schedule =
+        if (s.lastRun <= now && s.createdAt <= now) s else s.copy(lastRun = minOf(s.lastRun, now), createdAt = minOf(s.createdAt, now))
+
+    /**
      * What is due on [desk] at [now] — only what this desk confirmed as it stands ([confirmed]) — and what is skipped because
      * its last crew still works ([live]).
      */

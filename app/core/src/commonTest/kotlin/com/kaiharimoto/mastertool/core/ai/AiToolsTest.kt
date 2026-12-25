@@ -144,6 +144,13 @@ class AiToolsTest {
         assertNull(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to JsonPrimitive("x")))))
         assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(emptyMap()))!!.contains("name"))
         assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to JsonPrimitive("x"), "nme" to JsonPrimitive(1))))!!.contains("nme"))
+        // A name or a search of any length held the window for seconds, and a deck kept it (B828).
+        fun long(n: Int) = JsonPrimitive("x".repeat(n))
+        assertNull(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to long(ToolArgs.NAME_MOST)))))
+        assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to long(ToolArgs.NAME_MOST + 1))))!!.startsWith("name is too long"))
+        assertTrue(ToolArgs.problem(AiTools.named("new_deck")!!, JsonObject(mapOf("name" to long(1), "main" to JsonArray(listOf(long(1), long(1_001))))))!!.startsWith("main is too long"))
+        assertTrue(ToolArgs.problem(AiTools.named("get_deck")!!, JsonObject(mapOf("deck_id" to long(1_001))))!!.startsWith("deck_id is too long"))
+        assertNull(ToolArgs.problem(AiTools.named("world_run")!!, JsonObject(mapOf("code" to long(50_000)))))
         val lenient = JsonObject(mapOf("n" to JsonPrimitive("3"), "b" to JsonPrimitive("yes"), "s" to JsonPrimitive("a\nb")))
         assertEquals(3, ToolArgs.int(lenient, "n"))
         assertEquals(true, ToolArgs.bool(lenient, "b"))

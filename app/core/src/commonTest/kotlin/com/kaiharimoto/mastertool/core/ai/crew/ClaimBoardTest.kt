@@ -126,4 +126,18 @@ class ClaimBoardTest {
         assertEquals(listOf("gone/t1"), leaked)
         assertEquals(setOf("live/t1"), board.holders().keys)
     }
+
+    /** A World and a file inside it are one thing to write (B405); two files of it are not. */
+    @Test
+    fun aWorldAndAFileOfItHaveOneWriter() = runTest {
+        val (world, file, other) = listOf("world:w1", "world:w1/lib/a.js", "world:w1/lib/a.json").map { Claim(it, write = true) }
+        val board = ClaimBoard()
+        assertNull(board.take("a", listOf(file), wait = false))
+        assertEquals("world:w1 is being written by a", board.take("b", listOf(world), wait = false))
+        assertNull(board.take("b", listOf(other, Claim("world:w10", write = true)), wait = false))
+        board.release("a")
+        board.release("b")
+        assertNull(board.take("b", listOf(world), wait = false))
+        assertEquals("world:w1/lib/a.js is being written by b", board.take("a", listOf(file), wait = false))
+    }
 }

@@ -217,14 +217,19 @@ object SyncMerges {
         val ea = scheduleJson.encodeToString(Schedule.serializer(), a.copy(lastRun = 0, lastConversation = "", paused = false))
         val eb = scheduleJson.encodeToString(Schedule.serializer(), b.copy(lastRun = 0, lastConversation = "", paused = false))
         val body = if (ea >= eb) a else b
-        val ran = if (a.lastRun >= b.lastRun) a else b
+        // One side's alone moved: that is the run, even back from a clock that stood ahead (B418).
+        val ran = when {
+            base != null && a.lastRun == base.lastRun -> b
+            base != null && b.lastRun == base.lastRun -> a
+            else -> if (a.lastRun >= b.lastRun) a else b
+        }
         val paused = when {
             base == null -> a.paused || b.paused
             a.paused != base.paused -> a.paused
             b.paused != base.paused -> b.paused
             else -> base.paused
         }
-        return body.copy(lastRun = ran.lastRun, lastConversation = ran.lastConversation, paused = paused)
+        return body.copy(createdAt = minOf(a.createdAt, b.createdAt), lastRun = ran.lastRun, lastConversation = ran.lastConversation, paused = paused)
     }
 
     private val scheduleJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }

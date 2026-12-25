@@ -248,6 +248,9 @@ internal object ParityRemote {
             val f = SwarmFeed(1, List(11) { SwarmFeed.CampaignCard("c$it", "n", "d", "running") }, List(rows) { row.copy(n = (it * 7) % 71, why = "w".repeat(long)) }, List(drafts) { SwarmFeed.DraftStatus("c1", "u$it", "t", "held") })
             c.ask("swarm-large", { put("rows", rows); put("drafts", drafts); put("why", long); put("row", small.encodeToString(SwarmFeed.Row.serializer(), row)) }, JsonPrimitive(held(SwarmFeed.encode(f))))
         }
+        // What is held for the person first, however old, and each campaign's in turn (B819).
+        val told = listOf(3 to "held", 1 to "held", 2 to "held", 300 to "kept", 1 to "undone").flatMap { (k, o) -> (0 until 24).map { i -> SwarmFeed.Row("c$k", i * 3 + k, "t", o, "x", reversed = i % 7 == 5, standing = if (i % 5 == 4) 999 else if (i % 2 == 0) i * 3 + k else 0, why = "w".repeat(40)) } }
+        for (why in listOf(0, 1_500, 5_000, 90_000)) { val t = small.encodeToString(SwarmFeed.serializer(), SwarmFeed(journal = told.map { it.copy(title = "t".repeat(why)) })); c.ask("swarm", { put("text", t) }, SwarmFeed.decode(t).let { f -> list(f?.let(SwarmFeed::encode), f?.campaigns?.map(SwarmFeed::print), f?.classes?.map(SwarmFeed::print), f?.journal?.map(SwarmFeed::print), f?.journal?.let(SwarmFeed::batchPrint)) }) }
         for (n in listOf(0, 1, 50, 51, 401)) c.ask("pages", { put("rows", n); put("row", small.encodeToString(SwarmFeed.Row.serializer(), row)) }, SwarmFeed.pages(List(n) { row.copy(n = it) }).let { ps -> list(ps.size, ps.map { p -> listOf(p.size, p.first().n, held(SwarmFeed.encodePage(p))) }) })
         val pages = listOf("""[{"campaign":"c1","n":3,"title":"Line: A","outcome":"kept","by":"x"}]""", "{}", "", """[{"n":1}]""")
         for (t in listOf<String?>(null) + pages + ParityStir.documents("swarm pages", pages.take(1))) c.ask("page", { put("text", opt(t)) }, JsonPrimitive(SwarmFeed.encodePage(SwarmFeed.decodePage(t))))

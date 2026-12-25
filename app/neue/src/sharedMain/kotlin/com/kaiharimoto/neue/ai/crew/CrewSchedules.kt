@@ -162,10 +162,14 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
     internal suspend fun tick(now: Long) = lock.withLock {
         // Ai turned off: nothing of it runs, schedules included (1.0.43's "every trace gone").
         if (!ai.prefs.enabled) return@withLock
-        val all = read()
+        val was = read()
+        val all = was.map { if (it.desk == desk) Schedules.righted(it, now) else it }
         val due = Schedules.due(all, now, desk, readConfirmed()) { s -> s.lastConversation.isNotBlank() && crews.working(s.lastConversation) }
         due.skipped.forEach { DiagnosticLog.event("Schedule ${it.id} skipped: its last crew (${it.lastConversation}) still works.") }
-        if (due.run.isEmpty()) return@withLock
+        if (due.run.isEmpty()) {
+            if (all != was) write(all)
+            return@withLock
+        }
         // Kept as run before any of them begins: one that could not be would begin again every minute, each a paid crew.
         val going = due.run.map { it to "sched-${it.id}-$now" }
         write(going.fold(all) { list, (s, conversation) -> list.map { if (it.id == s.id) Schedules.ran(it, now, conversation) else it } })

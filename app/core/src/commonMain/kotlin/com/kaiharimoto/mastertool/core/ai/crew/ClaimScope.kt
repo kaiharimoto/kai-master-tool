@@ -95,7 +95,7 @@ object ClaimScope {
     /** Why [claims] (the task's own and its starter's) do not hold [needed]; null when each is under a write claim. */
     fun writeRefusal(name: String, needed: List<String>?, claims: List<Claim>): String? {
         if (needed == null) return "$name changes what no claim can hold: an agent may not make it. Say it in your report instead."
-        val missing = needed.firstOrNull { n -> claims.none { it.write && (it.resource == n || n.startsWith(it.resource + "/")) } } ?: return null
+        val missing = needed.firstOrNull { n -> claims.none { it.write && Claim.covers(it.resource, n) } } ?: return null
         return "$name writes $missing, which this agent did not claim: it writes only what it claimed at its start (write $missing)."
     }
 }

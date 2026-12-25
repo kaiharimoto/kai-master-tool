@@ -197,4 +197,20 @@ class SchedulesTest {
         assertEquals(Schedules.print(base), Schedules.print(base.copy(paused = true, lastRun = 99, deskName = "Kai's desk")))
         assertTrue("May write" in Schedules.card(base) && "What it may touch" in Schedules.card(base))
     }
+
+    /** One that ran, or was made, while the clock stood ahead goes by its rhythm from now, on every device (B418). */
+    @Test
+    fun aRunWhileTheClockStoodAheadHoldsNothingBack() {
+        val ahead = s("a", last = 1_000 * hour, created = 900 * hour)
+        val now = 100 * hour
+        val righted = Schedules.righted(ahead, now)
+        assertEquals(now, righted.lastRun)
+        assertEquals(1, Schedules.due(listOf(righted), now + 24 * hour, "me", ok) { false }.run.size)
+        assertEquals(righted, Schedules.righted(righted, now + hour), "once")
+        fun bytes(x: Schedule) = Schedules.write(listOf(x)).encodeToByteArray()
+        for ((mine, theirs) in listOf(righted to ahead, ahead to righted)) {
+            val merged = Schedules.read(SyncMerges.schedules(bytes(ahead), bytes(mine), bytes(theirs))!!.decodeToString()).single()
+            assertEquals(now to now, merged.lastRun to merged.createdAt)
+        }
+    }
 }

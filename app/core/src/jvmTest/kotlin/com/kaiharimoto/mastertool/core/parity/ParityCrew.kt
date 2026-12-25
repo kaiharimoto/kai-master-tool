@@ -365,6 +365,8 @@ internal object ParityCrew {
         for (t in things) for (w in listOf(t, "write $t", "read $t", " write  $t ", "write read $t", "write write $t")) c.ask("claim", { put("word", w) }, buildJsonArray { add(JsonPrimitive(Claim.valid(w))); add(opt(Claim.parse(w)?.toString())) })
         for (t in things) c.ask("target", { put("resource", t) }, opt(ClaimScope.target(t)))
         val boards = listOf(
+            // A World and what is inside it are one thing to write (B405).
+            listOf(listOf("take", "a", "write world:w/a.js"), listOf("take", "b", "write world:w"), listOf("look", "b", "write world:w/a.js/b", "read world:w"), listOf("take", "c", "write world:w/a.jsx", "write world:wide"), listOf("let", "a"), listOf("let", "c"), listOf("take", "b", "write world:w"), listOf("take", "a", "write world:w/a.js"), listOf("take", "a", "read world:w/a.js", "write world:w2/a.js")),
             listOf(listOf("take", "a", "write x:1", "read x:2"), listOf("take", "b", "read x:1", "write x:2"), listOf("take", "b", "write x:1"), listOf("take", "a", "write x:2"), listOf("look", "c", "write x:3", "write x:2", "write x:1"), listOf("take", "c", "write x:1", "+a"), listOf("take", "c", "write x:1", "+a", "+b"), listOf("let", "a"), listOf("take", "b", "write x:1"), listOf("let", "c"), listOf("take", "b", "write x:1")),
             listOf(listOf("take", "gone", "write x:1", "write x:2"), listOf("take", "late", "write x:3"), listOf("look", "a", "write x:1"), listOf("take", "a", "write x:1", "write x:3"), listOf("take", "a", "write x:4"), listOf("let", "nobody")),
             listOf(listOf("take", "a", "write x:1"), listOf("take", "b", "write x:2"), listOf("take", "a", "write x:3"), listOf("take", "c", "write x:1", "write x:2")),
@@ -522,7 +524,7 @@ internal object ParityCrew {
                 put("changed", all.joinToString("") { if (Schedules.confirmedHere(it, it.desk, all.associate { s -> s.id to "0f1e" })) "1" else "0" }); put("kept", Schedules.write(all)); put("next", JsonArray(all.map { JsonPrimitive(it.nextAt) })); put("print", strs(all.map(Schedules::print))); put("card", strs(all.map(Schedules::card)))
                 put("here", buildJsonArray { for (d in listOf("d", "other", "", "5f0c-desk")) add(JsonPrimitive(all.joinToString("") { if (Schedules.confirmedHere(it, d, yes)) "1" else "0" })) })
                 put("due", buildJsonArray { for (d in listOf("d", "5f0c-desk")) for (now in listOf(0L, 7_199_995L, 105_400_000L, 1_764_892_800_000L)) Schedules.due(all, now, d, yes) { it.id == "r" }.let { x -> add(JsonPrimitive(x.run.joinToString(",") { it.id } + "|" + x.skipped.joinToString(",") { it.id })) } })
-                put("forgotten", strs(listOf("d", " ", "").map { d -> Schedules.forget(all, d).joinToString(",") { it.id } })); put("ran", opt(all.firstOrNull()?.let { Schedules.write(listOf(Schedules.ran(it, 9, "conv"))) }))
+                put("forgotten", strs(listOf("d", " ", "").map { d -> Schedules.forget(all, d).joinToString(",") { it.id } })); put("righted", strs(listOf(0L, 9L, 1_764_720_000_000L).map { now -> Schedules.write(all.map { Schedules.righted(it, now) }) })); put("ran", opt(all.firstOrNull()?.let { Schedules.write(listOf(Schedules.ran(it, 9, "conv"))) }))
             }
         })
         for (w in listOf(null, "", " Daily ", "every day", "WEEKLY", "every week", "hourly", "every hour", "every 1 hour", "every 6 hours", "every 672 hours", "every 673 hours", "every 0 hours", "every 1000 hours", "every  6 hours", "every 6 hour", "every six hours", "every hours", "every 06 hours", "every 0006 hours", "every 6x hours", "every x6 hours", "every  hours", "every \u0663 hours", "every 6 hoursx", "now", "every -6 hours")) c.ask("rhythm", { put("words", opt(w)) }, Schedules.rhythm(w)?.let { JsonPrimitive(it) } ?: JsonNull)
@@ -537,7 +539,7 @@ internal object ParityCrew {
                 val yes = mapOf(s.id to Schedules.print(s))
                 put("here", buildJsonArray { for (d in listOf("d", "other", "", "5f0c-desk")) add(JsonPrimitive(if (Schedules.confirmedHere(s, d, yes)) "1" else "0")) })
                 put("due", buildJsonArray { for (d in listOf("d", "5f0c-desk")) for (now in listOf(0L, 7_199_995L, 105_400_000L, 1_764_892_800_000L)) Schedules.due(listOf(s), now, d, yes) { it.id == "r" }.let { x -> add(JsonPrimitive(x.run.joinToString(",") { it.id } + "|" + x.skipped.joinToString(",") { it.id })) } })
-                put("forgotten", strs(listOf("d", " ", "").map { d -> Schedules.forget(listOf(s), d).joinToString(",") { it.id } })); put("ran", Schedules.write(listOf(Schedules.ran(s, 9, "conv"))))
+                put("forgotten", strs(listOf("d", " ", "").map { d -> Schedules.forget(listOf(s), d).joinToString(",") { it.id } })); put("righted", strs(listOf(0L, 9L, 1_764_720_000_000L).map { now -> Schedules.write(listOf(Schedules.righted(s, now))) })); put("ran", Schedules.write(listOf(Schedules.ran(s, 9, "conv"))))
             }
         })
         return ParityLane("crew-schedules", "com.kaiharimoto.mastertool.core.ai.crew.Schedules, Schedule", c.all)

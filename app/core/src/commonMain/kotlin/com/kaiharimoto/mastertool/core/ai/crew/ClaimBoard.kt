@@ -21,6 +21,9 @@ data class Claim(val resource: String, val write: Boolean = false) {
         private val KINDS = setOf("deck", "playbook", "guide", "notes", "brain", "web", "world", "effects")
         private val WHOLE = setOf("prefs", "ui")
 
+        /** Whether [whole] is [part], or a thing it is inside of: a World and a file of it (B405). */
+        fun covers(whole: String, part: String): Boolean = whole == part || part.startsWith("$whole/")
+
         /** Whether [resource] names a thing a claim can hold. */
         fun valid(resource: String): Boolean {
             if (resource in WHOLE) return true
@@ -63,7 +66,7 @@ class ClaimBoard(
     /** The first write in the way of [holder] taking [claims] — its resource and holder — ignoring [shares]. Under the lock. */
     private fun conflict(holder: String, claims: List<Claim>, shares: Set<String>): Pair<String, String>? {
         for (c in claims.filter { it.write }) {
-            val other = held.entries.firstOrNull { (h, cs) -> h != holder && h !in shares && cs.any { it.write && it.resource == c.resource } }
+            val other = held.entries.firstOrNull { (h, cs) -> h != holder && h !in shares && cs.any { it.write && (Claim.covers(it.resource, c.resource) || Claim.covers(c.resource, it.resource)) } }
             if (other != null) return c.resource to other.key
         }
         return null

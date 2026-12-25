@@ -520,6 +520,9 @@ class CrewsTest {
         assertTrue(session.turns.last().text.contains("report for"), session.turns.last().text)
         sched.tick(now = 11 * 60 * 60_000L + 1)
         assertTrue(sched.read().first { it.id == "mine" }.lastConversation != conv, "a new conversation for each run")
+        // The clock put back: its rhythm goes from there, and nobody else's schedule is touched (B418).
+        sched.tick(now = 7_000)
+        assertEquals(7_000L, sched.read().first { it.id == "mine" }.lastRun)
     }
 
     /**
