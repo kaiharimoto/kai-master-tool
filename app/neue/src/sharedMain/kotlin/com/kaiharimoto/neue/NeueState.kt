@@ -584,7 +584,7 @@ class NeueState(
     val inspected: Card? get() = hovered ?: selection?.card
 
     /** Whether the stored settings are being read, and what was changed meanwhile: done again over them once they are there (B573). */
-    private var reading = false
+    private var fetching = false
     private val early = mutableListOf<(NeuePreferences) -> NeuePreferences>()
 
     /** Whether the stored settings have been read: what the builder waits on to know which deck to open. */
@@ -595,14 +595,14 @@ class NeueState(
     private val flushScope = Background.scope("the preferences")
 
     fun start() {
-        if (ready || reading) return
-        reading = true
+        if (ready || fetching) return
+        fetching = true
         scope.launch {
             // Whatever the person changed while the database was opening is changed in what it holds; all else is as it was kept.
             val stored = repository.loadNeue()
             written = stored
             prefs = early.fold(stored) { now, change -> change(now).sanitised() }
-            reading = false
+            fetching = false
             ready = true
             if (early.isNotEmpty()) save(debounce = false)
             early.clear()
@@ -621,7 +621,7 @@ class NeueState(
             columnOut = false
         }
         // Not read yet, these are a new app's: written now they would stand in place of everything the person has set (B573).
-        if (reading) {
+        if (fetching) {
             early += transform
             return
         }
@@ -660,7 +660,7 @@ class NeueState(
      * nothing was changed: closed before the stored settings are read, what stands here is a new app's (B573).
      */
     fun flush(): Job? {
-        if (reading) {
+        if (fetching) {
             if (early.isEmpty()) return null
             val changes = early.toList()
             return flushScope.launch { repository.saveNeue(changes.fold(repository.loadNeue()) { now, change -> change(now) }) }
