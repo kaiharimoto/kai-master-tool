@@ -155,10 +155,14 @@ fn image((width, height, points): &Points) -> Option<Image> {
 /// A picture made ready for one size: its paint, and what a point of the picture is times to be one of the paint's.
 #[derive(Clone)]
 pub struct Sized {
-    /// The picture, or its smaller copy, as a paint.
+    /// The picture, or its smaller copy.
+    pub image: Image,
+    /// The same as a paint.
     pub paint: Paint,
     /// Across and down.
     pub by: (f32, f32),
+    /// Whether the clear parts of it may be left out: not where a graphics card is to choose among its mipmaps for Kotlin's sake.
+    pub cut: bool,
 }
 
 /// `image` as it is sampled `halved` times over, a part of a time too, as the graphics card samples it for Kotlin's window: the two
@@ -198,7 +202,7 @@ fn sized(image: &Image, halved: f32) -> Option<(Sized, usize)> {
     let shader = of.to_shader((TileMode::Clamp, TileMode::Clamp), sampling, None)?;
     let mut paint = Paint::default();
     paint.set_anti_alias(true).set_shader(shader);
-    Some((Sized { paint, by }, taken))
+    Some((Sized { image: of, paint, by, cut: true }, taken))
 }
 
 /// `ChessyAssets`: her pack, her mood parts, her pictures, and the grids they are bent by.
@@ -261,7 +265,11 @@ impl Assets {
         } else {
             0
         };
-        self.sizes.borrow_mut().of((p.file.clone(), step), || sized(self.images.get(&p.file)?, step as f32 / STEPS))
+        let cut = !self.whole.get();
+        self.sizes.borrow_mut().of((p.file.clone(), step), || {
+            let (made, taken) = sized(self.images.get(&p.file)?, step as f32 / STEPS)?;
+            Some((Sized { cut, ..made }, taken))
+        })
     }
 
     /// The window was painted at `time`, on the clock its inputs are on: what no painting needs of her copies goes.

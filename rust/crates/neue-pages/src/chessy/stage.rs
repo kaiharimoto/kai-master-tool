@@ -38,6 +38,11 @@ pub fn draw(kit: &Kit, app: &App, size: (i32, i32), pointer: Option<(f32, f32)>)
     layers
 }
 
+/// Whether her room is out, over all of the window.
+pub fn covers_all(app: &App) -> bool {
+    !crate::GUESTS_ALONE && out(app)
+}
+
 /// Whether she has the whole window: every hand is hers, and what is under her is not touched.
 pub fn covers(app: &App) -> bool {
     if crate::GUESTS_ALONE {

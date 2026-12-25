@@ -274,21 +274,38 @@ where a channel is more than 48 off. The comparison was a scratch test and is no
   gifts are shapes; a card is one picture put down whole. Coins are shapes too, read in the code. A gift that is a card was not drawn.
 - **In the ordinary suite**: `made_small_she_is_whole` (`tests/chessy.rs`) and `she_is_whole_in_a_photograph_laid_small` (`prints.rs`).
 
-What a frame costs with no graphics card, the middle of sixty, optimised but without `lto`, on this four-core machine:
+### What a frame costs with no graphics card
+
+**Skia was never told to use the processor's fast instructions** (`SkGraphics::Init`), so every page drew the slow way (SSE2) on a
+machine that has AVX2. `Fonts::new` asks for them now. With and without, `foil_speed`, milliseconds a frame on this four-core machine,
+optimised without `lto`:
 
 | | 3840 × 2160 | 1920 × 1080 |
 | --- | --- | --- |
-| The deck leaning under a moving pointer, in foil | 112 ms | 25 ms |
-| Zen afloat, in foil | 179 ms | 38 ms |
-| A card shown large, turning | 258 ms | 49 ms |
-| Dice, landed or landing | 13 ms | 2 ms |
-| Her room, with gifts out | 690 ms | 140 ms |
-| Her room, bare | 644 ms | 145 ms |
-| The drawer over her room | 459 ms | 144 ms |
+| Deep zen, in foil | 117, now 69 | 35, now 23 |
+| Deep zen, plain | 75, now 43 | 23, now 13 |
+| The deck in foil under a moving pointer | 68, now 57 | 22, now 18 |
 
-They vary by a fifth or so between runs. Drawing her pictures whole, as before, costs the same within that. Her room is drawn anew
-about thirty times a second while somebody is there, so it cannot keep up at either size; stopped at random six times, it was in her
-triangles each time. She is drawn three times a frame there, twice for her aura.
+All of neue-pages' tests, and neue-kit's, neue-host's, neue-specimen's and neue-foil's, were run over it, and no picture went past its
+bounds. How it is on a processor without AVX2 was not tried: there Skia keeps to what it did before.
+
+**Her room** (`tests/chessy_speed.rs`), the middle frame of ninety and the one a tenth from the slowest:
+
+| | 3840 × 2160 | 1920 × 1080 |
+| --- | --- | --- |
+| As it was | 500 and 641 | 143 and 172 |
+| Drawn once for her and her two copies, and again only when she has moved; what is clear of her pictures left out | 130 and 290 | 34 and 105 |
+| With Skia's fast instructions | 100 and 225 | 26 and 61 |
+| The page under her room not painted | 41 and 106 | 11 and 38 |
+| The drawer over it | 460, now 100 | 146, now 36 |
+| A gift out | 532, now 113 | 167, now 42 |
+
+- **The same pixels but for one thing**: her two copies slip by whole pixels, where they slipped by parts of one, so their outlines
+  differ: under 0.5 % of her box by more than 32 levels (`drawn_once_for_her_and_her_aura…`, `chessy/mod.rs`). Leaving out what is clear
+  changes no pixel (`mesh.rs`). Only where pixels are drawn in memory: a phone's GL, and the takeover, draw her three times as before.
+- One picture of her is kept while her room is open, at most the window's size and a little more.
+- **What is left at 4K** is the glow behind her and, while she moves, her triangles. Skia's objects may not go to another thread as this
+  crate has them, so sharing the work among cores was not tried.
 
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 

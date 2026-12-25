@@ -32,9 +32,11 @@ use std::cell::Cell;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::edge_reveal::Revealed;
+use std::rc::Rc;
+
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Placed, measure};
+use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Placed, Through, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -310,7 +312,15 @@ impl Shell {
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
         layers.extend(seminar::draw(kit, app));
-        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
+        let hers = stage::draw(kit, app, (width, height), self.hands.pointer());
+        if stage::covers_all(app) {
+            // Her room is paper from edge to edge. What is under it stands where it did, and is not drawn to be drawn over.
+            let under = Node::stack((Bias::START, Bias::START), std::mem::take(&mut layers));
+            layers.push(
+                under.with(Modifier::FillMaxSize).outside(vec![Modifier::Through(Through(Rc::new(|_, _, _| ())))]),
+            );
+        }
+        layers.extend(hers);
         let window = match layers.len() {
             1 => layers.remove(0),
             _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),

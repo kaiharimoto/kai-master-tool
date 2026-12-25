@@ -99,17 +99,18 @@ impl Copies {
 
 #[cfg(test)]
 mod tests {
-    use skia_safe::Paint;
+    use skia_safe::{Paint, surfaces};
 
     use super::*;
 
     /// A painting that draws `which` pictures at `step`, ten bytes each.
     fn draws(copies: &mut Copies, which: std::ops::Range<i32>, step: i32) -> usize {
         let mut made = 0;
+        let image = surfaces::raster_n32_premul((1, 1)).expect("a surface").image_snapshot();
         for i in which {
             let makes = || {
                 made += 1;
-                Some((Sized { paint: Paint::default(), by: (1.0, 1.0) }, 10))
+                Some((Sized { image: image.clone(), paint: Paint::default(), by: (1.0, 1.0), cut: true }, 10))
             };
             copies.of((i.to_string(), step), makes).expect("a copy");
         }
