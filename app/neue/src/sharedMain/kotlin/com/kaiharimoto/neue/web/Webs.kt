@@ -108,10 +108,20 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     fun webOf(deckId: String?): DeckWeb? = library.webOf(deckId)
 
+    /** Whether the stored webs are being read, and what was made meanwhile: put with them, never in their place (B573). */
+    private var reading = false
+    private var early: WebLibrary? = null
+
     fun load() {
+        reading = true
         scope.launch {
-            library = deps.preferencesRepository.loadWebs()
+            val stored = deps.preferencesRepository.loadWebs()
+            val made = early
+            early = null
+            reading = false
+            library = stored
             loaded = true
+            if (made != null) commit(made.webs.fold(stored) { all, web -> all.put(web) })
         }
     }
 
@@ -144,6 +154,10 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     private fun commit(next: WebLibrary) {
         library = next
+        if (reading) {
+            early = next
+            return
+        }
         pending = next
         // One write, of the newest: an older one tried again never lands on it.
         saveJob?.cancel()

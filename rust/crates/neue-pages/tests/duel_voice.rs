@@ -95,12 +95,12 @@ fn yes_makes_what_is_shown_and_no_drops_it() {
     ear.says(&mut t, "yes");
     let nothing = "Nothing to confirm. Say the move first.";
     assert!(t.window.says(nothing), "{:?}", t.window.said());
-    // After a question it asks it again: its line is in the box yet.
-    for said in ["how many cards in my hand", "yes"] {
-        ear.says(&mut t, said);
-        assert_eq!((mode(&t), line_of(&t).as_deref()), (Some(Mode::Answer), Some("my hand")));
-        assert_eq!(ear.aloud().len(), 1, "{said}");
-    }
+    // After a question there is nothing to confirm either: it is answered, and not asked again.
+    ear.says(&mut t, "how many cards in my hand");
+    assert_eq!((mode(&t), line_of(&t).as_deref()), (Some(Mode::Answer), Some("my hand")));
+    assert_eq!(ear.aloud().len(), 1);
+    ear.says(&mut t, "yes");
+    assert!(t.window.says(nothing), "{:?}", t.window.said());
     ear.says(&mut t, "draw a card");
     assert_eq!((mode(&t), t.entries()), (Some(Mode::Heard), had));
     assert_eq!(ear.aloud().len(), 1, "read back once");
@@ -193,9 +193,9 @@ fn nothing_said_puts_the_box_back_to_typing() {
     assert_eq!((phase(&t), t.note()), (Phase::Failed, soon.trim_end_matches('.').to_string()));
     t.pass(400);
     assert_eq!(mode(&t), Some(Mode::Typing));
-    // As Kotlin's box, which says why in the note alone where there is no line.
+    // In the box too, though there is no line it is said of.
     let why = t.duel().spot.open.as_ref().and_then(|st| st.problem.clone());
-    assert_eq!((why.as_deref(), t.window.says(soon)), (Some(soon), false));
+    assert_eq!((why.as_deref(), t.window.says(soon)), (Some(soon), true));
     // The keys are the line's again, an m with them.
     t.spot_types("m1");
     assert_eq!((line_of(&t).as_deref(), ear.told().listens), (Some("m1"), 1));

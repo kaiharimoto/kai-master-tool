@@ -115,6 +115,11 @@ struct Prompted {
     keys: Mutex<Option<(Arc<Identity>, Arc<Identity>)>>,
     /// While there is one, the owner takes their time.
     waits: Mutex<Option<Receiver<()>>>,
+    /// What the next line is held at as it opens, and then fails.
+    fails: Mutex<Option<Receiver<()>>>,
+    /// Lines being opened now, and the most there were at once.
+    opening: AtomicUsize,
+    most: AtomicUsize,
 }
 
 impl Keys for Prompt {
@@ -136,6 +141,13 @@ impl Keys for Prompt {
     }
 
     fn tls(&self) -> Option<Arc<dyn Signs>> {
+        self.0.most.fetch_max(self.0.opening.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+        let held_up = held(&self.0.fails).take();
+        let failed = held_up.map(|until| until.recv_timeout(Duration::from_secs(20)));
+        self.0.opening.fetch_sub(1, Ordering::SeqCst);
+        if failed.is_some() {
+            return None;
+        }
         held(&self.0.keys).as_ref().map(|k| k.0.clone() as Arc<dyn Signs>)
     }
 
@@ -241,6 +253,9 @@ fn a_phone(files: &Kept) -> (Prompt, Pocket, PhoneRemote) {
         shown: Mutex::default(),
         keys: Mutex::default(),
         waits: Mutex::default(),
+        fails: Mutex::default(),
+        opening: AtomicUsize::new(0),
+        most: AtomicUsize::new(0),
     }));
     let pocket = Pocket::default();
     let name = Box::new(|| "Ai".to_string());
@@ -501,6 +516,30 @@ fn two_lines_opened_at_once_leave_one_that_works() {
         assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
     }
     assert_eq!(one.applied(), 10);
+}
+
+/// The desk lets go of the oldest of more than two that have not shown who they are, so lines are opened one at a time; and how
+/// one ended that another has taken the place of is nobody's news.
+#[test]
+fn a_line_another_took_the_place_of_says_nothing_went_wrong() {
+    let one = One::paired();
+    let (go, until) = channel();
+    *held(&one.keys.0.fails) = Some(until);
+    let connects = || {
+        let phone = one.phone.clone();
+        thread::spawn(move || phone.connect())
+    };
+    let first = connects();
+    eventually("the first being opened", || one.keys.0.opening.load(Ordering::SeqCst) == 1);
+    let changes = one.pocket.changes.load(Ordering::SeqCst);
+    let second = connects();
+    eventually("the second asked for", || one.pocket.changes.load(Ordering::SeqCst) > changes);
+    thread::sleep(Duration::from_millis(100));
+    go.send(()).expect("held up");
+    assert_eq!([first, second].map(|o| o.join().expect("answered")), [Ok(()), Ok(())]);
+    assert_eq!(one.keys.0.most.load(Ordering::SeqCst), 1);
+    let seen = one.phone.seen();
+    assert!(seen.connected && seen.note.is_none(), "{seen:?}");
 }
 
 /// Opened again while a run goes, it is on the screen: nothing more is notified, and the line stays when the run is over.

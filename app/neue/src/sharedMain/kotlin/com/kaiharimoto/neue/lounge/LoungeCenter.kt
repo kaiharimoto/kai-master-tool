@@ -91,28 +91,41 @@ class LoungeCenter(private val h: NeueHolders) {
 
     fun update(change: (LoungePrefs) -> LoungePrefs) = h.neue.update { it.copy(lounge = change(it.lounge)) }
 
+    /** The last passcode could not be kept, and [problem] says so (B1012). */
+    val passcodeUnkept: Boolean get() = problem?.startsWith(UNKEPT) == true
+
     /** The passcode friends type: kept as its hash; the problem in words, or null. */
     fun setPasscode(passcode: String): String? {
         if (passcode.length < LoungeAuth.MIN_LENGTH) return "At least ${LoungeAuth.MIN_LENGTH} characters: it stands between the internet and this computer"
         val salt = ByteArray(16).also(SecureRandom()::nextBytes)
         scope.launch(Dispatchers.Default) {
             val hash = LoungeAuth.hash(passcode, salt)
-            SecretStore.put(PASSCODE, hash)
-            launch(Dispatchers.Main) { hasPasscode = true }
+            val why = SecretStore.keep(PASSCODE, hash)
+            launch(Dispatchers.Main) {
+                if (why == null) {
+                    hasPasscode = true
+                    if (passcodeUnkept) problem = null
+                } else {
+                    // The setup has gone on by now, so it is said in a note too; the passcode before it, if any, works still.
+                    problem = "$UNKEPT: $why"
+                    h.neue.note = Note(problem!!, lastsMs = 10_000)
+                }
+            }
         }
         return null
     }
 
     /**
-     * Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. Nothing
-     * pasted changes nothing: Enter in the empty field took the kept one away (B221).
+     * Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets; why it
+     * was not, or null. Nothing pasted changes nothing: Enter in the empty field took the kept one away (B221).
      */
-    fun setTunnelToken(token: String) {
-        if (token.isBlank()) return
+    fun setTunnelToken(token: String): String? {
+        if (token.isBlank()) return null
         // Whatever was pasted, the token alone: Windows' line is `cloudflared.exe service install eyJ…` (Phase K).
         val t = TunnelToken.extract(token)
-        if (t.isEmpty()) SecretStore.remove(TUNNEL) else SecretStore.put(TUNNEL, t)
-        hasTunnelToken = t.isNotEmpty()
+        val why = if (t.isEmpty()) SecretStore.drop(TUNNEL) else SecretStore.keep(TUNNEL, t)
+        if (why == null) hasTunnelToken = t.isNotEmpty()
+        return why
     }
 
     fun openLounge() {
@@ -221,6 +234,7 @@ class LoungeCenter(private val h: NeueHolders) {
     }
 
     companion object {
+        const val UNKEPT = "The passcode could not be kept"
         const val PASSCODE = "lounge:passcode"
         const val TUNNEL = "lounge:tunnel"
         private const val CHECK_MS = 10_000L

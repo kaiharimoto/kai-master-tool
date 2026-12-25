@@ -19,7 +19,8 @@ notes, Back.
 | `neue-core/src/layout/`, `deck/`, `search/` | How the deck is fitted, the groups' pieces, the legality, the search |
 | `neue-pages/src/pages/settings/rows.rs`, `neue-core/src/settings/settings_catalog.rs` | Settings' rows; its index and search |
 
-A page draws from the app and changes nothing while it draws. What can be pressed is a name on a node (`Press`); the page is told the name
+A page draws from the app and changes nothing while it draws: it is laid out more than once a frame, so the change would happen more than
+once. What can be pressed is a name on a node (`Press`); the page is told the name
 in `Page::chose`. What several pages share is a type with `Held`, made the first time it is asked for: `app.with(|x: &mut X, app| …)`.
 
 ## Add a key
@@ -30,7 +31,7 @@ in `Page::chose`. What several pages share is a type with `Held`, made the first
    The same file says who may run it: if it answers or decides for the person, put it in `PERSON_ONLY_LISTED`, or Ai can.
 2. What it does: in the page's `run` when it is a page's (`neue-pages/src/pages/builder.rs` for the deck), in `shell/keys.rs` when it is the
    window's.
-3. Its palette row in `neue-pages/src/shell/commands.rs`: `act("Deck", "Copy the decklist as text", DeskAction::CopyText)`. The palette
+3. Its palette row in `neue-pages/src/shell/commands.rs`: `act("Deck", "Export", DeskAction::Export)`. The palette
    shows the key beside it by itself. The help and Ai's `run_action` take it from the table.
    An action that already has a palette row gains its key there, so the row's words have less room.
 4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways --test frame`, then the
@@ -64,9 +65,8 @@ The field and whether it syncs are in [storage](storage.md#add-a-setting). Its r
 
 ## What breaks when done wrong
 
-- **Drawing that changes something**: the page is laid out more than once a frame, so it happens more than once.
 - **Work on the window's thread**: a search or a file read of a few milliseconds is felt on a phone. Use `work::Work`, and read what it
-  found in the page's tick.
+  found when `wakes` has the page looked at again (`Input::Tick`).
 - **A deck replaced on the builder without asking**: what was not saved is lost. Go through `unsaved.rs`; `--test kept_before` holds the ways
   there are.
 - **Copies counted by passcode**: an alternate artwork is the same card. Count by `model/card_identity.rs`. What is legal is asked of

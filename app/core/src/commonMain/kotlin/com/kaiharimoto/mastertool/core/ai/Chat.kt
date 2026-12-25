@@ -153,6 +153,11 @@ data class ChatTurn(
      * older build ignores the key (its words then carry [OperatorWords.LEAD], so any reader still sees who spoke).
      */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val by: String = "",
+    /**
+     * A command-line app has begun on this message (B470): its own conversation holds it, and it may have carried it out, so it
+     * is never sent to it again. Written only when so; an older build passes it over.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val taken: Boolean = false,
 ) {
     /** The words of the turn, context and tool traffic left out. */
     val text: String get() = parts.filterIsInstance<Part.Text>().joinToString("\n\n") { it.text }

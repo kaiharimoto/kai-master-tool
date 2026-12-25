@@ -84,6 +84,9 @@ internal class AiVideo(private val ai: AiState) {
         private const val WATCH_MS = 10 * 60 * 1000L
         private const val MAX_REPORT = 16_000
 
+        /** The key kept, or why not: a card that asked for it goes only once it is (B1012). */
+        fun keep(key: String): String? = SecretStore.keep(KEY, key)
+
         /** Whether [key] opens Gemini: the model videos will be watched with, or why not. */
         suspend fun check(key: String): Result<String> = runCatching {
             val r = HttpClientFactory.create().get("${GeminiVideo.BASE}/models?pageSize=200") { header("x-goog-api-key", key) }

@@ -1607,7 +1607,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutCharts.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPage.kt
   TrialBody, HandCardFace, AnswerBox, AiTag: drawn by Compose; the page lays the same part out where it stands
   DRAWN_SHORT, TOP_WORDS, TOP_SHORT: a number or a word that stands in Rust where it is used
-  ROLE_CHIP: a step inside its own file, folded into what calls it there
+  roleChip: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPatternsView.kt
   PatternCellView: drawn by Compose; the page lays the same part out where it stands
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutReading.kt

@@ -33,13 +33,12 @@ STORE = "neue-rs-store.db"
 DECK = "made-up-scene"
 PORT = 8092
 
-# What is held to. The first run (51705716633) lay on its side the whole hour, by a fault of this script, and still said: 148 MB at
-# rest from its fifth round to its end, and no frame in a minute at rest. The two of a minute out of sight are guesses until a run
-# has reached them.
-GROWS_MB = 30  # at rest at the end, over what it held at rest once it was warm: more than a duel, its log and a few pictures
+# What is held to, from the first whole day (51775152998, 25 December): 165 MB at rest once warm and 169 after fifty minutes more, no frame
+# in a minute at rest, and in each of four minutes out of sight 2 threads woken and no hundredth of a second of the processor.
+GROWS_MB = 15  # at rest at the end, over what it held at rest once it was warm: Android's own count moves by a few between two looks
 DRAWS = 0  # frames in a minute at rest
-WAKES = 120  # times a thread of the app's woke in a minute out of sight
-TICKS = 20  # hundredths of a second of the processor in a minute out of sight
+WAKES = 12  # times a thread of the app's woke in a minute out of sight: one that looks every five seconds is one too many
+TICKS = 5  # hundredths of a second of the processor in a minute out of sight: a phone in a pocket for a day gives it a minute at most
 
 
 class Gone(Exception):
@@ -56,7 +55,15 @@ class Phone:
         """The box `name`, waited for until it stands with some height."""
         end = time.time() + seconds
         while True:
-            at = self.page()["boxes"].get(name)
+            boxes = self.page()["boxes"]
+            # Chessy takes the page over once, after Ai's fifth answer, and stands over whatever is pressed: skipped, as a person may.
+            skip = boxes.get("chessy:takeover:skip")
+            if skip and skip[3] > skip[1]:
+                self.press((skip[0] + skip[2]) // 2, (skip[1] + skip[3]) // 2)
+                self.wait(3)
+                end = time.time() + seconds
+                continue
+            at = boxes.get(name)
             if at and at[3] > at[1] and at[2] > at[0]:
                 return at
             if time.time() > end:
@@ -259,6 +266,12 @@ class Emulator(Phone):
         seen = collections.Counter(raw[at:at + 3] for at in range(head, len(raw) - 3, 4 * 97))
         return "#" + seen.most_common(1)[0][0].hex() if seen else "nothing"
 
+    def layers(self, name):
+        """Whose layers are on the screen, and what Android thinks it is still doing."""
+        for of in ("SurfaceFlinger", "window", "input_method"):
+            with open(os.path.join(self.out, f"{name}-{of}.txt"), "w", encoding="utf-8") as to:
+                to.write(self.shell(f"dumpsys {of}"))
+
     def front(self):
         self.shell(f"am start -W -n {self.activity}")
 
@@ -276,12 +289,24 @@ class Emulator(Phone):
 
     def ended(self):
         """Ended as Android ends an app out of sight for its memory. Whether it was."""
-        self.shell(f"am kill {self.pkg}")
-        time.sleep(3)
-        return not self.pid()
+        # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
+        for _ in range(3):
+            self.shell(f"am kill {self.pkg}")
+            time.sleep(3)
+            if not self.pid():
+                return True
+        return False
 
     def turned(self, lying):
+        # Which way it is held counts only while it does not turn by itself: said each time, as the walk says it just before.
+        self.shell("settings put system accelerometer_rotation 0")
         self.shell(f"settings put system user_rotation {1 if lying else 0}")
+
+    def way(self):
+        """Which way Android has the screen, and what it goes by."""
+        said = self.shell("dumpsys window displays")
+        lines = [line.strip() for line in said.splitlines() if re.search(r"m(Current|Last|User)\w*(Rotation|Orientation)", line)]
+        return "; ".join(dict.fromkeys(lines))[:900]
 
     def file(self, path):
         got = subprocess.run(["adb", "exec-out", f"run-as {self.pkg} cat files/neue-rs-preview/{path} 2>/dev/null"],
@@ -443,6 +468,12 @@ class StandIn(Phone):
     def paper(self):
         return "#ffffff"
 
+    def layers(self, name):
+        pass
+
+    def way(self):
+        return ""
+
     def front(self):
         if self.app.poll() is None:
             self.does("front")
@@ -492,6 +523,7 @@ class Day:
     def __init__(self, phone, out, rounds, here):
         self.phone, self.out, self.rounds, self.here = phone, out, rounds, here
         self.failed, self.reds, self.away, self.began = 0, 0, 0, time.time()
+        self.paper = self.seen = None
         # What the person has done, which every look at the app's files is held to.
         self.cards, self.asked, self.said, self.event = 70, [], [], []
         self.summary = open(os.path.join(out, "summary.md"), "w", encoding="utf-8")
@@ -508,6 +540,17 @@ class Day:
             self.failed += 1
         self.note(f"- ok: {words}" if right else f"- **failed: {words}**")
 
+    def white(self, when):
+        """The paper as Android shows it: said where it is another than when it was last looked at, with whose layers are up."""
+        if self.paper is None:
+            return
+        paper, was = self.phone.paper(), self.seen
+        if paper == was:
+            return
+        self.seen = paper
+        self.held(paper == self.paper, f"{when}: Android shows its paper as {paper}, and {was} until now")
+        self.phone.layers(f"paper-{when.replace(' ', '-').replace(',', '')}")
+
     def step(self, name, does):
         """One thing done; one that cannot be is said, and the day goes on from the builder."""
         try:
@@ -522,6 +565,8 @@ class Day:
                 self.phone.wait(5)
             self.phone.picture("failed-%d" % self.failed)
             self.comes_home()
+        # A question of Android's for a permission, the scanner and a turn are in steps of their own.
+        self.white(f"after {name}, at {(time.time() - self.began) / 60:.0f} minutes")
 
     def comes_home(self):
         """The builder with nothing over it, its pool no higher than half the page."""
@@ -672,6 +717,29 @@ class Day:
         phone.wait(1)
         self.comes_home()
 
+    def waits_for(self, n):
+        """Ai asked for something long, and another app used for the five minutes it takes: the answer is whole all the same."""
+        phone = self.phone
+        phone.tap("ai:badge", 2)
+        phone.tap("ai:box")
+        words = f"Count the lanterns of day {n} and take your time"
+        phone.types(words)
+        phone.wait(1)
+        since = phone.mark()
+        phone.tap("ai:send", 2)
+        self.asked.append(words)
+        phone.home()
+        self.away += 1
+        phone.wait(240)
+        self.held(phone.pid() and not phone.says("NeueAi", "answered out of sight", since, 1), f"round {n}: four minutes out of sight, Ai is still at it")
+        self.held(phone.says("NeueAi", "answered out of sight", since, 120), f"round {n}: an answer of five minutes ends out of sight")
+        phone.front()
+        phone.wait(5)
+        self.held(phone.stands("ai:answer:28", 25), f"round {n}: and it is on the page, whole")
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
     def prepares(self, n):
         """An event's name written on, a word a round."""
         phone = self.phone
@@ -714,9 +782,12 @@ class Day:
         phone.turned(True)
         phone.wait(4)
         lying = phone.page()["form"]
+        if lying != "phone lying down":
+            self.note(f"- round {n}: Android's own words on the turn: {phone.way()}")
         pool = next((name for name in sorted(phone.page()["boxes"]) if name.startswith("card:pool:")), "card:main:0")
+        # From its middle: a finger that begins at the foot of the screen is Android's own, and puts the app away.
         l, t, r, b = phone.named(pool)
-        phone.swipe((l + r) // 2, b, (l + r) // 2, t)
+        phone.swipe((l + r) // 2, (t + b) // 2, (l + r) // 2, t - (b - t) // 2)
         phone.wait(1)
         phone.turned(False)
         phone.wait(4)
@@ -814,11 +885,12 @@ class Day:
             self.held(phone.ended(), f"round {n}: the system ended the process out of sight")
         phone.front()
         phone.wait(5)
+        if not ends:
+            self.white(f"round {n}, brought back")
         if ends:
             self.held(phone.stands("card:main:0", 30) and phone.page()["total"] == self.cards,
                       f"round {n}: opened again in a new process with {phone.page()['total']} cards")
-            paper = phone.paper()
-            self.held(paper == self.paper, f"round {n}: Android shows its paper as {paper}, {self.paper} as the day began")
+            self.white(f"round {n}, opened again after its end")
             if not phone.stands("ai:box", 2):
                 phone.tap("ai:badge", 2)
             if ends == "kept":
@@ -844,7 +916,7 @@ class Day:
         phone.wait(3)
         self.held(phone.stands("card:main:0", 60), "opened on the made-up scene")
         phone.picture("begins")
-        self.paper = phone.paper()
+        self.paper = self.seen = phone.paper()
         # Kept upright until More's Rotate says otherwise twice: Landscape, then Auto, which follows the phone.
         self.step("Rotate", self.rotates)
         if self.failed:
@@ -859,6 +931,8 @@ class Day:
             self.step("the guide", lambda n=n: self.reads(n))
             self.step("a duel", lambda n=n: self.duels(n))
             self.step("Ai", lambda n=n: self.asks(n))
+            if n == last + 1 and not self.here:
+                self.step("a long answer", lambda n=n: self.waits_for(n))
             self.step("Prep", lambda n=n: self.prepares(n))
             if n % 4 == 1:
                 self.step("the scanner", lambda n=n: self.reminded(n))

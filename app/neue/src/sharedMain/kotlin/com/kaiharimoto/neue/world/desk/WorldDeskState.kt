@@ -195,7 +195,7 @@ class WorldDeskState(private val worlds: Worlds) {
         val step = try {
             desk.step(op, DeskGrid.area(area, apps.size))
         } catch (e: IllegalArgumentException) {
-            DiagnosticLog.event("a window of the World could not be moved: ${e.message}")
+            DiagnosticLog.event("a window of the World could not be moved: ${DiagnosticLog.fault(e)}")
             return
         }
         val before = desk

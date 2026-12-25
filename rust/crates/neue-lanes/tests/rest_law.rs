@@ -395,12 +395,14 @@ fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
 }
 
-/// Every source under `dir`, but a file of tests alone (`talk_tests.rs`).
+/// Every source under `dir`, but a file or a folder of tests alone (`talk_tests.rs`, `evening_tests/`).
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a folder of sources") {
         let path = entry.expect("a file").path();
         if path.is_dir() {
-            sources(&path, out);
+            if !path.to_string_lossy().ends_with("_tests") {
+                sources(&path, out);
+            }
         } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
             out.push(path);
         }

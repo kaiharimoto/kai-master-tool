@@ -133,6 +133,10 @@ impl App for Window {
         self.talks.save(session);
     }
 
+    fn saved(&self) {
+        self.talks.settle();
+    }
+
     fn panel_is(&self, conversation: &str) -> Panel {
         match self.wishes.seen().panel.filter(|panel| panel.conversation == conversation) {
             Some(panel) if panel.working => Panel::Working,

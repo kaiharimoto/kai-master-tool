@@ -146,7 +146,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         "run_action" -> runAction(ToolArgs.string(i, "action")!!)
         "set_setting" -> setSetting(ToolArgs.string(i, "key")!!, ToolArgs.element(i, "value") ?: JsonNull)
         "context_status" -> ok(ai.contextReport(), "Checked how full its memory is")
-        "compact" -> {
+        "compact" -> ai.compactRefusal()?.let(::fail) ?: run {
             ai.compactNow(ToolArgs.string(i, "focus"))
             ok("The start of this conversation will be summarised as soon as this answer is done.", "Asked to summarise the start of the conversation")
         }

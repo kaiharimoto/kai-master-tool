@@ -188,13 +188,12 @@ ports of `store-rows`. What came after is being checked whole.
 - **Walked**: the 1.90 installer over Kotlin's by the Install button's own script, the decks and the copy made first, and the way back.
 - **Written, first run with the lead's next push** (`switch-windows.ps1`): the program taken out of the installer with both checks, and the
   installer alone over a Neue closed by its window, opened from its icon with every deck, closed by its window.
-- **Walked by nobody**: "Windows protected your PC" (a file from a browser; no runner shows it); `msiexec /a` without an administrator's rights;
-  Settings › Backups' row "Before this Neue" seen on Windows (its words and its copy are tested); **a deck made, changed and deleted by hand
-  in the window and there after closing and opening**.
-- The last is `window-walk.ps1`'s, and all three of its runs on Windows failed from the first step: run 51769543970 has a window that shows the
-  setup for two and a half minutes, hears no key and does not close by its cross. That program is a debug build read by UI Automation. The
-  release build closed and opened again in the operator's walk (job 160043364798), with nothing reading its window. Not known which of the two
-  it is; a person with a screen reader is the second case.
+- **Done: a stranger's first start, a deck made, saved, and there after closing and opening**, in the window on Windows, debug and release build,
+  read by UI Automation and not (run 51785875330 on 3485613b9; the longest silence 0.71 s). The three red runs before it were the walk's own: it
+  took winit's unseen window for the app's.
+- **Walked by nobody**: "Windows protected your PC" (no runner shows it); `msiexec /a` without an administrator's rights; the row "Before this
+  Neue" seen on Windows; a deck *changed* and one *deleted* over the Kotlin app's own data; Windows shut down with Neue open.
+- **Left before the Rust release**: a release trial green on all five, and a switch trial with the new steps, an installer over the open app among them.
 - **Who asks the app to close** is a table in [INSTALLERS.md](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows): by reading, nobody waits
   for winit's second window. Open: which of the two Restart Manager sends `WM_CLOSE` to. The switch trial closes the open app by `taskkill` and by an
   installer; if the app stays there, that is B996.

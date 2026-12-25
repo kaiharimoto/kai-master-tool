@@ -380,7 +380,7 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
 | --- | --- | --- |
 | The app before Chessy comes | 9 to 10 MB | level |
 | Chessy's 78 whole pictures | 63 MB | let go of a minute after the last copy was made of one (seen at each start) |
-| Her smaller copies, 89 or 90 | 13 MB, then 4 | twice what a painting needs; 4 MB may stay |
+| Her smaller copies, 78 to 90 | 13 MB, then 4 | twice what a painting needs; 4 MB may stay |
 | `desk_screenshot`'s last pictures | 21 to 24 MB | six are kept for `compare_to`, as in Kotlin |
 | Glyphs (Skia) | 0.6 MB, 158 fonts | Skia's own limit |
 | Skia's other cache | nothing | the app draws on the processor |

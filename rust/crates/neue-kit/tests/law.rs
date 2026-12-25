@@ -189,6 +189,8 @@ const NAMED: &[(&str, &[&str])] = &[
     // The crash report (`CrashReport.kt`), shown when what broke may be the theme: black on white in the system's own
     // faces. `the_crash_report_is_theme_free` holds it to nothing of the kit, the pages and the tokens.
     (CRASH_REPORT, &["no fills but the grounds", "no colour but the tokens", "one family", "three sizes"]),
+    // The soak, a test beside the window: a made-up picture for every card, each of a shade of its own.
+    ("../neue-app/src/soak.rs", &["no fills but the grounds", "no colour but the tokens"]),
     // The page over the first start's copy, before there is a shell to lay a ground: its own paper, and the kit's words on it.
     ("../neue-host/src/waiting.rs", &["no fills but the grounds"]),
 ];
@@ -196,11 +198,14 @@ const NAMED: &[(&str, &[&str])] = &[
 /// What draws the crash report.
 const CRASH_REPORT: &str = "../neue-host/src/crash_screen.rs";
 
+/// Every source under `dir`, a folder of a module's tests passed over: nothing of it is shipped.
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a source folder") {
         let path = entry.expect("an entry").path();
         if path.is_dir() {
-            sources(&path, out);
+            if !path.to_string_lossy().ends_with("_tests") {
+                sources(&path, out);
+            }
         } else if path.extension().is_some_and(|e| e == "rs") {
             out.push(path);
         }

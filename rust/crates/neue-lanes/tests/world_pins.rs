@@ -34,6 +34,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val safe = WorldPaths.safe(path) ?: error(\"“$path” is not a path inside the world\")",
             "val from = WorldPaths.safe(path) ?: error(\"“$path” is not a path inside the world\")",
             "Files.move(source.toPath(), f.toPath())",
+            "if (safe !in files) nameable(safe)",
+            "nameable(dest)",
             "while (edited && !typing) {",
             "if (editorPath == path && editorText == text) edited = false",
             "if (list.none { it.id == id } || !keepEditor()) return null",
