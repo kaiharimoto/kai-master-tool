@@ -277,3 +277,14 @@ Release builds, 200 decks and 5,796 files (118 MB, made up), nothing changed, a 
 - `DataRoot::files_seen` gives each file with its size and time. The wall still asks each folder whole, and each file whole when it is
   read or written; a listing asks a file by its name, its folder and how many names it has. `a_listing_refuses_what_the_wall_does`.
 - Kotlin's device is made anew for each sync there, as in the app, so its own memory of the conversations does not last.
+
+## Reviewer C's play on the fields an older app strips (after `089d2de19`)
+
+67 of 300 random plays lost the desk's last word. Three causes, all mended in `sync_engine.rs`, each asked of settings, Prep and webs alone:
+
+- What both began from is filled too, from the newest ancestor both share: who does not know a thing did not change it (`conflict`).
+- The older app's document can be the very content agreed before, though it was made of something newer. A send looks at that first
+  (`untold`), as an agreement did.
+- The older app names what it had before ahead of what it joined to it, though that was made of it. Where an agreed version or a
+  device's list tells the true order, that is taken (`ordered`), and what was read so is sent for those who cannot tell (`misread`, `say`).
+- `shaken_beside_an_older_app_nothing_goes_back`; for long, by hand: 700 plays with the desk alone setting it, 300 with both, none lost.

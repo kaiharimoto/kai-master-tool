@@ -388,3 +388,91 @@ fn what_was_stripped_on_its_way_is_not_turned_back_by_the_next_edit() {
     round(true);
     assert_eq!([knows(&pair.desk), knows(&pair.phone)].map(|k| k[0].clone()), ["cap 70", "cap 70"]);
 }
+
+/// The desk alone sets the new field, or the phone does too; all three edit other things, and sync in no order.
+fn shaken(seeds: impl Iterator<Item = u64>, both: bool) {
+    for seed in seeds {
+        let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let mut dice = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 20) % n
+        };
+        let mut pair = Pair::new();
+        (pair.desk.switched, pair.phone.switched) = (true, true);
+        let place = pair.place();
+        let old = Old {
+            files: RefCell::default(),
+            state: RefCell::new(SyncState::new("old")),
+            lists: RefCell::default(),
+            less: true,
+        };
+        let round = |n: usize| {
+            for _ in 0..n {
+                NOW.set(NOW.get() + 1_000);
+                pair.sync(&pair.desk);
+                old.sync(&place);
+                pair.sync(&pair.phone);
+            }
+        };
+        round(4);
+        let mut cap = 100;
+        let mut story = String::new();
+        for step in 0..12 {
+            NOW.set(NOW.get() + 1_000);
+            match dice(7) {
+                0 | 1 => {
+                    cap = 10 + step;
+                    let phone = both && step % 2 == 0;
+                    story += &format!("{}={cap} ", if phone { "P" } else { "D" });
+                    let d = if phone { &pair.phone } else { &pair.desk };
+                    d.app.borrow_mut().update_settings(|s| s.genesys_cap = cap);
+                }
+                2 => {
+                    story += "p ";
+                    pair.phone.app.borrow_mut().update_settings(|s| s.limit_marks = !s.limit_marks);
+                }
+                3 => {
+                    story += "o ";
+                    old.edit(SETTINGS, "autoSaveOn", if step % 2 == 0 { "false" } else { "true" });
+                }
+                4 => {
+                    story += "sD ";
+                    pair.sync(&pair.desk);
+                }
+                5 => {
+                    story += "sP ";
+                    pair.sync(&pair.phone);
+                }
+                _ => {
+                    story += "sO ";
+                    old.sync(&place);
+                }
+            }
+        }
+        round(6);
+        let held = pair.everything();
+        round(3);
+        assert_eq!(held, pair.everything(), "{seed}: there is no end to it: {story}");
+        let has = [&pair.desk, &pair.phone].map(|d| d.app.borrow().settings().genesys_cap);
+        assert_eq!(has[0], has[1], "{seed}: {story}");
+        // Where both say something of it unseen of each other, either may stand; but it is one of theirs.
+        assert!(has[0] == cap || both && has[0] != 100, "{seed}: {} and not {cap}: {story}", has[0]);
+    }
+}
+
+/// Reviewer C's play. The last four lost it each in a way of its own: what the older app sent was the very content the phone had, or
+/// it named what it had before ahead of what it joined to that.
+#[test]
+fn shaken_beside_an_older_app_nothing_goes_back() {
+    shaken((0..24).chain([59, 63, 66, 176]), false);
+    shaken(0..24, true);
+}
+
+#[test]
+#[ignore = "minutes: by hand, once the engine or what is done for an older app is touched"]
+fn shaken_beside_an_older_app_for_long() {
+    shaken(0..700, false);
+    shaken(0..300, true);
+}
