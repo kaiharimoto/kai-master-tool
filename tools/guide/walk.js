@@ -519,7 +519,7 @@ async function prove() {
     console.log(`${noticed ? 'noticed' : 'FAILED to notice'} ${name}${noticed ? '' : `: ${html === whole ? 'the page is as it was' : heard.slice(0, 2).join(' | ')}`}`)
   }
   await browser.close()
-  console.log(`${asks.length - missed} of ${asks.length} faults noticed`)
+  console.log(`${asks.length - missed} of ${asks.length} faults noticed${asks.length < SPOILT.length ? '; a chapter not printed was not tried, since this browser makes no print' : ''}`)
   process.exitCode = missed ? 1 : 0
 }
 

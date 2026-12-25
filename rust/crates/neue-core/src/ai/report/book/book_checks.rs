@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use super::book_charts::{MAX_BARS, MAX_POINTS, MAX_SERIES};
 use super::book_refs::BookRefs;
 use super::book_visuals::KNOWN;
-use super::book_writer::Context;
+use super::book_writer::{Context, chapter_at};
 use super::guide_book::{
     self, Block, CHART_COMPUTED, CHART_WRITTEN, CLAIM_KINDS, Chapter, Chart, Choice, Claim, GuideBook, Lookup, Matrix,
     Stepper, Visual, WORKED_COMPUTED, Worked,
@@ -578,7 +578,9 @@ pub(super) fn prose(b: &Block) -> Vec<&str> {
 /// A block kept as it was that kotlinx cannot write.
 pub(crate) fn dangling(book: &GuideBook, c: &Chapter) -> Result<Vec<String>, Failure> {
     let mut with = book.clone();
-    with.chapters.retain(|x| (x.id != c.id || blank(&c.id)) && !x.titled(&c.title));
+    if let Some(at) = chapter_at(book, &c.id, &c.title) {
+        with.chapters.remove(at);
+    }
     with.chapters.push(c.clone());
     let refs = BookRefs::new(&with, false)?;
     let mut texts: Vec<String> = Vec::new();

@@ -212,3 +212,5 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   them, on `claude/**` branches. Its first run (51736626119) told the walk two of Firefox's ways.
 - **Let pass**: the longest name of a card with no picture, cut in the deck's overview (B892). The rows under it say it whole.
 - **Then** B6, B7, B8, B660 and B892, in both apps: `docs/rust/BUGS.md` has each.
+- **After those** B841, B184, B12, B22, B158, B159, B893 and B894, in both apps. A refused step still stops the rest of a batch of
+  slide edits (B12), since a slide is named by its number and the later steps would land on the wrong one.
