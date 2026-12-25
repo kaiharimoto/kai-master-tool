@@ -440,6 +440,52 @@ fn the_disk_is_full() {
     assert!(before.iter().all(|(path, bytes)| after.get(path) == Some(bytes)), "the data is as it was");
 }
 
+/// Not a test of its own: a process the next one starts where every file still fits and SQLite finds no room for the log's index.
+#[test]
+#[ignore = "a_disk_too_full_for_sqlite_says_the_room_that_is_needed runs it as a process of its own"]
+fn on_a_disk_too_full_for_sqlite() {
+    let folder = PathBuf::from(std::env::var("NEUE_FULL_HOME").expect("run by a test"));
+    let library = fs::metadata(folder.join(check::DATABASE)).expect("there").len();
+    let made = adopt::keep(&folder, "1.3.1", NOW).expect_err("no room");
+    assert!(matches!(made, Stops::NoRoom(bytes) if bytes >= 2 * library), "{made:?}");
+    let back = adopt::put_back(&folder, "backups/before-1.3.0", NOW).expect_err("no room");
+    assert!(matches!(back, Stops::NoRoom(bytes) if bytes >= library), "{back:?}");
+}
+
+/// Of a disk that is full as SQLite settles or reads the copy, SQLite says no size: the way there and the way back both say it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_disk_too_full_for_sqlite_says_the_room_that_is_needed() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    // Small enough to be written where the log's index, 32 KB, is not.
+    let library = Connection::open(dir.path().join(check::DATABASE)).expect("opened");
+    library
+        .execute_batch("PRAGMA journal_mode = DELETE; PRAGMA page_size = 512; VACUUM; PRAGMA journal_mode = WAL;")
+        .expect("small");
+    drop(library);
+    assert!(fs::metadata(dir.path().join(check::DATABASE)).expect("there").len() < 30_000);
+    adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
+    let before = everything(dir.path());
+    let run = std::process::Command::new("sh")
+        .args(["-c", "trap '' XFSZ; ulimit -f 60; exec \"$0\" --exact on_a_disk_too_full_for_sqlite --ignored"])
+        .arg(std::env::current_exe().expect("this program"))
+        .env("NEUE_FULL_HOME", dir.path())
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
+    // SQLite's own beside the kept copy, nothing but zeros, go at the next reading.
+    let left = everything(dir.path());
+    let more: Vec<_> = left.iter().filter(|(path, _)| !before.contains_key(*path)).collect();
+    assert!(before.iter().all(|(path, bytes)| left.get(path) == Some(bytes)), "nothing was changed");
+    let beside = |path: &Path| path.to_string_lossy().contains(&format!("before-1.3.0/{}-", check::DATABASE));
+    assert!(
+        more.iter().all(|(path, bytes)| beside(path) && bytes.iter().all(|byte| *byte == 0)),
+        "nothing half made is left"
+    );
+}
+
 /// Not a test of its own: a process the next one starts with a made-up home of the person's, and so with the Kotlin app's folder
 /// in it.
 #[test]

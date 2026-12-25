@@ -599,6 +599,11 @@ fn why_not(why: &Stops) -> String {
         Stops::Damaged(_) | Stops::Newer(_) => "the kept copy is damaged. A backup may hold what you need.".to_string(),
         Stops::Nothing => "the kept copy is not there.".to_string(),
         Stops::Io(why) => format!("{why}."),
+        // Its own words are of the first start's copy, and this start has opened as ever.
+        Stops::NoRoom(bytes) => format!(
+            "it needs {} MB of free space on the disk your data is on. Make room, then ask for it again in Settings \u{203a} Backups.",
+            bytes.div_ceil(1_000_000)
+        ),
         why => why.to_string(),
     }
 }
@@ -948,6 +953,13 @@ impl Dialog for Restoring {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It said that room was needed to keep a copy before an update, which was not what was being done.
+    #[test]
+    fn a_way_back_with_no_room_says_what_it_needs_the_room_for() {
+        let said = why_not(&Stops::NoRoom(2_000_001));
+        assert!(said.starts_with("it needs 3 MB of free space") && !said.contains("update"), "{said}");
+    }
 
     /// As `RestoresTest.whatWasLeftOutIsSaidByName`.
     #[test]
