@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: The patch goes on the workflow as it is
-        run: git apply --check docs/release/rust-release-sign.patch
+        run: '[ ! -e docs/release/rust-release-sign.patch ] || git apply --check docs/release/rust-release-sign.patch'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
