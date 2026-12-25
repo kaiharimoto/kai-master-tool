@@ -200,7 +200,7 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
         delay(400)
         client.ask(LoungeWire.Check(YdkCodec.write(YdkDocument(deckNow))))
     }
-    val theDeck: @Composable () -> Unit = {
+    val head: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Field(e.name, { e.name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)
             Action(
@@ -210,6 +210,8 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
             )
             Action("Cancel", onClose)
         }
+    }
+    val theDeck: @Composable () -> Unit = {
         client.problem?.let { Words(it, medium = true) }
         client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->
             // Legality in words, not marks the family lacks: quiet when legal, Medium when not, each problem a line.
@@ -258,11 +260,16 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
         // Beside each other where both have room; on a phone the search took it all, and the deck and its Save had none (B962).
         if (maxWidth < BESIDE) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                // Over all that is found, so that Save is in reach.
+                head()
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { find() }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { theDeck() }
             }
         } else Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { theDeck() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                head()
+                theDeck()
+            }
             Column(Modifier.widthIn(min = 320.dp, max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { find() }
         }
     }
