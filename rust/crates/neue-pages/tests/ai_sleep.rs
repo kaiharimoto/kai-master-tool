@@ -288,6 +288,15 @@ fn what_later_games_bore_out_is_added_to_the_playbook_by_a_press() {
         if !on {
             continue;
         }
+        // Its record is written back with the others, so a file of them that does not read stops the whole of it (B416).
+        let (records, torn) = (format!("ai/{}", brain_checks::path("d1")), r#"[{"item":"l1","ki"#);
+        root.write(&records, torn.as_bytes()).expect("torn");
+        press(&mut w, "ai:insight:add:h1");
+        until(&mut w, "this version of Neue cannot read what it says");
+        let read = |path: &str| String::from_utf8(root.read(path).expect("there")).expect("text");
+        assert_eq!(read(&records), torn);
+        assert!(!read("ai/playbooks/d1.json").contains("hypothesis h1"));
+        root.write(&records, b"[]").expect("mended");
         press(&mut w, "ai:insight:add:h1");
         until(&mut w, "measured by your games since h1 was registered.");
         until(&mut w, &format!("Games with {name} in the opening hand went worse"));
