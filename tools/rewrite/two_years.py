@@ -2,10 +2,11 @@
 """A year of use on several devices, over a synced folder as people's folders are (docs/rust/R8.md). What fortnight.py leaves out:
 
     two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
-                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before]
+                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>]
 
 The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
-Rust's after its first sync. The first holds a made-up year (year.py, and here 40 decks' playbooks, proofs, marks, suggestions,
+Rust's after its first sync, and o for a Kotlin app of the release before (--older, its class path), which is brought up to the others'
+in the middle of the time. The first holds a made-up year (year.py, and here 40 decks' playbooks, proofs, marks, suggestions,
 brains and seminars, 12 webs and 400 games), and each of the others begins with nothing. Then, round after round until the time is out:
 
   - each writes, changes, takes back and deletes things of every kind, at the same things more often than chance would have it
@@ -17,7 +18,7 @@ brains and seminars, 12 webs and 400 games), and each of the others begins with 
 After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
 thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
 that two changed is gone; and that whatever nobody touched is as it was. With --before the Kotlin app
-is one of before B900 was mended, and what it loses is counted apart. How long the syncs took is said at the end.
+is one of before B900 was mended, and what it loses is counted apart, as it is while a device is an o. How long the syncs took is said at the end.
 tools/rewrite/two-years.sh builds what this needs and runs it."""
 import argparse
 import hashlib
@@ -116,6 +117,7 @@ class Copy(Device):
         if args.late:
             self.place = f"{base}/{self.name}/place"
         self.had, self.book, self.began = {}, {}, 0.0
+        self.args = argparse.Namespace(**vars(args))
         # What it wrote last, which it may take back: the way to write it, what was there before, and what stands now.
         self.last = None
 
@@ -237,8 +239,11 @@ class Years:
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
         self.cloud = Cloud(self.r) if args.late else None
+        self.updated = 0
         self.devices = [Copy(args, self.base, n) for n in range(len(letters))]
         for n, d in enumerate(self.devices):
+            if letters[n] == "o":
+                d.args.classpath = args.older
             if n == 0:
                 shutil.copytree(home, d.data)
                 for own in ("backups/unread", "sync", "ai/remote"):
@@ -568,6 +573,18 @@ class Years:
 
     # ---- the whole of it
 
+    def updates(self):
+        """The devices on the release before are brought up to the others'. From here on nothing may be lost, whoever wrote it."""
+        global BEFORE
+        for d, letter in zip(self.devices, self.letters):
+            if letter == "o":
+                d.close(self.now)
+                d.args.classpath = self.args.classpath
+                d.start("kotlin", self.now)
+        BEFORE, self.updated = False, self.rounds
+        self.say("the older app is updated")
+        self.settle()
+
     def play(self, until):
         first = self.devices[0]
         for d in self.devices:
@@ -594,7 +611,10 @@ class Years:
                 d.restamped(self.now)
         self.settle()
         self.times = {"k": [], "r": []}
+        middle = (time.monotonic() + until) / 2
         while time.monotonic() < until:
+            if "o" in self.letters and not self.updated and time.monotonic() > middle:
+                self.updates()
             self.rounds += 1
             self.round()
         for d in self.devices:
@@ -636,7 +656,10 @@ def main():
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--late", action="store_true")
     p.add_argument("--before", action="store_true", help="the Kotlin app of --classpath is one of before B900 was mended")
+    p.add_argument("--older", help="the class path of a Kotlin app of before B900 was mended, for a device that is an o")
     args = p.parse_args()
+    if "o" in args.devices and not args.older:
+        p.error("an o wants --older")
     args.folder = os.path.realpath(args.folder)
     home = f"{args.folder}/a-year"
     if not os.path.exists(home):
@@ -648,7 +671,7 @@ def main():
     wrong = 0
     for letters in every:
         global BEFORE
-        BEFORE = args.before and "k" in letters
+        BEFORE = args.before and "k" in letters or "o" in letters
         play = Years(args, home, letters, args.seed)
         try:
             play.play(time.monotonic() + args.minutes * 60 / len(every))
@@ -659,9 +682,9 @@ def main():
                 if d.proc and d.proc.poll() is None:
                     d.proc.kill()
         # Two of Kotlin's are the measure: what goes wrong there too is Kotlin's.
-        wrong += len(play.wrong) if "r" in letters else 0
+        wrong += len(play.wrong) if "r" in letters or "o" in letters else 0
         told = ", ".join(f"{n} {what}" for what, n in play.told.items())
-        print(f"{letters}: {play.rounds} rounds, {len(play.wrong)} wrong, {len(play.unseen)} lost unseen; {told}" + (f", {play.cloud.short} cut short" if play.cloud else ""))
+        print(f"{letters}: {play.rounds} rounds{f' (updated after {play.updated})' if play.updated else ''}, {len(play.wrong)} wrong, {len(play.unseen)} lost unseen; {told}" + (f", {play.cloud.short} cut short" if play.cloud else ""))
         for engine, took in play.times.items():
             if took:
                 print(f"    {'Kotlin' if engine == 'k' else 'Rust'}: {len(took)} syncs, {statistics.median(took):.2f} s each and {max(took):.2f} at the most")
