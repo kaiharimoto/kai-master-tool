@@ -320,3 +320,65 @@ of the touch, which is what Safari takes for a tap.
 - **A phone that slept** may not know its connection is gone: a page whose clock leapt more than 90 seconds joins again by itself.
 - **What reviewer C found in it**: a friend whose line went for two seconds was told of three minutes. It is said now by the wall's
   clock alone, of a duel's seat, in a room that is still there. The tries are counted by that clock too, not by their pauses.
+
+# A long evening at the Lounge (the same branch, by the lead's order of 25 December)
+
+`tools/lounge/evening.py` runs the real program with its clocks hurried (`tools/rewrite/walk_clock.c`), and `friends.js` eight pages in
+real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Playwright; `rust-lounge-evening.yml` runs it by hand.
+
+    evening.py --rust rust/target/release/neue-preview --hours 3 --faster 20 [--engines chromium] [--show] [--keep <folder>]
+
+- **The program must hold the page**: `tools/lounge/page.sh`, then `NEUE_LOUNGE_PAGE=… cargo build --release -p neue-app`.
+- **The host's half is clicked**, where `desk_tree` says a button stands. It runs on Kotlin's app too, at its own pace alone (`--faster 1
+  --kotlin <a file with its class path>`, made as `operator-walk.sh` makes it, with a folder in front that holds `lounge/`, the page).
+  Its duels are played with either page.
+- **The two hosts differ** in one thing seen: closed kindly, Rust tells every friend that kai closed the Lounge, and Kotlin says nothing.
+- **What it found**: B910, B911 and B913, mended; B912, mended in both apps; and B914, mended in Kotlin.
+- **Secrecy, three ways.** Every message a page is sent and every picture it asks for is checked card by card: each card has one owner, who
+  says when it lay face-up. The third is the page's memory. Every page has the whole card list, so a number of it is left wherever that
+  memory is used again, and one means nothing. Three unseen cards of the deck now played are a fault. The two watchers who may see
+  both hands show that a hand is found when it is there: about 28 cards each time.
+- **Seen, and left**: a duel that was on as the app was closed or ended is gone, with no record. A move typed while the line is down is lost,
+  not made later. Near the end of Ai's day the lobby says that the day is spent while Ai is still being asked, and then that it is
+  not, since a question counts by its size until it is answered; both apps do.
+- **Not known**: Firefox and WebKit (this machine has Chromium alone), and a phone's own way of sleeping: here its timers are held and its
+  connection cut by hand.
+- **Kotlin's app for an hour at real speed**, with Rust's page: 25 duels ended, 25 written down, and one unseen card's number left in a page's memory (three is a fault). Two pages
+  held 48 MB at its middle, where they hold 33 with Rust's app. The same page given 6,000 made-up updates stayed at 22 MB, so
+  messages alone do not fill it; why the two hosts differ is not known.
+
+# A duel on a phone lying down, and small faults (B338, B616, B618, B704, B863, B864, B883)
+
+- **Where the log is** is one question of the layout, `logPlace`: beside the table, a tab, or a drawer. The bar's Log and the Table menu ask
+  it, so a new way to the log asks it too. Where both stand beside the table neither is offered: they did nothing there.
+- **What stands over the table** takes its edges from `overTable`. The opening roll does.
+- **Words for a hand** are `HandWords`: no key is named without a keyboard. The Lounge's page counts a coarse pointer as none.
+- **A part no version knows** is passed over by `json::parse_skipping`, which marks it. A reader of JSON's own tree, and any class that
+  knows the key, refuses it. Kotlin's answers are in `kotlinx-typed`.
+- **Left**: larger cards on a phone lying down (B704) need another table, not a mend.
+
+# The app opened twice, in Kotlin (B24)
+
+- **A second start** finds the running app by `<data>/neue.open` (a port of this computer, a word and the version), written after the lock is
+  held and gone as the closing begins. A new way of closing the app calls `SecondStart.stop()` first, or an update's new build may leave.
+  Windows may show the window without giving it the keys: not tried there, nor on a Mac.
+- B407, B410 and B419 were mended on `rust-work/r78a` already (8326122e6, 789d03a7f), and nothing was done to them here. B9 is mended here, and not as in 81abaa9b7: what another app hands over is taken once (`HandedOver`), and the newer of two intents is
+  the one read again. `MainActivity` was not compiled here.
+- **The studio's pictures of the duel** were drawn again where the mends changed them (twelve, with the phone's opening beside them). A
+  change to what the duel's page shows wants `duel_shots` run, and `tools/rust/page_shots.py duel --only …` where it differs. The `menu`
+  shot's picture is the file it names `menu-mouse0.png`.
+- **Before a word that a batch is ready**: clippy of the whole workspace, `coverage`, the pins, and the picture tests of the pages touched. This
+  one was called ready without the last two, and a function taken out of the core had a reader in `neue-ai`.
+
+# A question on a phone lying down (B998)
+
+- **It stands in the card's column**, not on an edge: a sheet as wide as the window left no table to tap. The cards are as large with that
+  column as without it, so where it is put away the table moves aside for as long as something is asked. Upright nothing changed.
+- The pictures are `shortcut-lying-place`, `-pick2` and `-target`, at 740 by 360 dp.
+
+# Drafts asked about, and two faults of the Lounge (B328, B213, B214)
+
+- **A dialog that is written in** asks before it lets a draft go, and shows nothing but the question while it does: a field left standing would
+  be written in unseen. In Rust the two ways on are `letting_go`.
+- **Left as they are**: B26, B27 and B28 need an Android device or its emulator's log, and this machine has neither. B173 and B187 are r713's,
+  mended there (0ce5f407c).

@@ -289,6 +289,9 @@ public final class NeueActivity extends GameActivity {
             seedScene();
         }
         super.onCreate(savedInstanceState);
+        // The page is one view, and shows what has the keys itself. Android would lay its own mark of that over all of it, 7 %
+        // darker, wherever the last press was a key's and the page is given the keys anew (B999). Compose turns it off too.
+        mSurfaceView.setDefaultFocusHighlightEnabled(false);
         // Edge to edge as MainActivity asks for it, the bars clear over the page: paper by default, so their icons are dark.
         EdgeToEdge.enable(this, SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
                 SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT));
@@ -1043,17 +1046,19 @@ public final class NeueActivity extends GameActivity {
         }
         if (content == null) {
             // The picker has made the file already, and it is empty: never without a word.
-            Rust.answered(CREATE_DOCUMENT, FAILED, "", "the deck was lost while the file was chosen: export it again");
+            Rust.answered(CREATE_DOCUMENT, FAILED, "", "the deck was lost while the file was chosen. Export it again");
             return;
         }
-        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+        // "wt": some places keep the end of a longer old file unless they are asked to cut it (B509).
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) {
                 throw new IOException("no stream");
             }
             out.write(content.getBytes(StandardCharsets.UTF_8));
             Rust.answered(CREATE_DOCUMENT, DONE, uri.getLastPathSegment(), content.length() + " characters");
         } catch (Exception e) {
-            Rust.answered(CREATE_DOCUMENT, FAILED, "", e.toString());
+            String why = e.getMessage();
+            Rust.answered(CREATE_DOCUMENT, FAILED, "", why != null ? why : e.getClass().getSimpleName());
         }
     }
 

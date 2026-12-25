@@ -134,8 +134,8 @@ impl Module {
         put: impl Fn(&mut App, i32) + 'static,
     ) -> Hold {
         let Some(deck) = &self.p.deck else { return quiet("This presentation has no deck.") };
-        let card = |id: i32| -> Option<(Card, Option<String>)> {
-            Some((app.builder.cards.by_id(CardId(id))?.clone(), mark(id)))
+        let card = |id: i32| -> Option<(i32, Card, Option<String>)> {
+            Some((id, app.builder.cards.by_id(CardId(id))?.clone(), mark(id)))
         };
         let cards = deck.distinct().into_iter().filter_map(card).collect();
         form.gallery(cards, put)
@@ -373,7 +373,7 @@ impl Asks for Module {
                 form.apart(lines);
             }
             modules::GET_THE_DECK => {
-                let line = "A QR code of the whole deck as a ydke:// code, which Neue Master Tool\u{2019}s Import and the \
+                let line = "A QR code of the whole deck as a ydke:// code, which Neue Master Tool's Import and the \
                             simulators read.";
                 form.alone(vec![quiet(line)]);
             }

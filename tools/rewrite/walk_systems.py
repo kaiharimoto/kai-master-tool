@@ -51,8 +51,19 @@ class Linux:
         except (OSError, IndexError):
             return False
 
+    def program(self, pid):
+        """What runs under a number, which the system gives to another once it is free; nothing where it is not told."""
+        try:
+            return os.readlink(f"/proc/{pid}/exe")
+        except OSError:
+            return ""
+
     def kills(self, pid):
-        os.kill(pid, signal.SIGKILL)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            # It ended by itself.
+            pass
 
     def closes(self, pid):
         """The system asks it to stop, as at a logout."""
@@ -171,6 +182,13 @@ class Windows(Desk):
 
         return bool(self.process(pid, ended))
 
+    def program(self, pid):
+        def named(kernel, handle):
+            name, size = ctypes.create_unicode_buffer(32768), ctypes.c_ulong(32768)
+            return name.value if kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)) else ""
+
+        return self.process(pid, named) or ""
+
     def kills(self, pid):
         run("taskkill", "/F", "/PID", str(pid), fails=True)
 
@@ -263,6 +281,9 @@ class Mac(Desk):
     def alive(self, pid):
         state = run("ps", "-o", "stat=", "-p", str(pid), fails=True).stdout.strip()
         return bool(state) and not state.startswith("Z")
+
+    def program(self, pid):
+        return run("ps", "-o", "comm=", "-p", str(pid), fails=True).stdout.strip()
 
     # A logout's word, which is not the person's quit.
     closed_for_good = False

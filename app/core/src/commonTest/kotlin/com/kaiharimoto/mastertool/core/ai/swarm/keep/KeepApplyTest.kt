@@ -22,7 +22,7 @@ class KeepApplyTest {
     fun anAddIsReBasedOnTheStoresNextId() {
         val book = Fx.book(Fx.line("line-9", title = "Taken meanwhile"))
         val applied = KeepApply.apply(book, Fx.draft(DraftCodec.add(Fx.line("line-9"))), 50L).getOrThrow()
-        assertEquals("line-10", applied.ids["line-9"])
+        assertTrue(Regex("line-[0-9a-z]{5}-10").matches(applied.ids.getValue("line-9")), applied.ids.toString())
         assertEquals(11, applied.book.next)
     }
 

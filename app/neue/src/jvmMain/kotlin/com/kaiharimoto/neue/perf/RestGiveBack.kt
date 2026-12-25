@@ -93,7 +93,7 @@ internal object RestGiveBack {
         for ((name, value) in RestGiveBackPlan.steps(from, to)) {
             val refused = runCatching { bean.setVMOption(name, value) }.exceptionOrNull()
             if (refused != null) {
-                DiagnosticLog.event("rest give-back: off, the JVM refused $name=$value (${refused.message ?: refused::class.simpleName})")
+                DiagnosticLog.event("rest give-back: off, the JVM refused $name=$value (${DiagnosticLog.fault(refused)})")
                 return false
             }
         }

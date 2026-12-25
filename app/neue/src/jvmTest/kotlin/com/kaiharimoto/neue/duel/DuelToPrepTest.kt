@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -56,6 +58,28 @@ class DuelToPrepTest {
             h.prep.removeGame("g-d1")
             logFinishedDuel(h)
             assertEquals(emptyList(), results())
+            // One deck in both the person's hands is nobody's win (B705); with Ai across, or another deck, it is a game.
+            d.start(DuelHeader("d2", 3, listOf(seat("a"), seat("a"))))
+            lp(0)
+            assertEquals(emptyList(), results())
+            d.start(DuelHeader("d3", 3, listOf(seat("a"), seat("b"))))
+            lp(0)
+            assertEquals(listOf("L"), results())
+        }
+    }
+
+    /** B140: a game taken out of Prep is not put back by the app opened again on the duel it was of. */
+    @Test
+    fun aGameTakenOutStaysOutWhenTheAppOpensAgain() = runBlocking {
+        val dir = Files.createTempDirectory("logged").toFile()
+        withContext(Dispatchers.Main) {
+            Duels(dir).loggedDuel = "g-d1"
+            withTimeout(10_000) { while (!File(dir, Duels.LOGGED).exists()) delay(10) }
+            val again = Duels(dir)
+            assertEquals("g-d1", again.loggedDuel)
+            again.loggedDuel = null
+            withTimeout(10_000) { while (File(dir, Duels.LOGGED).readText().isNotEmpty()) delay(10) }
+            assertEquals(null, Duels(dir).loggedDuel, "an end taken back is no game to leave out")
         }
     }
 }

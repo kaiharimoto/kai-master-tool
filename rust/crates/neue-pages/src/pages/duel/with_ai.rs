@@ -5,12 +5,12 @@
 use std::rc::{Rc, Weak};
 
 use neue_core::duel::Thrown;
-use neue_core::duel::action::DuelAction;
-use neue_core::duel::ai::combos::{self, ComboBook, Playing};
+use neue_core::duel::ai::combos::{self, ComboBook, ComboRun, Playing};
 use neue_core::duel::ai::duel_triggers::{self, Watch};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::worlds::Prior;
+use neue_core::duel::text::hand_words;
 
 use super::answering::Answering;
 use super::at_table::{Cue, Keys, Want};
@@ -78,7 +78,8 @@ impl WithAi {
 
 /// A line on its way: checked whole, then played a step at a time.
 pub(crate) struct Line {
-    steps: Vec<(String, Vec<DuelAction>)>,
+    /// Its steps, and the tags of the effects a Shortcut among them uses.
+    run: ComboRun,
     seat: i32,
     /// Whose eyes read back what each step did.
     viewer: Option<i32>,
@@ -204,8 +205,8 @@ impl Duels {
         if self.replay.is_some() {
             return Ok(Err("A replay is open on the table; close it first.".into()));
         }
-        let pool = self.pool(app);
-        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None };
+        let (pool, written) = (self.pool(app), self.shortcuts().as_deref().cloned());
+        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: written, guess: None };
         let plan = combos::plan(&g.state, seat, steps, with)?;
         if let Some(why) = plan.problem {
             return Ok(Err(format!("Nothing was played. {why}")));
@@ -216,26 +217,27 @@ impl Duels {
             return Ok(Err(format!("Nothing was played. {why}: {words}")));
         }
         let on = (g.header.id.clone(), self.net.role);
-        Ok(Ok(Line { steps: plan.steps, seat, viewer, on, done: 0, said: Vec::new() }))
+        Ok(Ok(Line { run: plan, seat, viewer, on, done: 0, said: Vec::new() }))
     }
 
     /// The next step of a line, each its own step of undo; what came of the line when that was its last, or it stopped.
     pub(crate) fn line_on(&mut self, app: &App, line: &mut Line) -> Result<Option<Played>, Thrown> {
-        let (of, done) = (line.steps.len(), line.done);
-        let Some((text, actions)) = line.steps.get(done).cloned() else {
-            return Ok(Some(line.report(format!("Played all {of} steps:"))));
+        let (of, done) = (line.run.steps.len(), line.done);
+        let Some((text, actions)) = line.run.steps.get(done).cloned() else {
+            return Ok(Some(line.report(format!("Played all {}:", hand_words::steps(of)))));
         };
         if self.ai.stop {
-            return Ok(Some(line.report(format!("Stopped by the person after {done} of {of} steps:"))));
+            return Ok(Some(line.report(format!("Stopped by the person after {done} of {}:", hand_words::steps(of)))));
         }
         let same = self.game.as_ref().is_some_and(|g| g.header.id == line.on.0);
         if !same || self.replay.is_some() || self.net.role != line.on.1 {
             return Ok(Some(line.report(format!(
-                "Stopped after {done} of {of} steps: another table was opened meanwhile, and the rest was not played there. What was played:"
+                "Stopped after {done} of {}: another table was opened meanwhile, and the rest was not played there. What was played:",
+                hand_words::steps(of)
             ))));
         }
         let before = self.game.as_ref().map_or(0, |g| g.cursor);
-        if !self.as_ai(false, |d| d.act(app, &actions, Some(line.seat))) {
+        if !self.as_ai(false, |d| d.act_tagged(app, &actions, Some(line.seat), line.run.tags(done))) {
             let why = self.problem.clone().unwrap_or_else(|| "refused".into());
             return Ok(Some(line.report(format!(
                 "Played {done} of {of}; \u{201c}{text}\u{201d} no longer fits the table: {why}. What was played:"
@@ -249,7 +251,7 @@ impl Duels {
         let did = Some(did.join("; ")).filter(|d| !neue_core::kotlin::is_blank(d));
         let did = did.unwrap_or_else(|| "no change on the table".into());
         line.said.push(format!("{}. {text} \u{2192} {did}", line.done));
-        Ok((line.done == of).then(|| line.report(format!("Played all {of} steps:"))))
+        Ok((line.done == of).then(|| line.report(format!("Played all {}:", hand_words::steps(of)))))
     }
 
     /// The search in use (`Ladders.inUse`).

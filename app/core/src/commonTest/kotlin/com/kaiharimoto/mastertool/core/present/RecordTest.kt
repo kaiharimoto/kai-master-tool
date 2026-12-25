@@ -179,6 +179,28 @@ class RecordTest {
         assertEquals(0, RecordPrefs(countdown = -3).countIn)
     }
 
+    /** B993: a call answered while a take records. */
+    @Test
+    fun aTakeSaysWhereAnotherAppHadTheMicrophone() {
+        val log = TakeLog()
+        log.observe(0, PresenterView(Cursor(0)))
+        assertEquals(emptyList(), TakeNames.told(log.events, 60_000))
+        log.silenced(1_000, false)
+        log.silenced(12_000, true)
+        log.silenced(12_200, true)
+        log.silenced(40_000, false)
+        log.silenced(50_000, true)
+        log.left(55_000)
+        assertEquals(listOf(12_000L to 40_000L, 50_000L to 55_000L), TakeTimeline.silences(log.events, 55_000))
+        assertEquals(
+            listOf("Another app had the microphone, so there is no sound from 0:12 to 0:40 and from 0:50 to 0:55.", "It ended as the app went out of sight."),
+            TakeNames.told(log.events, 55_000),
+        )
+        // A build that knows none of these kinds passes them over: the picture is the same.
+        val shown = log.events.filter { it.kind == TakeEvent.GO }
+        for (t in listOf(0L, 13_000L, 55_000L)) assertEquals(TakeTimeline.stateAt(shown, t), TakeTimeline.stateAt(log.events, t))
+    }
+
     @Test
     fun aTakeWrittenMidRecordingSaysSo() {
         val t = Take("t1", "p", "Take 1", events = listOf(TakeEvent(0, TakeEvent.GO)), finished = false, camera = Take.CAMERA, audio = Take.AUDIO)

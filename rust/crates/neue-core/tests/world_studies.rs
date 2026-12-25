@@ -549,6 +549,37 @@ fn r17_the_prelude_offers_every_instrument() {
 
 // ---- ScriptTableTest: a script's tables are a sandbox for testing lines, never a game. ----
 
+/// B135: a side plan's cards were first read as a change to the deck.
+#[test]
+fn a_side_plan_is_taken_out_once_in_every_form_its_help_names() {
+    let mut host = red_host();
+    host.decks[0].deck.side = copies(&[(9, 3)]);
+    let (gone, come) = (host.cards[2].name.clone(), host.cards[8].name.clone());
+    let left = |bricks: i32, out: &str, into: &str| {
+        let plan = format!(r#"{{"out":{out},"in":{into},"conditions":["Bricks>=1"]}}"#);
+        let answer = run("siding", &plan.replace("GONE", &gone).replace("COME", &come), &host);
+        let row = &list(&answer.answer)[0];
+        close(num(of(row, "beforeFirst")), at_least_one(40, 3), 1e-12);
+        close(num(of(row, "afterFirst")), at_least_one(40, bricks), 1e-12);
+    };
+    left(1, r#"["2 GONE"]"#, r#"["2x COME"]"#);
+    left(2, r#"["GONE"]"#, r#"["COME"]"#);
+    left(1, r#"["GONE","GONE"]"#, r#"["COME","COME"]"#);
+    left(1, r#"{"GONE":2}"#, r#"{"COME":2}"#);
+}
+
+/// B136: with several conditions, a failing hand was named by the wrong one's words.
+#[test]
+fn a_failing_hand_is_named_by_its_own_conditions_words() {
+    let host = red_host();
+    let bricks = |asked: &str| list(of(&run("openings", asked, &host).answer, "bricks")).to_vec();
+    let both = bricks(r#"{"conditions":["Hand traps>=1","Bricks>=1"],"goal":2,"trials":0}"#);
+    assert_eq!(both, bricks(r#"{"conditions":["Bricks>=1"],"trials":0}"#));
+    // One of the six starters, and four of the 28 cards that are none of the three.
+    assert_eq!(said(of(&both[0], "hand")), "0 Bricks, 1 Starters, 0 Hand traps");
+    close(num(of(&both[0], "p")), 6.0 * choose(28, 4) / choose(40, 5), 1e-12);
+}
+
 fn table_host(live: Option<Source>) -> Desk {
     let cards = (1..=12)
         .map(|n| Card {

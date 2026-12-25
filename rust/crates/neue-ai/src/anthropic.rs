@@ -12,10 +12,11 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::anthropic::{self, Request};
 use neue_core::ai::wire::anthropic_stream::{self, AnthropicStream, Wrong};
-use neue_core::ai::wire::unreachable;
+use neue_core::ai::wire::unreachable::{self, NoList};
 use neue_core::json::{self, Element};
 use neue_net::live::{self, Ask, Got, Live, Place, Stop};
 
+use crate::offers;
 use crate::secrets;
 
 /// `anthropic-version`, as the library says it (`AnthropicBackend.prepareRequest`).
@@ -71,7 +72,7 @@ impl AnthropicBackend {
     /// # Errors
     ///
     /// Why it would not say, in words.
-    pub fn models(&self) -> Result<Vec<String>, String> {
+    pub fn models(&self) -> Result<Vec<String>, NoList> {
         let mut all = Vec::new();
         let mut after: Option<String> = None;
         for _ in 0..PAGES {
@@ -79,8 +80,11 @@ impl AnthropicBackend {
             let page = self.begin(self.ask(&url, "application/json")).and_then(|mut live| rest(&mut live));
             let read = page.and_then(|page| anthropic_stream::models(&page).map_err(Short::Wrong));
             let (ids, next) = read.map_err(|short| match short {
-                Short::Stopped => "Stopped.".to_string(),
-                Short::Wrong(why) => self.kept_back(&anthropic_stream::said(&why)),
+                Short::Stopped => NoList { status: None, message: "Stopped.".to_string(), kind: None },
+                Short::Wrong(why) => {
+                    let none = offers::refused(&why);
+                    NoList { message: self.kept_back(&none.message), ..none }
+                }
             })?;
             all.extend(ids);
             after = next;
@@ -153,7 +157,7 @@ impl AnthropicBackend {
             Wrong::Thrown(t) if t.illegal_state && t.message.is_some() => {
                 BackendEvent::Failed { message: t.message.clone().unwrap_or_default(), auth: false, retryable: false }
             }
-            _ => anthropic_stream::failed(why, model),
+            _ => anthropic_stream::failed(why, model, self.base.as_deref()),
         };
         self.safe(failed)
     }
@@ -198,7 +202,7 @@ impl AnthropicBackend {
                             }
                         }
                     }
-                    Err(why) => return Some(self.safe(anthropic_stream::failed(&why, model))),
+                    Err(why) => return Some(self.safe(anthropic_stream::failed(&why, model, self.base.as_deref()))),
                 },
                 Got::End => {
                     let mut told = stream.finish((self.now)());

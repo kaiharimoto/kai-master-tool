@@ -115,7 +115,7 @@ internal fun MatchupTable(webs: Webs, web: DeckWeb, decks: List<StoredDeck>, sta
             opponents.forEach { o ->
                 val m = siding.against(o.entry.id, o.entry.name)
                 val share = web.entry(o.entry.id)?.share?.let { "$it% of the field" }
-                val started = m != null && (m.first.sided || m.second.sided || m.note.isNotBlank())
+                val started = m?.started == true
                 val open = { webs.side(me.entry.id, o.entry.id) }
                 val who: @Composable (Modifier) -> Unit = { mod ->
                     Row(mod, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -11,13 +11,20 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
-use crate::kotlin::{self, java_hash_map::bucket};
+use crate::kotlin::java_hash_map::bucket;
 
 /// `LoungeAuth.ITERATIONS`.
 pub const ITERATIONS: u32 = 60_000;
 /// `LoungeAuth.MIN_LENGTH`: the shortest passcode the Lounge takes.
 pub const MIN_LENGTH: usize = 8;
+/// `LoungeAuth.NOT_LET_IN`: the code a socket is closed with when its browser is not let in.
+pub const NOT_LET_IN: u16 = 1008;
+/// `LoungeAuth.ASKED_AGAIN`: what a page says as it asks for a passcode that was given before.
+pub const ASKED_AGAIN: &str =
+    "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.";
 const PREFIX: &str = "pbkdf2-sha256";
+/// `HASH_BYTES`: a hash as it is kept; a shorter one is damaged, and one of none would let every passcode in (B100).
+const HASH_BYTES: usize = 32;
 const MOST_ITERATIONS: u32 = 10_000_000;
 
 /// Whether two secrets are the same, in a time that does not depend on where they differ.
@@ -25,22 +32,32 @@ pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.ct_eq(b).into()
 }
 
+/// `LoungeAuth.asksAgain(close, status)`: whether a page whose socket closed with `close` gives the passcode again, as `/api/me`
+/// answered `status`. Anything else is a line that dropped, and is tried again.
+#[must_use]
+pub fn asks_again(close: u16, status: u16) -> bool {
+    close == NOT_LET_IN && status == 401
+}
+
 /// `LoungeAuth.hash(passcode, salt, iterations)`: `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`.
 #[must_use]
 pub fn hash(passcode: &str, salt: &[u8], iterations: u32) -> String {
-    let made = pbkdf2(passcode.as_bytes(), salt, iterations, 32);
+    let made = pbkdf2(passcode.as_bytes(), salt, iterations, HASH_BYTES);
     format!("{PREFIX}${iterations}${}${}", hex(salt), hex(&made))
 }
 
-/// `LoungeAuth.verify(passcode, stored)`: whether `passcode` is the one `stored` was made from.
+/// `LoungeAuth.verify(passcode, stored)`: whether `passcode` is the one `stored` was made from. Nothing is the one for a `stored`
+/// that is not as [`hash`] writes it, whole and in plain digits.
 #[must_use]
 pub fn verify(passcode: &str, stored: &str) -> bool {
     let parts: Vec<&str> = stored.split('$').collect();
     let [PREFIX, iterations, salt, want] = parts[..] else { return false };
-    let iterations = kotlin::to_int_or_null(iterations).and_then(|n| u32::try_from(n).ok());
+    let plain = iterations.bytes().all(|b| b.is_ascii_digit());
+    let iterations = iterations.parse::<u32>().ok().filter(|_| plain);
     let Some(iterations) = iterations.filter(|n| (1..=MOST_ITERATIONS).contains(n)) else { return false };
     let (Some(salt), Some(want)) = (unhex(salt), unhex(want)) else { return false };
-    same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, want.len()))
+    // Against a whole hash whatever is kept: one of another length, none among them, is never the same.
+    same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, HASH_BYTES))
 }
 
 /// `LoungeAuth.hmacSha256(key, message)`.
@@ -66,32 +83,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().flat_map(|b| [digit(b >> 4), digit(b & 0xf)]).collect()
 }
 
-/// `Character.digit(c, 16)`: a digit of any script, and the letters of ASCII and of full width.
-fn hex_digit(unit: u16) -> Option<u32> {
-    kotlin::digit(unit).or_else(|| {
-        let ascii = match unit {
-            0xff21..=0xff26 | 0xff41..=0xff46 => unit - 0xfee0,
-            _ => unit,
-        };
-        char::from_u32(ascii.into())?.to_digit(16)
-    })
-}
-
-/// Two units of hex as `toIntOrNull(16)?.toByte()` reads them, a sign among them.
-fn hex_byte(first: u16, second: u16) -> Option<u8> {
-    let low = hex_digit(second)?;
-    let signed = match u8::try_from(first) {
-        Ok(b'-') => 0u32.wrapping_sub(low),
-        Ok(b'+') => low,
-        _ => hex_digit(first)? * 16 + low,
-    };
-    Some(signed.to_le_bytes()[0])
-}
-
+/// `unhex(s)`: plain hex, two digits a byte; none for anything else.
 fn unhex(text: &str) -> Option<Vec<u8>> {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let (pairs, []) = units.as_chunks::<2>() else { return None };
-    pairs.iter().map(|[a, b]| hex_byte(*a, *b)).collect()
+    let digit = |unit: u8| char::from(unit).to_digit(16).and_then(|n| u8::try_from(n).ok());
+    let (pairs, []) = text.as_bytes().as_chunks::<2>() else { return None };
+    pairs.iter().map(|[a, b]| Some(digit(*a)? << 4 | digit(*b)?)).collect()
 }
 
 /// `Lockout`: the wrong passcodes from one address, and until when it waits.

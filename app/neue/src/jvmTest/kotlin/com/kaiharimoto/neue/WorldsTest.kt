@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -126,6 +127,46 @@ class WorldsTest {
         assertTrue(withContext(Dispatchers.Main) { w.run("missing.js", null, null) }.isFailure)
     }
 
+    /** B572: such a file, written on a Mac, could not come to the same world on a PC. */
+    @Test
+    fun aNameWindowsHasNoFilesOfIsRefusedOnEverySystem() = runBlocking {
+        val w = worlds()
+        withContext(Dispatchers.Main) { w.create("Made-up", null) }
+        settle()
+        val said = { path: String -> "Windows has no files named “$path”, and this world may be opened there: choose another name." }
+        for (path in listOf("con.js", "sub/AUX/a.js", "a.")) {
+            assertEquals(said(path), withContext(Dispatchers.Main) { w.write(path, "1", WorldEvent.YOU) }.exceptionOrNull()?.message)
+            assertEquals(said(path), withContext(Dispatchers.Main) { w.rename("README.md", path) }.exceptionOrNull()?.message)
+        }
+        assertTrue(withContext(Dispatchers.Main) { w.write("console.js", "1", WorldEvent.YOU) }.isSuccess)
+    }
+
+    /** A picture renamed was read as words and written so, and the original deleted (B634); what is typed goes along (B659). */
+    @Test
+    fun aRenamedFileIsTheSameToTheByte() = runBlocking {
+        val w = worlds()
+        withContext(Dispatchers.Main) { w.create("Made-up", null) }
+        settle()
+        suspend fun renamed(from: String, to: String) = withContext(Dispatchers.Main) { w.rename(from, to) }
+        val files = File(w.openRoot!!, "files").apply { mkdirs() }
+        val picture = ByteArray(4_096) { (it * 31).toByte() }
+        File(files, "plot.png").writeBytes(picture)
+        assertTrue(renamed("plot.png", "kept/plot-2.png").isSuccess)
+        assertContentEquals(picture, File(files, "kept/plot-2.png").readBytes())
+        assertFalse(File(files, "plot.png").exists())
+        File(files, "a.txt").writeText("a")
+        File(files, "b.txt").writeText("b")
+        assertTrue(renamed("a.txt", "b.txt").isFailure, "never over another, listed yet or not")
+        assertEquals("b", File(files, "b.txt").readText())
+        assertTrue(renamed("nothing.txt", "c.txt").isFailure)
+        withContext(Dispatchers.Main) { w.openHere("a.txt") }
+        settle()
+        withContext(Dispatchers.Main) { w.personEdited("typed and not kept") }
+        assertTrue(renamed("a.txt", "d.txt").isSuccess)
+        assertEquals("typed and not kept", w.editorText)
+        assertEquals("d.txt", w.editorPath)
+    }
+
     @Test
     fun anInstrumentRunsInOneStep() = runBlocking {
         val w = worlds()
@@ -180,5 +221,26 @@ class WorldsTest {
         val timeout = withContext(Dispatchers.Main) { on.run(null, "while True: pass", "py", seconds = 1) }.getOrThrow()
         assertFalse(timeout.record.ok)
         assertTrue("Stopped" in timeout.record.err, timeout.record.err)
+    }
+
+    /** B634: a file is moved as it is, whatever is in it and however long it is; the app's own files keep their names. */
+    @Test
+    fun aFileThatIsNotTextIsRenamedByteForByte() = runBlocking {
+        val root = Files.createTempDirectory("world").toFile()
+        val w = Worlds(root).also { it.host = { host }; it.prefs = { WorldPrefs(typing = 0, follow = false) } }
+        withContext(Dispatchers.Main) {
+            w.create("Pictures", null)
+            w.write("notes.txt", "kept").getOrThrow()
+            val folder = root.walk().first { it.name == "notes.txt" }.parentFile
+            val picture = ByteArray(70_000) { (it * 7).toByte() }
+            File(folder, "plot.png").writeBytes(picture)
+            File(folder, "there.png").writeBytes(byteArrayOf(1))
+            w.rename("plot.png", "drawn/plot-1.png").getOrThrow()
+            assertTrue(File(folder, "drawn/plot-1.png").readBytes().contentEquals(picture), "the same bytes")
+            assertFalse(File(folder, "plot.png").exists())
+            assertTrue(w.rename("notes.txt", "there.png").isFailure, "one the list has not seen yet is not written over")
+            assertEquals(1, File(folder, "there.png").length())
+            assertEquals("There is no gone.txt.", w.rename("gone.txt", "b.txt").exceptionOrNull()?.message)
+        }
     }
 }

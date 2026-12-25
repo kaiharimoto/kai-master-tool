@@ -189,6 +189,6 @@ fn no_starter(sheet: &Sheet<'_>, version: Option<&DeckVersion>) -> Option<Result
     let goal = stored.goals.first()?;
     let deck = version.map_or_else(|| mine.entry.deck.clone(), DeckVersion::deck);
     let name = |id: CardId| sheet.app.builder.cards.by_id(id).map(|c| c.name.clone());
-    let over = Over { main: &deck.main, groups: &stored.groups, name: &name, searchers: None };
+    let over = Over { main: &deck.main, groups: &stored.groups, name: &name, searchers: None, known: None };
     Some(goal_count::odds(goal, over).map(|odds| (1.0 - odds.first, 1.0 - odds.second)))
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelSeats
 import com.kaiharimoto.mastertool.core.duel.DuelSelection
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
@@ -39,7 +40,6 @@ import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.layout.CardFrame
-import com.kaiharimoto.mastertool.core.layout.DuelFrames
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -66,6 +66,13 @@ import com.kaiharimoto.neue.theme.NuGrid
 
 /** Whether the table's eyes see [uid]: a card they do not is named by where it is, and offered only what needs no name. */
 fun seenBy(s: DuelState, uid: Int, viewers: Set<Int>): Boolean = viewers.isEmpty() || viewers.any { DuelSight.sees(s, uid, it) }
+
+/**
+ * Whether [uid] is read by name to the person: the table's eyes see it, or it lies in the open pile ([strip]) and is their own,
+ * whose face is drawn there though nobody "sees" a Deck ([DuelSeats.shown], B920). A card this table was never told is not.
+ */
+fun readBy(s: DuelState, uid: Int, viewers: Set<Int>, strip: Pair<Int, PileKind>?): Boolean = viewers.any { DuelSight.sees(s, uid, it) } ||
+    (viewers.isNotEmpty() && s.cards[uid]?.code != 0 && DuelSeats.shown(s, uid, viewers, strip))
 
 /** What every selected card can do together ([DuelSelection.verbs]), for the selection's bar and its keys. */
 fun selectionVerbs(duels: Duels, s: DuelState, viewers: Set<Int>): List<DuelVerb> =
@@ -380,10 +387,10 @@ fun ChainMenu(duels: Duels, s: DuelState, l: DuelLayout, viewers: Set<Int>) {
 @Composable
 fun LinkTargetBand(duels: Duels, s: DuelState, l: DuelLayout, from: Int) {
     val hand = l.pile(l.bottom, PileKind.HAND) ?: l.field
-    val name = s.cards[from]?.let { duels.catalog.nameOf(it) } ?: return
+    val name = duels.nameShown(s, from) ?: return
     Row(
         // Over the near hand on the ground held for it, with no edge, as an attack's band (NEUE-UI §6.9).
-        Modifier.zIndex(DuelFrames.Z_STRIP + 3f).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
+        Modifier.zIndex(BAND_Z).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
             .holdOver().padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

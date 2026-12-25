@@ -1,9 +1,11 @@
 //! The duel's row in the window's bar (`DuelBarItems`, `PhoneDuelBar`) and the Table menu (`tableMenu`): how the table is
 //! shown, whose seat it is, undo, the way to the command line, and full screen.
 
+use neue_core::duel::lounge::lounge_wire::{LoungeWire, RoomSet};
 use neue_core::duel::state::DuelState;
 use neue_core::duel::text::words;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::layout::duel_layout::LogPlace;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -14,6 +16,7 @@ use super::duels::{Drawer, Duels};
 use super::match_bar;
 use super::voice::{Phase, Voice};
 use crate::ai::hearing;
+use crate::lounge::client::Client;
 use crate::shell::{App, Menu, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
@@ -86,9 +89,11 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
         }
         if phone {
             row.push(Node::space().weighted(1.0, true));
-            let on = duels.drawer == Some(Drawer::Log);
-            let style = ActionStyle { toggled: Some(on), ..ActionStyle::default() };
-            row.push(action(kit, "Log", style, Press::new(LOG)));
+            // Beside the table it is there already, and the word would do nothing.
+            if duels.log_place() != Some(LogPlace::Rail) {
+                let style = ActionStyle { toggled: Some(duels.log_open()), ..ActionStyle::default() };
+                row.push(action(kit, "Log", style, Press::new(LOG)));
+            }
         } else {
             if duels.spectating() {
                 row.extend(match_bar::status(kit, duels));
@@ -248,6 +253,25 @@ fn ai_rows(app: &App, duels: &Duels, online: bool, rows: &mut Vec<Row>) {
     }
 }
 
+/// At a Lounge room's table, for whoever holds the Lounge: Ai let in or kept out, as on the room's own page.
+fn room_ai(app: &App, duels: &Duels) -> Option<Row> {
+    duels.net.room.as_ref()?;
+    let client = app.held::<Client>()?;
+    let room = client.member().filter(|member| member.host).and_then(|_| client.room())?;
+    let label = if room.ai { "Keep Ai out of this room" } else { "Let Ai into this room" };
+    let set = RoomSet {
+        room: room.id.clone(),
+        ai: Some(!room.ai),
+        public_only: None,
+        best_of: None,
+        legal_only: None,
+        ai_strength: None,
+    };
+    Some(Row::new("room-ai", label, move |app: &mut App| {
+        app.with(|client: &mut Client, _| client.ask(LoungeWire::RoomSet(set.clone())));
+    }))
+}
+
 /// `tableMenu`: the switches that change how the table is shown, not what is on it.
 pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)) -> Menu {
     let prefs = &app.settings().duel;
@@ -300,11 +324,14 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     rows.push(set("log", label, |d| d.log_shown = !d.log_shown).apart(true));
     let drawer = |key: &str, label: &str, to: Drawer| {
         Row::new(key, label, move |app: &mut App| {
-            app.with(|duels: &mut Duels, _| duels.drawer = Some(to));
+            app.with(|duels: &mut Duels, _| duels.read(to));
         })
     };
-    rows.push(drawer("card", "The card", Drawer::Card).hint("Read it large"));
-    rows.push(drawer("chat", "Log and chat", Drawer::Log));
+    // Both beside the table, they are there to read already.
+    if duels.log_place() != Some(LogPlace::Rail) {
+        rows.push(drawer("card", "The card", Drawer::Card).hint("Read it large"));
+        rows.push(drawer("chat", "Log and chat", Drawer::Log));
+    }
     if phone {
         let open = Row::new("replays", "Replays\u{2026}", |app: &mut App| {
             app.with(|duels: &mut Duels, app| super::library::open(app, duels));
@@ -314,8 +341,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     ai_rows(app, duels, online, &mut rows);
     let lounge = crate::lounge::center::available(app);
     if lounge {
-        rows.push(Row::new("lounge", "The Lounge\u{2026}", crate::lounge::desk::open).apart(true));
+        let label = if duels.net.room.is_some() { "The Lounge's lobby\u{2026}" } else { "The Lounge\u{2026}" };
+        rows.push(Row::new("lounge", label, crate::lounge::desk::open).apart(true));
     }
+    rows.extend(room_ai(app, duels));
     if can_concede(duels) {
         let concede = Row::new("concede", "Concede the duel", |app: &mut App| {
             app.with(|duels: &mut Duels, app| duels.run_line(app, "concede"));

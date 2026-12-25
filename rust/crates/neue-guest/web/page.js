@@ -60,12 +60,14 @@
     return at - woke < 30000 ? at - asleep : 0;
   };
   const open = () => {
+    // A timer may run before the page is told that it woke: this socket is of after that, and not to be let go of for it.
+    slept();
     fresh = true;
     if (socket) { const old = socket; socket = null; old.close(); }
     const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     mine.onopen = () => { if (mine === socket) tell({ is: 'opened' }); };
     mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
-    mine.onclose = () => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept() }); } };
+    mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
   const does = {
     me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
@@ -143,6 +145,20 @@
       }
     });
   };
+  // How many times the usual size a friend has words at: Safari on a phone tells it by its own body font, 17 px as it comes; the
+  // others by the page's root, and by the scale Android asks for.
+  const words = () => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:calc(1rem * env(preferred-text-scale, 1))';
+    document.body.appendChild(probe);
+    let scale = parseFloat(getComputedStyle(probe).width) / 16;
+    if (matchMedia('(pointer: coarse)').matches && CSS.supports('font', '-apple-system-body')) {
+      probe.style.font = '-apple-system-body';
+      scale = parseFloat(getComputedStyle(probe).fontSize) / 17;
+    }
+    probe.remove();
+    return scale > 0 ? scale : 1;
+  };
   const size = () => {
     const d = density(), view = window.visualViewport;
     const width = innerWidth, height = innerHeight;
@@ -150,7 +166,7 @@
     const over = touch && view ? Math.round(height - view.offsetTop - view.height * view.scale) : 0;
     canvas.width = Math.round(width * d); canvas.height = Math.round(height * d);
     canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
-    return { width: canvas.width, height: canvas.height, density: d, touch, ime: over > 80 ? Math.round(over * d) : 0 };
+    return { width: canvas.width, height: canvas.height, density: d, touch, text: words(), ime: over > 80 ? Math.round(over * d) : 0 };
   };
 
   // ---- the hands ----

@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.ai.brain.StarterRole
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
 import com.kaiharimoto.mastertool.core.ai.brain.MatchupCheck
+import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.neue.ai.crew.CrewRun
@@ -65,6 +66,8 @@ import kotlinx.serialization.json.JsonObject
 internal class AiBrainTools(
     private val h: NeueHolders,
     private val ai: AiState,
+    /** What the seconds one call may take ([LineCheck.SECONDS]) are read by. */
+    private val clock: () -> Long = System::currentTimeMillis,
     /** Wave 1's verifying run (`AiLearn.check`): the only writer of `Play.check`. */
     private val verify: suspend (deck: String, ids: List<String>) -> MetaAnswer,
 ) {
@@ -136,7 +139,7 @@ internal class AiBrainTools(
 
     /** Shootout's called opening patterns for [deck], when its run is the one open (2026-12, the Shootout miner). */
     private fun shootoutLifts(deck: String): List<Miners.Lift> {
-        if (!h.shootoutStarted || h.shootout.deckId != deck) return emptyList()
+        if (!h.shootoutStarted || h.shootout.readDeck != deck) return emptyList()
         val r = h.shootout.results ?: return emptyList()
         val alone = h.shootout.bench?.alone ?: true
         val called = ShootoutPatterns.called(r.patterns)
@@ -165,7 +168,7 @@ internal class AiBrainTools(
         }
         val path = Hypotheses.path(deck)
         val now = System.currentTimeMillis()
-        val judged = Hypotheses.judge(Hypotheses.read(ai.files.readToChange(path)), games, deck, now)
+        val judged = Hypotheses.judge(ai.files.readToChange(path, Hypotheses::readOrNull), games, deck, now)
         if (name == "brain_hypothesis") {
             val c = candidates.firstOrNull { it.id == ToolArgs.string(i, "candidate")?.trim() }
             val next = Hypotheses.register(judged, c, ToolArgs.string(i, "statement").orEmpty(), ToolArgs.string(i, "shows").orEmpty(), now)
@@ -233,7 +236,7 @@ internal class AiBrainTools(
             records = records + more
         }
         if (records.isNotEmpty()) {
-            val kept = records.fold(BrainChecks.read(ai.files.readToChange(BrainChecks.path(deck)))) { all, r -> BrainChecks.put(all, r) }
+            val kept = records.fold(ai.files.readToChange(BrainChecks.path(deck), BrainChecks::readOrNull)) { all, r -> BrainChecks.put(all, r) }
             ai.files.write(BrainChecks.path(deck), BrainChecks.write(kept))
         }
         return said.joinToString("\n")
@@ -303,20 +306,21 @@ internal class AiBrainTools(
         val print = Ledger.fingerprint(d, index::byId)
         val kit = GoldfishKit(fx.trust()) { code -> index.byId(CardId(code)) }
         val cards = GoldfishDeck(d.main.map { it.value }, d.extra.map { it.value }, deck, print)
-        val deadline = System.currentTimeMillis() + LineCheck.SECONDS * 1_000L
+        val deadline = clock() + LineCheck.SECONDS * 1_000L
         val read = withContext(Dispatchers.Default) {
             val ctx = currentCoroutineContext()
-            val stop = { !ctx.isActive || System.currentTimeMillis() > deadline }
+            val stop = { !ctx.isActive || clock() > deadline }
             // A line that claims a rate is run on enough hands for that number to be judged.
             lines.map { p ->
                 val hands = LineReach.handsFor(p)
                 p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), hands, cancelled = stop)
             }
         }
-        // A ruling's engine position (W.2b): played as a line is; only a full reach checks it, and none contradicts it.
+        // A ruling's engine position (W.2b): played as a line is; only a full reach checks it, and none contradicts it. On
+        // the lines' clock (B689): one it runs out on is left undecided, and says so.
         val positions = withContext(Dispatchers.Default) {
             val ctx = currentCoroutineContext()
-            positioned.map { p -> p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), LineReach.HANDS, cancelled = { !ctx.isActive }) }
+            positioned.map { p -> p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), LineReach.HANDS, cancelled = { !ctx.isActive || clock() > deadline }) }
         }
         for ((p, ran) in positions) {
             val r = RulingCheck.read(p, ran)
@@ -345,7 +349,7 @@ internal class AiBrainTools(
                     val claimed = LineReach.claim(p)
                     // A claimed rate is judged against the run's range; else the line's own verdict.
                     val verdict = claimed?.let { LineReach.judgeClaim(r, it) } ?: LineReach.verdict(r, conditional)
-                    val words = (claimed?.let { "claims ${(it * 100).toInt()} %; " } ?: "") + LineReach.words(r, conditional) +
+                    val words = (claimed?.let { "claims ${(it * 100).roundToInt()} %; " } ?: "") + LineReach.words(r, conditional) +
                         (found?.let { "; " + mapperWords(it) } ?: "")
                     val state = when (verdict) {
                         LineReach.Verdict.CONTRADICTED -> BrainState.CONTRADICTED
@@ -519,7 +523,7 @@ internal suspend fun AiState.brainItems(deck: String): List<BrainItem>? {
 internal suspend fun AiState.measureMatchups(deck: String, matchups: List<Play>): List<String> {
     if (matchups.isEmpty()) return emptyList()
     val (said, records) = matchupRecords(deck, matchups)
-    files.write(BrainChecks.path(deck), BrainChecks.write(records.fold(BrainChecks.read(files.readToChange(BrainChecks.path(deck)))) { all, r -> BrainChecks.put(all, r) }))
+    files.write(BrainChecks.path(deck), BrainChecks.write(records.fold(files.readToChange(BrainChecks.path(deck), BrainChecks::readOrNull)) { all, r -> BrainChecks.put(all, r) }))
     return said
 }
 
@@ -583,7 +587,7 @@ internal suspend fun AiState.promoteHypothesis(deck: String, id: String): Result
     val said = learn.keep(deck, listOf(Promotion.draft(hyp, card)))
     val play = playbookStored(deck)?.entries?.firstOrNull { e -> e.sources.any { it.ref == Promotion.ref(hyp) } }
         ?: error(said.ifBlank { "The playbook did not keep it." })
-    val checks = BrainChecks.read(files.readToChange(BrainChecks.path(deck)))
+    val checks = files.readToChange(BrainChecks.path(deck), BrainChecks::readOrNull)
     files.write(BrainChecks.path(deck), BrainChecks.write(checks + Promotion.record(play, hyp, now())))
     files.write(path, Hypotheses.write(all.map { if (it.id == hyp.id) it.copy(promoted = play.id) else it }))
     "Added to the playbook as ${play.id}, measured by your games since ${hyp.id} was registered."

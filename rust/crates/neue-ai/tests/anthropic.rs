@@ -224,7 +224,7 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     let slow = "Anthropic is rate-limiting this key; try again in a moment.";
     assert_eq!(failure(&at), (slow.to_string(), false, true));
     assert_eq!(failure(&at), ("Anthropic answered 529: 529: Unknown".to_string(), false, true));
-    let broken = "Could not reach api.anthropic.com: Stream failed";
+    let broken = "Could not reach 127.0.0.1: Stream failed";
     assert_eq!(failure(&at), (broken.to_string(), false, true));
     let early = "The app could not read Anthropic's answer: 'message_stop' event not yet received.";
     assert_eq!(failure(&at), (early.to_string(), false, false));
@@ -347,7 +347,7 @@ fn a_takeover_that_names_nobody_is_read() {
 #[test]
 fn nobody_there_and_nowhere_to_ask() {
     let (said, _, again) = failure("http://127.0.0.1:1");
-    assert_eq!((said.as_str(), again), ("Could not reach api.anthropic.com: Request failed", true));
+    assert_eq!((said.as_str(), again), ("Could not reach 127.0.0.1: Request failed", true));
     let (said, _, again) = failure("http://example.org");
     assert!(said.starts_with("Plain http only on this machine") && !again, "{said}");
     let mut request = hi();
@@ -376,7 +376,7 @@ fn a_stop_ends_it_at_once_before_a_word_and_in_the_middle() {
         assert_eq!((all.len(), end), (words, ControlFlow::Break(())), "{all:?}");
         assert!(stopped.join().expect("stopped").elapsed() < Duration::from_millis(500));
         assert_eq!(events(&mut backend, &hi()), (Vec::new(), ControlFlow::Break(())), "it stays stopped");
-        assert_eq!(backend.models(), Err("Stopped.".to_string()));
+        assert_eq!(backend.models().map_err(|why| why.message), Err("Stopped.".to_string()));
         let (at, _asked) = server(vec![hello()]);
         let mut again = self::backend(&at, &stop);
         again.under(Stop::new());
@@ -411,7 +411,8 @@ fn the_models_are_listed_a_page_at_a_time() {
     assert!(first.starts_with("GET /v1/models HTTP/1.1\r\n") && first.contains(KEY), "{first}");
     let second = asked.recv().expect("asked");
     assert!(second.starts_with("GET /v1/models?after_id=made+a HTTP/1.1\r\n"), "{second}");
-    assert_eq!(one.models(), Err("401: \"[a key, withheld]\"".to_string()));
+    let why = one.models().expect_err("refused");
+    assert_eq!((why.status, &*why.message), (Some(401), "HTTP 401: \"[a key, withheld]\""));
     assert!(!format!("{one:?}").contains("key+1"));
     // One that always says there is another is not asked for ever.
     let (at, _asked) = server(vec![page("made-a", true); 60]);

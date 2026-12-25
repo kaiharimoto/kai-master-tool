@@ -137,7 +137,7 @@ data class InstrumentForm(val instrument: String, val question: String, val fiel
                     FormField("versus", "Versus", FieldKind.CONDITION, "a second goal: the frontier between the two"),
                     FormField("size", "Deck size", FieldKind.NUMBERS, "40, or 40-42", "40"),
                     FormField("turn", "Turn", FieldKind.CHOICE, "", "both", options = listOf("first", "second", "both")),
-                    FormField("top", "Rows", FieldKind.NUMBER, "", "10", 1, 100),
+                    FormField("top", "Rows", FieldKind.NUMBER, "", "10", 1, 50),
                     deck,
                 ),
             ),

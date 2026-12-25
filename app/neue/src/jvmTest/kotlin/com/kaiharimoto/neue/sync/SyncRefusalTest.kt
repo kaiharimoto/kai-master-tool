@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.mastertool.core.prefs.UiPreferences
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
@@ -19,6 +24,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.platform.FolderNames
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,14 +94,19 @@ class SyncRefusalTest {
         }
     }
 
-    private inner class Here(val h: NeueHolders, val store: Store) {
+    private inner class Here(val h: NeueHolders, val store: Store, val windows: Boolean = false, val folds: Boolean = false) {
         private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
         var state = SyncState("here")
-        suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first }
+        /** As `SyncCenter` runs one: what was agreed is written down once it is all on the disk. */
+        suspend fun sync() {
+            val next = SyncEngine(store, NeueSyncLocal(h, seen, windows = windows, names = FolderNames(folds)), "here", "here", { now++ }).run(state).first
+            h.kept()
+            state = next
+        }
     }
 
-    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO): NeueHolders {
-        val h = TestHolders.make(scope, library = library)
+    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO, opened: (JdbcSqliteDriver) -> Unit = {}): NeueHolders {
+        val h = TestHolders.make(scope, library = library, opened = opened)
         h.prep.load()
         withTimeout(10_000) { while (!h.webs.loaded || !h.prep.loaded) delay(10) }
         return h
@@ -120,13 +131,252 @@ class SyncRefusalTest {
         val newer = Newer(store)
         val unknown = listOf(
             "seeds/one.json", "prefs/new.json", "decks/a/b.json", "webs/a.bin", "ai/courses/c/course.json", "deckversions/d/new.bin",
-            "present/p/takes/t/camera.mkv", "world/w/.py/ygo.py", "world/w/half.tmp", "effects/cache/new.bin", "duel/current.json",
+            "present/p/takes/t/camera.mkv", "world/w/.py/ygo.py", "world/w/half.tmp", "effects/cache/new.bin", "duel/current.json", "duel/logged.txt",
         ).filter { !NeueSyncLocal.known(it) }
-        assertTrue(unknown.size >= 9, "$unknown")
+        assertTrue(unknown.size >= 10, "$unknown")
         unknown.forEach { newer.put(it, "made up") }
         newer.sync()
         unknown.forEach { stays(it, here, newer) }
         assertTrue(here.state.items.keys.none { it in unknown })
+    }
+
+    /** What came and is only in memory was not taken: after a restart the older one here would go out over it. */
+    @Test
+    fun whatTheDiskRefusesIsNotTaken() = runBlocking {
+        val store = Store()
+        lateinit var disk: JdbcSqliteDriver
+        val h = holders(opened = { disk = it })
+        val repository = h.deps.preferencesRepository
+        val newer = Newer(store)
+        val here = Here(h, store)
+        here.sync()
+        for (path in listOf("webs/w.json", NeueSyncLocal.PREP, SyncedPrefs.PATH, SyncedPrefs.FORMAT_PATH)) {
+            newer.sync()
+            val text = when (path) {
+                NeueSyncLocal.PREP -> PrepCodec.encode(PrepDoc(active = "theirs"))
+                SyncedPrefs.PATH -> SyncedPrefs.extract(NeuePreferences(foil = "off")).decodeToString()
+                SyncedPrefs.FORMAT_PATH -> SyncedPrefs.extractFormat(UiPreferences(searchEffects = false)).decodeToString()
+                else -> Sync.json.encodeToString(DeckWeb.serializer(), DeckWeb("w", "Theirs", updatedAtEpochMs = now))
+            }
+            newer.put(path, text)
+            newer.sync()
+            disk.execute(null, "PRAGMA query_only = ON", 0)
+            assertTrue(runCatching { here.sync() }.isFailure, path)
+            assertTrue(here.state.items[path]?.hash != newer.state.items[path]?.hash, path)
+            disk.execute(null, "PRAGMA query_only = OFF", 0)
+            here.sync()
+            // On the disk as the sync ends, not some seconds later.
+            when (path) {
+                NeueSyncLocal.PREP -> assertEquals("theirs", repository.loadPrep().active)
+                SyncedPrefs.PATH -> assertEquals("off", repository.loadNeue().foil)
+                SyncedPrefs.FORMAT_PATH -> assertEquals(false, repository.load().searchEffects)
+                else -> assertEquals("Theirs", repository.loadWebs().byId("w")?.name)
+            }
+        }
+    }
+
+    /** B144: what the person changes here while its newer version is on its way is not written over, nor taken for that one. */
+    @Test
+    fun whatIsChangedHereWhileItsNewerVersionIsFetchedStays() = runBlocking {
+        val h = holders()
+        val replay = "duel/replays/r-${System.nanoTime()}.json"
+        val file = File(Platform.dataDir, replay)
+        fun web(name: String, at: Long) = DeckWeb("w", name, updatedAtEpochMs = at)
+        /** Each kind: its path, theirs, a change made here, and what stands here. */
+        class Kind(val path: String, val theirs: String, val change: () -> Unit, val own: String, val here: () -> String?)
+        val kinds = listOf(
+            Kind(replay, """{"by":"theirs"}""", { file.writeText("""{"by":"here"}""") }, """{"by":"here"}""") { file.takeIf { it.isFile }?.readText() },
+            Kind("webs/w.json", Sync.json.encodeToString(DeckWeb.serializer(), web("Theirs", now)), { h.webs.adopt(web("Here", 7)) }, "Here") { h.webs.library.byId("w")?.name },
+            Kind(NeueSyncLocal.PREP, PrepCodec.encode(PrepDoc(active = "theirs")), { h.prep.commit(PrepDoc(active = "here")) }, "here") { h.prep.doc.active },
+            Kind(SyncedPrefs.PATH, SyncedPrefs.extract(NeuePreferences(foil = "off")).decodeToString(), { h.neue.update { it.copy(foil = "classic") } }, "classic") { h.neue.prefs.foil },
+            Kind(SyncedPrefs.FORMAT_PATH, SyncedPrefs.extractFormat(UiPreferences(searchEffects = false)).decodeToString(), { h.setFormat(Format.OCG) }, "OCG") { h.layout.preferences.format.name },
+        )
+        file.parentFile.mkdirs()
+        file.writeText("{}")
+        h.webs.adopt(web("First", 5))
+        try {
+            for (kind in kinds) {
+                val store = Store()
+                val here = Here(h, store)
+                val newer = Newer(store)
+                here.sync()
+                newer.sync()
+                newer.put(kind.path, kind.theirs)
+                newer.sync()
+                store.onRead = { name -> name.startsWith("blobs/").also { fetched -> if (fetched) withContext(window) { kind.change() } } }
+                here.sync()
+                assertNull(store.onRead, "it was changed")
+                assertEquals(kind.own, kind.here(), kind.path)
+                assertTrue(here.state.items[kind.path]?.hash != newer.state.items[kind.path]?.hash, "not taken for the one that came: ${kind.path}")
+                // Settled by the next, as two edits are; and once it stands, what comes is taken as ever.
+                repeat(2) { here.sync(); newer.sync() }
+                newer.put(kind.path, kind.theirs)
+                newer.sync()
+                here.sync()
+                assertEquals(newer.state.items[kind.path]?.hash, here.state.items[kind.path]?.hash, kind.path)
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again. */
+    @Test
+    fun aFileRewrittenWithItsLengthAndTimeIsNotRefusedForGood() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val replay = "duel/replays/r-${System.nanoTime()}.json"
+        val file = File(Platform.dataDir, replay)
+        file.parentFile.mkdirs()
+        try {
+            file.writeText("""{"by":"one"}""")
+            here.sync()
+            newer.sync()
+            val time = file.lastModified()
+            file.writeText("""{"by":"two"}""")
+            assertTrue(file.setLastModified(time))
+            newer.put(replay, """{"by":"theirs"}""")
+            newer.sync()
+            here.sync()
+            assertEquals("""{"by":"two"}""", file.readText())
+            here.sync()
+            newer.sync()
+            assertEquals(file.readText(), newer.text(replay))
+            assertEquals(newer.state.items[replay]?.hash, here.state.items[replay]?.hash)
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** B147: nor does this device's older deck go out over one in a shape it cannot read. */
+    @Test
+    fun anOlderDeckIsNotSentOverOneThatDoesNotRead() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        here.h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(900000001))))
+        here.sync()
+        newer.sync()
+        newer.put("decks/fox.json", """{"name":{"text":"Fox"},"main":"new"}""")
+        newer.sync()
+        stays("decks/fox.json", here, newer)
+        assertEquals("Fox", here.h.deps.deckRepository.byId("fox")?.entry?.name)
+    }
+
+    /** B572: written on a Mac, such a file stopped every sync on the PC; left out, it is no deletion, and the rest goes on. */
+    @Test
+    fun aFileWindowsHasNoNameForStopsNothingThereAndIsNotDeletedOnTheMac() = runBlocking {
+        val odd = arrayOf("world/w/files/con.js", "ai/what?.md", "world/w/files/lpt1/x.js", "world/w/files/a.")
+        for (windows in listOf(true, false)) {
+            val store = Store()
+            val here = Here(holders(), store, windows)
+            val newer = Newer(store)
+            odd.forEach { newer.put(it, "made up") }
+            newer.put("decks/con.json", SyncedDeck("Moss", listOf(900000001), emptyList(), emptyList()).bytes().decodeToString())
+            newer.sync()
+            stay(here, newer, *odd)
+            assertEquals(if (windows) 0 else odd.size, here.state.items.keys.count { it in odd }, "$windows")
+            assertEquals("Moss", here.h.deps.deckRepository.byId("con")?.entry?.name, "a deck is no file")
+        }
+    }
+
+    /** The files of the world [id] here, by the names the disk has. */
+    private fun files(id: String): Map<String, String> = File(Platform.dataDir, "world/$id/files").let { at -> at.walkTopDown().filter { it.isFile }.associate { it.relativeTo(at).invariantSeparatorsPath to it.readText() } }
+
+    private fun Newer.files(id: String) = items.keys.filter { it.startsWith("world/$id/files/") }.associate { it.removePrefix("world/$id/files/") to text(it) }
+
+    /** As a disk that has one file for both, and as this one is where it tells capitals apart. */
+    private val disks = File(Platform.dataDir, "Capitals").let { at ->
+        at.writeText("")
+        val one = File(Platform.dataDir, "CAPITALS").exists()
+        at.delete()
+        if (one) listOf(true) else listOf(true, false)
+    }
+
+    private fun world() = "case-" + java.util.UUID.randomUUID()
+
+    /**
+     * B1064: a PC has one file for `Readme.md` and `README.md`. One renamed so elsewhere was written over by its new name, deleted by its
+     * old one, and then reported as deleted to every device. On a disk that has both, the rename goes through at once.
+     */
+    @Test
+    fun aFileRenamedInItsCapitalsAloneIsOnBothDevices() = runBlocking {
+        val ways = listOf("Readme.md" to "README.md", "README.md" to "readme.md", "Notes/a.md" to "notes/a.md", "notes/deep/a.md" to "Notes/deep/a.md")
+        for (folds in disks) for ((was, now) in ways) for (hereFirst in listOf(true, false)) for (renamedHere in listOf(true, false)) {
+            val id = world()
+            val what = "$was to $now, folds $folds, here first $hereFirst, renamed here $renamedHere"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            newer.put("world/$id/files/$was", "made up")
+            repeat(3) { both() }
+            assertEquals(mapOf(was to "made up"), files(id), what)
+            if (renamedHere) {
+                val at = File(Platform.dataDir, "world/$id/files")
+                val (from, to) = was.substringBefore('/') to now.substringBefore('/')
+                assertTrue(File(at, from).renameTo(File(at, to)))
+            } else {
+                newer.items.remove("world/$id/files/$was")
+                newer.put("world/$id/files/$now", "made up")
+            }
+            repeat(if (folds) 3 else 2) { both() }
+            repeat(2) {
+                assertEquals(mapOf(now to "made up"), files(id), what)
+                assertEquals<Map<String, String?>>(mapOf(now to "made up"), newer.files(id), what)
+                both()
+            }
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1064: of two such files a PC holds one; the other stays where it is, whichever came first, and the rest goes on. */
+    @Test
+    fun twoFilesThatDifferInCapitalsAloneStayWhereBothAre() = runBlocking {
+        for (folds in disks) for ((one, other) in listOf("Notes.md" to "notes.md", "Notes/a.md" to "notes/b.md")) for (together in listOf(true, false)) {
+            val id = world()
+            val what = "$one and $other, folds $folds, together $together"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            val (first, second) = "world/$id/files/$one" to "world/$id/files/$other"
+            newer.put(first, "one")
+            if (!together) { newer.sync(); here.sync() }
+            newer.put(second, "other")
+            newer.put("world/$id/files/z.md", "after them")
+            stay(here, newer, first, second, "world/$id/files/z.md")
+            val all = mapOf(one to "one", other to "other", "z.md" to "after them")
+            assertEquals(if (folds) all - other else all, files(id), what)
+            // The one it holds goes on being itself, and once that is gone the other comes.
+            newer.put(first, "one, edited")
+            repeat(2) { newer.sync(); here.sync() }
+            assertEquals("one, edited", files(id)[one], what)
+            newer.items.remove(first)
+            repeat(3) { newer.sync(); here.sync() }
+            assertEquals(mapOf(other to "other", "z.md" to "after them"), files(id), what)
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1064: an app of before took both, wrote one over the other, and would have said at its next sync that the first is deleted. */
+    @Test
+    fun whatAnAppOfBeforeWroteOverIsNotDeletedElsewhere() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store, folds = true)
+        val newer = Newer(store)
+        val both = listOf("world/$id/files/Notes.md", "world/$id/files/notes.md")
+        both.forEach { newer.put(it, it.substringAfterLast('/')) }
+        newer.sync()
+        here.sync()
+        here.state = here.state.copy(items = here.state.items + newer.state.items.filterKeys { it in both })
+        val at = File(Platform.dataDir, "world/$id/files")
+        File(at, "Notes.md").delete()
+        File(at, "notes.md").writeText("notes.md")
+        stay(here, newer, *both.toTypedArray())
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
     }
 
     @Test

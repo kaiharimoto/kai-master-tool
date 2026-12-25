@@ -5,7 +5,7 @@
 
 use crate::kotlinx::{self, Config, Failure};
 use crate::present::play::present_show::Cursor;
-use crate::present::{Thrown, low_int, not_blank};
+use crate::present::{low_int, not_blank};
 use crate::present_class;
 
 present_class! {
@@ -54,6 +54,12 @@ impl TakeEvent {
     pub const INK_CLEAR: &str = "INK_CLEAR";
     /// `MARK`: a moment the creator marked.
     pub const MARK: &str = "MARK";
+    /// `MIC_OFF`: another app took the microphone, and the take has no sound from here on.
+    pub const MIC_OFF: &str = "MIC_OFF";
+    /// `MIC_ON`: it is this app's again.
+    pub const MIC_ON: &str = "MIC_ON";
+    /// `LEFT`: the take ended because the app went out of sight.
+    pub const LEFT: &str = "LEFT";
 }
 
 present_class! {
@@ -126,7 +132,23 @@ pub fn encode(t: &Take) -> Result<String, Failure> {
 /// `TakeCodec.decode(text)`: none when the file does not read.
 #[must_use]
 pub fn decode(text: Option<&str>) -> Option<Take> {
-    kotlinx::decode(text?, &JSON).ok()
+    let take: Take = kotlinx::decode(text?, &JSON).ok()?;
+    Some(Take { fps: rate(take.fps), ..take })
+}
+
+/// `silences(events, durationMs)`: the parts with no sound because another app had the microphone, from and to.
+#[must_use]
+pub fn silences(events: &[TakeEvent], duration_ms: i64) -> Vec<(i64, i64)> {
+    let (mut out, mut since) = (Vec::new(), None);
+    for e in events {
+        match e.kind.as_str() {
+            TakeEvent::MIC_OFF => since = since.or(Some(e.at)),
+            TakeEvent::MIC_ON => out.extend(since.take().filter(|from| e.at > *from).map(|from| (from, e.at))),
+            _ => {}
+        }
+    }
+    out.extend(since.filter(|from| duration_ms > *from).map(|from| (from, duration_ms)));
+    out
 }
 
 /// A place on the canvas.
@@ -235,14 +257,17 @@ pub fn slides(events: &[TakeEvent], start: i32) -> Vec<(i64, i32)> {
 /// `TakeTimeline.frames(durationMs, fps)`: at least one.
 #[must_use]
 pub fn frames(duration_ms: i64, fps: i32) -> i32 {
-    low_int(duration_ms.wrapping_mul(i64::from(fps)).wrapping_add(999) / 1000).max(1)
+    low_int(duration_ms.wrapping_mul(i64::from(rate(fps))).wrapping_add(999) / 1000).max(1)
 }
 
 /// `TakeTimeline.msOf(n, fps)`: a frame's moment.
-///
-/// # Errors
-///
-/// No frames a second.
-pub fn ms_of(n: i32, fps: i32) -> Result<i64, Thrown> {
-    (i64::from(n) * 1000).checked_div(i64::from(fps)).ok_or(Thrown::Arithmetic)
+#[must_use]
+pub fn ms_of(n: i32, fps: i32) -> i64 {
+    i64::from(n) * 1000 / i64::from(rate(fps))
+}
+
+/// `TakeTimeline.rate(fps)`: frames a second as they are drawn, a take's own 30 where a damaged one says none (B55).
+#[must_use]
+pub(crate) fn rate(fps: i32) -> i32 {
+    if fps > 0 { fps } else { 30 }
 }

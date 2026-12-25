@@ -7,6 +7,7 @@ import kotlinx.browser.localStorage
 import kotlinx.browser.window
 import kotlinx.coroutines.await
 import kotlin.js.Promise
+import org.w3c.dom.CloseEvent
 import org.w3c.dom.HTMLAnchorElement
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.MessageEvent
@@ -22,7 +23,7 @@ import org.w3c.files.get
 val origin: String get() = window.location.origin
 
 /** The Lounge's socket to kai's computer: what it hears decoded, what is sent encoded. */
-class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit, onClose: (String) -> Unit) {
+class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit, onClose: (code: Int, why: String) -> Unit) {
     private val ws: WebSocket
 
     init {
@@ -32,7 +33,7 @@ class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit,
         ws.onmessage = { event: MessageEvent ->
             event.data?.toString()?.let(LoungeCodec::decode)?.let(onHear)
         }
-        ws.onclose = { onClose("The connection to kai's computer closed") }
+        ws.onclose = { event -> onClose((event as? CloseEvent)?.code?.toInt() ?: 0, "The connection to kai's computer closed") }
     }
 
     fun send(w: LoungeWire) {
@@ -123,4 +124,36 @@ fun holdTableKeys(on: Boolean): Unit = js(
     }
     window.__loungeOn = on;
 }"""
+)
+
+/** The browser's keys go to what the page draws, and no longer to a field of its own that is gone. */
+fun pageHasKeys(): Unit = js(
+    """{
+    for (const host of document.querySelectorAll('div')) {
+        const drawn = host.shadowRoot && host.shadowRoot.querySelector('canvas');
+        if (drawn && host.shadowRoot.activeElement !== drawn) drawn.focus({ preventScroll: true });
+    }
+}""",
+)
+
+/**
+ * How many times the usual size this friend has words at, by their browser or their phone (B864): the page is one picture, which
+ * neither reaches by itself. Safari on a phone tells it by its own body font, which is 17 px as it comes; the others by the
+ * page's root and by the scale Android asks for.
+ */
+val textScale: Float get() = askedTextScale().toFloat().coerceIn(0.8f, 1.3f)
+
+private fun askedTextScale(): Double = js(
+    """{
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:calc(1rem * env(preferred-text-scale, 1))';
+    document.body.appendChild(probe);
+    let scale = parseFloat(getComputedStyle(probe).width) / 16;
+    if (matchMedia('(pointer: coarse)').matches && CSS.supports('font', '-apple-system-body')) {
+        probe.style.font = '-apple-system-body';
+        scale = parseFloat(getComputedStyle(probe).fontSize) / 17;
+    }
+    probe.remove();
+    return scale > 0 ? scale : 1;
+}""",
 )

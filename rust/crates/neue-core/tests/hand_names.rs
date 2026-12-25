@@ -42,7 +42,7 @@ fn ask<T>(condition: &str, answer: impl FnOnce(&HandGoal, Over) -> T) -> T {
     let main: Vec<CardId> = CARDS.iter().flat_map(|c| std::iter::repeat_n(CardId(c.0), c.1)).collect();
     let goal =
         HandGoal { id: "q".into(), name: String::new(), hand_size: 5, asks: Vec::new(), condition: condition.into() };
-    answer(&goal, Over { main: &main, groups: &groups(), name: &name, searchers: None })
+    answer(&goal, Over { main: &main, groups: &groups(), name: &name, searchers: None, known: None })
 }
 
 /// Holds `condition` to at least one of `copies` cards of the 86.
@@ -173,7 +173,8 @@ fn small(condition: &str, cards: &[&str], group: &str) -> Result<f64, String> {
     let groups = DeckGroups { groups: vec![group], ..DeckGroups::default() };
     let goal =
         HandGoal { id: "q".into(), name: String::new(), hand_size: 5, asks: Vec::new(), condition: condition.into() };
-    goal_count::odds(&goal, Over { main: &main, groups: &groups, name: &name, searchers: None }).map(|o| o.first)
+    goal_count::odds(&goal, Over { main: &main, groups: &groups, name: &name, searchers: None, known: None })
+        .map(|o| o.first)
 }
 
 #[test]
@@ -230,4 +231,31 @@ fn a_bracket_closes_the_one_opened_last() {
     counts("any(any(Lamp, Bell (Old, Worn)), Kettle)>=1", 21);
     // A comma after the inner one closes is still inside the outer one.
     counts("any(any(Bell (Old, Worn), Lamp), Kettle)>=1", 21);
+}
+
+/// A card the deck has none of counts as nought copies (B601), but no piece of a name the deck does have is taken for one.
+#[test]
+fn a_piece_of_a_long_name_is_no_card_the_deck_lacks() {
+    let main: Vec<CardId> = (0..3).map(|_| CardId(1)).chain((0..37).map(|_| CardId(2))).collect();
+    let name = |id: CardId| Some(if id.0 == 1 { "Lantern, the Bright" } else { "Reed" }.to_string());
+    let known = |n: &str| ["lantern", "the bright", "mirror"].contains(&n.to_lowercase().as_str());
+    let groups = DeckGroups::default();
+    let over = Over { main: &main, groups: &groups, name: &name, searchers: None, known: Some(&known) };
+    let asks = |condition: &str| HandGoal {
+        id: "q".into(),
+        name: String::new(),
+        hand_size: 5,
+        asks: Vec::new(),
+        condition: condition.into(),
+    };
+    let first = |condition: &str| goal_count::odds(&asks(condition), over).map(|o| o.first);
+    let long = first("\"Lantern, the Bright\">=1");
+    assert!(long.as_ref().is_ok_and(|p| *p > 0.3 && *p < 0.4), "{long:?}");
+    assert_eq!(first("any(Lantern, the Bright)>=1"), long);
+    assert_eq!(goal_count::absent(&asks("any(Lantern, the Bright)>=1"), over), Vec::<String>::new());
+    // One it lacks beside it, in quotes and alone.
+    assert_eq!(first("any(\"Lantern, the Bright\", Mirror)>=1"), long);
+    assert_eq!(goal_count::absent(&asks("any(\"Lantern, the Bright\", Mirror)>=1"), over), ["Mirror"]);
+    assert_eq!(first("Mirror>=1"), Ok(0.0));
+    assert_eq!(first("next(3, Mirror)>=1"), Ok(0.0));
 }

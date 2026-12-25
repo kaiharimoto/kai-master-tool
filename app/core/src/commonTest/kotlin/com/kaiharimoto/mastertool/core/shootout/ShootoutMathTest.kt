@@ -60,6 +60,16 @@ class ShootoutMathTest {
         assertTrue(robust.jitter > 0 && robust.jitter < 1e-6, "the jitter is the smallest that works: ${robust.jitter}")
     }
 
+    /** B36: a diagonal of nothing beside large entries off it is still made positive definite. */
+    @Test
+    fun aMatrixSmallOnItsDiagonalIsJitteredToo() {
+        for (off in listOf(1.0, -40.0, 1e9)) {
+            val robust = Cholesky.robust(Matrix(3, doubleArrayOf(0.0, off, 0.0, off, 1e-10, off, 0.0, off, 0.0)))
+            assertTrue(robust.jitter > kotlin.math.abs(off) && robust.jitter < 40 * kotlin.math.abs(off), "$off: ${robust.jitter}")
+        }
+        assertTrue(runCatching { Cholesky.robust(Matrix(1, doubleArrayOf(Double.NaN))) }.isFailure)
+    }
+
     @Test
     fun logisticTailsKeepTheirDigits() {
         assertEquals(0.5, Logistic.of(0.0))

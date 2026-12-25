@@ -62,12 +62,12 @@ internal object ParityPrepKept {
             add(ParityCase("drills, $what, $who", buildJsonObject { put("op", "drills"); put("books", strings(some.map(ReviewCodec::encode))); put("who", who) }, buildJsonArray { MisplayDrills.items(some, who).forEach { add(said(it)) } }))
         }
         val kept = books.map(ReviewCodec::encode) + listOf(
-            "", "{}", "null", "[]", """{"replay":"r"}""", """{"replay":"r","more":{"x":1},"steps":4}""", """{"replay":null}""", """{"replay":"r","decisions":[{"at":1}]}""", """{"replay":"r","decisions":[{"at":1,"seat":0}]}""", """{"replay":"r","decisions":[{"at":1,"seat":0,"ways":[{"words":"x"}]}]}""",
+            "", "{}", "null", "[]", """{"replay":"r"}""", """{"replay":"r","more":{"x":1},"steps":4}""", """{"replay":"r","steps":4,"print":"aa11"}""", """{"replay":"r","print":"bb22"}""", """{"replay":null}""", """{"replay":"r","decisions":[{"at":1}]}""", """{"replay":"r","decisions":[{"at":1,"seat":0}]}""", """{"replay":"r","decisions":[{"at":1,"seat":0,"ways":[{"words":"x"}]}]}""",
             """{"replay":"r","decisions":[{"at":1,"seat":0,"ways":[{"words":"x","drop":3}],"mark":"MISTAKE","engine":"search"}],"priorDay":"2026-01-02"}""", """{"replay":"r","at":"7"}""", """{replay:"r"}""", """{"replay":"r","at":1.5}""", """{"replay":"r","steps":null}""",
         )
         val shaken = ParityStir.documents("reviews", kept.filter { it.length > 20 })
         for ((i, some) in (listOf(kept) + shaken.chunked(20)).withIndex()) add(ParityCase(if (i == 0) "books read" else "shaken books, $i", buildJsonObject { put("op", "read"); put("texts", strings(some)) }, buildJsonArray {
-            some.forEach { t -> add(ReviewCodec.decode(t)?.let { b -> buildJsonObject { put("text", ReviewCodec.encode(b)); put("fits", strings(listOf(0, 4, 12, 13).map { "${b.fits(it)}" })) } } ?: JsonNull) }
+            some.forEach { t -> add(ReviewCodec.decode(t)?.let { b -> buildJsonObject { put("text", ReviewCodec.encode(b)); put("fits", strings(listOf(0, 4, 12, 13).flatMap { n -> listOf("", "aa11", "bb22").map { "${b.fits(n, it)}" } })) } } ?: JsonNull) }
         }))
     }
 

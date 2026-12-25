@@ -119,6 +119,23 @@ class StartStepsTest {
         val names = (1..12).map { Backups.fileName("2026-10-${it.toString().padStart(2, '0')} 0900", "Weekly") }.shuffled()
         val gone = Backups.toDelete(names)
         assertEquals(listOf("2026-10-01 0900 Weekly.nmtbackup", "2026-10-02 0900 Weekly.nmtbackup"), gone)
+        // B109: two for one reason in one minute are both kept, and the older still goes first.
+        val one = names.first()
+        val two = Backups.freeName(one, listOf(one))
+        assertEquals(one, Backups.freeName(one, names - one))
+        assertEquals(one.removeSuffix(".nmtbackup") + "_2.nmtbackup", two)
+        assertEquals(one.removeSuffix(".nmtbackup") + "_3.nmtbackup", Backups.freeName(one, listOf(two, one)))
+        assertEquals(listOf(one), Backups.toDelete(listOf(two, one), keep = 1))
         assertEquals("2026-10-01 0900 Before 1.0.69 from 1.0.68.nmtbackup", Backups.fileName("2026-10-01 0900", "Before 1.0.69 (from 1.0.68)"))
+    }
+
+    /** B110. */
+    @Test
+    fun theVersionLastSeenOnlyRises() {
+        assertEquals("1.2.24", StartSteps.seen("1.2.24", "1.2.9"), "an older version opened over newer settings")
+        assertEquals("1.2.24", StartSteps.seen("1.2.9", "1.2.24"))
+        assertEquals("1.2.0", StartSteps.seen("1.2", "1.2.0"), "the same one, as it is written now")
+        assertEquals("1.0.0", StartSteps.seen("", "1.0.0"))
+        assertEquals("1.0.0", StartSteps.seen("nobody's", "1.0.0"), "what does not read is no version")
     }
 }

@@ -33,6 +33,12 @@ data class TakeEvent(
         const val INK_CLEAR = "INK_CLEAR"
         /** A moment the creator marked, for a chapter or a cut. */
         const val MARK = "MARK"
+        /** Another app took the microphone: from here on the take has no sound (B993). */
+        const val MIC_OFF = "MIC_OFF"
+        /** The microphone is this app's again. */
+        const val MIC_ON = "MIC_ON"
+        /** The take ended because the app went out of sight. */
+        const val LEFT = "LEFT"
     }
 }
 
@@ -147,11 +153,29 @@ object TakeTimeline {
         return out
     }
 
+    /** Frames a second as they are drawn: [fps], or a take's own 30 where a damaged one says none (B55). */
+    fun rate(fps: Int): Int = if (fps > 0) fps else 30
+
+    /** The parts of a take of [durationMs] with no sound because another app had the microphone, from and to in take ms. */
+    fun silences(events: List<TakeEvent>, durationMs: Long): List<Pair<Long, Long>> {
+        val out = ArrayList<Pair<Long, Long>>()
+        var since: Long? = null
+        for (e in events) when (e.kind) {
+            TakeEvent.MIC_OFF -> if (since == null) since = e.at
+            TakeEvent.MIC_ON -> {
+                since?.let { if (e.at > it) out += it to e.at }
+                since = null
+            }
+        }
+        since?.let { if (durationMs > it) out += it to durationMs }
+        return out
+    }
+
     /** How many frames a take of [durationMs] at [fps] is. */
-    fun frames(durationMs: Long, fps: Int): Int = ((durationMs * fps + 999) / 1000).toInt().coerceAtLeast(1)
+    fun frames(durationMs: Long, fps: Int): Int = ((durationMs * rate(fps) + 999) / 1000).toInt().coerceAtLeast(1)
 
     /** Frame [n]'s moment, in take ms. */
-    fun msOf(n: Int, fps: Int): Long = n * 1000L / fps
+    fun msOf(n: Int, fps: Int): Long = n * 1000L / rate(fps)
 }
 
 object TakeCodec {
@@ -160,5 +184,5 @@ object TakeCodec {
     fun encode(t: Take): String = json.encodeToString(Take.serializer(), t)
 
     /** A take, or null when the file does not read; unknown keys and kinds are skipped. */
-    fun decode(text: String?): Take? = text?.let { runCatching { json.decodeFromString(Take.serializer(), it) }.getOrNull() }
+    fun decode(text: String?): Take? = text?.let { runCatching { json.decodeFromString(Take.serializer(), it) }.getOrNull() }?.let { it.copy(fps = TakeTimeline.rate(it.fps)) }
 }

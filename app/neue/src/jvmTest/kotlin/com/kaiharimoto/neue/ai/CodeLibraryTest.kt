@@ -233,6 +233,14 @@ function main(args, ygo) { var out = {}; out['Ash, Maxx'] = 'hand trap'; out['Al
         val kept = CodeReading.read(files[CodeReading.path(deck, "opener")])!!
         assertEquals(listOf("engine" to 2, "hand trap" to 1), kept.counts)
         assertTrue(kept.words().startsWith("Ai's code (opener@1)"), kept.words())
+        // One in use by another name than its file says, as a sync may bring, leaves that one's reading as it is (B718).
+        val was = files[CodeReading.path(deck, "opener")]
+        files[CodePaths.version(deck, "closer", 1)] = files.getValue(CodePaths.version(deck, "opener", 1)).replace("'hand trap'", "'a trap'")
+        files[CodePaths.manifest(deck)] = CodeCodec.write(CodeManifest(mapOf("opener" to 1, "closer" to 1)))
+        assertFalse(lib.admitInUse(deck, "closer").isError)
+        assertFalse(lib.reading(deck, "closer", "{}").isError)
+        assertEquals(was, files[CodeReading.path(deck, "opener")])
+        assertEquals("closer", CodeReading.read(files[CodeReading.path(deck, "closer")])!!.name)
     }
 
     @Test

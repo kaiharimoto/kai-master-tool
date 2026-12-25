@@ -31,6 +31,7 @@ pub struct TakeLog {
     out: Vec<TakeEvent>,
     last: Option<PresenterView>,
     laser_at: i64,
+    silenced: bool,
 }
 
 /// Two places as Kotlin's `Pair` compares them: a float by `Float.compare`.
@@ -131,12 +132,24 @@ impl TakeLog {
         self.words(at, TakeEvent::MARK, text);
     }
 
+    /// `silenced(at, now)`: whether another app has the microphone, written down only as it changes.
+    pub fn silenced(&mut self, at: i64, now: bool) {
+        if std::mem::replace(&mut self.silenced, now) != now {
+            self.say(at, if now { TakeEvent::MIC_OFF } else { TakeEvent::MIC_ON });
+        }
+    }
+
+    /// `left(at)`: the app went out of sight, which ended the take.
+    pub fn left(&mut self, at: i64) {
+        self.say(at, TakeEvent::LEFT);
+    }
+
     fn ink(&mut self, at: i64, was: &[Vec<Point>], now: &[Vec<Point>], slide_changed: bool) {
         let unchanged = was.len() == now.len() && was.iter().zip(now).all(|(a, b)| same_stroke(a, b));
-        if unchanged {
+        if unchanged && !slide_changed {
             return;
         }
-        // A move to another slide takes the pen's lines with it on replay too.
+        // A move to another slide takes the pen's lines with it on replay too: any still shown are written again (B35).
         let from = if slide_changed { &[] } else { was };
         let Some((last, whole)) = from.split_last() else {
             for stroke in now {

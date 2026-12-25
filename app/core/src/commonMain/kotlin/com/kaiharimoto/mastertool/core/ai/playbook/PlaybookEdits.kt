@@ -79,7 +79,7 @@ object PlaybookEdits {
                 why != null -> said += "Entry ${i + 1} (“${play.title.take(60)}”) not kept: $why"
                 twin != null -> said += "Entry ${i + 1} (“${play.title.take(60)}”) is already ${twin.id}: update ${twin.id} instead, adding your source."
                 else -> {
-                    val id = "${play.kind.word}-${b.next}"
+                    val id = PlaybookIds.of(play, b.next)
                     b = b.copy(entries = b.entries + play.copy(id = id), next = b.next + 1)
                     changed += id
                     said += "Kept $id: ${play.title.take(80)}" + overflow(d)
@@ -115,12 +115,12 @@ object PlaybookEdits {
             confidence = draft.confidence?.let { stronger(old.confidence, it) } ?: old.confidence,
             updatedAt = now,
         )
-        refusal(merged, sourced)?.let { return Outcome(book, listOf("$id not updated: $it"), emptyList()) }
+        refusal(merged, sourced)?.let { return Outcome(book, listOf("${old.id} not updated: $it"), emptyList()) }
         // A run proves what it ran (step 0): an edit to the needs, steps, end board or going leaves the entry unproven.
         val rerun = merged.check != null && LinePrint.of(merged) != LinePrint.of(old)
         val kept = if (rerun) merged.copy(check = null) else merged
         val unproven = if (rerun) " Its steps changed, so the run that proved it no longer does: check it again." else ""
-        return Outcome(book.with(kept), listOf("Updated $id: ${kept.title.take(80)} (${kept.sources.size} source${if (kept.sources.size == 1) "" else "s"})" + overflow(draft) + unproven), listOf(id))
+        return Outcome(book.with(kept), listOf("Updated ${old.id}: ${kept.title.take(80)} (${kept.sources.size} source${if (kept.sources.size == 1) "" else "s"})" + overflow(draft) + unproven), listOf(old.id))
     }
 
     /**
@@ -131,7 +131,8 @@ object PlaybookEdits {
      */
     fun merge(book: Playbook, keep: String, fold: List<String>, now: Long): Outcome {
         val k = book.entry(keep) ?: return Outcome(book, listOf("No entry $keep."), emptyList())
-        val others = fold.filter { !it.equals(keep, ignoreCase = true) }.map { book.entry(it) ?: return Outcome(book, listOf("No entry $it."), emptyList()) }
+        // By the entries they are, not as they were typed: " line-1" is line-1, and folded into itself it was gone (B6).
+        val others = fold.map { book.entry(it) ?: return Outcome(book, listOf("No entry $it."), emptyList()) }.filter { it.id != k.id }
         if (others.isEmpty()) return Outcome(book, listOf("Name the entries to fold into $keep."), emptyList())
         others.firstOrNull { it.kind != k.kind }?.let { o ->
             return Outcome(book, listOf("${o.id} is a ${o.kind.word} and ${k.id} a ${k.kind.word}: only entries of one kind are folded together. Link them in their words instead."), emptyList())

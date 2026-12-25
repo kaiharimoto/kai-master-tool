@@ -46,6 +46,7 @@ import com.kaiharimoto.mastertool.core.duel.text.PileWords
 import com.kaiharimoto.mastertool.core.duel.text.PositionGlyphs
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutAnswers
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutAsk
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import kotlinx.serialization.json.JsonArray
@@ -211,7 +212,7 @@ internal object ParityDuelText {
     private val rollWords = listOf("roll", "dice", "die", "throw", "first", "second", "go first", "go second", "go 1", "go", "draw", "m1")
     /** Lines beside the lists of [ParityLines], each for a word no other line turns on. */
     private val turned = listOf(
-        "counter m1 2x", "counter m1 +2x lap", "counter m1 2 3", "counter m1 +1 -1 lap", "counter +2 lap", "c 2 3", "counter e1 -1", "counter m1 -1", "counter m1 +2 counters", "counter m1 +2 lap counters", "counter m1 -2 lap counter", "point om1 with m1", "point m1 with", "negate l2", "negate l2x", "negate cl", "negate cl2x", "negate chain 1", "negate chain link 1", "negate link1", "negate link 1",
+        "counter m1 2x", "counter m1 +2x lap", "counter m1 2 3", "counter m1 +1 -1 lap", "counter +2 lap", "c 2 3", "counter e1 -1", "counter m1 -1", "counter m1 +2 counters", "counter m1 +2 lap counters", "counter m1 -2 lap counter", "point om1 with m1", "point m1 with", "negate l2", "negate l2x", "negate cl", "negate cl2x", "negate chain 1", "negate chain link 1", "negate link1", "negate link 1", "negate l2147483647", "negate cl99999999999", "negate link l99999999999", "negate 99999999999", "counter m1 +99999999999", "counter m1 -99999999999 lap", "counter 99999999999", "c m1 2147483648", "g #99999999999", "t #2147483648",
         "resolve all in shortcut", "resolve by shortcuts", "resolve them by shortcut", "resolve all by shortcut", "resolve in shortcut", "h", "oh", "ogy", "oex", "odk", "oban", "e", "fz", "ofz", "e1", "e2", "lock (turn)", "lock (until the end of the turn)", "lock until chain", "lock made-up (until chain) only", "look 0", "peek -1", "mill 0", "mill -1", "draw 0", "look 99", "top 3", "excavate 0",
         "token attack-position", "token atk-pos sheep", "token atkpos", "token defense-position", "token def-pos", "token theirs", "token opp", "token opponent sheep", "token opponents m2", "token opponent's", "token sheep into m4", "token into m4", "token to om4", "token in their m4", "token 3 to m4", "token 2 their", "token 6", "token 0 sheep", "token 5", "token atk 5", "token sheep def 200 atk 100 m5", "token attack 5", "token defense 7", "token atk def", "token to", "token into sheep", "token 1 2", "token e1", "token s2", "token fz", "token theirs m4 atk",
         "random oh to top", "random oh spin", "random h to deck bottom", "random h to bottom", "random h bottom deck", "random h top deck", "random h bottom gy", "random bottom oh", "random top oh", "random k oh", "random h into extra", "random h onto deck", "random oh face-down banish", "random bd oh", "random ban oh", "random h1 h2 h3 to gy", "random 2 h1 h2 h3", "random h to ed", "random x h", "random deck", "random dk to hand", "random gy to hand", "random their hand to top", "random hand deck", "random h h1", "random 2 3 oh", "random kb oh", "random spin oh", "discard 2 random", "random send oh", "random mill dk", "random down h to ban", "random h to ban top",
@@ -885,6 +886,8 @@ internal object ParityDuelText {
             put("recent", JsonArray(listOf(0, 1, 3, 99).map { T.words(Spotlight.recent(history, it)) })); put("recent of three", T.words(Spotlight.recent(kept)))
             put("words", T.words(listOf(Spotlight.DO, Spotlight.ASK))); put("sizes", T.ints(listOf(Spotlight.MOST, Spotlight.HISTORY)))
             put("fresh", JsonArray(listOf("", "s h1", " ").map { state(Spotlight.State(it)) }))
+            put("reopened", JsonArray(starts.map { s -> JsonArray(Spotlight.Mode.entries.map { state(Spotlight.reopened(s, it)) }) }))
+            put("a hand's words", T.words(listOf(true, false).flatMap { listOf(HandWords.read(it), HandWords.roll(it, null), HandWords.roll(it, "Shift R")) } + listOf(0, 1, 2, 21).map(HandWords::steps)))
         })
     }
 

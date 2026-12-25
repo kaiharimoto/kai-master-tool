@@ -4,11 +4,13 @@
 
 mod art;
 mod centre;
+mod copies;
 mod items;
 mod memory;
 mod queue;
 mod seen;
 mod shelf;
+mod stores;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -21,7 +23,10 @@ use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_profile::DataRoot;
 
 use art::Art;
+use copies::Copies;
+pub(crate) use items::ASIDE;
 use items::{Changed, Items, Window};
+use stores::Stores;
 
 /// The library's mark taken off: what was agreed is no longer of it, and every place is met afresh, where nothing is deleted.
 ///
@@ -62,20 +67,21 @@ struct Who<'a> {
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
 /// only once all of it is done. What came is told beside it, whether it ended early or not: files put in place before another
 /// could not be fetched are there to be read. And how many edits here wait for an app that reads what came for them, and what
-/// went and came of the guides' artwork.
+/// went and came of the guides' artwork. And the broken copies of a device's list it was the first to go on without (`copies.rs`).
 fn run_once(
     place: &dyn SyncStore,
     at: &str,
     who: &Who<'_>,
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
-) -> (Result<SyncReport, SyncError>, Changed, usize, Art) {
+) -> (Result<SyncReport, SyncError>, Changed, usize, Art, Vec<String>) {
     let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
         Ok(items) => items,
-        Err(why) => return (Err(why), Changed::new(), 0, Art::default()),
+        Err(why) => return (Err(why), Changed::new(), 0, Art::default(), Vec::new()),
     };
-    let done = run(place, at, who, window, known, &items);
-    (done, items.changed.take(), items.waiting.get(), items.art.get())
+    let copies = Copies::of(place, who.root, (who.clock)());
+    let done = run(&copies, at, who, window, known, &items);
+    (done, items.changed.take(), items.waiting.get(), items.art.get(), copies.first_passed())
 }
 
 fn run(
@@ -103,21 +109,32 @@ fn met(
     items: &Items<'_>,
 ) -> Result<SyncReport, SyncError> {
     let mark = window.mark()?;
+    let set_aside = memory::aside(who.root).map_err(SyncError::Said)?;
     let mut state = memory::read(who.root, at, &mark, who.switched);
     let agreed = state.items.clone();
     if memory::resume(who.root, &mut state, at, &mark) {
         items.agrees.replace(Some(mark.clone()));
     }
+    let stores = Stores::begin(who.root, &state.items).map_err(SyncError::Said)?;
+    let afresh = stores.forget_lost(&mut state);
+    items.stores.replace(Some(stores));
     let clock = || (who.clock)();
     let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
     let (next, report) = engine.run(&state, known)?;
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
-    // The time alone is no reason to write it all again.
-    if next.items != agreed || state.last_sync == 0 {
+    // The time alone is no reason to write it all again; one that ended before all of it was written is.
+    let finished = memory::finished(who.root);
+    if next.items != agreed || state.last_sync == 0 || afresh || !Stores::settled(who.root, &agreed) || !finished {
         let again = crate::library::new_id();
-        memory::write(who.root, &next, at, &again).map_err(SyncError::Said)?;
-        window.mark_again(&mark, &again)?;
+        let marks = (mark.as_str(), again.as_str());
+        memory::write(who.root, &next, at, marks, &set_aside, || window.mark_again(&mark, &again))?;
+        let stores = items.stores.borrow();
+        stores
+            .as_ref()
+            .map_or(Ok(()), |stores| stores.write(who.root, &agreed, &next.items, !finished, stores::put_mark))
+            .map_err(SyncError::Said)?;
+        memory::finish(who.root, &again)?;
     }
     memory::settled(who.root);
     Ok(report)

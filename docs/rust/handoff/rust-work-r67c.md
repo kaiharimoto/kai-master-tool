@@ -205,9 +205,59 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   `tests/guide_walk.rs` (ignored), from `fixtures/ui/reader/browser.json`, which Kotlin's `GuideBrowserTest` writes with
   `NEUE_PARITY_WRITE=1`, and from the reader's `guide.json` through the app's own **HTML**. About ten minutes in Chromium.
 - **`tools/harness/guide.cjs`** takes `GUIDE_PAGES`, and so asks the Rust app's pages what it asks Kotlin's. The day Kotlin goes,
-  `browser.json` stays as it is, and `beside.py`, `GUIDE_KOTLIN` and the draft's job `kotlin` go.
+  `browser.json` stays as it is, and `beside.py`, `GUIDE_KOTLIN` and the workflow's job `kotlin` go.
 - **Held to Kotlin**: ten pages, byte for byte, after B890 and B891. The four `app-*` pages have no Kotlin page beside them: their
   pictures are JPEGs that each app makes with its own encoder.
-- **Run here in Chromium alone.** Firefox and WebKit are not on this machine and have never opened these pages: the draft
-  workflow, `tools/guide/guide-walk.yml`, is where they first would, and the walk may have to learn their ways. It has not run.
-- **Left**: B892. The walk lets such a name pass where the tile's label says it whole.
+- **Run here in Chromium alone.** Firefox and WebKit are not on this machine: `.github/workflows/guide-walk.yml` opens the pages in
+  them, on `claude/**` branches. Its first run (51736626119) told the walk two of Firefox's ways.
+- **Let pass**: the longest name of a card with no picture, cut in the deck's overview (B892). The rows under it say it whole.
+- **Then** B6, B7, B8, B660 and B892, in both apps: `docs/rust/BUGS.md` has each.
+- **After those** B841, B184, B12, B22, B158, B159, B893 and B894, in both apps. A refused step still stops the rest of a batch of
+  slide edits (B12), since a slide is named by its number and the later steps would land on the wrong one.
+- **A guide read on a phone** by drawn steps: 360 and 411 dp upright, lying down, letters to 200 %; the contents, the search, a
+  reference's sheet, a card, notes, ticks, a hand's answer, turning, Back. B895 to B898 are mended; B899 is kai's to choose.
+  Then what a finger writes, with 300 dp of keyboard upright and 220 lying down: B842 to B844, mended.
+  Not looked at: a real phone, a real keyboard, and Kotlin's window (its code was read, its parts are tested).
+- **The walk in Firefox and WebKit** (run 51769544029, before the mends): 6,865 things asked in each. Firefox gave one warning
+  129 times (B845, mended). WebKit gave 24 faults of one kind: it goes on listing the pulse of a cover's place-holder that is no
+  longer drawn. The walk now asks whether it is drawn. Both wait for the next run on a `claude/**` branch.
+- **B165 and B168**, mended in both apps. Android's note of the pictures missing is compiled and not run.
+- **B844's *Keep* and B843's other dialogs**, after the readers' answers: `SuggestionKeptTest`, `LowDialogTest`; `tests/reader.rs`, and
+  `Hands::low` for a dialog over a phone's keyboard, asked of the card picker, the replays, Memory, the Review Center and Shootout's
+  substitute. The other dialogs with lists of their own were read, not asked. `:table` was not compiled for the browser here.
+
+# The first stranger to `docs/rust/start/` (25 December)
+
+**What was built**, on a branch of this machine alone, after `tools/rewrite/after-the-switch.sh`: no. 112 of `docs/IMPROVEMENTS.md`, a cover
+between turns for two people at one computer. Two stored settings, the cover on the Duel page, two rows of its Table menu, `hot_seat` in Ai's
+`duel_setup`, four tests, three pictures, the kept answers. It worked by the pages alone; the release notes were not written. About an hour and
+a half, most of it waiting, on four cores:
+
+| Step | Took |
+| --- | --- |
+| The script that takes Kotlin out | 45 s |
+| Reading the first page and three areas, and finding the places in the code | 3 min |
+| `parity --words --lane stored-docs`, with xtask's first release build | 9 min |
+| The change and its own tests, passing | 7 min |
+| Every `duel_*` test (`duel_shots` is 2 to 3 of it) | 7 min |
+| The whole of `parity`, built and asked | 12 min, and twice for nothing: a time limit of mine, and a `git stash` under it |
+| `--write` of the five lanes it named | seconds |
+| The new pictures | 3 min a run, four runs |
+| `tools`, `tools_law`, `settings`, `sync`, `ai_tools` | 4 min |
+| Five of `neue-lanes`' laws; clippy over the workspace; the pages' laws | 1, 3 and 5 min |
+
+The build grew by about 3 GB.
+
+**What stopped me**
+
+- A new line in `shots.json` could not be drawn: a scene that reads its own kept words stopped where there are none. Mended in
+  `neue-pages/tests/common/mod.rs`.
+- `NEUE_ANSWERS_WRITE=1` writes every picture that differs, and one was red before I began (`spot-wrong` of `duel_shots`): it would have been
+  accepted with mine. The pages do not say to run the test first.
+- A setting inside another (`DuelPrefs`) takes neither step 2 nor 3 of "Add a setting", and its row was in the page's own menu.
+- **Clippy over the whole workspace found that `neue-app` had not built since my B168.** I had named the crates I thought I touched. The page
+  is right to ask for all of it.
+
+The whole list went to r713, whose pages they are.
+
+No. 112 as it was built is `docs/rust/handoff/cover-between-turns.patch`; its first lines say what it applies to and what it leaves out.

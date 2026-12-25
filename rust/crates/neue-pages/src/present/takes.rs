@@ -18,7 +18,7 @@ use std::time::Instant;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::present::present_model::Presentation;
-use neue_core::present::record::take::Take;
+use neue_core::present::record::take::{Take, TakeEvent};
 use neue_core::present::record::take_clock::TakeClock;
 use neue_core::present::record::take_log::{PresenterView, TakeLog};
 use neue_core::present::record::{chapters, encoder_pick, take_paths};
@@ -53,6 +53,8 @@ const OPENS_MS: u128 = 3_000;
 /// [`LAST_ROOM`]: a full disk loses more than a take.
 const ROOM: u64 = 500_000_000;
 const LAST_ROOM: u64 = 150_000_000;
+/// The note that another app has the microphone stands until it has not: longer than any take.
+const TAKEN_MS: i64 = 86_400_000;
 
 /// Milliseconds on a steady clock: the devices' threads and the window read the same one.
 pub type Steady = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -101,9 +103,9 @@ pub struct Recording {
     drawn: Drawn,
 }
 
-/// What the bar says of a take that changes by itself: the seconds left of the count-in, the seconds it has, and why its sound and
-/// its camera stopped.
-type Drawn = (Option<i32>, i64, Option<String>, Option<String>);
+/// What the bar says of a take that changes by itself: the seconds left of the count-in, the seconds it has, why its sound and
+/// its camera stopped, and whether another app has the microphone.
+type Drawn = (Option<i32>, i64, Option<String>, Option<String>, bool);
 
 /// A take's folder made.
 struct Begun {
@@ -273,7 +275,8 @@ impl Rendering {
         app.faces.also(Vec::new());
         let known = |(id, _): &(i32, i32)| Some((*id, app.builder.cards.by_id(CardId(*id))?.clone()));
         let cards = self.wants.iter().filter_map(known).collect();
-        let _ = self.props.send(Given::All(Box::new(Props { cards, art: art.into_iter().collect(), worn })));
+        let (art, list) = (art.into_iter().collect(), app.builder.list_worn());
+        let _ = self.props.send(Given::All(Box::new(Props { cards, art, worn, list })));
         self.lacks = None;
         false
     }
@@ -434,6 +437,11 @@ impl Recording {
     /// Why its sound stopped, while the take goes on.
     pub fn sound_stopped(&self) -> Option<String> {
         self.microphone.as_ref().filter(|_| self.sound)?.error()
+    }
+
+    /// Whether another app has the microphone, and the take is silent for as long.
+    pub fn silenced(&self) -> bool {
+        self.sound && self.microphone.as_ref().is_some_and(Microphone::silenced)
     }
 
     /// The seconds left of the count-in at `time`; all of them while it waits to begin. None once it records.
@@ -1115,7 +1123,7 @@ pub fn follow(app: &mut App) -> bool {
         return false;
     }
     if is_gone(app) {
-        left(app);
+        left_it(app);
         return true;
     }
     let (changed, notes) = app.with(|takes: &mut Takes, app| {
@@ -1131,7 +1139,11 @@ pub fn follow(app: &mut App) -> bool {
     for note in notes {
         app.notes.say(note);
     }
-    let full = app.held::<Takes>().and_then(|takes| takes.recording.as_ref()).is_some_and(|own| own.saved < 0);
+    let own = app.held::<Takes>().and_then(|takes| takes.recording.as_ref());
+    let (full, silenced) = (own.is_some_and(|own| own.saved < 0), own.is_some_and(Recording::silenced));
+    if !silenced {
+        app.notes.over(take_paths::TAKEN);
+    }
     if full {
         // Said as it is kept: one note takes the place of another.
         app.with(|takes: &mut Takes, _| takes.filled = true);
@@ -1206,6 +1218,8 @@ impl Takes {
                     let length = take_paths::length(take.duration_ms);
                     let words = if std::mem::take(&mut self.filled) {
                         format!("The disk is nearly full, so {} was stopped and kept: {length}", take.name)
+                    } else if take.events.iter().any(|event| event.kind == TakeEvent::LEFT) {
+                        format!("The app went out of sight, so {} was stopped and kept: {length}", take.name)
                     } else {
                         format!("{} kept: {length}. Render it from Takes", take.name)
                     };
@@ -1281,6 +1295,11 @@ impl Takes {
             Phase::Recording | Phase::Paused => {
                 let at = own.at(now);
                 own.log.observe(at, view(shown));
+                let silenced = own.silenced();
+                if silenced != own.drawn.4 {
+                    own.log.silenced(at, silenced);
+                    notes.extend(silenced.then(|| Note::new(take_paths::TAKEN).lasting(TAKEN_MS)));
+                }
                 if own.saved >= 0 && at - own.saved >= SAVES_MS {
                     self.save(app, now);
                 }
@@ -1289,7 +1308,7 @@ impl Takes {
         // The window is drawn for a second gone by, not for every piece of the sound.
         let Some(own) = &mut self.recording else { return changed };
         let filmed = self.camera.as_ref().filter(|_| own.pictures).and_then(|camera| camera.error());
-        let drawn = (own.count(app.time), own.at(now) / 1_000, own.sound_stopped(), filmed);
+        let drawn = (own.count(app.time), own.at(now) / 1_000, own.sound_stopped(), filmed, own.silenced());
         changed | (std::mem::replace(&mut own.drawn, drawn.clone()) != drawn)
     }
 
@@ -1329,7 +1348,7 @@ pub fn closing(app: &mut App) {
 pub fn out_of_sight(app: &mut App) {
     let holds = |t: &Takes| t.recording.is_some() || t.opening.is_some() || t.camera.is_some() || t.devices.is_some();
     if !app.held::<Takes>().is_some_and(holds) {
-        return left(app);
+        return left_it(app);
     }
     app.with(|takes: &mut Takes, app| {
         let now = (takes.steady)();
@@ -1350,6 +1369,20 @@ pub fn leaves_in(app: &App) -> Option<i64> {
 /// Whether the moment it waits for the app has gone by.
 fn is_gone(app: &App) -> bool {
     leaves_in(app) == Some(0)
+}
+
+/// The app gone out of sight: a take under way says that this is why it ended.
+fn left_it(app: &mut App) {
+    if app.held::<Takes>().is_some_and(|takes| takes.recording.is_some()) {
+        app.with(|takes: &mut Takes, _| {
+            let now = (takes.steady)();
+            if let Some(own) = &mut takes.recording {
+                let at = own.at(now);
+                own.log.left(at);
+            }
+        });
+    }
+    left(app);
 }
 
 /// It is gone: whatever takes hold is kept and let go of.
@@ -1380,7 +1413,7 @@ fn left(app: &mut App) {
 pub fn in_sight(app: &mut App) {
     if is_gone(app) {
         // The system held the app still meanwhile, so nothing here ended it.
-        left(app);
+        left_it(app);
     } else if app.held::<Takes>().is_some() {
         app.with(|takes: &mut Takes, _| takes.leaves = None);
     }

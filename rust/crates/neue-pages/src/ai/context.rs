@@ -6,14 +6,16 @@ use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget;
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::report::book::guide_facts::decimal;
+use neue_core::ai::trace::run_trace::{self, RunTrace};
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::panel;
 use super::state::AiState;
+use super::usage;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
@@ -26,6 +28,13 @@ const FRESH: &str = "ai:context:fresh";
 /// What a memory's Open begins with, then its place.
 const MEMORY: &str = "ai:context:memory:";
 
+/// `RUNS_SHOWN`: the runs listed, newest last.
+const RUNS_SHOWN: usize = 6;
+/// The slowest tools named under them (`TraceWords.slowest`).
+const SLOWEST: usize = 3;
+const KEPT: &str = "Kept on this device for two weeks, never a word of the conversation: Settings \u{203a} Diagnostics saves them to \
+                    send.";
+
 /// The least turns a summary is made of.
 const LEAST: usize = 4;
 
@@ -33,6 +42,8 @@ const LEAST: usize = 4;
 pub(super) struct Context {
     /// The memories by what they are called here, their kind, and how long each was as this opened, in UTF-16 units.
     memories: Vec<(&'static str, MemoryKind, i64)>,
+    /// The conversation's runs since the app opened, oldest first.
+    runs: Vec<RunTrace>,
     focus: String,
     writing: Option<Writing>,
 }
@@ -62,7 +73,10 @@ impl Context {
             text.map_or(0, |text| String::from_utf8_lossy(&text).encode_utf16().count() as i64)
         };
         let memories = memories(app).into_iter().map(|(label, kind, path)| (label, kind, long(&path))).collect();
-        Context { memories, focus: String::new(), writing: None }
+        let of = app.held::<AiState>().and_then(|ai| Some((&ai.session()?.id, ai.opened_at)));
+        let runs =
+            of.zip(app.folder.as_ref()).map(|((id, since), root)| usage::of(root, id, since)).unwrap_or_default();
+        Context { memories, runs, focus: String::new(), writing: None }
     }
 
     fn takes(&mut self, input: &Input<'_>) -> bool {
@@ -132,6 +146,22 @@ impl Context {
         labelled(kit, "What it remembers, read every time", rows.collect())
     }
 
+    /// Each run of this conversation, traced: rounds, tools, time, tokens and cost, never what was said. None where none was.
+    fn ran(&self, kit: &Kit) -> Option<Node> {
+        let before = self.runs.len().saturating_sub(RUNS_SHOWN);
+        let mut said: Vec<Node> =
+            self.runs[before..].iter().map(|run| kit.words(&run_trace::run_words(run), false, false)).collect();
+        if before > 0 {
+            said.push(kit.words(&format!("{before} before these."), false, true));
+        }
+        let slowest = run_trace::slowest(&self.runs, SLOWEST);
+        if !slowest.is_empty() {
+            said.push(kit.words(&format!("Slowest tools: {}", slowest.join(" \u{b7} ")), false, true));
+        }
+        said.push(kit.words(KEPT, false, true));
+        (!self.runs.is_empty()).then(|| labelled(kit, "Its runs since the app opened", said))
+    }
+
     fn room(&self, kit: &Kit, ai: &AiState, s: &AiSession) -> Node {
         let (said, caret) = parts::written(self.writing.as_ref(), FOCUS, &self.focus);
         let field = kit.field_typed(said, Some("Make room"), "What a summary must keep (optional)", caret, None);
@@ -149,7 +179,8 @@ impl Context {
             does("Clear old tool results", CLEAR, !results || cleared, "No tool results to clear"),
             does("Start fresh with a summary", FRESH, busy || s.turns.is_empty(), "Answering"),
         ];
-        let ways = Node::row(kit.px((tokens().grid.unit * 2) as f32), Bias::START, ways);
+        // On a phone they go on to a second line, or the last is cut to "Start f…".
+        let ways = Node::flow(kit.px((tokens().grid.unit * 2) as f32), Along::Start, 0, ways);
         let about = "Compact summarises all but the last few exchanges. Clearing cuts old tool results short, which costs \
                      nothing. A fresh start keeps only a summary.";
         let parts = vec![
@@ -226,6 +257,7 @@ impl Dialog for Context {
             spent.push_str(&format!(" \u{b7} about ${}", decimal(cost, 2)));
         }
         parts.push(labelled(kit, "Spent in this conversation", vec![kit.words(&spent, false, false)]));
+        parts.extend(self.ran(kit));
         Some(form(kit, parts))
     }
 

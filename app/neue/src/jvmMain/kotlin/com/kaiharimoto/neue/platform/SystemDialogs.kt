@@ -7,6 +7,8 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import javax.swing.JFileChooser
+import javax.swing.JOptionPane
+import javax.swing.Timer
 
 /**
  * The system's file dialogs, every one the desk opens (kai's crash on 1.2.15, Windows: Attach a picture in Ai's chat).
@@ -34,6 +36,17 @@ internal object SystemDialogs {
         File(dialog.directory, name)
     }
 
+    /** Words in a window of their own, before the app has one: until they are read, or for [ms] at the most. */
+    fun say(title: String, words: String, ms: Int) {
+        runCatching {
+            EventQueue.invokeAndWait {
+                val dialog = JOptionPane(words, JOptionPane.INFORMATION_MESSAGE).createDialog(title)
+                Timer(ms) { dialog.dispose() }.apply { isRepeats = false }.start()
+                dialog.isVisible = true
+            }
+        }
+    }
+
     /** Where to save [name], or null when the dialog is closed. */
     suspend fun save(title: String, name: String): File? = shown {
         val dialog = FileDialog(null as Frame?, title, FileDialog.SAVE).apply {
@@ -43,6 +56,19 @@ internal object SystemDialogs {
         val chosen = dialog.file ?: return@shown null
         File(dialog.directory, chosen)
     }
+
+    /**
+     * [chosen] with the [kind] its name was typed without. The dialog asked about the name as it was typed, so one completed here
+     * never falls on a file that is there: it takes a number (B88).
+     */
+    fun ofKind(chosen: File, kind: String): File =
+        if (kind.isEmpty() || chosen.name.endsWith(".$kind", ignoreCase = true)) {
+            chosen
+        } else {
+            generateSequence(1) { it + 1 }
+                .map { n -> File(chosen.parentFile, if (n == 1) "${chosen.name}.$kind" else "${chosen.name} ($n).$kind") }
+                .first { !it.exists() }
+        }
 
     /**
      * A folder: on macOS the system's own, `FileDialog` asked for folders; elsewhere Swing's chooser set to folders, since

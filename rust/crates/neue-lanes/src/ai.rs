@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::ai::agent_loop::{
     self, AgentEvent, AgentLoop, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest,
 };
@@ -17,13 +18,13 @@ use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::tool_spec::{self, SchemaBuilder, ToolGroup, ToolSpec};
 use neue_core::ai::trace::run_trace::{self, Ending, RunTrace, RunTracer, Traced};
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream, ThinkSplitter};
-use neue_core::ai::wire::{anthropic_models, unreachable, wire_dialect};
+use neue_core::ai::wire::unreachable::{self, NoList};
+use neue_core::ai::wire::{anthropic_models, wire_dialect};
 use neue_core::ai::{ai_modes, ai_tools, claude_tools, crew_tools, tool_tiers, withheld};
 use neue_core::ai::{compaction, context_windows, operator_words};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, double_bits, near};
 use serde_json::{Map, Value, json};
 
@@ -596,6 +597,7 @@ fn event_json(e: &AgentEvent) -> Value {
         AgentEvent::ToolDone(r) => {
             json!({ "k": "ToolDone", "result": part_written(&Part::ToolResult(r.clone())), "pictures": r.pictures.len() })
         }
+        AgentEvent::Taken(left) => json!({ "k": "Taken", "left": left }),
         AgentEvent::ToolSeen { name, summary } => json!({ "k": "ToolSeen", "name": name, "summary": summary }),
         AgentEvent::Round { usage, measured, served } => {
             json!({ "k": "Round", "usage": usage_written(usage), "measured": measured, "served": served })
@@ -632,6 +634,10 @@ fn backend_event(o: &Value) -> BackendEvent {
             auth: flag(o, "auth"),
             retryable: flag(o, "retryable"),
         },
+        "taken" => {
+            BackendEvent::Taken(o.get("left").and_then(Value::as_u64).map_or(0, |n| usize::try_from(n).unwrap_or(0)))
+        }
+        "spent" => BackendEvent::Spent(kotlinx::decode(text(o, "usage"), &SESSION_JSON).expect("usage reads")),
         "delivered" => BackendEvent::Delivered(kotlinx::decode(text(o, "turn"), &SESSION_JSON).expect("a turn reads")),
         other => panic!("no backend event {other:?}"),
     }
@@ -864,6 +870,7 @@ pub(crate) fn backend_json(e: &BackendEvent) -> Value {
             "text": text,
             "served": served,
         }),
+        BackendEvent::Spent(_) | BackendEvent::Taken(_) => panic!("no provider's stream says it"),
         BackendEvent::Delivered(t) => json!({ "k": "Delivered", "turn": turn_written(t) }),
         BackendEvent::Failed { message, auth, retryable } => {
             json!({ "k": "Failed", "message": message, "auth": auth, "retryable": retryable })
@@ -1008,6 +1015,14 @@ pub fn ai_wire(input: &Value) -> Value {
                 "said": unreachable::say(url, opt_text(input, "message"), opt_text(input, "kind")),
                 "host": unreachable::host(url),
             })
+        }
+        "keyTried" => {
+            let none = NoList {
+                status: input["status"].as_u64().map(|n| u16::try_from(n).expect("a status")),
+                message: text(input, "message").to_string(),
+                kind: opt_text(input, "kind").map(str::to_string),
+            };
+            json!(unreachable::key_tried("https://api.made-up.example/v1", &none))
         }
         "withheld" => {
             let said = text(input, "text");

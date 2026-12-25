@@ -75,9 +75,11 @@ fn random_looks_count_as_every_order_dealt_says() {
             |c: CardId| usize::try_from(c.0 - 900_000_001).ok().and_then(|i| NAMES.get(i)).map(|n| (*n).to_string());
         let q =
             HandGoal { id: "q".into(), name: String::new(), hand_size: 5, asks: vec![], condition: condition.clone() };
-        let odds =
-            goal_count::odds(&q, Over { main: &main, groups: &DeckGroups::default(), name: &name, searchers: None })
-                .unwrap_or_else(|e| panic!("{condition}: {e}"));
+        let odds = goal_count::odds(
+            &q,
+            Over { main: &main, groups: &DeckGroups::default(), name: &name, searchers: None, known: None },
+        )
+        .unwrap_or_else(|e| panic!("{condition}: {e}"));
         for (hand, said) in [(5_usize, odds.first), (6, odds.second)] {
             let (mut met, mut all) = (0_u32, 0_u32);
             orders(&mut deck.clone(), 0, &mut |o| {

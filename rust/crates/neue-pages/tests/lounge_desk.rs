@@ -272,7 +272,7 @@ fn closing_says_goodbye_and_keeps_the_duel() {
     roll(&mut t, &mira);
     mira.told();
     t.click("duel:bar:table");
-    t.choose("The Lounge\u{2026}");
+    t.choose("The Lounge's lobby\u{2026}");
     t.click("loungedesk:close");
     let (told, gone) = mira.told();
     assert!(gone && matches!(told.last(), Some(LoungeWire::Rejected(r)) if r.reason == "kai closed the Lounge"));
@@ -321,6 +321,19 @@ fn a_token_is_kept_and_taken_away(t: &mut Table, secrets: &Secrets) {
     t.window.hands.dispatch(Input::Key("backspace", false, false, false));
     t.window.settled();
     assert!(t.window.has("settings:lounge:token:remove") && center(t).has_token);
+    // One that cannot be kept stays in its box, and the one before it works still (B1012).
+    let at = t.window.dir.path().join("data/secrets");
+    let aside = t.window.dir.path().join("aside");
+    std::fs::rename(&at, &aside).unwrap();
+    std::fs::write(&at, b"in the way").unwrap();
+    let other = "eyJhIjoiYyJ9eyJhIjoiYyJ9eyJhIjoiYyJ9";
+    typed(t, "settings:lounge:token", other);
+    t.window.click("settings:lounge:token:save");
+    assert!(t.window.mentions("The keys file could not be") && center(t).has_token, "{:?}", t.window.said());
+    std::fs::remove_file(&at).unwrap();
+    std::fs::rename(&aside, &at).unwrap();
+    t.window.click("settings:lounge:token:save");
+    assert_eq!(secrets.get(TUNNEL).as_deref(), Some(other));
 }
 
 #[test]
@@ -332,6 +345,37 @@ fn its_dialog_does_not_open_it_without_a_passcode() {
     t.click("duel:setup:where:3");
     let open = t.window.hands.page.presses().into_iter().find(|(press, _)| press.name == "loungedesk:open").unwrap().0;
     assert!(open.off && open.reason.as_deref() == Some("Set a passcode first"));
+}
+
+/// B1012: "Saved" stood beside a passcode that could not be kept.
+#[test]
+fn a_passcode_that_cannot_be_kept_is_not_called_saved() {
+    let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
+    let root = t.window.hands.app.folder.clone().unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), Secrets::new(root.clone(), None));
+    t.window.go(PageId::Settings);
+    t.window.click("settings:find");
+    t.window.hands.dispatch(Input::Typed("passcode"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    let why = "The passcode could not be kept: ";
+    let saves = |t: &mut Table, kept: bool| {
+        typed(t, "settings:lounge:passcode", "a-quiet-night");
+        t.window.click("settings:lounge:passcode:save");
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while center::has_passcode(&t.window.hands.app) != kept || t.window.says("Closed") != kept {
+            assert!(std::time::Instant::now() < until, "{:?}", t.window.said());
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            t.window.settled();
+        }
+        assert!(kept || t.window.mentions(why));
+        assert_eq!(t.window.mentions("Saved."), kept, "{:?}", t.window.said());
+    };
+    // A file stands where the keys' folder goes.
+    root.write("secrets", b"in the way").unwrap();
+    saves(&mut t, false);
+    root.remove_file("secrets").unwrap();
+    saves(&mut t, true);
 }
 
 /// What Ai may read and write a day at the tables; a number kept from elsewhere stands among those offered.
@@ -686,4 +730,19 @@ fn the_log_of_a_room_talks_to_ai() {
     until(&mut t, "its answer", |t| part(t, "(to you) Heard: kai asks: And my hand?"));
     assert!(t.window.says("kai (just Ai): And my hand?"));
     assert!(talk(&mira).iter().all(|text| !text.contains("my hand")), "nobody else hears of it");
+}
+
+/// Ai is let in and kept out from the table itself, where the room's page is not on show (B367).
+#[test]
+fn the_table_menu_lets_ai_into_the_room_and_keeps_it_out() {
+    let (mut t, _door, mira, _kim) = dealt();
+    let _script = connected(&mut t.window.hands.app);
+    roll(&mut t, &mira);
+    for (label, there) in [("Let Ai into this room", true), ("Keep Ai out of this room", false)] {
+        t.click("duel:bar:table");
+        assert!(t.window.menu().iter().any(|row| row.contains("lobby")), "{:?}", t.window.menu());
+        t.choose(label);
+        tick(&mut t);
+        assert_eq!(client(&t).room().expect("still in it").ai, there, "{label}: {:?}", client(&t).problem);
+    }
 }

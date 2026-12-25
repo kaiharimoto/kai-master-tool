@@ -175,6 +175,9 @@ class SeminarFixtureTest {
         repeat(6) { delay(5); Snapshot.sendApplyNotifications() }
     }
 
+    /** Told at every turn, as the window tells it, until [so]. */
+    private suspend fun until(so: () -> Boolean) = withTimeout(10_000) { while (!so()) { Snapshot.sendApplyNotifications(); yield() } }
+
     private suspend fun does(h: NeueHolders, step: JsonObject) {
         val b = h.builder
         fun of(n: JsonElement) = DeckToolScenes.cards[n.jsonPrimitive.int - 1]
@@ -199,9 +202,11 @@ class SeminarFixtureTest {
                 check(h.duel.act(listOf(action), step.getValue("by").jsonPrimitive.int)) { "$what: ${h.duel.problem}" }
             }
             "undo" -> h.duel.undo()
-            "new" -> b.newDeck()
-            // Told at every turn, as the window tells it: the deck standing here is saved first, and takes an id by it.
-            "load" -> { b.load(DECK); withTimeout(10_000) { while (b.deckId != DECK) { Snapshot.sendApplyNotifications(); yield() } } }
+            // The deck standing here is saved before a new one, or an id, is there.
+            "new" -> { b.newDeck(); until { b.deckId == null } }
+            "save" -> { b.save(quiet = true); until { b.deckId != null } }
+            "called" -> b.rename(what.jsonPrimitive.content)
+            "load" -> { b.load(DECK); until { b.deckId == DECK } }
             else -> error("no step $kind")
         }
     }

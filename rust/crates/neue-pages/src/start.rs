@@ -100,12 +100,45 @@ fn nothing_seen() -> StartPrefs {
     neue_core::kotlinx::constant("{}")
 }
 
+/// `artUnanswered`: whether the step about every card's picture is still to be answered on this device. The setting is on from the
+/// start, as it always was, so what tells a yes from a question nobody has answered is the step itself: while it is still to be
+/// offered nothing is fetched, and leaving it in any way but by its yes turns the setting off. Whoever updates past it goes on.
+pub fn art_unanswered(app: &App) -> bool {
+    let settings = app.settings();
+    if !settings.hd_art || settings.start.done.iter().any(|done| done == StartStep::Art.id()) {
+        return false;
+    }
+    // Of the other steps nothing matters here, so nothing is asked of what they are about.
+    let state = StartState {
+        has_decks: false,
+        sync_on: true,
+        ai_enabled: false,
+        ai_connected: false,
+        art_settled: art_library::told(app).is_some_and(|art| art.count.complete()),
+        voice_ready: true,
+        world_ready: true,
+        rules_chosen: true,
+        record_ready: true,
+        lounge_ready: true,
+        seminar_ready: true,
+    };
+    let due = steps::pending_in(&app.version, &settings.start, &state, |step| Some(arrived(step)));
+    due.contains(&StartStep::Art)
+}
+
+/// `artPutOff`: the step left with no yes to it. One already agreed to goes on.
+fn art_put_off(app: &mut App) {
+    if art_unanswered(app) {
+        app.update_settings(|s| s.hd_art = false);
+    }
+}
+
 /// `offerStart(again)`: the steps that are due shown over the window; with none, this version is simply seen. `again`: every
 /// step not settled, whatever was skipped before.
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step))).unwrap_or_default();
+    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step)));
     if due.is_empty() {
         seen(app);
     } else {
@@ -167,11 +200,18 @@ pub(crate) fn follow(app: &mut App) -> bool {
     true
 }
 
-/// This version counts as seen from now on.
+/// This version counts as seen from now on, unless a newer one was here.
 fn seen(app: &mut App) {
-    if app.settings().start.seen != app.version {
-        let version = app.version.clone();
+    let version = steps::seen(&app.settings().start.seen, &app.version);
+    if app.settings().start.seen != version {
         app.update_settings(|s| s.start.seen = version);
+    }
+}
+
+/// `step` is never offered again.
+fn mark_done(app: &mut App, step: StartStep) {
+    if !app.settings().start.done.iter().any(|done| done == step.id()) {
+        app.update_settings(|s| s.start.done.push(step.id().to_string()));
     }
 }
 
@@ -244,9 +284,10 @@ impl Setup {
     fn next(&mut self, app: &mut App) -> After {
         self.writing = None;
         let step = self.step();
-        if !app.settings().start.done.iter().any(|done| done == step.id()) {
-            app.update_settings(|s| s.start.done.push(step.id().to_string()));
+        if step == StartStep::Art {
+            art_put_off(app);
         }
+        mark_done(app, step);
         if self.at + 1 < self.steps.len() {
             self.at += 1;
             self.meets(app);
@@ -258,6 +299,7 @@ impl Setup {
 
     /// `startEnded()`: what was asked for from inside it opens on the builder.
     fn over(&self, app: &mut App) {
+        art_put_off(app);
         seen(app);
         if self.past {
             app.go(PageId::Builder, Some(legality::TITLE.to_string()));
@@ -573,7 +615,7 @@ impl Sheet<'_> {
                     self.action(PYTHON, "Allow Python", false),
                     self.action(NEXT_TOO, "JavaScript is enough", false),
                 ]),
-                self.quiet("Change it any time in Settings \u{203a} Ai World."),
+                self.quiet("Change it any time in Settings \u{203a} Runs & usage."),
             ],
         )
     }
@@ -613,7 +655,7 @@ impl Sheet<'_> {
             self.action(NEXT_TOO, "Later", false),
         ]));
         parts.push(self.quiet(
-            "The address friends open and Cloudflare's tunnel are in Settings \u{203a} The Lounge; docs/LOUNGE.md walks \
+            "The address friends open and Cloudflare's tunnel are in Settings \u{203a} Lounge hosting; docs/LOUNGE.md walks \
              through them. Open it from Duel \u{203a} New duel \u{203a} The Lounge.",
         ));
         self.column(16.0, parts)
@@ -757,6 +799,8 @@ impl Dialog for Setup {
                     }
                 }
                 ART_ALL => {
+                    // The yes first: nothing is fetched while the step is not answered (`artAgreed`).
+                    mark_done(app, StartStep::Art);
                     art_library::download_all(app);
                     return self.next(app);
                 }

@@ -284,7 +284,7 @@ class MapperTraining(private val h: NeueHolders) {
         curves = TrainCurves()
         progress = null
         note(by, what)
-        DiagnosticLog.event("Mapper training: $what on ${deck.name.ifBlank { id }} by $by")
+        DiagnosticLog.event("Mapper training: $what on deck $id by $by")
         job = scope.launch {
             try {
                 val outcome = withContext(Dispatchers.Default) {
@@ -301,7 +301,7 @@ class MapperTraining(private val h: NeueHolders) {
                 throw e
             } catch (e: Exception) {
                 said = "The round failed: ${e.message ?: e::class.simpleName}"
-                DiagnosticLog.event("Mapper training failed: ${Background.words(e)}")
+                DiagnosticLog.event("Mapper training failed: ${DiagnosticLog.fault(e)}")
             } finally {
                 running = false
                 job = null

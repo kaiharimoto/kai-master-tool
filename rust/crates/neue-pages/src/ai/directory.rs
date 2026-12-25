@@ -69,7 +69,7 @@ pub(super) fn is_kept(root: &DataRoot, id: &str) -> bool {
 
 /// A conversation kept as Kotlin keeps it.
 pub(super) fn keep(root: &DataRoot, session: &AiSession) -> Result<(), String> {
-    let text = kotlinx::encode(session, &SESSION_JSON).map_err(|why| format!("{why:?}"))?;
+    let text = kotlinx::encode(session, &SESSION_JSON).map_err(|why| format!("{why}"))?;
     root.create_dir(SESSIONS).map_err(|why| why.to_string())?;
     root.write(&file(&session.id), text.as_bytes()).map_err(|why| why.to_string())
 }

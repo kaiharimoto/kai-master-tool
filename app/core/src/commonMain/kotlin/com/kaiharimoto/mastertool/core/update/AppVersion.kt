@@ -4,8 +4,9 @@ package com.kaiharimoto.mastertool.core.update
  * A released version, as it appears in a git tag or in `versionName`.
  *
  * Deliberately lenient: release tags get typed by hand and turn up as `v1.2.3`,
- * `1.2.3`, `1.2` or `1.2.3-beta.1`. Anything unparseable compares as "older than
- * everything" so a malformed tag can never masquerade as an update.
+ * `1.2.3`, `1.2` or `1.2.3-beta.1`. Anything unparseable compares as version `0`:
+ * older than every release (though not than `0.0.0-dev`), so a malformed tag can
+ * never masquerade as an update.
  */
 data class AppVersion(
     val numbers: List<Int>,
@@ -66,8 +67,11 @@ data class AppVersion(
             // `v1.2.3`, `1.2.3`, `1.2`, `1.2.3-beta.1` all still parse, and a
             // trailing oddity like `1.2.3rc` still yields 1.2. What no longer
             // parses is a segment that merely *begins* with a digit.
+            //
+            // A segment of digits too long to be a number makes the whole of it no version (B108): it threw, and one
+            // such tag among the releases stopped the look for a newer version, so none was offered at all.
             val numbers = numericPart.split('.')
-                .map { part -> if (part.isNotEmpty() && part.all(Char::isDigit)) part.toInt() else null }
+                .map { part -> if (part.isNotEmpty() && part.all(Char::isDigit)) part.toIntOrNull() ?: return UNKNOWN else null }
 
             // A version is only usable if it starts with at least one number.
             if (numbers.isEmpty() || numbers.first() == null) return UNKNOWN

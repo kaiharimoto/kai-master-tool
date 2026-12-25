@@ -108,7 +108,7 @@ impl Of<'_> {
             let grouped = deck.group_of(id).is_some_and(|group| focus.groups.iter().any(|it| it == group));
             focus.all || focus.cards.contains(&id) || grouped
         };
-        let cards = deck.distinct().into_iter().filter_map(|id| Some((self.card(id)?.clone(), on(id)))).collect();
+        let cards = deck.distinct().into_iter().filter_map(|id| Some((id, self.card(id)?.clone(), on(id)))).collect();
         holds.push(form.cards(cards, |app, id| {
             app.with(|present: &mut Presentations, _| actions::toggle_focus(present, id));
         }));

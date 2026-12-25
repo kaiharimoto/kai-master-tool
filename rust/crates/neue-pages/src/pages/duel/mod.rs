@@ -112,8 +112,6 @@ pub(crate) struct Duel {
     conceding: bool,
     /// The turn of the log whose battle's chip was let go.
     battle_let_go: Option<u64>,
-    /// The log stands in the one rail there is room for.
-    log_tab: bool,
     /// Where the pointer is, in the window's pixels; none for a finger, or out of the page.
     at: Option<(f32, f32)>,
     /// How far the clock the page is given is ahead of the wall's.
@@ -214,7 +212,7 @@ impl Duel {
         table::draw(&view, &mut layers);
         around::opening(&view, &mut layers);
         let (mut corners, mut nodes) = (vec![(0, 0)], vec![layers.stacked()]);
-        for (corner, node) in around::round(&view, size, self.log_tab) {
+        for (corner, node) in around::round(&view, size, duels.log_tab) {
             corners.push(corner);
             nodes.push(node);
         }
@@ -561,8 +559,8 @@ impl Duel {
                 self.on_table(app, |_, _, duels| duels.annotate(&words));
             }
             Wrote::Done if writing.name == log::SAY => self.on_table(app, |page, app, duels| {
-                if let Some(writing) = &mut page.writing {
-                    log::submit(app, duels, writing);
+                if page.writing.as_mut().is_some_and(|writing| log::submit(app, duels, writing)) {
+                    page.writing = None;
                 }
             }),
             Wrote::Done => {
@@ -657,7 +655,7 @@ impl Duel {
             spotlight::FIELD => {}
             _ => {
                 if let Some(tab) = name.strip_prefix(around::TAB) {
-                    self.log_tab = tab == "1";
+                    duels.log_tab = tab == "1";
                 } else if let Some(at) = name.strip_prefix(spotlight::ROW).and_then(|n| n.parse().ok()) {
                     duels.spot_choose(app, at);
                 } else if let Some(at) = name.strip_prefix(spotlight::RECENT).and_then(|n| n.parse().ok()) {
@@ -676,7 +674,7 @@ impl Duel {
 
     /// What is pressed in the replay's bar is done. Whether it was any of it.
     fn on_replay(&mut self, app: &mut App, duels: &mut Duels, name: &str) -> bool {
-        match replay_bar::chose(duels, name) {
+        match replay_bar::chose(app, duels, name) {
             None => return false,
             Some(replay_bar::Asked::Nothing) => {}
             Some(replay_bar::Asked::Solve) => solve::open(app, duels),
@@ -713,7 +711,7 @@ impl Duel {
             bar::REDO => duels.redo(),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
             bar::LOG if app.builder.form.phone() => {
-                duels.drawer = if duels.drawer == Some(Drawer::Log) { None } else { Some(Drawer::Log) };
+                duels.toggle_log();
             }
             bar::LOG => app.update_settings(|s| s.duel.log_shown = !s.duel.log_shown),
             bar::FULL => app.run(DeskAction::Immersive),
@@ -727,7 +725,7 @@ impl Duel {
 
     fn write_in_log(&mut self, app: &App, duels: &Duels) {
         let shown = duels.layout.borrow().as_ref().is_some_and(|l| l.log.is_some());
-        let tabbed = duels.layout.borrow().as_ref().is_some_and(|l| l.log_in_inspector && self.log_tab);
+        let tabbed = duels.layout.borrow().as_ref().is_some_and(|l| l.log_in_inspector && duels.log_tab);
         let drawer = duels.drawer == Some(Drawer::Log);
         // The box is written in only where it is on the page.
         if shown || tabbed || drawer {

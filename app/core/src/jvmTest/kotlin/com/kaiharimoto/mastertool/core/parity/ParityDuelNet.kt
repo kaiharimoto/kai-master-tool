@@ -203,7 +203,7 @@ internal object ParityDuelNet {
                 val was = g.record()
                 val entries = was.entries.mapIndexed { k, e -> if (k == was.entries.size / 2) e.copy(by = net?.let { Provenance(by = Provenance.PERSON, net = it) }) else e.copy(by = e.by?.copy(net = false)) }
                 val made = ids.map { DuelCodec.encode(was.copy(header = was.header.copy(id = it), entries = entries)) }
-                add(ParityCase("played over a network, a move's word $net: $name", buildJsonObject { put("op", "networked"); put("records", T.words(made)) }, T.words(made.map { "${NetReplay.networked(DuelGame.of(DuelCodec.decode(it)!!))}" } + listOf(NetReplay.LEFT, NetReplay.id(1_790_000_000_000L)))))
+                add(ParityCase("played over a network, a move's word $net: $name", buildJsonObject { put("op", "networked"); put("records", T.words(made)) }, T.words(made.map { DuelGame.of(DuelCodec.decode(it)!!) }.map { "${NetReplay.networked(it)} ${NetReplay.keepsLeft(it)} ${NetReplay.keepsLeft(it, it.cursor)}" } + listOf(NetReplay.LEFT, NetReplay.id(1_790_000_000_000L)))))
             }
             val tables = listOf(PairCode.Table("192.0.2.7", 47_380, 4_660), PairCode.Table("0.0.0.0", 1, 0), PairCode.Table("255.255.255.255", 65_535, 65_535), PairCode.Table("192.0.2.7", 0, 1), PairCode.Table("192.0.2.7", 65_536, 1), PairCode.Table("192.0.2", 1, 1), PairCode.Table("192.0.2.256", 1, 1), PairCode.Table("192.0.x.2.7", 80, -1), PairCode.Table("+1.02.3.4", 80, 65_536 + 5), PairCode.Table("", 80, 1), PairCode.Table("1.2.3.4.5", 80, 1)) +
                 (1..30).map { PairCode.Table("${r.below(256)}.${r.below(256)}.${r.below(256)}.${r.below(256)}", 1 + r.below(65_535), r.below(65_536)) }
@@ -331,6 +331,8 @@ internal object ParityDuelNet {
                 val few = some(all, 16).flatMap { r -> naming(seat, r, mine) }
                 add(resolved("a guest's moves: $name, seat $seat", g, seat, (if ("leak" in name || "other" in name) every else emptyList()) + few + plain(seat, g.state.cards.size)))
             }
+            val numbered = A.game(T.main)
+            for (seat in 0..1) add(resolved("a guest's token and lock that bring numbers, seat $seat", numbered, seat, listOf(listOf(DuelAction.Token(seat, T.zone(seat, ZoneKind.MONSTER, 4), uid = 7), DuelAction.Lock(seat, "x", id = 9)), listOf(DuelAction.Token(seat, T.zone(7, ZoneKind.MONSTER, 4), name = "Made-up")))))
             for ((name, g) in tables) for (seat in 0..1) {
                 add(late("a move that comes late: $name, seat $seat", g, seat))
                 add(settled("a card its player does not know: $name, seat $seat", g, seat))

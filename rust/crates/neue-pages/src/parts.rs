@@ -5,7 +5,7 @@ use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
 use neue_core::siding::deck_siding::counted;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::text::Caret;
@@ -26,9 +26,22 @@ pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
     headed_under(kit, app, room, HEADED)
 }
 
-/// The same for a page whose actions need more of the bar: on the page under `least` dp.
+/// The same for a page whose actions need more of the bar: on the page under `least` dp, and more as the letters are larger.
 pub(crate) fn headed_under(kit: &Kit, app: &App, room: Room, least: f32) -> bool {
-    app.builder.form.phone() || (room.width as f32 / kit.density) < least
+    app.builder.form.phone() || (room.width as f32 / kit.density) < least * kit.text_scale
+}
+
+/// `EndsOrLines`: `start` at one end of a line `width` pixels wide and `end` at the other, `middle` in what they leave; where
+/// they do not both fit, `end` has a line of its own under it.
+pub(crate) fn ends(kit: &Kit, width: i32, gap: i32, start: Vec<Node>, middle: Node, end: Vec<Node>) -> Node {
+    let (start, end) = (Node::row(gap, Bias::CENTER, start), Node::row(gap, Bias::CENTER, end));
+    let across = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+    if across(&start) + across(&end) + 2 * gap <= width {
+        return Node::row(gap, Bias::CENTER, vec![start, middle.weighted(1.0, true), end]).with(Modifier::FillMaxWidth);
+    }
+    let under = Node::stack((Bias::END, Bias::CENTER), vec![end]).with(Modifier::FillMaxWidth);
+    let above = Node::row(gap, Bias::CENTER, vec![start, middle.weighted(1.0, true)]).with(Modifier::FillMaxWidth);
+    Node::column(kit.px(tokens().grid.unit as f32), Bias::START, vec![above, under])
 }
 
 /// `PageHeader` where no bar has it: its subject, its detail, then its actions, wrapping.
@@ -102,7 +115,8 @@ pub(crate) fn known_by<'a>(app: &'a App, stored: &StoredDeck) -> Vec<&'a Card> {
 
 /// A card's face, `size` dp, as a small mark of a deck: no foil and nothing on it.
 pub(crate) fn small(kit: &Kit, app: &App, slot: Slot, card: &Card, size: (f32, f32)) -> Node {
-    faces::face(kit, &app.faces, slot, card, kit.px(size.0), kit.px(size.1), Shown::default())
+    let shown = Shown { corner: app.builder.plainly(card), ..Shown::default() };
+    faces::face(kit, &app.faces, slot, card, kit.px(size.0), kit.px(size.1), shown)
 }
 
 /// A line, or a few, being written on a page: which, its words and where its caret is.

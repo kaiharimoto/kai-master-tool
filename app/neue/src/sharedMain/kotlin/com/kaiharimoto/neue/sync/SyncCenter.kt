@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.neue.remote.remoteMailDesk
+import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.update.DesktopOs
@@ -14,6 +15,7 @@ import com.kaiharimoto.mastertool.core.sync.CloudTokens
 import com.kaiharimoto.mastertool.core.sync.GoogleDriveStore
 import com.kaiharimoto.mastertool.core.sync.ManifestCache
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncCopies
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
@@ -31,8 +33,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import com.kaiharimoto.mastertool.core.sync.WebDavStore
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.DamagedDatabase
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
@@ -57,7 +61,8 @@ import java.io.File
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
-    private val memory = SyncMemory(dir) { DamagedDatabase.names() + UnreadDocuments.names() }
+    private val stores = SyncStores(Platform.dataDir, dir)
+    private val memory = SyncMemory(dir, SyncMark(h.deps.preferencesRepository), stores) { DamagedDatabase.names() + UnreadDocuments.names() }
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
     private val queue = SyncQueue()
     private var checks = SyncChecks()
@@ -226,6 +231,7 @@ class SyncCenter(private val h: NeueHolders) {
     private suspend fun run(request: SyncQueue.Request) {
         val quiet = request != SyncQueue.Request.MANUAL
         var local: NeueSyncLocal? = null
+        var copies: SyncCopies? = null
         var reloaded = false
         try {
             val p = prefs
@@ -255,15 +261,19 @@ class SyncCenter(private val h: NeueHolders) {
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val files = NeueSyncLocal(h, seen)
+            val files = NeueSyncLocal(h, seen, stores, memory)
             local = files
             files.ready()
             val state = memory.read(where, ::newDevice)
             val version = h.ai.bookVersion
-            val (next, report) = SyncEngine(store, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
+            val lists = SyncCopies(store, now, memory.copies) { memory.copies = it }.also { copies = it }
+            val (next, report) = SyncEngine(lists, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
             if (where != place(prefs)) return
             // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
-            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.holds(where)) memory.write(next, where)
+            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.settled(where)) {
+                h.kept()
+                memory.write(next, where)
+            } else memory.ended()
             seen.save()
             val others = if (store is GoogleDriveStore) store.stamps(Sync.DEVICES)
                 .filterKeys { it.endsWith(".json") && it != "${state.device}.json" } else null
@@ -278,8 +288,11 @@ class SyncCenter(private val h: NeueHolders) {
                 checkedPlace = where
                 recoveryFiles = originals
                 guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)
+                // Said in the log as one begins to wait, not at every look.
+                (report.unread - last?.unread.orEmpty().toSet()).forEach { DiagnosticLog.note("sync", "$it cannot be read on one of its sides: it waits as it is") }
                 last = report
                 problem = null
+                if (report.aside.isNotEmpty()) h.neue.note = Note(aside(report.aside))
             }
             runCatching { h.ai.remoteMailDesk() }
         } catch (e: CancellationException) {
@@ -290,12 +303,39 @@ class SyncCenter(private val h: NeueHolders) {
             // It worked before the app was updated, and stops for good until the address is changed: said once, whoever asked (B665).
             val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted
             if (stopped) toldNotEncrypted = true
-            if (!quiet || stopped) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
+            if (!quiet || stopped) h.neue.note = Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
             running = false
+            // Said even where the sync then ended for something else: it is said this once.
+            copies?.firstPassed?.firstOrNull()?.let { h.neue.note = Note(passedBy(it), lastsMs = 30_000) }
             // Files installed before an unrelated download failed are already readable.
             if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }
         }
+    }
+
+    /** What a file that travels is to the person, by its path. */
+    private fun called(path: String): String = when {
+        path == "ai/SOUL.md" -> "Ai's voice"
+        path.startsWith("ai/skills/") -> "Ai's skill “${path.removePrefix("ai/skills/").substringBefore('/')}”"
+        path.startsWith("ai/sessions/") -> "A conversation with Ai"
+        path.startsWith("present/") -> "A presentation"
+        path.startsWith("duel/replays/") -> "A replay"
+        path.startsWith("world/") -> "A file of Ai's World"
+        path.startsWith("effects/") -> "A card's effect"
+        else -> "“$path”"
+    }
+
+    /** What is said of the files changed on two devices, whose older version was put aside. */
+    private fun aside(paths: List<String>): String {
+        val what = called(paths[0]) + when (paths.size) {
+            1 -> " was"
+            2 -> " and one other file were"
+            else -> " and ${paths.size - 1} other files were"
+        }
+        val rest = if (paths.size == 1) "The other is" else "The others are"
+        // A phone has no folder to open.
+        val place = if (h.neue.form == FormFactor.DESK) "in ${KeptAside.FOLDER} in the data folder" else "kept on this device"
+        return "$what changed on two devices. The newer is in use. $rest $place."
     }
 
     /** The open deck's edits saved first, when the person saves automatically, so they travel too. */
@@ -332,6 +372,10 @@ class SyncCenter(private val h: NeueHolders) {
         // The mapper's files travel with the effects: the open deck's are read again, and its library put together with ours.
         if ("effects" in changed && h.mapperStarted) h.mapper.reload()
     }
+
+    /** What is said, once, of a broken copy of a device's list that sync goes on without (B809). */
+    private fun passedBy(copy: String): String =
+        "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: $copy, in NeueMasterTool/devices."
 
     /** The store [prefs] names, or null when there is none to sync with. */
     private suspend fun store(p: SyncPrefs = prefs): SyncStore? = when (p.service) {
@@ -379,13 +423,14 @@ class SyncCenter(private val h: NeueHolders) {
             val store = WebDavStore(http, url, user, password)
             val failed = runCatching { store.test() }.exceptionOrNull()
             withContext(Dispatchers.Main) {
-                if (failed == null) {
-                    SecretStore.put(WEBDAV_KEY, password)
+                // A password that cannot be kept is no server set up: the place before it goes on (B1012).
+                val why = if (failed != null) failed.message ?: "The server could not be reached." else SecretStore.keep(WEBDAV_KEY, password)
+                if (why == null) {
                     update { it.copy(service = SyncPrefs.WEBDAV, webdavUrl = url.trim(), webdavUser = user.trim()) }
                     problem = null
                     syncNow()
                 }
-                done(failed?.let { it.message ?: "The server could not be reached." })
+                done(why)
             }
         }
     }
@@ -435,7 +480,7 @@ class SyncCenter(private val h: NeueHolders) {
                 val code = CloudSignIn.codeFrom(query, state).getOrThrow()
                 val t = CloudSignIn.exchange(http, cloud, code, verifier, h.deps.now())
                 val account = CloudSignIn.account(http, cloud, t.access)
-                SecretStore.put(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), t.copy(account = account)))
+                SecretStore.keep(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), t.copy(account = account)))?.let { throw SyncException(it) }
                 withContext(Dispatchers.Main) { update { it.copy(service = cloud.id, account = account) } }
                 problem = null
                 syncNow()

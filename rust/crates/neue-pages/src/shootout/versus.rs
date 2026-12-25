@@ -122,7 +122,7 @@ impl Shootouts {
     }
 
     fn read_earlier(&mut self, app: &App) {
-        if let Some(deck) = self.deck(app) {
+        if let Some(deck) = self.read_deck() {
             self.versus.earlier = earlier(app, deck, self.opponent_id.as_deref());
         }
     }
@@ -229,7 +229,7 @@ impl Shootouts {
             Ok(input) => input,
             Err(why) => return app.note(why),
         };
-        let (Some(deck), Some(swap), Some(root)) = (self.deck(app).map(String::from), input.swap, app.folder.clone())
+        let (Some(deck), Some(swap), Some(root)) = (self.read_deck().map(String::from), input.swap, app.folder.clone())
         else {
             return;
         };
@@ -260,13 +260,16 @@ impl Shootouts {
                     let deal = run.next_deal()?;
                     let dealt = Dealt::of(t.bench, &rated(&deal), deal.substituted)?;
                     let progress = run.progress()?;
+                    let pinned = run.pinned;
                     t.versus = Some(run);
-                    Ok(Ok((deal, dealt, progress)))
+                    Ok(Ok((deal, dealt, progress, pinned)))
                 })();
                 super::then(move |s, app| {
                     s.versus.thinking = false;
                     match begun {
-                        Ok(Ok((deal, dealt, progress))) => {
+                        Ok(Ok((deal, dealt, progress, pinned))) => {
+                            // Carried where its deck cannot deal it any more: the picker says what is dealt.
+                            s.versus.pinned = pinned;
                             s.versus.session = Some((id, now, 0));
                             (s.versus.answers, s.versus.lasted, s.reading) = (0, 0, None);
                             s.versus.phase = Phase::Trial;
@@ -336,11 +339,12 @@ impl Shootouts {
                 if let Err(thrown) = run.answer(&deal, answer, &given) {
                     return super::then(move |s, app| s.versus_failed(app, "The answer could not be kept", &thrown));
                 }
+                let failed = t.save();
+                let Some(run) = &mut t.versus else { return super::then(|s, _| s.versus.thinking = false) };
                 let next = run.next_deal().and_then(|deal| {
                     let dealt = Dealt::of(bench, &rated(&deal), deal.substituted)?;
                     Ok((deal, dealt, run.progress()?))
                 });
-                let failed = t.save();
                 super::then(move |s, app| s.versus_answered(app, next, failed))
             }))
         });

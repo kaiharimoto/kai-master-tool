@@ -18,7 +18,7 @@ use super::*;
 /// The Kotlin app's database, by its own name.
 const KOTLIN: &str = "kai_master_tool.db";
 
-fn copy(from: &Path, to: &Path, (was, name): (&str, &str)) {
+pub(super) fn copy(from: &Path, to: &Path, (was, name): (&str, &str)) {
     std::fs::create_dir_all(to).expect("a folder");
     for entry in std::fs::read_dir(from).expect("a folder").map(|entry| entry.expect("a file")) {
         let own = entry.file_name().into_string().expect("a name");
@@ -67,6 +67,8 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     let root = DataRoot::open_at(&own).expect("a data folder");
     copy(&at.join("desk"), &own, (KOTLIN, neue_store::FILE));
     let desk = Device {
+        windows: false,
+        folds: false,
         name: "Desk",
         app: RefCell::new(app(&root)),
         dir,
@@ -74,6 +76,8 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
         version: "2.0.0".into(),
         switched: false,
         meanwhile: None.into(),
+        unmarkable: false.into(),
+        marked_alone: false.into(),
     };
     let kept = desk.app.borrow().settings().sync.clone();
     let folder = at.join("place");
@@ -90,8 +94,8 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     assert_eq!(desk.read("sync/place.txt").as_deref(), Some(where_.as_str()));
     let state = memory::on_disk(&desk.root).expect("Kotlin's agreement reads");
     assert!(state.device.starts_with('d') && state.items.0.len() > 40, "{} {}", state.device, state.items.0.len());
-    // The switch's first start takes it over, once.
-    assert!(takes_over(&desk) && !takes_over(&desk));
+    // The switch's first start finds it marked as this library's, and has nothing to take.
+    assert!(desk.read("sync/library.txt").is_some() && !takes_over(&desk));
     let first = past(&desk, &place, &where_);
     assert_eq!(counted(&first), [true, true, false, false, false], "{first:?}");
     // All it sends is the desk's letter to the phone paired with it (`ai/mail/desk/feed.json`).
@@ -232,7 +236,7 @@ fn an_agreement_that_does_not_hold_is_not_taken_over() {
 #[test]
 fn it_is_taken_over_as_often_as_a_kotlin_app_was_there() {
     let pair = handed_over();
-    pair.desk.root.write("sync/library.txt", b"of a start that ended").expect("there");
+    memory::mark(pair.desk.app.borrow().library.as_ref().expect("a library")).expect("marked");
     assert!(takes_over(&pair.desk));
     pair.settle();
 
@@ -245,7 +249,7 @@ fn it_is_taken_over_as_often_as_a_kotlin_app_was_there() {
     pair.settle();
     assert_eq!((pair.phone.decks(), devices(&pair)), (vec!["Moss".to_string(), "Reed".to_string()], 2));
 
-    // The way back: the library of then with the agreement of then, and the mark of now beside them.
+    // The way back: the library of then with the agreement of then, neither with a mark (`adopt::put_back`).
     let app = pair.desk.app.borrow();
     let library = app.library.as_ref().expect("a library");
     library.execute("DELETE FROM preferenceEntity WHERE prefKey = ?1", [memory::ROW]).expect("gone");
@@ -253,8 +257,63 @@ fn it_is_taken_over_as_often_as_a_kotlin_app_was_there() {
     for (at, text) in &files {
         pair.desk.write(at, text);
     }
+    pair.desk.root.remove_file("sync/library.txt").expect("gone");
     pair.desk.drop_deck("b");
     assert!(takes_over(&pair.desk));
     pair.settle();
     assert_eq!((pair.phone.decks(), devices(&pair)), (vec!["Moss".to_string()], 2));
+}
+
+/// A Kotlin app that marks its library too (B183) hands over an agreement with its mark, by the same row and the same file: it goes on
+/// as it is, and where the library or a document of it was lost since, nothing is deleted on another device.
+#[test]
+fn a_mark_the_kotlin_app_left_is_gone_by() {
+    let marked = || {
+        let mut pair = Pair::new();
+        (pair.desk.switched, pair.phone.switched) = (true, true);
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.desk.deck("b", "Reed", &[2]);
+        pair.settle();
+        pair
+    };
+    let pair = marked();
+    pair.desk.drop_deck("a");
+    assert!(!takes_over(&pair.desk), "there is nothing to take");
+    pair.settle();
+    assert_eq!((pair.phone.decks(), devices(&pair)), (vec!["Reed".to_string()], 2));
+
+    // Its library gone before this app's first start.
+    let pair = marked();
+    pair.desk.lose_the_library();
+    assert!(!takes_over(&pair.desk));
+    pair.settle();
+    assert_eq!(
+        (pair.phone.decks(), pair.desk.decks(), devices(&pair)),
+        (pair.desk.decks(), vec!["Moss".into(), "Reed".into()], 2)
+    );
+
+    // The webs set aside by the Kotlin app, which leaves the mark: only the names of what it set aside tell.
+    let pair = marked();
+    let web = br#"{"id":"w","name":"Made up","updatedAtEpochMs":5}"#;
+    let web =
+        sync::decode::<neue_core::stored::generated::DeckWeb>(std::str::from_utf8(web).expect("words")).expect("a web");
+    pair.desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.adopt(app, web));
+    pair.settle();
+    let webs = |device: &Device| device.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.len());
+    assert_eq!((webs(&pair.desk), webs(&pair.phone)), (1, 1));
+    let gone = |app: &App| {
+        neue_store::prefs::upsert(app.library.as_ref().expect("a library"), "neue.webs", r#"{"webs":[]}"#)
+            .expect("written");
+    };
+    gone(&pair.desk.app.borrow());
+    pair.desk.write("backups/unread/neue.webs-0123456789ab.json", "{");
+    pair.desk.restart();
+    assert_eq!(webs(&pair.desk), 0);
+    assert!(!takes_over(&pair.desk));
+    pair.settle();
+    assert_eq!((webs(&pair.desk), webs(&pair.phone)), (1, 1), "none is deleted there, and it is back here");
+    // From then on it is known, and does not hold sync up again.
+    pair.desk.drop_deck("a");
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["Reed"]);
 }

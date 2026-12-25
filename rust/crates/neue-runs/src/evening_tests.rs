@@ -3,6 +3,10 @@
 //! conversations and the crews' logs can be added up against it. The app is ended by force in the middle and opened again.
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
+#[cfg(target_os = "linux")]
+mod plans;
+mod talking;
+
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -11,14 +15,14 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_core::ai::chat::{AiSession, ChatTurn};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile::{CLOCK, OVERNIGHT};
-use neue_core::ai::playbook::playbook;
+use neue_core::ai::playbook::playbook::{self, Play, Playbook};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalOutcome};
 use neue_core::ai::swarm::keep::keeper_verdict;
@@ -45,6 +49,9 @@ const FOLDER: &str = "NEUE_EVENING_FOLDER";
 const MODELS: &str = "NEUE_EVENING_MODELS";
 /// What it does meanwhile.
 const SCENE: &str = "NEUE_EVENING_SCENE";
+/// Where a plan's app is installed, and the connection of the two that is in use.
+const PLANS: &str = "NEUE_EVENING_PLANS";
+const PLAN_USED: &str = "NEUE_EVENING_PLAN_USED";
 
 /// What a model says to a request, told by how many answers of tools it holds and what else is in it.
 type Mind = Arc<dyn Fn(&str, usize) -> Vec<Value> + Send + Sync>;
@@ -61,6 +68,20 @@ struct Models {
     /// How many of the next requests are answered as a provider in trouble does, and where its troubles have got to.
     trouble: Arc<AtomicI64>,
     seed: Arc<AtomicI64>,
+}
+
+/// The last messages of a request, for when it is refused.
+fn tail(asked: &Value) -> String {
+    let messages = asked["messages"].as_array().cloned().unwrap_or_default();
+    messages[messages.len().saturating_sub(5)..]
+        .iter()
+        .map(|m| take(&m.to_string(), 900))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn take(text: &str, n: usize) -> String {
+    text.chars().take(n).collect()
 }
 
 fn words(text: &str) -> Vec<Value> {
@@ -126,7 +147,7 @@ impl Models {
         let (tools, why) = if anthropic { anthropic_is_sound(&asked) } else { openai_is_sound(&asked) };
         self.asked.lock().expect("asked").push(body.clone());
         if let Some(why) = why {
-            self.wrong.lock().expect("wrong").push(format!("{why}\n{}", &body[body.len().saturating_sub(3000)..]));
+            self.wrong.lock().expect("wrong").push(format!("{why}\n{}", tail(&asked)));
             let said = format!("{{\"error\":{{\"message\":{}}}}}", json!(why));
             let _ = who.write_all(
                 format!("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{said}", said.len()).as_bytes(),
@@ -354,7 +375,25 @@ impl App {
         }
         let runs = talk::answers(&mut host.app, root.clone(), secrets, &Place::desk());
         runs.launch(host.app.settings().ai.heavy_swarm);
-        App { host, runs, root: root.clone() }
+        let mut app = App { host, runs, root: root.clone() };
+        if let (Ok(base), Ok(on)) = (std::env::var(PLANS), std::env::var(PLAN_USED)) {
+            app.on_plan(Path::new(&base), &on);
+        }
+        app
+    }
+
+    /// The panel put on the plan's app `which`, of those installed in `base`, and the other beside it.
+    fn on_plan(&mut self, base: &Path, which: &str) {
+        let of = |id: &str, program: &str| -> AiConnection {
+            let program = base.join(program).display().to_string();
+            kotlinx::constant(
+                &json!({ "id": id, "provider": id, "label": id, "model": "lamp", "program": program }).to_string(),
+            )
+        };
+        self.host.app.update_settings(|s| {
+            s.ai.connections.extend([of("claude-code", "claude"), of("codex", "codex")]);
+        });
+        hands::use_connection(&mut self.host.app, which);
     }
 
     fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
@@ -370,15 +409,6 @@ impl App {
             self.runs.crews().all_shown().into_iter().map(|(id, c)| (id, c.over, c.limit, c.tasks)).collect();
         eprintln!("crews: {crews:#?}");
         let (wrong, turns) = self.ai(|ai| (ai.wrong().map(String::from), ai.session().map(|s| s.turns.clone())));
-        for of in self
-            .root
-            .files("ai")
-            .unwrap_or_default()
-            .iter()
-            .filter(|f| f.contains("journal.jsonl") || f.contains("playbooks/") || f.contains("/drafts/"))
-        {
-            println!("FILE {of}:\n{}", String::from_utf8_lossy(&self.root.read(of).expect("read")));
-        } // DUMP
         panic!("never: {what}; {wrong:?}, {turns:#?}");
     }
 
@@ -516,6 +546,8 @@ fn an_evening_adds_up_on_each_kind_of_connection() {
 /// A folder of an app's, that outlives the apps that are opened over it.
 struct Home {
     at: PathBuf,
+    /// A plan's app for the process that is ended: where it is, and which.
+    plan: Option<(PathBuf, String)>,
     _base: tempfile::TempDir,
 }
 
@@ -524,11 +556,16 @@ impl Home {
         let base = tempfile::tempdir().expect("a folder");
         let at = base.path().join("data");
         std::fs::create_dir(&at).expect("made");
-        Self { at, _base: base }
+        Self { at, plan: None, _base: base }
     }
 
     fn root(&self) -> DataRoot {
         DataRoot::open_at(&self.at).expect("its folder")
+    }
+
+    /// The plan's app, told to a process of its own.
+    fn planned(&self) -> impl Iterator<Item = (&'static str, String)> {
+        self.plan.iter().flat_map(|(at, on)| [(PLANS, at.display().to_string()), (PLAN_USED, on.clone())])
     }
 
     /// The app opened here in a process of its own, set to do `scene`, and ended by force `after` it is open.
@@ -538,6 +575,7 @@ impl Home {
             .env(FOLDER, &self.at)
             .env(MODELS, &models.at)
             .env(SCENE, scene)
+            .envs(self.planned())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -607,7 +645,6 @@ fn the_app_that_is_ended() {
     let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(MODELS)) else { return };
     let scene = std::env::var(SCENE).unwrap_or_default();
     let mut app = App::opens(&DataRoot::open_at(Path::new(&folder)).expect("its folder"), &at);
-    println!("open");
     if scene == "campaign" {
         app.host.app.update_settings(|s| {
             s.ai.heavy_swarm = true;
@@ -619,10 +656,13 @@ fn the_app_that_is_ended() {
         app.host.dispatch(Input::Tick);
         app.host.closing();
         let swarm = crews::swarm(&app.host.app).expect("it runs here");
-        let steps = || vec![RouteStep::new("like", "")];
+        let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
+        let steps = move || vec![RouteStep::new(&on, "")];
         spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
+    // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
+    println!("open");
     if scene == "swarm" {
         let runs = app.runs.clone();
         spawned(move || runs.start(&swarm_form()).expect("begun"));
@@ -846,10 +886,17 @@ fn campaign() -> Mind {
 #[test]
 fn a_campaign_the_app_was_ended_under_goes_on_to_a_keep() {
     let models = Models::serve(campaign());
-    for round in 0..8u64 {
-        let home = Home::new();
-        home.ended(&models, "campaign", Duration::from_millis(150 + round * 260));
+    ended_campaigns(&models, 8, &Home::new);
+}
+
+fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
+    for round in 0..rounds {
+        let home = homes();
+        home.ended(models, "campaign", Duration::from_millis(150 + round * 260));
         let mut app = App::opens(&home.root(), &models.at);
+        if let Some((at, on)) = &home.plan {
+            app.on_plan(at, on);
+        }
         assert!(app.host.app.settings().ai.heavy_swarm);
         app.says("How many lanterns?");
         app.answered();
@@ -898,22 +945,34 @@ fn a_campaign_the_app_was_ended_under_goes_on_to_a_keep() {
 /// Campaigns begun on `decks` in the app, as the person does: what an agent may read outside makes its drafts wait for a second
 /// advisor, of another maker, so nothing is.
 fn campaigns_on(app: &mut App, decks: &[String]) {
+    campaigns_by(app, decks, "like");
+}
+
+/// Its units and its advisor on the connection `on`.
+fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
     app.host.app.update_settings(|s| {
         s.ai.heavy_swarm = true;
         s.ai.tiers.outward = "off".into();
     });
     app.host.dispatch(Input::Tick);
     let swarm = crews::swarm(&app.host.app).expect("it runs here");
-    let decks = decks.to_vec();
+    let (decks, on) = (decks.to_vec(), on.to_string());
     let begun = spawned(move || {
         for deck in decks {
-            let steps = || vec![RouteStep::new("like", "")];
+            let steps = || vec![RouteStep::new(&on, "")];
             swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun");
             // A campaign is named by the moment it was made.
             thread::sleep(Duration::from_millis(5));
         }
     });
     app.until("they began", |_| begun.is_finished().then_some(()));
+}
+
+/// The campaign that studies `deck`.
+fn campaign_on(app: &App, deck: &str) -> String {
+    let reads = |id: &String| app.root.read(&format!("ai/{}", swarm_paths::campaign(id))).unwrap_or_default();
+    let ids = app.root.list("ai/swarm").expect("listed");
+    ids.into_iter().find(|id| String::from_utf8_lossy(&reads(id)).contains(deck)).expect("its campaign")
 }
 
 fn a_deck(app: &mut App, name: &str) -> String {
@@ -973,7 +1032,13 @@ fn two_campaigns_at_once_know_nothing_of_each_other() {
     let decks = [a_deck(&mut app, "Lanterns"), a_deck(&mut app, "Moths")];
     assert_ne!(decks[0], decks[1]);
     campaigns_on(&mut app, &decks);
-    app.until("two Keeps each", |app| decks.iter().all(|d| titles(app, d).len() >= 2).then_some(()));
+    // They share the desk's places, and with units that take no time whoever looks first has them all: the first to two Keeps is
+    // stopped, and the other has its turn.
+    let first = app.until("two Keeps", |app| decks.iter().position(|d| titles(app, d).len() >= 2));
+    let of = campaign_on(&app, &decks[first]);
+    let swarm = crews::swarm(&app.host.app).expect("it runs here");
+    spawned(move || drop(swarm.stop(&of)));
+    app.until("two Keeps of the other's", |app| (titles(app, &decks[1 - first]).len() >= 2).then_some(()));
     let [ours, theirs] = decks.each_ref().map(|d| titles(&app, d));
     assert!(ours.is_disjoint(&theirs), "{ours:?}, {theirs:?}");
     let asked = models.asked.lock().expect("asked").clone();
@@ -1018,10 +1083,8 @@ fn a_provider_in_trouble_never_spoils_a_conversation() {
             // From one trouble to more than it tries again for, begun at each kind of it.
             models.seed.store(round, Ordering::SeqCst);
             models.trouble.store(1 + round % 9, Ordering::SeqCst);
-            let begun = Instant::now();
             app.says(&format!("How many lanterns, time {round}?"));
             app.until("it is over", |app| app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(())));
-            println!("{on} {round}: {:?}, {:?}", begun.elapsed(), app.ai(|ai| ai.wrong().map(String::from)));
             models.trouble.store(0, Ordering::SeqCst);
             app.says("Go on");
             let talk = app.answered();
@@ -1033,5 +1096,262 @@ fn a_provider_in_trouble_never_spoils_a_conversation() {
             }
         }
         app.nobody_is_left_at_work();
+    }
+}
+
+/// The deck of the week, on the builder: made the first time.
+fn the_deck(app: &mut App) -> String {
+    const NAMED: &str = "deck-of-the-week";
+    let Ok(id) = app.root.read(NAMED) else {
+        let id = a_deck(app, "Lanterns");
+        app.root.write(NAMED, id.as_bytes()).expect("written");
+        return id;
+    };
+    let id = String::from_utf8(id).expect("text");
+    assert!(library::load(&mut app.host.app, &id), "it is kept");
+    app.host.dispatch(Input::Tick);
+    id
+}
+
+/// One opening of the app in the week: what the person does in it, a word each.
+#[test]
+#[ignore = "begun by the week, on a clock of its own"]
+fn an_opening_of_the_week() {
+    let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(MODELS)) else { return };
+    let mut app = App::opens(&DataRoot::open_at(Path::new(&folder)).expect("its folder"), &at);
+    let scene = std::env::var(SCENE).unwrap_or_default();
+    for does in scene.split(' ') {
+        match does {
+            // The week's one conversation, begun or gone on with.
+            "talk" => {
+                if let Some(first) =
+                    app.kept().iter().filter(|s| !s.id.starts_with("sched-")).min_by_key(|s| s.created_at)
+                {
+                    let id = first.id.clone();
+                    hands::open_kept(&mut app.host.app, &id);
+                }
+                for words in ["How many lanterns?", "And paper ones?"] {
+                    app.says(words);
+                    app.answered();
+                }
+            }
+            "schedule" => {
+                hands::new_chat(&mut app.host.app);
+                app.says("Count them every day");
+                app.press("ai:yes");
+                app.answered();
+            }
+            "compact" => {
+                app.compacts();
+                app.until("a summary", |app| app.ai(|ai| (ai.session()?.summarized > 0).then_some(())));
+            }
+            "pause" | "resume" => {
+                let id = app.runs.schedules()[0].schedule.id.clone();
+                app.runs.pause(&id, does == "pause").expect("kept");
+            }
+            // The deck of the week, learned of: one principle a day, and the same one again.
+            "learn" => {
+                let deck = the_deck(&mut app);
+                for words in ["Learn of the shelf", "Learn of the shelf again"] {
+                    app.says(words);
+                    app.answered();
+                }
+                assert!(!titles(&app, &deck).is_empty(), "{:?}", app.ai(|ai| ai.session().cloned()));
+            }
+            // A sleep on it by code alone, all it would do kept.
+            "sleep" => {
+                let deck = the_deck(&mut app);
+                let (sleeps, of) = (crews::sleeps(&app.host.app).expect("here"), deck.clone());
+                let slept = spawned(move || {
+                    let was = sleeps.light(&of).expect("it slept");
+                    println!(
+                        "slept {}: {:?}",
+                        was.n,
+                        was.ops.iter().map(|o| (o.n, &o.kind, &o.ids)).collect::<Vec<_>>()
+                    );
+                    for op in was.ops.iter().map(|o| o.n) {
+                        println!("{:?}", sleeps.decide(&of, was.n, op, true).map(|_| ()));
+                    }
+                });
+                app.until("it slept", |_| slept.is_finished().then_some(()));
+                slept.join().expect("whole");
+            }
+            "cut" => {
+                // Its last words are on the disk a moment after they are shown.
+                let shown = app.ai(|ai| ai.session().cloned()).expect("a conversation");
+                app.until("it is kept", |app| app.kept().contains(&shown).then_some(()));
+                let own = std::process::id().to_string();
+                let _ = Command::new("kill").args(["-9", &own]).status();
+            }
+            // A run that is due begins as the app opens, and its report is waited for.
+            "runs" => {
+                app.until("its report", |app| {
+                    let runs: Vec<_> = app.kept().into_iter().filter(|s| s.id.starts_with("sched-")).collect();
+                    (!runs.is_empty() && runs.iter().all(|s| s.turns.len() > 1)).then_some(())
+                });
+            }
+            _ => thread::sleep(Duration::from_millis(400)),
+        }
+    }
+    app.runs.crews().settle();
+    app.nobody_is_left_at_work();
+    app.host.closing();
+}
+
+/// What the models do over it: the evening's, a schedule asked for, and what is learned of the deck, a principle a day and the
+/// same in other words.
+fn week() -> Mind {
+    const SHELF: &str = "Learn of the shelf";
+    let by_day = evening();
+    Arc::new(move |body, tools| {
+        // What the person said last, whatever came after it.
+        let said =
+            [SHELF, "Count them every day", "lanterns?", "paper ones?"].iter().filter_map(|w| body.rfind(w)).max();
+        let last = said.map_or("", |at| &body[at..]);
+        if body.contains("You are a helper") || !last.starts_with(SHELF) && !last.starts_with("Count them every day") {
+            return by_day(body, tools);
+        }
+        if tools > 0 {
+            return words("It is done.");
+        }
+        if !last.starts_with(SHELF) {
+            let set = json!({ "brief": "Count the lanterns", "preset": "look-only", "minutes": 20, "every": "daily" });
+            return call("schedule_run", set);
+        }
+        let day = body.rsplit("Date: ").next().and_then(|rest| rest.get(..10)).unwrap_or_default();
+        let again = last.starts_with("Learn of the shelf again");
+        let title = if again { format!("Of {day}, the shelf") } else { format!("The shelf of {day}") };
+        let entry = json!({ "kind": "principle", "title": title,
+            "body": format!("On {day} the lanterns of the upper shelf are held for their starter, never for the second."),
+            "sources": [{ "ref": "Ai's own study" }] });
+        call("playbook_write", json!({ "op": "add", "entry": entry }))
+    })
+}
+
+/// The week's playbook in `root`: where it is, and what it holds.
+fn learned(root: &DataRoot) -> Option<(String, Playbook)> {
+    let names = root.list("ai/playbooks").ok()?;
+    let deck = names.iter().find_map(|name| name.strip_suffix(".json"))?;
+    let path = format!("ai/playbooks/{deck}.json");
+    let text = String::from_utf8(root.read(&path).expect("read")).expect("text");
+    Some((path, playbook::read(Some(&text), deck).expect("a playbook")))
+}
+
+/// Another device wrote the last of it again while this one was shut.
+fn doubled(root: &DataRoot, n: usize) {
+    let Some((path, mut book)) = learned(root) else { return };
+    let twin = Play { id: format!("principle-{}", 90 + n), ..book.entries.last().expect("an entry").clone() };
+    book.entries.push(twin);
+    root.write(&path, playbook::write(&book).expect("written").as_bytes()).expect("written");
+}
+
+/// The app opened at `at`, seconds since 1970, by a clock of its own (`warp`), closed again after what it `does`.
+fn opened(home: &Home, models: &Models, warp: &Path, at: i64, does: &str) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("a clock").as_nanos();
+    let out = Command::new(std::env::current_exe().expect("this program"))
+        .args(["evening_tests::an_opening_of_the_week", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
+        .env(FOLDER, &home.at)
+        .env(MODELS, &models.at)
+        .env(SCENE, does)
+        .envs(home.planned())
+        .env("LD_PRELOAD", warp)
+        .env("WALK_CLOCK_FASTER", "1")
+        .env("WALK_CLOCK_WALL", now.to_string())
+        .env("WALK_CLOCK_STEADY", "0")
+        .env("WALK_CLOCK_BEGINS", (at * 1_000_000_000).to_string())
+        .output()
+        .expect("begun");
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let whole = out.status.success() || does.ends_with("cut") && !said.contains("panicked");
+    assert!(whole, "{does}: {said}");
+    models.refused_nothing();
+}
+
+/// The same person over a week: the same conversation gone on with each day, a schedule of theirs, a day the app stays shut, a
+/// summary half-way, a schedule paused, a deck learned of and slept on, and the app ended by force on two of the days. Each day is
+/// told as itself, the schedule runs once a day it can and once for the days it could not, what came twice stands once after a
+/// sleep, and what the week cost adds up over its days' traces.
+#[cfg_attr(not(target_os = "linux"), ignore = "its clock is laid over Linux's own")]
+#[test]
+fn a_week_goes_by() {
+    let models = Models::serve(week());
+    a_week(&models, &Home::new());
+}
+
+#[cfg(target_os = "linux")]
+fn a_week(models: &Models, home: &Home) {
+    // 29 March 2027, 09:00 UTC: the week crosses into April.
+    const MONDAY: i64 = 1_806_310_800;
+    const DAYS: [&str; 7] = [
+        "2027-03-29 (Monday)",
+        "2027-03-30 (Tuesday)",
+        "2027-03-31 (Wednesday)",
+        "2027-04-01 (Thursday)",
+        "2027-04-02 (Friday)",
+        "2027-04-03 (Saturday)",
+        "2027-04-04 (Sunday)",
+    ];
+    // The day and the hour it is opened at, what is done, and how often the schedule has run by then.
+    const WEEK: [(usize, i64, &str, usize); 10] = [
+        (0, 0, "talk schedule", 0),
+        (0, 5, "talk learn", 0),
+        (1, 1, "runs talk learn cut", 1),
+        (1, 3, "look sleep", 1),
+        // On Wednesday it stays shut. One run stands for both days.
+        (3, 1, "runs talk compact", 2),
+        (3, 9, "talk", 2),
+        (4, 2, "runs pause talk learn sleep cut", 3),
+        (5, 2, "look talk sleep", 3),
+        (6, 1, "look resume", 3),
+        (6, 2, "runs talk learn sleep", 4),
+    ];
+    let clock = tempfile::tempdir().expect("a folder");
+    let warp = clock.path().join("clock.so");
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/rewrite/walk_clock.c");
+    let made = Command::new("cc").args(["-shared", "-fPIC", "-O1", "-o"]).arg(&warp).arg(from).arg("-ldl").status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("no C compiler: the week is not played");
+        return;
+    }
+    for (n, (day, hour, does, ran)) in WEEK.into_iter().enumerate() {
+        let before = models.asked.lock().expect("asked").len();
+        // A plan's app shortens its conversation by itself.
+        let does = if home.plan.is_some() { does.replace("compact", "look") } else { does.to_string() };
+        if does.contains("sleep") {
+            doubled(&home.root(), n);
+        }
+        opened(home, models, &warp, MONDAY + i64::try_from(day).expect("a day") * 86_400 + hour * 3_600, &does);
+        let mut runs = home.root().list("ai/sessions").expect("listed");
+        runs.retain(|f| f.starts_with("sched-"));
+        assert_eq!(runs.len(), ran, "opening {n}, {does}: {runs:?}");
+        if does.contains("talk") {
+            let date = format!("Date: {}", DAYS[day]);
+            let asked = models.asked.lock().expect("asked");
+            assert!(asked[before..].iter().any(|b| b.contains(&date)), "opening {n}: {date}");
+        }
+        if does.contains("sleep") {
+            let entries = learned(&home.root()).expect("a playbook").1.entries;
+            let titles: BTreeSet<&str> = entries.iter().map(|p| p.title.as_str()).collect();
+            assert_eq!(titles.len(), entries.len(), "opening {n}: {entries:?}");
+        }
+    }
+    // Every token given is in the traces, a file a day, and each day's is its own.
+    let root = home.root();
+    let mut days = root.list("ai/traces").expect("listed");
+    days.sort();
+    let open: BTreeSet<String> = WEEK.iter().map(|(day, ..)| format!("{}.jsonl", &DAYS[*day][..10])).collect();
+    assert_eq!(days, Vec::from_iter(open));
+    let read = |of: &str| String::from_utf8(root.read(of).expect("read")).expect("text");
+    let of_day = |f: &String| run_trace::read_strict(&read(&format!("ai/traces/{f}"))).expect("it reads");
+    let runs: Vec<_> = days.iter().flat_map(of_day).collect();
+    let cost = |of: &dyn Fn(&run_trace::RunTrace) -> bool| -> i64 {
+        runs.iter().filter(|r| of(r)).map(|r| r.usage.input + r.usage.output).sum()
+    };
+    assert_eq!(cost(&|_| true), models.gave.load(Ordering::SeqCst));
+    // Each conversation says its own part of it, whole, over seven days and a summary.
+    for f in root.files("ai/sessions").expect("listed").iter().filter(|f| !f.contains("/sched-")) {
+        let talk: AiSession = kotlinx::constant(&read(f));
+        let own = cost(&|r| r.session == talk.id && !r.mode.starts_with("agent:"));
+        assert_eq!(talk.usage.input + talk.usage.output, own, "{}", talk.title);
     }
 }

@@ -239,6 +239,27 @@ fn an_edited_replay_says_its_review_is_of_another() {
     assert!(t.everything().iter().any(|w| w.contains("The replay was edited since its review")));
 }
 
+/// As many steps with others among them are not the ones reviewed.
+#[test]
+fn a_step_cut_and_words_put_in_leave_the_review_behind() {
+    let mut t = short(8);
+    t.click("duel:replay:review");
+    until(&mut t, "the review", |t| !t.duel().reviewing());
+    let steps = |t: &Table| t.duel().replay.as_ref().expect("a replay").record.entries.len();
+    let had = steps(&t);
+    assert!(t.window.mentions("win chance"), "{:?}", t.window.said());
+    t.duels(|d, _| d.delete_step());
+    assert!(steps(&t) < had);
+    while steps(&t) < had {
+        t.duels(|d, _| d.annotate("a word"));
+    }
+    assert_eq!(steps(&t), had, "as many");
+    t.duels(|d, _| d.seek(had));
+    assert!(!t.window.mentions("win chance"), "its marks would stand over other steps");
+    t.window.point(t.window.at("duel:replay:review"));
+    assert!(t.everything().iter().any(|w| w.contains("The replay was edited since its review")));
+}
+
 #[test]
 fn a_seats_decision_is_not_said_to_eyes_that_do_not_see_it() {
     let mut t = desk(&[one(6, 0, "person", "BLUNDER", ""), one(9, 1, "person", "BLUNDER", "")].join(", "));
@@ -303,7 +324,7 @@ fn ais_own_mistakes_are_taught_to_its_playbook_by_the_persons_click_alone() {
     assert!(t.window.mentions("Better: Summon the Tall One"));
     assert!(!playbook(&t, "json").exists(), "nothing is written for looking");
     t.click(&format!("duel:lessons:keep:replay:r{MOMENT}:6"));
-    assert!(t.window.says("Keep all 1") && t.window.mentions("Kept decision-1"), "{:?}", t.window.said());
+    assert!(t.window.says("Keep all 1") && t.window.mentions("Kept decision-trft8-1"), "{:?}", t.window.said());
     let text = std::fs::read_to_string(playbook(&t, "json")).expect("the playbook");
     let book = neue_core::ai::playbook::playbook::read(Some(&text), "b").expect("a playbook");
     let [entry] = book.entries.as_slice() else { panic!("one entry") };
@@ -530,7 +551,7 @@ fn a_lesson_says_whose_deck_it_was_against() {
     // Two kept at once are two entries, and the words beside the playbook are of them both.
     t.click("duel:lessons:all");
     assert!(
-        t.window.mentions("Kept decision-1, decision-2") || t.window.mentions("decision-2"),
+        t.window.mentions("Kept decision-trft8-1") && t.window.mentions("Kept decision-94rqk-2"),
         "{:?}",
         t.window.said()
     );

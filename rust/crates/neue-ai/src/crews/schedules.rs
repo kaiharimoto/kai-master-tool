@@ -15,7 +15,9 @@ pub const DESK_FILE: &str = "run/desk-id";
 /// The schedules, for every thread that asks.
 pub struct Schedules {
     files: Arc<dyn Files>,
-    turn: Mutex<()>,
+    /// Whose turn it is, and the schedules that stand ahead of the clock, by how many ticks in a row (B418): counted here
+    /// alone, never by the clock.
+    turn: Mutex<Vec<(String, i32)>>,
 }
 
 impl std::fmt::Debug for Schedules {
@@ -28,10 +30,10 @@ impl Schedules {
     /// Those kept in `files`.
     #[must_use]
     pub fn new(files: Arc<dyn Files>) -> Self {
-        Self { files, turn: Mutex::new(()) }
+        Self { files, turn: Mutex::default() }
     }
 
-    fn turn(&self) -> MutexGuard<'_, ()> {
+    fn turn(&self) -> MutexGuard<'_, Vec<(String, i32)>> {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -219,10 +221,18 @@ impl Schedules {
         live: &dyn Fn(&Schedule) -> bool,
         run: &mut dyn FnMut(&Schedule, &str),
     ) -> Result<Vec<Schedule>, String> {
-        let _turn = self.turn();
-        let mut all = self.known()?;
-        let due = core::due(&all, now, &self.id().unwrap_or_default(), &self.confirmed(), live);
+        let mut ahead = self.turn();
+        let was = self.known()?;
+        let desk = self.id().unwrap_or_default();
+        *ahead = core::ahead(&was, now, &desk, &ahead);
+        let long = |s: &Schedule| ahead.iter().any(|(id, ticks)| *id == s.id && *ticks >= core::AHEAD_TICKS);
+        let righted = |s: &Schedule| if s.desk == desk && long(s) { core::righted(s, now) } else { s.clone() };
+        let mut all: Vec<Schedule> = was.iter().map(righted).collect();
+        let due = core::due(&all, now, &desk, &self.confirmed(), live);
         if due.run.is_empty() {
+            if all != was {
+                self.write(&all)?;
+            }
             return Ok(due.skipped);
         }
         let conversation = |s: &Schedule| format!("sched-{}-{now}", s.id);

@@ -35,6 +35,8 @@ pub struct Tools {
     book: bool,
     compact: bool,
     short: bool,
+    /// Whether Update stands in the bar.
+    update: bool,
     authoring: bool,
     suggesting: bool,
     stale: bool,
@@ -46,14 +48,15 @@ pub struct Tools {
 
 impl Tools {
     /// For `reader`'s guide, in the window as it is.
-    pub fn new(app: &App, reader: &Reader, drawn: &Drawn<'_>) -> Self {
-        let wide = drawn.size.0 as f32 / drawn.density;
+    pub fn new(app: &App, reader: &Reader, kit: &Kit, drawn: &Drawn<'_>) -> Self {
+        let room = reader.bar(kit, drawn.size.0);
         Tools {
             deck: reader.deck.clone(),
             pages: reader.has_pages(),
             book: reader.book.is_some(),
-            compact: wide < 620.0,
-            short: wide < 410.0,
+            compact: room.compact,
+            short: room.short,
+            update: room.update,
             authoring: reader.authoring(),
             suggesting: reader.suggesting,
             stale: reader.stale(),
@@ -92,7 +95,7 @@ impl Dialog for Tools {
             if !self.authoring {
                 writing.push(act(if self.suggesting { "Stop suggesting" } else { "Suggest" }, SUGGEST, plain));
             }
-            if self.short && self.authoring {
+            if !self.update {
                 writing.push(act(if self.stale { "Update (!)" } else { "Update" }, UPDATE, plain));
             }
         }
@@ -165,7 +168,7 @@ impl Dialog for Tools {
                 app.note(why);
                 return After::Closes;
             }
-            app.shut::<Reader>();
+            super::page::leave(app, &self.deck);
             app.go(PageId::Present, Some(self.deck.clone()));
         }
         if ASKS.contains(&name) || name == DESIGN || name == TAGLINE {

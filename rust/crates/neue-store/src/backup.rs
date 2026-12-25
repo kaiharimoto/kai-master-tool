@@ -19,6 +19,7 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, TierPrefs, UiPreferences, WebLibrary};
+use neue_profile::names::Names;
 use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
 
@@ -167,6 +168,14 @@ pub struct Restored {
     pub left: Vec<(String, String)>,
 }
 
+impl Restored {
+    /// How many decks of the backup were left.
+    #[must_use]
+    pub fn decks_left(&self) -> usize {
+        self.left.iter().filter(|(name, _)| paths::route(name) == paths::Route::Deck).count()
+    }
+}
+
 /// Why a restore stopped.
 #[derive(Debug)]
 pub enum RestoreError {
@@ -225,6 +234,8 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         lab: here.lab.clone(),
         renderer: here.renderer.clone(),
         rest_give_back: here.rest_give_back,
+        // Two gigabytes are asked about on each device: a file from another neither begins the download here nor stops it.
+        hd_art: here.hd_art,
         ai,
         ..restored
     }
@@ -291,12 +302,26 @@ fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
     root.write(name, data)
 }
 
-/// Whether `name` cannot be put back for what is here: a file stands where a folder of it would, or a folder where it would.
-/// One such entry never stops the rest from coming back.
-fn in_the_way(root: &DataRoot, name: &str) -> bool {
+/// Why `name` cannot be put back here, if it cannot: this system has no files of that name ([`paths::named`]); a file here has it but for
+/// capitals, on a disk that has one file for both ([`Names`]); or a file stands where a
+/// folder of it would, or a folder where it would. One such entry never stops the rest from coming back.
+fn in_the_way(root: &DataRoot, name: &str, windows: bool, names: &Names) -> Option<&'static str> {
+    if !paths::named(name, windows) {
+        return Some(UNNAMED);
+    }
+    if names.other(root, name, true).unwrap_or(false) {
+        return Some(FOLDED);
+    }
     let is = |path: &str, dir: bool| root.file_path(path).is_ok_and(|at| if dir { at.is_dir() } else { at.is_file() });
-    is(name, true) || name.match_indices('/').any(|(at, _)| is(&name[..at], false))
+    let taken = is(name, true) || name.match_indices('/').any(|(at, _)| is(&name[..at], false));
+    taken.then_some("something else of its name is here")
 }
+
+/// Why a file was left out ([`Restored::left`]) that this system has none of the name of.
+pub const UNNAMED: &str = "this system has no files of its name";
+
+/// Why one was that would have been written over another, whose name this disk takes for its own.
+pub const FOLDED: &str = "a file here differs from it only in capitals";
 
 /// `BackupCenter.restore`, after the "Before restoring" backup the caller makes with [`write`]: every entry put back
 /// by its name at `now`, nothing made since deleted. For a folder nobody has open: an app that holds the settings documents
@@ -322,28 +347,46 @@ pub fn restore_work(
     backup: &Backup,
     now: i64,
 ) -> Result<Restored, RestoreError> {
+    work_on(connection, root, backup, now, cfg!(windows), &Names::default())
+}
+
+/// [`restore_work`] by the names Windows has files of, or not.
+fn work_on(
+    connection: &Connection,
+    root: &DataRoot,
+    backup: &Backup,
+    now: i64,
+    windows: bool,
+    names: &Names,
+) -> Result<Restored, RestoreError> {
     let mut done = Restored::default();
-    put_logs(root, backup, now, &mut done)?;
+    put_logs(root, backup, now, windows, names, &mut done)?;
     for (name, data) in backup.entries() {
-        match paths::route(name) {
-            paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign if in_the_way(root, name) => {
-                done.left.push((name.to_string(), "something else of its name is here".to_string()));
-            }
+        let route = paths::route(name);
+        let file = matches!(route, paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign);
+        if let Some(why) = file.then(|| in_the_way(root, name, windows, names)).flatten() {
+            done.left.push((name.to_string(), why.to_string()));
+            continue;
+        }
+        match route {
             paths::Route::Deck => match text(data).and_then(backup::deck) {
                 Some(deck) if save_deck(connection, &deck, now)? => done.decks += 1,
                 Some(_) => {
-                    done.left.push((name.to_string(), "not saved over groups that do not read here".to_string()));
+                    done.left
+                        .push((name.to_string(), "its groups, or those of the deck here, do not read".to_string()));
                 }
                 None => done.left.push((name.to_string(), "not a deck".to_string())),
             },
             paths::Route::Ai | paths::Route::File => {
                 put(root, name, &as_put_back(name, data)).map_err(RestoreError::Wall)?;
+                names.made(name);
                 done.files += 1;
             }
             // Its log went first.
             paths::Route::AiCampaign if log_of(name).is_some() => {}
             paths::Route::AiCampaign => {
                 put(root, name, data).map_err(RestoreError::Wall)?;
+                names.made(name);
                 done.files += 1;
             }
             paths::Route::None => {}
@@ -359,7 +402,14 @@ fn log_of(name: &str) -> Option<&str> {
 
 /// The logs of a backup's Heavy Swarm campaigns put back, each waiting, paused, for the person's Go on
 /// (`SwarmFiles.pauseRestored`). One that came without its log, and has none here, is given one that says no more than that.
-fn put_logs(root: &DataRoot, backup: &Backup, now: i64, done: &mut Restored) -> Result<(), RestoreError> {
+fn put_logs(
+    root: &DataRoot,
+    backup: &Backup,
+    now: i64,
+    windows: bool,
+    names: &Names,
+    done: &mut Restored,
+) -> Result<(), RestoreError> {
     let campaigns = |name: &str| paths::route(name) == paths::Route::AiCampaign;
     for (name, data) in backup.entries().filter(|(name, _)| campaigns(name)) {
         let own = log_of(name).is_some();
@@ -373,13 +423,14 @@ fn put_logs(root: &DataRoot, backup: &Backup, now: i64, done: &mut Restored) -> 
             continue;
         }
         // It is said where the rest are put back.
-        if in_the_way(root, &log) {
+        if in_the_way(root, &log, windows, names).is_some() {
             continue;
         }
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
         match campaign_log::paused(&was, now, campaign_log::RESTORED) {
             Ok(text) => {
                 put(root, &log, text.as_bytes()).map_err(RestoreError::Wall)?;
+                names.made(&log);
                 done.files += usize::from(own);
             }
             Err(why) => done.left.push((name.to_string(), format!("its campaign could not be paused: {}", why.what))),
@@ -388,13 +439,13 @@ fn put_logs(root: &DataRoot, backup: &Backup, now: i64, done: &mut Restored) -> 
     Ok(())
 }
 
-/// Whether it was saved: not over a deck here whose groups do not read, which would be lost.
+/// Whether it was saved: not over a deck here whose groups do not read, which would be lost, nor where its own cannot be kept.
 fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<bool, RestoreError> {
     let ids = |v: &[i32]| v.iter().copied().map(CardId).collect::<Vec<_>>();
     let cards = Deck { main: ids(&deck.main), extra: ids(&deck.extra), side: ids(&deck.side) };
     match decks::save(connection, &deck.id, &deck.name, &cards, deck.extended.as_ref(), &deck.notes, now) {
-        Ok(_) | Err(decks::SaveError::Payload(_)) => Ok(true),
-        Err(decks::SaveError::Unreadable) => Ok(false),
+        Ok(_) => Ok(true),
+        Err(decks::SaveError::Payload(_) | decks::SaveError::Unreadable) => Ok(false),
         Err(decks::SaveError::Sqlite(e)) => Err(RestoreError::Sqlite(e)),
     }
 }
@@ -800,6 +851,58 @@ mod tests {
         assert_eq!(root.read("ai/swarm/c1/log.jsonl").expect("its log"), here.as_bytes());
     }
 
+    /// A backup made on a Mac may hold a file of a name that Windows has none of: the rest comes back all the same (B572).
+    #[test]
+    fn a_file_windows_has_no_name_for_stops_nothing_there() {
+        let odd = ["ai/con.md", "world/w1/files/lpt1/x.js", "world/w1/files/a dot at its end."];
+        let mut entries: Vec<(&str, &[u8])> = odd.iter().map(|name| (*name, &b"made up"[..])).collect();
+        entries.extend([("ai/MEMORY.md", &b"- kept"[..]), ("manifest.json", br#"{"format":1}"#)]);
+        let backup = read(&zipped(&entries)).expect("one");
+        for windows in [true, false] {
+            // A computer with Windows writes none of them, whatever this one is asked to be.
+            if cfg!(windows) && !windows {
+                continue;
+            }
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (connection, root) = store(dir.path());
+            let done = work_on(&connection, &root, &backup, 900, windows, &Names::default()).expect("restored");
+            assert_eq!(root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
+            let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
+            assert_eq!(left, if windows { odd.map(|name| (name, UNNAMED)).to_vec() } else { Vec::new() });
+            assert_eq!(done.files, if windows { 1 } else { 4 });
+        }
+    }
+
+    /// Of two whose names differ only in capitals a PC holds one: the second is left out by name, and none here is written over.
+    #[test]
+    fn a_file_that_differs_in_capitals_alone_is_left_out() {
+        let at = "world/w1/files";
+        let all =
+            ["Notes.md", "notes.md", "here.md", "after.md"].map(|name| (format!("{at}/{name}"), format!("of {name}")));
+        let mut entries: Vec<(&str, &[u8])> = all.iter().map(|(name, text)| (name.as_str(), text.as_bytes())).collect();
+        entries.push(("manifest.json", br#"{"format":1}"#));
+        let backup = read(&zipped(&entries)).expect("one");
+        for folds in [true, false] {
+            // A disk that has one file for both has one, whatever it is taken for.
+            if cfg!(any(windows, target_os = "macos")) && !folds {
+                continue;
+            }
+            let dir = tempfile::tempdir().expect("a temporary folder");
+            let (connection, root) = store(dir.path());
+            put(&root, &format!("{at}/Here.md"), b"written since").expect("written");
+            let done = work_on(&connection, &root, &backup, 900, false, &Names::new(folds)).expect("restored");
+            let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
+            let second = [("world/w1/files/notes.md", FOLDED), ("world/w1/files/here.md", FOLDED)];
+            assert_eq!(left, if folds { second.to_vec() } else { Vec::new() });
+            for (name, text) in &all {
+                let held = root.list(at).expect("listed").contains(&name[at.len() + 1..].to_string());
+                assert_eq!(held, !left.iter().any(|(out, _)| out == name), "{name}");
+                assert!(!held || root.read(name).expect("read") == text.as_bytes(), "{name}");
+            }
+            assert_eq!(root.read(&format!("{at}/Here.md")).expect("still here"), b"written since");
+        }
+    }
+
     /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.
     #[test]
     fn a_campaign_waits_already_when_the_restore_stops_at_its_first_file() {
@@ -908,6 +1011,15 @@ mod tests {
         assert_eq!(Room::of(usize::MAX).left, Room::WHOLE);
         // Ordinary contents, packed as small as they go, have room to spare.
         assert!(read(&bytes).is_ok());
+    }
+
+    /// Two gigabytes agreed to on one device are not agreed to on another, and none under way is stopped by a file.
+    #[test]
+    fn the_card_pictures_are_asked_about_on_each_device() {
+        let settings = |on: bool| NeuePreferences { hd_art: on, ..kotlinx::constant("{}") };
+        for (here, there) in [(true, true), (true, false), (false, true), (false, false)] {
+            assert_eq!(kept_on_this_device(settings(there), &settings(here)).hd_art, here);
+        }
     }
 
     #[test]

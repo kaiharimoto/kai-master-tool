@@ -9,6 +9,8 @@ use neue_core::ai::chat::{
     AiSession, ChatTurn, MODE_MATCH, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC, MODE_STUDY, MODE_TUNE,
     MODE_WRITE, Usage,
 };
+use neue_core::ai::trace::run_trace::{self, RunTrace, ToolCall};
+use neue_kit::kit::Role;
 use neue_kit::press::Press;
 use neue_pages::ai::run::{Problem, Told, Work};
 use neue_pages::ai::{AiState, Standing, hands};
@@ -780,6 +782,22 @@ fn a_guide_is_read_as_it_is_written_and_it_is_the_one_the_conversation_is_about(
     assert!(!w.has(CLOSE) && w.says("Save the deck first to open its guide"));
 }
 
+/// On a phone the three ways to make room go on to a second line, and none is cut (B336).
+#[test]
+fn a_phone_says_each_way_to_make_room_whole() {
+    for wide in [360, 411] {
+        let (mut w, _) = open((Form::Phone { tall: true }, (wide, 2_400), 1.0));
+        show(&mut w, long(4));
+        hands::open_context(&mut w.hands.app);
+        w.settled();
+        for words in ["Compact now", "Clear old tool results", "Start fresh with a summary"] {
+            let read = w.hands.page.readings();
+            let at = read.iter().find(|r| r.value == words).unwrap_or_else(|| panic!("{words}: {:?}", w.said())).exact;
+            assert!(at[2] - at[0] + 1.0 >= w.hands.kit.width_of(words, Role::Text) as f32, "{wide}: {words} {at:?}");
+        }
+    }
+}
+
 #[test]
 fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
     let (mut w, _) = open(TALL);
@@ -966,4 +984,32 @@ fn a_face_has_its_room_on_a_desk_and_on_a_phone() {
     assert!((wide(DESK, true) - 44.0).abs() < 0.6);
     assert!((wide(PHONE, false) - 105.0).abs() < 0.6);
     assert!((wide(PHONE, true) - 73.5).abs() < 0.6, "smaller while the keyboard is up");
+}
+
+/// Its context says what each run of the conversation came to (B364).
+#[test]
+fn the_context_lists_the_conversations_runs() {
+    let (mut w, _) = open(TALL);
+    show(&mut w, long(4));
+    let id = w.hands.app.held::<AiState>().and_then(|ai| ai.session()).expect("a conversation").id.clone();
+    w.click("ai:context");
+    assert!(!w.says("Its runs since the app opened"), "none yet");
+    w.click("ai:context:done");
+    let now = neue_pages::library::now();
+    let run = |session: &str, started: i64, ms: i64| {
+        let tool = ToolCall { name: "search_cards".into(), ms, ..ToolCall::default() };
+        let run = RunTrace { session: session.into(), started, ended: started + 12_000, ..RunTrace::default() };
+        run_trace::line(&RunTrace { tools: vec![tool], end: "done".into(), ..run }).expect("a line")
+    };
+    let mut kept: Vec<String> = (0..8).map(|i| run(&id, now + 60_000 + i, 2_000)).collect();
+    // One of a run of the app before this one, and one of another conversation.
+    kept.extend([run(&id, 1_000, 9_000), run("another", now + 60_000, 9_000), "not a run".into()]);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/traces").expect("made");
+    root.write("ai/traces/2026-12-25.jsonl", kept.join("\n").as_bytes()).expect("written");
+    w.click("ai:context");
+    assert!(w.says("Its runs since the app opened") && w.says("2 before these."), "{:?}", w.said());
+    let each = "0 rounds \u{b7} 1 tool \u{b7} 12 s \u{b7} 0 read, 0 written";
+    assert_eq!(w.said().iter().filter(|said| *said == each).count(), 6, "{:?}", w.said());
+    assert!(w.says("Slowest tools: search_cards 8 \u{d7} 2 s"), "{:?}", w.said());
 }

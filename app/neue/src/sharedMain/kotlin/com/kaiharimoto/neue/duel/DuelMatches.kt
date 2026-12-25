@@ -154,6 +154,7 @@ class DuelMatches internal constructor(private val d: Duels) : LiveMatch {
         sessions = sessionIds
         d.closeReplay()
         d.strip = null
+        d.lpPad = null
         d.clearSelection()
         val match = AiMatch(
             table, players, engineList, Duels::now,
@@ -161,6 +162,7 @@ class DuelMatches internal constructor(private val d: Duels) : LiveMatch {
             spent = { tokens -> d.scope.launch { spent = tokens } },
             used = { u -> d.scope.launch { usage = u } },
             kit = kit,
+            cards = d.cardIndex?.let { it::byId },
         )
         job = d.scope.launch {
             var end: MatchEnd? = null

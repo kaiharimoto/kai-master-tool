@@ -46,7 +46,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "Voice.jvm.kt",
         &[
             r#"private fun fileOf(model: VoiceModel) = File(Platform.dataDir, "voice/${model.file}")"#,
-            "fileOf(model).let { !it.isFile || it.length() != model.bytes }",
+            "sums[file] == false || !file.isFile || file.length() != bytes",
             r#"error("The download was refused (${response.statusCode()}).")"#,
             r#"error("The download came out damaged; try again.")"#,
             r#"error("The model could not be put in place.")"#,
@@ -115,7 +115,7 @@ const PAGES: &[(&str, &[&str])] = &[
             "listen(send = talkMode)",
             r#"h.neue.note = com.kaiharimoto.neue.Note("The speech model could not be downloaded: ${it.message ?: "try again"}")"#,
             "notice = if (Voice.canSpeak || prefs.speakReplies == AiPrefs.SPEAK_NEVER) null",
-            "val reply = session?.turns?.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text",
+            "val reply = session?.answer()?.text",
             "says(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(host.asTheLogSays(reply)), prefs.speechRate)",
             "val open = if (reads) letGoOfMicrophone() else null",
             "if (talkMode) listen(send = true)",

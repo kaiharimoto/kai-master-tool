@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Compaction
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Queued
+import com.kaiharimoto.mastertool.core.ai.QueuedWords
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolGroup
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
@@ -140,7 +142,7 @@ internal object ParityAiServers {
         val typed = listOf("", "x", "ok", "  !! ", "pond newt", "pond newt ", "\"pond newt\"", "\"pond newt\" rite", "rite \"pond newt", "\"\"", "\"!\" a", "a b", "a a", "pond pond", "\"pond\" pond", "pond \"pond\" ", "Pond-Newt's", "\u0130stanbul", "caf\u00e9", "\uff21\uff22", "\u00bd cup", "\u2167 x", "\ud835\udd52b", "ab\ud835\udd52", "x\"y\"z", "\"a\"\"b\"", "\"\" pond \"reed otter\"", "\"\" pond \"reed", "a\u0301b", "\u01c5x", "12 34", "a\"", "\"a\" \u00a0", "\u216b", "\u00b2x", "a\u05b0bc", "x\u24d0y")
         val pieces = listOf("pond", "newt", "rite", "\"", " ", "-", "\u00e9", "\u0130", "\ud835\udd52", "\u00bd", "\uff21", "!", "1", "x")
         val queries = typed + ParityStir.texts("a search", typed, pieces)
-        for ((i, some) in queries.chunked(120).withIndex()) add(case("searches as typed $i", "query", "of" to words(some), expect = words(some.map { q -> LibraryQuery.parse(q)?.let { "${it.terms} ${it.longest}" } })))
+        for ((i, some) in queries.chunked(120).withIndex()) add(case("searches as typed $i", "query", "of" to words(some), expect = words(some.map { q -> LibraryQuery.parse(q)?.let { "${it.terms}" } })))
 
         // Searches made.
         fun search(name: String, texts: List<List<Any>>, qs: List<String>, cuts: List<Int> = listOf(LibrarySearch.WINDOW), limit: Int = LibrarySearch.MAX_HITS, stopAt: Int = -1) {
@@ -163,9 +165,11 @@ internal object ParityAiServers {
         search("a pair across a window's end", listOf(listOf("a", w - 1, "\ud835\udd52b here ", 1, "c ", 20, "\nnewt \ud835\udd52b\n", 1)), listOf("here", "b here", "newt"))
         search("a pair across a small cut", listOf(listOf("newt \ud835\udd52b\ud835\udd52 \u00e9\n", 9)), listOf("newt", "\"newt b\"", "b"), listOf(6, 1, 4))
         search("lines longer than a window", listOf(listOf("xnewt", 1, "y", w, " newt ", 1, "z ", w, "newt\nnewt", 1), listOf("newt ", w)), listOf("newt", "\"newt newt\"", "newt z", "z newt", "y"))
-        // The end that is kept may begin inside a word, which Kotlin then takes for the start of one.
-        for (more in 0..24) search("the kept end begins $more in", listOf(listOf("q", w - 30 + more, "newtx newts", 1, " ", 9, "p", 60)), listOf("newt", "newtx", "ewtx", "wtx "), listOf(w))
+        // The end of a word is none, wherever a window ends in it.
+        for (more in 0..24) search("a window ends about $more in", listOf(listOf("q", w - 30 + more, "newtx newts", 1, " ", 9, "p", 60)), listOf("newt", "newtx", "ewtx", "wtx "), listOf(w))
         for (after in 14..22) search("a match $after from a cut line's end", listOf(listOf("q", w, " newt ", 1, "r", after)), listOf("newt"), listOf(w, 900))
+        search("words far apart on a line", listOf(listOf("a line\nnewt ", 1, "y ", w, "pond ", 1, "z ", w, "rite\nnewt", 1), listOf("newt ", 1, "y ", w * 2, "\npond", 1), listOf("newt", 1, " - ", w, "pond ", 1, "y", w, " end", 1)), listOf("newt rite", "rite pond newt", "newt pond", "\"newt pond\"", "newt nobody"), listOf(w, 5000))
+        search("a long line stopped", listOf(listOf("newt ", 1, "y ", w * 3, "end", 1)), listOf("newt end"), listOf(w), stopAt = 4)
         search("a line of just a window", listOf(listOf("a ", w / 2, "\nnewt\n", 1, "b ", w / 2 - 3, "\n\nnewt", 1)), listOf("newt", "a", "b"))
         for (n in listOf(200, 239, 240, 241, 400)) search("a line of about $n shown", listOf(listOf("x ", n / 2 - 5, "needle", 1, " y", 9, "\n", 1, "needle ", 1, "x ", n, "newt\n", 1, "newt ", 1, "x", n, " needle\n", 1)), listOf("needle", "needle newt", "newt needle", "x needle"))
         search("a pair where the shown line is cut", listOf(listOf("\ud835\udd52", 150, " needle ", 1, "\ud835\udd52", 150, "\n", 1, "\ud835\udd52", 151, " needle", 1), listOf("a", 1, "\ud835\udd52", 150, " needle ", 1, "\ud835\udd52", 150, "\n", 1)), listOf("needle"))
@@ -288,13 +292,15 @@ internal object ParityAiServers {
         is BackendEvent.Finished -> "finished ${e.stop} ${e.turn} ${e.usage} [${e.served}] ${e.text}"
         is BackendEvent.Failed -> "failed ${e.auth} ${e.retryable} ${e.message}"
         is BackendEvent.Delivered -> "delivered"
+        is BackendEvent.Taken -> "taken but ${e.left}"
+        is BackendEvent.Spent -> "spent ${e.usage}"
     }
 
     /** Each line's events, how it stands at the end, and none when a line made Kotlin throw. */
     private fun streamed(claude: Boolean, lines: List<String>): List<String>? = runCatching {
         val c = ClaudeStream()
         val x = CodexStream()
-        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served}" else "${x.finished?.let(::heard)}")
+        lines.map { l -> (if (claude) c.line(l) else x.line(l)).map { clean(heard(it)) }.toString() + if (claude && c.begun) " begun" else "" } + (if (claude) "${c.finished?.let(::heard)} ${c.served} used ${c.used} steps ${c.steps} turnings ${c.turnings}" else "${x.finished?.let(::heard)} steps ${x.steps}")
     }.getOrNull()
 
     private fun delta(text: String) = """{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"$text"}}}"""
@@ -323,6 +329,11 @@ internal object ParityAiServers {
         "nothing said" to listOf("""{"type":"result"}"""),
         "two turns" to listOf("""{"type":"result","result":"a","total_cost_usd":0.1,"usage":{"input_tokens":1,"output_tokens":2}}""", """{"type":"result","result":"b","usage":{"input_tokens":"10","output_tokens":20.5,"cache_read_input_tokens":3e2}}""", """{"type":"result","result":"c"}""", """{"type":"result","result":"d","total_cost_usd":"0.75","usage":{"input_tokens":100,"cache_creation_input_tokens":9223372036854775807}}""", """{"type":"result","result":"e","total_cost_usd":null,"usage":{"cache_creation_input_tokens":5}}"""),
         "failed" to listOf(delta("Half"), """{"type":"result","subtype":"error_max_turns","is_error":false,"usage":{"input_tokens":5}}""", """{"type":"result","is_error":true,"result":"Invalid API key \u00b7 Please run /login"}""", """{"type":"result","is_error":"TRUE","result":" "}""", """{"type":"result","is_error":"no","subtype":"Error"}""", """{"type":"result","is_error":true}"""),
+        "out of the turns it was given" to listOf(delta("So far "), delta("three."), """{"type":"assistant","message":{"model":"m-two","content":[{"type":"text","text":"So far three."},{"type":"tool_use","name":"mcp__neue__get_deck","input":{}}]}}""", """{"type":"result","subtype":"error_max_turns","is_error":true,"errors":["Reached maximum number of turns (2)"],"total_cost_usd":0.5,"usage":{"input_tokens":7,"output_tokens":3}}"""),
+        "the plan's limit met" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","utilization":0.9}}""", """{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1800000000}}""", """{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your session limit"}]}}""", """{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit","total_cost_usd":0.5,"usage":{"input_tokens":7,"output_tokens":3}}"""),
+        "a limit gone past by paying" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","isUsingOverage":true}}""", """{"type":"result","is_error":true,"result":"x"}"""),
+        "a limit let go again" to listOf("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}""", """{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}""", """{"type":"rate_limit_event"}""", """{"type":"result","is_error":true,"result":"x"}"""),
+        "failed with its errors named" to listOf("""{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[" ",7,"It broke."]}""", """{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[" ",null,{}]}"""),
         "failed for the login" to listOf("""{"type":"result","is_error":true,"result":"Invalid API key \u00b7 Please run /login"}"""),
         "servers that did not join" to listOf(init("""[{"name":"neue","status":"failed"}]"""), init("""[{"name":"neue"}]"""), init("""[{"name":"neue","status":null}]"""), init("""[{"name":"neue","status":"failed"},{"name":"neue","status":"connected"}]"""), init("{}"), init("null"), """{"type":"system","subtype":"init"}""", """{"type":"system","subtype":"init","model":" "}""", """{"type":"system","subtype":"other","session_id":"s-2"}""", """{"type":"system","subtype":"init","session_id":5,"model":7}"""),
         "tools seen" to listOf("{}", """{"url":"https://example.org","query":null}""", """{"prompt":"","command":"ls"}""", """{"a":[1, 2],"b":"\u00e9"}""", "7", """{"query":{"a":1},"command":"run \ud835\udd52"}""", """{"query":"${"\ud835\udd52a".repeat(60)}"}""").map { """{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Task","input":$it},{"type":"tool_use","input":$it},{"type":"tool_use","name":"mcp__other__x"}]}}""" },
@@ -341,6 +352,7 @@ internal object ParityAiServers {
         "refused, not for the login" to listOf("""{"type":"error","message":"Reconnectin (x)"}""", """{"type":"error","message":"Reconnecting  2/5  (x) (y)"}""", """{"type":"turn.failed","error":{"message":"HTTP 403"}}"""),
         "a tool of another's, done" to listOf(item("completed", """"type":"mcp_tool_call","server":"other","tool":"x""""), item("completed", """"type":"mcp_tool_call","server":"neue","tool":"x"""")),
         "failed for the login" to listOf("""{"type":"error","message":"x"}""", """{"type":"turn.failed","error":{"message":"Please log in"}}"""),
+        "the plan's limit met" to listOf("""{"type":"error","message":"You\u2019ve hit your usage limit. Try again later."}""", """{"type":"turn.failed","error":{"message":"You\u2019ve hit your usage limit. Try again later."}}"""),
         "only an error" to listOf("""{"type":"error","message":"Unauthorized"}"""),
         "an error and then an end" to listOf("""{"type":"error","message":"x"}""", """{"type":"turn.completed","usage":{"input_tokens":-9223372036854775808,"cached_input_tokens":1}}"""),
         "nothing" to listOf("", "noise", "{", "[]", "{}", """{"type":"thread.started"}"""),
@@ -397,11 +409,22 @@ internal object ParityAiServers {
             "A" -> ChatTurn(Role.ASSISTANT, listOf(Part.Reasoning("hm"), Part.Text(t[1])))
             "AA" -> ChatTurn(Role.ASSISTANT, listOf(Part.Text(t[1]), Part.Text(t[1])))
             "T" -> ChatTurn(Role.USER, listOf(Part.ToolResult("t", "look", t[1])))
+            "S" -> ChatTurn(Role.USER, listOf(Part.Text(t[1])), by = "app:crew")
+            "K" -> ChatTurn(Role.USER, listOf(Part.Text(t[1])), taken = true)
+            "Q" -> QueuedWords.turn(listOf(Queued(t[1])), 5)
+            "QK" -> QueuedWords.turn(listOf(Queued(t[1])), 5).copy(taken = true)
             else -> ChatTurn(Role.USER, listOf(Part.Context(t[1])))
         }
-        fun carry(name: String, history: List<List<String>>, message: String, cap: Int) = add(case(name, "carry", "history" to steps(history), "message" to p(message), "cap" to p(cap), expect = words(listOf(CliCarry.message(history.map(::turn), message, cap)))))
+        fun carry(name: String, history: List<List<String>>, message: String, cap: Int) = add(case(name, "carry", "history" to steps(history), "message" to p(message), "cap" to p(cap), expect = words(listOf(CliCarry.message(history.map(::turn), message, cap)) + CliCarry.unheard(history.map(::turn)).map { it.text } + listOf(0, 1, 2).map { n -> CliCarry.taken(history.map(::turn), n).joinToString("") { if (it.taken) "t" else "-" } } + CliCarry.answered(history.map(::turn), ChatTurn.assistant("so far")).joinToString(" ") { it.text.trim().take(6) + "/" + it.personText.take(6) })))
         val talk = listOf(listOf("P", "Build me newts."), listOf("A", " Done. "), listOf("T", "a result"), listOf("AA", "Two parts"), listOf("P", " "), listOf("C", "only a page"), listOf("P", "I go second \ud835\udd52."), listOf("A", "Good."), listOf("P", "Now side it"))
         for (n in 0..talk.size) carry("the first $n turns", talk.take(n), "Now side it", CliCarry.CAP)
+        carry("one the program had begun on", listOf(listOf("P", "Add three"), listOf("A", "Yes"), listOf("K", "Add two more"), listOf("P", "And one"), listOf("P", "What is a comet?")), "What is a comet?", CliCarry.CAP)
+        carry("queued and never read", listOf(listOf("P", "Add three"), listOf("Q", "Add two"), listOf("Q", "Not two")), "Not two", CliCarry.CAP)
+        carry("queued, the first of them read", listOf(listOf("K", "Add three"), listOf("QK", "Add two"), listOf("Q", "Not two"), listOf("P", "go")), "go", CliCarry.CAP)
+        carry("queued and read, the last word said", listOf(listOf("K", "Add three"), listOf("QK", "Add two")), "go", CliCarry.CAP)
+        carry("queued after an answer", listOf(listOf("P", "Add three"), listOf("A", "So"), listOf("Q", "Add two")), "go", CliCarry.CAP)
+        carry("queued on a tool's answer", listOf(listOf("Q", "One"), listOf("T", "a result"), listOf("Q", "Two")), "go", CliCarry.CAP)
+        carry("the supervisor's words", listOf(listOf("P", "Build it"), listOf("S", "Carry on"), listOf("A", "Yes"), listOf("P", "go")), "go", CliCarry.CAP)
         for (cap in listOf(0, 20, 33, 34, 8, 9, 10, 35, 36, 37, 60, 100)) carry("within $cap", talk, "go", cap)
         for (i in 0 until 12) carry("made up $i", List(r.below(9)) { listOf(listOf("P", "A", "T", "C", "AA")[r.below(5)], listOf("a", "bb cc", " ", "a longer line of words \u00e9")[r.below(4)]) }, "m", 20 + r.below(80))
     }

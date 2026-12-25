@@ -1416,7 +1416,8 @@ object AiTools {
             "for the seat whose deck it is, checked first, stopping before anything moves if a step cannot be done.",
         schema {
             enum("action", "What to do", listOf("list", "get", "save", "record", "run"), required = true)
-            string("deck_id", "The deck; omit for the bottom seat's in the duel, else the builder's")
+            string("deck_id", "The deck; omit for your seat's in the duel, else the builder's")
+            integer("seat", "record, run: the seat whose line it is; omit for yours (the other seat only with full knowledge)", min = 0, max = 1)
             string("combo_id", "A combo's id")
             string("name", "Its name")
             strings("needs", "Cards it needs in hand to start")

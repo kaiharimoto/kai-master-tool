@@ -44,4 +44,79 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   [R6](../R6.md), under R6.7d. Both sides again:
   `tools/rewrite/neue-tests.sh '*CrewFixtureTest'` and `cargo test -p neue-runs --lib crews_played_tests`.
 - **B751 and B752** are in [the list of faults](../BUGS.md). The second is decided: Rust alone, after the switch.
-- **`rust-work/r712` at `a7d8cf092`** (the Lounge page's size): read, yes. **Next**: `hunt/platform`'s next hash.
+- **`rust-work/r712` at `a7d8cf092`** (the Lounge page's size): read, yes.
+- **`hunt/platform` at `4fc1f2c04`** (a socket's end in a file of its own, and B563): read, yes, with one comment to move.
+- **`rust-work/r712` at `fd630d6eb` and `5e5bab1b9`** (the Lounge page's other doors, and `cargo xtask guest`): read, yes. The second was
+  tried with a door opened on purpose, and named the road.
+- **`rust-work/r67b-apps` at `f2d8caadc`, then `7160e66a5`** (Android's own life): read, its tests asked for and mended, yes. 17 of 21
+  mistakes noticed at first; the four are held now. The walk of it on an emulator is still to be seen.
+- **`rust-work/r78a` at `e5362179a`** (Ai's mark and face in the World, and a move at the table laid out once): read, mended, yes. Joined.
+- **`rust-work/r712` at `ac5e93121`** (the Lounge's page on a friend's phone): read, mended, yes.
+- **`improve/a`'s two in Kotlin and two in Rust** (`063af8e0a`, `548615589`; `c69e8ef5f`, `8e34654d6`): read, mended, yes. They mask the
+  weekday in the crews' recording, so `fixtures/crews/played.json` is to be written again over `a4488218d`, never merged by hand.
+- **The soak** (`rust-work/r710a-sync` at `5a511f38a`, mended at `27fefe8e2`): read, yes. A leak that comes only from use is told from
+  13 MB an hour, a steady one from 12; with no leak, rounds that differ by chance fail about one night in eight.
+- **`hunt/duel`'s duel over a bad line** (`1c4a151e5`, `65b0aa3cf`, `3cc32b97b`): read, mended (`6cb178b80`, `bcbff3318`), yes; and
+  `c5eee3c9c` with `07bbab1ae`. Joined.
+- **`usability/practice`'s `08c880ba7`, `b0fe91b27`, `aad5a262b`** (B870 to B873): read, yes.
+- **`release-prep/security`'s Rust half** at `65e82cf1b`, as one difference from `b44d8b3ed`: read, mended, yes. Its later `bbb185b0e`,
+  `9b8d41082` (a whole lane takes 1.2 s at most here, where one question may take 20) and the join with `bb350779e`: yes, at `bc348e9e2`.
+- **`improve/a`'s `0f598be35` with `17da28981`, and `453721d72` with `23fb8d5a6`** (a conversation that is deleted): read, mended, yes.
+- **`hunt/duel`'s `e54e09f79` and `bec204774`** (a hidden card's name), mended in `92eeb7886` and `95aabd239`: yes.
+- **`rust-work/r67c` at `1ddd82be8`**: its Rust side reads sound, and `tools/guide/walk.js` passes in Chromium here (7000 things asked, 18 of
+  18 spoilt pages noticed). It was joined before this was told. The walk does not notice, tried one by one: words cut or past the edge in
+  what is held in its place while the page scrolls; `[[…]]` in a label only a screen reader says; a name cut short whose title is another;
+  and a home whose way into the contents is hidden, since the contents are then not asked at all.
+- **`release-prep/security`'s `217170099`, `b24964b94` and `ca7c7aa60`**: read, mended, yes.
+- **`release-prep/security`'s `192f8ad0a`, `a59350c55`, `7414d683a` and `cd079c11d`**: read, yes.
+- **`hunt/duel`'s `649e06a3f` and `c0354a00f`** (B4, B119, B120, B206): read, yes. The piece asked for after it, `9489efc83` and `dcda4ca40`: read,
+  not run, yes.
+- **`rust-work/r713` at `ad39b7829`**: read, yes to what is built now. Its two musts hold: a way into the repository was refused, and a mark of
+  36 points, 8 levels off, was noticed on the app's own pictures. `after-the-switch.sh` was run in a worktree of its own: with
+  `neue-android/tests/wiring.rs` set aside the workspace compiles; that test still reads Kotlin's manifest (line 106), and the script has to
+  mend it before its day.
+  Its later `b841abe6d`: yes; the script is tried again on the last tree.
+- **`rust-work/r68a`'s B400**, mended at `209fa9abc` and `67013bf66`: read, yes. Two to four devices at random (adds, edits, new titles,
+  deletions, 1,500 runs of each way) lose nothing and agree. One rarer piece is asked for after it: an entry that Sleep merged away on one
+  device before it ever synced still takes another device's of the same old number. A mend of a few lines was tried and sent.
+- **`hunt/duel` at `4efb0cfd9`** (B14, B71, B91, B94, B95, B122, B612, B613): read, yes. The Kotlin of `:table` and `:neue` was compiled and its
+  tests run here; the Rust was read, not run.
+- **`rust-work/r64b-studying` at `e7e6aab59`** (B174, B36, B129 to B131, B181): read, their tests run in both apps, yes. Its other mends (B626,
+  B924, the files of judged hands) were not read here.
+- **`hunt/duel` at `3fd358f40`** (B70, B72, B92, B96, parts of B57 and B58): read, not run, yes, with one guard asked for in `spentAtEnd`. B13, B97
+  and what is left of B57 and B58 change what the app's own players choose: after the switch, together, so that the ladder is played once.
+- **`release-prep/security` at `00da3a6e5`** (B49, B50, B55, B59, B78, B100, B644): read as one difference from `21ca28f2c`, yes. Run here once:
+  Kotlin's own tests of them in `:core`; Rust's `shootout`, `odd_values`, `stale` and the pins of Shootout, Ai, takes, the Mapper and the
+  Lounge. Not run: `:neue`'s tests, the lanes, the wrong ports. `hunt/duel`'s guard `8dda5c96c` is what was asked for.
+- **B400's last piece**, `4cc8ee17f` and `1906802ee`: read, not run, yes.
+- **Built here in Kotlin: B682 to B684**, each with a test that failed first; Rust had them right. B121, B123, B124 and B132 were built here
+  by mistake and taken out again: `rust-work/r64b-studying` has them, and reviewer A reads that branch.
+- **`rust-work/r68a`'s `81abaa9b7` and `5fe86c2da`** (B172, B649, B661, B655, B628, B9): read, their tests run in both apps, yes. Asked for after
+  it: deleting the presentation that could not be saved leaves `saveProblem` standing, and a sync stops at it until another save.
+- B682 to B684 were read by the lead and are joined.
+- **`rust-work/r712`'s `87a31d8b2`** (B9, B24): read, B24's tests run, yes. B9 was taken out again at `137dec171`, and is to be joined from
+  `87a31d8b2`. **Its `02d6c5943`, `9d1c36dab`, `1257d97aa` and `e9e906a03`**: the code reads right, not yet: `coverage` fails (nine functions no
+  lane asks), and `duel_shots` (eleven pictures to be drawn again, after `rust-work/r64b-studying`'s).
+- **`rust-work/r62-book` at `4b19e1de7`**, as one difference from `f1592b332` (B225, B213, B214, B221, B656, B657, B687, B688, B141, B133, B138,
+  B125, B76, B164, B180, B860, B881, and B103, B104, B106, B211, B654 before them): read, yes; reviewer A read part of it first. Its tests of
+  `:neue` (101) and `:core` pass here, and Rust's. 200,000 webs of cards at random are all laid out. `GuestApp.kt` was read only: the
+  libraries of the browser's page are not on this machine. Two lines asked for: the cards' tag as a tunnel weakens it, and `leaves` guarded.
+- **`rust-work/r64b-studying` at `501890a52`**, as one difference from `208077cec` (B166, B167, B732, B718, B128, B626): read, its tests run in
+  both apps, yes. The browser walk's one fault on a home in the dark is not from it; a guess at its cause was sent to the builder.
+- `rust-work/r62-book` is joined.
+- **`rust-work/r76b`'s `806e93010` and `bc682ea74`** (Chessy's whole pictures let go of after a minute; the longer soak): read, the first's tests
+  run, yes. A takeover played again after that has one frame 65 ms longer here, with no graphics card. The soak was not run.
+- `rust-work/r64b-studying` at `501890a52` is joined.
+- **`rust-work/r712` at `5046b7f9e`** (B24, B9, the phone's duel, the lanes): read, its tests run in both apps, yes for all of it since
+  `87a31d8b2`. A test of a damaged record of what a crew read outside waits in
+  `docs/rust/handoff/tests/crew_outside_damaged.rs`, for the end of `neue-ai/tests/crew_outside.rs`. `MainActivity` was read only.
+- **`hunt/ai`'s B470 at `39f1a1367`**, its own files as one difference from `f1592b332`: read, its tests and every lane run, yes. The rest of
+  that branch was not read here. `docs/rust/handoff/tests/cli_heard.rs` is a test of it for `neue-core/tests/`, to be put there once the
+  branch is joined: it needs `cli::answered`, which is not here yet.
+- **`rust-work/r712`'s `a89169498`** (B9, B24): read, its tests run, yes. The four commits under it (B998, B328, B213, B214) were not read here.
+- **`rust-work/r76b`'s `f5475afa4`** (B1062): read, `neue-store`'s tests run, yes. Asked for: words of its own in the waiting window, a bound
+  on the reading so that an update's start stays under 120 seconds, and plain names alone out of `sums.txt`.
+- Both tests in `docs/rust/handoff/tests/` pass on the branches they were written for, and go in once those are joined. Here they would fail.
+- **Next**: what the lead gives, perhaps the security branch's B1064.
+- **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
+  other's where its files are older. Touch the sources after changing trees.

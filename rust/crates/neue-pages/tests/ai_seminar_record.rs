@@ -350,11 +350,12 @@ fn the_last_words_before_the_app_closes_are_in_the_recording() {
         root.size(&format!("{beside}/{name}")).ok()
     };
     until(&mut r.w, "its sound begun", |w| raw(w).is_some());
-    r.w.settled();
-    std::thread::sleep(std::time::Duration::from_millis(120));
-    assert_eq!(raw(&r.w), Some(44), "not a second of it yet");
+    // Something is heard by then, of which only whole seconds are written yet.
+    let listened = Arc::clone(&r.devices.listened);
+    until(&mut r.w, "something heard", |_| listened.load(Ordering::SeqCst) > 10);
+    let before = raw(&r.w).expect("its sound");
     seminars::shut(&mut r.w.hands.app);
-    assert!(raw(&r.w).expect("its sound") > 44);
+    assert!(raw(&r.w).expect("its sound") > before);
 }
 
 #[test]

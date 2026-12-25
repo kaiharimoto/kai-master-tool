@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -356,13 +357,13 @@ internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? 
                     Words(r.name)
                     Words(listOfNotNull(
                             java.text.SimpleDateFormat("d MMM yyyy, HH:mm").format(java.util.Date(r.saved)),
-                            "${r.entries} steps",
+                            HandWords.steps(r.entries),
                             r.decks.ifBlank { null },
                             if (r.parent != null) "a what-if" else null,
                         ).joinToString(" · "), quiet = true)
                     coach?.books?.get(r.id)?.let { b ->
                         Words("Reviewed: " + MarkCount.of(b).words + when {
-                                !b.fits(r.steps) -> " (edited since: review it again)"
+                                !b.fits(r.steps, r.print) -> " (edited since: review it again)"
                                 !b.complete -> " (stopped part way)"
                                 else -> ""
                             })

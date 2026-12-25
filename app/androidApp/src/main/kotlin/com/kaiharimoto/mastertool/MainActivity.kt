@@ -53,12 +53,14 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.kaiharimoto.mastertool.core.files.HandedOver
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
 import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
+import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueRoot
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     internal val neue: NeueHolders? get() = holders
 
     private var pendingImport: CompletableDeferred<ImportedFile?>? = null
-    private var pendingExport: CompletableDeferred<Boolean>? = null
+    private var pendingExport: CompletableDeferred<Exported>? = null
     private var pendingExportContent: String? = null
     private val keptExport by lazy { KeptExport(File(cacheDir, "asked-export.txt")) }
     private var pendingPick: CompletableDeferred<PickedFile?>? = null
@@ -183,6 +185,12 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     /** A deck file handed to the app from another (VIEW), waiting for the builder to ask for it. */
     private var incoming: ImportedFile? = null
+
+    /** Where [incoming] is, to be read again by the activity made in this one's place. */
+    private var incomingFrom: String? = null
+
+    /** The companion's shortcut, waiting for the app to be there to open it. */
+    private var companionAsked = false
 
     private val openDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -260,16 +268,21 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 // The activity that asked may be gone, and this one made for the answer: what it was to write was kept (B521).
                 val kept = keptExport.take()
                 val content = here ?: kept
-                val written = uri != null && content != null && runCatching {
-                    checkNotNull(contentResolver.openOutputStream(uri)).use { it.write(content.toByteArray()) }
-                }.isSuccess
+                val ended = when {
+                    uri == null -> Exported.PutAway
+                    content == null -> Exported.Failed("the deck was lost while the file was chosen. Export it again")
+                    else -> runCatching {
+                        // "wt": some places keep the end of a longer old file unless they are asked to cut it (B509).
+                        checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(content.toByteArray()) }
+                    }.fold({ Exported.Written }) { Exported.Failed(it.message) }
+                }
                 // The file is there by now, and empty. Where nobody waits for the answer, nobody else would say so.
-                if (deferred == null && uri != null && !written) {
+                if (deferred == null && ended is Exported.Failed) {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(this@MainActivity, "The file is empty: the export was cut short. Export the deck again.", Toast.LENGTH_LONG).show()
                     }
                 }
-                deferred?.complete(written)
+                deferred?.complete(ended)
             }
         }
 
@@ -323,7 +336,15 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         // preview of going home — plays, rather than the app vanishing.
         onBackPressedDispatcher.addCallback(this, backCallback)
 
-        incoming = intent?.data?.let(::readDeckFile)
+        // Taken once: Android opens the app again with the intent it was first opened with (B9).
+        val waiting = HandedOver.waiting(
+            opened = HandedOver(intent?.data?.toString(), intent?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION),
+            kept = savedInstanceState?.let { HandedOver(it.getString(WAITING_DECK), it.getBoolean(WAITING_COMPANION)) },
+            fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0,
+        )
+        incoming = waiting.deck?.let(Uri::parse)?.let(::readDeckFile)
+        incomingFrom = waiting.deck
+        companionAsked = waiting.companion
 
         setContent {
             var showCrash by remember { mutableStateOf(pendingCrash != null) }
@@ -377,10 +398,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     }
                 }
                 LaunchedEffect(h) {
-                    val launch = intent
-                    if (launch?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
+                    if (companionAsked) {
+                        companionAsked = false
                         h.neue.openCompanion()
-                        launch.action = Intent.ACTION_MAIN
                     }
                 }
                 SideEffect {
@@ -508,7 +528,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         // An ask still open ends with this activity (2026-12, the review): its answer can never come, and its waiter — now on
         // the app's scope — would wait for ever, keeping this activity.
         pendingImport?.complete(null)
-        pendingExport?.complete(false)
+        pendingExport?.complete(Exported.PutAway)
         pendingExportContent = null
         pendingPick?.complete(null)
         pendingTree?.complete(null)
@@ -528,12 +548,19 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         super.onDestroy()
     }
 
+    /** What was handed over and not taken yet, for the activity made again in this one's place (B9). */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(WAITING_DECK, incomingFrom.takeIf { incoming != null })
+        outState.putBoolean(WAITING_COMPANION, companionAsked)
+    }
+
     override fun onStop() {
         super.onStop()
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val h = holders ?: return
         val state = h.builder
-        if (state.dirty && (state.deckId != null || state.deck.totalCards > 0)) state.save(quiet = true)
+        if (state.unkept()) state.save(quiet = true)
         // A slide's last edit (B12), and every other debounced save, before the tablet is put away and the app killed
         // in the background.
         h.flushOutOfSight()
@@ -542,13 +569,14 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
-            holders?.neue?.openCompanion() ?: setIntent(intent)
+            holders?.neue?.openCompanion() ?: run { companionAsked = true }
             return
         }
         // Back from signing in to a cloud (sync, 1.0.68): the app is in front again, and that is all.
         if (intent.data?.scheme == "neuemastertool") return
         val file = intent.data?.let(::readDeckFile) ?: return
         incoming = file
+        incomingFrom = intent.data?.toString()
         holders?.let { h ->
             h.neue.page = Page.BUILDER
             h.builder.importFromFile()
@@ -617,10 +645,10 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         return deferred.await()
     }
 
-    override suspend fun exportDeck(suggestedName: String, content: String): Boolean {
-        pendingExport?.complete(false)
+    override suspend fun exportDeck(suggestedName: String, content: String): Exported {
+        pendingExport?.complete(Exported.PutAway)
 
-        val deferred = CompletableDeferred<Boolean>()
+        val deferred = CompletableDeferred<Exported>()
         pendingExport = deferred
         pendingExportContent = content
         withContext(Dispatchers.IO) { keptExport.keep(content) }
@@ -818,5 +846,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     private companion object {
         const val MIME_TYPE = "text/plain"
+
+        /** Where the deck that waits to be taken is, and whether the companion waits to be opened. */
+        const val WAITING_DECK = "waiting-deck"
+        const val WAITING_COMPANION = "waiting-companion"
     }
 }

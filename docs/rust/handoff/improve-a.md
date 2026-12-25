@@ -119,4 +119,5 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - The first two of those patches are on the lead's branch. A third, in `patches/`, is for the tests that edit a deck a moment too early (`DeckGoneTest`, `TriedAgainTest`, `OperatorDecisionsTest`, `ProposalOnceTest`, `KeptBeforeAnotherTest`): a deck's
   id stands on the builder before the rest of its opening is over. In the app the builder has one thread, so nobody can edit between. `opened(id)` in `TestHolders.kt` waits for the whole.
 - `usability/practice`'s `574c10dce`, and B1031 in `f8c6aee47` and `1557e5959`: **yes**.
-- **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
+- **Joined the lead's `362944cac`.** `goal_count.rs` holds both: names with commas and looks at the Deck, and a card the deck has none of counted as nought. The deck's own names are read first, so that a piece of a long name is never taken for a card
+  it lacks. The seminar's "Opened the deck" is the lead's form in both apps. `sound_pins` stays red here by the microphone's warning (entry 21).

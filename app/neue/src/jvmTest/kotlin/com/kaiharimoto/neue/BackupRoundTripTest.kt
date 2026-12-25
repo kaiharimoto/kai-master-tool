@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.web.WebLibrary
+import com.kaiharimoto.mastertool.core.web.DeckWeb
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
@@ -8,12 +13,15 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.mapper.train.MapperTrainPrefs
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
 import com.kaiharimoto.mastertool.core.backup.BackupRoom
+import com.kaiharimoto.mastertool.core.backup.Backups
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.start.StartPrefs
 import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +40,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.zip.ZipFile
 import kotlin.test.Test
@@ -157,6 +168,53 @@ class BackupRoundTripTest {
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
     }
 
+    /** B184: what is put back counts as changed now, so it goes to the other devices: said before it is, and only where they are. */
+    @Test
+    fun whoSyncsIsToldThatTheOtherDevicesGetItToo() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        fun sync(service: String) = h.neue.update { it.copy(sync = it.sync.copy(service = service)) }
+        val before = h.neue.prefs.sync.service
+        try {
+            sync(SyncPrefs.OFF)
+            assertTrue(h.backups.restores.endsWith("backed up first."), h.backups.restores)
+            sync(SyncPrefs.FOLDER)
+            assertTrue("your other devices get what is put back too" in h.backups.restores, h.backups.restores)
+        } finally {
+            sync(before)
+        }
+    }
+
+    /** B514: a document this version cannot read went into a backup as an empty one, and an unreadable Prep was put back over a good one. */
+    @Test
+    fun aDocumentThatDoesNotReadGoesInAsItIsStoredAndTakesNobodysPlace() {
+        if (!inTestsFolder()) return
+        val keys = listOf(NeuePreferences.KEY to "prefs/neue.ui.json", WebLibrary.KEY to "prefs/neue.webs.json", PrepDoc.KEY to "prefs/neue.prep.json", PreferencesRepository.KEY to "prefs/deckbuilder.ui.json")
+        val stored = keys.associate { (key, _) -> key to """{"of":"$key","cut" """ }
+        val h = TestHolders.make(scope, stored = stored)
+        val b = h.backups
+        val before = b.list().size
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size > before && b.working == null }
+        val made = b.list().first()
+        ZipFile(made.file).use { zip -> keys.forEach { (key, name) -> assertEquals(stored[key], zip.getInputStream(zip.getEntry(name)).readBytes().decodeToString(), name) } }
+
+        // Put back over good ones, none of them takes their place, and that is said.
+        val good = TestHolders.make(scope)
+        good.neue.update { it.copy(foil = "mine") }
+        good.webs.restore(WebLibrary(listOf(DeckWeb("w", "Mine"))))
+        good.prep.commit(PrepDoc(active = "mine"))
+        waitFor("prep written") { runBlocking { good.deps.preferencesRepository.loadPrep() }.active == "mine" }
+        good.neue.note = null
+        good.backups.restore(made)
+        waitFor("restored") { good.neue.note?.message.orEmpty().startsWith("Restored ") }
+        assertEquals("mine", good.prep.doc.active)
+        assertEquals("mine", good.neue.prefs.foil)
+        assertEquals(listOf("w"), good.webs.library.webs.map { it.id })
+        assertTrue("Its settings and webs and events and games could not be read, so yours stay as they were" in good.neue.note?.message.orEmpty(), good.neue.note?.message)
+        b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
+    }
+
     /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */
     @Test
     fun aBackupIsNotPutBackWhileADuelIsOpenToAnotherDevice() {
@@ -219,6 +277,69 @@ class BackupRoundTripTest {
         assertFalse(File(Platform.dataDir, "from-a-newer-build.json").exists())
         runBlocking { h.deps.deckRepository.delete(id) }
         zip.delete()
+    }
+
+    /** B572: a restore on a PC of a backup made on a Mac stopped at the first file Windows has no name for, and nothing after it came. */
+    @Test
+    fun aFileWindowsHasNoNameForIsLeftOutAndTheRestComesBack() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups.apply { windows = true }
+        val id = "odd-" + UUID.randomUUID()
+        val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+        fun file(name: String) = File(Platform.dataDir, "world/$id/files/$name")
+        for ((odd, said) in listOf(listOf("con.js") to "One file was left out: Windows has no files of its name", listOf("con.js", "lpt1/x.js") to "2 files were left out: Windows has no files of their names")) {
+            java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+                fun add(name: String, text: String) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.encodeToByteArray()); out.closeEntry() }
+                odd.forEach { add("world/$id/files/$it", "made up") }
+                // One that no system takes is not told of.
+                add("secrets/con", "planted")
+                add("world/$id/files/after.js", "kept")
+                add(BackupManifest.NAME, """{"version":"1.0.69","at":1760000000000,"reason":"By hand","decks":0}""")
+            }
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(zip, BackupManifest()))
+            waitFor("the backup was restored") { b.working == null && h.neue.note?.message?.startsWith("Restored") == true }
+            assertTrue(said in assertNotNull(h.neue.note).message, h.neue.note?.message)
+            assertEquals("kept", file("after.js").readText())
+            odd.forEach { assertFalse(file(it).exists(), it) }
+        }
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        zip.delete()
+    }
+
+    /** B1064: of two files whose names differ only in capitals a PC holds one: the second is left out by name, and none is written over. */
+    @Test
+    fun aFileThatDiffersInCapitalsAloneIsLeftOutByName() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val probe = File(Platform.dataDir, "Capitals").apply { writeText("") }
+        val one = File(Platform.dataDir, "CAPITALS").exists()
+        probe.delete()
+        for (folds in if (one) listOf(true) else listOf(true, false)) {
+            val b = h.backups.apply { names = { FolderNames(folds) } }
+            val id = "case-" + UUID.randomUUID()
+            val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+            val at = "world/$id/files"
+            File(Platform.dataDir, at).mkdirs()
+            File(Platform.dataDir, "$at/Here.md").writeText("written since")
+            val all = listOf("Notes.md", "notes.md", "here.md", "after.md")
+            java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+                fun add(name: String, text: String) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.encodeToByteArray()); out.closeEntry() }
+                all.forEach { add("$at/$it", "of $it") }
+                add(BackupManifest.NAME, """{"version":"1.0.69","at":1760000000000,"reason":"By hand","decks":0}""")
+            }
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(zip, BackupManifest()))
+            waitFor("the backup was restored") { b.working == null && h.neue.note?.message?.startsWith("Restored") == true }
+            val said = "2 files were left out, each differing from one here only in capitals: $at/notes.md, $at/here.md"
+            assertEquals(folds, said in assertNotNull(h.neue.note).message, h.neue.note?.message)
+            val held = File(Platform.dataDir, at).listFiles().orEmpty().associate { it.name to it.readText() }
+            val came = (if (folds) all - listOf("notes.md", "here.md") else all).associateWith { "of $it" }
+            assertEquals(came + ("Here.md" to "written since"), held)
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+            zip.delete()
+        }
     }
 
     /** A file that would open into far more than one of its size holds is refused as it is read, and nothing of it is put back. */
@@ -329,5 +450,111 @@ class BackupRoundTripTest {
         System.getenv("NEUE_BACKUP_SAID")?.let { File(it).writeText("backup: $said\n") }
     }
 
+    /** B116: it failed without a word, and the version was marked as backed up, so it was never tried again. */
+    @Test
+    fun aBackupThatCannotBeMadeBeforeANewVersionSaysSoAndIsTriedAgain() {
+        if (!inTestsFolder()) return
+        // A day of its own, before every other backup in this folder, so it takes none of their places.
+        val at = 86_400_000L * 400
+        val h = TestHolders.make(scope, clock = { at })
+        val b = h.backups
+        runBlocking { h.deps.deckRepository.save("b116-" + UUID.randomUUID(), "Kept", Deck(listOf(14558127).map(::CardId), emptyList(), emptyList()), null, notes = "") }
+        b.dir.mkdirs()
+        val marker = File(b.dir, "last-version.txt").apply { writeText("0.0.1") }
+        val owed = File(b.dir, "owed.txt").apply { delete() }
+        val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        // A folder with something in it stands where the backup goes, which no system lets a file replace.
+        val inTheWay = File(b.dir, Backups.fileName(stamp, "Before ${Platform.version} (from 0.0.1)"))
+        File(inTheWay, "held").apply { parentFile.mkdirs(); writeText("x") }
+        try {
+            b.onOpen()
+            waitFor("it said so") { h.neue.note?.message.orEmpty().startsWith("A backup could not be made: ") }
+            waitFor("it is done") { b.working == null }
+            assertTrue(h.neue.note?.message.orEmpty().endsWith(". Neue tries again when it next opens"), h.neue.note?.message)
+            // Who was here is written all the same, since the Rust app's start goes by it; what is owed is beside it.
+            assertEquals(Platform.version, marker.readText())
+            assertEquals("0.0.1", owed.readText())
+            assertTrue(b.dir.list().orEmpty().none { it.endsWith(".tmp") }, "nothing half made is left")
+
+            inTheWay.deleteRecursively()
+            b.onOpen()
+            waitFor("nothing is owed") { !owed.exists() }
+            assertTrue(inTheWay.isFile, "after the backup was made")
+        } finally {
+            inTheWay.deleteRecursively()
+        }
+    }
+
     private fun File.readTextOrNull(): String? = takeIf { it.isFile }?.readText()
+
+    /** B109: the second took the first one's name and its place. */
+    @Test
+    fun twoBackupsForOneReasonInOneMinuteAreBothKept() {
+        if (!inTestsFolder()) return
+        // The oldest of all in this folder, so two others may have to go for them: a folder of its own ten years on.
+        val at = 86_400_000L * 36_500
+        val b = TestHolders.make(scope, clock = { at }).backups
+        val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        fun made() = b.dir.listFiles().orEmpty().filter { it.name.startsWith(stamp) }.sortedBy { it.name }
+        try {
+            b.backUpNow()
+            waitFor("the first") { made().size == 1 && b.working == null }
+            val first = made().single().readBytes()
+            b.backUpNow()
+            waitFor("the second") { made().size == 2 && b.working == null }
+            assertEquals(listOf("$stamp By hand.nmtbackup", "$stamp By hand_2.nmtbackup"), made().map { it.name })
+            assertTrue(first.contentEquals(made().first().readBytes()), "the first is as it was")
+            assertEquals(listOf("By hand", "By hand"), b.list().filter { it.file.name.startsWith(stamp) }.map { it.manifest.reason })
+        } finally {
+            made().forEach(File::delete)
+        }
+    }
+
+    /** A file in the backups' folder holding [entries], as a backup is one. */
+    private fun made(b: BackupCenter, name: String, vararg entries: Pair<String, String>): File = File(b.dir.apply { mkdirs() }, name).also { f ->
+        java.util.zip.ZipOutputStream(f.outputStream()).use { out -> entries.forEach { (n, text) -> out.putNextEntry(java.util.zip.ZipEntry(n)); out.write(text.encodeToByteArray()); out.closeEntry() } }
+    }
+
+    private val manifest = BackupManifest.NAME to """{"version":"1.0.69","at":1760000000000,"reason":"By hand"}"""
+
+    /** B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back. */
+    @Test
+    fun theOneBeingRestoredIsNeverLetGoOf() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val id = "oldest-" + UUID.randomUUID()
+        val ten = (0..9).map { made(b, "2026-01-0$it 1000 By hand.nmtbackup", "decks/$id.json" to """{"id":"$id","name":"State $it"}""", manifest) }
+        b.restore(b.list().last())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        assertEquals("State 0", runBlocking { h.deps.deckRepository.byId(id) }?.entry?.name)
+        assertEquals(ten.map { it.name }.reversed(), b.list().map { it.file.name }.filter { "Before" !in it }, "it is there still, and no other went in its place")
+        // The next one made lets the oldest go again, as ever.
+        b.backUpNow()
+        waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
+        assertEquals(ten.drop(2).map { it.name }.reversed(), b.list().map { it.file.name }.drop(2))
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1003: a deck of a shape this version does not read was left out, and the note told of the others alone. */
+    @Test
+    fun aDeckThatIsNotPutBackIsSaid() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val good = "decks/g1.json" to """{"id":"g1","name":"Good","main":[900000001]}"""
+        val newer = "decks/n1.json" to """{"id":"n1","name":"Newer","main":[{"id":900000001,"art":2}]}"""
+        fun said(vararg entries: Pair<String, String>): String {
+            h.neue.note = null
+            val f = made(b, "2026-01-01 1000 By hand.nmtbackup", *entries, manifest)
+            b.restore(BackupCenter.Entry(f, BackupManifest()))
+            waitFor("restored") { h.neue.note != null && b.working == null }
+            return h.neue.note?.message.orEmpty()
+        }
+        assertTrue(said(newer, good).endsWith(". One of its decks could not be read, and was left out"), h.neue.note?.message)
+        assertEquals("Good", runBlocking { h.deps.deckRepository.byId("g1") }?.entry?.name)
+        assertTrue(said(newer, good, "decks/n2.json" to "{}").endsWith(". 2 of its decks could not be read, and were left out"), h.neue.note?.message)
+        b.list().forEach { it.file.delete() }
+    }
 }

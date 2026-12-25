@@ -156,8 +156,14 @@ pub fn decode(s: &str) -> String {
         if c == u16::from(b'+') {
             out.push(b' ');
         } else {
-            let one = char::from_u32(u32::from(c)).unwrap_or('?');
+            // A character of two halves is written whole (B139).
+            let two = all
+                .get(i + 1)
+                .and_then(|low| char::decode_utf16([c, *low]).next()?.ok())
+                .filter(|c| c.len_utf16() == 2);
+            let one = two.or_else(|| char::from_u32(u32::from(c))).unwrap_or('?');
             out.extend(one.encode_utf8(&mut [0; 4]).bytes());
+            i += one.len_utf16() - 1;
         }
         i += 1;
     }

@@ -30,7 +30,7 @@ object PlaybookSearch {
             .filter { origin == null || it.sources.any { s -> learnedFrom(s.ref, origin) } }
             .map { p -> Hit(p, score(p, words) + if (wanted.isNotEmpty()) p.allCards.count { norm(it) in wanted } * 2.0 else 0.0) }
             .filter { words.isEmpty() || it.score > 0 }
-            .sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.play.sources.size }.thenBy { it.play.id })
+            .sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.play.sources.size }.thenBy { PlaybookIds.plain(it.play.id) }.thenBy { it.play.id })
             .toList()
         val start = from.coerceIn(0, all.size)
         return Page(all.drop(start).take(limit.coerceIn(1, 100)), start, all.size)
@@ -73,7 +73,8 @@ object PlaybookSearch {
         val theirs = at.theirs.map(keyOf).toSet()
         // A matchup's `against` is a deck's name, read against the names the other seat has shown — always by name, whatever
         // key the cards take (the review of 1cab99a6: with the table's ids the +6 never fired).
-        val theirNames = at.theirs.map(::norm).toSet()
+        // A name of marks alone reads as nothing, which every deck's name holds (B31): it names no deck.
+        val theirNames = at.theirs.map(::norm).filter { it.isNotEmpty() }.toSet()
         val vs = at.against?.takeIf { it.isNotBlank() }
         /** This matchup's entry, another deck's, or about no deck in particular. */
         fun facing(p: Play): Int = when {

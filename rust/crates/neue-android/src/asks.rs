@@ -24,7 +24,7 @@ use neue_pages::{installers, study, sync, webs};
 use neue_profile::DataRoot;
 
 use crate::limits;
-use crate::log::{ASK, say};
+use crate::log::{ASK, given, say};
 use crate::platform;
 use crate::remote;
 use crate::whose::Whose;
@@ -194,12 +194,28 @@ pub struct Asks {
     given: String,
     /// Whether the clipboard's words are to be pasted where it holds no picture: into Ai's message.
     or_words: bool,
+    /// The name of the file an export was asked for by, to be said of how it ended; none in an app made again meanwhile.
+    exporting: String,
+}
+
+/// What is said of a file handed to another app: `missing` of its cards had no picture yet.
+fn ready(what: &str, missing: usize) -> String {
+    match missing {
+        0 => format!("The {what} is ready"),
+        n => format!("The {what} is ready \u{b7} {n} without a picture"),
+    }
 }
 
 impl Asks {
     /// Nothing asked by this process yet; and who asked the one before it, whose answer may be on its way.
     pub fn after(root: Option<&DataRoot>) -> Self {
-        Asks { reading: None, whose: Whose::kept(root), given: String::new(), or_words: false }
+        Asks {
+            reading: None,
+            whose: Whose::kept(root),
+            given: String::new(),
+            or_words: false,
+            exporting: String::new(),
+        }
     }
 
     /// Who asks now, kept for the app Android may make in this one's place.
@@ -239,7 +255,10 @@ impl Asks {
                     self.reading = Some(Reading::default());
                     ask(app, what::SCAN_PICTURE, "", "");
                 }
-                Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
+                Ask::Keep { name, text } => {
+                    ask(app, what::CREATE_DOCUMENT, &name, &text);
+                    self.exporting = name;
+                }
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
                 Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
@@ -260,15 +279,12 @@ impl Asks {
                 Ask::TakePhoto => ask(app, what::PHOTO, "", ""),
                 Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
                 Ask::KeepPicture { name, png, missing } => {
-                    self.given = if missing == 0 {
-                        "The picture is ready".to_string()
-                    } else {
-                        format!("The picture is ready \u{b7} {missing} without a picture")
-                    };
+                    self.given = ready("picture", missing);
                     give(app, &name, "image/png", &png);
                 }
-                Ask::KeepDocument { name, bytes } => {
-                    self.given = String::new();
+                Ask::KeepDocument { name, bytes, missing } => {
+                    // What another app does with it nobody tells, but what it lacks is known.
+                    self.given = if missing == 0 { String::new() } else { ready("guide", missing) };
                     give(app, &name, kind(&name), &bytes);
                     // Nobody tells what another app did with a course's copy.
                     if study::copies(&host.app, &name) {
@@ -316,7 +332,7 @@ impl Asks {
 
     /// A file the person chose, or the picture on the clipboard, to whoever its kind is for.
     fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
-        say(ASK, &format!("{}: {name}, {} bytes", source(from), bytes.len()));
+        say(ASK, &format!("{}: {}, {} bytes", source(from), given(&name, "a file"), bytes.len()));
         self.or_words = false;
         host.answered(neue_host::system::Answer::Opened(opens(from), name, Ok(bytes)));
     }
@@ -368,6 +384,7 @@ impl Asks {
                 return;
             }
             let said = imports::scanned(&mut host.app, &whole);
+            let said = given(&said, "read");
             say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
             host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
         } else {
@@ -388,6 +405,26 @@ impl Asks {
                 video_shared(host, ended == outcome::DONE, &name, &text);
             }
             Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => installed(host, ended, &text),
+            // Said as at a desk: that it was written, or why not (B513).
+            Answer::Ended {
+                ask: what::CREATE_DOCUMENT,
+                outcome: ended @ (outcome::DONE | outcome::FAILED),
+                name: document,
+                text,
+            } => {
+                // The name the document has, which the person may have changed in the picker, is the log's.
+                let done = ended == outcome::DONE;
+                let how = if done {
+                    format!("done: {} ({})", given(&document, "a file"), given(&text, "written"))
+                } else {
+                    format!("failed: {text}")
+                };
+                say(ASK, &format!("{}: {how}", source(what::CREATE_DOCUMENT)));
+                let name = Some(std::mem::take(&mut self.exporting)).filter(|name| !name.is_empty());
+                let name = name.unwrap_or_else(|| "The deck".to_string());
+                let wrote = if done { Ok(()) } else { Err(text) };
+                host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
+            }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
                 clipboard(host, from, ended, (name, text));
             }
@@ -398,7 +435,8 @@ impl Asks {
                     Whose::Web(id) => Some(id),
                     Whose::Builder | Whose::WebFile | Whose::Remote => None,
                 };
-                say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
+                let what = given(&name, "a file");
+                say(ASK, &format!("document: {what} read for a web, {} characters", text.chars().count()));
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
             }
             Answer::Ended { ask: from @ (what::OPEN_DOCUMENT | what::HANDED), outcome: outcome::DONE, name, text } => {
@@ -406,9 +444,11 @@ impl Asks {
                 say(
                     ASK,
                     &format!(
-                        "{}: {name} read, {} characters: {said} {}",
+                        "{}: {} read, {} characters: {} {}",
                         source(from),
+                        given(&name, "a file"),
                         text.chars().count(),
+                        given(&said, "done"),
                         counts(host)
                     ),
                 );
@@ -485,6 +525,7 @@ impl Asks {
         if matches!(from, what::OPEN_DOCUMENT | what::SCAN_CAMERA | what::SCAN_PICTURE) {
             self.whose.taken(host.app.folder.as_ref());
         }
+        // An export put away is nothing to say.
         if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
             host.app.builder.say(said.clone());
         }
@@ -506,7 +547,7 @@ fn guide(app: &AndroidApp, host: &mut Host, html: &str, finish: Option<&str>, tu
 
 /// How a guide's page or the calendar was shown, and the day chosen in it.
 fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
-    say(ASK, &format!("{}: {ended} {name}{why}", source(from)));
+    say(ASK, &format!("{}: {ended} {}{why}", source(from), given(name, "")));
     match (from, ended) {
         (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
         (what::GUIDE, outcome::FAILED) => host.app.note(format!("The guide could not be opened: {why}")),
@@ -624,7 +665,13 @@ fn source(what: i32) -> &'static str {
 /// The builder's deck, by its sections, for the log.
 fn counts(host: &Host) -> String {
     let s = &host.app.builder;
-    format!("deck {:?} main {} extra {} side {}", s.name, s.deck.main.len(), s.deck.extra.len(), s.deck.side.len())
+    format!(
+        "deck {:?} main {} extra {} side {}",
+        given(&s.name, ""),
+        s.deck.main.len(),
+        s.deck.extra.len(),
+        s.deck.side.len()
+    )
 }
 
 /// `what` asked of Java, said in the log.
@@ -638,7 +685,7 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
 /// `bytes` handed to the share sheet as a file called `name` (`deliverFile`), said in the log.
 fn give(app: &AndroidApp, name: &str, mime: &str, bytes: &[u8]) {
     match platform::give(app, what::GIVE, (&file_names::safe(name), mime), bytes) {
-        Ok(()) => say(ASK, &format!("give: {name}, {} bytes", bytes.len())),
+        Ok(()) => say(ASK, &format!("give: {}, {} bytes", given(name, "a file"), bytes.len())),
         Err(why) => answered(what::GIVE, outcome::FAILED, name.to_string(), why),
     }
 }
@@ -662,10 +709,10 @@ fn ydkx(host: &Host) -> (String, String) {
     (format!("{base}.{extension}"), text)
 }
 
-/// Export's seam (R7's menu calls it): the deck written to a document the platform makes.
-pub fn export(app: &AndroidApp, host: &Host) {
+/// The deck exported as the menu does it, for the walk: asked of the window, so what comes after is what comes after a press.
+pub fn export(host: &mut Host) {
     let (name, text) = ydkx(host);
-    ask(app, what::CREATE_DOCUMENT, &name, &text);
+    host.app.asked.push(Ask::Keep { name, text });
 }
 
 /// Sharing's seams (`shareEntries`): the deck's `ydke://` code, or its `.ydkx` file, to the share sheet.

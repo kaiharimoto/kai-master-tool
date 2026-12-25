@@ -376,6 +376,7 @@ impl<'a> Traced<'a> {
                     self.tracer.round(u);
                 }
             }
+            BackendEvent::Spent(u) => self.tracer.round(u),
             BackendEvent::Failed { message, .. } => self.tracer.failed(message),
             _ => {}
         }

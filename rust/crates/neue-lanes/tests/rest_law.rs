@@ -78,6 +78,11 @@ const WAKES: &[(&str, &str)] = &[
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/crews/carry_on.rs", 2, "once, before a crew's lead is asked to go on"),
+    (
+        "neue-ai/src/crews/clearing.rs",
+        2,
+        "ten minutes after a start, then an hour between two looks at the crews ended long ago, while the crews are there",
+    ),
     ("neue-ai/src/crews/hosted.rs", 1, "to when the engine says something is due, and it ends when nothing is"),
     (
         "neue-ai/src/crews/schedule_runs.rs",
@@ -390,12 +395,14 @@ fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
 }
 
-/// Every source under `dir`, but a file of tests alone (`talk_tests.rs`).
+/// Every source under `dir`, but a file or a folder of tests alone (`talk_tests.rs`, `evening_tests/`).
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a folder of sources") {
         let path = entry.expect("a file").path();
         if path.is_dir() {
-            sources(&path, out);
+            if !path.to_string_lossy().ends_with("_tests") {
+                sources(&path, out);
+            }
         } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
             out.push(path);
         }

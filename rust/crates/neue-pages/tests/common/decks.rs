@@ -138,7 +138,8 @@ impl Shot {
 
     /// The studio's picture called `name`, once the lead has drawn it.
     pub fn studio(&self, name: &str) -> Option<Picture> {
-        let png = fs::read(folder_of(&self.page).join(format!("{name}.png"))).ok()?;
+        let file = folder_of(&self.page).join(format!("{name}.png"));
+        let png = fs::read(super::answers::kept(&file)).ok()?;
         Some(Picture::decode(&png).expect("a picture"))
     }
 
@@ -203,6 +204,12 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
+            // Kotlin's list ends a pixel short of its last line there: the log is judged a pixel lower than it stands here.
+            "tablet" | "tablet-verbs" if self.page == "duel" => Some(vec![
+                still([0, 0, 2008, 1600]),
+                still([2008, 0, 2560, 640]),
+                Part { at: [2008, 660, 2536, 1478], moved: (0, -1) },
+            ]),
             // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
@@ -311,7 +318,7 @@ impl Shot {
             "drills" | "drills-dark" => vec![[1840, 132, 1904, 176]],
             "drills-phone" => vec![[920, 950, 1050, 1044]],
             "drills-lying" => vec![[2240, 855, 2370, 949]],
-            // "Practise next" names a deck no game was logged against by its id, which is another at each start (B89).
+            // "Practise next" named a deck no game was logged against by its id when this was shot, another at each start (B89).
             "event-unplayed" => vec![[512, 350, 1900, 378]],
             // Where a control's part is not here yet, a line says so.
             "cards" => vec![[1416, 216, 1896, 240]],
@@ -545,7 +552,8 @@ impl Shot {
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
-        if self.name.starts_with("lounge") {
+        // The Table menu names the Lounge, to which every computer has a way.
+        if self.name.starts_with("lounge") || (self.page == "duel" && self.name == "menu") {
             super::lounge::studio(&mut framed.app, self.arg("lounge"));
         }
         if self.says("mapper", "demo") {

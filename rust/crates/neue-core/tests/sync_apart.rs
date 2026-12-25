@@ -1,0 +1,913 @@
+//! B900 (`docs/rust/BUGS.md`): two devices that each send a change to the same thing before either sees the other's. Each has a
+//! copy of the store of its own here, as a synced folder's program keeps one, and what one wrote reaches the others when it is
+//! carried.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use neue_core::json::parse_strict;
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{
+    LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
+};
+use neue_core::sync::sync_engine::SyncEngine;
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+const MEMORY: &str = "ai/MEMORY.md";
+const DECK: &str = "decks/lanterns.json";
+const PREP: &str = "prefs/prep.json";
+const VOICE: &str = "ai/SOUL.md";
+const SETTINGS: &str = "prefs/neue.json";
+
+struct Device {
+    name: &'static str,
+    items: RefCell<BTreeMap<String, (Vec<u8>, i64)>>,
+    store: RefCell<Files>,
+    state: RefCell<SyncState>,
+    aside: RefCell<Vec<String>>,
+    /// What came in a sync that ended early, which the app writes down as it comes.
+    taken: RefCell<Vec<(String, Version)>>,
+    /// The lists it put into its store since its state was last saved.
+    sent: RefCell<Vec<i64>>,
+    /// How many of the store's requests are answered before it goes away.
+    left: Cell<u32>,
+    now: Cell<i64>,
+}
+
+impl SyncStore for Device {
+    fn label(&self) -> String {
+        "a folder".into()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        self.asked()?;
+        let store = self.store.borrow();
+        let within = |k: &String| Some(k.strip_prefix(folder)?.strip_prefix('/')?.to_string());
+        Ok(store.keys().filter_map(within).collect())
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        self.asked()?;
+        Ok(self.store.borrow().get(name).cloned())
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.asked()?;
+        self.store.borrow_mut().insert(name.into(), bytes.to_vec());
+        Ok(())
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.store.borrow_mut().remove(name);
+        Ok(())
+    }
+}
+
+impl SyncLocal for Device {
+    fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
+        Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
+    }
+    fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        self.put(path, bytes.map(|b| std::str::from_utf8(b).expect("words")));
+        Ok(())
+    }
+    fn keep_copy(&self, path: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
+        let copy = format!("{path}.{}", &sha256::hex(bytes)[..8]);
+        self.put(&copy, Some(std::str::from_utf8(bytes).expect("words")));
+        Ok(true)
+    }
+    fn publishes(&self, at: i64) -> Result<(), SyncError> {
+        self.sent.borrow_mut().push(at);
+        Ok(())
+    }
+    fn published(&self, at: i64) -> bool {
+        self.sent.borrow().contains(&at)
+    }
+    fn took(&self, path: &str, version: &Version) {
+        self.taken.borrow_mut().push((path.into(), version.clone()));
+    }
+    fn keep_aside(&self, _: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
+        self.aside.borrow_mut().push(format!("{from}: {}", String::from_utf8_lossy(bytes)));
+        Ok(true)
+    }
+}
+
+impl Device {
+    fn new(name: &'static str) -> Self {
+        let (items, store) = Default::default();
+        let state = RefCell::new(SyncState::new(&name.to_lowercase()));
+        Self {
+            name,
+            items,
+            store,
+            state,
+            aside: RefCell::default(),
+            taken: RefCell::default(),
+            sent: RefCell::default(),
+            left: Cell::new(u32::MAX),
+            now: Cell::new(1_000),
+        }
+    }
+
+    fn asked(&self) -> Result<(), SyncError> {
+        let left = self.left.get();
+        self.left.set(left.saturating_sub(1));
+        if left == 0 { Err(SyncError::said("The store went away.")) } else { Ok(()) }
+    }
+
+    fn put(&self, path: &str, text: Option<&str>) {
+        let mut items = self.items.borrow_mut();
+        match text {
+            Some(text) => _ = items.insert(path.into(), (text.into(), self.now.get())),
+            None => _ = items.remove(path),
+        }
+    }
+
+    fn holds(&self, path: &str) -> Option<String> {
+        self.items.borrow().get(path).map(|(b, _)| String::from_utf8(b.clone()).expect("words"))
+    }
+
+    fn sync(&self) -> Result<SyncReport, SyncError> {
+        self.now.set(self.now.get() + 10);
+        let clock = || self.now.get();
+        let device = self.name.to_lowercase();
+        let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
+        let mut state = self.state.borrow().clone();
+        for (path, version) in self.taken.borrow().iter() {
+            state.items.0.retain(|(p, _)| p != path);
+            state.items.0.push((path.clone(), version.clone()));
+        }
+        let (next, report) = engine.run(&state, None)?;
+        self.state.replace(next);
+        self.taken.borrow_mut().clear();
+        self.sent.borrow_mut().clear();
+        Ok(report)
+    }
+
+    fn list(&self, of: &str) -> Manifest {
+        let bytes = self.store.borrow()[&format!("devices/{}.json", of.to_lowercase())].clone();
+        decode(&String::from_utf8(bytes).expect("words")).expect("a list")
+    }
+
+    /// What an app of before B900 made of this: its own versions of what is no guide say nothing of what they came from.
+    fn as_before(&self) {
+        let device = self.name.to_lowercase();
+        let (mut list, mut state) = (self.list(self.name), self.state.borrow().clone());
+        for (_, v) in list.items.0.iter_mut().chain(&mut state.items.0).filter(|(_, v)| v.device == device) {
+            v.guide = None;
+        }
+        self.state.replace(state);
+        let text = encode(&list).expect("written");
+        self.store.borrow_mut().insert(format!("devices/{device}.json"), text.into_bytes());
+    }
+}
+
+/// Every device's store with everything in it.
+fn carried(devices: &[&Device]) {
+    for from in devices {
+        for to in devices {
+            carry(from, to, |_| true);
+        }
+    }
+}
+
+/// What `from` wrote, or was brought, in `to`'s store: a device's list the newer of the two.
+fn carry(from: &Device, to: &Device, mut whether: impl FnMut(&str) -> bool) {
+    if std::ptr::eq(from, to) {
+        return;
+    }
+    let at = |bytes: &[u8]| decode::<Manifest>(std::str::from_utf8(bytes).expect("words")).expect("a list").at;
+    let sent: Vec<(String, Vec<u8>)> = from.store.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    for (name, bytes) in sent {
+        let held = to.store.borrow().get(&name).cloned();
+        let newer = held.is_none_or(|held| name.starts_with("devices/") && at(&held) < at(&bytes));
+        if newer && whether(&name) {
+            to.store.borrow_mut().insert(name, bytes);
+        }
+    }
+}
+
+/// Everything carried and synced until nobody has more to say.
+fn settled(devices: &[&Device]) {
+    for _ in 0..12 {
+        carried(devices);
+        let mut said = 0;
+        for d in devices {
+            let r = d.sync().expect("a sync");
+            said += r.sent + r.received + r.merged + r.conflicts;
+            carried(devices);
+        }
+        if said == 0 {
+            let held =
+                |d: &Device| d.items.borrow().iter().map(|(k, (b, _))| (k.clone(), b.clone())).collect::<Vec<_>>();
+            assert!(devices.iter().all(|d| held(d) == held(devices[0])), "they hold the same");
+            return;
+        }
+    }
+    panic!("there is always more to say");
+}
+
+/// Two devices that hold `path` as `was`, agreed.
+fn two(path: &str, was: &str) -> (Device, Device) {
+    let (desk, tablet) = (Device::new("Desk"), Device::new("Tablet"));
+    desk.put(path, Some(was));
+    settled(&[&desk, &tablet]);
+    (desk, tablet)
+}
+
+/// Each changes `path` and sends it, neither having seen the other's.
+fn both(desk: &Device, tablet: &Device, path: &str, one: Option<&str>, other: Option<&str>) {
+    desk.now.set(5_000);
+    tablet.now.set(6_000);
+    desk.put(path, one);
+    tablet.put(path, other);
+    desk.sync().expect("a sync");
+    tablet.sync().expect("a sync");
+}
+
+#[test]
+fn what_two_devices_each_sent_unseen_is_all_there() {
+    let (desk, tablet) = two(MEMORY, "- one\n- two\n- three\n");
+    both(&desk, &tablet, MEMORY, Some("- one\n- two\n- three\n- desk\n"), Some("- two\n- three\n- tablet\n"));
+    settled(&[&desk, &tablet]);
+    let held = desk.holds(MEMORY).expect("the file");
+    let held: BTreeSet<&str> = held.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(held, BTreeSet::from(["- two", "- three", "- desk", "- tablet"]), "what one took out stays out");
+}
+
+#[test]
+fn one_that_went_back_to_what_stood_before_is_heard() {
+    // Both hold Y, made over X. The desk makes W of it, and the tablet goes back to X.
+    for tablet_first in [true, false] {
+        for (path, x, y, w) in [
+            (MEMORY, "- x\n", "- x\n- y\n", "- x\n- y\n- w\n"),
+            (DECK, "x", "y", "w"),
+            (VOICE, "x", "y", "w"),
+            (SETTINGS, r#"{"theme":"dark","n":1}"#, r#"{"theme":"light","n":1}"#, r#"{"theme":"light","n":2}"#),
+            (
+                PREP,
+                r#"{"games":[{"id":"x"}]}"#,
+                r#"{"games":[{"id":"x"},{"id":"y"}]}"#,
+                r#"{"games":[{"id":"x"},{"id":"y"},{"id":"w"}]}"#,
+            ),
+        ] {
+            let (desk, tablet) = two(path, x);
+            desk.put(path, Some(y));
+            settled(&[&desk, &tablet]);
+            both(&desk, &tablet, path, Some(w), Some(x));
+            carried(&[&desk, &tablet]);
+            if tablet_first {
+                tablet.sync().expect("a sync");
+            }
+            settled(&[&desk, &tablet]);
+            let held = desk.holds(path).expect("there");
+            match path {
+                MEMORY => assert_eq!(held.lines().filter(|l| !l.is_empty()).collect::<Vec<_>>(), ["- x", "- w"]),
+                PREP => assert_eq!(held, r#"{"games":[{"id":"x"},{"id":"w"}]}"#),
+                SETTINGS => assert_eq!(held, r#"{"theme":"dark","n":2}"#),
+                DECK => assert_eq!(desk.items.borrow().len(), 2, "both versions"),
+                _ => {
+                    assert!(!desk.aside.borrow().is_empty() || !tablet.aside.borrow().is_empty(), "the other is aside");
+                }
+            }
+        }
+    }
+}
+
+/// A device put back to an older copy of itself (Before this Neue) that writes one more thing before it syncs again: what stands in
+/// the newer list of its own was never taken out (B902).
+#[test]
+fn a_device_put_back_takes_nothing_out() {
+    let prep = |ids: &[&str]| {
+        let games: Vec<String> = ids.iter().map(|id| format!(r#"{{"id":"{id}"}}"#)).collect();
+        format!(r#"{{"games":[{}]}}"#, games.join(","))
+    };
+    let lines = |ids: &[&str]| format!("- {}\n", ids.join("\n- "));
+    for (path, words) in [(MEMORY, &lines as &dyn Fn(&[&str]) -> String), (PREP, &prep)] {
+        let (desk, tablet) = (Device::new("Desk"), Device::new("Tablet"));
+        desk.put(path, Some(&words(&["one"])));
+        settled(&[&desk, &tablet]);
+        let kept = (desk.items.borrow().clone(), desk.state.borrow().clone());
+        desk.put(path, Some(&words(&["one", "since"])));
+        settled(&[&desk, &tablet]);
+        desk.items.replace(kept.0);
+        desk.state.replace(kept.1);
+        desk.put(path, Some(&words(&["one", "back"])));
+        settled(&[&desk, &tablet]);
+        for device in [&desk, &tablet] {
+            let held = device.holds(path).expect("there");
+            assert!(held.contains("since") && held.contains("back"), "{path} on {}: {held}", device.name);
+        }
+    }
+}
+
+/// A list is written down before it goes up: a place that goes away as it is put there never holds one that is not known.
+#[test]
+fn a_list_is_written_down_before_it_goes_up() {
+    for left in 0..20 {
+        let desk = Device::new("Desk");
+        desk.put(MEMORY, Some("- One\n"));
+        desk.left.set(left);
+        let ended = desk.sync().is_err();
+        let up = desk.store.borrow().contains_key("devices/desk.json");
+        assert!(ended && !up, "the list went up, and had not been written down");
+        if !desk.sent.borrow().is_empty() {
+            return;
+        }
+    }
+    panic!("the place never went away");
+}
+
+/// A guide's original is kept because it does not read, and every device has it.
+#[test]
+fn a_guides_damaged_original_reaches_every_device() {
+    let (desk, tablet) = (Device::new("Desk"), Device::new("Tablet"));
+    let (original, talk) = ("ai/guide-recovery/fox.book.json/one.json", "present/p.json");
+    desk.put(original, Some("{\"title\""));
+    settled(&[&desk, &tablet]);
+    assert_eq!(tablet.holds(original).as_deref(), Some("{\"title\""));
+    desk.put(talk, Some("{\"title\""));
+    assert_eq!(desk.sync().expect("synced").unread, [talk]);
+    carried(&[&desk, &tablet]);
+    assert!(tablet.sync().expect("synced").unread.is_empty());
+    assert_eq!(tablet.holds(talk), None, "a presentation that is not whole waits");
+}
+
+#[test]
+fn two_versions_of_a_deck_are_both_kept_and_once() {
+    let (desk, tablet) = two(DECK, "a");
+    both(&desk, &tablet, DECK, Some("b"), Some("c"));
+    settled(&[&desk, &tablet]);
+    let held: Vec<String> = desk.items.borrow().keys().map(|k| desk.holds(k).expect("there")).collect();
+    assert_eq!(held, ["c", "b"], "the newer in its place, and one copy of the other");
+}
+
+#[test]
+fn prep_games_logged_on_both_are_all_there() {
+    let game = |ids: &str| {
+        format!(
+            r#"{{"games":[{}],"active":"e"}}"#,
+            ids.split(' ').map(|id| format!(r#"{{"id":"{id}"}}"#)).collect::<Vec<_>>().join(",")
+        )
+    };
+    let (desk, tablet) = two(PREP, &game("a b c"));
+    // Once unseen, and once seen before it was sent.
+    both(&desk, &tablet, PREP, Some(&game("a b c desk")), Some(&game("a c tablet")));
+    settled(&[&desk, &tablet]);
+    assert_eq!(desk.holds(PREP).as_deref(), Some(game("a c desk tablet").as_str()));
+    desk.put(PREP, Some(&game("a c desk tablet one")));
+    tablet.put(PREP, Some(&game("two a c desk tablet")));
+    settled(&[&desk, &tablet]);
+    assert_eq!(desk.holds(PREP).as_deref(), Some(game("two a c desk tablet one").as_str()));
+}
+
+#[test]
+fn of_a_file_that_is_one_thing_the_other_version_is_put_aside() {
+    let (desk, tablet) = two(VOICE, "a");
+    both(&desk, &tablet, VOICE, Some("b"), Some("c"));
+    settled(&[&desk, &tablet]);
+    assert_eq!(desk.holds(VOICE).as_deref(), Some("c"));
+    for d in [&desk, &tablet] {
+        let aside = d.aside.borrow();
+        assert!(aside.iter().all(|a| a == "Desk: b") && aside.len() <= 1, "{}: {aside:?}", d.name);
+    }
+    assert_eq!(desk.aside.borrow().len(), 1, "whose version it was has it");
+    // A device that meets the store for the first time has nothing to put aside.
+    let phone = Device::new("Phone");
+    phone.put(VOICE, Some("as it comes"));
+    settled(&[&desk, &tablet, &phone]);
+    assert!(phone.aside.borrow().is_empty() && phone.holds(VOICE).as_deref() == Some("c"));
+}
+
+#[test]
+fn an_edit_beats_a_deletion_that_did_not_know_of_it() {
+    for (one, other) in [(None, Some("c")), (Some("c"), None)] {
+        let (desk, tablet) = two(DECK, "a");
+        both(&desk, &tablet, DECK, one, other);
+        settled(&[&desk, &tablet]);
+        assert_eq!(tablet.holds(DECK).as_deref(), Some("c"));
+        assert_eq!(tablet.items.borrow().len(), 1);
+    }
+}
+
+#[test]
+fn one_that_was_away_for_long_gets_the_newest_and_no_copy() {
+    let (desk, tablet) = two(DECK, "a");
+    let phone = Device::new("Phone");
+    settled(&[&desk, &tablet, &phone]);
+    // The phone made the version that the others went on from, and then nothing for a long time.
+    phone.put(DECK, Some("the phone's"));
+    settled(&[&desk, &tablet, &phone]);
+    for n in 0..40 {
+        let d = [&desk, &tablet][n % 2];
+        d.now.set(10_000 + 1_000 * i64::try_from(n).expect("few"));
+        d.put(DECK, Some(&format!("version {n}")));
+        settled(&[&desk, &tablet]);
+    }
+    let history =
+        desk.list("desk").items.0.iter().find(|(p, _)| p == DECK).and_then(|(_, v)| v.guide.clone()).expect("one");
+    assert!(history.bases.len() == 16 && history.seen.0.len() == 3, "{history:?}");
+    settled(&[&desk, &tablet, &phone]);
+    assert_eq!((phone.items.borrow().len(), phone.holds(DECK).as_deref()), (1, Some("version 39")));
+}
+
+#[test]
+fn beside_an_app_of_before_nothing_is_taken_for_a_conflict_that_may_be_none() {
+    let (desk, tablet) = two(DECK, "a");
+    tablet.as_before();
+    // The desk's own version, which the tablet's app goes on from without a word of it, and the desk's next after that.
+    desk.put(DECK, Some("b"));
+    settled(&[&desk, &tablet]);
+    tablet.now.set(20_000);
+    tablet.put(DECK, Some("c"));
+    tablet.sync().expect("a sync");
+    tablet.as_before();
+    carried(&[&desk, &tablet]);
+    desk.sync().expect("a sync");
+    assert_eq!((desk.items.borrow().len(), desk.holds(DECK).as_deref()), (1, Some("c")));
+    // The same where a third, of now, went on from the old app's: what was before that is not known, and is not guessed.
+    let phone = Device::new("Phone");
+    let was = Device::new("Was");
+    desk.put(DECK, Some("d"));
+    settled(&[&desk, &tablet, &phone, &was]);
+    was.now.set(30_000);
+    was.put(DECK, Some("e"));
+    was.sync().expect("a sync");
+    was.as_before();
+    carry(&was, &phone, |_| true);
+    phone.now.set(40_000);
+    phone.sync().expect("a sync");
+    phone.put(DECK, Some("f"));
+    phone.sync().expect("a sync");
+    carry(&phone, &desk, |_| true);
+    desk.store.borrow_mut().remove("devices/was.json");
+    desk.sync().expect("a sync");
+    assert_eq!((desk.items.borrow().len(), desk.holds(DECK).as_deref()), (1, Some("f")));
+}
+
+/// Numbers from a seed.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % sides
+    }
+}
+
+/// What is known of a thing by everyone together: each version made, and those another was made over.
+#[derive(Default)]
+struct Made {
+    all: BTreeSet<String>,
+    over: BTreeSet<String>,
+}
+
+#[test]
+fn whatever_the_order_nothing_that_was_written_is_gone() {
+    let mut back = 0;
+    for seed in 1..=240 {
+        // In every other play the contents arrive before the lists that name them, as the apps send them. Where they do not, what
+        // two edits both began from may not be there, and a line taken out is then rather kept.
+        let whole = seed % 2 == 0;
+        let mut dice = Dice(u64::wrapping_mul(seed, 0x9E37_79B9_7F4A_7C15));
+        let devices = [Device::new("Desk"), Device::new("Tablet"), Device::new("Phone")];
+        let all: Vec<&Device> = devices.iter().collect();
+        devices[0].put(MEMORY, Some("- first\n"));
+        devices[0].put(DECK, Some("first"));
+        settled(&all);
+        let (mut decks, mut lines, mut out) =
+            (Made::default(), BTreeSet::from(["- first".to_string()]), BTreeSet::new());
+        // What each did last, which it may take back.
+        let mut last: [Option<(&str, String, String)>; 3] = Default::default();
+        // The decks gone back to: as good as new to one who saw what came after, and no change at all to one who did not.
+        let mut taken_up = BTreeSet::new();
+        for n in 0..dice.roll(60) {
+            let i = usize::try_from(dice.roll(3)).expect("one of three");
+            let d = &devices[i];
+            d.now.set(d.now.get() + i64::try_from(dice.roll(500)).expect("small"));
+            match dice.roll(11) {
+                0..=1 => {
+                    let line = format!("- line {n}");
+                    let was = d.holds(MEMORY).expect("there");
+                    let now = format!("{was}{line}\n");
+                    d.put(MEMORY, Some(&now));
+                    lines.insert(line);
+                    last[i] = Some((MEMORY, was, now));
+                }
+                2 => {
+                    let held = d.holds(MEMORY).expect("there");
+                    let gone = held.lines().find(|_| dice.roll(3) == 0).unwrap_or("- first").to_string();
+                    d.put(MEMORY, Some(&held.replace(&format!("{gone}\n"), "")));
+                    out.insert(gone);
+                }
+                3..=4 => {
+                    let (was, made) = (d.holds(DECK).expect("there"), format!("deck {n}"));
+                    decks.over.insert(was.clone());
+                    d.put(DECK, Some(&made));
+                    decks.all.insert(made.clone());
+                    last[i] = Some((DECK, was, made));
+                }
+                5 => {
+                    // Undone, where nothing came to it since.
+                    let Some((path, was, now)) =
+                        last[i].take().filter(|(path, _, now)| d.holds(path).as_ref() == Some(now))
+                    else {
+                        continue;
+                    };
+                    d.put(path, Some(&was));
+                    if path == DECK {
+                        taken_up.insert(was.clone());
+                        decks.over.insert(now);
+                    } else {
+                        out.extend(now.strip_prefix(&was).map(|line| line.trim_end_matches('\n').to_string()));
+                    }
+                }
+                6..=8 => {
+                    // Now and then the store goes away in the middle.
+                    if dice.roll(3) == 0 {
+                        d.left.set(u32::try_from(dice.roll(12)).expect("small"));
+                    }
+                    _ = d.sync();
+                    d.left.set(u32::MAX);
+                }
+                _ => {
+                    let to = &devices[(i + 1 + usize::try_from(dice.roll(2)).expect("small")) % 3];
+                    carry(d, to, |name| whole && name.starts_with("blobs/") || dice.roll(4) > 0);
+                }
+            }
+        }
+        settled(&all);
+        let held = devices[0].holds(MEMORY).expect("there");
+        let held: BTreeSet<String> = held.lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+        assert!((&lines - &out).is_subset(&held), "seed {seed}: gone");
+        back += usize::from(whole && !held.is_disjoint(&out));
+        let there: BTreeSet<String> = devices[0]
+            .items
+            .borrow()
+            .iter()
+            .filter(|(k, _)| k.starts_with(DECK))
+            .map(|(_, (b, _))| String::from_utf8(b.clone()).expect("words"))
+            .collect();
+        let last = &(&decks.all - &decks.over) - &taken_up;
+        assert!(last.is_subset(&there), "seed {seed}: {last:?} in {there:?}");
+        let stands = devices[0].holds(DECK).expect("there");
+        assert!(!decks.over.contains(&stands) || taken_up.contains(&stands), "seed {seed}: an older one is back");
+    }
+    // In 6,000 of these plays nothing was gone, and a line came back in 1.6 of a hundred: the safe way to be wrong.
+    assert!(back <= 5, "a line taken out is back in {back} of 120");
+}
+
+/// The theme there and back, seen everywhere; then, unseen by each other, one device changes `n`, and the other `m` and the theme once
+/// more: that one stands (reviewer B's play).
+#[test]
+fn a_setting_put_back_and_turned_again_is_turned() {
+    let of = |theme: &str, m: u8, n: u8| format!(r#"{{"theme":"{theme}","m":{m},"n":{n}}}"#);
+    for ways in 0..8 {
+        let (desk, tablet) = (Device::new("Desk"), Device::new("Tablet"));
+        let phone = (ways & 4 != 0).then(|| Device::new("Phone"));
+        let all: Vec<&Device> = [&desk, &tablet].into_iter().chain(&phone).collect();
+        let (turned, darkened) = (all[ways & 1], all[(ways >> 1) & 1]);
+        turned.put(SETTINGS, Some(&of("light", 0, 0)));
+        settled(&all);
+        for theme in ["dark", "light"] {
+            turned.put(SETTINGS, Some(&of(theme, 0, 0)));
+            settled(&all);
+        }
+        let (dark, other) = (of("dark", 1, 0), of("light", 0, 1));
+        let desks = std::ptr::eq(darkened, all[0]);
+        let (one, two) = if desks { (&dark, &other) } else { (&other, &dark) };
+        both(&desk, &tablet, SETTINGS, Some(one), Some(two));
+        settled(&all);
+        assert_eq!(desk.holds(SETTINGS), Some(of("dark", 1, 1)), "way {ways}");
+    }
+}
+
+/// A setting on, then off with something else changed, both seen by both; then one turns it on as the other changes a third thing:
+/// it is on (r62-book's play). So it is one level down, and in a list of things with ids.
+#[test]
+fn a_switch_turned_on_again_is_on() {
+    let flat = |k: u8, n: u8, own: u8| format!(r#"{{"k":{k},"n":{n},"own":{own}}}"#);
+    let deep = |k: u8, n: u8, own: u8| format!(r#"{{"duel":{{"k":{k},"n":{n},"own":{own}}}}}"#);
+    let listed =
+        |k: u8, n: u8, own: u8| format!(r#"{{"games":[{{"id":"a","k":{k},"n":{n}}},{{"id":"b","own":{own}}}]}}"#);
+    for of in [&flat as &dyn Fn(u8, u8, u8) -> String, &deep, &listed] {
+        turned_on_again(of);
+    }
+}
+
+#[test]
+#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
+fn a_setting_that_is_not_there_put_back_is_there() {
+    // A key that is there or not, as a setting that says nothing of what it is by itself.
+    let there = |k: u8, n: u8, own: u8| {
+        let k = if k == 0 { "" } else { r#","k":1"# };
+        format!(r#"{{"n":{n},"own":{own}{k}}}"#)
+    };
+    turned_on_again(&there);
+}
+
+/// A switch on, then off with something else changed, both seen by both; then the desk turns it on, and the tablet, unseen, changes a
+/// third thing.
+fn turned_on_again(of: &dyn Fn(u8, u8, u8) -> String) {
+    for desk_first in [true, false] {
+        let (desk, tablet) = two(SETTINGS, &of(0, 0, 0));
+        for was in [of(1, 1, 0), of(0, 2, 0)] {
+            desk.put(SETTINGS, Some(&was));
+            settled(&[&desk, &tablet]);
+        }
+        both(&desk, &tablet, SETTINGS, Some(&of(1, 2, 0)), Some(&of(0, 2, 7)));
+        carried(&[&desk, &tablet]);
+        if !desk_first {
+            tablet.sync().expect("a sync");
+        }
+        settled(&[&desk, &tablet]);
+        let held = desk.holds(SETTINGS).and_then(|held| parse_strict(&held).ok());
+        assert_eq!(held, parse_strict(&of(1, 2, 7)).ok(), "the desk first {desk_first}");
+    }
+}
+
+/// A document that holds one value.
+type Told<'a> = &'a dyn Fn(u8) -> String;
+
+/// A value goes 0, 1, 2, each seen by both; then, unseen by each other, one device makes it 3 or takes the thing out, and the other, the
+/// later, puts it back to 1 on purpose: that one stands. Seven plays of r62-book's that a mend of B901 lost, since a side that has what an
+/// older version had was taken for one that never touched it. Whoever takes B901 up again begins here.
+#[test]
+fn one_put_back_on_purpose_stands() {
+    let setting = |k: u8| format!(r#"{{"k":{k}}}"#);
+    let nested = |k: u8| format!(r#"{{"duel":{{"k":{k}}}}}"#);
+    // A list with no ids is one value.
+    let list = |k: u8| match k {
+        3 => r#"{"k":[4]}"#.to_string(),
+        k => format!(r#"{{"k":[{}]}}"#, (1..=k + 1).map(|n| n.to_string()).collect::<Vec<_>>().join(",")),
+    };
+    let game = |k: u8| format!(r#"{{"games":[{{"id":"a","k":{k}}},{{"id":"b"}}]}}"#);
+    let share = |k: u8| format!(r#"{{"webs":[{{"id":"w","shares":{{"d":{k}}}}}]}}"#);
+    let within = |k: u8| format!(r#"{{"webs":[{{"id":"w","decks":[{{"id":"d","share":{k}}}]}}]}}"#);
+    let without = r#"{"games":[{"id":"b"}]}"#;
+    let plays: [(&str, Told, bool); 6] = [
+        (SETTINGS, &setting, false),
+        (SETTINGS, &nested, false),
+        (SETTINGS, &list, false),
+        (PREP, &game, true),
+        (PREP, &share, false),
+        (PREP, &within, false),
+    ];
+    for (path, of, is_game) in plays {
+        // The third: the thing taken out by one, and put back by the other, whichever of the two is which.
+        for way in 0..if is_game { 3 } else { 1 } {
+            for desk_first in [true, false] {
+                let (desk, tablet) = two(path, &of(0));
+                for k in [1, 2] {
+                    desk.put(path, Some(&of(k)));
+                    settled(&[&desk, &tablet]);
+                }
+                let (one, other) = match way {
+                    0 => (of(3), of(1)),
+                    1 => (without.to_string(), of(1)),
+                    _ => (of(1), without.to_string()),
+                };
+                both(&desk, &tablet, path, Some(&one), Some(&other));
+                carried(&[&desk, &tablet]);
+                if !desk_first {
+                    tablet.sync().expect("a sync");
+                }
+                settled(&[&desk, &tablet]);
+                let held = desk.holds(path).and_then(|held| parse_strict(&held).ok()).expect("a document");
+                assert!(held == parse_strict(&of(1)).expect("a document"), "{} way {way}, {desk_first}", of(1));
+            }
+        }
+    }
+}
+
+/// What each device does to the one key of the settings that is its own.
+#[derive(Clone, Copy, Debug)]
+enum Way {
+    /// A number that never comes again.
+    Numbers,
+    /// On or off.
+    Switches,
+    /// There or not there.
+    Theres,
+}
+
+/// Two or three devices, each of which sets one key of the settings and no other: whatever the order, what each said last stands.
+/// Answers how many plays lose the later of two values of one key.
+fn keys_lost(plays: u64, way: Way, count: usize) -> u64 {
+    let word = |i: usize, value: u64| match (way, value) {
+        (Way::Theres, 0) => String::new(),
+        _ => format!(r#","k{i}":{value}"#),
+    };
+    let mut lost = 0;
+    for seed in 1..=plays {
+        let mut dice = Dice(u64::wrapping_mul(seed, 0x9E37_79B9_7F4A_7C15));
+        let all_three = [Device::new("Desk"), Device::new("Tablet"), Device::new("Phone")];
+        let all: Vec<&Device> = all_three.iter().take(count).collect();
+        let sides = u64::try_from(count).expect("small");
+        let mut set = [0_u64; 3];
+        // What it holds is told by its own keys, in whatever order.
+        let first: String = (0..3).map(|i| word(i, 0)).collect();
+        all[0].put(SETTINGS, Some(&format!(r#"{{"n":0{first}}}"#)));
+        settled(&all);
+        for n in 1..=dice.roll(40) + 2 {
+            let i = usize::try_from(dice.roll(sides)).expect("one of them");
+            let d = all[i];
+            d.now.set(d.now.get() + i64::try_from(dice.roll(500)).expect("small"));
+            match dice.roll(4) {
+                0..=1 => {
+                    let value = if matches!(way, Way::Numbers) { n } else { 1 - set[i] };
+                    let held = d.holds(SETTINGS).expect("there");
+                    let without = held.replace(&word(i, set[i]), "");
+                    let now = without.strip_suffix('}').expect("a document").to_string() + &word(i, value) + "}";
+                    d.put(SETTINGS, Some(&now));
+                    set[i] = value;
+                }
+                2 => {
+                    d.sync().expect("a sync");
+                }
+                _ => {
+                    let to = all[usize::try_from(dice.roll(sides)).expect("one of them")];
+                    let part = dice.roll(3) == 0;
+                    carry(d, to, |name| !part || name.starts_with("blobs/") || dice.roll(2) == 0);
+                }
+            }
+        }
+        settled(&all);
+        let held = all[0].holds(SETTINGS).expect("there").replace('}', ",");
+        let stands = |i: usize| match (way, set[i]) {
+            (Way::Theres, 0) => !held.contains(&format!(r#""k{i}""#)),
+            (_, value) => held.contains(&(word(i, value) + ",")),
+        };
+        lost += u64::from(!(0..count).all(stands));
+    }
+    lost
+}
+
+/// Not none, but no more than it is today: 9 and 4 of 300 for numbers with two devices and three.
+#[test]
+fn no_more_of_what_each_set_last_is_lost_than_today() {
+    for count in [2, 3] {
+        let lost = keys_lost(300, Way::Numbers, count);
+        assert!(lost <= 9, "{count} devices: {lost} of 300 plays lost what was set last");
+    }
+}
+
+#[test]
+#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
+fn what_each_device_set_last_stands() {
+    let plays = std::env::var("KEYS").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
+    for (count, most) in [(2, [0, 3, 3]), (3, [0, 4, 6])] {
+        let lost = [Way::Numbers, Way::Switches, Way::Theres].map(|way| keys_lost(plays, way, count));
+        println!("{count} devices, {plays} plays: numbers {}, switches {}, there or not {}", lost[0], lost[1], lost[2]);
+        // What is left is told in `docs/rust/BUGS.md`, B901.
+        assert!(
+            std::env::var("KEYS").is_ok() || (0..3).all(|n| lost[n] <= most[n]),
+            "{count} devices: {lost:?} of {plays} plays lost what was set last"
+        );
+    }
+}
+
+/// The games of Prep, by their ids.
+fn games(ids: &str) -> String {
+    let games: Vec<String> = ids.split_whitespace().map(|id| format!(r#"{{"id":"{id}"}}"#)).collect();
+    format!(r#"{{"games":[{}]}}"#, games.join(","))
+}
+
+/// A list of things with ids: one emptied on purpose, and one that a device which joined between never had.
+#[test]
+fn a_list_emptied_or_never_had_loses_nothing() {
+    for tablet_first in [false, true] {
+        let settle = |desk: &Device, tablet: &Device| {
+            carried(&[desk, tablet]);
+            if tablet_first {
+                tablet.sync().expect("a sync");
+            }
+            settled(&[desk, tablet]);
+        };
+        let (desk, tablet) = two(PREP, &games("a b"));
+        both(&desk, &tablet, PREP, Some(&games("")), Some(&games("a b here")));
+        settle(&desk, &tablet);
+        assert_eq!(desk.holds(PREP), Some(games("here")), "emptied");
+
+        // The phone comes with games of its own, and has never had the others'.
+        let (desk, tablet) = two(PREP, &games("a b"));
+        let phone = Device::new("Phone");
+        phone.put(PREP, Some(&games("own")));
+        desk.put(PREP, Some(&games("b new")));
+        desk.sync().expect("a sync");
+        tablet.put(PREP, Some(&games("a b too")));
+        tablet.sync().expect("a sync");
+        if tablet_first {
+            carry(&tablet, &phone, |_| true);
+        } else {
+            carry(&desk, &phone, |_| true);
+        }
+        phone.sync().expect("a sync");
+        phone.put(PREP, Some(&phone.holds(PREP).expect("there").replace(']', r#",{"id":"later"}]"#)));
+        phone.sync().expect("a sync");
+        settled(&[&desk, &tablet, &phone]);
+        let held = desk.holds(PREP).expect("there");
+        let wrote = ["b", "new", "too", "own", "later"];
+        assert!(wrote.iter().all(|id| held.contains(&format!("\"{id}\""))), "joined between: {held}");
+        assert!(!held.contains("\"a\""), "what the desk took out: {held}");
+    }
+}
+
+/// One of a list of things with ids taken out, and put back as it was, is there.
+#[test]
+#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
+fn one_of_a_list_put_back_is_there() {
+    for tablet_first in [false, true] {
+        let settle = |desk: &Device, tablet: &Device| {
+            carried(&[desk, tablet]);
+            if tablet_first {
+                tablet.sync().expect("a sync");
+            }
+            settled(&[desk, tablet]);
+        };
+        let (desk, tablet) = two(PREP, &games("a b"));
+        desk.put(PREP, Some(&games("b")));
+        settled(&[&desk, &tablet]);
+        both(&desk, &tablet, PREP, Some(&games("a b")), Some(&games("b here")));
+        settle(&desk, &tablet);
+        let held = desk.holds(PREP).expect("there");
+        assert!(["a", "b", "here"].iter().all(|id| held.contains(&format!("\"{id}\""))), "put back: {held}");
+    }
+}
+
+/// Two or three devices log games, take out their own and put back what they took out; the last of them joins somewhere between. How
+/// many plays lose a game that was there last, and how many have one back that was taken out last.
+fn games_gone_and_back(plays: u64, count: usize) -> (u64, u64) {
+    let doc = |games: &[String]| {
+        let games: Vec<String> = games.iter().map(|id| format!(r#"{{"id":"{id}"}}"#)).collect();
+        format!(r#"{{"games":[{}]}}"#, games.join(","))
+    };
+    let read = |text: &str| -> Vec<String> {
+        text.split(r#""id":""#).skip(1).map(|part| part.split('"').next().expect("an id").to_string()).collect()
+    };
+    let (mut gone, mut back) = (0, 0);
+    for seed in 1..=plays {
+        let mut dice = Dice(u64::wrapping_mul(seed, 0x9E37_79B9_7F4A_7C15));
+        let all_three = [Device::new("Desk"), Device::new("Tablet"), Device::new("Phone")];
+        let all: Vec<&Device> = all_three.iter().take(count).collect();
+        let sides = u64::try_from(count).expect("small");
+        all[0].put(PREP, Some(&doc(&["0-0".to_string()])));
+        settled(&all[..count - 1]);
+        // What each said last of each of its own.
+        let mut said = std::collections::BTreeMap::from([("0-0".to_string(), true)]);
+        for n in 1..=dice.roll(40) + 2 {
+            let i = usize::try_from(dice.roll(sides)).expect("one of them");
+            let d = all[i];
+            d.now.set(d.now.get() + i64::try_from(dice.roll(500)).expect("small"));
+            match dice.roll(5) {
+                what @ 0..=2 => {
+                    let Some(held) = d.holds(PREP) else { continue };
+                    let mut games = read(&held);
+                    let own: Vec<(String, bool)> = said
+                        .iter()
+                        .filter(|(id, _)| id.starts_with(&format!("{i}-")))
+                        .map(|(id, there)| (id.clone(), *there))
+                        .collect();
+                    if what == 0 || own.is_empty() {
+                        games.push(format!("{i}-{n}"));
+                        said.insert(format!("{i}-{n}"), true);
+                    } else {
+                        let at =
+                            usize::try_from(dice.roll(u64::try_from(own.len()).expect("few"))).expect("one of them");
+                        let (id, there) = &own[at];
+                        games.retain(|held| held != id);
+                        if !there {
+                            games.push(id.clone());
+                        }
+                        said.insert(id.clone(), !there);
+                    }
+                    d.put(PREP, Some(&doc(&games)));
+                }
+                3 => {
+                    d.sync().expect("a sync");
+                }
+                _ => {
+                    let to = all[usize::try_from(dice.roll(sides)).expect("one of them")];
+                    let part = dice.roll(3) == 0;
+                    carry(d, to, |name| !part || name.starts_with("blobs/") || dice.roll(2) == 0);
+                }
+            }
+        }
+        settled(&all);
+        let held = read(&all[0].holds(PREP).expect("there"));
+        gone += u64::from(said.iter().any(|(id, there)| *there && !held.contains(id)));
+        back += u64::from(said.iter().any(|(id, there)| !there && held.contains(id)));
+    }
+    (gone, back)
+}
+
+#[test]
+#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
+fn a_game_put_back_is_there() {
+    let plays = std::env::var("KEYS").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
+    for count in [2, 3] {
+        let (gone, back) = games_gone_and_back(plays, count);
+        println!("{count} devices, {plays} plays: games gone {gone}, back {back}");
+        // Today 33 and 27 of 3,000 are gone, with two devices and three (`docs/rust/BUGS.md`, B901). A mend that was taken out had 1 and 3.
+        assert!(gone * 300 <= plays && back * 300 <= plays, "{count} devices: {gone} gone, {back} back");
+    }
+}

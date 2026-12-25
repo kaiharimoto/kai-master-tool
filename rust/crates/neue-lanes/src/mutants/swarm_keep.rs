@@ -139,8 +139,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: KEEP,
-        from: "kotlin::equals_ignore_case(&start, evidence::PERSON)",
-        to: "start == evidence::PERSON",
+        from: "    said_by_person(reference)\n",
+        to: "    reference.starts_with(evidence::PERSON)\n",
         what: "the person named in capitals let through",
     },
     Mutant {
@@ -268,6 +268,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "ENGINE => !held.engine,",
         to: "ENGINE => true,",
         what: "a draft judged while the engine is held",
+    },
+    Mutant {
+        lane: "swarm-keep",
+        file: DRAFT,
+        from: "REVIEW => !reviewing,",
+        to: "REVIEW => true,",
+        what: "the advisor asked while the campaign waits for the person",
     },
     Mutant {
         lane: "swarm-keep",

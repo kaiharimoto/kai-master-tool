@@ -5,8 +5,13 @@
 # not a stop by the person: nothing is told, and what the activity had is handed to the one made next.
 killed_and_back() {
   sleep 3
-  adb shell am kill "$pkg"
-  sleep 2
+  # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
+  local tries
+  for tries in 1 2 3; do
+    adb shell am kill "$pkg"
+    sleep 2
+    alive || break
+  done
   if alive; then fail "$1: the process outlived am kill"; return 1; fi
   fresh "before-$1"
   adb shell am start -W -n "$activity" > /dev/null 2>&1
@@ -238,3 +243,52 @@ if adb shell dumpsys power | grep -E 'WAKE_LOCK' | grep -q 'neue'; then fail "it
 if adb shell dumpsys activity services "$pkg" | grep -q 'isForeground=true'; then fail "a service stands with nothing at work"; else pass "no service stands"; fi
 adb shell am start -W -n "$activity" > /dev/null 2>&1
 sleep 3
+
+# 20l. Killed with the page made to lie down, and opened again from a home screen that stands upright: the long day of 25 December had the
+# whole screen 7 % grey from there on, though the app's own look at its page said white. So the screen is asked, not the app: the commonest
+# colour of what Android shows, before and after. A tablet's home screen lies down as it does, and is asked the same.
+shown() {
+  adb exec-out screencap 2> /dev/null | python3 -c '
+import collections, sys
+raw = sys.stdin.buffer.read()
+wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+seen = collections.Counter(raw[at:at + 3] for at in range(len(raw) - wide * tall * 4, len(raw) - 3, 4 * 97))
+print("#" + seen.most_common(1)[0][0].hex())'
+}
+# as_it_was <the killed walk's name> <the picture's> <words>: put away, killed, opened again, and its paper asked of Android.
+as_it_was() {
+  local was now
+  was=$(shown)
+  adb shell input keyevent KEYCODE_HOME
+  killed_and_back "$1" || return 0
+  sleep 3
+  now=$(shown)
+  shot "$2"
+  if [ -n "$was" ] && [ "$now" = "$was" ]; then
+    pass "opened again $3, Android shows its paper as it did: $now"
+  else
+    fail "opened again $3, Android shows its paper as ${now:-nothing}, ${was:-nothing} before"
+    # Whose layer lies over it, and what Android thinks it is still doing.
+    adb shell dumpsys SurfaceFlinger > "$out/grey-$1-layers.txt" 2>&1
+    adb shell dumpsys window > "$out/grey-$1-window.txt" 2>&1
+    adb shell dumpsys input_method > "$out/grey-$1-keyboard.txt" 2>&1
+  fi
+}
+[ "$form" = tablet ] || { rotate landscape; turned "phone lying down" "Landscape lays it down again"; }
+sleep 2
+shot 60-lying
+as_it_was killed-lying 61-killed-lying "lying down"
+[ "$form" = tablet ] || { rotate auto; turned "phone upright" "Auto stands it up again"; rotate portrait; }
+sleep 2
+
+# 20m. The same with the keyboard up as it is put away. In the day of 51775152998 the screen stood grey after both ends, and before
+# each a message was half written; no walk had ended the app so, and none was grey.
+[ -n "$(centre ai:box)" ] || tap_name ai:badge
+sleep 2
+tap_name ai:box
+sleep 2
+adb shell input text 'Half'
+sleep 1
+if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then pass "the keyboard is up"; else fail "no keyboard is up: what follows proves nothing"; fi
+as_it_was killed-typing 62-killed-typing "with the keyboard up as it left"
+put_ai_away

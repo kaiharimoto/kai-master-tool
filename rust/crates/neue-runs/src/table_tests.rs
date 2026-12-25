@@ -531,7 +531,7 @@ fn another_duel_gets_nothing_of_an_answer_to_the_last() {
                 d.save_replay(app, "Kept");
                 let id = d.library.replays.first().expect("a replay").id.clone();
                 assert!(d.open_replay(&id, None));
-                d.branch();
+                d.branch(app);
             }
         });
         room.host.dispatch(Input::Tick);

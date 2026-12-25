@@ -320,9 +320,9 @@ internal object ParitySwarmKeep {
         val cited = listOf("seminar:s1@00:07" to "third fox is", "seminar:s1@00:07" to "the fourth fox", "seminar:s2@00:07" to "the fourth fox", "course" to "x", "seminar:s1@00:07" to "fox").mapIndexed { i, (ref, n) -> card.copy(id = "card-$i", sources = listOf(Source("course"), Source(ref, n))) }
         c.ask("stale", { put("book", ParityAiPlaybook.text(Playbook(DECK, cited))); put("seminar", seminarText(seminar)) }, strs(SeminarCite.stale(cited, seminar)))
 
-        for (w in listOf(WaitFor.ENGINE, WaitFor.CLAIM, WaitFor.SITTING, WaitFor.READ, WaitFor.DECK, "", "later")) for (k in 0..7) for (since in listOf(WaitFor.RETRY_MS, WaitFor.RETRY_MS - 1)) if (since == WaitFor.RETRY_MS || k == 0) c.ask("wait", { put("for", w); put("since", since); put("held", element(listOf(k and 1 != 0, k and 2 != 0, k and 4 != 0))) }, JsonPrimitive(WaitFor.ready(w, 0, since, k and 1 != 0, k and 2 != 0, k and 4 != 0)))
+        for (w in listOf(WaitFor.ENGINE, WaitFor.CLAIM, WaitFor.SITTING, WaitFor.READ, WaitFor.DECK, WaitFor.REVIEW, "", "later")) for (k in 0..15) for (since in listOf(WaitFor.RETRY_MS, WaitFor.RETRY_MS - 1)) if (since == WaitFor.RETRY_MS || k == 0) c.ask("wait", { put("for", w); put("since", since); put("held", element(listOf(k and 1 != 0, k and 2 != 0, k and 4 != 0, k and 8 != 0))) }, JsonPrimitive(WaitFor.ready(w, 0, since, k and 1 != 0, k and 2 != 0, k and 4 != 0, k and 8 != 0)))
         for ((a, b) in listOf(emptySet<String>() to emptySet<String>(), setOf("a") to emptySet(), setOf("a", "b") to setOf("b", "c"), setOf("a") to setOf("a"))) c.ask("jaccard", { put("a", strs(a)); put("b", strs(b)) }, double(Conflicts.jaccard(a, b)))
-        c.ask("values", {}, list(Conflicts.ALIKE, Conflicts.CORRECTION, Conflicts.MOST, listOf(DraftOp.ADD, DraftOp.EDIT), listOf(WaitFor.ENGINE, WaitFor.CLAIM, WaitFor.SITTING, WaitFor.READ, WaitFor.DECK), WaitFor.RETRY_MS, listOf(DraftState.OPEN, DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.KEPT, DraftState.UNDONE, DraftState.HELD, DraftState.REFUSED), DraftState.SETTLED.toList(), listOf(KeepGates.G1, KeepGates.G2, KeepGates.G3, KeepGates.G4, KeepGates.G5, KeepGates.G6, KeepGates.G7, KeepGates.G8, KeepGates.G9, KeepGates.G10, KeepGates.G11), listOf(KeeperBrief.MOST_CARDS, KeeperBrief.MOST_RELATED, KeeperBrief.MOST_PRECEDENTS), listOf(KeeperVerdict.TOOL, KeeperVerdict.UNREAD), listOf(KeeperVerdict.MOST_REASONS, KeeperVerdict.REASON_CHARS), listOf(SeminarCite.PREFIX, SeminarCite.SEMINAR_READ)))
+        c.ask("values", {}, list(Conflicts.ALIKE, Conflicts.CORRECTION, Conflicts.MOST, listOf(DraftOp.ADD, DraftOp.EDIT), listOf(WaitFor.ENGINE, WaitFor.CLAIM, WaitFor.SITTING, WaitFor.READ, WaitFor.DECK, WaitFor.REVIEW), WaitFor.RETRY_MS, listOf(DraftState.OPEN, DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.KEPT, DraftState.UNDONE, DraftState.HELD, DraftState.REFUSED), DraftState.SETTLED.toList(), listOf(KeepGates.G1, KeepGates.G2, KeepGates.G3, KeepGates.G4, KeepGates.G5, KeepGates.G6, KeepGates.G7, KeepGates.G8, KeepGates.G9, KeepGates.G10, KeepGates.G11), listOf(KeeperBrief.MOST_CARDS, KeeperBrief.MOST_RELATED, KeeperBrief.MOST_PRECEDENTS), listOf(KeeperVerdict.TOOL, KeeperVerdict.UNREAD), listOf(KeeperVerdict.MOST_REASONS, KeeperVerdict.REASON_CHARS), listOf(SeminarCite.PREFIX, SeminarCite.SEMINAR_READ)))
         return ParityLane("swarm-keep", "com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft, DraftCodec, KeepGates, InjectionSigns, SeminarCite, Conflicts, KeeperPick, KeeperBrief, KeeperVerdict, KeepApply, WaitFor", c.all)
     }
 
@@ -436,8 +436,9 @@ internal object ParitySwarmKeep {
         """{"title":"Made up"}""", """{"title":"Made up","chapters":[{"id":"one","title":"One","sections":[{"title":"S","blocks":[{"type":"text","text":"Words"}]}]},{"id":"swarm-of-foxes","title":"Swarm of foxes"}],"writingStyle":"private"}""",
         """{"title":"Made up","chapters":[{"id":"swarm-regional","title":"Old"},{"id":"one","title":"One"},{"id":"swarm-progress","title":"Old"}]}""", """{"title":"Made up","laterField":1}""", """{"title":"Made up","chapters":[{"id":"one","title":"One","laterField":1}]}""",
         """{"title":"Made up","chapters":[{"id":"swarm-regional","title":"Old"},{"id":"one","title":"One"}]}""",
-        // What a newer build keeps inside a block is not seen, and goes when the book is written.
+        // What a newer build keeps inside a block, and a block of a kind it alone knows.
         """{"title":"Made up","chapters":[{"id":"one","title":"One","sections":[{"title":"S","blocks":[{"type":"text","text":"Words","laterField":"kept by nobody"},{"type":"later-kind","x":1.50}]}]}]}""",
+        """{"title":"Made up","chapters":[{"id":"one","title":"One","sections":[{"title":"S","blocks":[{"type":"text","text":"Words"},{"type":"later-kind","x":1.50}]}]}]}""",
         """{"title":7}""", """{"chapters":[]}""", "{torn", "[]", "", " \n",
     )
 
@@ -499,6 +500,11 @@ internal object ParitySwarmKeep {
             listOf(Block.Text("7 of them"), Block.Text("None.")), listOf(Block.Text("7 % of them"), Block.Text("None.")), listOf(Block.Text("A % sign")), listOf(Block.Text("None at all.")), listOf(Block.Table(listOf("A", "Source"), listOf(listOf("1", " "), listOf("1", "a series")))),
         )
         for (bs in stray.map { listOf(it) } + pairs) GuideBook.Chapter("x", "X", "", listOf(GuideBook.Section("s", "S", bs))).let { ch -> c.ask("sourced", { put("book", chapter(ch)) }, list(ProgressChapter.everyNumberHasASource(ch), RegionalView.everyNumberHasItsSource(ch))) }
+        // Of a long journal what a phone is sent: every third held, a draft decided again each `again` entries (B819).
+        for (n in listOf(0, 1, 59, 60, 61, 90, 200)) for (again in listOf(7, 70, 1_000)) {
+            val all = (1..n).map { i -> JournalEntry(i, 5, "c1", "d${i % again}", deck = "d", outcome = if (i % 3 == 0) JournalOutcome.HELD else JournalOutcome.KEPT) }
+            c.ask("shown", { put("n", n); put("again", again) }, element(SwarmFeed.shown(all, KeepJournal.standing(all), setOf(6, 9, n)).map { it.n }))
+        }
         c.ask("values", {}, list(listOf(DecidedBy.DESK, DecidedBy.OPERATOR), listOf(KeeperCalibration.OWN_PLAY, KeeperCalibration.OWN_WORDS, KeeperCalibration.FIELD), listOf(KeeperCalibration.MIN_SAMPLED, KeeperCalibration.LAST, KeeperCalibration.REVERSALS, KeeperCalibration.RESUME_RUN), listOf(ProgressChapter.ID, ProgressChapter.SOURCE, RegionalView.ID, RegionalView.SOURCE), listOf(SwarmBook.UNREADABLE, SwarmBook.NEWER)))
         return ParityLane("swarm-journal", "com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal, KeeperCalibration, and RegionalView, ProgressChapter, SwarmBook, SwarmFeed.row", c.all)
     }

@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.update
 
+import kotlin.test.assertTrue
+import io.ktor.client.engine.mock.MockRequestHandler
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -54,6 +56,16 @@ class NeueReleaseTrackTest {
         val update = NeueReleaseTrack.newest(releases, "1.0.1", DesktopOs.MAC)!!
         assertEquals("1.0.10", update.versionName)
         assertEquals("neue-master-tool-1.0.10.dmg", update.installer?.name)
+    }
+
+    /** B108: one release tagged by a slip of the hand hid every other. */
+    @Test
+    fun aReleaseWhoseNumberIsTooLongToReadHidesNoOther() {
+        val releases = listOf(
+            release("neue-v20261225093000.0.0", assets = arrayOf("a.msi")),
+            release("neue-v1.0.2", assets = arrayOf("b.msi")),
+        )
+        assertEquals("1.0.2", NeueReleaseTrack.newest(releases, "1.0.1", DesktopOs.WINDOWS)?.versionName)
     }
 
     @Test
@@ -113,6 +125,19 @@ class NeueReleaseTrackTest {
             )
         )
         assertIs<NeueUpdateStatus.Failed>(NeueUpdateChecker(api, "1.0.0", DesktopOs.LINUX).check())
+    }
+
+    /** The request's own words told a person nothing: "api.github.com: Temporary failure in name resolution" (B1011). */
+    @Test
+    fun whyGitHubGaveNoAnswerIsSaidInWords() = runTest {
+        suspend fun said(answers: MockRequestHandler): String {
+            val api = GitHubReleaseApi(HttpClientFactory.create(MockEngine(answers)))
+            return assertIs<NeueUpdateStatus.Failed>(NeueUpdateChecker(api, "1.0.0", DesktopOs.LINUX).check()).message
+        }
+        val far = said { throw java.net.UnknownHostException("api.github.com: Temporary failure in name resolution") }
+        assertTrue(far.startsWith("This device could not look up api.github.com, so the request never left it."), far)
+        assertEquals("GitHub returned 403 Forbidden", said { respond("{}", HttpStatusCode.Forbidden) })
+        assertEquals("GitHub's answer could not be read", said { respond("<html>", HttpStatusCode.OK, headersOf("Content-Type", "application/json")) })
     }
 
     @Test

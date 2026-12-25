@@ -67,6 +67,42 @@ fn the_deck_on_the_builder_opened_again_is_as_it_stands() {
     }
 }
 
+/// B983: two decks were named, with no card in them yet, and were gone when the next was begun.
+#[test]
+fn a_deck_somebody_named_is_kept_before_it_has_a_card() {
+    let mut window = changed(true);
+    let names = |window: &Window| -> Vec<String> {
+        let library = window.hands.app.library.as_ref().expect("a library");
+        let mut names: Vec<_> =
+            neue_store::decks::all(library).expect("read").into_iter().map(|d| d.entry.name).collect();
+        names.sort();
+        names
+    };
+    let new = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("n", true, false, false));
+        window.settled();
+    };
+    let call = |window: &mut Window, name: &str| {
+        let builder = &mut window.hands.app.builder;
+        (builder.name, builder.dirty) = (name.to_string(), true);
+    };
+    new(&mut window);
+    call(&mut window, "Herons");
+    new(&mut window);
+    assert_eq!(names(&window), ["First", "Herons", "Second"]);
+    // One nobody named, or only looked at the name of, leaves nothing behind.
+    call(&mut window, " ");
+    new(&mut window);
+    assert!(library::load(&mut window.hands.app, "b"));
+    assert_eq!(names(&window), ["First", "Herons", "Second"]);
+    // With Auto save off it is asked about, as a deck with cards is.
+    window.hands.app.update_settings(|s| s.auto_save_on = false);
+    new(&mut window);
+    call(&mut window, "Kilns");
+    new(&mut window);
+    assert!(window.mentions("Kilns") && window.hands.app.dialog_open(), "{:?}", window.said());
+}
+
 #[test]
 fn a_new_deck_and_an_import_keep_it_and_undo_goes_back_to_it() {
     let new_by_key = |window: &mut Window| {
@@ -292,19 +328,33 @@ fn a_step_along_a_web_waits_for_the_deck_it_leaves() {
     }
 }
 
-/// An empty deck never saved has nothing to lose, whatever its name.
+/// An empty deck never saved and never named has nothing to lose. One somebody named has (B983).
 #[test]
 fn an_empty_deck_never_saved_is_not_asked_about() {
     for (way, takes) in WAYS {
         let mut window = changed(false);
         assert!(library::save_builder(&mut window.hands.app).is_ok());
         window.hands.app.builder.new_deck();
-        (window.hands.app.builder.name, window.hands.app.builder.dirty) = ("Never saved".into(), true);
+        window.hands.app.builder.dirty = true;
+        assert_eq!(window.hands.app.builder.name, library::UNTITLED);
         window.settled();
         takes(&mut window);
         window.settled();
-        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name != "Never saved", "{way}");
+        assert!(!window.hands.app.dialog_open(), "{way}");
         assert_eq!(window.kept().len(), 2, "{way}");
+    }
+}
+
+/// A deck scanned from its code is on the builder, and so is the page (B934).
+#[test]
+fn a_code_scanned_on_another_page_turns_to_the_builder() {
+    for code in ["#main\n900000001\n", "https://example.com"] {
+        let mut window = changed(false);
+        window.hands.app.builder.dirty = false;
+        window.go(PageId::Decks);
+        neue_pages::imports::scanned(&mut window.hands.app, code);
+        window.settled();
+        assert_eq!(window.hands.shell.page(), PageId::Builder, "{code}");
     }
 }
 

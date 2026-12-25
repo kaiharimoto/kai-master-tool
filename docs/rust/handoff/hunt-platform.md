@@ -71,9 +71,19 @@
   back by may not be used again there. So a line of ours is asked whether it has something to read (`neue-net/src/ends.rs`, `waits`) and
   read only then. `neue-pages/tests/duel_net.rs` takes that file and `table.rs` in by path: what they need, its crate needs too.
 - **Windows signing out** (B562): asked of Windows' own log at the next start. Not tried on Windows.
-- **The window's walk** (`window-walk.py`, `.ps1`): whole here on Linux as an ordinary user (19 of 19). On Windows its first run typed into the
-  console that a debug build opens, not into the app, so it said nothing of the app, its "ok" for the whole screen included. It now gives the
-  program no console and presses no key unless the program is in front. **Not yet run so.**
+- **The window's walk** (`window-walk.py`, `.ps1`): whole on Linux, here and in CI. On Windows its keys and its closing went, whenever it was the
+  higher of the two, to a window that winit keeps for itself: visible to Windows, with no title and nothing in it, and what PowerShell's
+  `MainWindowHandle` then names. The walk takes the window with a title since `49828c014`, in a debug build and a release build, and
+  its first start is a stranger's: once with nothing reading the window and once read. The release build answered throughout. **To be read next:
+  the run on that commit.** PowerShell itself runs in this container (its own release for Linux), which is enough to parse a script and compile its C#.
+- **B54, B335, B336, B337, B547** are mended in both, Kotlin and Rust apart. B547 has two sides: a filter by name alone would turn deck files
+  away, since most places give a file an address with no name in it, so there is a second by kind. What a server calls a deck file when it is
+  downloaded is not known for every site: a kind that is on neither list, at an address with no name, is no longer offered the app.
+- **B110 and B513** are mended in both, B30 and B42 were (by B108 and B544). **B566, B567**: found by the walks, Rust's alone. `neue-android` is linted
+  for Android and its `wiring` tests run in this container.
+- **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
+- **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
+  of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
 - **A study's lost picture** (B563): the browser was receiving it once more. Kotlin is mended the same way, in a commit of its own.
 - **A data folder that is away**: the start is `release-prep/installs`' (`Began::Gone`); its return while the app is open is here (`Host::library_again`,
   which calls `start::came_back` before it opens a library no start has kept; a way back asked for waits for the next start).

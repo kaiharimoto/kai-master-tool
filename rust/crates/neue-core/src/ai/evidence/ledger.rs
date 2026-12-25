@@ -89,9 +89,15 @@ pub fn path(deck_id: &str) -> String {
 /// `Ledger.read(text)`: the ledger, empty for nothing, blank or a file that does not read.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<Proven> {
+    read_or_none(text).unwrap_or_default()
+}
+
+/// `Ledger.readOrNull(text)`: the same, none for a file that does not read: for whoever goes on to write it from what it says.
+#[must_use]
+pub fn read_or_none(text: Option<&str>) -> Option<Vec<Proven>> {
     match text {
-        Some(t) if !kotlin::is_blank(t) => kotlinx::decode::<Vec<Proven>>(t, &JSON).unwrap_or_default(),
-        _ => Vec::new(),
+        Some(t) if !kotlin::is_blank(t) => kotlinx::decode::<Vec<Proven>>(t, &JSON).ok(),
+        _ => Some(Vec::new()),
     }
 }
 

@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.ShortcutStep
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.effects.Area
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
+import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
 import com.kaiharimoto.mastertool.core.duel.effects.Dest
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxSamples
@@ -227,6 +228,30 @@ class ShortcutWindowTest {
         assertEquals(0f, ShortcutWindow.overlap(hand, high.slot))
     }
 
+    /** B616: the sheet lay over the very zones it asked for. */
+    @Test
+    fun onAPhoneTheSheetLeavesTheZonesItAsksForInReach() {
+        val l = DuelLayouter.solve(412f, 700f, true, FormFactor.PHONE, 0)
+        val rows = listOf(ZoneKind.MONSTER, ZoneKind.SPELL).map { kind -> (0..4).mapNotNull { l.zone(Place.Zone(0, kind, it)) } }
+        (rows + listOf(rows.flatten())).forEach { lit ->
+            val p = ShortcutWindow.place(l, lit, 220f, table = true, phone = true)
+            assertTrue(lit.none { ShortcutWindow.overlap(it, p.slot) > 0f }, "${p.band} at ${p.slot.top} covers ${lit.filter { ShortcutWindow.overlap(it, p.slot) > 0f }}")
+            assertTrue(p.slot.top >= 0f && p.slot.bottom <= l.height + 0.01f)
+        }
+    }
+
+    /** B616: the foot said Enter, and Enter did nothing. */
+    @Test
+    fun enterDeclaresWhatTheKeysStandOn() {
+        val d = Decision.Declare(DeclareKind.ATTRIBUTE, listOf("DARK", "EARTH", "LIGHT"))
+        assertEquals(1, ShortcutWindow.declared(d, null, 1))
+        // Typed on, the first that still fits; and nothing where none does.
+        assertEquals(2, ShortcutWindow.declared(d, "li", 0))
+        assertEquals(1, ShortcutWindow.declared(d, "ar", 1))
+        assertEquals(null, ShortcutWindow.declared(d, "zz", 0))
+        assertEquals(listOf(0, 1), ShortcutWindow.offered(d, "ar"))
+    }
+
     @Test
     fun whichStandsBesideTheCard() {
         val l = DuelLayouter.solve(1920f, 1032f, true)
@@ -235,6 +260,17 @@ class ShortcutWindowTest {
         assertEquals(0f, ShortcutWindow.overlap(card, at))
         assertTrue(at.left >= card.right || at.right <= card.left)
         assertTrue(l[DuelSpot.Chain] != null)
+    }
+
+    /** A card's menu never lies over the card, or a double-tap would press a line of it. */
+    @Test
+    fun aCardsMenuIsNeverOverIt() {
+        for ((w, h) in listOf(360f to 640f, 800f to 320f, 1400f to 900f)) for (x in 0..(w.toInt() - 52) step 26) for (y in 0..(h.toInt() - 76) step 20) for (tall in listOf(120f, 640f)) for (hand in listOf(false, true)) {
+            val card = Slot(x.toFloat(), y.toFloat(), 52f, 76f)
+            val menu = ShortcutWindow.menu(w, h, card, 168f, tall, hand)
+            assertTrue(menu.left >= 0f && menu.top >= 0f && menu.right <= w + .01f && menu.bottom <= h + .01f, "$card $menu")
+            if (maxOf(card.top, h - card.bottom) >= 106f) assertEquals(0f, ShortcutWindow.overlap(card, menu), "$card $menu")
+        }
     }
 
     // ---- keys -----------------------------------------------------------------------------------------------------

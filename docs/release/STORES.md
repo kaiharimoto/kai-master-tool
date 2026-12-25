@@ -12,9 +12,9 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 7 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 74 |
+| The Rust app opens these | 76 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 3 |
+| This device's own workings, nothing to move | 4 |
 
 ## The Rust app cannot read these yet
 
@@ -67,14 +67,15 @@ another thing's own id.
 | `ai/courses/pace.txt` | How fast the study reads pages | `neue-pages/src/study/engine.rs` |
 | `ai/replays/` | The person's own DuelingBook replays | `neue-pages/src/ai/course/replays.rs` |
 | `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/seminars/files.rs` |
-| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote | `neue-ai/src/crews/reviews.rs` |
-| `ai/crewhistory/*/*.json` | Crews that ended, for the other devices | `neue-ai/src/crews/running.rs` |
+| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
+| `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
 | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
+| `duel/logged.txt` | The practice game last logged from the duel in play | `neue-pages/src/pages/duel/records.rs` |
 | `duel/lines.txt` | Lines typed lately at the table | `neue-pages/src/pages/duel/spotlight.rs` |
 | `duel/rulings.json` | The table's house rulings | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/replays/*.json` | Replays | `neue-pages/src/pages/duel/replays.rs` |
@@ -101,9 +102,10 @@ another thing's own id.
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-pages/src/seminars/files.rs` |
 | `lab/` | Trials of Ai's own workings | `neue-pages/src/lab/files.rs` |
-| `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
+| `backups/*.nmtbackup` | Backups, the version last seen, and the one a backup is owed from | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
-| `sync/state.json, seen.json, place.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
+| `sync/state.json, seen.json, place.txt, copies.txt, folders.json` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
+| `sync/kept/` | The older of two versions of a file that two devices changed | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |
@@ -127,6 +129,7 @@ another thing's own id.
 
 | Path | What it holds |
 | --- | --- |
+| `neue.open` | Where a second start asks the open app for its window |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |

@@ -66,6 +66,9 @@ fn blank(density: f32) -> Placed {
     measure(&Node::place(at.to_vec(), Vec::from(boxes)), Constraints::fixed(px(900), px(640)))
 }
 
+/// How long until her whole pictures are let go of: one tick is asked for it, and nothing is drawn.
+const WHOLE_MS: i64 = 61_000;
+
 #[test]
 fn what_they_say_stands_on_paper_whatever_is_under_it() {
     let placed = blank(1.0);
@@ -210,7 +213,7 @@ fn standing_they_ask_for_their_faces_alone_and_at_rest_only_to_be_let_go() {
     }
     assert!((10..=120).contains(&ticks), "{ticks} in two seconds");
     window.hands.app.ambient.rest();
-    window.hands.wait(4_000);
+    window.hands.wait(WHOLE_MS);
     let asks = window.hands.shell.wakes(&window.hands.app, window.hands.clock);
     assert_eq!(asks, None, "nobody there: she holds still");
     done(&mut window, id, "Done", false);

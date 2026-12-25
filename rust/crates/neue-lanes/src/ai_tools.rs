@@ -2,6 +2,7 @@
 //! `ai-settings`, `ai-evidence`, `ai-memory`, `ai-providers` and
 //! `ai-text`.
 
+use crate::sums::hex_text;
 use neue_core::ai::ai_settings;
 use neue_core::ai::blind_work;
 use neue_core::ai::card_words::{self, Resolved};
@@ -47,7 +48,6 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, NeuePreferences, WebLibrary};
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, double_bits, near};
 
 /// A double the fixture holds as its bits.
@@ -679,6 +679,10 @@ pub fn ai_evidence(input: &Value) -> Value {
                 evidence::GOLDFISH, evidence::CODE_RUN, ledger::LIBRARY_MOVED,
             ]),
         }),
+        "unproved" => {
+            let names = str_list(field(input, "names"));
+            str_list(field(input, "texts")).iter().map(|t| evidence::unproved(t, &names)).collect()
+        }
         "sources" => {
             let turns: Vec<ChatTurn> = kotlinx::decode(text(input, "turns"), &chat::SESSION_JSON).expect("turns read");
             Value::Array(evidence::sources(&turns).iter().map(source_json).collect())
@@ -699,8 +703,13 @@ pub fn ai_evidence(input: &Value) -> Value {
             "records": provens_json(&judge_records()),
         }),
         "ledgerRead" => {
-            let read = ledger::read(field(input, "text").as_str());
-            json!({ "read": provens_json(&read), "written": ledger::write(&read).expect("a ledger writes") })
+            let text = field(input, "text").as_str();
+            let read = ledger::read(text);
+            json!({
+                "read": provens_json(&read),
+                "written": ledger::write(&read).expect("a ledger writes"),
+                "reads": ledger::read_or_none(text).is_some(),
+            })
         }
         "paths" => {
             let ids: Vec<&str> =
@@ -1052,6 +1061,15 @@ pub fn ai_memory(input: &Value) -> Value {
                 ),
                 ("MEMORY.md".to_string(), "- graveyard and going second\n- nothing\n".to_string()),
                 ("webs/w.md".to_string(), "- going second only\n".to_string()),
+                (
+                    "decks/b.md".to_string(),
+                    format!(
+                        "- {} {}\u{130}lantern lantern {}",
+                        "\u{130}".repeat(300),
+                        "pad ".repeat(60),
+                        "tail ".repeat(100)
+                    ),
+                ),
             ];
             let limit = usize::try_from(int(input, "limit")).expect("a limit");
             Value::Array(
@@ -1079,19 +1097,14 @@ pub fn ai_memory(input: &Value) -> Value {
         "recallSearch" => {
             let sessions: Vec<AiSession> = kotlinx::decode(text(input, "sessions"), &chat::SESSION_JSON).expect("sessions read");
             let limit = usize::try_from(int(input, "limit")).expect("a limit");
-            match context_windows::recall(&sessions, text(input, "query"), limit) {
-                None => json!({ "throws": "StringIndexOutOfBoundsException" }),
-                Some(hits) => Value::Array(
-                    hits.iter()
-                        .map(|h| {
-                            json!({
-                                "session": h.session, "title": h.title, "at": h.at, "who": h.who.serial_name(),
-                                "excerpt": h.excerpt, "score": h.score,
-                            })
-                        })
-                        .collect(),
-                ),
-            }
+            let hits = context_windows::recall(&sessions, text(input, "query"), limit);
+            let one = |h: &context_windows::Hit| {
+                json!({
+                    "session": h.session, "title": h.title, "at": h.at, "who": h.who.serial_name(),
+                    "excerpt": h.excerpt, "score": h.score,
+                })
+            };
+            Value::Array(hits.iter().map(one).collect())
         }
         "scope" => {
             let s = memory_scope::of(

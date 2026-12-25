@@ -696,6 +696,7 @@ impl Asks for Profile {
             let steps = form.switch("Reveal in steps", None, on, set);
             form.alone(vec![steps]);
         }
+        form.beneath();
         let cue = self.cue.clone().unwrap_or_else(|| page.notes.clone());
         let set = kept.puts(|profile: &mut Self, words: &str| profile.cue = Some(words.to_string()));
         let cue = form.notes(&cue, "What to say or show", set);

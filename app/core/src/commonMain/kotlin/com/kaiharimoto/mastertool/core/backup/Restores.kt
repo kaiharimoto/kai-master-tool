@@ -29,6 +29,8 @@ object Restores {
         sync = here.sync, start = here.start, window = here.window, operator = here.operator,
         world = here.world, lounge = here.lounge, mapperTrain = here.mapperTrain, record = here.record, lab = here.lab,
         renderer = here.renderer, restGiveBack = here.restGiveBack,
+        // Two gigabytes are asked about on each device: a file from another neither begins the download here nor stops it.
+        hdArt = here.hdArt,
         ai = ai(restored.ai, here.ai),
     )
 
@@ -41,6 +43,13 @@ object Restores {
             alwaysAllow = here.alwaysAllow && restored.alwaysAllow,
             tiers = TierPrefs(TierCeiling.stricter(a.write, b.write), TierCeiling.stricter(a.outward, b.outward), TierCeiling.stricter(a.destructive, b.destructive)),
         )
+    }
+
+    /** What is said of the [decks] of a backup that were not put back (B1003). */
+    fun without(decks: Int): String = when (decks) {
+        0 -> ""
+        1 -> ". One of its decks could not be read, and was left out"
+        else -> ". $decks of its decks could not be read, and were left out"
     }
 
     /** Whether [restored] was made where Ai was connected and [here] it is not: the person connects it again. */

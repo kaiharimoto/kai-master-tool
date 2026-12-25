@@ -1,8 +1,23 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 23:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 13:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
-**Nothing is waiting here.** What was read last, each with the lead's answer sent:
+**Waiting here:** r72a's `b9a2b4155` (Present) once its Kotlin test `aTalkMade` holds: its fixture had ids made by chance, since the pattern
+that names them again does not match the pretty JSON it is given. All else of it was read and passes. Nothing else waits.
+
+Read on 25 December, each with the lead's answer sent:
+
+- **r62-book** `77d1e8e11` (B206, B211), `0b2699499` and `bd86196f1` (B103, B104, B106, B654): yes. `1a6ff5d62` went to reviewer C with notes.
+- **r67c** to `e12393719` (B12, B22, B158, B159, B893, B894), both apps: yes.
+- **r72a** to `f8d713b62` (Format, Decks, Shootout): yes. Three tests are still to add for Shootout: a surprise asked at most once in five, what
+  Trust's switch changes in a session under way, and a lean turned off that comes on when it is stepped.
+- **r64b** to `208077cec`, both apps: yes; eleven of twelve planted mistakes caught.
+- **hunt/duel's runner of seeded duels**: it tells that two apps differ, never that a duel was played right. Six mistakes put in the engine all show
+  against Kotlin's lines; by its own rules alone one does. In the twelve kept duels no Trap is used and nothing is negated. What to ask of the
+  log itself, before the players are changed, is with the lead. B104, B149 and B174 were mended twice, there and elsewhere.
+- M on a friend's Lounge page passes at `cd49bcd36`.
+
+Before that:
 
 - **r78a** to `aa76e56a3` (joined): Ai's seat, the fact-check, B452 to B454.
 - **r713** to `3dbf919fb`: yes. Its builder (session_01Sk61mSooCzY55RBquYXHqC) has four mistakes that no test sees. Open in Kotlin:
@@ -15,6 +30,18 @@ Written 2026-12-23, last on 24 December at 23:30 UTC. The brief is `docs/harness
   are still to be built and read. To mind in reading: whoever enters a room that shows both hands sees them at once, so there nobody new
   can take a seat until the duel is over; a room that shows only what is face-up is as before.
 
+- **r64b-studying** to `38fece448`: yes. **release-prep/installs** to `081c20d7c`, with B183 in both apps: yes (Android by reading).
+- **r67b-apps** to `6482253da`, B10, B11, B135 and B136 in both apps: yes, by reading.
+- **r72a-decks** to `3b85d4195` (Siding, Prep, Format, B89): yes. Its builder still mends three small card pictures without a mark.
+- **r62-book** `536570ef9` (B6, B7, B8, B103, B104, B106, B654): yes; its B135 and B136 are r67b's too, so one pair is to be dropped.
+- **hunt/pages** `1149910cd` and `0ade6c7ea` (B601, B602, B15): yes; r72a's builder fixtures are to be written again after the join.
+- **The ring round the card a finger left** was a square of 11 pixels at its corner (`builder.rs` `ringed`). Mended here in one line, with a test that sees it;
+  r72a's builder mends it too, so one of the two is to be left out.
+- **A player cut off for over three minutes** may sit down again (`4fd81f53a`): the lead's decision, against the pick told at 18:11, to be put before kai.
+- **Tests added here**: a closed window keeps what was half written; who is told that their Lounge seat went; an unknown card's number in its place;
+  the ring; what guides are known is said while others are counted; a hand on Ai's face on its desktop.
+- **Two worktrees must not share a build folder**: cargo takes the one's library for the other's, and a planted mistake reads as past.
+
 The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
 
 **To build the friends' page here**: `rustup target add wasm32-unknown-emscripten` inside `rust/`, and emsdk 4.0.23. GitHub's own copy is
@@ -25,10 +52,9 @@ out of reach; the image `emscripten/emsdk:4.0.23` on Docker's registry holds it 
 **`usability/first-deck`** at `14b7a9319`: read in both apps, no fault. It waits for the end of the rewrite; the lead has what its
 merge must mind.
 
-**r64b-studying**: `39f7bb6b6` yes. `110433e9a` (input methods) not yet: a word begun in one field ends in the next one that has the
-keys. Its builder (session_01Sk61mPrgGJ64LtPkd3Pfbu) has how to see it.
-
-**r76b**: `307b130d4` yes (no phone timed). `da2b260ee`, Chessy's small copies, is being read.
+**r64b-studying** to `8f6e47360`: yes. **r76b** to `0d796f8c6`: yes; its picture tests pass with AVX-512, with AVX2 alone and with neither
+(`SkOpts::Init_skx` and `Init_hsw` made to return at once in the built programs). **release-prep/installs** at `ef6e9bedb`: yes, nothing of it run
+on Android.
 
 **Ai's writing tools** were given every small mistake at once: 3,887 tried, 3,258 noticed, 498 past, 131 never reached. Most of the 498
 are words and limits. Those that could lose something of the person's are held now by `tests/tools_keep.rs` and the tests in

@@ -41,6 +41,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
+import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.data.PoolCheck
@@ -404,7 +405,7 @@ private fun SettingsControls(topic: SettingsTopic, state: DeckBuilderState, neue
                 }
             }
             host.onSetupAgain?.let { again ->
-                SettingRow("Setup", "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones are left out.") {
+                SettingRow("Setup", "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Those the app can see are done are left out.") {
                     Action("Show again", again, goes = true)
                 }
             }
@@ -455,7 +456,7 @@ private fun OfflineSettings(state: DeckBuilderState, neue: NeueState, host: Sett
         SettingRow(
             "High-resolution art",
             (if (prefs.hdArt && neue.waitingForWifi) "Waiting for Wi-Fi. " else "") +
-                "${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
+                "${art.describe(prefs.hdArt)}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
             onToggle = { neue.update { it.copy(hdArt = !it.hdArt) } },
         ) {
             FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1019,7 +1020,7 @@ private fun BackupsSection(b: BackupCenter) {
             title = "Restore a backup",
             onDismiss = { choosing = false },
             width = 560.dp,
-            description = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first.",
+            description = b.restores,
             footer = {
                 Action("Cancel", { choosing = false })
                 Action("From a file", { choosing = false; b.restoreFromFile() }, opens = true)
@@ -1064,17 +1065,21 @@ private fun SwarmRows(ai: AiState) {
     }
     // X.2: a campaign on the open deck — started only by the person's click on the start card.
     // Read and folded off the frame thread (the X.2 review): a long log is never folded while the page draws.
-    val rev = swarm.campaigns.revision
-    val shown by produceState(emptyList<Pair<Campaign, CampaignView>>(), rev) {
+    val rev = swarm.campaigns.revision to swarm.revision
+    val shown by produceState(emptyList<Triple<Campaign, CampaignView, String>>(), rev) {
         value = withContext(Dispatchers.IO) {
-            swarm.campaigns.all().map { it to swarm.campaigns.view(it.id) }.filter { it.second.state != Campaign.STOPPED }
+            swarm.campaigns.all().map { c ->
+                val v = swarm.campaigns.view(c.id)
+                Triple(c, v, ForReview.words(v.state, ForReview.held(swarm.draftsOf(c.id))))
+            }.filter { it.second.state != Campaign.STOPPED }
         }
     }
     val running = shown.map { it.first }
     SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            shown.forEach { (c, v) ->
+            shown.forEach { (c, v, review) ->
                 Words("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${WarnLine.words(WarnLine.read(v, swarm.campaigns.day(System.currentTimeMillis()), c.warnAt))}")
+                if (review.isNotEmpty()) Words(review)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (v.state == Campaign.RUNNING) Action("Pause", { swarm.campaigns.pause(c.id) })
                     else Action("Go on", { swarm.campaigns.resume(c.id) })

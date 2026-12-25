@@ -1219,7 +1219,7 @@ fn what_a_write_cut_off_left_is_in_no_later_writes_way() {
     let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
     // A process that had this one's number ended in its first writes; other tests of this one may have made some already.
     for n in 0..2_000 {
-        fs::write(chosen.join(format!("duel.json.writing-{}-{n}", std::process::id())), b"half").expect("left");
+        fs::write(chosen.join(format!("duel.json.writing-{}-{n}.tmp", std::process::id())), b"half").expect("left");
     }
     root.write("duel.json", b"whole").expect("written all the same");
     assert_eq!(root.read("duel.json").expect("read"), b"whole");
@@ -1420,4 +1420,20 @@ fn on_android_only_the_kotlin_apk_s_own_folders_are_taken_over() {
         assert!(of(files).is_err(), "{files}");
         assert!(DataRoot::open_kotlins_apk(files).is_err(), "{files}");
     }
+}
+
+/// B1010: "(os error 28)" is Rust's, and says nothing to a person; Windows ends its words with a full stop, which Java leaves out.
+#[test]
+fn a_refusal_says_the_systems_words_alone() {
+    assert_eq!(system_words("No space left on device (os error 28)"), "No space left on device");
+    assert_eq!(
+        system_words("There is not enough space on the disk. (os error 112)"),
+        "There is not enough space on the disk"
+    );
+    assert_eq!(system_words("Nothing (os errors) of it"), "Nothing (os errors) of it");
+    let full = if cfg!(windows) { 112 } else { 28 };
+    let refused = |number| io(Path::new("ai/a.md"), &io::Error::from_raw_os_error(number));
+    assert!(refused(full).is_full() && !refused(full).to_string().contains("os error"), "{}", refused(full));
+    assert!(!refused(2).is_full() && !Refusal::Unsupported.is_full());
+    assert!(refused(2).to_string().starts_with("\"ai/a.md\" cannot be used: "));
 }

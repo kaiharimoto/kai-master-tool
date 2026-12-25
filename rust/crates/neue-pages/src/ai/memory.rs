@@ -135,6 +135,9 @@ fn deck(app: &App, names: &HashMap<String, String>, id: &str) -> String {
     names.get(id).cloned().unwrap_or_else(gone)
 }
 
+/// What a reader's guide ends in.
+const BOOK: &str = ".book.json";
+
 /// A file's name as a person reads it (`label`).
 pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> String {
     let deck = |id: &str| deck(app, names, id.strip_suffix(".md").unwrap_or(id));
@@ -153,6 +156,10 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
             let webs = app.held::<Webs>();
             let web = webs.and_then(|webs| webs.library().webs.iter().find(|web| web.id == id));
             format!("Web: {}", web.map_or(name, |web| &web.name))
+        }
+        // The guide a person reads, beside what Ai has noted of the same deck.
+        Some(("guides", name)) if name.ends_with(BOOK) => {
+            format!("{} \u{b7} the player's guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
         }
         Some(("decks" | "guides" | "brain", name)) => deck(name),
         Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
@@ -768,6 +775,8 @@ fn forget_everything(app: &mut App) -> usize {
     for folder in deck_learning::FORGOTTEN {
         files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
     }
+    // The other versions sync put aside of Ai's own files hold what they held.
+    files.extend(root.files(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
     unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
 }
 

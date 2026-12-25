@@ -298,6 +298,13 @@ object ShortcutWindow {
         else -> ""
     }
 
+    /** The words of [d] offered while [typed] is typed, by their places in it. */
+    fun offered(d: Decision.Declare, typed: String?): List<Int> =
+        d.among.indices.filter { typed.isNullOrBlank() || d.among[it].contains(typed, ignoreCase = true) }
+
+    /** What Enter declares: the word the keys stand on where it is offered, else the first that is; none where none is. */
+    fun declared(d: Decision.Declare, typed: String?, cursor: Int): Int? = offered(d, typed).let { shown -> cursor.takeIf { it in shown } ?: shown.firstOrNull() }
+
     /** Whether [picked] cards answer [d]: the count is met. */
     fun ready(d: Decision.Cards, picked: Int): Boolean = picked in d.min..d.max
 
@@ -608,17 +615,18 @@ object ShortcutWindow {
      * Where the window stands on [l] (§5¾.2 "Where it stands"), [height] tall: never over a lit card, a lit zone, or the
      * activating card ([lit]). It takes the half of the table that has none of them; when the table itself is the answer
      * ([table]) it is a band over a hand. The field's width, so the rails, the log and the score column stay readable.
-     * On a phone ([phone]) it is a sheet on the bottom edge, standing above the near hand when a hand card is lit (§5¾.11).
+     * On a phone ([phone]) it is a sheet on the bottom edge, standing above the near hand when a hand card is lit (§5¾.11), and
+     * at the top where the zones asked for lie under both.
      */
     fun place(l: DuelLayout, lit: List<Slot>, height: Float, table: Boolean, phone: Boolean = false): Placement {
         val f = l.field
         val near = l.pile(l.bottom, PileKind.HAND)
         if (phone) {
-            val sheet = Slot(0f, l.height - height, l.width, height)
-            val handLit = near != null && lit.any { overlap(it, near) > 0f }
-            if (!handLit || near == null) return Placement(Band.SHEET, sheet)
-            val above = Slot(0f, (near.top - height).coerceAtLeast(0f), l.width, height)
-            return Placement(Band.SHEET_HIGH, above)
+            fun at(band: Band, top: Float) = Placement(band, Slot(0f, top.coerceAtLeast(0f), l.width, height))
+            // On the bottom edge; above the near hand; at the top: the first that covers nothing the question asks for, else
+            // the one that covers the least of it.
+            val sheets = listOfNotNull(at(Band.SHEET, l.height - height), near?.let { at(Band.SHEET_HIGH, it.top - height) }, at(Band.SHEET_HIGH, 0f))
+            return sheets.minBy { p -> lit.sumOf { overlap(it, p.slot).toDouble() } }
         }
         val far = l.pile(1 - l.bottom, PileKind.HAND)?.takeIf { l.twoSided && !l.farHandFolded }
         val h = height.coerceAtMost(l.height)
@@ -652,4 +660,31 @@ object ShortcutWindow {
         }
         return Slot(x.coerceIn(0f, (l.width - width).coerceAtLeast(0f)), y.coerceIn(0f, (l.height - height).coerceAtLeast(0f)), width, height)
     }
+
+    /**
+     * Where the menu of a card stands, never over the card itself, or a double-tap's second tap would press a line of it: right of
+     * [card] where there is room, else left; over a card in the hand ([inHand]), or one with no room at either side, or under it where
+     * there is more. It is no taller than its room there, and scrolls. The table is [width] by [height], and [unit] is one dp in what
+     * they are measured in.
+     */
+    fun menu(width: Float, height: Float, card: Slot, wide: Float, tall: Float, inHand: Boolean, unit: Float = 1f): Slot {
+        val gap = 6f * unit
+        val edge = 4f * unit
+        val right = card.right + gap
+        val left = card.left - gap - wide
+        val fits = right + wide <= width - edge
+        if (!inHand && (fits || left >= 0f)) {
+            val h = minOf(tall, (height - 2 * edge).coerceAtLeast(0f))
+            return Slot(if (fits) right else left, card.top.coerceIn(0f, (height - h).coerceAtLeast(0f)), wide, h)
+        }
+        val above = card.top - gap - edge
+        val below = height - card.bottom - gap - edge
+        val over = tall <= above || (tall > below && above >= below)
+        val h = minOf(tall, maxOf(if (over) above else below, MENU_LEAST * unit))
+        val top = if (over) card.top - gap - h else card.bottom + gap
+        return Slot((card.centerX - wide / 2f).coerceIn(0f, (width - wide).coerceAtLeast(0f)), top.coerceIn(0f, (height - h).coerceAtLeast(0f)), wide, h)
+    }
+
+    /** The least a card's menu is tall, whatever stands round the card: two lines for a finger. */
+    private const val MENU_LEAST = 96f
 }

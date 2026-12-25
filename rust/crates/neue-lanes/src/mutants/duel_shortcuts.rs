@@ -133,6 +133,34 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-shortcut-window",
         file: WINDOW,
+        from: "if !in_hand && (fits || left >= 0.0) {",
+        to: "if !in_hand || fits {",
+        what: "a card's menu over it where neither side has room",
+    },
+    Mutant {
+        lane: "duel-shortcut-window",
+        file: WINDOW,
+        from: "let over = tall <= above || (tall > below && above >= below);",
+        to: "let over = true;",
+        what: "a menu over a card at the table's head",
+    },
+    Mutant {
+        lane: "duel-shortcut-window",
+        file: WINDOW,
+        from: ".max(MENU_LEAST * unit)",
+        to: "",
+        what: "a menu with no room no taller than none",
+    },
+    Mutant {
+        lane: "duel-shortcut-window",
+        file: WINDOW,
+        from: "let (gap, edge) = (6.0 * unit, 4.0 * unit);",
+        to: "let (gap, edge) = (6.0, 4.0);",
+        what: "a menu's gap in pixels and not in dp",
+    },
+    Mutant {
+        lane: "duel-shortcut-window",
+        file: WINDOW,
         from: "(DuelSight::sees(s, uid, Some(seat)) || c.owner == seat).then(",
         to: "(s.place_of(uid).is_some()).then(",
         what: "the other seat's hidden card named in the window's head",
@@ -196,9 +224,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-shortcut-window",
         file: WINDOW,
-        from: "if covered(p) < covered(&least) {",
-        to: "if covered(p) <= covered(&least) {",
+        from: "if covered(lit, p) < covered(lit, &least) {",
+        to: "if covered(lit, p) <= covered(lit, &least) {",
         what: "the last of the places that cover least",
+    },
+    Mutant {
+        lane: "duel-shortcut-window",
+        file: WINDOW,
+        from: "if covered(lit, &p) < covered(lit, &least) {",
+        to: "if false {",
+        what: "a phone's sheet left over the zones it asks for",
     },
     Mutant {
         lane: "duel-shortcut-window",

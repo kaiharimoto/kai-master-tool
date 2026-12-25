@@ -222,6 +222,11 @@ impl swarm::Home for Brains {
         event(&format!("heavy-swarm: {words}"));
     }
 
+    fn tells(&self, words: &str) {
+        let words = words.to_string();
+        self.wishes.make(Wish::Does(Box::new(move |app| app.notes.beside(neue_pages::shell::Note::new(words)))));
+    }
+
     fn changed(&self) {
         self.beat.changed();
         self.wishes.make(Wish::Does(Box::new(neue_pages::ai::swarm::campaigns::reread)));

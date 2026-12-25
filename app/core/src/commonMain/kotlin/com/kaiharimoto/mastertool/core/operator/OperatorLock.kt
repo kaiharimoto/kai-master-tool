@@ -202,7 +202,8 @@ object OperatorLock {
     fun prefsChange(patch: JsonObject?): Boolean {
         if (patch == null || patch.keys != setOf("operator")) return true
         val o = patch["operator"] as? JsonObject ?: return true
-        return o.keys != setOf("on") || (o["on"] as? JsonPrimitive)?.booleanOrNull != false
+        // The word "false" in quotes turns nothing off: it is refused as any patch of the switch is.
+        return o.keys != setOf("on") || (o["on"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull != false
     }
 
     /** A refusal: its code and its words, said to Claude and kept in the log. */

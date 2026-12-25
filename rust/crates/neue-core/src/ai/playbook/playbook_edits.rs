@@ -11,7 +11,7 @@ use crate::ai::{distinct, distinct_by, take};
 use crate::kotlin;
 
 use super::playbook::{Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
-use super::playbook_search;
+use super::{playbook_ids, playbook_search};
 
 /// `PlaybookEdits.Draft`: an entry as written, every field optional.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -146,7 +146,7 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
             out.said
                 .push(format!("Entry {} (“{named}”) is already {id}: update {id} instead, adding your source.", i + 1));
         } else {
-            let id = format!("{}-{}", play.kind.word(), out.book.next);
+            let id = playbook_ids::of(&play, out.book.next);
             out.said.push(format!("Kept {id}: {}{}", take(&play.title, 80), overflow(d)));
             play.id.clone_from(&id);
             out.book.entries.push(play);
@@ -192,7 +192,7 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
         check: old.check.clone(),
     };
     if let Some(why) = refusal(&kept, sourced) {
-        return Outcome::refused(book, format!("{id} not updated: {why}"));
+        return Outcome::refused(book, format!("{} not updated: {why}", old.id));
     }
     // A run proves what it ran: an edit to the needs, steps, end board or going leaves the entry unproven.
     let rerun = kept.check.is_some() && line_print(&kept) != line_print(old);
@@ -203,12 +203,13 @@ pub fn update(book: &Playbook, id: &str, draft: &Draft, now: i64, sourced: bool)
         if rerun { " Its steps changed, so the run that proved it no longer does: check it again." } else { "" };
     let n = kept.sources.len();
     let said = format!(
-        "Updated {id}: {} ({n} source{}){}{unproven}",
+        "Updated {}: {} ({n} source{}){}{unproven}",
+        old.id,
         take(&kept.title, 80),
         if n == 1 { "" } else { "s" },
         overflow(draft)
     );
-    Outcome { book: book.with(&kept), said: vec![said], changed: vec![id.to_string()] }
+    Outcome { book: book.with(&kept), said: vec![said], changed: vec![old.id.clone()] }
 }
 
 fn by_ref(list: impl IntoIterator<Item = Source>) -> Vec<Source> {
@@ -218,14 +219,15 @@ fn by_ref(list: impl IntoIterator<Item = Source>) -> Vec<Source> {
 /// `PlaybookEdits.merge(book, keep, fold, now)`: `fold` folded into `keep`: a field `keep` lacks is taken from them, and
 /// whatever else they said is kept in its body under "Also (was id)". Entries of different kinds are never folded.
 ///
-/// An id in `fold` that is `keep` with space round it is not read as `keep` (Kotlin compares the two untrimmed), so the
-/// entry is folded into itself and goes, as it does in the shipping app.
+/// They are compared by the entries they are, not as they were typed: `" line-1"` is `line-1`, which is never folded into
+/// itself.
 #[must_use]
 pub fn merge(book: &Playbook, keep: &str, fold: &[String], now: i64) -> Outcome {
     let Some(k) = book.entry(keep) else { return Outcome::refused(book, format!("No entry {keep}.")) };
     let mut others: Vec<&Play> = Vec::new();
-    for id in fold.iter().filter(|id| !kotlin::equals_ignore_case(id, keep)) {
+    for id in fold {
         match book.entry(id) {
+            Some(play) if play.id == k.id => {}
             Some(play) => others.push(play),
             None => return Outcome::refused(book, format!("No entry {id}.")),
         }

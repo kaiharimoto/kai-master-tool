@@ -53,6 +53,9 @@ pub struct Over<'a> {
     pub name: &'a dyn Fn(CardId) -> Option<String>,
     /// What searches what.
     pub searchers: Option<Searchers<'a>>,
+    /// Whether a name is a card's that could stand in the deck: one it has none of then counts as nought copies, and [`absent`]
+    /// names it, so that a question is not lost with a card's last copy (B601).
+    pub known: Option<&'a dyn Fn(&str) -> bool>,
 }
 
 /// `GoalCount.odds(goal, main, groups, name, searchers)`.
@@ -90,6 +93,16 @@ pub fn problem(goal: &HandGoal, over: Over) -> Option<String> {
     if kotlin::is_blank(&goal.condition) { None } else { Counted::of(goal, over).err() }
 }
 
+/// `GoalCount.absent(…)`: the cards a goal's condition names that the deck holds no copy of, as it writes them, in its order; none
+/// where it does not read.
+#[must_use]
+pub fn absent(goal: &HandGoal, over: Over) -> Vec<String> {
+    if kotlin::is_blank(&goal.condition) {
+        return Vec::new();
+    }
+    Counted::of(goal, Over { searchers: None, ..over }).map(|counted| counted.absent).unwrap_or_default()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Word {
     Group(String),
@@ -117,6 +130,8 @@ struct Counted {
     branches: Vec<Vec<Bound>>,
     /// Each card's sets, and the clauses, for a goal that looks past the hand.
     looks: Option<(Vec<u64>, Vec<Vec<look::Clause>>)>,
+    /// The cards named that the deck has none of.
+    absent: Vec<String>,
 }
 
 impl Counted {
@@ -139,7 +154,8 @@ impl Counted {
                 words.push(w);
             }
         }
-        let sets = words.iter().map(|w| members(w, over)).collect::<Result<Vec<_>, _>>()?;
+        let mut absent = Vec::new();
+        let sets = words.iter().map(|w| members(w, over, &mut absent)).collect::<Result<Vec<_>, _>>()?;
         if sets.len() > MAX_SETS {
             return Err(format!("at most {MAX_SETS} groups and cards at once"));
         }
@@ -156,7 +172,7 @@ impl Counted {
         let branches = alternatives.iter().map(|alt| asks.iter().chain(alt).map(bound).collect()).collect();
         let said = |ids: &[CardId]| ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>();
         let counter = HandCounter::of(&said(over.main), &sets.iter().map(|s| said(s)).collect::<Vec<_>>());
-        Ok(Self { counter, branches, looks })
+        Ok(Self { counter, branches, looks, absent })
     }
 
     fn at(&self, hand: i32) -> Result<f64, String> {
@@ -176,7 +192,7 @@ fn picked(main: &[CardId], keep: impl Fn(CardId) -> bool) -> Vec<CardId> {
     main.iter().copied().filter(|id| keep(*id)).collect()
 }
 
-fn members(word: &Word, over: Over) -> Result<Vec<CardId>, String> {
+fn members(word: &Word, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
     let groups = over.groups;
     match word {
         Word::Group(id) if id == hand_goal::UNGROUPED => Ok(picked(over.main, |c| groups.group_of(c).is_none())),
@@ -184,7 +200,7 @@ fn members(word: &Word, over: Over) -> Result<Vec<CardId>, String> {
         Word::Named(text) => {
             // `reach(…)` nests as a list does, and is no list.
             name_list::not_too_deep(text)?;
-            named(text, over)
+            members_named(text, over, absent)
         }
     }
 }
@@ -215,7 +231,31 @@ pub(crate) fn next(text: &str) -> Option<(Place, &str)> {
     Some((Place::Next { cards, after }, kotlin::trim(bare.unwrap_or(word))))
 }
 
-fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
+/// What a name stands for: cards of the deck, or a card it has none of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Member {
+    Card(CardId),
+    Absent(String),
+}
+
+/// A word's cards; what the deck has none of goes to `absent`. The deck's own names are tried first, so that a piece of one
+/// of them is never taken for another card it lacks.
+fn members_named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
+    let here = named(text, Over { known: None, ..over });
+    let read = if over.known.is_some() { here.or_else(|_| named(text, over)) } else { here }?;
+    let mut cards = Vec::new();
+    for member in read {
+        match member {
+            Member::Card(id) => cards.push(id),
+            Member::Absent(name) if !absent.contains(&name) => absent.push(name),
+            Member::Absent(_) => {}
+        }
+    }
+    Ok(cards)
+}
+
+fn named(text: &str, over: Over) -> Result<Vec<Member>, String> {
+    let of = |ids: Vec<CardId>| ids.into_iter().map(Member::Card).collect::<Vec<_>>();
     let Over { main, groups, .. } = over;
     let t = kotlin::trim(text);
     if let Some(list) = inside(t, "any") {
@@ -224,18 +264,22 @@ fn named(text: &str, over: Over) -> Result<Vec<CardId>, String> {
     if let Some(target) = inside(t, "reach") {
         let find = over.searchers.ok_or("reach(\u{2026}) needs the cards' text, which is not read here.")?;
         let mut targets = named(target, over)?;
-        let found = find(&targets);
-        targets.extend(found.into_iter().filter(|c| main.contains(c)));
+        let cards: Vec<CardId> =
+            targets.iter().filter_map(|m| if let Member::Card(id) = m { Some(*id) } else { None }).collect();
+        targets.extend(of(find(&cards).into_iter().filter(|c| main.contains(c)).collect()));
         return Ok(targets);
     }
     if kotlin::equals_ignore_case(t, UNGROUPED) {
-        return Ok(picked(main, |c| groups.group_of(c).is_none()));
+        return Ok(of(picked(main, |c| groups.group_of(c).is_none())));
     }
     if let Some(cards) = by_name(t, over) {
-        return Ok(cards);
+        return Ok(of(cards));
     }
     if let Some(cards) = by_passcode(t, over) {
-        return Ok(cards);
+        return Ok(of(cards));
+    }
+    if over.known.is_some_and(|known| known(t)) {
+        return Ok(vec![Member::Absent(t.to_string())]);
     }
     if inside(t, "next").is_some() {
         return Err(format!(
@@ -269,8 +313,13 @@ fn by_passcode(t: &str, over: Over) -> Option<Vec<CardId>> {
 
 /// The groups and the Main Deck's cards whose names a list would cut at their commas. By name alone, never as a condition
 /// reads a word: a name may look like a list itself.
-fn long_names(over: Over) -> Vec<LongName<CardId>> {
+fn long_names(over: Over) -> Vec<LongName<Member>> {
     let mut names: Vec<String> = over.groups.groups.iter().map(|g| g.name.clone()).collect();
     names.extend(over.main.iter().filter_map(|c| (over.name)(*c)));
-    distinct(names).iter().filter_map(|n| LongName::of(n, || by_name(n, over).unwrap_or_default())).collect()
+    distinct(names)
+        .iter()
+        .filter_map(|n| {
+            LongName::of(n, || by_name(n, over).unwrap_or_default().into_iter().map(Member::Card).collect())
+        })
+        .collect()
 }

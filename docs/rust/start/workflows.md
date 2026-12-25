@@ -1,0 +1,116 @@
+# The workflows, the day after
+
+> What `.github/workflows/` is once the Kotlin app is out of the tree. `tools/rewrite/after-the-switch.sh` puts all of it in place, and this page
+> says why. Nothing here is done yet. Linted with actionlint, and read; **nothing was dispatched**.
+
+## What goes, and what has to guard its part afterwards
+
+The third column is the one to read. "Owed" has nobody yet.
+
+| Goes | What it guarded | Held afterwards by |
+| --- | --- | --- |
+| `build-app.yml`, core tests | Every rule of the core | `rust.yml`: `neue-core`'s tests, every kept answer, the wrong ports |
+| …, browser | The Lounge played by friends in Chromium | `rust.yml`, `lounge` |
+| | The guide's page in a real browser: its labels, its art on a phone, its bookmark after a reload (`tools/harness/guide.cjs`) | **Owed.** The lanes hold every byte of the page, and nobody opens it. The script needs a page the Rust app wrote: today Kotlin's `GuideBrowserTest` writes it. It stays in the tree for that |
+| …, Android | The debug APK builds | `rust-android.yml` |
+| …, Neue | The pages' tests, the Linux package | `rust.yml`; `rust-switch-trial.yml` at a change of the packaging |
+| | A minimised window draws nothing, on a real screen | **Owed.** `neue-host --test rest` holds the rule, with no window |
+| …, Mapper trainer | The trainer's Python, and one whole round | **`rust.yml`, `mapper-trainer`, added by the script.** `neue-prior --test whole` passes by not running where no Python is named, and no Rust workflow names one today |
+| …, Studio shots | A page moved, seen before it ships | The picture tests, which fail, and the new pictures in the commit, which are looked at |
+| | A page's cost in time and memory (`tools/budgets.json`) | `neue-host --test page_time`, `rust/budgets.json` with `slow.sh` |
+| …, Windows scripts | An update's scripts, run on a real Windows with no console | **`rust.yml`, `windows-scripts`, added by the script**, from `cargo xtask update-scripts`. They are the Kotlin app's, letter for letter (compared on 24 December) |
+| …, kai's configurations | The app as kai leaves it, held to a budget | **Owed**, as far as the night's run (`rust-work/r710a-sync`) does not do it |
+| `android-smoke.yml` | A crash only Android has | `rust-android.yml`'s walk. It runs on `claude/**` alone: work reaches `main` from there |
+| `memory-soak.yml` | Memory over hours on Windows | The night's run, once joined. It is started by hand: **somebody has to**, before a release that changes drawing |
+| `class-archive.yml` | Java's start | Nothing: there is no Java |
+| `shots.yml` | The README's pictures | **Owed.** By hand, from a picture test's `NEUE_SHOTS_OUT` |
+| `release-neue.yml`, `release.yml` | The version rises, the names, the certificate, both tracks | `rust-release.yml`, and more: it starts each package on another machine |
+| `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | The signing key's change, tried with a key made for it | **Owed if the key has not changed by then**: both build Kotlin's APK. If it has, nothing |
+| `rust.yml`'s Kotlin jobs | The port is Kotlin at this commit; databases read both ways; whole ladders and maps | Nothing to compare with. Old data is held by `fixtures/old`, `fixtures/backups` and the trial below. **Owed**: one engine trace and one ladder as kept answers, exported by Kotlin before it goes |
+| …, random inputs | The readers of other people's words, on words nobody thought of | **Owed.** The same shaking in Rust, held to "never panics, and reads what it wrote", in place of "answers as Kotlin does" |
+
+## What stays
+
+| Workflow | Changed how |
+| --- | --- |
+| `rust.yml` | Below |
+| `rust-android.yml`, `pages.yml`, `android-key-check.yml` | Not |
+| `rust-release.yml` | Its check of what is stored |
+| **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. As it is, it tries only that step: **a Rust release put over the last Rust release is owed**, and matters from 2.0.1 on |
+| `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
+
+## `rust.yml`
+
+Without the jobs `kotlin`, `exchange`, `mapper` and `specimen`, and without the fresh copy the others waited for, so Linux, Windows and both Macs
+begin at
+once. `app/**` leaves its paths. The wrong ports still run, at every push.
+
+**What `cargo xtask parity` proves then**: that the app answers as it did when the answers were last written on purpose, on every system, optimised
+and not, and that the comparison notices a changed answer. It no longer proves that an answer is right: that was Kotlin's to say. So whoever writes
+an answer anew has to have read it.
+
+**What is stored** was held by `cargo xtask stored --against`, whose file Kotlin wrote. `cargo xtask kept <tag>` takes its place, there and in
+the release:
+it reads the declarations at the last release's tag and here, and refuses a field, a class or a choice that is gone, another type, another
+default, and a new field without one. Tried on `neue-v1.3.5` and `v1.5.11`.
+
+## The two roads a release takes
+
+One run of `rust-release.yml` makes both, under one number ([how](../../release/rust-release.md)).
+
+| | For a desk | For Android |
+| --- | --- | --- |
+| Tag | `neue-v<version>` | `v<version>` |
+| Kind | **Always a pre-release** | **Never one**, and marked the latest |
+| Files | One `.msi`, `-arm64.dmg`, `-x64.dmg`, one `.deb` | One `.apk`, and no other |
+| How an app finds it | It reads the newest 30 releases of the repository and takes the highest `neue-v` | It asks `/releases/latest`, and gives up on a pre-release or one with no `.apk` |
+
+**The Kotlin app is still out there and cannot be changed.** Every version it was ever released in reads the above, so:
+
+- `/releases/latest` is an APK's, always. A desk release marked latest stops every phone and tablet from updating.
+- A tag of another shape never carries a number an old app could read as its own.
+- A file is found by its ending. A second `.apk`, `.msi` or `.deb` in a release may be the one an old app takes.
+- GitHub's own sum of each file is what it is checked by.
+- The desk's newest stays among the repository's newest 30.
+- **No later version may ask more of a device than 2.0.0 does**: macOS 11, 64-bit, Android 8. The last Kotlin app holds back from a Mac or an Android
+  that is less, and from nothing else. Held by `cargo test -p xtask`.
+- The last `1.x` release of each track is never deleted. The way back, and this trial, fetch it by its tag.
+- The upgrade code, the bundle's id, the package's name, the APK's id and its key stay ([the
+  table](areas/release.md)).
+
+`rust-release.yml` holds the tags, the kinds, the five files by name, the certificate and the sums, and reads both back as an app does.
+
+## `CLAUDE.md`
+
+[The start page](CLAUDE.md) takes its place whole. These are its sentences that stop being true, for whoever still has the old one in mind.
+
+| It says | From then on |
+| --- | --- |
+| The Kotlin tree remains the reference for compatibility and the shipping app | The Rust app is the app. What is compatible is what the kept answers, `fixtures/old` and `fixtures/backups` say |
+| Kotlin Multiplatform + Compose Multiplatform; `app/core`, `app/table`, `app/builder`, `app/neue`, `app/androidApp`, `app/studio` | Rust and Skia; the crates of `rust/` |
+| All logic goes in `:core` with commonTest tests | In `neue-core`, with a test there |
+| Everything else needs Google Maven and an Android SDK | Only the APK does |
+| A change to a table or a stored document moves the fixtures, written with `NEUE_PARITY_WRITE=1 ./gradlew …` | `cargo xtask parity --write --lane …` |
+| Seeing Neue without a window: `tools/shoot.sh` | The picture tests and `NEUE_SHOTS_OUT` |
+| Wait for `build-app.yml` to go green on every job; read the `studio` job's summary; `android-smoke.yml` must be green | `rust.yml` and `rust-android.yml` |
+| Two tracks, and a change ships on whichever it reaches: `release-neue.yml`, `release.yml` | One run, `rust-release.yml`, both tracks, one number |
+| `versionCode` is derived in `release.yml` | In the APK's `build.gradle.kts`, by the same rule |
+| SQLDelight derives the schema's version from the `.sqm` files; `MigrationTest` | `neue-store/src/schema.rs`; its tests |
+| The committed key is `androidApp/keystore/kai-master-tool.jks` | `rust/crates/neue-android/apk/keystore/` |
+| `windows.upgradeUuid` in `app/neue/build.gradle.kts` | `rust/packaging/app/windows/neue.wxs` |
+| `NeueUiLawTest`, `AiToolsTest`, `SyncTest`, `OldDataTest`, `ArchitectureLawTest` and the other laws by name | The table of laws on the start page |
+| Android's regex is ICU; a scope is `Background.scope`; never `return@` out of an inline lambda | Not true of Rust. A thread is `work::Work` |
+| Ask with `--page=…` flags; `:neue:run` | `cargo run -p neue-app` |
+
+### What would be lost with it
+
+The start page says how to work here, not what each feature is. So these go out of sight on that day:
+
+1. **What kai decided, that no test holds.** Written out now, in [decisions](areas/decisions.md), so that it is not lost.
+2. **How each feature came to be and what it does in detail**, a page of `CLAUDE.md` each. All of it is in `docs/NEUE.md`, `docs/HISTORY.md` and
+   `docs/phases/`, which stay.
+3. **Where a holder's code lives** in Kotlin. The area pages say it of Rust.
+4. **The measures for speed** ("Keeping it fast"): Compose's and the JVM's, but for two that the laws hold: at rest nothing is drawn, and motion
+rests.
+
+Keep today's file as `docs/CLAUDE-kotlin.md` all the same: it costs nothing, and is the only place where all of it stands together.

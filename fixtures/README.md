@@ -40,6 +40,13 @@ cd app && NEUE_PARITY_OUT="$PWD/../../parity-fresh" ./gradlew -Pmastertool.andro
 With `NEUE_PARITY_WRITE` or `NEUE_PARITY_OUT` set the test always runs: Gradle never takes it as up to date or from
 its cache, because a skipped test writes nothing. Setting both is refused.
 
+## `duel-evening/`
+
+Twelve whole duels, a line each: who won, how, in which turn, after how many cues and moves, the print of the log, and every
+move a seat was refused. `DuelEveningTest` (`app/core/src/jvmTest/.../core/duel/`) plays them and writes the file with
+`NEUE_PARITY_WRITE=1`; `rust/crates/neue-core/tests/duel_evening.rs` plays them again and has to write the same lines. Both play
+any number more when told to: the head of each says how.
+
 ## `takes/`
 
 A second of a made-up talk, recorded by each app for the other to make a video of (`docs/present/RECORDING.md`). `kotlin/` is written
@@ -192,6 +199,18 @@ that folder in `NEUE_BUILDER_ASKED`:
 NEUE_BUILDER_STIR=1000-1599 NEUE_BUILDER_OUT=<scratch> tools/rewrite/neue-tests.sh '*BuilderFixtureTest'
 (cd rust && NEUE_BUILDER_ASKED=<scratch> cargo test -p neue-pages --lib builder_asked)
 ```
+
+### `pages/`
+
+What a person's steps on a page do in Kotlin, the page itself composed and its own controls pressed, for the Rust pages: after each
+step everything the page says, in the order it is read, what is kept of it, and the note. `siding.json` is the Siding page
+(`rust/crates/neue-pages/tests/siding_asked.rs`): copies sided and taken back, notes, opponents made, changed, linked and removed,
+another deck sided, and plans that Ai or another device writes meanwhile. `prep.json` is Prep on its five tabs (`prep_asked.rs`):
+the event's fields and choices, games and rounds logged and taken back, versions and sources, siding plans drilled, with the whole
+document after each step; its days are written by how far off they are, and its moments and new ids as none in particular. `format.json` is Format
+(`format_asked.rs`): webs and their decks, menus, files picked and handed out, the matchups and the event. `decks.json` is Decks (`decks_asked.rs`), and `shootout.json` Shootout (`shootout_asked.rs`): hands judged, one card against another, the results and the hands behind them, with every hand as it is kept. `present.json` is Present (`present_page_asked.rs`): presentations made, found, copied and deleted, and one made in the editor by its bar, list, panel, dialogs and keys, with the presentation as it stands. A step's `words` are where they differ from those before,
+how many went and what came; a card is `[its place in cards]`, a field's words stand after `=`. `PageFixtureTest` (`:neue`) holds
+and writes them as `builder/` is, with the same variables. A script of 1000 or more, with `"phone":true`, is played on a phone: upright, or lying down for Present.
 
 ### `ui/frame/`
 

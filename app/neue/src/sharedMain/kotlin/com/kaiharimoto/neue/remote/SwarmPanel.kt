@@ -57,6 +57,7 @@ internal fun SwarmSection(f: SwarmFeed, busy: Boolean, send: (RemoteMessage, Str
 private fun Now(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
     Words("${c.name}: ${c.state}", medium = true)
     Words("${c.running} running · ${c.queued} queued · ${c.waiting} drafts waiting for the advisor · ${c.held} held for you")
+    if (c.review.isNotBlank()) Words(c.review)
     if (c.spend.isNotBlank()) Words(c.spend)
     Words(c.counts.entries.joinToString(" · ") { "${it.value} ${it.key}" })
     FlowRow(Modifier.flushStart()) {
@@ -161,7 +162,7 @@ private fun DecisionRow(c: SwarmFeed.CampaignCard, r: SwarmFeed.Row, busy: Boole
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Held(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
-    val held = f.journal.filter { it.campaign == c.id && it.outcome == "held" && !it.reversed }.sortedBy { it.n }.take(RemoteMessages.SWARM_BATCH)
+    val held = f.journal.filter { it.campaign == c.id && SwarmFeed.awaits(it) }.sortedBy { it.n }.take(RemoteMessages.SWARM_BATCH)
     if (held.isEmpty()) {
         Words("Nothing waits for you.", quiet = true)
         return

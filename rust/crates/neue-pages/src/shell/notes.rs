@@ -68,6 +68,11 @@ impl Note {
     pub fn words(&self) -> &str {
         &self.words
     }
+
+    /// Whether it has an action beside it.
+    pub fn acts(&self) -> bool {
+        self.action.is_some()
+    }
 }
 
 /// The notes standing, and when each goes, on the window's clock.
@@ -102,6 +107,13 @@ impl Notes {
     /// The window's own note, while it stands.
     pub fn said(&self) -> Option<&Note> {
         self.own.as_ref()
+    }
+
+    /// Takes the window's own note away where it says `words`: what it said is so no more.
+    pub fn over(&mut self, words: &str) {
+        if self.own.take_if(|own| own.words == words).is_some() {
+            self.own_until = None;
+        }
     }
 
     /// Takes the window's own note away, handing back what its action does.

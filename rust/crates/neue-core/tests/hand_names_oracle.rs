@@ -74,8 +74,10 @@ fn random_lists_read_as_every_reading_tried_says() {
         let name = |c: CardId| usize::try_from(c.0 - 900_000_001).ok().and_then(|i| cards.get(i)).map(|w| w.join(", "));
         let goal =
             HandGoal { id: "q".into(), name: String::new(), hand_size: 5, asks: vec![], condition: condition.clone() };
-        let answer =
-            goal_count::odds(&goal, Over { main: &main, groups: &DeckGroups::default(), name: &name, searchers: None });
+        let answer = goal_count::odds(
+            &goal,
+            Over { main: &main, groups: &DeckGroups::default(), name: &name, searchers: None, known: None },
+        );
         let mut every = BTreeSet::new();
         readings(&pieces, &cards, &BTreeSet::new(), &mut every);
         let ways = every.len().min(2);

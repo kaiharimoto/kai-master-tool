@@ -88,6 +88,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a word with spaces round it not read",
     },
     Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "!self.first.is_empty() || !self.second.is_empty()",
+        to: "self.first.sided() || self.second.sided()",
+        what: "a reason alone no start",
+    },
+    Mutant {
         lane: "siding-edits",
         file: SIDING,
         from: "picks.remove(old);\n        }\n        picks.push(at);",
@@ -454,6 +461,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "goal-count",
+        file: COUNT,
+        from: "Member::Absent(name) if !absent.contains(&name) =>",
+        to: "Member::Absent(name) if absent.is_empty() =>",
+        what: "only the first card the deck lost named",
+    },
+    Mutant {
+        lane: "goal-count",
         file: GOALS,
         from: "\"==\", \"=\", \">\", \"<\"];",
         to: "\"=\", \"=\", \">\", \"<\"];",
@@ -609,8 +623,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goal-count",
         file: COUNT,
-        from: "targets.extend(found.into_iter().filter(|c| main.contains(c)));",
-        to: "targets = found.into_iter().filter(|c| main.contains(c)).collect();",
+        from: "targets.extend(of(find(&cards).into_iter().filter(|c| main.contains(c)).collect()));",
+        to: "targets = of(find(&cards).into_iter().filter(|c| main.contains(c)).collect());",
         what: "reach counts what searches a card, and not the card",
     },
     Mutant {

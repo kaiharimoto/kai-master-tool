@@ -33,7 +33,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 
 /**
@@ -94,7 +93,7 @@ object PresentWriter {
             (op["webcam"] as? JsonObject)?.let { w -> next = next.copy(webcam = webcam(next.webcam, w)) }
             (op["colors"] as? JsonObject)?.let { colors ->
                 val o = next.themeOverride ?: ThemeOverride()
-                next = next.copy(themeOverride = o.copy(colors = o.colors + colors.mapValues { it.value.jsonPrimitive.content }))
+                next = next.copy(themeOverride = o.copy(colors = o.colors + colors.mapValues { (name, c) -> (c as? JsonPrimitive)?.content ?: fail("a colour is one word, as #FF8800: colors.$name is none") }))
             }
             op.str("heading_font")?.let { f -> next = next.copy(themeOverride = (next.themeOverride ?: ThemeOverride()).copy(headingFont = fontOf(f))) }
             op.str("body_font")?.let { f -> next = next.copy(themeOverride = (next.themeOverride ?: ThemeOverride()).copy(bodyFont = fontOf(f))) }
@@ -223,7 +222,7 @@ object PresentWriter {
     }
 
     private fun themeOf(t: String): String = Themes.named(t)?.id
-        ?: fail("no theme $t; they are master, master-dark, ${Themes.all.drop(2).joinToString { it.id }}")
+        ?: fail("no theme $t; they are neue, neue-ink, master, master-dark, ${Themes.all.drop(4).joinToString { it.id }}")
 
     private fun fontOf(f: String): String = SlideFonts.all.firstOrNull { it == f.lowercase() || SlideFonts.name(it).equals(f, ignoreCase = true) }
         ?: fail("no face $f; they are ${SlideFonts.all.joinToString { SlideFonts.name(it) }}")
@@ -271,7 +270,7 @@ object PresentWriter {
     private fun focusOf(o: JsonObject, p: Presentation, ctx: Context): DeckFocus {
         val deck = p.deck ?: fail("this presentation has no deck")
         val groups = (o["groups"] as? JsonArray)?.map { g ->
-            val name = g.jsonPrimitive.content
+            val name = (g as? JsonPrimitive)?.content ?: fail("a group is its name: $g is none")
             deck.groups.firstOrNull { it.id == name || it.name.equals(name, ignoreCase = true) }?.id ?: fail("the deck has no group $name; its groups are ${deck.groups.joinToString { it.name }}")
         }.orEmpty()
         val cards = cardsOf(o["cards"], ctx)
@@ -287,10 +286,12 @@ object PresentWriter {
         )
     }
 
+    private const val A_FILL = "a fill is a colour or {kind, color, stops, angle}"
+
     private fun fillOf(v: JsonElement): Fill = when (v) {
         is JsonPrimitive -> Fill.solid(v.content)
-        is JsonObject -> PresentCodec.json.decodeFromJsonElement(Fill.serializer(), v)
-        else -> fail("a fill is a colour or {kind, color, stops, angle}")
+        is JsonObject -> runCatching { PresentCodec.json.decodeFromJsonElement(Fill.serializer(), v) }.getOrElse { fail(A_FILL) }
+        else -> fail(A_FILL)
     }
 
     private fun transitionOf(v: JsonElement, base: Transition): Transition = when (v) {
@@ -399,7 +400,8 @@ object PresentWriter {
         o["cards"]?.let { e = e.copy(cards = cardsOf(it, ctx)) }
         fun restyle(change: (RunStyle) -> RunStyle) { e = e.copy(paras = e.paras.map { p -> p.copy(runs = p.runs.map { r -> r.copy(style = change(r.style)) }) }) }
         o.str("color")?.let { c -> restyle { it.copy(color = c) } }
-        o.float("size")?.let { s -> restyle { it.copy(size = s) } }
+        // JSON has no such number: a presentation that held one was never saved again (B7).
+        o.float("size")?.let { s -> if (!s.isFinite()) fail("size is a number of canvas units, as 48; ${o.str("size")} is none") else restyle { it.copy(size = s) } }
         o.bool("bold")?.let { b -> restyle { it.copy(weight = if (b) 700 else 400) } }
         o.bool("italic")?.let { b -> restyle { it.copy(italic = b) } }
         o.str("font")?.let { f -> val id = fontOf(f); restyle { it.copy(font = id) } }

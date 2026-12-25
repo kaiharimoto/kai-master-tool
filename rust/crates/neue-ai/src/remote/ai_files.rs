@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use neue_profile::STORE_MARK;
 use neue_profile::{DataRoot, Refusal};
 
 use super::Files;
@@ -82,13 +83,33 @@ impl Files for AiFiles {
         self.root.size(&Self::at(path)).ok()
     }
 
+    fn changed(&self, path: &str) -> Option<i64> {
+        let (_, at) = self.root.stamp(&Self::at(path)).ok()?;
+        i64::try_from(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+    }
+
     fn list(&self, folder: &str) -> Vec<String> {
         self.root.list(&Self::at(folder)).unwrap_or_default()
     }
 
     fn remove_folder(&self, folder: &str) {
         if let Ok(path) = self.root.file_path(&Self::at(folder)) {
-            let _ = std::fs::remove_dir_all(path);
+            // Sync's mark stays, and with it the folder: one without it would be taken for lost, and brought back.
+            for name in std::fs::read_dir(&path).into_iter().flatten().flatten() {
+                if name.file_name() != STORE_MARK {
+                    let folder = name.file_type().is_ok_and(|kind| kind.is_dir());
+                    let _ =
+                        if folder { std::fs::remove_dir_all(name.path()) } else { std::fs::remove_file(name.path()) };
+                }
+            }
+            let _ = std::fs::remove_dir(path);
+        }
+    }
+
+    fn remove_empty(&self, folder: &str) {
+        if let Ok(path) = self.root.file_path(&Self::at(folder)) {
+            // The system refuses it for one that holds anything.
+            let _ = std::fs::remove_dir(path);
         }
     }
 

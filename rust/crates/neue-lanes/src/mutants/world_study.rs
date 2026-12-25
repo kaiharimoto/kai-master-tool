@@ -89,6 +89,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-hands",
         file: HANDS,
+        from: "read.resolve(std::slice::from_ref(goal), &main, false)?",
+        to: "read.resolve(&goals, &main, false)?",
+        what: "a failing hand named by the first condition's words",
+    },
+    Mutant {
+        lane: "world-hands",
+        file: HANDS,
+        from: ".filter(|(key, _)| ![\"out\", \"in\"].contains(key))",
+        to: ".filter(|(key, _)| ![\"out\"].contains(key))",
+        what: "a side plan's cards brought in twice",
+    },
+    Mutant {
+        lane: "world-hands",
+        file: HANDS,
         from: "const SECOND: i32 = 6;",
         to: "const SECOND: i32 = 7;",
         what: "seven cards going second",
@@ -492,9 +506,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-api",
         file: API,
-        from: "rfind(|c| c.id.0 == code)",
-        to: "rfind(|c| c.passcodes().contains(&CardId(code)))",
-        what: "another printing by its name",
+        from: "let known = self.host.card_by_id(code)",
+        to: "let known = cards.iter().rfind(|c| c.id.0 == code)",
+        what: "another printing by its number",
+    },
+    Mutant {
+        lane: "world-hands",
+        file: HANDS,
+        from: "let token = steps.iter().find_map(",
+        to: "let token = steps.iter().take(1).find_map(",
+        what: "a group swept from none of it never counted",
     },
     Mutant {
         lane: "world-api",

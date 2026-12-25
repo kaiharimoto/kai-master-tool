@@ -68,7 +68,8 @@ fn every_script_ends_on_the_studio_s_page() {
             report.push(format!("{}: {} differ\n    {}", script.name, wrong.len(), wrong.join("\n    ")));
         }
     }
-    assert!(report.is_empty(), "{}", report.join("\n"));
+    // Written with its picture (`tests/pixels.rs`).
+    assert!(report.is_empty() || common::answers::writing(), "{}", report.join("\n"));
 }
 
 /// A script with each of its steps changed by `change`.

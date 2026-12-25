@@ -86,8 +86,13 @@ impl Page for Decks {
         app.with(|library: &mut Library, app| {
             library.finding = false;
             library.hovered = None;
+            // Come to again, it shows every deck from the first.
+            library.filter = Field::default();
+            library.tag = None;
             library.read(app);
         });
+        app.scrolls.remove(LIST);
+        app.scrolls.remove(TAGS);
     }
 
     fn close(&mut self, app: &mut App) {
@@ -118,6 +123,10 @@ impl Page for Decks {
         if what == Unwind::Focus {
             app.with(|library: &mut Library, _| library.finding = false);
         }
+    }
+
+    fn rests(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
+        app.with(|library: &mut Library, _| hover(library, under(drawn, at)).redraw)
     }
 
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
@@ -459,7 +468,10 @@ impl Sheet<'_> {
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
             // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));
-            return parts::empty(self.kit, "Nothing yet.", line, Some(new));
+            // On a phone lying down its one action stood under the page's foot (B313).
+            let scrolls = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(LIST));
+            let said = parts::empty(self.kit, "Nothing yet.", line, Some(new));
+            return said.outside(vec![Modifier::FillMaxSize, scrolls]).named(LIST);
         }
         let found = self.library.found();
         if found.is_empty() {
@@ -471,8 +483,9 @@ impl Sheet<'_> {
         let heads = (!self.phone).then(|| self.heads());
         let mut top =
             heads.as_ref().map_or(0, |heads| measure(heads, Constraints::up_to(room.0, INFINITY)).bounds.height);
+        let wide = self.columns(room.0);
         let rows: Vec<(usize, &[String], i32)> =
-            found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(f.at, &decks[f.at], &f.cards))).collect();
+            found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(f.at, &decks[f.at], &f.cards, wide))).collect();
         let whole = top + rows.iter().map(|(_, _, tall)| tall).sum::<i32>();
         let from = scrolled.min(whole - room.1).max(0);
         let mut lines: Vec<Node> = heads.into_iter().collect();
@@ -480,7 +493,7 @@ impl Sheet<'_> {
             let seen = top + tall > from - room.1 && top < from + 2 * room.1;
             top += tall;
             lines.push(if seen {
-                self.row(at, &decks[at], cards)
+                self.row(at, &decks[at], cards, room.0)
             } else {
                 Node::space().with(Modifier::Height(tall)).with(Modifier::FillMaxWidth)
             });
@@ -536,20 +549,41 @@ impl Sheet<'_> {
         said.into_iter().filter(|(is, _)| *is).map(|(_, words)| words).collect::<Vec<_>>().join(" \u{b7} ")
     }
 
-    /// How tall a deck's row is.
-    fn tall(&self, at: usize, stored: &StoredDeck, cards: &[String]) -> i32 {
-        // All that `named` says, and what it is set in.
+    /// How wide a row's words are in a list `width` pixels wide: the name's column, and the tags' where they have one.
+    fn columns(&self, width: i32) -> (i32, Option<i32>) {
+        if !self.phone {
+            let half = self.tags_wide(width).max(0);
+            return (half, Some(half));
+        }
+        let more = measure(&self.more(""), Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+        ((width - 2 * self.margin() - self.covers_wide() - more - 2 * self.px(12)).max(0), None)
+    }
+
+    /// How tall a deck's row is with its words `wide` pixels wide: tags go on to a second line, so it hangs on that. A row
+    /// out of sight stands as tall as it will be seen, or the list jumps as it is scrolled.
+    fn tall(&self, at: usize, stored: &StoredDeck, cards: &[String], wide: (i32, Option<i32>)) -> i32 {
+        // All that `named` and `tags` say, and what they are set in.
         let (kit, entry) = (self.kit, &stored.entry);
         let current = self.app.builder.deck_id.as_deref() == Some(entry.id.as_str());
         let guide = self.library.guide(&entry.id);
-        let set = (kit.density.to_bits(), kit.text_scale.to_bits(), self.phone, self.touch);
-        let under = self.phone.then(|| (counts(stored), self.age(stored), self.library.tags(at)));
-        let said = format!("{set:?}{current}{:?}{:?}{guide:?}{cards:?}{under:?}", entry.name, self.standing(&entry.id));
+        let set = (kit.density.to_bits(), kit.text_scale.to_bits(), self.phone, self.touch, wide);
+        let under = self.phone.then(|| (counts(stored), self.age(stored)));
+        let tags = (self.library.tags(at), self.library.tag.as_deref());
+        let standing = self.standing(&entry.id);
+        let said = format!("{set:?}{current}{:?}{standing:?}{guide:?}{cards:?}{under:?}{tags:?}", entry.name);
         let words = self.library.tall(said, || {
-            measure(&self.named(at, stored, cards), Constraints::up_to(self.px(400), INFINITY)).bounds.height
+            let high = |node: &Node, wide: i32| measure(node, Constraints::up_to(wide, INFINITY)).bounds.height;
+            let tags = wide.1.map_or(0, |wide| high(&self.tags(at, None), wide));
+            high(&self.named(at, stored, cards), wide.0).max(tags)
         });
         let finger = if self.touch { self.kit.line() } else { 0 };
         words.max(self.kit.px(COVER.1)).max(finger) + 2 * self.px(tokens().grid.unit * 2)
+    }
+
+    /// What holds a row's actions where they have no room.
+    fn more(&self, id: &str) -> Node {
+        let style = ActionStyle { opens: true, ..ActionStyle::default() };
+        self.kit.action("More", style).pressing(Press::new(format!("{MORE}{id}")))
     }
 
     /// The deck's name with what it is under it, its counts and tags too on a phone, and the cards it was found by.
@@ -594,43 +628,51 @@ impl Sheet<'_> {
         let kit = self.kit;
         let kept = self.library.tag.as_deref();
         let mut said = Vec::new();
-        for (i, tag) in self.library.tags(at).iter().enumerate() {
-            if i > 0 {
-                said.push(kit.words(" \u{b7} ", false, true));
-            }
+        let tags = self.library.tags(at);
+        for (i, tag) in tags.iter().enumerate() {
             let chosen = kept == Some(tag.as_str());
             let role = if chosen { Role::TextMedium } else { Role::Text };
             let words = kit.nu_text(tag, role, kit.colors.ink, Some(1), TextAlign::Left);
-            said.push(match id {
+            let mut words = vec![match id {
                 Some(id) => {
                     let press = Press::new(format!("{TAG}{i}:{id}"));
                     words.pressing(press.caption(if chosen { "Clear" } else { "Filter" }))
                 }
                 None => words,
-            });
+            }];
+            if i + 1 < tags.len() {
+                words.push(kit.words(" \u{b7} ", false, true));
+            }
+            said.push(Node::row(0, Bias::CENTER, words));
         }
-        Node::row(0, Bias::CENTER, said)
+        // On to a second line where one has no room for them: the last was cut to nothing (B958).
+        Node::flow(0, Along::Start, 0, said)
     }
 
-    fn row(&self, at: usize, stored: &StoredDeck, cards: &[String]) -> Node {
+    /// How wide the tags' column is in a list `width` pixels wide: half of what the covers, the counts and the date leave.
+    fn tags_wide(&self, width: i32) -> i32 {
+        let kept = self.covers_wide() + self.kit.px(COUNTS) + self.kit.px(CHANGED) + 2 * self.margin();
+        (width - kept - 4 * self.px(tokens().grid.gutter)) / 2
+    }
+
+    fn row(&self, at: usize, stored: &StoredDeck, cards: &[String], width: i32) -> Node {
         let (kit, grid) = (self.kit, tokens().grid);
         let id = stored.entry.id.as_str();
         let mut columns = vec![self.covers(stored), self.named(at, stored, cards).weighted(1.0, true)];
-        let more = || {
-            let style = ActionStyle { opens: true, ..ActionStyle::default() };
-            kit.action("More", style).pressing(Press::new(format!("{MORE}{id}")))
-        };
         if self.phone {
-            columns.push(more());
+            columns.push(self.more(id));
         } else {
             columns.push(kit.words_line(&counts(stored), false, TextAlign::Left).outside(vec![self.wide(COUNTS)]));
             // A finger keeps to a tag from the line over the list; here they are words to it.
             let tags = self.tags(at, (!self.touch).then_some(id));
             let mut cell = vec![Node::stack((Bias::START, Bias::START), vec![tags]).with(Modifier::FillMaxWidth)];
             if self.touch {
-                cell.push(more());
+                cell.push(self.more(id));
             } else if self.library.hovered.as_deref() == Some(id) {
-                cell.push(self.actions(id));
+                // In a window with no room for all of them, More holds them, or the last had no width (B312).
+                let actions = self.actions(id);
+                let taken = measure(&actions, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+                cell.push(if taken <= self.tags_wide(width) { actions } else { self.more(id) });
             }
             columns.push(Node::stack((Bias::END, Bias::START), cell).weighted(1.0, true));
             let age = kit.words_line(&self.age(stored), false, TextAlign::Right);
@@ -650,7 +692,8 @@ impl Sheet<'_> {
         let (wide, high) = (self.kit.px(COVER.0), self.kit.px(COVER.1));
         let most = if self.phone { 1 } else { deck_covers::MAX };
         let face = |card: &&Card| {
-            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, Shown::default())
+            let shown = Shown { corner: self.app.builder.plainly(card), ..Shown::default() };
+            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, shown)
         };
         let faces: Vec<Node> = self.faces(stored).iter().take(most).map(face).collect();
         let row = Node::row(self.px(tokens().grid.unit * 2), Bias::START, faces);

@@ -23,7 +23,7 @@ fn ask(condition: &str, copies: &[usize]) -> Result<Odds, String> {
     let main: Vec<CardId> = ids.collect();
     goal_count::odds(
         &goal(condition),
-        Over { main: &main, groups: &DeckGroups::default(), name: &name, searchers: None },
+        Over { main: &main, groups: &DeckGroups::default(), name: &name, searchers: None, known: None },
     )
 }
 

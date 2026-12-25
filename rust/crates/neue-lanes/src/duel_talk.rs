@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::duel::Thrown;
 use neue_core::duel::battle::BattleOutcome;
 use neue_core::duel::effects::script_book::ScriptBook;
@@ -10,11 +11,11 @@ use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::state::{Attack, DuelState};
 use neue_core::duel::text::command::{self, Parsed};
 use neue_core::duel::text::complete::{self, Suggestion};
+use neue_core::duel::text::hand_words;
 use neue_core::duel::text::preview::preview;
 use neue_core::duel::text::spotlight::{self, Mode, Row, State, View};
 use neue_core::duel::text::{Eyes, words as log};
 use neue_core::duel::voice::duel_speech::{self, Spoken};
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, read, text, written};
@@ -240,6 +241,15 @@ fn boxes(input: &Value) -> Value {
     sizes.push(json!(kept));
     let recents: Vec<_> = [0, 1, 3, 99].iter().map(|most| spotlight::recent(&history, *most)).collect();
     let fresh: Value = ["", "s h1", " "].iter().map(|t| state_json(&State::new(t))).collect();
+    let modes = [Mode::Typing, Mode::Listening, Mode::Heard, Mode::Answer];
+    let reopened: Value =
+        starts.iter().map(|s| modes.iter().map(|m| state_json(&s.clone().reopened(*m))).collect::<Value>()).collect();
+    let mut hand: Vec<String> = Vec::new();
+    for touch in [true, false] {
+        hand.push(hand_words::read(touch).into());
+        hand.extend([hand_words::roll(touch, None), hand_words::roll(touch, Some("Shift R"))]);
+    }
+    hand.extend([0, 1, 2, 21].map(hand_words::steps));
     json!({
         "walked": walked(&history),
         "with no history": walked(&[]),
@@ -249,6 +259,8 @@ fn boxes(input: &Value) -> Value {
         "words": [spotlight::DO, spotlight::ASK],
         "sizes": [spotlight::MOST, spotlight::HISTORY],
         "fresh": fresh,
+        "reopened": reopened,
+        "a hand's words": hand,
     })
 }
 

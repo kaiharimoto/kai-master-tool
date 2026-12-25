@@ -214,13 +214,13 @@ fn section(entries: Option<&Element>, effect: i32, pendulum: bool, outdated: &mu
     let list: Vec<&Object> = list.iter().filter_map(Element::as_object).collect();
     let first = list.first()?;
     let mut rest = &list[..];
-    let mut label = match (pendulum, effect > 0) {
+    let mut label = match (pendulum, effect != 0) {
         (true, true) => Some(format!("About the Pendulum Effect's {} part:", numeral(effect))),
         (true, false) => Some("About the Pendulum Effect:".to_string()),
         (false, true) => Some(format!("About the effect's {} part:", numeral(effect))),
         (false, false) => None,
     };
-    if effect > 0 && is_label(text_of(first, "ja")) {
+    if effect != 0 && is_label(text_of(first, "ja")) {
         label = text_of(first, "en").or_else(|| text_of(first, "ja")).map(str::to_string);
         rest = &list[1..];
     }

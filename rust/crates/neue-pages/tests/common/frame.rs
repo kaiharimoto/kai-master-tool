@@ -91,7 +91,8 @@ pub fn folder() -> PathBuf {
 impl Shot {
     /// The studio's picture.
     pub fn studio(&self) -> Picture {
-        let png = fs::read(folder().join(format!("{}.png", self.name))).expect("the studio's picture");
+        let png =
+            fs::read(super::answers::kept(&folder().join(format!("{}.png", self.name)))).expect("the studio's picture");
         Picture::decode(&png).expect("a picture")
     }
 

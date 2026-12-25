@@ -19,6 +19,16 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
 | 15 | A picture dragged in from a web browser as a link is not taken for a card's own art. Kotlin takes it (`Pictures.jvm.kt`). | R7.2a | Not possible yet: the window's library (winit 0.30) hands on files alone, on every system. Copied and pasted, or saved and dropped, it is taken | Yes |
 | 18 | A script of a World whose one step is long goes on after Stop until the engine looks again. Kotlin's too. | R7.6b | Large: the engine in a process of its own | Yes |
+| 22 | An item that changed here while its newer version was on its way stops the whole sync: "Something changed here during the sync. Nothing was lost." What came before it is known (`sync/taken.jsonl`), and the next sync settles it as two edits. Something that changed at every sync would hold up all the rest; by reading, nothing that travels does. Kotlin passes that one by and goes on (B144, `NeueSyncLocal.replaced`). | R7.10b | Middling: `SyncLocal::apply` answers written or failed. It needs a third answer, not placed, and Kotlin's `refuse` in `neue-core/src/sync/sync_engine.rs`, with cases in the lane `sync-engine` and its wrong ports; then `window::MOVED` and `GUIDE_MOVED` in `neue-pages/src/sync/` go by it, a guide as Kotlin has it. Decided 25 December: not before the switch | Yes |
+| 24 | Every drawing paints the whole window, also where one card's light or the words by the pointer are all that changed: 7 to 20 ms at 3840 by 2160, of which one or two are needed. The largest gain left in drawing. | R7.6b's sessions, [the table](handoff/rust-work-r76b.md) | Middling to large: a kept face must know which part of it is seen (`faces.rs`, `Key::part`), and a window's own buffer must be known to hold the frame before | Yes |
+| 25 | In Kotlin a `desk_wait` whose client is gone keeps its place for up to four minutes. Rust gives it back within a second. | [B991](BUGS.md) | Not worth it: Java's own server cannot tell, and the switch ends it | Yes |
+| 26 | Three devices that change one settings document unseen of each other can end with the earlier of two values of one setting (48 of 3,000 made-up plays with numbers, 74 with switches). Kotlin's too. | [B901](BUGS.md) | Middling: a manifest's entry keeps, beside the list of what a version came from, which of them was made of which; an older app passes the new field over. The seven plays that both mends got wrong are r62-book's (`handoff/rust-work-r62-book.md`) and come first as tests. With it B1006: what only an older shared version held is taken out of the shared base, so that a thing put back as it was comes back rather than goes, at the price that something taken out on both may now and then come back too. And B1009, one line in `SyncPlan` | Yes |
+| 27 | The first start on a slow disk with many files. Measured on Linux with a disk made slow, 1,000, 6,000 and 20,000 files: 40, 131 and 362 s at 80 requests a second; 23, 92 and 231 on a laptop's drive; 5, 25 and 68 on cheap flash. The time is one read a file, one after another, and the wait for each. **A gap beside it**: the files are waited for 45 s at most and the copy is then called whole; a power cut in the moments after could leave a file of it empty, and the way back would refuse that whole copy, while the person's own data stays as it was. Mended since (B1062): the next start looks at such a copy and makes a spoilt file again from the person's own, where that is unchanged. | `handoff/rust-work-r76b.md` | Decided on 25 December: not now. (1) Eight files read at once and (2) on Linux the system told to write everything first: together 23, 114 and 354 s; 15, 72 and 217; 1.7, 6.6 and 19. Written, tested through the power cut's script and taken back (`a616478af`). (3) All files in one, waited for once: the wait for 1,000 goes from 19.8 s to 0.4, but the kept copy has another shape. It was to be spoken of again only if Windows needed more than 60 s for 6,000 files: on GitHub's it takes 25, and 58 for 20,000 (`tools/rewrite/first-start.sh`) | Yes |
+| 30 | At Android's largest font and display, with the app's own Text size at its largest over them, a page's title is cut to a letter or gone beside More on an upright phone. Its number and the tabs still say which page it is. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: More gives way first, to its word alone | Yes: only at the very largest |
+| 31 | At the same size the deck's name and whether it is legal leave the bar of an upright phone. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line of its own under the bar, which takes height from the deck | Yes: only at the very largest |
+| 32 | At the same size "Fitted" is cut to dots on its button over the main deck. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the button wraps under the counts | Yes: only at the very largest |
+| 33 | At the same size the main deck's own count gives way beside it. A screen reader still says it. Kotlin's too. | `handoff/rust-work-r78h.md` | Small, with 32 | Yes: only at the very largest |
+| 34 | At the same size the Mapper's bar on a tablet pushes off Ai's badge and full window. Both are in the menu. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the bar in two rows, as on a phone | Yes: only at the very largest |
 
 **Tests that are owed**, none of which stops the week:
 
@@ -28,6 +38,23 @@ On 24 December the lead gave 13 to `hunt/platform`.
 - `neue_pages::phone`, the logic of the builder on a phone (R5), pinned and held by pictures, not asked case by case.
 - Mistakes planted in review that nobody has read again: some 816 in the Mapper's pages (R7.5) and those of
   R7.8c, where none was planted at all in the pages themselves.
+
+## Mended together after the switch: how the app's own players are cued and play
+
+B13, B57's "who chooses", B58's unknown places, B97, B174 and B230 to B233 each make a player of ours play another way, or the
+referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each one's
+mend. What judges them is an evening of whole duels, which both apps play alike:
+
+```bash
+cd app && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/k.txt ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*DuelEveningTest'
+cd rust && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/r.txt cargo test --release -p neue-core --test duel_evening -- --ignored
+diff <(sort -n /tmp/k.txt) <(sort -n /tmp/r.txt)
+```
+
+Take an old file away first: each run adds to it. A line is a duel: its number, its players (S the search, G the greedy one, W one
+that makes any move it is offered), how it ended, the print of its log, and after the last bar what it was refused. Before the mends some
+sixth of the duels between S and G say "did not resolve its link"; after them none should. `NEUE_EVENING_LOGS=<folder>`, in Rust,
+keeps the logs. Twelve duels are played at every commit against `fixtures/duel-evening/`, written again with `NEUE_PARITY_WRITE=1`.
 
 ## Being built
 
@@ -53,6 +80,7 @@ trip of every store. What is left:
 | 32-bit phones and Macs before 11 stay on Kotlin; 2.0.0 on both tracks; 30 days of way back | R8, D1 to D5 |
 | Google Drive stands among the choices with no registration, and says so. The release's workflow stops without one | R7.10d; `.github/workflows/rust-release.yml:189` |
 | Three of the reader's 71 pictures stay out, since they would name a printed card | `docs/harness/DECISIONS.md` |
+| As the app closes, Rust tells every friend at the Lounge that kai closed it; Kotlin says nothing. Kept | The lead, 25 December; `lounge/host.rs`, `close` |
 | What a guest's page leaves out: Ai, zen, Shootout, takes, the original pictures | [LOUNGE-PAGE](LOUNGE-PAGE.md) |
 | Settings' dialogs stand over the whole window; a replay is stepped, saved and dated as R7 says, stage by stage | R7, each "Differences from Kotlin" |
 | The dimmed card at 0.354 and the zen picture `zen/drags`, each a hair from Kotlin's: listed, and may only shrink | R3; R7.11 |
@@ -112,7 +140,7 @@ trip of every store. What is left:
 
 None of these can be closed here. All but the last two are in R8's lists.
 
-- **Before day 1**: both checks on a copy of the real folder (R2, R8), which need the next preview published. The new Android key, if
+- **Before day 1**: both checks on a copy of the real folder (R2, R8), by the program taken out of 1.90.n's installer. The new Android key, if
   kai takes it.
 - **On the PC**: the graphics card and the 240 Hz screen, a real microphone, speaker and camera, a night left open with the memory flat,
   FFmpeg on Windows, *Keep Neue running* and an update by Claude.
