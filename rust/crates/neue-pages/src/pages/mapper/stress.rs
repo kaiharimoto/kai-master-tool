@@ -154,6 +154,11 @@ pub(super) fn show_line(app: &mut App) {
     }
 }
 
+/// Whether the starter chosen has a line in what was last found: a set tested again may have it no longer.
+pub(super) fn has_line(m: &Mappers) -> bool {
+    open(m).is_some()
+}
+
 /// Whether it is open so.
 pub(super) fn line_is_open(app: &App) -> bool {
     app.dialog_is::<Line>()

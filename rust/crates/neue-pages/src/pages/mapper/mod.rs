@@ -199,7 +199,7 @@ fn over_the_list(app: &mut App) -> bool {
     let boards = !matches!(m.tab, Tab::Puzzles | Tab::Training);
     let tune = m.tab == Tab::Library && m.tuning && listed && !app.dialog_is::<dialogs::Tune>();
     let again = boards && m.run_settings && listed && !app.dialog_is::<dialogs::Again>();
-    let line = m.tab == Tab::Stress && m.stress_starter.is_some() && listed && !stress::line_is_open(app);
+    let line = m.tab == Tab::Stress && stress::has_line(m) && listed && !stress::line_is_open(app);
     if tune {
         app.open_dialog(dialogs::Tune::default());
     }
