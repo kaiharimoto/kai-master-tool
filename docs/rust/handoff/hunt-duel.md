@@ -188,6 +188,9 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   what an effect draws by its text; the phases in order. Reviewer A planted six mistakes in the engine that went by the recorded lines'
   own checks; each shows by these rules alone. `duel-gate --rules` asks for them alone, and `--write` is refused while one is broken. It
   does not read targets, materials, costs, or what a search finds: those are the lanes' and the prints'.
+- `duel-gate --typed --to 100` (`typed.rs`, Rust alone) plays matches of Ai against Ai through `duel_moves` and `duel_act`, as a
+  model does, and counts what the table lets by (B1068). It never fails: there it is a choice. A room's log is asked to hold the same
+  moves in the same order as the duel it plays again, so what the judge says of one holds of the other.
 - What it found: the app's Search can Set a second monster in a turn (B232). The gate lets that one by, says how often, and must stop
   doing so when B232 is mended (`known` in `xtask/src/duel.rs`).
 - `HandsEvening` and `duel_evening/hands.rs` do what the app's players do not: some 160 presses a table, any row or key of the verbs on

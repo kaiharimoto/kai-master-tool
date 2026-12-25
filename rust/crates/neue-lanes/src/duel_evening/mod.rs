@@ -8,6 +8,7 @@
 pub mod hands;
 pub mod judge;
 mod room;
+pub mod typed;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -430,6 +431,21 @@ fn decks(dice: &mut Dice, extra: &dyn Fn(i32) -> bool) -> Vec<(Vec<i32>, Vec<i32
     vec![deal(), deal()]
 }
 
+/// The seats these decks sit down at.
+fn seats_of(decks: &[(Vec<i32>, Vec<i32>)]) -> Vec<MatchSeat> {
+    decks
+        .iter()
+        .enumerate()
+        .map(|(i, d)| MatchSeat {
+            name: match_table::place_name(i),
+            deck_name: "Example deck".to_string(),
+            main: d.0.clone(),
+            extra: d.1.clone(),
+            ..MatchSeat::default()
+        })
+        .collect()
+}
+
 /// A duel played: its line, as Kotlin writes it, and what of its log breaks a rule of the game, which no Kotlin is asked for.
 #[derive(Debug)]
 #[allow(missing_docs)]
@@ -470,17 +486,7 @@ pub fn played(n: i32, logs: Option<&Path>) -> Played {
         };
         players.push(Player::Door(Box::new(Watched { player: p, heard: heard.clone(), aloud: logs.is_some() })));
     }
-    let seats: Vec<MatchSeat> = decks
-        .iter()
-        .enumerate()
-        .map(|(i, d)| MatchSeat {
-            name: match_table::place_name(i),
-            deck_name: "Example deck".to_string(),
-            main: d.0.clone(),
-            extra: d.1.clone(),
-            ..MatchSeat::default()
-        })
-        .collect();
+    let seats = seats_of(&decks);
     let windows = [duel_wire::ACTIVATIONS, duel_wire::FULL, duel_wire::SUMMONS][place / 8 % 3];
     let rules = MatchRules {
         turn_cap: 120,
@@ -534,11 +540,12 @@ pub fn played(n: i32, logs: Option<&Path>) -> Played {
     if again.is_none_or(|a| engine(&a) != engine(g)) {
         hear(&heard, "the log tells another engine".to_string());
     }
-    let broken = judge::judged(&record, g.floor, &kit);
+    let mut broken = judge::judged(&record, g.floor, &kit);
     if let (Some(to), Ok(text)) = (logs, DuelCodec::encode(&record)) {
         std::fs::write(to.join(format!("{n}.json")), text).expect("written");
     }
-    let rooms = room::again(&record, &*run.table.catalog, u64::from(n.unsigned_abs()), &heard);
+    let (rooms, other) = room::again(&record, &*run.table.catalog, u64::from(n.unsigned_abs()), &heard);
+    broken.extend(other);
     let r = end.result;
     let winner = r.as_ref().and_then(|r| r.winner).map_or_else(|| "null".to_string(), |w| w.to_string());
     let how = r.as_ref().map_or("null", |r| r.how.as_str());
