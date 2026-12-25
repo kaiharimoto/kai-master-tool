@@ -214,14 +214,28 @@ pub fn applied(prefs: &NeuePreferences, synced: &[u8]) -> Result<Option<NeuePref
             all.put(k, v.clone());
         }
     }
-    let cleared = |k: &str| {
-        MAY_BE_EMPTY
-            .iter()
-            .any(|(key, beside)| *key == k && incoming.get(k).is_none() && incoming.get(beside).is_some())
-    };
-    let all = without(&all, cleared);
     let read = kotlinx::from_tree::<NeuePreferences>(&Element::Object(all), &JSON);
     Ok(read.ok().map(NeuePreferences::sanitised))
+}
+
+/// This device's settings with what travelled put in, and with what was cleared there cleared (B1088); as they were when it does not
+/// read. Rust's own: Kotlin's app has neither this nor what tells a setting cleared from one stripped (B117), and with this alone it
+/// would lose what was chosen, beside an app of before the looks.
+///
+/// # Errors
+///
+/// A size of this device's own that is no finite number.
+pub fn taken(prefs: &NeuePreferences, synced: &[u8]) -> Result<NeuePreferences, Failure> {
+    let Some(incoming) = object(synced) else { return Ok(prefs.clone()) };
+    let cleared = |k: &str| {
+        let is =
+            |(key, beside): &(&str, &str)| *key == k && incoming.get(key).is_none() && incoming.get(beside).is_some();
+        MAY_BE_EMPTY.iter().any(is)
+    };
+    let left = Element::Object(without(&tree(prefs)?, cleared));
+    let left = kotlinx::from_tree::<NeuePreferences>(&left, &JSON).ok();
+    let next = left.map(|left| applied(&left, synced)).transpose()?.flatten();
+    Ok(next.unwrap_or_else(|| prefs.clone()))
 }
 
 /// `SyncedPrefs.extractFormat(ui)`.

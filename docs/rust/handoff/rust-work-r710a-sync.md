@@ -300,3 +300,8 @@ this device. `stripped` with `PLAYS=300` and the long play above pass on the two
 - **Left**: 2 of 300 (seeds 60 and 278). The older app joins two edits key by key itself, and leaves `logo` without `look`, as one who
   cleared it does. It takes an app of before the looks, still syncing.
 - Beside 1.3.6 and 1.3.7 a cleared look still comes back (22 of 300): they send their own where none came, as if it had been chosen there.
+
+**B1088 is Rust's alone** (the lead's lean, and mine). Alone in Kotlin it loses a chosen look in 31 of 300 plays beside an app of 1.2.23 or older,
+and B117's mend, which stops that, would be some 300 lines in an engine that ships and is soon retired. The lanes do not make that worse:
+`applied` is Kotlin's to the letter and is asked by `sync-items`; the clearing is a step before it (`synced_prefs::taken`), held by
+`neue-core/tests/cleared.rs`. The wrong ports of the joined engine have not been run whole here.

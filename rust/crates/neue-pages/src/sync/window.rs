@@ -148,7 +148,7 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
         }
         Came::Settings(bytes) => {
             still(Some(&synced_prefs::extract(app.settings())?), was)?;
-            let next = synced_prefs::apply(app.settings(), &bytes)?;
+            let next = synced_prefs::taken(app.settings(), &bytes)?;
             // In force here and not kept, they would be gone at the next start, and the older sent over what came.
             let library = app.library.as_ref().ok_or_else(|| fault("there is none"))?;
             prefs::save_neue_ui(library, &next).map_err(unwritten)?;

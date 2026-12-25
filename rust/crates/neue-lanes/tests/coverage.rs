@@ -3443,7 +3443,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "LocalItem.of, a file whose bytes are in hand: neue-core's tests/sync.rs asks it, as the lane's device reads its files late",
     ),
     ("sync/sync_engine.rs", "joined", "every merge sync-engine makes of two edits is made with it"),
-    ("sync/synced_prefs.rs", "MAY_BE_EMPTY", "applied reads it, which the sync-items lane asks, and with_unknown"),
+    ("sync/synced_prefs.rs", "MAY_BE_EMPTY", "Rust's own: taken and with_unknown read it, which neue-pages' sync asks"),
+    (
+        "sync/synced_prefs.rs",
+        "taken",
+        "Rust's own, for what was cleared on another device: neue-core's tests/cleared.rs and neue-pages' stripped ask it",
+    ),
     (
         "sync/synced_prefs.rs",
         "with_unknown",
@@ -3810,6 +3815,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
         ("neue-pages/src", "sync/items.rs"),
+        ("neue-pages/src", "sync/window.rs"),
         ("neue-pages/src", "ai/crews/block.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-pages/src", "tools/training.rs"),
