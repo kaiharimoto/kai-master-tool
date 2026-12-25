@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:41:57 +0000
+Subject: [PATCH 04/12] A search out of time resolves its own link instead of
+ typing a pass (B231)
+
+Nobody takes a typed pass on a seat's own link, so the table took it away with nothing done. The engine now resolves it, with the first of
+every choice, and the next link of a chain that is resolving already as well.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ .../src/duel/search/search_player.rs          |  7 +++--
+ .../neue-core/src/duel/search/seat_door.rs    |  7 +++++
+ rust/crates/neue-core/tests/match_mends.rs    | 31 ++++++++++++++++++-
+ 3 files changed, 42 insertions(+), 3 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/search/search_player.rs b/rust/crates/neue-core/src/duel/search/search_player.rs
+index 4b40ea2fa..75bb4d092 100644
+--- a/rust/crates/neue-core/src/duel/search/search_player.rs
++++ b/rust/crates/neue-core/src/duel/search/search_player.rs
+@@ -23,7 +23,7 @@ use super::carry::Carry;
+ use super::playbook_order;
+ use super::regret::{self, Ask, Decision, jcompare};
+ use super::search_version::{self, SearchVersion};
+-use super::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
++use super::seat_door::{self, Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
+ use super::seen::Seen;
+ use super::turn_search::{Root, TurnOption, TurnStep};
+ use super::turn_value::TurnValue;
+@@ -328,11 +328,14 @@ fn make(door: &mut dyn SeatDoor, root: &Root, world: Option<&FxTable>, line: Opt
+     }
+ }
+ 
+-/// Nothing could be valued, or the table refused the choice: pass where a pass is asked, else end the turn.
++/// Nothing could be valued, or the table refused the choice: its own link resolved, a pass where one is asked, else the turn's end.
+ fn fallback(door: &mut dyn SeatDoor, seen: &Seen) {
+     let turn = seen.view().active == seen.seat;
+     if door.kind() == CueKind::Play && turn {
+         door.ops(&["end"]);
++    } else if door.kind() == CueKind::Resolve {
++        // Its own link, which a typed pass would leave where it is: resolved with the first of every choice.
++        seat_door::resolve_own(door, &mut FirstChoice);
+     } else {
+         door.ops(&["pass"]);
+     }
+diff --git a/rust/crates/neue-core/src/duel/search/seat_door.rs b/rust/crates/neue-core/src/duel/search/seat_door.rs
+index 11caf837e..ff397fcd4 100644
+--- a/rust/crates/neue-core/src/duel/search/seat_door.rs
++++ b/rust/crates/neue-core/src/duel/search/seat_door.rs
+@@ -98,3 +98,10 @@ impl Choose for FirstChoice {
+         super::deciders::first(d)
+     }
+ }
++
++/// The seat's own link resolved by the engine, which the other seat has passed on: by a pass, or as the next link where the
++/// chain is resolving already and nobody is asked again (B231, B233). None when made, else why not.
++pub fn resolve_own(door: &mut dyn SeatDoor, choose: &mut dyn Choose) -> Option<String> {
++    let m = if door.seen().fx.resolving { FxMove::Resolve } else { FxMove::Pass };
++    door.engine(&m, choose)
++}
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index de0733739..ce393f13f 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -5,6 +5,7 @@ use std::rc::Rc;
+ 
+ use neue_core::board::board_card::{CardPosition, DuelPhase};
+ use neue_core::duel::action::{self, DuelAction, Place};
++use neue_core::duel::effects::fx_engine::FxMove;
+ use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+ use neue_core::duel::matches::match_door::MatchDoor;
+ use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
+@@ -12,7 +13,7 @@ use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+ use neue_core::duel::search::ladder::bench;
+ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
+ use neue_core::duel::search::search_version;
+-use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
++use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
+ use neue_core::duel::search::worlds::Prior;
+ use neue_core::duel::state::{PileKind, ZoneKind};
+ 
+@@ -168,3 +169,31 @@ fn a_new_link_is_not_taken_for_the_one_that_resolved() {
+         assert_eq!(asked, Next::Cue { seat: 0, kind: CueKind::Chain });
+     }
+ }
++
++/// One of the seat's own cards activated, and passed on by the other seat.
++fn activated(t: &mut MatchTable, code: i32, kind: CueKind) {
++    let s = t.state();
++    let uid = *s.seats[1].hand.iter().find(|u| s.card(**u).is_some_and(|c| c.code == code)).expect("in the hand");
++    t.begin_cue(1, Some(kind));
++    let m = FxMove::Activate { uid, effect: "e1".into() };
++    assert_eq!(MatchDoor::new(t, 1, kind, bench::kit()).engine(&m, &mut FirstChoice), None);
++    t.begin_cue(0, Some(CueKind::Respond));
++    let (said, refused) = MatchDoor::new(t, 0, CueKind::Respond, bench::kit()).ops(&["pass"]);
++    assert!(!refused, "{said}");
++}
++
++/// The seat's own link, both having passed on it.
++fn cued_to_resolve(t: &mut MatchTable, player: &mut dyn DoorPlayer) {
++    t.begin_cue(1, Some(CueKind::Resolve));
++    player.cue(&mut MatchDoor::new(t, 1, CueKind::Resolve, bench::kit()));
++}
++
++/// B231: a search with no time to weigh its choices typed a pass, which nobody takes there.
++#[test]
++fn a_search_out_of_time_resolves_its_own_link_all_the_same() {
++    let mut t = Sat::with([[COLOSSUS; 5], [MILL, SNARE, FLASH, COLOSSUS, COLOSSUS]]).table(CueKind::Play);
++    activated(&mut t, MILL, CueKind::Play);
++    cued_to_resolve(&mut t, &mut search(true));
++    assert!(t.state().chain.is_empty());
++    assert_eq!(t.state().seats[1].lp, 8100);
++}

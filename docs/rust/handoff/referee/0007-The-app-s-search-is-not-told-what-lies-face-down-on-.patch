@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 23:03:37 +0000
+Subject: [PATCH 07/12] The app's search is not told what lies face-down on the
+ chain (B97)
+
+The engine's link carried the card's number, its effect and its targets to a seat that sees only its back. Such a link is one nobody can
+resolve in a world, and the search lets it by.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ rust/crates/neue-core/src/duel/search/seen.rs | 33 +++++++++++++++++--
+ rust/crates/neue-core/tests/match_mends.rs    | 15 +++++++++
+ 2 files changed, 45 insertions(+), 3 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/search/seen.rs b/rust/crates/neue-core/src/duel/search/seen.rs
+index 9476e4daa..d1f5bf4cc 100644
+--- a/rust/crates/neue-core/src/duel/search/seen.rs
++++ b/rust/crates/neue-core/src/duel/search/seen.rs
+@@ -4,16 +4,19 @@
+ //!
+ //! Parity lanes: `search-worlds`, `search-ladder`.
+ 
++use std::collections::BTreeMap;
++
+ use crate::board::board_card::DuelPhase;
+ use crate::duel::action::{DuelAction, Place, Zone};
+ use crate::duel::ai::brief;
+ use crate::duel::effects::fx_fold;
+-use crate::duel::effects::fx_state::FxState;
++use crate::duel::effects::fx_state::{FxLink, FxState};
+ use crate::duel::effects::goldfish::kit::GoldfishKit;
+ use crate::duel::fork::{DuelFork, Source};
+ use crate::duel::log::{DuelCodec, DuelGame, DuelHeader};
+ use crate::duel::state::DuelState;
+ use crate::duel::view::{DuelSight, DuelView};
++use crate::duel::word::Word;
+ use crate::kotlinx;
+ use crate::sync::sha256;
+ 
+@@ -124,7 +127,7 @@ fn turn_hand(game: &DuelGame, seat: i32, start: usize) -> Vec<i32> {
+ }
+ 
+ /// [`cut`], and what anybody at the table sees of the cards `viewer` cannot name, told of them as the worlds dealt from
+-/// `source` number them: that one lying face-down was Set this turn (B13).
++/// `source` number them: that one lying face-down was Set this turn (B13), and that one is on the chain, whatever it is (B97).
+ fn shown(fx: &FxState, s: &DuelState, viewer: Option<i32>, source: &Source) -> FxState {
+     let mut out = cut(fx, s, viewer);
+     if viewer.is_none() {
+@@ -132,8 +135,13 @@ fn shown(fx: &FxState, s: &DuelState, viewer: Option<i32>, source: &Source) -> F
+     }
+     let hidden = |u: &&i32| s.card(**u).is_some() && !DuelSight::sees(s, **u, viewer);
+     let set: Vec<Zone> = fx.set_cards.iter().filter(hidden).filter_map(|u| zone_of(s, *u)).collect();
+-    if !set.is_empty() {
++    let chained: Vec<i32> = fx.links.iter().filter(|l| hidden(&&l.uid)).map(|l| l.link).collect();
++    if !set.is_empty() || !chained.is_empty() {
+         let dealt = DuelFork::table(source, 0, "").state;
++        for l in out.links.iter_mut().filter(|l| chained.contains(&l.link)) {
++            let at = usize::try_from(l.link - 1).ok().and_then(|i| dealt.chain.get(i));
++            *l = unnamed(l, at.and_then(|c| c.uid).unwrap_or(0));
++        }
+         out.set_cards.extend(
+             dealt.cards.uids().iter().copied().filter(|u| zone_of(&dealt, *u).is_some_and(|z| set.contains(&z))),
+         );
+@@ -141,6 +149,25 @@ fn shown(fx: &FxState, s: &DuelState, viewer: Option<i32>, source: &Source) -> F
+     out
+ }
+ 
++/// A link made with a card still face-down to the seat: whose it is and where in the chain, and nothing of the card.
++fn unnamed(l: &FxLink, uid: i32) -> FxLink {
++    FxLink {
++        link: l.link,
++        seat: l.seat,
++        uid,
++        card: DuelFork::UNKNOWN,
++        effect: Word::default(),
++        speed: 2,
++        bound: Vec::new().into(),
++        effect_negated: l.effect_negated,
++        script: Word::default(),
++        verified: false,
++        lives: BTreeMap::new(),
++        declared: Vec::new().into(),
++        life: 0,
++    }
++}
++
+ fn zone_of(s: &DuelState, uid: i32) -> Option<Zone> {
+     if let Some(Place::Zone(z)) = s.place_of(uid) { Some(z) } else { None }
+ }
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 96e7220a8..ae5dd529d 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -257,3 +257,18 @@ fn a_hidden_card_set_this_turn_waits_in_the_searchs_worlds_too() {
+         sat.by(Some(1), &[DuelAction::EndTurn]);
+     }
+ }
++
++/// B97: a card put on the chain while it lies face-down to the seat is a card there, and no more.
++#[test]
++fn a_search_is_never_told_what_lies_face_down_on_the_chain() {
++    let (mut sat, uid) = trap_set();
++    let link = action::ChainAdd { seat: 1, uid: Some(uid), note: "".into(), targets: Vec::new() };
++    sat.by(Some(1), &[DuelAction::ChainAdd(link)]);
++    let (seen, t) = world(&sat.game, 0, KNIGHT_2100);
++    let link = &seen.fx.links[0];
++    assert_eq!((link.link, link.seat, link.card), (1, 1, 0));
++    assert!(link.effect.is_empty() && Some(link.uid) == t.state.chain[0].uid && link.uid != uid);
++    assert!(!format!("{:?}", seen.fx).contains(&SNARE.to_string()));
++    // Its own player's search knows it.
++    assert_eq!(world(&sat.game, 1, KNIGHT_2100).0.fx.links[0].card, SNARE);
++}

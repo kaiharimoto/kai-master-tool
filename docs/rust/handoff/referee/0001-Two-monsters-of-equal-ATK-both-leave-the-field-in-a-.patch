@@ -1,0 +1,342 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:35:16 +0000
+Subject: [PATCH 01/12] Two monsters of equal ATK both leave the field in a
+ match (B1069)
+
+The attacker went to the GY first and the table forgot its attack with it, so the match's law took the monster it had fought for
+a card that only an effect sends away. The law now asks the log which attack is still being settled.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ rust/crates/neue-core/src/duel/battle.rs      |  22 ++++
+ .../neue-core/src/duel/matches/match_law.rs   |  13 ++-
+ .../neue-core/src/duel/matches/match_table.rs |   4 +-
+ rust/crates/neue-core/tests/ai_vs_ai.rs       |   2 +-
+ rust/crates/neue-core/tests/match_mends.rs    | 109 ++++++++++++++++++
+ rust/crates/neue-lanes/src/duel_match.rs      |   2 +-
+ .../neue-lanes/src/mutants/duel_match.rs      |   9 +-
+ rust/crates/xtask/src/duel.rs                 |   8 +-
+ 8 files changed, 152 insertions(+), 17 deletions(-)
+ create mode 100644 rust/crates/neue-core/tests/match_mends.rs
+
+diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
+index 9b5057284..54ebd6688 100644
+--- a/rust/crates/neue-core/src/duel/battle.rs
++++ b/rust/crates/neue-core/src/duel/battle.rs
+@@ -123,6 +123,28 @@ impl DuelBattle {
+         Self::standing(game, catalog, |a| !a.social() && !matches!(a, DuelAction::Answer(answer) if !answer.respond))
+     }
+ 
++    /// The newest attack while it is being settled: declared, and nothing since but its own battle put to the table by hand
++    /// (life points, and its two monsters to the GY). The table forgets an attack as its attacker leaves; the log does not.
++    #[must_use]
++    pub fn fought(game: &DuelGame) -> Option<Attack> {
++        let mut gone: Vec<i32> = Vec::new();
++        for e in game.played().iter().rev() {
++            match &e.action {
++                DuelAction::Attack(a) => {
++                    let own = |u: &i32| *u == a.attacker || Some(*u) == a.target;
++                    let attack = Attack { seat: a.seat, attacker: a.attacker, target: a.target };
++                    return gone.iter().all(own).then_some(attack);
++                }
++                a if a.social() => {}
++                DuelAction::Answer(a) if !a.respond => {}
++                DuelAction::Lp(_) if e.fx.is_none() => {}
++                DuelAction::Move(m) if e.fx.is_none() && m.to.is_pile(PileKind::Gy) => gone.push(m.uid),
++                _ => return None,
++            }
++        }
++        None
++    }
++
+     /// `actions(s, o)`: the outcome as moves, one group: the life points, then each monster destroyed to its owner's GY.
+     #[must_use]
+     pub fn actions(s: &DuelState, o: &BattleOutcome) -> Vec<DuelAction> {
+diff --git a/rust/crates/neue-core/src/duel/matches/match_law.rs b/rust/crates/neue-core/src/duel/matches/match_law.rs
+index 30fe66609..6708684bf 100644
+--- a/rust/crates/neue-core/src/duel/matches/match_law.rs
++++ b/rust/crates/neue-core/src/duel/matches/match_law.rs
+@@ -10,7 +10,7 @@ use crate::duel::Thrown;
+ use crate::duel::action::{DuelAction, Place};
+ use crate::duel::rules::{self, Outcome};
+ use crate::duel::search::seat_door::CueKind;
+-use crate::duel::state::{DuelState, PileKind, ZoneKind};
++use crate::duel::state::{Attack, DuelState, PileKind, ZoneKind};
+ use crate::kotlin;
+ 
+ /// `TALK`: the characters of one thing said.
+@@ -32,8 +32,9 @@ pub fn resolving(s: &DuelState, seat: i32, kind: Option<CueKind>) -> bool {
+     kind == Some(CueKind::Resolve) && s.chain.last().is_some_and(|l| l.seat == seat)
+ }
+ 
+-/// `refusal(s, seat, kind, actions)`: why these moves may not be made, each on the table the one before left; none where
+-/// they may.
++/// `refusal(s, seat, kind, actions, fought)`: why these moves may not be made, each on the table the one before left; none
++/// where they may. `fought`: the attack still being settled, though its attacker may have left the field already, and the
++/// table's own memory of it with it (B1069).
+ ///
+ /// # Errors
+ ///
+@@ -43,10 +44,11 @@ pub fn refusal(
+     seat: i32,
+     kind: Option<CueKind>,
+     actions: &[DuelAction],
++    fought: Option<&Attack>,
+ ) -> Result<Option<String>, Thrown> {
+     let mut state = s.clone();
+     for a in actions {
+-        let law = Law { s: &state, seat, resolving: resolving(&state, seat, kind) };
++        let law = Law { s: &state, seat, resolving: resolving(&state, seat, kind), fought };
+         if let Some(why) = law.refusal(a) {
+             return Ok(Some(why));
+         }
+@@ -62,6 +64,7 @@ struct Law<'a> {
+     s: &'a DuelState,
+     seat: i32,
+     resolving: bool,
++    fought: Option<&'a Attack>,
+ }
+ 
+ impl Law<'_> {
+@@ -84,7 +87,7 @@ impl Law<'_> {
+         self.battle()
+             && to.is_pile(PileKind::Gy)
+             && monster
+-            && self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid))
++            && self.s.attacks.iter().chain(self.fought).any(|a| a.attacker == uid || a.target == Some(uid))
+     }
+ 
+     fn battle(&self) -> bool {
+diff --git a/rust/crates/neue-core/src/duel/matches/match_table.rs b/rust/crates/neue-core/src/duel/matches/match_table.rs
+index edab6c15c..07e1c74c2 100644
+--- a/rust/crates/neue-core/src/duel/matches/match_table.rs
++++ b/rust/crates/neue-core/src/duel/matches/match_table.rs
+@@ -16,6 +16,7 @@ use crate::duel::ai::brief::{self, Told};
+ use crate::duel::ai::combos::{self, Playing};
+ use crate::duel::ai::duel_moves::{self, Asked};
+ use crate::duel::ai::{duel_guide, duel_position};
++use crate::duel::battle::DuelBattle;
+ use crate::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
+ use crate::duel::effects::fx_fold;
+ use crate::duel::effects::fx_state::FxTable;
+@@ -408,7 +409,8 @@ impl MatchTable {
+     }
+ 
+     fn lawful(&self, s: &Rc<DuelState>, seat: i32, actions: &[DuelAction]) -> Result<Option<String>, Thrown> {
+-        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions) } else { Ok(None) }
++        let fought = DuelBattle::fought(&self.game);
++        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, fought.as_ref()) } else { Ok(None) }
+     }
+ 
+     /// `movesSince(from, seat)`: the moves a seat's session has made since entry `from`, words apart.
+diff --git a/rust/crates/neue-core/tests/ai_vs_ai.rs b/rust/crates/neue-core/tests/ai_vs_ai.rs
+index ee16d2dea..52b6d4edc 100644
+--- a/rust/crates/neue-core/tests/ai_vs_ai.rs
++++ b/rust/crates/neue-core/tests/ai_vs_ai.rs
+@@ -206,7 +206,7 @@ fn life(seat: i32, delta: i32, exactly: Option<i32>) -> DuelAction {
+ }
+ 
+ fn refusal(s: &DuelState, seat: i32, kind: CueKind, a: DuelAction) -> Option<String> {
+-    match_law::refusal(&Rc::new(s.clone()), seat, Some(kind), &[a]).expect("a table that holds")
++    match_law::refusal(&Rc::new(s.clone()), seat, Some(kind), &[a], None).expect("a table that holds")
+ }
+ 
+ // ---- MatchFairnessTest ----------------------------------------------------------------------------------------------
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+new file mode 100644
+index 000000000..0c20dec32
+--- /dev/null
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -0,0 +1,109 @@
++//! What the app's own players do at a match's table, where they once did it wrong: each test is one bug, by its number in
++//! `docs/rust/BUGS.md`.
++
++use std::rc::Rc;
++
++use neue_core::board::board_card::{CardPosition, DuelPhase};
++use neue_core::duel::action::{self, DuelAction, Place};
++use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
++use neue_core::duel::matches::match_door::MatchDoor;
++use neue_core::duel::matches::match_referee::MatchRules;
++use neue_core::duel::matches::match_table::{MatchTable, Reaches};
++use neue_core::duel::search::ladder::bench;
++use neue_core::duel::search::seat_door::{CueKind, SeatDoor};
++use neue_core::duel::state::{PileKind, ZoneKind};
++
++/// Made-up monsters of the reference cards, with the ATK printed on them.
++const KNIGHT_2100: i32 = 900_000_004;
++const PAWN_1500: i32 = 900_000_006;
++
++/// A table of two at the second turn, which is seat 1's, each seat dealt these five cards.
++struct Sat {
++    game: DuelGame,
++}
++
++impl Sat {
++    fn with(hands: [[i32; 5]; 2]) -> Self {
++        // A deck of forty and its hand's five on top, wherever the shuffle put them: they are fetched by hand.
++        let seat = |hand: [i32; 5]| SeatSetup {
++            main: hand.iter().copied().chain(std::iter::repeat_n(PAWN_1500, 35)).collect(),
++            ..SeatSetup::default()
++        };
++        let header = DuelHeader { seed: 7, seats: hands.map(seat).to_vec(), ..DuelHeader::default() };
++        let mut out = Self { game: DuelGame::start(&header, 0).expect("a duel") };
++        out.does(&[DuelAction::EndTurn]);
++        for (seat, hand) in (0..).zip(hands) {
++            let back = |u: &i32| (*u, Place::pile(seat, PileKind::Deck, None));
++            let held: Vec<_> = out.game.state.seats[usize::from(seat == 1)].hand.iter().map(back).collect();
++            for (uid, to) in held {
++                out.moved(uid, to, None);
++            }
++            for code in hand {
++                let uid = out.of(seat, code, PileKind::Deck);
++                out.moved(uid, Place::pile(seat, PileKind::Hand, None), None);
++            }
++        }
++        out.does(&[DuelAction::Phase(action::Phase { phase: DuelPhase::Main1 })]);
++        out
++    }
++
++    fn does(&mut self, actions: &[DuelAction]) {
++        let r = self.game.act(actions, None, 0, false, None, &[]).expect("a table that holds");
++        assert_eq!(r.problem, None);
++        self.game = r.game;
++    }
++
++    fn moved(&mut self, uid: i32, to: Place, pos: Option<CardPosition>) {
++        self.does(&[DuelAction::Move(action::Move { uid, to, pos, how: None, over: false })]);
++    }
++
++    /// A card of this code in a seat's pile.
++    fn of(&self, seat: i32, code: i32, pile: PileKind) -> i32 {
++        let s = &self.game.state;
++        let of_code = |u: &&i32| s.card(**u).is_some_and(|c| c.code == code);
++        *s.seat(seat).expect("a seat").pile(pile).iter().find(of_code).expect("the card is there")
++    }
++
++    /// One of its hand put into a Monster Zone.
++    fn monster(&mut self, seat: i32, code: i32, index: i32, pos: CardPosition) -> i32 {
++        let uid = self.of(seat, code, PileKind::Hand);
++        let to = Place::Zone(action::Zone { seat, kind: ZoneKind::Monster, index });
++        self.moved(uid, to, Some(pos));
++        uid
++    }
++
++    fn battle(&mut self) {
++        self.does(&[DuelAction::Phase(action::Phase { phase: DuelPhase::Battle })]);
++    }
++
++    /// The match's table, seat 1 cued.
++    fn table(self, kind: CueKind) -> MatchTable {
++        let rules = MatchRules { pace_ms: 0, ..MatchRules::default() };
++        let mut t = MatchTable::new(self.game, Rc::new(bench::kit().catalog), rules, Reaches::default());
++        t.begin_cue(1, Some(kind));
++        t
++    }
++}
++
++fn in_gy(t: &MatchTable, uid: i32) -> bool {
++    t.state().place_of(uid).is_some_and(|p| matches!(p, Place::Pile(p) if p.kind == PileKind::Gy))
++}
++
++/// B1069: the attacker went first, the table forgot its attack with it, and the monster it fought was then the other
++/// player's card, which only an effect sends away.
++#[test]
++fn two_monsters_of_equal_atk_both_leave() {
++    let mut sat = Sat::with([[KNIGHT_2100; 5], [KNIGHT_2100; 5]]);
++    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
++    let other = sat.monster(0, KNIGHT_2100, 3, CardPosition::FaceUpAtk);
++    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
++    sat.battle();
++    let mut t = sat.table(CueKind::Play);
++    let mut door = MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit());
++    let (said, refused) = door.ops(&["a m3 om2"]);
++    assert!(!refused, "{said}");
++    assert!(door.settle(), "the battle is made whole");
++    // What battle does not send away is still the other player's.
++    assert!(door.ops(&["g om4"]).1);
++    assert!(in_gy(&t, attacker) && in_gy(&t, target) && !in_gy(&t, other));
++}
+diff --git a/rust/crates/neue-lanes/src/duel_match.rs b/rust/crates/neue-lanes/src/duel_match.rs
+index d060d254c..d6ff1e004 100644
+--- a/rust/crates/neue-lanes/src/duel_match.rs
++++ b/rust/crates/neue-lanes/src/duel_match.rs
+@@ -90,7 +90,7 @@ pub fn match_law(input: &Value) -> Value {
+                 let kind = l.as_str().map(|k| CueKind::of(k).expect("a cue's kind"));
+                 return Ok(json!(match_law::resolving(s, eyes.seat, kind)));
+             }
+-            Ok(json!(match_law::refusal(s, eyes.seat, kind_of(ask), &actions_in(l))?))
++            Ok(json!(match_law::refusal(s, eyes.seat, kind_of(ask), &actions_in(l), None)?))
+         });
+     }
+     let all = actions_in(field(input, "actions"));
+diff --git a/rust/crates/neue-lanes/src/mutants/duel_match.rs b/rust/crates/neue-lanes/src/mutants/duel_match.rs
+index 4d0603814..cf7299e38 100644
+--- a/rust/crates/neue-lanes/src/mutants/duel_match.rs
++++ b/rust/crates/neue-lanes/src/mutants/duel_match.rs
+@@ -408,15 +408,15 @@ pub const MUTANTS: &[Mutant] = &[
+     Mutant {
+         lane: "match-table",
+         file: TABLE,
+-        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions) } else { Ok(None) }",
++        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, fought.as_ref()) } else { Ok(None) }",
+         to: "Ok(None)",
+         what: "the law not asked",
+     },
+     Mutant {
+         lane: "match-table",
+         file: TABLE,
+-        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions) } else { Ok(None) }",
+-        to: "match_law::refusal(s, seat, self.cue.kind, actions)",
++        from: "if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, fought.as_ref()) } else { Ok(None) }",
++        to: "match_law::refusal(s, seat, self.cue.kind, actions, fought.as_ref())",
+         what: "a table with no law held to it",
+     },
+     Mutant {
+@@ -1019,7 +1019,8 @@ pub const MUTANTS: &[Mutant] = &[
+     Mutant {
+         lane: "match-law",
+         file: LAW,
+-        from: "            && self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid))
++        from:
++            "            && self.s.attacks.iter().chain(self.fought).any(|a| a.attacker == uid || a.target == Some(uid))
+ ",
+         to: "",
+         what: "a monster no attack met destroyed by battle",
+diff --git a/rust/crates/xtask/src/duel.rs b/rust/crates/xtask/src/duel.rs
+index 171050c11..39df854a6 100644
+--- a/rust/crates/xtask/src/duel.rs
++++ b/rust/crates/xtask/src/duel.rs
+@@ -21,7 +21,7 @@ use std::time::Instant;
+ use std::{fs, thread};
+ 
+ use neue_core::sync::sha256;
+-use neue_lanes::duel_evening::judge::{BY_HAND, TARGET_STANDS};
++use neue_lanes::duel_evening::judge::BY_HAND;
+ use neue_lanes::duel_evening::{self, Played};
+ 
+ use crate::args::{Args, Takes};
+@@ -54,11 +54,9 @@ fn played(numbers: &[i32], jobs: usize, one: &(dyn Fn(i32) -> Played + Sync)) ->
+ 
+ /// What breaks a rule and is known: the app's Search names a card it Sets by where it was in the hand (B232), and may Set a second
+ /// monster in a turn, one that asks for Tributes with none, or one that cannot be Set. Its move is typed; one the engine makes is never let by. This goes when B232 is mended.
+-/// And of two monsters of equal ATK a match destroys the attacker alone (B1069), which goes when that is.
+ fn known(broken: &str) -> bool {
+     let of_a_set = ["is Normal Summon", "Tributes and not", "cannot be Normal Summoned"];
+-    let set = broken.contains(BY_HAND) && of_a_set.iter().any(|said| broken.contains(said));
+-    set || broken.contains(TARGET_STANDS)
++    broken.contains(BY_HAND) && of_a_set.iter().any(|said| broken.contains(said))
+ }
+ 
+ /// The rules a match played by typing is asked of. That a card is on the chain by hand is no fault of its.
+@@ -159,7 +157,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
+         fs::write(out, &whole).map_err(|e| format!("{out}: {e}"))?;
+     }
+     if !by_hand {
+-        println!("the game's rules: {} broken, and {} more that are known (B232, B1069)", broken.len(), known.len());
++        println!("the game's rules: {} broken, and {} more that are known (B232)", broken.len(), known.len());
+     }
+     if !broken.is_empty() {
+         let shown = broken.iter().take(20).cloned().collect::<Vec<_>>().join("\n");
