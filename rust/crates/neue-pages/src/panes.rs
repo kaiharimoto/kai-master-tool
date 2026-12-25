@@ -46,13 +46,14 @@ impl BuilderState {
     /// A layer goes when the width brings its pane back beside the deck, and comes as Ai is opened in it. Whether one did.
     pub(crate) fn follow_width(&mut self) -> bool {
         let (pool, column) = self.made_layers();
-        let before = (self.pool_out, self.column_out);
+        // One that the width put beside the deck was drawn there already: nothing of the page changes with it.
         self.pool_out &= pool;
         self.column_out &= column;
+        let before = self.column_out;
         // Ai asked for on a narrow window comes out over the deck with the same press.
         let ai = (self.prefs.ai_open, column);
         self.column_out |= std::mem::replace(&mut self.ai_layer, ai) != ai && ai == (true, true);
-        before != (self.pool_out, self.column_out)
+        before != self.column_out
     }
 
     fn turn_pool_out(&mut self) {
@@ -111,6 +112,11 @@ impl BuilderState {
     pub fn hide_column(&mut self) {
         self.column_out = false;
         self.prefs.inspector_visible = false;
+    }
+
+    /// Whether the pool is out of sight: hidden, or made a layer by the width and not out (`poolAway`, but for the page).
+    pub fn pool_away(&self) -> bool {
+        !self.form.phone() && (!self.prefs.pool_visible || (self.made_layers().0 && !self.pool_out))
     }
 
     /// The pool in sight, for what is asked of it (`bringPool`): shown, and out over the deck where the width makes it a
