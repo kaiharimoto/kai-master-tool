@@ -520,7 +520,9 @@ fn ai_is_set_up_from_its_step_and_the_next_waits_under_it() {
     let mut window = desk();
     start::show(&mut window.hands.app, vec![StartStep::Ai, StartStep::Play], 0);
     window.settled();
-    assert!(window.says("Off hides every trace of it. Settings \u{203a} Assistant turns it back on."));
+    assert!(
+        window.says("Off hides every trace of it. Settings \u{203a} Assistant \u{203a} Connections turns it back on.")
+    );
     window.click("start:ai:on");
     window.settled();
     assert_eq!(done(&window), ["ai"]);

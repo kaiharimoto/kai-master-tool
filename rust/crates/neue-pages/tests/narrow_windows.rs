@@ -10,6 +10,8 @@ use neue_pages::builder::Form;
 
 /// A studio's scene in a window `wide` dp wide.
 fn sized(scene: &mut Scene, wide: i32, letters: f32) -> Placed {
+    // The app's own words, and not the picture's.
+    neue_pages::places::as_the_studio(false);
     let window = &mut scene.framed;
     (window.size, window.density, window.app.font_scale) = ((wide, 720), 1.0, letters);
     window.app.builder.form = Form::Desk;

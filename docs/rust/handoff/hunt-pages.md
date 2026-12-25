@@ -145,3 +145,5 @@
   test that names each line or control narrower than its words, and then by eye. B951 to B955, B957 and B958 are mended, and
   the duel table's (the replay's bar, a finished match's) are told to hunt/duel. Not looked at so: a tablet's scenes, Material, dark.
 - **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.
+- **B950** is mended in Rust alone, its list in `docs/rust/bugs/B950.md`. A sentence that sends to Settings names the family, the topic and
+  the row; `settings_places` (neue-lanes) reads them all. One that stands in a studio's picture is made by `places::to`.

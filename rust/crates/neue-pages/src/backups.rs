@@ -51,7 +51,7 @@ const LEAVE_FIRST: &str = "Leave the table first: a backup is not put back while
 const NOT_MADE: &str = "The backup could not be made";
 
 /// Where what was kept of the Kotlin app's data is put back, as a note says it.
-const KEPT_IN: &str = "Settings \u{203a} Backups";
+const KEPT_IN: &str = "Settings \u{203a} Data & offline \u{203a} Backups & restore";
 /// How long a note of a few lines stays.
 const READ_IN: i64 = 30_000;
 
@@ -421,7 +421,8 @@ pub fn began(app: &mut App, began: &Began) {
     let said = match began {
         Began::AsEver => return,
         Began::Gone => "The file with your decks is not in the data folder, though Neue was used here, so this is an empty Neue. If the \
-                        file may come back, close Neue and wait for it. If not, Settings \u{203a} Backups can restore your decks."
+                        file may come back, close Neue and wait for it. If not, \
+                        Settings \u{203a} Data & offline \u{203a} Backups & restore can restore your decks."
             .to_string(),
         Began::Kept(kept) => {
             let links = match kept.links {

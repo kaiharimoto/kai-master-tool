@@ -616,7 +616,9 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.key("backspace");
     desk.window.key("backspace");
     desk.window.key("tab");
-    assert!(desk.window.says("Save a token for the repository first (Settings \u{203a} Your site)."));
+    assert!(desk.window.says(
+        "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide)."
+    ));
     desk.window.typed(TOKEN);
     let dots = "\u{2022}".repeat(TOKEN.len());
     assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));

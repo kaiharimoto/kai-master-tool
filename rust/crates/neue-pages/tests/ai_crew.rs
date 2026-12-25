@@ -75,7 +75,8 @@ fn a_crew_waits_until_it_is_told_what_to_do_within_what() {
 fn each_preset_says_what_it_may_do() {
     let (mut w, _) = asked();
     write(&mut w, "ai:start:brief", "Read.");
-    let says = "Reads the app and nothing else. Never more than Settings \u{203a} Ai allows.";
+    let says =
+        "Reads the app and nothing else. Never more than Settings \u{203a} Assistant \u{203a} Permissions allows.";
     assert!(w.says(says));
     w.click("ai:start:preset:1");
     assert!(w.mentions("Writes about the open deck and reaches the web") && !w.says(says));

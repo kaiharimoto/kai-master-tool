@@ -169,7 +169,8 @@ impl std::fmt::Debug for PhoneRemote {
 
 fn unreachable(why: &str) -> String {
     format!(
-        "The desk did not answer ({why}). Is its door open in Settings › Ai › Remote, and is this phone on the same network?"
+        "The desk did not answer ({why}). Is its door open in Settings › Assistant › Runs & usage › Remote, and \
+         is this phone on the same network?"
     )
 }
 

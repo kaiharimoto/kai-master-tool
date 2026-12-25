@@ -116,6 +116,7 @@ pub mod panes;
 mod parts;
 pub mod phone;
 pub mod phone_preview;
+pub mod places;
 pub mod playbooks;
 pub mod prep;
 pub mod present;
