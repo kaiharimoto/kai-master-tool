@@ -390,7 +390,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     `Refusal::Held` tells a file that is held from a full disk.
 - **The pages' pictures drawn again from Kotlin at a541e168f**: setup, rules, format, siding, decks, prep, zen, frame, building,
   settings and effects show nothing new but Siding's Choose, whose names are as wide as their words (Rust has it so). Prep's and Decks' differ by the day
-  they were drawn on. Still to be drawn: ai, foil, mapper, present, reader, takes, ways, world.
+  they were drawn on. Foil, takes, mapper and reader, drawn at 4e72ac436 and later, show nothing new either (the notes "Saved", dates and the
+  made-up camera apart). Still to be drawn: ai, present, ways, world, and the phone's and tablet's of settings, once r72a's B1052 to B1054 are in.
 - **What the Kotlin app was cut off in the saving of** (B1082's old harm): the first start over its folder copies each `.x.tmp` with no
   `x` beside it to `recovered/cut-off/` (`neue-store`'s `adopt::recover`, called by `start::keep` once the kept copy is whole). Nothing is
   deleted or put in place, and both notes of that start say how many and where.
