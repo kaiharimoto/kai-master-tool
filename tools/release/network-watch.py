@@ -25,6 +25,7 @@ PERSON, COMPUTER, MACHINE = "watched-person", "watched-computer", "5ec0de5ec0de5
 NEWER = "99.0.0"
 LISTS = {region: [f"January 2026 Lists ({region})", f"July 2025 Lists ({region})"] for region in ("TCG", "OCG")}
 MORE = "more"
+LAST = "the-watch-s-own-last-look"
 
 # Who, what (the path), what may stand after its "?" and as what, and for what. Every one is a GET, over TLS. What is not here is refused.
 ALLOWED = [
@@ -36,7 +37,7 @@ ALLOWED = [
         "cmprop": "title", "cmcontinue": MORE, "prop": "revisions", "rvprop": "content",
         "titles": "|".join(re.escape(title.replace(" ", mark)) for titles in LISTS.values() for title in titles for mark in " _"),
     }, "where cards were printed, and the banlists"),
-    ("api.github.com", r"/repos/kaiharimoto/kai-master-tool/(releases|git/matching-refs/tags/neue-(rs-)?v)", {"per_page": r"\d+"}, "a newer version"),
+    ("api.github.com", r"/repos/kaiharimoto/kai-master-tool/(releases|git/matching-refs/tags/neue-(rs-)?v)", {"per_page": r"\d{1,3}"}, "a newer version"),
     ("api.github.com", rf"/repos/kaiharimoto/kai-master-tool/releases/tags/neue-(rs-)?v{re.escape(NEWER)}", {}, "what is new in it"),
 ]
 SEVERAL = {"titles"}  # one or more of them, with a bar between
@@ -149,7 +150,7 @@ def web(watch, grey):
             host = (self.headers.get("host") or "").split(":")[0].lower()
             size = int(self.headers.get("content-length") or 0)
             body = self.rfile.read(size) if size else b""
-            watch.say(method=self.command, safe=isinstance(self.connection, ssl.SSLSocket), host=host, path=self.path, headers={k.lower(): v for k, v in self.headers.items()},
+            watch.say(method=self.command, safe=isinstance(self.connection, ssl.SSLSocket), host=host, greeting=getattr(watch.here, "name", ""), path=self.path, headers={k.lower(): v for k, v in self.headers.items()},
                       body=body[:2000].decode("utf-8", "replace"), size=len(body))
             path = self.path.split("?")[0]
             if path.endswith("checkDBVer.php"):
@@ -316,8 +317,12 @@ def inside(asked):
     with open(out / "app.txt", "w") as words:
         app = subprocess.Popen(["strace", "-f", "-qq", "-yy", "-v", "-s", "0", "-e", "trace=connect,sendto,sendmsg,sendmmsg,io_uring_setup", "-o", str(out / "connections.txt"), *asked.app],
                                stdout=words, stderr=subprocess.STDOUT, env=env, start_new_session=True)
-        while app.poll() is None and time.time() - began < asked.seconds:
+        # The time is counted from when it has asked for all it owes, so that a slow machine is no fault; and not without end.
+        until = began + 3 * asked.seconds
+        while app.poll() is None and time.time() < until:
             time.sleep(0.5)
+            if until == began + 3 * asked.seconds and not owed(asked.new) - {what for one in list(watch.asked) if (what := entry(one)[3])}:
+                until = min(until, time.time() + asked.seconds)
         lived = app.poll() is None
         if lived and shutil.which("import"):
             subprocess.run(["import", "-window", "root", str(out / "window.png")], timeout=30, **quiet)
@@ -328,6 +333,14 @@ def inside(asked):
             except subprocess.TimeoutExpired:
                 os.killpg(app.pid, signal.SIGKILL)
                 app.wait()
+    # A name of its own, looked up at the end: had the names' door closed on the way, what was looked up after would not be here.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as door:
+        door.settimeout(5)
+        door.sendto(struct.pack(">HHHHHH", 1, 256, 1, 0, 0, 0) + bytes([len(LAST)]) + LAST.encode() + b"\0" + struct.pack(">HH", 1, 1), (HERE, 53))
+        try:
+            door.recvfrom(512)
+        except OSError:
+            pass
     for one in (desk, screen):
         one.terminate()
         one.wait()
@@ -335,11 +348,27 @@ def inside(asked):
     sys.exit(judged(watch.asked, connections(out / "connections.txt"), lived, asked))
 
 
+def entry(one):
+    """The line of ALLOWED that `one` is asked by, or four times nothing."""
+    path = one.get("path", "").partition("?")[0]
+    here = one.get("method") == "GET" and one["safe"]
+    return next((a for a in ALLOWED if a[0] == one["host"] and re.fullmatch(a[1], path)), (None,) * 4) if here else (None,) * 4
+
+
+def owed(new):
+    """What a run must have seen to say anything. Of a new folder all of these are asked, and the list of cards is kept."""
+    return {"a newer version"} | ({"the list of cards, its version", "the list of cards", "where cards were printed, and the banlists"} if new else set())
+
+
 def judged(asked, gone, lived, about):
     told, wrong = collections.Counter(), collections.Counter()
     hosts, seen = {one[0] for one in ALLOWED}, set()
     home = pathlib.Path(about.home).resolve()
+    if not any(one.get("name") == LAST for one in asked):
+        wrong["the names' door had closed: this watch saw too little"] += 1
     for one in asked:
+        if one.get("name") == LAST:
+            continue
         if "name" in one:
             if one["name"] not in hosts:
                 wrong[f"the name {one['name']} was looked up"] += 1
@@ -352,13 +381,16 @@ def judged(asked, gone, lived, about):
         if "refused" in one:
             wrong[f"a request nobody could read: {one['refused']}"] += 1
             continue
-        path, _, after = one["path"].partition("?")
+        path, after = one["path"].partition("?")[::2]
         what = f"{one['method']} {one['host']}{re.sub(r'[0-9]{6,}', 'N', path)}"
-        found = next((a for a in ALLOWED if a[0] == one["host"] and re.fullmatch(a[1], path)), None) if one["method"] == "GET" and one["safe"] else None
-        if found is None:
+        found = entry(one)
+        if found[3] is None:
             wrong[what if one["safe"] else what + ", not over TLS"] += 1
             continue
         told[f"{what}  ({found[3]})"] += 1
+        # The greeting's name goes over the net in the clear, before anything else is said.
+        if one["greeting"] != one["host"]:
+            wrong[f"{what} greeted {one['greeting'] or 'nobody'}"] += 1
         seen.add(found[3])
         if one["size"]:
             wrong[f"{what} carried {one['size']} bytes"] += 1
@@ -376,9 +408,7 @@ def judged(asked, gone, lived, about):
         wrong[f"went to {to}"] += times
     if not lived:
         wrong["the app ended by itself"] += 1
-    # A run that saw too little says nothing. Of a new folder all of these are asked, and the list of cards is kept.
-    owed = {"a newer version"} | ({"the list of cards, its version", "the list of cards", "where cards were printed, and the banlists"} if about.new else set())
-    for one in sorted(owed - seen):
+    for one in sorted(owed(about.new) - seen):
         wrong[f"never asked for {one}: this watch saw too little"] += 1
     if about.new and not any(CARDS["data"][-1]["name"].encode() in file.read_bytes() for file in home.rglob("*") if file.is_file() and not file.is_symlink()):
         wrong["the list of cards was not kept: this watch saw too little"] += 1
