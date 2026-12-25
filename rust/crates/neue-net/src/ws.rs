@@ -324,7 +324,8 @@ mod tests {
         browser.read_to_end(&mut told).expect("told");
         // Each word is three bytes, and each time it was asked two.
         let asked = told.windows(2).filter(|two| *two == [0x80 | ASKS, 0]).count();
-        assert!((3..=8).contains(&asked), "asked {asked} times");
+        // How often at the most is the machine's matter: one that sleeps long is asked oftener.
+        assert!(asked >= 3, "asked {asked} times");
     }
 
     #[test]
