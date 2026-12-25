@@ -441,6 +441,66 @@ impl SyncStore for Meanwhile<'_> {
     }
 }
 
+/// What a cloud's folder leaves beside a device's list, empty or cut short for good (B809).
+#[test]
+fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    let devices = pair.folder.path().join("NeueMasterTool/devices");
+    let lists = |own: bool| {
+        let all = std::fs::read_dir(&devices)
+            .expect("the lists")
+            .map(|f| f.expect("one").file_name().into_string().expect("a name"));
+        let mut all: Vec<String> = all.filter(|name| name.contains(' ') != own).collect();
+        all.sort();
+        all
+    };
+    let (list, held) = (lists(true)[0].clone(), std::fs::read(devices.join(&lists(true)[0])).expect("read"));
+    let copy = devices.join(list.replace(".json", " (conflicted copy).json"));
+    for broken in [&b""[..], &held[..held.len() / 2]] {
+        std::fs::write(&copy, broken).expect("left");
+        pair.desk.deck("b", "Reed", &[i32::try_from(broken.len()).expect("small")]);
+        for _ in 0..3 {
+            assert!(
+                pair.desk.sync(&pair.place()).is_err_and(|why| why.to_string().contains("Could not read devices/"))
+            );
+        }
+        let first = |device: &Device| {
+            let clock = Rc::new(now);
+            let who = Who { switched: false, name: device.name, root: &device.root, version: "1", clock };
+            run_once(&pair.place(), "here", &who, device, None)
+        };
+        let (done, .., passed) = first(&pair.desk);
+        assert_eq!((done.expect("it goes on").sent, passed), (1, lists(false)));
+        assert_eq!(first(&pair.desk).4, Vec::<String>::new(), "it is said once");
+        // An hour is enough too, for a device that seldom syncs.
+        assert!(pair.phone.sync(&pair.place()).is_err());
+        NOW.with(|now| now.set(now.get() + 3_600_000));
+        pair.settle();
+        assert_eq!(pair.phone.decks(), ["Moss", "Reed"]);
+        assert_eq!(std::fs::read(&copy).expect("never deleted"), broken);
+    }
+
+    // Whole at last, it is read as any copy is; and a device's own list that does not read stops every sync as ever.
+    std::fs::write(&copy, &held).expect("whole");
+    pair.settle();
+    std::fs::write(&copy, b"{").expect("broken");
+    let own = std::fs::read(devices.join(&list)).expect("read");
+    std::fs::write(devices.join(&list), b"").expect("broken");
+    for device in [&pair.desk, &pair.phone].into_iter().cycle().take(12) {
+        NOW.with(|now| now.set(now.get() + 3_600_000));
+        assert!(device.sync(&pair.place()).is_err(), "nothing vouches for what the list held");
+    }
+    std::fs::write(devices.join(&list), own).expect("back");
+    pair.desk.drop_deck("a");
+    for _ in 0..3 {
+        let _ = (pair.desk.sync(&pair.place()), pair.phone.sync(&pair.place()));
+    }
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["Reed"], "and what was deleted meanwhile stays deleted");
+}
+
 #[test]
 fn a_sync_cut_off_anywhere_leaves_the_place_readable_and_is_made_good() {
     for after in [false, true] {
@@ -780,7 +840,7 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     let waiting = |desk: &Device, place: &dyn SyncStore| {
         let who =
             Who { switched: false, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
-        let (done, _, waiting, _) = run_once(place, "here", &who, desk, None);
+        let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
         waiting
     };
