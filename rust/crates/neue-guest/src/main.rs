@@ -5,14 +5,17 @@
 //! - [`keys`]: a key by the name the shortcut table writes it in.
 //! - [`doors`]: what the page's script calls. The script is `web/index.html`'s; nothing else is loaded.
 
-#[cfg(target_os = "emscripten")]
+#[cfg(any(target_os = "emscripten", guests_alone))]
 mod doors;
-#[cfg(any(target_os = "emscripten", test))]
+#[cfg(any(target_os = "emscripten", guests_alone, test))]
 mod keys;
-#[cfg(any(target_os = "emscripten", test))]
+#[cfg(any(target_os = "emscripten", guests_alone, test))]
 mod view;
 
 fn main() {
+    // The same doors stand open where a build is only read for what it holds (`cargo xtask guest`).
+    #[cfg(guests_alone)]
+    doors::all();
     #[cfg(not(target_os = "emscripten"))]
     eprintln!("The Lounge's page runs in a browser: tools/lounge/page.sh builds it.");
 }

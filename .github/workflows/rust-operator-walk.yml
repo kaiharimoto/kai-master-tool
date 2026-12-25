@@ -2,11 +2,18 @@
 # tool, its door through a pretend tunnel, a turn with Ai on a pretend model, a second start on the same folder, a restart, Keep Neue
 # running made and taken away again, and an update whose installer the system refuses. On Linux the walk is run by hand, beside Kotlin's.
 #
-# Nothing starts it but a dispatch. It releases nothing and leads nowhere: GitHub, the model and the tunnel are the walk's own.
+# It runs by hand, and on a push that touches the walk itself. It releases nothing and leads nowhere: GitHub, the model and the tunnel are the walk's own.
 name: Walk the operator on Windows and the Macs
 
 on:
   workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - .github/workflows/rust-operator-walk.yml
+      - tools/rewrite/operator-walk.py
+      - tools/rewrite/walk_pretends.py
+      - tools/rewrite/walk_systems.py
 
 permissions:
   contents: read

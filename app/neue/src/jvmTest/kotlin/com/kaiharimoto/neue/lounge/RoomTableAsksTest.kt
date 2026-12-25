@@ -65,7 +65,7 @@ class RoomTableAsksTest {
     /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
     private fun ComposeUiTest.shows(seat: Int?, form: FormFactor, what: Wire.Update.() -> Wire.Update) {
         val browser = Browser()
-        val net = LoungeTableNet(browser.duel, seat) { sent += it }
+        val net = LoungeTableNet(browser.duel, seat, { sent += it })
         net.peer = "Locals"
         browser.duel.network = net
         val viewer = if (seat == null) Viewer.Watcher(publicOnly = false) else Viewer.Seat(seat)
@@ -93,6 +93,28 @@ class RoomTableAsksTest {
             assertEquals(listOf<LoungeWire>(LoungeWire.Table(Wire.TakeBack(ask = false, yes = true))), sent.toList(), "$form")
             assertEquals(0, count("asks to take back"), "answered, it is asked no more")
         }
+    }
+
+    /** A duel is left by a second press, and a question nobody answered goes with the duel it was about. */
+    @Test
+    fun leavingADuelAsksFirstAndIsNotAskedOfTheNext() {
+        sent.clear()
+        var asks: String? = "Leave?"
+        val net = LoungeTableNet(Browser().duel, 1, { sent += it }) { asks }
+        net.leave()
+        assertEquals("Leave?", net.leaving)
+        net.answerLeaving(false)
+        assertEquals(null, net.leaving)
+        assertEquals(emptyList<LoungeWire>(), sent.toList())
+        net.leave()
+        asks = null
+        net.roomChanged()
+        asks = "Leave?"
+        net.roomChanged()
+        assertEquals(null, net.leaving)
+        net.leave()
+        net.answerLeaving(true)
+        assertEquals(listOf<LoungeWire>(LoungeWire.Enter(null)), sent.toList())
     }
 
     @Test

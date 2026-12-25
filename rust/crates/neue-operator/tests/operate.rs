@@ -1448,8 +1448,17 @@ fn what_acts_waits_until_it_reads() {
         }
         assert_eq!(h.theme(), NeueTheme::Paper);
         h.ok(names::NOTE, r#"{"text":"a word"}"#);
+        // How the last update ended is what the launch's own thread tells last, and it is refused as everything is.
+        h.write("operator/update.log", "alive 1.2.3\n");
         h.host.app.update_settings(|s| s.operator = OperatorPrefs { port: i32::from(free()), ..on() });
         h.center.apply(&h.host.app.settings().operator.clone());
+        // It has ended before a file is moved: between two moves it would find none, and take the inbox for empty.
+        let refused = || h.says.lock().expect("the log").iter().any(|l| l.contains("a message was not kept"));
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while !refused() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(refused(), "{name}: the launch never told how the update ended");
         h.center.tell(operator_inbox::CRASH, "made up", &[]);
         let tools = Tools::new(Arc::clone(&h.center) as Arc<dyn Desk>, Arc::default());
         let read = desk::ask(&tools, names::INBOX, "{}");

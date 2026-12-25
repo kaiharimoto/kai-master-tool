@@ -1,0 +1,107 @@
+//! What a phone's system ends out of sight, and opens again (`MainActivity.onStop`, `flushOutOfSight`): it says that nobody looks,
+//! and nothing after it, so whatever was done a moment before is in its file by then.
+
+use std::path::PathBuf;
+
+use neue_core::duel::log::DuelHeader;
+use neue_host::{Host, builder, seed};
+use neue_kit::fonts::Fonts;
+use neue_pages::ai::{face::hold_still, hands};
+use neue_pages::pages::duel::Duels;
+use neue_pages::prep::Prep;
+use neue_pages::webs::Webs;
+use neue_pages::world::Worlds;
+use neue_profile::DataRoot;
+
+fn open(root: &DataRoot) -> Host {
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    hold_still(&mut host.app, true);
+    host.set_window(1080, 2400, 2.625);
+    host
+}
+
+#[test]
+fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+    let mut host = open(&root);
+    let app = &mut host.app;
+    app.builder.deck.main.pop().expect("a card");
+    app.builder.dirty = true;
+    let deck = app.builder.deck.clone();
+    app.update_settings(|s| s.scale = 1.1);
+    let web = app.with(|webs: &mut Webs, app| {
+        let web = webs.create(app, "Lamps");
+        webs.set_notes(app, &web, "Half a note");
+        web
+    });
+    app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        let mut event = prep.active().expect("an event").clone();
+        event.name = "The Lantern Op".into();
+        prep.put_event(app, event, true, true);
+    });
+    app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+        w.open_in_editor(app, "lamps.js");
+        w.person_edited("print(2);".to_string());
+    });
+    app.with(|duels: &mut Duels, app| {
+        duels.start(app, &DuelHeader::default());
+        duels.say(app, "Good luck");
+    });
+    app.update_settings(|s| {
+        s.ai.connections = vec![neue_core::kotlinx::constant(
+            r#"{"id":"one","provider":"compatible","label":"Paper Lamp","model":"lamp"}"#,
+        )];
+        s.ai.active = Some("one".into());
+    });
+    hands::set_open(app, true);
+    hands::drafts(app, "Half a question");
+    host.out_of_sight();
+    // Nothing of it runs again: not what closes a window, nor what anything of it does as it goes.
+    std::mem::forget(host);
+
+    let mut host = open(&root);
+    let app = &mut host.app;
+    assert_eq!(app.builder.deck, deck, "the deck");
+    assert!((app.settings().scale - 1.1).abs() < 0.001, "the settings");
+    app.with(|webs: &mut Webs, app| {
+        webs.reread(app);
+        let kept = webs.library().webs.iter().find(|w| w.id == web).expect("the web");
+        assert_eq!(kept.notes, "Half a note");
+    });
+    app.with(|prep: &mut Prep, _| assert_eq!(prep.active().expect("the event").name, "The Lantern Op"));
+    app.with(|w: &mut Worlds, _| assert_eq!(w.peek("lamps.js").as_deref(), Some("print(2);")));
+    app.with(|duels: &mut Duels, app| {
+        duels.reload(app);
+        let said =
+            duels.shown().expect("the duel").played().iter().any(|e| format!("{:?}", e.action).contains("Good luck"));
+        assert!(said, "the duel's last word");
+    });
+    let unsent = root.read("ai/run/unsent.json").expect("what was half written to Ai");
+    assert!(String::from_utf8_lossy(&unsent).contains("Half a question"));
+}
+
+/// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.
+#[test]
+fn a_duel_the_disk_refused_is_written_as_the_app_leaves() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let data = dir.path().join("data");
+    let root = DataRoot::open_at(&data).expect("a data folder");
+    let mut host = open(&root);
+    host.app.with(|duels: &mut Duels, app| duels.start(app, &DuelHeader::default()));
+    // Nothing is put in the place of a folder with something in it.
+    let file = data.join("duel/current.json");
+    std::fs::remove_file(&file).expect("the duel's file");
+    std::fs::create_dir_all(file.join("full")).expect("in its way");
+    host.app.with(|duels: &mut Duels, app| duels.say(app, "Good luck"));
+    assert!(host.app.with(|duels: &mut Duels, _| duels.unsaid.iter().any(|said| said.contains("could not be kept"))));
+    std::fs::remove_dir_all(&file).expect("out of its way");
+    host.out_of_sight();
+    let kept = std::fs::read_to_string(&file).expect("written");
+    assert!(kept.contains("Good luck"), "{kept}");
+}

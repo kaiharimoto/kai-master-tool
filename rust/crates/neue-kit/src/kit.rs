@@ -47,6 +47,9 @@ pub struct Kit {
     pub text_scale: f32,
     /// Whether larger letters follow Android's table, where large ones grow less ([`letters`]), or are multiplied.
     pub curved: bool,
+    /// The words an input method is making at the caret, wherever that is: drawn there underlined, in place of what is chosen, and not
+    /// yet what the field says.
+    pub making: Option<String>,
 }
 
 /// The type role a piece of words is set in.
@@ -155,6 +158,7 @@ impl Kit {
             touch: false,
             text_scale: 1.0,
             curved: cfg!(target_os = "android"),
+            making: None,
         }
     }
 
@@ -481,9 +485,9 @@ impl Kit {
         caret: Option<Caret>,
         composing: Option<(usize, usize)>,
     ) -> Node {
-        let mut field = self.field_on(value, label, placeholder, self.field_line());
+        let mut field = self.field_in(value, label, placeholder, (self.field_line(), Role::Text), caret.is_some());
         if caret.is_some() {
-            set_typing(&mut field, value, composing, caret.map(|at| (at, self.colors)));
+            self.set_typing(&mut field, value, composing, caret);
         }
         field
     }
@@ -536,8 +540,10 @@ impl Kit {
         let inside = |caret: &Caret| (first..=first + value.len()).contains(&caret.at);
         let caret = caret.filter(|caret| inside(caret) || caret.chosen().is_some());
         let mut words = self.nu_text(value, Role::Text, self.colors.ink, None, TextAlign::Left);
-        let drawn = caret.map(|caret| (Caret { at: within(caret.at), from: within(caret.from) }, self.colors));
-        set_typing(&mut words, value, None, drawn);
+        let drawn = caret.map(|caret| Caret { at: within(caret.at), from: within(caret.from) });
+        // Made at the caret, and so only in the part it is in.
+        let making = self.making.as_deref().filter(|_| caret.as_ref().is_some_and(inside));
+        set_typing(&mut words, value, None, drawn.map(|caret| (caret, self.colors)), making);
         if let crate::layout::Kind::Text(own) = &mut words.kind {
             own.first = u32::try_from(first).unwrap_or(u32::MAX);
             own.caret = own.caret.filter(|_| caret.as_ref().is_some_and(inside));
@@ -548,15 +554,15 @@ impl Kit {
     /// The same in another role: a name written where it stands, in the page's own voice.
     pub fn typed_as(&self, value: &str, role: Role, caret: Option<Caret>, composing: Option<(usize, usize)>) -> Node {
         let mut words = self.nu_text(value, role, self.colors.ink, None, TextAlign::Left);
-        set_typing(&mut words, value, composing, caret.map(|at| (at, self.colors)));
+        self.set_typing(&mut words, value, composing, caret);
         words
     }
 
     /// [`Kit::dense_field`] with the keys, or without: with them its caret stands at `caret`.
     pub fn dense_typed(&self, value: &str, placeholder: &str, caret: Option<Caret>) -> Node {
-        let mut field = self.dense_field(value, placeholder);
+        let mut field = self.field_in(value, None, placeholder, (LINE, Role::Text), caret.is_some());
         if caret.is_some() {
-            set_typing(&mut field, value, None, caret.map(|at| (at, self.colors)));
+            self.set_typing(&mut field, value, None, caret);
         }
         field
     }
@@ -570,10 +576,10 @@ impl Kit {
     /// are, `placeholder` over them, their caret at `caret` while it has the keys.
     pub fn bare_typed(&self, value: &str, placeholder: &str, caret: Option<Caret>) -> Node {
         let mut own = self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left);
-        set_typing(&mut own, value, None, caret.map(|caret| (caret, self.colors)));
+        self.set_typing(&mut own, value, None, caret);
         let own = own.outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
         let mut inside = Vec::new();
-        if !placeholder.is_empty() {
+        if !placeholder.is_empty() && (caret.is_none() || self.making.is_none()) {
             inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
         }
         inside.push(own);
@@ -581,28 +587,36 @@ impl Kit {
     }
 
     fn field_on(&self, value: &str, label: Option<&str>, placeholder: &str, line: f32) -> Node {
-        self.field_in(value, label, placeholder, (line, Role::Text))
+        self.field_in(value, label, placeholder, (line, Role::Text), false)
     }
 
     /// A field written in Title (`Field(textStyle = title)`), with its caret while it has the keys.
     pub fn title_field(&self, value: &str, placeholder: &str, caret: Option<Caret>) -> Node {
-        let mut field = self.field_in(value, None, placeholder, (self.field_line(), Role::Title));
+        let mut field = self.field_in(value, None, placeholder, (self.field_line(), Role::Title), caret.is_some());
         if caret.is_some() {
-            set_typing(&mut field, value, None, caret.map(|at| (at, self.colors)));
+            self.set_typing(&mut field, value, None, caret);
         }
         field
     }
 
-    fn field_in(&self, value: &str, label: Option<&str>, placeholder: &str, (line, role): (f32, Role)) -> Node {
+    /// `typed`: it has the keys, so words being made stand in it.
+    fn field_in(
+        &self,
+        value: &str,
+        label: Option<&str>,
+        placeholder: &str,
+        (line, role): (f32, Role),
+        typed: bool,
+    ) -> Node {
         let height = self.px(line);
         let mut inside = Vec::new();
-        if value.is_empty() && !placeholder.is_empty() {
+        if value.is_empty() && !placeholder.is_empty() && (!typed || self.making.is_none()) {
             inside.push(self.nu_text(placeholder, role, self.colors.quiet, Some(1), TextAlign::Left));
         }
         // The text field: as wide as the line, its words at its start, and the line at least a field high. It is read as
         // its value, never as words drawn.
         let mut own = self.nu_text(value, role, self.colors.ink, Some(1), TextAlign::Left);
-        set_typing(&mut own, value, None, None);
+        set_typing(&mut own, value, None, None, None);
         let text = Node::stack((Bias::START, Bias::CENTER), vec![own])
             .with(Modifier::FillMaxWidth)
             .with(Modifier::HeightIn(height, INFINITY))
@@ -620,6 +634,10 @@ impl Kit {
             "" => field,
             name => field.is(Is::a(What::Field).called(name)),
         }
+    }
+
+    fn set_typing(&self, node: &mut Node, value: &str, composing: Option<(usize, usize)>, caret: Option<Caret>) {
+        set_typing(node, value, composing, caret.map(|caret| (caret, self.colors)), self.making.as_deref());
     }
 
     /// A tag: its words in their medium width, medium ink when chosen, and a count beside them (`Tag`).
@@ -720,11 +738,26 @@ impl Kit {
 }
 
 /// The words in `node` that say `value` made a field's own, given the composing span and the caret: the value's text,
-/// wherever it is in it.
-fn set_typing(node: &mut Node, value: &str, composing: Option<(usize, usize)>, caret: Option<(Caret, Colors)>) {
+/// wherever it is in it. What is being made at the caret, `making`, is drawn there with the caret after it.
+fn set_typing(
+    node: &mut Node,
+    value: &str,
+    composing: Option<(usize, usize)>,
+    caret: Option<(Caret, Colors)>,
+    making: Option<&str>,
+) {
     if let crate::layout::Kind::Text(words) = &mut node.kind
         && words.text == value
     {
+        let (mut composing, mut caret) = (composing, caret);
+        if let (Some((at, _)), Some(made)) = (&mut caret, making) {
+            let (from, to) = at.chosen().unwrap_or((at.at, at.at));
+            if let (Some(before), Some(after)) = (value.get(..from), value.get(to..)) {
+                words.text = [before, made, after].concat();
+                *at = Caret::at(from + made.len());
+                composing = Some((from, from + made.len()));
+            }
+        }
         words.composing = composing;
         words.caret = caret.map(|(caret, colours)| (caret.at, colours.caret));
         words.chosen = caret.and_then(|(caret, colours)| Some((caret.chosen()?, colours.selection)));
@@ -732,7 +765,7 @@ fn set_typing(node: &mut Node, value: &str, composing: Option<(usize, usize)>, c
         return;
     }
     for child in &mut node.children {
-        set_typing(child, value, composing, caret);
+        set_typing(child, value, composing, caret, making);
     }
 }
 

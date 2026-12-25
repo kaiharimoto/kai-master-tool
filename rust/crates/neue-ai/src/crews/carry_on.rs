@@ -70,7 +70,8 @@ impl Crews {
     fn carry_on(&self, session: &AiSession, how: Answered) -> Option<String> {
         let (app, conversation) = (&self.0.app, session.id.as_str());
         let Some(crew) = self.budgeted(conversation) else { return Some(core::DONE.to_string()) };
-        if app.panel_is(conversation) == Panel::Elsewhere {
+        // One refused as it began is over before the window has said that its conversation is the panel's: it ended in its error.
+        if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
         let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();

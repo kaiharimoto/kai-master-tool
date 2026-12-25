@@ -109,7 +109,13 @@ pub fn path(conversation: &str) -> String {
 /// `CrewReview.read(text)`: one that cannot be read is nothing.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<CrewWrite> {
-    text.filter(|t| !kotlin::is_blank(t)).and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or_default()
+    readable(text).unwrap_or_default()
+}
+
+/// `CrewReview.readable(text)`: [`read`], telling one that does not read (none) from an empty one.
+#[must_use]
+pub fn readable(text: Option<&str>) -> Option<Vec<CrewWrite>> {
+    text.filter(|t| !kotlin::is_blank(t)).map_or_else(|| Some(Vec::new()), |t| kotlinx::decode(t, &JSON).ok())
 }
 
 /// `CrewReview.write(all)`.

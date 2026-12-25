@@ -191,7 +191,7 @@ fn zone_key(app: &mut App, duels: &mut Duels, kind: ZoneKind, index: i32) {
     }
     // Shift and a number is a Spell & Trap Zone; a plain number is the zone of the kind just placed in.
     let spell = kind == ZoneKind::Monster && duels.placed.is_some_and(|p| p.kind == ZoneKind::Spell);
-    duels.replace(if spell { ZoneKind::Spell } else { kind }, index);
+    duels.replace(app, if spell { ZoneKind::Spell } else { kind }, index);
 }
 
 /// The digit that chooses a zone, of those that choose an answer too.
@@ -472,7 +472,7 @@ fn put_down(app: &mut App, d: &mut Duels, card: i32, focus: FocusSlot) {
         return;
     }
     let spot = Some(spot_of(d, focus, card));
-    let held = Held { actor: d.drag_actor(), ..Held::default() };
+    let held = Held { actor: d.drag_actor(), unseen: !d.picked_shown && !d.shows(app, card), ..Held::default() };
     let intent = drop::intent(&s, card, spot, &d.pool(app), held).unwrap_or_default();
     if intent.none() {
         app.note("Nothing to do with it there");
@@ -514,6 +514,7 @@ fn pick(app: &mut App, d: &mut Duels) {
         return;
     };
     d.show_verbs(false);
+    d.picked_shown = d.shows(app, uid);
     d.picked = if d.picked == Some(uid) { None } else { Some(uid) };
 }
 
@@ -527,7 +528,8 @@ fn place_by_key(app: &mut App, d: &mut Duels, uid: i32, kind: ZoneKind, index: i
     }
     if matches!(s.place_of(uid), Some(Place::Zone(_))) {
         let spot = Some(DropSpot::Zone(Zone { seat, kind, index }));
-        let intent = drop::intent(&s, uid, spot, &d.pool(app), Held::default()).unwrap_or_default();
+        let held = Held { unseen: !d.shows(app, uid), ..Held::default() };
+        let intent = drop::intent(&s, uid, spot, &d.pool(app), held).unwrap_or_default();
         if intent.none() {
             app.note("Nothing to do with it there");
         } else {

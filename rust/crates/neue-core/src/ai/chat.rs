@@ -21,6 +21,10 @@ use crate::{kotlinx_class, kotlinx_enum};
 use super::check::fact_check::Check;
 use super::{agent_loop, compaction, operator_words, queued};
 
+/// Where what is half written to Ai is kept while the app is not there, in Ai's folder (B790): this device's alone, as all of
+/// `run/` is. Kotlin has no such file.
+pub const UNSENT_PATH: &str = "run/unsent.json";
+
 /// `AiFiles.json` in `:neue`: `Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }`, what a
 /// conversation is read and written with.
 pub const SESSION_JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };

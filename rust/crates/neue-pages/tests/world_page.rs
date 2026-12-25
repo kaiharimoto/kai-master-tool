@@ -21,7 +21,7 @@ use neue_core::world::world::{AI, YOU};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
-use neue_pages::shell::{App, PageId};
+use neue_pages::shell::{App, Drawn, PageId};
 use neue_pages::world::{LineKind, Worlds};
 
 const SIZE: (i32, i32) = (1366, 768);
@@ -1451,7 +1451,7 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     let mut w = desk();
     stood(&mut w, DeskPoint::new(700.0, 400.0));
     assert!(w.hands.page.targets("world:ring").is_empty());
-    // Nobody is there: it stands breathed in. What Ai needs is said for a while by the world's clock, which stands still here.
+    // Nobody is there: it stands breathed in, clear of the face, which is 14 to each side. What Ai needs is said for a while by the world's clock, which stands still here.
     world(&mut w, |x, _| {
         (x.clock, x.desk.clock) = (|| 5_000_000, || 5_000_000);
         let now = x.now();
@@ -1463,7 +1463,7 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     assert_eq!((cx, cy), w.at("world:avatar"));
     let (cx, cy) = (cx as i32, cy as i32);
     let edge =
-        |w: &Window| (0..26).filter(|by| w.darkest_of([cx - by - 1, cy, cx - by, cy + 1]) < 128).collect::<Vec<i32>>();
+        |w: &Window| (14..26).filter(|by| w.darkest_of([cx - by - 1, cy, cx - by, cy + 1]) < 128).collect::<Vec<i32>>();
     assert_eq!(edge(&w), [17, 18], "four past it on each side");
     w.hands.app.ambient.input(w.hands.clock);
     w.hands.dispatch(Input::Tick);
@@ -2010,6 +2010,28 @@ fn on_a_phone_ai_goes_to_the_bar_s_face_and_the_dock_s_switch() {
         let (title, body) = (at(Some("files"), Anchor::Title), at(Some("files"), Anchor::Body));
         assert!((title.h - 32.0).abs() < 1e-9 && (title.y - body.y).abs() < 1e-9, "its top stands for its title");
     });
+    // The face in the bar is that one: gone from there while it is down in the app on screen, and no longer.
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    assert!(w.has("ai:badge"));
+    let there = DeskPoint::new(200.0, 300.0);
+    world(&mut w, |x, _| x.desk.avatar.freeze(there, there, 1.0, ("Writing a.js", Some("files")), None));
+    w.settled();
+    assert!(w.has("world:avatar") && !w.has("ai:badge"));
+    open(&mut w, &[BuiltInApp::Editor]);
+    w.settled();
+    assert!(w.has("ai:badge"), "in another app than the one on screen");
+    open(&mut w, &[BuiltInApp::Files]);
+    w.settled();
+    assert!(!w.has("ai:badge"));
+    w.hands.app.update_settings(|s| s.world.avatar = false);
+    w.settled();
+    assert!(w.has("ai:badge") && !w.has("world:avatar"), "kept at home");
+    w.hands.app.update_settings(|s| s.world.avatar = true);
+    w.settled();
+    assert!(!w.has("ai:badge"));
+    w.go(PageId::Decks);
+    assert!(w.has("ai:badge"), "any other page has it, wherever Ai is in the World");
 }
 
 #[test]
@@ -2659,4 +2681,139 @@ fn an_edit_that_cannot_be_saved_may_be_let_go_of() {
         assert_eq!(editor(&mut w), (Some("long.js".to_string()), String::new(), false));
         assert!(world(&mut w, |x, app| x.create(app, "Next", None, YOU)), "nothing holds it here");
     }
+}
+
+#[test]
+fn ai_has_its_face_at_home_on_its_way_and_kept_at_home_and_a_hand_over_it_pets_it() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    open(&mut w, &[]);
+    let said = |w: &Window| -> Vec<(String, [i32; 4])> {
+        let page = &w.hands.page;
+        let all = page.readings().into_iter().map(|r| (r.value.clone(), r.exact.map(|v| v.round() as i32)));
+        // The bar's own face is said the same way: only what is on the page.
+        let top = page.targets("world:page")[0].1[1] as i32;
+        all.filter(|(words, r)| (words == "Ai" || words.starts_with("Ai, ")) && r[1] >= top).collect()
+    };
+    let home = |w: &Window| w.hands.page.targets("world:home")[0].1.map(|v| v.round() as i32);
+    let at_home = |w: &Window| said(w).into_iter().filter(|(_, r)| *r == home(w)).map(|r| r.0).collect::<Vec<_>>();
+    assert_eq!(at_home(&w), ["Ai"], "asleep, its still mark");
+    let ink = |w: &Window, r: [i32; 4]| w.darkest_of(r) < 128;
+    assert!(ink(&w, home(&w)));
+    // Out on the desktop, its home is empty and it wears its work's face there.
+    stood(&mut w, DeskPoint::new(700.0, 400.0));
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+    assert_eq!(at_home(&w), Vec::<String>::new());
+    let runs = avatar_status::of(&AiDoes::Run("a.js".into())).expect("said").kind.expression().title().to_lowercase();
+    let (cx, cy) = w.at("world:avatar");
+    let on = |w: &Window| {
+        said(w)
+            .into_iter()
+            .find(|(_, r)| r[0] as f32 <= cx && cx <= r[2] as f32 && r[1] as f32 <= cy && cy <= r[3] as f32)
+    };
+    assert_eq!(on(&w).expect("its face").0, format!("Ai, {runs}"));
+    // A mouse back and forth over it, no button down, is petting: it answers with a face of its own.
+    for i in 0..40 {
+        w.hands.clock += 30;
+        w.point((cx + if i % 2 == 0 { -8.0 } else { 8.0 }, cy));
+    }
+    w.settled();
+    assert_ne!(on(&w).expect("its face").0, format!("Ai, {runs}"), "petted");
+    // Kept at home it works there, alive.
+    w.hands.app.update_settings(|s| s.world.avatar = false);
+    w.settled();
+    assert!(at_home(&w)[0].starts_with("Ai, "), "{:?}", at_home(&w));
+}
+
+/// Ai out on the desktop at work, let alone: where its face is.
+fn out() -> (Window, (f32, f32)) {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    open(&mut w, &[]);
+    stood(&mut w, DeskPoint::new(700.0, 400.0));
+    w.settled();
+    let at = w.at("world:avatar");
+    (w, at)
+}
+
+/// Whether the mouse going back and forth between two places forty times has the face answer; `between` done after each.
+fn pets(w: &mut Window, [a, b]: [(f32, f32); 2], between: Option<Input<'_>>) -> bool {
+    let was = neue_pages::ai::face::worn(&w.hands.app);
+    for i in 0..40 {
+        w.hands.clock += 30;
+        w.point(if i % 2 == 0 { a } else { b });
+        if let Some(input) = between {
+            w.hands.dispatch(input);
+        }
+    }
+    neue_pages::ai::face::worn(&w.hands.app) != was
+}
+
+#[test]
+fn only_a_mouse_over_ai_with_no_button_down_pets_it_on_the_desktop() {
+    let across = |(x, y): (f32, f32)| [(x - 8.0, y), (x + 8.0, y)];
+    let (mut w, at) = out();
+    assert!(pets(&mut w, across(at), None));
+    let (mut w, at) = out();
+    w.point(at);
+    w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    assert!(!pets(&mut w, across(at), None), "it is carried");
+    let (mut w, at) = out();
+    assert!(!pets(&mut w, across((at.0 + 200.0, at.1 + 150.0)), None), "elsewhere on the desktop");
+    let (mut w, at) = out();
+    assert!(!pets(&mut w, across(at), Some(Input::Left)), "it came back from outside the window each time");
+    // What stands over the whole window, her room or the takeover, is what the hand is on.
+    let (mut w, _) = out();
+    w.hands.app.update_settings(|s| s.ai.persona = "chessy".into());
+    w.settled();
+    let hands = &mut w.hands;
+    let drawn = Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
+    neue_pages::chessy::stage::open_petting(&mut hands.app, &drawn, hands.clock);
+    w.settled();
+    let at = w.at("world:avatar");
+    assert!(!pets(&mut w, across(at), None), "her room is open");
+    let (mut w, at) = out();
+    let clock = w.hands.clock;
+    neue_pages::chessy::stage::take_over(&mut w.hands.app, clock);
+    w.settled();
+    assert!(neue_pages::chessy::stage::covers(&w.hands.app) && !pets(&mut w, across(at), None), "the takeover plays");
+}
+
+#[test]
+fn what_the_world_has_ai_wear_is_worn_there_alone() {
+    // A phone's bar has its face beside the one in the World, while that is in another app than the one on screen.
+    let mut w = phone();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    open(&mut w, &[BuiltInApp::Editor]);
+    stood(&mut w, DeskPoint::new(200.0, 300.0));
+    w.settled();
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+    let wears = |w: &Window, spot: &str| {
+        let r = w.hands.page.whole(spot).unwrap_or_else(|| panic!("no {spot}"));
+        let said = w
+            .hands
+            .page
+            .readings()
+            .into_iter()
+            .find(|said| said.value.starts_with("Ai, ") && said.exact.map(f32::to_bits) == r.map(f32::to_bits));
+        said.unwrap_or_else(|| panic!("nothing at {r:?}")).value
+    };
+    let runs = avatar_status::of(&AiDoes::Run("a.js".into())).expect("said").kind.expression().title().to_lowercase();
+    assert_eq!(wears(&w, "spot:face.world"), format!("Ai, {runs}"));
+    let own = neue_pages::ai::face::worn(&w.hands.app).title().to_lowercase();
+    assert_ne!(own, runs);
+    assert_eq!(wears(&w, "spot:face.bar"), format!("Ai, {own}"));
+}
+
+#[test]
+fn chessy_stands_in_the_world_s_lines_by_her_emoticon() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| (s.ai.enabled, s.ai.persona) = (true, "chessy".into()));
+    w.settled();
+    let marks = w.hands.page.targets("world:mark");
+    let [left, top, right, foot] = marks.first().expect("the line to ask on").1.map(|v| v as i32);
+    assert!(right - left > 20, "wider than Ai's mark: {left} to {right}");
+    assert!(w.darkest_of([left, top, right, foot]) < 128);
 }

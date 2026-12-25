@@ -20,7 +20,6 @@ use neue_ai::remote::desk;
 use neue_ai::remote::on_desk::{Begins, OnDesk};
 use neue_ai::sleep::Sleep;
 use neue_ai::swarm::Swarms;
-use neue_ai::swarm::unit::Unit;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::{ModelBackend, Thrown};
@@ -49,7 +48,7 @@ use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Host};
 use neue_profile::DataRoot;
 
-use super::brains::{Asleep, Brains, Standing};
+use super::brains::{Asleep, AtWork, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
 use super::learning::Learning;
 use super::model::Models;
@@ -75,6 +74,8 @@ pub struct Window {
     tells: OnceLock<Tells>,
     /// The crews themselves, once they are made with this.
     crews: OnceLock<Crews>,
+    /// Heavy Swarm, once anything of it was wanted.
+    swarms: Arc<OnceLock<Swarms>>,
 }
 
 impl Window {
@@ -172,6 +173,7 @@ impl App for Window {
             mode: by.mode.clone(),
             connection: by.connection.clone(),
             turns: by.evidence(),
+            unit: self.swarms.get().and_then(|swarms| swarms.unit_of(&by.crew)).map(|unit| Arc::new(AtWork(unit)) as _),
         };
         let waiting = self.calls.ask(call.clone(), move || Caller { agent: Some(agent), ..Caller::default() });
         let ends = by.stop.also(waiting.ends());
@@ -298,6 +300,7 @@ pub fn runs(
     let mut made = None;
     page::runs(app, |wishes, beat| {
         let files = Arc::new(AiFiles::new(root.clone()));
+        let swarms = Arc::<OnceLock<Swarms>>::default();
         let window = Arc::new(Window {
             wishes,
             beat,
@@ -309,6 +312,7 @@ pub fn runs(
             books,
             tells: OnceLock::new(),
             crews: OnceLock::new(),
+            swarms: swarms.clone(),
         });
         let crews = Crews::new(window.clone(), files, kept.1.clone(), &version);
         let _ = window.crews.set(crews.clone());
@@ -320,7 +324,6 @@ pub fn runs(
         let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
-        let swarms = Arc::<OnceLock<Swarms>>::default();
         let standing = Arc::new(Standing { made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone(), going: Mutex::default() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
@@ -372,11 +375,6 @@ impl Runs {
     /// Whether Heavy Swarm runs.
     pub fn swarms(&self) -> bool {
         self.swarms.get().is_some()
-    }
-
-    /// The Heavy Swarm unit at work in a crew's conversation, once campaigns were started here.
-    pub(crate) fn unit_of(&self, conversation: &str) -> Option<Arc<Unit>> {
-        self.swarms.get()?.unit_of(conversation)
     }
 
     /// What a paired phone reaches of what runs.

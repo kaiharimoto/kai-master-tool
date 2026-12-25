@@ -53,6 +53,8 @@ class PlaybookSeriesTest {
     /** A deck in a web with one other, its playbook one checked line: what a run can be prepared for. */
     private suspend fun ready(h: NeueHolders): String {
         val card = h.builder.index.cards.first { !it.isExtraDeck }
+        // The stored webs are read as the holders are made, and would take the place of one made before that.
+        until("the webs read") { h.webs.loaded }
         val web = h.webs.create("Lake")
         suspend fun joined(name: String): String {
             val made = CompletableDeferred<String>()

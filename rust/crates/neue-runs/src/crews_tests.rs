@@ -33,6 +33,7 @@ use neue_kit::fonts::Fonts;
 use neue_net::live::Stop;
 use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine};
+use neue_pages::ai::exams::Exams;
 use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
@@ -623,6 +624,7 @@ fn an_agents_question_is_no_until_the_person_says_yes() {
             mode: "chat".into(),
             connection: None,
             turns: Vec::new(),
+            unit: None,
         };
         let mut asked = policy.ask(&agent, "delete_deck", "Delete \u{201c}Tide\u{201d}?", "For good.");
         if asks == run_profile::WAIT {
@@ -828,4 +830,38 @@ fn nobody_waits_for_a_window_that_has_closed() {
     assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "asked before it closed");
     asks();
     assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "and after");
+}
+
+/// What a page asks a model by is all handed over with the panel's run, on a desk and on a phone alike: Shootout, a writing pass
+/// and the tools ask by one way, Test scores and Sleep by their own.
+#[test]
+fn a_window_that_answers_hands_over_every_way_to_a_model() {
+    for phone in [None, Some((|_, _| ()) as crate::HoldsAwake)] {
+        let on = if phone.is_some() { "a phone" } else { "a desk" };
+        let (room, _) = Room::on(phone, |_| Says::Words("So."));
+        let app = &room.host.app;
+        assert!(app.models.is_some(), "{on}");
+        assert!(app.held::<Exams>().is_some_and(Exams::asks), "{on}");
+        assert!(crews::sleeps(app).is_some(), "{on}");
+        assert!(app.held::<AiState>().is_some_and(AiState::answers), "{on}");
+    }
+}
+
+/// Both windows have it answer as they open their data folder: what says that nothing here reaches a model is said only where
+/// that folder could not be used.
+#[test]
+fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
+    let desk = include_str!("../../neue-app/src/main.rs");
+    let begun = desk.split("let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {").nth(1);
+    let begun = begun.and_then(|rest| rest.split("\n    });").next()).expect("the desk's");
+    assert!(begun.contains("neue_runs::talk::answers(app, root.clone(), secrets.clone(), &here)"), "{begun}");
+    let sits = "if let Some((root, secrets)) = app.folder.clone().zip(secrets) {\n        neue_runs::seats::sit(";
+    assert!(desk.contains(sits));
+    assert!(desk.contains("let secrets = host.app.folder.clone().map("), "a folder has its keys");
+    let phone = include_str!("../../neue-android/src/shell.rs");
+    let begun = phone.split("\n    if let Some(root) = root {").nth(1).and_then(|rest| rest.split("\n    }\n").next());
+    let begun = begun.expect("the phone's");
+    for hands in ["neue_runs::talk::answers(&mut host.app,", "neue_runs::seats::sit(&mut host.app,"] {
+        assert!(begun.contains(hands), "{hands}");
+    }
 }

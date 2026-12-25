@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai.course
 
 import kotlinx.coroutines.NonCancellable
+import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,8 @@ import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.MetaAnswer
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
+import com.kaiharimoto.neue.ai.forgetDeckLearning
+import com.kaiharimoto.neue.ai.keepReview
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
@@ -262,6 +265,54 @@ class CourseStudies(private val ai: AiState) {
         }
     }
 
+    /**
+     * The deck [deckId] is out of the library, whoever deleted it, and what is kept for it goes next (B342): the study of a
+     * course for it stops, and so does a sitting of its exam; what their last step was still writing goes once they have
+     * ended. The course is kept, to be pointed at another deck ([repoint]).
+     */
+    fun deckGone(deckId: String) {
+        val sitting = ai.exams.deckGone(deckId)
+        // A review of what was learned of it alone: its Undo would write the deck's files again.
+        val its = DeckLearning.paths(deckId).toSet()
+        if (ai.review?.all { it.path in its } == true) ai.keepReview()
+        // A course studied to its end is done yet, on screen or not.
+        val id = current?.takeIf { it.deckId == deckId && (it.state != Course.State.DONE || running) }?.id
+        // What the others wrote went with the deck, and is no review either.
+        courses().filter { it.deckId == deckId && !it.reviewed && it.id != id }.forEach {
+            files.write(writesPath(it.id), "[]", whole = true)
+            save(it.copy(reviewed = true, guideBefore = ""))
+        }
+        if (id == null && sitting == null) return
+        if (id != null) {
+            awaitingLogin = false
+            line = "Stopping…"
+            closeBrowser()
+        }
+        afterJob(cancel = id != null) {
+            sitting?.join()
+            if (id != null) load(id)?.takeIf { it.deckId == deckId }?.let(::waitsForADeck)
+            if (gone(deckId)) ai.forgetDeckLearning(deckId)
+        }
+    }
+
+    /** Whether the library has no deck [deckId]; one that cannot be read is not taken for gone. */
+    private suspend fun gone(deckId: String): Boolean = try {
+        ai.h.deps.deckRepository.byId(deckId) == null
+    } catch (c: CancellationException) {
+        throw c
+    } catch (_: Exception) {
+        false
+    }
+
+    /** [course]'s deck was deleted: it waits for another to be pointed at. What it wrote went with the deck, and is no review. */
+    private fun waitsForADeck(course: Course) {
+        save(course.copy(state = Course.State.BLOCKED, note = DECK_GONE, reviewed = true, guideBefore = "", retryAt = 0, tries = 0))
+        files.write(writesPath(course.id), "[]", whole = true)
+        awaitingLogin = false
+        line = DECK_GONE
+        problem = null
+    }
+
     /** A study waiting out the model's limit or the network ([StudyRetry]): it tries again now, from the same part. */
     fun tryNow() {
         val id = current?.id ?: return
@@ -389,6 +440,8 @@ class CourseStudies(private val ai: AiState) {
         // h2b, behind its switch: the study is one task of a crew of its own, which holds the claims as their one holder.
         val asCrew = ai.prefs.studyAsCrew && ai.crews.here
         job = ai.scope.launch {
+            // Deleted as the app closed, or by another device while it was: nothing is learned for a deck there is none of.
+            if (gone(start.deckId)) return@launch waitsForADeck(start)
             if (!asCrew) {
                 ai.crews.jobsAlive += holder
                 ai.crews.board.take(holder, StudyClaims.study(start.deckId), wait = false)?.let { why ->
@@ -1546,7 +1599,10 @@ class CourseStudies(private val ai: AiState) {
         val course = load(courseId) ?: return "That course could not be read."
         val all = courses()
         CourseOrphans.refusal(course, deckId, deckIds, all, busy = running || ai.exams.running)?.let { return it }
-        save(CourseOrphans.repoint(course, deckId, deckName, System.currentTimeMillis()))
+        val moved = CourseOrphans.repoint(course, deckId, deckName, System.currentTimeMillis())
+        // It has a deck again: that it had none is said no more.
+        if (moved.note == DECK_GONE && current?.id == moved.id) line = ""
+        save(if (moved.note == DECK_GONE) moved.copy(note = "") else moved)
         return null
     }
 
@@ -1627,6 +1683,9 @@ class CourseStudies(private val ai: AiState) {
     companion object {
         /** The study's browser profile under the data folder: never synced, never backed up. */
         const val PROFILE = "browser"
+
+        /** What a course waits for whose deck was deleted (B342): the person points it at another. */
+        const val DECK_GONE = "Its deck was deleted."
 
         /** Words a page must show for the app to keep it as the chapter's text without asking Ai. */
         const val ENOUGH_WORDS = 150

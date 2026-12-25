@@ -285,7 +285,7 @@ internal object ParitySwarmKeep {
         c.verdict(emptyList(), emptyList(), false); c.verdict(calls.take(2), emptyList(), false)
         for (t in ParityStir.documents("swarm verdicts", calls)) if (runCatching { Json.parseToJsonElement(t).jsonObject }.isSuccess) c.verdict(listOf(t), listOf("line-2", "principle-3"), false)
         val some = listOf(Verdict(Outcome.KEEP), Verdict(Outcome.UNDO), Verdict(Outcome.HOLD), Verdict(Outcome.HOLD, void = "it was void"), Verdict(Outcome.HOLD, void = " "), Verdict(Outcome.HOLD, void = "it was void too"))
-        for (vs in listOf(emptyList<Verdict>()) + some.map { listOf(it) } + some.flatMap { a -> some.map { listOf(a, it) } }) c.ask("combine", { put("verdicts", strs(vs.map { small.encodeToString(Verdict.serializer(), it) })) }, KeeperVerdict.combine(vs).let { (o, w) -> list(o.word, w) })
+        for (vs in listOf(emptyList<Verdict>()) + some.map { listOf(it) } + some.flatMap { a -> some.map { listOf(a, it) } }) for (outside in listOf(false, true)) c.ask("combine", { put("verdicts", strs(vs.map { small.encodeToString(Verdict.serializer(), it) })); put("outside", outside) }, KeeperVerdict.combine(vs, outside).let { (o, w) -> list(o.word, w) })
 
         val writers = listOf(clean, clean.copy(writer = Who(), writers = emptyList()), clean.copy(writers = listOf(Who("b", "openai", "gpt-5"))), clean.copy(writer = Who("x", "made-up", "own")), clean.copy(writer = Who("d", "claude-code", "")))
         for (d in writers) for (outside in listOf(emptyList(), listOf("web"))) for (blind in listOf(true, false)) for ((_, cs) in candidatesOf) d.copy(ops = emptyList(), runs = emptyList(), outside = outside, blind = blind).let { x ->

@@ -214,8 +214,8 @@ impl Crews for OneClaim {
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
-        Ok(())
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<String, String> {
+        Ok(String::new())
     }
     fn wrote(
         &mut self,
@@ -264,7 +264,7 @@ fn an_agent_writes_the_guide_it_claimed() {
     let by = |turns: Vec<neue_core::ai::chat::ChatTurn>| {
         let role = agent_role::named(Some("worker")).expect("a role");
         let (crew, task, mode) = ("conv".into(), "t1".into(), "chat".into());
-        let agent = Agent { crew, task, role, mode, connection: None, turns };
+        let agent = Agent { crew, task, role, mode, connection: None, turns, unit: None };
         move || Caller { agent: Some(agent), ..Caller::default() }
     };
     prefs(&mut w, |ai| ai.tiers = stored(r#"{"write":"ask"}"#));

@@ -3,7 +3,7 @@
 //! it is its [`Filling`]'s.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::ops::RangeInclusive;
 
 use neue_core::deck::deck_rules::DeckRules;
@@ -116,11 +116,18 @@ impl Filling {
         let at = index.cards().as_ptr().addr();
         let mut kept = self.races.borrow_mut();
         if kept.as_ref().is_none_or(|(of, _)| *of != at) {
-            let monsters = index.cards().iter().filter(|card| card.category() == CardCategory::Monster);
-            let mut races: Vec<String> =
-                monsters.filter_map(|card| card.race.clone()).filter(|race| !kotlin::is_blank(race)).collect();
+            // Thousands of cards, some twenty-five races: each is asked about once, and only they are sorted.
+            let mut races: HashSet<&String> = HashSet::new();
+            for card in index.cards() {
+                if let Some(race) = card.race.as_ref().filter(|race| !races.contains(race))
+                    && card.category() == CardCategory::Monster
+                    && !kotlin::is_blank(race)
+                {
+                    races.insert(race);
+                }
+            }
+            let mut races: Vec<String> = races.into_iter().cloned().collect();
             races.sort_by(|a, b| kotlin::compare(a, b));
-            races.dedup();
             *kept = Some((at, races));
         }
         kept.as_ref().map(|(_, races)| races.clone()).unwrap_or_default()
@@ -428,6 +435,7 @@ impl Panel<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::model::card::{Card, CardId};
 
     #[test]
     fn a_day_some_months_back_is_a_day_every_month_has() {
@@ -436,6 +444,29 @@ mod tests {
         assert_eq!(months_before("2026-02-10", 3).as_deref(), Some("2025-11-10"));
         assert_eq!(months_before("2026-01-01", 12).as_deref(), Some("2025-01-01"));
         assert_eq!(months_before("2026-1", 3), None);
+    }
+
+    /// Every monster's race once, in Kotlin's order, and none that only a Spell has, whichever comes first.
+    #[test]
+    fn the_races_are_the_monsters() {
+        let card = |id: i32, kind: &str, race: Option<&str>| Card {
+            id: CardId(id),
+            type_name: kind.to_string(),
+            race: race.map(str::to_string),
+            ..Card::default()
+        };
+        let cards = vec![
+            card(900_000_001, "Spell Card", Some("Normal")),
+            card(900_000_002, "Effect Monster", Some("Zombie")),
+            card(900_000_003, "Effect Monster", Some("aqua")),
+            card(900_000_004, "Spell Card", Some("Divine")),
+            card(900_000_005, "Normal Monster", Some("Divine")),
+            card(900_000_006, "Effect Monster", Some("Zombie")),
+            card(900_000_007, "Effect Monster", Some(" ")),
+            card(900_000_008, "Effect Monster", None),
+            card(900_000_009, "Effect Monster", Some("Dragon")),
+        ];
+        assert_eq!(Filling::default().races(&CardIndex::build(cards)), ["Divine", "Dragon", "Zombie", "aqua"]);
     }
 
     /// Everything a press can ask, in words.

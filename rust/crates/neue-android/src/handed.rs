@@ -1,7 +1,7 @@
 //! What Android hands the activity from outside (R5.3): the companion's shortcut, a deck file another app opens, and what
 //! the screen is asked for. Java keeps what it was handed here until the app's thread takes it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
@@ -9,6 +9,8 @@ use neue_core::motion::lean_pose::LeanPose;
 
 use crate::lean::Lean;
 use crate::platform;
+use crate::short::Short;
+use crate::turns::Size;
 
 /// The companion's shortcut was pressed, or the walk asked as it does: open it once.
 static COMPANION: AtomicBool = AtomicBool::new(false);
@@ -41,6 +43,20 @@ pub fn device(font_scale: f32, name: String) {
 /// The system's text size and the device's name, when Java said them since this was last asked.
 pub fn take_device() -> Option<(f32, String)> {
     DEVICE.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
+/// How short of memory Android said it is, since the app's thread last looked: the worst of it, 0 for not.
+static SHORT: AtomicI32 = AtomicI32::new(0);
+
+/// `Rust.trim(level)`: `ComponentCallbacks2`'s level.
+pub fn trim(level: i32) {
+    SHORT.fetch_max(level, Ordering::SeqCst);
+    platform::wake();
+}
+
+/// How short of memory Android said it is since this was last asked, where it did.
+pub fn take_short() -> Option<Short> {
+    Short::of(SHORT.swap(0, Ordering::SeqCst))
 }
 
 /// `Rust.companion()`.
@@ -98,10 +114,44 @@ pub fn take_still() -> Option<bool> {
     STILL.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
-/// How the screen may turn before the settings are read, on a touch device `smallest` dp across at its smallest
-/// (`MainActivity.applyOrientation(null)`): upright on a phone, lying down on a tablet.
-pub fn first_way(smallest: f32) -> &'static str {
-    ScreenOrientation::resolve(None, FormFactor::of_smallest_width(smallest, true), false).key()
+/// What the device is by its own size, where Java said it.
+static FORM: Mutex<Option<FormFactor>> = Mutex::new(None);
+
+/// `Rust.size(…)`: how large the display is. The app's thread is woken where that makes the device another.
+pub fn sized(size: Size) {
+    let form = size.form();
+    if form.is_some() && std::mem::replace(&mut *FORM.lock().unwrap_or_else(PoisonError::into_inner), form) != form {
+        platform::wake();
+    }
+}
+
+/// What the device is, where it is known.
+pub fn form() -> Option<FormFactor> {
+    *FORM.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How the screen may turn before the settings are read (`MainActivity.applyOrientation(null)`): upright on a phone, lying down
+/// on a tablet, and upright where nothing is known of it.
+pub fn first_way() -> &'static str {
+    ScreenOrientation::resolve(None, form().unwrap_or(FormFactor::Phone), false).key()
+}
+
+/// The device came on to a network, since the app's thread last looked; and whether that thread waits for one, with cards on the
+/// screen whose pictures failed and somebody there.
+static ON_NETWORK: AtomicBool = AtomicBool::new(false);
+pub static MISSES: AtomicBool = AtomicBool::new(false);
+
+/// `Rust.network()`: the device is on a network. The app's thread sleeps on unless it waits for one.
+pub fn network() {
+    ON_NETWORK.store(true, Ordering::SeqCst);
+    if MISSES.load(Ordering::SeqCst) {
+        platform::wake();
+    }
+}
+
+/// Whether the device came on to a network since this was last asked.
+pub fn take_network() -> bool {
+    ON_NETWORK.swap(false, Ordering::SeqCst)
 }
 
 /// What the screen is asked for (`MainActivity`'s `applyOrientation`, `keepsScreenOn` and the bars' ink), as the Java

@@ -128,6 +128,26 @@ class OperatorServerTest {
         assertTrue(desk.calls.any { it.tool == "initialize" })
     }
 
+    /** A campaign leaves a log a unit, and a listing is asked for all night: what was last written before the ends told is not read. */
+    @Test
+    fun theLastEndsAreReadFromTheLogsLastWritten() {
+        fun log(crew: String, written: Long, ended: Long) {
+            val f = java.io.File(desk.data, "ai/crews/$crew/log-1.jsonl").apply { parentFile.mkdirs() }
+            f.writeText(
+                """{"seq":1,"at":1,"from":"x","kind":"spawned","text":"Work","role":"worker","parent":"root"}""" + "\n" +
+                    """{"seq":2,"at":$ended,"from":"x","kind":"ended","state":"failed","text":"Late"}""" + "\n",
+            )
+            f.setLastModified(written)
+        }
+        java.io.File(desk.data, "ai/crews").deleteRecursively()
+        for (n in 1L..30L) log("m%02d".format(n), n * 10_000 + 5_000, n * 10_000)
+        // No log can hold an end later than itself: one that says so was not opened.
+        log("m00", 5_000, 900_000)
+        fun ends(input: String) = Regex("crew (m\\d+)").findAll(text(call(OperatorTools.RUNS, input)).substringAfter("Ends lately:")).map { it.groupValues[1] }.toList()
+        assertEquals((30 downTo 21).map { "m$it" }, ends("{}"))
+        assertEquals((30 downTo 26).map { "m$it" }, ends("""{"brief":true}"""))
+    }
+
     @Test
     fun everyToolAnswers() {
         assertTrue("conn-1: anthropic" in text(call(OperatorTools.STATUS)))

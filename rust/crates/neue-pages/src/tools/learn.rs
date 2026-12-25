@@ -28,10 +28,8 @@ use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 use neue_store::decks;
 
-use super::crews::Drafting;
 use super::decks::stored;
-use super::policy::SWARM;
-use super::{Answer, Desk, Group, Reply, brain, files, units};
+use super::{Answer, Desk, Group, Reply, brain, crews, files, units};
 use crate::effects;
 use crate::library::now;
 use crate::mapper::Mappers;
@@ -43,10 +41,16 @@ use crate::work::{Asked as Stop, Came, Work};
 /// The learning tools.
 pub(super) struct Learn;
 
+/// `Swarms.UNCHECKABLE_HERE`: the entries no unit can run a check of.
+const UNCHECKABLE: [Kind; 2] = [Kind::Decision, Kind::Ruling];
+
+/// The Heavy Swarm unit that asks; none for everybody else.
+type Unit<'a> = Option<&'a Arc<dyn crews::Unit>>;
+
 /// A refusal in words, or what broke down.
 type Said = Result<Answer, String>;
 
-/// `Swarms.ORPHAN`: a Heavy Swarm unit whose campaign is not at work here.
+/// `Swarms.ORPHAN`: a Heavy Swarm crew with no unit at work here.
 const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
 
 pub(crate) const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
@@ -60,17 +64,8 @@ impl Group for Learn {
         if name == "replay_library" {
             return Some(replays(desk.app, i).into());
         }
-        // A Heavy Swarm unit's writes are drafts, and it reads what is kept with its own drafts on top; one with no unit at work
-        // here does nothing. Its deck is its own, whatever deck is open.
-        if desk.caller.agent.as_ref().is_some_and(|a| a.crew.starts_with(SWARM)) {
-            let Some(unit) = desk.unit.clone() else { return Some(Answer::fail(ORPHAN).into()) };
-            let named = trimmed(i, "deck_id").filter(|id| *id != "open");
-            if named.is_some_and(|id| id != unit.deck()) {
-                let why = format!("This unit studies {} alone.", deck_name(desk.app, unit.deck()));
-                return Some(Answer::fail(why).into());
-            }
-            let of = unit.deck().to_string();
-            return Some(answered(desk, &of, (name, i), Some(&unit)));
+        if desk.caller.agent.as_ref().is_some_and(|a| a.crew.starts_with("swarm-")) {
+            return Some(of_a_unit(desk, name, i));
         }
         // A course's study keeps to its own deck, whatever deck it names.
         let study = desk.caller.study.as_ref().map(|s| s.deck.clone());
@@ -78,21 +73,37 @@ impl Group for Learn {
         let Some(of) = study.or(named).or_else(|| in_view(desk)) else {
             return Some(Answer::fail("No deck in view: open one, or name it with deck_id.").into());
         };
-        Some(answered(desk, &of, (name, i), None))
+        let of = of.as_str();
+        let app = &mut *desk.app;
+        Some(match name {
+            "playbook_search" => search(app, of, i, None).into(),
+            "playbook_read" => read(app, of, &tool_spec::strings(i, "ids"), None).into(),
+            "playbook_write" => write(desk, of, i, None).into(),
+            "playbook_check" => check(app, of, &tool_spec::strings(i, "ids"), None),
+            "playbook_gaps" => gaps(app, of).into(),
+            "course_search" => course_search(app, of, i).into(),
+            _ => course_open(app, of, i).into(),
+        })
     }
 }
 
-/// What a tool of the deck `of` answers, asked by `unit` where a Heavy Swarm unit asks.
-fn answered(desk: &mut Desk<'_>, of: &str, (name, i): (&str, &Object), unit: Option<&Arc<dyn Drafting>>) -> Reply {
-    let app = &mut *desk.app;
+/// A Heavy Swarm crew's call: its writes are its unit's drafts, and it reads what is kept with its own drafts on top. A crew with
+/// no unit at work here writes nothing at all. Its deck is its unit's, whatever deck is open.
+fn of_a_unit(desk: &mut Desk<'_>, name: &str, i: &Object) -> Reply {
+    let unit = desk.caller.agent.as_ref().and_then(|agent| agent.unit.clone());
+    let Some(unit) = unit.filter(|_| desk.prefs().heavy_swarm) else { return Answer::fail(ORPHAN).into() };
+    let of = unit.deck();
+    if trimmed(i, "deck_id").is_some_and(|named| named != "open" && named != of) {
+        return Answer::fail(format!("This unit studies {} alone.", deck_name(desk.app, of))).into();
+    }
     match name {
-        "playbook_search" => search(app, of, i, unit).into(),
-        "playbook_read" => read(app, of, &tool_spec::strings(i, "ids"), unit).into(),
-        "playbook_write" => write(desk, of, i, unit).into(),
-        "playbook_check" => check(app, of, &tool_spec::strings(i, "ids"), unit),
-        "playbook_gaps" => gaps(app, of).into(),
-        "course_search" => course_search(app, of, i).into(),
-        _ => course_open(app, of, i).into(),
+        "playbook_search" => search(desk.app, of, i, Some(&unit)).into(),
+        "playbook_read" => read(desk.app, of, &tool_spec::strings(i, "ids"), Some(&unit)).into(),
+        "playbook_write" => write(desk, of, i, Some(&unit)).into(),
+        "playbook_check" => check(desk.app, of, &tool_spec::strings(i, "ids"), Some(&unit)),
+        "playbook_gaps" => gaps(desk.app, of).into(),
+        "course_search" => course_search(desk.app, of, i).into(),
+        _ => course_open(desk.app, of, i).into(),
     }
 }
 
@@ -115,7 +126,11 @@ fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
 /// `learningDeck`: the deck Ai plays at the table, else the builder's.
 pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
     let at_table = desk.mode() == Some(neue_core::ai::chat::MODE_DUEL);
-    let app = &mut *desk.app;
+    deck_in_view(desk.app, at_table)
+}
+
+/// The same, with whether the conversation is the duel's own.
+pub(super) fn deck_in_view(app: &mut App, at_table: bool) -> Option<String> {
     let seated = at_table.then(|| {
         app.with(|duels: &mut Duels, app| {
             let g = duels.game.as_ref()?;
@@ -175,6 +190,19 @@ pub(crate) fn view(app: &App, deck: &str) -> Option<Playbook> {
     Some(playbook_edits::unprove_stale(&book, &prints))
 }
 
+/// `view(deck, unit)`: what a unit reads, its own drafts on top and never another unit's.
+fn seen(app: &App, deck: &str, unit: Unit<'_>) -> Option<Playbook> {
+    let book = view(app, deck)?;
+    Some(unit.map_or_else(|| book.clone(), |unit| unit.overlay(&book)))
+}
+
+/// The entries a unit was shown, kept on its draft.
+fn shown(app: &App, deck: &str, unit: Unit<'_>, ids: &[String], book: &Playbook) {
+    if let Some(unit) = unit {
+        unit.saw(ids, &kept(app, deck).unwrap_or_else(|| book.clone()));
+    }
+}
+
 const KINDS: [Kind; 6] = [Kind::Line, Kind::Decision, Kind::Card, Kind::Matchup, Kind::Principle, Kind::Ruling];
 
 fn count(book: &Playbook, kind: Kind) -> usize {
@@ -185,14 +213,8 @@ fn wrapped(app: &App, deck: &str, text: &str) -> String {
     untrusted::wrap(&format!("the playbook for {}", deck_name(app, deck)), text)
 }
 
-/// What a unit reads: the kept playbook with its own drafts on top, never another unit's.
-fn seen_by(app: &App, deck: &str, unit: Option<&Arc<dyn Drafting>>) -> Option<Playbook> {
-    let book = view(app, deck)?;
-    Some(unit.map_or_else(|| book.clone(), |unit| unit.overlay(&book)))
-}
-
-fn search(app: &App, deck: &str, i: &Object, unit: Option<&Arc<dyn Drafting>>) -> Answer {
-    let Some(book) = seen_by(app, deck, unit) else { return Answer::fail(UNREADABLE) };
+fn search(app: &App, deck: &str, i: &Object, unit: Unit<'_>) -> Answer {
+    let Some(book) = seen(app, deck, unit) else { return Answer::fail(UNREADABLE) };
     let (name, done) = (deck_name(app, deck), "Searched the playbook");
     if book.entries.is_empty() {
         let said = format!("The playbook for {name} is empty: nothing has been learned into it yet.");
@@ -221,10 +243,7 @@ fn search(app: &App, deck: &str, i: &Object, unit: Option<&Arc<dyn Drafting>>) -
     let counts = KINDS.map(|kind| (count(&book, kind), kind.word())).into_iter().filter(|(n, _)| *n > 0);
     let counts = counts.map(|(n, word)| format!("{n} {word}s")).collect::<Vec<_>>().join(", ");
     let end = page.from + page.hits.len();
-    if let Some(unit) = unit {
-        let ids: Vec<String> = page.hits.iter().map(|hit| hit.play.id.clone()).collect();
-        unit.saw(&ids, kept(app, deck).as_ref().unwrap_or(&book));
-    }
+    shown(app, deck, unit, &page.hits.iter().map(|hit| hit.play.id.clone()).collect::<Vec<_>>(), &book);
     let more = if end < page.total {
         format!("\n({} more: playbook_search again with from = {end}.)", page.total - end)
     } else {
@@ -241,14 +260,12 @@ fn search(app: &App, deck: &str, i: &Object, unit: Option<&Arc<dyn Drafting>>) -
     Answer::ok(said, format!("{done}: {} found", page.total))
 }
 
-fn read(app: &App, deck: &str, ids: &[String], unit: Option<&Arc<dyn Drafting>>) -> Answer {
-    let Some(book) = seen_by(app, deck, unit) else { return Answer::fail(UNREADABLE) };
+fn read(app: &App, deck: &str, ids: &[String], unit: Unit<'_>) -> Answer {
+    let Some(book) = seen(app, deck, unit) else { return Answer::fail(UNREADABLE) };
     if ids.is_empty() {
         return Answer::fail("Name the entries to read (ids from playbook_search).");
     }
-    if let Some(unit) = unit {
-        unit.saw(&ids[..ids.len().min(20)], kept(app, deck).as_ref().unwrap_or(&book));
-    }
+    shown(app, deck, unit, &ids[..ids.len().min(20)], &book);
     let one = |id: &String| {
         book.entry(id).map_or_else(|| format!("No entry {id}."), |play| playbook_search::render(play, false))
     };
@@ -412,13 +429,14 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
     Ok(Reader { app, near, decks, run })
 }
 
-fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Option<&Arc<dyn Drafting>>) -> Said {
+fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     let no = |why: &str| Ok(Answer::fail(why));
-    let Some(kept) = kept(desk.app, of) else { return no(UNREADABLE) };
-    let book = unit.map_or_else(|| kept.clone(), |unit| unit.overlay(&kept));
+    let Some(stored) = kept(desk.app, of) else { return no(UNREADABLE) };
+    let book = unit.map_or_else(|| stored.clone(), |unit| unit.overlay(&stored));
     let at = now();
     let mut notes: Vec<String> = Vec::new();
     let op = tool_spec::string(i, "op");
+    // Merging and removing are the person's and Sleep's, never a campaign's.
     if unit.is_some() && matches!(op, Some("merge" | "remove")) {
         return no(
             "A Heavy Swarm unit adds and updates entries; merging and removing are left to the person and Sleep.",
@@ -476,7 +494,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Option<&Arc<dyn Drafti
         said += &format!("\n{note}");
     }
     if let Some(unit) = unit {
-        return drafted(unit, (&kept, &out.book, &out.changed), &said_by, &said);
+        return drafted(unit, &stored, &out, &said_by, at, &said);
     }
     save(desk.app, &out.book)?;
     let did = match &out.said[..] {
@@ -487,37 +505,41 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Option<&Arc<dyn Drafti
     Ok(Answer::ok(said, did))
 }
 
-/// What a unit wrote put into its draft, and never the playbook: what its numbers rest on is kept with it, as the host saw it.
+/// A unit's write: drafted, never saved, and what its numbers rest on kept with the draft.
 fn drafted(
-    unit: &Arc<dyn Drafting>,
-    (kept, after, changed): (&Playbook, &Playbook, &[String]),
+    unit: &Arc<dyn crews::Unit>,
+    stored: &Playbook,
+    out: &playbook_edits::Outcome,
     said_by: &[evidence::Source],
+    at: i64,
     said: &str,
 ) -> Said {
-    let entries = || changed.iter().filter_map(|id| after.entry(id));
-    // `Swarms.UNCHECKABLE_HERE`: the gates want a run of these before a Keep, and no unit holds one.
-    if let Some(p) = entries().find(|p| matches!(p.kind, Kind::Decision | Kind::Ruling)) {
+    let written = || out.changed.iter().filter_map(|id| out.book.entry(id));
+    // A decision or a ruling needs a check before its Keep that no unit can run: refused here with why, rather than drafted only
+    // to be refused.
+    if let Some(p) = written().find(|p| UNCHECKABLE.contains(&p.kind)) {
         return Ok(Answer::fail(format!(
-            "Not drafted \u{2014} {} is a {}, and a Heavy Swarm unit cannot run its check yet, so it would never be kept. Write \
-             it as a line (checked with playbook_check), a card note or a principle.",
+            "Not drafted \u{2014} {} is a {}, and a Heavy Swarm unit cannot run its check yet, so it would never be kept. Write it \
+             as a line (checked with playbook_check), a card note or a principle.",
             p.id,
             p.kind.word()
         )));
     }
-    let proofs: Vec<_> = entries()
-        .filter_map(|p| match evidence::judge(&text(p), said_by, "", now(), &[], &|_| false) {
-            Judged::Proved(proven) => Some(proven.proofs),
-            _ => None,
-        })
-        .flatten()
-        .collect();
+    let proved = written().filter_map(|p| match evidence::judge(&text(p), said_by, "", at, &[], &|_| false) {
+        Judged::Proved(proven) => Some(proven.proofs),
+        _ => None,
+    });
+    let proofs: Vec<_> = proved.flatten().collect();
     let rests = |s: &&evidence::Source| proofs.iter().any(|p| p.tool == s.tool && p.input == s.input);
-    let evidence: Vec<evidence::Source> = said_by.iter().filter(rests).cloned().collect();
-    unit.drafted(kept, after, changed, &evidence)?;
-    let word = if changed.len() == 1 { "entry" } else { "entries" };
-    let more =
-        "(A draft for the advisor's Keep: it is not in the playbook until kept. Check each line with playbook_check.)";
-    Ok(Answer::ok(format!("{said}\n{more}"), format!("Drafted {} playbook {word}", changed.len())))
+    let rests: Vec<_> = said_by.iter().filter(rests).cloned().collect();
+    unit.drafted(stored, &out.book, &out.changed, &rests)?;
+    let word = if out.changed.len() == 1 { "entry" } else { "entries" };
+    Ok(Answer::ok(
+        format!(
+            "{said}\n(A draft for the advisor's Keep: it is not in the playbook until kept. Check each line with playbook_check.)"
+        ),
+        format!("Drafted {} playbook {word}", out.changed.len()),
+    ))
 }
 
 // ---- checked on the written effects ------------------------------------------------------------------------------------
@@ -551,15 +573,11 @@ pub(crate) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
 }
 
 /// The lines of `asked` made ready to be followed; or why they cannot be, in words.
-pub(crate) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
-    lines_of(app, deck, asked, None)
-}
-
-fn lines_of(
+pub(crate) fn lines(
     app: &App,
     deck: &str,
     asked: Vec<String>,
-    unit: Option<&Arc<dyn Drafting>>,
+    unit: Unit<'_>,
 ) -> Result<Result<Lines, String>, String> {
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
     let book = unit.map_or_else(|| book.clone(), |unit| unit.overlay(&book));
@@ -597,7 +615,7 @@ pub(crate) fn follow(lines: Lines, (kit, pool): (&GoldfishKit, &CardIndex), stop
     lines.plays.into_iter().map(|(id, play)| (id, play.map(one))).collect()
 }
 
-fn check(app: &mut App, deck: &str, ids: &[String], unit: Option<&Arc<dyn Drafting>>) -> Reply {
+fn check(app: &mut App, deck: &str, ids: &[String], unit: Unit<'_>) -> Reply {
     let mut asked: Vec<String> = Vec::new();
     for id in ids.iter().map(|id| kotlin::trim(id)).filter(|id| !id.is_empty()) {
         if !asked.iter().any(|had| kotlin::lowercase(had) == kotlin::lowercase(id)) {
@@ -612,60 +630,18 @@ fn check(app: &mut App, deck: &str, ids: &[String], unit: Option<&Arc<dyn Drafti
     if asked.len() > most {
         return no(format!("At most {most} lines a call: check {} first.", asked[..most].join(", ")));
     }
-    let lines = match lines_of(app, deck, asked, unit) {
+    let lines = match lines(app, deck, asked, unit) {
         Ok(Ok(lines)) => lines,
         Ok(Err(why)) => return no(why),
         Err(why) => return Reply::Threw(why),
     };
-    let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
+    let (deck, print, unit) = (deck.to_string(), lines.deck.fingerprint.clone(), unit.cloned());
     let run = move |stop: &Stop| {
         let pool = lines.cards.clone();
         let kit = effects::kit(lines.root.as_ref(), &pool);
         follow(lines, (&kit, &pool), stop)
     };
-    let unit = unit.cloned();
-    away(app, "lines checked", run, move |app, ran| match &unit {
-        Some(unit) => ran_by(app, unit, &print, &ran).into(),
-        None => proved(app, &deck, &print, &ran).into(),
-    })
-}
-
-/// A unit's runs kept beside its draft, and never on a stored entry: the store's own is run at its Keep.
-fn ran_by(app: &App, unit: &Arc<dyn Drafting>, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
-    let deck = deck_of(app, unit.deck())?;
-    let moved = deck.map(|d| super::decks::print(&app.builder.cards, &d)).as_deref() != Some(print);
-    let (mut said, mut verified) = (Vec::new(), 0);
-    for (id, ran) in ran {
-        let Some((play, verdict, words, check)) = ran else {
-            said.push(format!("No entry {id}."));
-            continue;
-        };
-        said.push(words.clone());
-        let ok = matches!(verdict, Verdict::Verified(_));
-        verified += usize::from(ok);
-        if !moved {
-            unit.ran(play, (ok, verdict_word(verdict), words), check.clone(), now())?;
-        }
-    }
-    if moved {
-        said.push(DECK_MOVED.into());
-    }
-    let s = if ran.len() == 1 { "" } else { "s" };
-    let did = format!("Checked {} drafted line{s} on the engine: {verified} verified", ran.len());
-    Ok(Answer::ok(said.join("\n"), did))
-}
-
-/// What a run came to in a word, as a draft keeps it.
-fn verdict_word(v: &Verdict) -> &'static str {
-    match v {
-        Verdict::Verified(_) => "verified",
-        Verdict::Stopped { .. } => "stopped",
-        Verdict::Undecided { .. } => "undecided",
-        Verdict::NotDecidable { .. } => "notdecidable",
-        Verdict::Unread { .. } => "unread",
-        Verdict::Warned { .. } => "warned",
-        Verdict::Leans { .. } => "leans",
-    }
+    away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran, unit.as_ref()).into())
 }
 
 /// `does` on a thread of its own, which stops as the call is let go of; then what it found, on the window's.
@@ -693,9 +669,22 @@ pub(super) fn away<T: Send + 'static>(
     }))
 }
 
+/// A verdict's own name, as a draft keeps it.
+fn word(verdict: &Verdict) -> &'static str {
+    match verdict {
+        Verdict::Verified(_) => "verified",
+        Verdict::Stopped { .. } => "stopped",
+        Verdict::Undecided { .. } => "undecided",
+        Verdict::NotDecidable { .. } => "notdecidable",
+        Verdict::Unread { .. } => "unread",
+        Verdict::Warned { .. } => "warned",
+        Verdict::Leans { .. } => "leans",
+    }
+}
+
 /// What each run proved kept on its entry: the playbook and the deck read again first, so what changed while it ran is never
-/// written over.
-pub(crate) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
+/// written over. A unit's are kept beside its draft, never on a stored entry.
+pub(crate) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)], unit: Unit<'_>) -> Said {
     let Some(before) = kept(app, deck) else { return Ok(Answer::fail(UNREADABLE)) };
     let moved = deck_of(app, deck)?.map(|d| super::decks::print(&app.builder.cards, &d)).as_deref() != Some(print);
     let (mut said, mut after, mut verified) = (Vec::new(), before.clone(), 0);
@@ -720,10 +709,17 @@ pub(crate) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<
     if moved {
         said.push(DECK_MOVED.into());
     }
+    let s = if ran.len() == 1 { "" } else { "s" };
+    if let Some(unit) = unit {
+        for (play, verdict, words, check) in ran.iter().filter_map(|(_, ran)| ran.as_ref()).filter(|_| !moved) {
+            unit.ran(play, word(verdict), words, check.clone(), now())?;
+        }
+        let did = format!("Checked {} drafted line{s} on the engine: {verified} verified", ran.len());
+        return Ok(Answer::ok(said.join("\n"), did));
+    }
     if after != before {
         save(app, &after)?;
     }
-    let s = if ran.len() == 1 { "" } else { "s" };
     let did = format!("Checked {} line{s} on the engine: {verified} verified", ran.len());
     Ok(Answer::ok(said.join("\n"), did))
 }

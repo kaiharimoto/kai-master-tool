@@ -10,6 +10,8 @@ mod app_hands;
 mod app_window;
 mod apps;
 mod avatar;
+pub(crate) use avatar::wears;
+pub(crate) use phone::face_home;
 pub mod boards;
 mod browser;
 mod desktop;
@@ -118,7 +120,7 @@ const DOCK: &str = "world:dock:";
 /// A row of the phone's switcher, and what closes it.
 const ROW: &str = "world:row:";
 const LEAVE: &str = "world:leave:";
-const AVATAR: &str = "world:avatar";
+const AVATAR: &str = crate::ai::face::IN_THE_WORLD;
 const FILE: &str = "world:file:";
 const NEW_FILE: &str = "world:files:new";
 const RUN: &str = "world:editor:run";
@@ -808,9 +810,9 @@ fn scrolled_to(app: &mut App, list: &str, at: f32, to: f32) -> bool {
     moves
 }
 
-/// Says that Ai is not here to be asked yet.
+/// Says that the window was given nobody to ask.
 fn asks(app: &mut App) {
-    app.missing(crate::pages::duel::ai_name(app).to_string().as_str());
+    app.note(format!("{} cannot be asked from this window.", crate::pages::duel::ai_name(app)));
 }
 
 /// The keys only the desktop itself hears, with nothing in front: the arrows walk its icons, Enter opens the one picked. Whether

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.evidence
 
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -231,7 +232,7 @@ object Evidence {
         val calls = turns.flatMap { it.toolUses }.associateBy { it.id }
         return turns.flatMap { t ->
             when {
-                t.isToolResults -> t.toolResults.filter { !it.isError }.flatMap { r ->
+                t.isToolResults -> t.toolResults.filter { !it.isError }.map { it.copy(content = KnowledgeReach.without(it.content)) }.flatMap { r ->
                     val call = calls[r.id]
                     val name = r.name.removePrefix("mcp__neue__")
                     val input = call?.input?.toString().orEmpty()

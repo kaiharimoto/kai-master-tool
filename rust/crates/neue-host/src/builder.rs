@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::library::deck_library::starting_deck;
 use neue_core::model::deck::Deck;
 use neue_pages::banlists;
 use neue_pages::builder::{BuilderState, Preferences};
@@ -108,19 +109,22 @@ fn from_scene(folder: &Path) -> Result<App, String> {
     })
 }
 
-/// The preview's own pool, its settings and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
+/// The preview's own pool, its settings and the deck it opens with, or an empty deck.
 fn from_own() -> Result<App, String> {
     from_root(&DataRoot::open().map_err(|why| format!("the data folder cannot be used: {why}"))?)
 }
 
-/// The pool, settings and last deck kept in `root`.
+/// The pool, the settings and the deck to open with, kept in `root`.
 fn from_root(root: &DataRoot) -> Result<App, String> {
     let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
     let classic = neue_store::prefs::classic_ui(&connection).map_err(|why| why.to_string())?.value;
-    let (deck, name, extended, id) = match decks.into_iter().next() {
+    // The deck the person made their default, else the one saved last (`StartingDeck`).
+    let entries: Vec<_> = decks.iter().map(|deck| deck.entry.clone()).collect();
+    let first = starting_deck(&entries, stored.default_deck_id.as_deref()).map(String::from);
+    let (deck, name, extended, id) = match decks.into_iter().find(|deck| Some(&deck.entry.id) == first.as_ref()) {
         Some(stored) => (stored.entry.deck, stored.entry.name, stored.extended, Some(stored.entry.id)),
         None => (Deck::default(), UNTITLED.to_string(), None, None),
     };

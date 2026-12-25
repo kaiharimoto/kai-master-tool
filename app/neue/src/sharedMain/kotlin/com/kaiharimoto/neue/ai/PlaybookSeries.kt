@@ -50,6 +50,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
 
     private var job: Job? = null
     private var stopping = false
+    private var runDeck = ""
 
     /**
      * W.4's `prior` arm: [priorPackage] names a package of the deck's code library whose answer is the other seat's chance of
@@ -159,6 +160,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
 
     private fun launchRun(deck: String, p: PlayerSeries.Plan, usePrior: Boolean, done: (suspend (PlayerSeries.Verdict?, String?) -> Unit)?) {
         running = true
+        runDeck = deck
         swarmRun = false
         stopping = false
         played = 0
@@ -196,7 +198,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
                 // A declared run stopped by the switch writes nothing of its own either (§17).
                 if (done != null && stopping) return@launch
                 if (v == null) problem = "Stopped before every deal was played: no verdict, and none is ever made from part of a run."
-                else withContext(Dispatchers.IO + NonCancellable) {
+                else if (h.webs.stored(deck) != null) withContext(Dispatchers.IO + NonCancellable) {
                     // Kept with the deck's print: a pass offers "Use it at the table" for this version alone (the review of f).
                     val print = Ledger.fingerprint(d, index::byId)
                     val was = record(deck)
@@ -218,6 +220,11 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
 
     fun stop() {
         stopping = true
+    }
+
+    /** The deck [deck] was deleted (B342): a run of it stops, and nothing is kept of it. */
+    internal fun deckGone(deck: String) {
+        if (running && runDeck == deck) stopping = true
     }
 
     /**

@@ -55,10 +55,10 @@ pub trait Runs: Follows {
     fn swarm(&self) -> Option<&dyn Swarm>;
 }
 
-/// Said to a phone that would start what this version cannot run yet.
-pub const NOT_YET: &str = "Swarms do not run in this version yet: start it from the app you have now.";
+/// Said to a phone that would start what a window with no crews of its own cannot run.
+pub const NOT_YET: &str = "This window was given nothing to run a swarm with.";
 
-/// A desk whose version runs no crews.
+/// A desk that was given no crews.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoneRuns;
 
@@ -67,7 +67,7 @@ impl Follows for NoneRuns {
         Err(NOT_YET.to_string())
     }
 
-    /// Nothing of this version writes a book beside the person's own hand, which asks for the undo.
+    /// Nothing here writes a book beside the person's own hand, which asks for the undo.
     fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
         step();
     }

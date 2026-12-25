@@ -196,14 +196,32 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        let mut out = took(&hashed(&out)).replace(&self.today, "<today>");
-        // Today's name beside its date, as Ai is told it.
-        for name in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] {
-            out = out.replace(&format!("<today> ({name})"), "<today> (<its name>)");
-        }
-        let out = out.replace(&legality::readable(&self.today), "<the day>");
+        let out =
+            took(&hashed(&out)).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let out = weekday(&out);
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
+}
+
+/// `text` with the day of the week beside today's date left out, as a conversation's context has it.
+fn weekday(text: &str) -> String {
+    const TODAY: &str = "<today> (";
+    let mut parts = text.split(TODAY);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        out += TODAY;
+        let rest = part.split_once(')').filter(|(day, _)| {
+            let letters = day.strip_suffix("day").unwrap_or_default();
+            letters.starts_with(|c: char| c.is_ascii_uppercase())
+                && letters[1..].bytes().all(|b| b.is_ascii_lowercase())
+                && letters.len() > 1
+        });
+        match rest {
+            Some((_, rest)) => out = out + "<weekday>)" + rest,
+            None => out += part,
+        }
+    }
+    out
 }
 
 /// `text` with the hashes Ai's packages are let in by left out: each is of a file that says when it was written.

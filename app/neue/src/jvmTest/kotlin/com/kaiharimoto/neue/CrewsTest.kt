@@ -468,6 +468,25 @@ class CrewsTest {
         assertEquals(20, stored.profile.budget.minutes)
     }
 
+    /** B753: a yes goes with the schedule it was to. The same one brought back by a sync, unchanged, asks again; another's stays. */
+    @Test
+    fun aDeletedScheduleThatComesBackRunsOnlyAfterANewYes() = runBlocking {
+        val h = TestHolders.make(scope)
+        val sched = h.ai.crews.schedules
+        fun made(id: String) = Schedule(id = id, brief = "check the field", profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = Schedules.HOUR, desk = sched.desk, createdAt = 0)
+        // The folder is every test's: what another left there goes first.
+        h.ai.files.write(Schedules.PATH, Schedules.write(emptyList()))
+        h.ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(emptyMap()))
+        val both = listOf(made("gone"), made("stays"))
+        both.forEach { sched.add(it) }
+        assertTrue(both.all(sched::runsHere))
+        sched.delete("gone")
+        assertEquals(listOf("stays"), sched.read().map { it.id })
+        h.ai.files.write(Schedules.PATH, Schedules.write(both))
+        assertEquals(listOf(false, true), sched.read().map(sched::runsHere))
+        assertEquals(setOf("stays"), Schedules.readConfirmed(h.ai.files.read(Schedules.CONFIRMED_PATH)).keys)
+    }
+
     /**
      * O.2c: the desk's clock runs what is due here — each run a new conversation with its crew — never a schedule made on
      * another desk (or one that arrived by sync), and skips a run while the last crew still works.

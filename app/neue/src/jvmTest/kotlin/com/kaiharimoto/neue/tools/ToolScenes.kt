@@ -180,7 +180,7 @@ internal class Said(private val whole: File?, private val near: Boolean, private
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> if (OWN.matches(m.value) && m.value !in own && !m.value.startsWith("wm")) m.value else ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
         val hashless = HASHED.replace(named, "\"<hash>\"")
-        return MOMENT.replace(MAPPED.replace(if (timed) TOOK.replace(hashless, "$1<n>") else hashless, "$1<n>"), "<ms>").replace(today, "<today>").replace(WEEKDAY, "<today> (<its name>)").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        return MOMENT.replace(MAPPED.replace(if (timed) TOOK.replace(hashless, "$1<n>") else hashless, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").replace(WEEKDAY, "<today> (<weekday>)").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -202,9 +202,9 @@ internal class Said(private val whole: File?, private val near: Boolean, private
         val MAPPED = Regex("""(engine moves in )[\d.]+(?= s\b)""")
         /** The hash a package of Ai's is let in by: of its file, which says when it was written. */
         val HASHED = Regex(""""[0-9a-f]{64}"(?=:\s*\{\s*"gates")""")
+        /** The day of the week beside today's date, as a conversation's context has it. */
+        val WEEKDAY = Regex("""<today> \([A-Z][a-z]+day\)""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
-        /** Today's name beside its date, as Ai is told it: a text that holds it is the same on every day of the week. */
-        val WEEKDAY = Regex("""<today> \((?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\)""")
     }
 }
 
