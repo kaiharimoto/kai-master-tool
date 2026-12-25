@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 04:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 04:10 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
@@ -19,7 +19,9 @@ Written 2026-12-23, last on 25 December at 04:30 UTC. The brief is `docs/harness
 - **r72a-decks** `c7227a3e2`: not yet (Siding's Back leaves Format on another web). `3313f3ba1`, Prep in Kotlin: yes.
 - **release-prep/installs** `901cd7614` and `5c0a32309`: yes for the desk; Android by reading.
 - **bb350779e fails a test alone**: `lounge_guest` `a_friend_comes_in_…`: M on a friend's page speaks of a microphone since the duel's came in.
-- **For the lead to settle**: whether a player cut off for over three minutes may sit down again (`4fd81f53a` lets them; 18:11's word did not).
+- **A player cut off for over three minutes** may sit down again (`4fd81f53a`): the lead's decision of 25 December, against the pick told at 18:11;
+  kai is to be told of it.
+- **Next**: r72a's Siding when it comes back; `usability/practice` B921 and B922; `r67b-apps` B10, B11 and B5.
 - Two tests here hold what no test saw: a closed window keeps what was half written, and who is told that their Lounge seat went.
 
 The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
