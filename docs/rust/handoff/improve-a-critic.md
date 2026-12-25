@@ -555,4 +555,6 @@ r64b's one way for a file to take another's place: yes to Rust's `e31486860` and
 
 r68a's B730 (`e2e581e80` with `5443d59fa`): yes, as a second reader; its Windows scripts job is still to be seen green. hunt/ai's B475, B476, B478 and B479 (`783cfec4f`, `1767563e8`, `62135393b`, `94a4a0f42`, `c01e8520c`, `f2cdf8392`): yes. Shoulds: Kotlin's `ClosingTest` passes without the line it is for, and two of Rust's lines are asked by no test.
 
-Expected: r64b's mends of the three callers of `c93016c7f`.
+Round two of r64b's writing of files: yes to Kotlin's `c93016c7f` with `d6844ff99`, to Rust's `8193e3e81`, and to `cc11f98b1` (B79, B693). A should: a render whose place is held is deleted, though that is just when the person has the earlier video open.
+
+Expected: nothing.
