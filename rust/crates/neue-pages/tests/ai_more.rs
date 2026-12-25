@@ -412,7 +412,7 @@ fn a_phone_and_a_tablet_say_how_a_finger_sends() {
         (w.says("Tap Send to send"), w.says("Enter sends"), w.has("ai:photo"), w.has("ai:crew"))
     };
     assert_eq!(hint(PHONE, false), (true, false, false, false));
-    assert_eq!(hint(PHONE, true), (false, false, true, false), "a hint is shown whole or not at all");
+    assert_eq!(hint(PHONE, true), (true, false, true, false), "there is room for it, the words standing together");
     assert!(hint(TALL, false).1);
     let (mut w, _) = open((Form::Tablet, (2560, 1600), 1.0));
     w.go(PageId::Settings);
@@ -426,6 +426,34 @@ fn a_phone_and_a_tablet_say_how_a_finger_sends() {
     w.settled();
     assert!(!w.has("ai:crew") && !w.has("ai:seminar") && w.has("ai:photo"), "a crew and a seminar are the desk's");
     assert_eq!(tip(&w, "ai:photo"), "Take a photo for Ai to see");
+}
+
+/// On a phone with a camera the line under the box was wider than the screen, and Send was cut to "Se…" (B1032).
+#[test]
+fn the_word_that_sends_is_whole_on_the_narrowest_phone() {
+    let wide = |at, name: &str, busy: bool| {
+        let (mut w, _) = open(at);
+        w.hands.app.android = true;
+        show(&mut w, long(1));
+        if busy {
+            common::ai::send(&mut w, "Go");
+            w.click("ai:box");
+            w.typed("And then?");
+        }
+        w.settled();
+        let [left, _, right, _] = w.hands.page.press_at(name).expect("the word");
+        (right - left, w.has("ai:photo"))
+    };
+    // The tablet's panel is narrower still than the phone, and one as wide as the phone has room to spare without a camera.
+    for form in [Form::Phone { tall: true }, Form::Tablet] {
+        let size = if form == Form::Tablet { (1280, 800) } else { (360, 800) };
+        let roomy = if form == Form::Tablet { (2560, 1600) } else { (700, 1600) };
+        assert_eq!(wide((form, size, 1.0), "ai:send", false), wide((form, roomy, 1.0), "ai:send", false), "{form:?}");
+        for name in ["ai:queue", "ai:stop"] {
+            let (narrow, camera) = wide((form, size, 1.0), name, true);
+            assert!(narrow >= wide((form, roomy, 1.0), name, true).0 - 0.5 && !camera, "{form:?} {name}: {narrow}");
+        }
+    }
 }
 
 #[test]
