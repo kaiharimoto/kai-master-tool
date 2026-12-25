@@ -620,7 +620,8 @@ class Crews(private val ai: AiState) {
             val deadline = if (profileOf(agent.crew) != null) TRAY_DEADLINE_MS else null
             yes = if (deadline == null) row.answer.await() else withTimeoutOrNull(deadline) { row.answer.await() } ?: run {
                 val words = "No answer in ${deadline / 60_000} minutes to ${agent.label}'s question ${OneLine.quoted(title)}: taken as no."
-                DiagnosticLog.event("crew ${agent.crew}: $words")
+                // The log may be sent to somebody, and the question names what it is about (B1040): Claude at the desk hears it whole.
+                DiagnosticLog.event("crew ${agent.crew}: no answer in ${deadline / 60_000} minutes to a question of ${agent.label}: taken as no")
                 ai.h.operator.tell(OperatorInbox.NOTICE, words, listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
                 false
             }

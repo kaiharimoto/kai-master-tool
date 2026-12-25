@@ -16,6 +16,10 @@ object OperatorProbe {
 
     fun answer(nonce: String): String = "neue-desk:$nonce"
 
+    /** [words] of a check for the app's log, which may be sent to somebody (B1040): the person's own [hostname] is not in them. */
+    fun unnamed(words: String, hostname: String): String =
+        listOfNotNull(OperatorDoor.host(hostname), hostname.trim().ifEmpty { null }).distinct().fold(words) { w, at -> w.replace(at, "your hostname") }
+
     fun read(status: Int?, body: String?, error: String?, nonce: String, hostname: String, port: Int): LoungeProbe.Probe {
         val at = OperatorDoor.host(hostname) ?: hostname
         val route = "In Cloudflare, Networking › Tunnels › your tunnel › Routes › Add route › Published application: $at, Service URL http://localhost:$port."
