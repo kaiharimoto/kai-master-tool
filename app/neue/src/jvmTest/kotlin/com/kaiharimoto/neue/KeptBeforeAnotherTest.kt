@@ -121,7 +121,8 @@ class KeptBeforeAnotherTest {
         until { h.builder.deckId == null }
         h.builder.rename("Herons")
         h.builder.newDeck()
-        until { "Herons" in names() }
+        // The new deck there too, and not only this one in the library: what is typed before that is still this one's.
+        until { "Herons" in names() && h.builder.deckId == null }
         // One nobody named, or only looked at the name of, leaves nothing behind.
         h.builder.rename(" ")
         h.builder.newDeck()
