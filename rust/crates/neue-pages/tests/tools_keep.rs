@@ -150,7 +150,7 @@ fn damaged_reports_and_hypotheses_are_never_written_over() {
         (
             "reports/lanterns.json",
             "session_report",
-            r#"{"summary":"Read the list.","understanding":40,"playing":20,"mirror":10}"#,
+            r#"{"summary":"Read the list.","why":"One look.","understanding":40,"playing":20,"mirror":10}"#,
         ),
         ("brain/lanterns/hypotheses.json", "brain_hypothesis", r#"{"candidate":"c1","statement":"s","shows":"t"}"#),
     ] {
