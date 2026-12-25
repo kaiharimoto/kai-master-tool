@@ -583,7 +583,9 @@ class NeueState(
     /** What the inspector is showing: the hover, else the selection. */
     val inspected: Card? get() = hovered ?: selection?.card
 
-    private var loaded = false
+    /** Whether the stored settings are being read, and what was changed meanwhile: done again over them once they are there (B573). */
+    private var reading = false
+    private val early = mutableListOf<(NeuePreferences) -> NeuePreferences>()
 
     /** Whether the stored settings have been read: what the builder waits on to know which deck to open. */
     private val loadedSettings: androidx.compose.runtime.MutableState<Boolean> = desktop?.loadedSettings ?: mutableStateOf(false)
@@ -593,12 +595,17 @@ class NeueState(
     private val flushScope = Background.scope("the preferences")
 
     fun start() {
+        if (ready || reading) return
+        reading = true
         scope.launch {
+            // Whatever the person changed while the database was opening is changed in what it holds; all else is as it was kept.
             val stored = repository.loadNeue()
-            // Whatever the user changed while the database was opening wins.
-            if (!loaded) prefs = stored
-            loaded = true
+            written = stored
+            prefs = early.fold(stored) { now, change -> change(now).sanitised() }
+            reading = false
             ready = true
+            if (early.isNotEmpty()) save(debounce = false)
+            early.clear()
         }
     }
 
@@ -607,19 +614,34 @@ class NeueState(
             desktop.update(debounce, persist, transform)
             return
         }
-        loaded = true
         val wasOpen = prefs.ai.enabled && prefs.ai.panelOpen
         prefs = transform(prefs).sanitised()
         if (wasOpen && (!prefs.ai.panelOpen || !prefs.ai.enabled)) {
             builderAiGroups = false
             columnOut = false
         }
+        // Not read yet, these are a new app's: written now they would stand in place of everything the person has set (B573).
+        if (reading) {
+            early += transform
+            return
+        }
         // A pinch in flight re-fits the deck on every event, and is written once, on release (rec 21).
-        if (!persist) return
+        if (persist) save(debounce)
+    }
+
+    /** The settings as the disk has them: at first a new app's, which nobody asked to be kept. */
+    @Volatile private var written = prefs
+
+    private suspend fun write(last: NeuePreferences) {
+        repository.saveNeue(last)
+        written = last
+    }
+
+    private fun save(debounce: Boolean) {
         saveJob?.cancel()
         saveJob = scope.launch {
             if (debounce) delay(400)
-            KeepTrying.written("settings") { repository.saveNeue(prefs) }
+            KeepTrying.written("settings") { write(prefs) }
         }
     }
 
@@ -629,14 +651,23 @@ class NeueState(
         // Changed meanwhile, it is written again: this one may have landed on the newer.
         do {
             val last = prefs
-            repository.saveNeue(last)
+            write(last)
         } while (prefs !== last)
     }
 
-    /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */
-    fun flush(): Job {
+    /**
+     * The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. Nothing where
+     * nothing was changed: closed before the stored settings are read, what stands here is a new app's (B573).
+     */
+    fun flush(): Job? {
+        if (reading) {
+            if (early.isEmpty()) return null
+            val changes = early.toList()
+            return flushScope.launch { repository.saveNeue(changes.fold(repository.loadNeue()) { now, change -> change(now) }) }
+        }
         val last = prefs
-        return flushScope.launch { repository.saveNeue(last) }
+        if (last === written) return null
+        return flushScope.launch { write(last) }
     }
 
     /** Card [card]'s artwork, [by] along from the one showing, wrapping; its own art is stored as no choice. */
