@@ -65,7 +65,7 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
         script.writeBytes(Unattended.cmdFile(
             Unattended.windowsManual(installer.absolutePath, exe, ProcessHandle.current().pid(), DeskLaunch.updateLog().absolutePath, DeskLaunch.quitPath()),
         ))
-        DeskLaunch.windowsScript(script).start()
+        DeskLaunch.handOver.begin { DeskLaunch.windowsScript(script).start() }
         DeskLaunch.leave()
     }
     DesktopOs.MAC -> {
@@ -87,10 +87,12 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
                 ),
             )
             script.setExecutable(true)
-            ProcessBuilder("/usr/bin/nohup", "/bin/sh", script.absolutePath)
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start()
+            DeskLaunch.handOver.begin {
+                ProcessBuilder("/usr/bin/nohup", "/bin/sh", script.absolutePath)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
+            }
             DeskLaunch.leave()
         }
         ProcessBuilder("open", installer.absolutePath).start()

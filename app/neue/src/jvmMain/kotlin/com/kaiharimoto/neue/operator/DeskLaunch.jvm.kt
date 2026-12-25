@@ -12,6 +12,7 @@ import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 import java.awt.EventQueue
 
@@ -67,6 +68,9 @@ actual object DeskLaunch {
         return ProcessBuilder(words).directory(folder?.let(::File))
     }
 
+    /** What waits for this process to go: one, whoever asked (Claude, the memory guard, a person's own Update). */
+    internal val handOver = OneHandOver()
+
     /**
      * Starts [script] detached and closes this process a moment later, through the app's own close ([closeApp]) so nothing
      * waiting to be saved is lost; if that has not ended the process [CLOSE_GRACE_MS] later, it is ended.
@@ -79,7 +83,7 @@ actual object DeskLaunch {
                 ProcessBuilder("/usr/bin/nohup", "/bin/sh", script.absolutePath)
             }
         }
-        pb.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        handOver.begin { pb.redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start() }
         DiagnosticLog.event("closing for $why")
         Background.thread("closing for $why") {
             Thread.sleep(QUIT_AFTER_MS)
@@ -220,4 +224,24 @@ actual object DeskLaunch {
 
     private const val QUIT_AFTER_MS = 1_500L
     private const val CLOSE_GRACE_MS = 15_000L
+}
+
+/**
+ * One script at a time waits for this process to go. It goes on for some seconds after the first is begun, and a second begun
+ * meanwhile would wait for the same process: a restart's would start the old build in the middle of the installer's work, and the
+ * check would find that one alive and put a good update back.
+ */
+internal class OneHandOver {
+    private val taken = AtomicBoolean(false)
+
+    /** [starts] the script, unless another waits already; one that could not be started leaves the way free. */
+    fun begin(starts: () -> Unit) {
+        check(taken.compareAndSet(false, true)) { "An update or a restart is already under way." }
+        try {
+            starts()
+        } catch (e: Throwable) {
+            taken.set(false)
+            throw e
+        }
+    }
 }

@@ -1299,7 +1299,7 @@ fn main() -> std::process::ExitCode {
     match event_loop.run_app_on_demand(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
         Ok(()) => {
-            if preview.app.is_some_and(|app| app.again) {
+            if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {
                 starts_again();
             }
             std::process::ExitCode::SUCCESS
@@ -1390,6 +1390,7 @@ mod tests {
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
+            "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",
             // An input method: let in where a field has the keys, its words drawn and then typed, and its keys its own.
             "if self.writes.is_some() {\n                shown.window.set_ime_allowed(false);\n            }\n            if writes.is_some() {\n                shown.window.set_ime_allowed(true);",
