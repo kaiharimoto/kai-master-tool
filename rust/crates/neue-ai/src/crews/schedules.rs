@@ -220,9 +220,15 @@ impl Schedules {
         run: &mut dyn FnMut(&Schedule, &str),
     ) -> Result<Vec<Schedule>, String> {
         let _turn = self.turn();
-        let mut all = self.known()?;
-        let due = core::due(&all, now, &self.id().unwrap_or_default(), &self.confirmed(), live);
+        let was = self.known()?;
+        let desk = self.id().unwrap_or_default();
+        let mut all: Vec<Schedule> =
+            was.iter().map(|s| if s.desk == desk { core::righted(s, now) } else { s.clone() }).collect();
+        let due = core::due(&all, now, &desk, &self.confirmed(), live);
         if due.run.is_empty() {
+            if all != was {
+                self.write(&all)?;
+            }
             return Ok(due.skipped);
         }
         let conversation = |s: &Schedule| format!("sched-{}-{now}", s.id);

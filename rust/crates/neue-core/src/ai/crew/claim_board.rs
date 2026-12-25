@@ -40,6 +40,12 @@ impl Claim {
         Self { resource: resource.to_string(), write }
     }
 
+    /// `Claim.covers(whole, part)`: whether `whole` is `part`, or a thing it is inside of: a World and a file of it (B405).
+    #[must_use]
+    pub fn covers(whole: &str, part: &str) -> bool {
+        part.strip_prefix(whole).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }
+
     /// `Claim.valid(resource)`: whether it names a thing a claim can hold.
     #[must_use]
     pub fn valid(resource: &str) -> bool {
@@ -111,8 +117,9 @@ impl ClaimBoard {
     #[must_use]
     pub fn blocker(&self, holder: &str, claims: &[Claim], shares: &[String]) -> Option<Blocker> {
         claims.iter().filter(|c| c.write).find_map(|c| {
+            let one = |t: &Claim| Claim::covers(&t.resource, &c.resource) || Claim::covers(&c.resource, &t.resource);
             let in_the_way = |(h, theirs): &&(String, Vec<Claim>)| {
-                h != holder && !shares.contains(h) && theirs.iter().any(|t| t.write && t.resource == c.resource)
+                h != holder && !shares.contains(h) && theirs.iter().any(|t| t.write && one(t))
             };
             let (by, _) = self.held.iter().find(in_the_way)?;
             Some(Blocker { resource: c.resource.clone(), holder: by.clone() })

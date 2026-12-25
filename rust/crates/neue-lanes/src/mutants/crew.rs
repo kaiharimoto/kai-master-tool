@@ -39,6 +39,27 @@ const VERIFY: &str = "crates/neue-core/src/ai/lab/lab_verify.rs";
 /// Their wrong ports: each text once in its file.
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
+        lane: "crew-claims",
+        file: "crates/neue-core/src/ai/crew/claim_board.rs",
+        from: "Claim::covers(&t.resource, &c.resource) || Claim::covers(&c.resource, &t.resource)",
+        to: "Claim::covers(&t.resource, &c.resource)",
+        what: "a World claimed over a file of it that has a writer",
+    },
+    Mutant {
+        lane: "crew-schedules",
+        file: "crates/neue-core/src/ai/crew/schedules.rs",
+        from: "last_run: s.last_run.min(now)",
+        to: "last_run: s.last_run",
+        what: "a run while the clock stood ahead kept as it was",
+    },
+    Mutant {
+        lane: "sync-files",
+        file: "crates/neue-core/src/sync/sync_merges.rs",
+        from: "Some(was) if a.last_run == was => b,",
+        to: "Some(was) if a.last_run == was => a,",
+        what: "a schedule's run on another device lost",
+    },
+    Mutant {
         lane: "crew-engine",
         file: ENGINE,
         from: "*at <= now && *set < place;",
@@ -819,8 +840,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: BOARD,
-        from: "theirs.iter().any(|t| t.write && t.resource == c.resource)",
-        to: "theirs.iter().any(|t| t.resource == c.resource)",
+        from: "theirs.iter().any(|t| t.write && one(t))",
+        to: "theirs.iter().any(|t| one(t))",
         what: "a writer kept waiting by a reader",
     },
     Mutant {
@@ -902,7 +923,7 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "crew-claims",
-        file: SCOPE,
+        file: BOARD,
         from: "rest.is_empty() || rest.starts_with('/')",
         to: "true",
         what: "a world claimed by the start of its name",
@@ -910,8 +931,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: SCOPE,
-        from: "c.write && n.strip_prefix",
-        to: "n.strip_prefix",
+        from: "c.write && Claim::covers(",
+        to: "Claim::covers(",
         what: "a write under a claim to read",
     },
     Mutant {

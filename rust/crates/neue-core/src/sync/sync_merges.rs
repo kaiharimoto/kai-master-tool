@@ -347,11 +347,18 @@ fn one_schedule(base: Option<&Schedule>, a: &Schedule, b: &Schedule) -> Result<S
         kotlinx::encode(&never_run, &SCHEDULES)
     };
     let body = if kotlin::compare(&written(a)?, &written(b)?) == Ordering::Less { b } else { a };
-    let ran = if a.last_run >= b.last_run { a } else { b };
+    // One side's alone moved: that is the run, even back from a clock that stood ahead (B418).
+    let ran = match base.map(|base| base.last_run) {
+        Some(was) if a.last_run == was => b,
+        Some(was) if b.last_run == was => a,
+        _ if a.last_run >= b.last_run => a,
+        _ => b,
+    };
     let paused = match base {
         None => a.paused || b.paused,
         Some(base) if a.paused != base.paused => a.paused,
         Some(_) => b.paused,
     };
-    Ok(Schedule { last_run: ran.last_run, last_conversation: ran.last_conversation.clone(), paused, ..body.clone() })
+    let (created_at, last_run) = (a.created_at.min(b.created_at), ran.last_run);
+    Ok(Schedule { created_at, last_run, last_conversation: ran.last_conversation.clone(), paused, ..body.clone() })
 }

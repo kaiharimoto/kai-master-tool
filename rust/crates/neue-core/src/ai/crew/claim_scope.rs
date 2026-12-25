@@ -125,9 +125,7 @@ pub fn write_refusal(name: &str, needed: Option<&[String]>, claims: &[Claim]) ->
             "{name} changes what no claim can hold: an agent may not make it. Say it in your report instead."
         ));
     };
-    let holds = |n: &str, c: &Claim| {
-        c.write && n.strip_prefix(c.resource.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    };
+    let holds = |n: &str, c: &Claim| c.write && Claim::covers(&c.resource, n);
     let missing = needed.iter().find(|n| !claims.iter().any(|c| holds(n, c)))?;
     Some(format!(
         "{name} writes {missing}, which this agent did not claim: it writes only what it claimed at its start (write {missing})."

@@ -17,6 +17,41 @@ const THROTTLE: &str = "crates/neue-core/src/ai/remote/door_throttle.rs";
 /// Their wrong ports: each text once in its file.
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
+        lane: "swarm-journal",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "    out.truncate(SWARM_BATCH);\n",
+        to: "    out.clear();\n",
+        what: "what is long held left off the phone",
+    },
+    Mutant {
+        lane: "swarm-journal",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: ".is_some_and(|n| *n == e.n)",
+        to: ".is_some_and(|_| true)",
+        what: "a draft decided since sent as held",
+    },
+    Mutant {
+        lane: "remote-feed",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "let (rows, mut most) = (wanted(&f.journal), MOST_ROWS);",
+        to: "let (rows, mut most) = (wanted(&[]), MOST_ROWS);",
+        what: "a feed with no decision in it",
+    },
+    Mutant {
+        lane: "remote-feed",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "&& (r.standing == 0 || r.standing == r.n)",
+        to: "",
+        what: "a draft decided since still held",
+    },
+    Mutant {
+        lane: "remote-feed",
+        file: "crates/neue-core/src/ai/swarm/swarm_feed.rs",
+        from: "first.sort_by_key(|(place, campaign, _)| (*place, *campaign));",
+        to: "first.sort_by_key(|(place, campaign, _)| (*campaign, *place));",
+        what: "one campaign's held drafts sent before any of another's",
+    },
+    Mutant {
         lane: "remote-messages",
         file: MESSAGES,
         from: "if m.reply != YES {\n                return None;\n            }\n            (\"answer\"",

@@ -199,6 +199,13 @@ pub struct Due {
     pub skipped: Vec<Schedule>,
 }
 
+/// `Schedules.righted(s, now)`: `s` with no moment later than `now` (B418): one that ran, or was made, while the computer's clock
+/// stood ahead would not run until that time came. Its rhythm goes from now instead.
+#[must_use]
+pub fn righted(s: &Schedule, now: i64) -> Schedule {
+    Schedule { last_run: s.last_run.min(now), created_at: s.created_at.min(now), ..s.clone() }
+}
+
 /// `Schedules.due(list, now, desk, confirmed, live)`.
 #[must_use]
 pub fn due(list: &[Schedule], now: i64, desk: &str, confirmed: &Confirmed, live: &dyn Fn(&Schedule) -> bool) -> Due {

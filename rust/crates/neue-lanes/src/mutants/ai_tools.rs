@@ -56,6 +56,27 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- ai-catalogue -----------------------------------------------------------------------------------------------
     Mutant {
         lane: "ai-catalogue",
+        file: "crates/neue-core/src/ai/tool_spec.rs",
+        from: "content) > NAME_MOST",
+        to: "content) >= NAME_MOST",
+        what: "a name of a thousand characters refused",
+    },
+    Mutant {
+        lane: "ai-catalogue",
+        file: "crates/neue-core/src/ai/tool_spec.rs",
+        from: "NAMES.contains(key) || key.ends_with(\"_id\")",
+        to: "NAMES.contains(key)",
+        what: "an id of any length taken",
+    },
+    Mutant {
+        lane: "ai-catalogue",
+        file: "crates/neue-core/src/ai/tool_spec.rs",
+        from: "Element::Array(all) => all.iter().any(long),",
+        to: "Element::Array(_) => false,",
+        what: "a list of names of any length taken",
+    },
+    Mutant {
+        lane: "ai-catalogue",
         file: TOOLS,
         from: "        \"Renames the deck open in the builder.\",",
         to: "        \"Renames the deck open in the builder\",",

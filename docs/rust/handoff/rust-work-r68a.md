@@ -297,3 +297,14 @@ kai's decision of 25 December, in both apps; `X.md` §5.4 says the rule. Reader:
   ask was opened again in Rust, and the rule was turned off in both: the tests failed each time.
 - **Decided**: the note waits out the quiet hours, as every step does; `desk_runs` and the digest say what the app tells kai, since
   their reader is Claude; the computer is still held awake while a campaign waits; a new spell has a note of its own.
+
+## Seven small faults (B93, B405, B418, B663, B666, B819, B828)
+
+The lead's list of 25 December, a test first in Kotlin for each; what each was and how it is mended stands in its row of `BUGS.md`.
+
+- **Decided**: an answer to the budget's question after the run is over is dropped without a word. A schedule from a clock that
+  stood ahead is not run at once when the clock is right: its rhythm goes from then, so no run is paid for twice. `createdAt`
+  takes the earlier of two on a sync, since nothing ever moves it later.
+- **The names held to 1,000 characters** are a list of fields (`ToolArgs.NAMES`) and whatever ends in `_id`: a new tool whose
+  name or search goes by another word adds it there. What a tool is given to keep, a note or code, is not among them.
+- **Rust had two already**: `hand_odds`' 1,000 cards, and Stop read at the door of a World's script.

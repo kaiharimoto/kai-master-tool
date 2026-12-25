@@ -101,6 +101,12 @@ fn the_clock_runs_only_this_desks_schedules_each_a_new_conversation() {
     assert_eq!(one(&room, "mine").last_run, now, "not due yet");
     room.crews.tick_schedules(now + AN_HOUR);
     assert_ne!(one(&room, "mine").last_conversation, conversation, "a new conversation for each run");
+    // The clock put back: its rhythm goes from there, and nobody else's schedule is touched (B418).
+    until("its run over", || room.crews.of(&one(&room, "mine").last_conversation).is_over());
+    room.crews.tick_schedules(7_000);
+    assert_eq!(one(&room, "mine").last_run, 7_000);
+    room.crews.tick_schedules(7_000 + AN_HOUR);
+    assert_eq!(one(&room, "mine").last_run, 7_000 + AN_HOUR);
 }
 
 /// B753: a yes goes with the schedule it was to. The same one brought back by a sync, not a word of it changed, asks again;

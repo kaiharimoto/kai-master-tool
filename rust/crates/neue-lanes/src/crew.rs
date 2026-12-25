@@ -701,6 +701,8 @@ fn scheduled(input: &Value) -> Value {
     }
     let here =
         ["d", "other", "", "5f0c-desk"].map(|d| marks(all.iter().map(|s| schedules::confirmed_here(s, d, &yes))));
+    let righted = [0, 9, 1_764_720_000_000_i64]
+        .map(|now| kept(&all.iter().map(|s| schedules::righted(s, now)).collect::<Vec<_>>()));
     let forgotten = ["d", " ", ""].map(|d| ids(&schedules::forget(&all, d)));
     json!({
         "changed": marks(all.iter().map(|s| schedules::confirmed_here(s, &s.desk, &other))),
@@ -711,6 +713,7 @@ fn scheduled(input: &Value) -> Value {
         "here": here,
         "due": due.collect::<Vec<_>>(),
         "forgotten": forgotten,
+        "righted": righted,
         "ran": all.first().map(|s| kept(&[schedules::ran(s, 9, "conv")])),
     })
 }
