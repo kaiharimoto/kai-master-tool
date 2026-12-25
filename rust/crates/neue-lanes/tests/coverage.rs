@@ -2593,6 +2593,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "store/backup.rs",
+        "decks_left",
+        "the note after a restore counts by it (Restores.without), in neue-pages' tests of a backup with such decks",
+    ),
+    (
+        "store/backup.rs",
         "to_connect",
         "says after a restore whether Ai is to be connected again (BackupCenter, pinned)",
     ),
