@@ -260,13 +260,16 @@ impl Shootouts {
                     let deal = run.next_deal()?;
                     let dealt = Dealt::of(t.bench, &rated(&deal), deal.substituted)?;
                     let progress = run.progress()?;
+                    let pinned = run.pinned;
                     t.versus = Some(run);
-                    Ok(Ok((deal, dealt, progress)))
+                    Ok(Ok((deal, dealt, progress, pinned)))
                 })();
                 super::then(move |s, app| {
                     s.versus.thinking = false;
                     match begun {
-                        Ok(Ok((deal, dealt, progress))) => {
+                        Ok(Ok((deal, dealt, progress, pinned))) => {
+                            // Carried where its deck cannot deal it any more: the picker says what is dealt.
+                            s.versus.pinned = pinned;
                             s.versus.session = Some((id, now, 0));
                             (s.versus.answers, s.versus.lasted, s.reading) = (0, 0, None);
                             s.versus.phase = Phase::Trial;

@@ -348,7 +348,7 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
     let (mut video, codec) = order.studio.video(&place(HALF)?, &shape, sound.as_deref(), &wanted)?;
     let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).ok_or("there is no room to draw it")?;
-    let walk = render_plan::walk(take, take.fps, Cursor::new(0, 0)).map_err(|_| "it has no frames a second")?;
+    let walk = render_plan::walk(take, take.fps, Cursor::new(0, 0));
     let (begun, mut camera, mut last) = (Instant::now(), None, None::<(TakeState, i64)>);
     let mut pixels = Arc::new(Vec::new());
     for frame in walk {

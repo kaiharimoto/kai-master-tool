@@ -10,6 +10,7 @@ use crate::ai::memory::memory_scope::MemoryScope;
 use crate::ai::rules::rules_primer;
 use crate::ai::skills::deck_skills;
 use crate::ai::style::writing_style;
+use crate::ai::web::one_line;
 use crate::kotlin;
 
 /// `PromptBuilder.UNTRUSTED_RULE`: the envelope round outside text, named for the model.
@@ -83,6 +84,8 @@ fn or<'a>(text: &'a str, otherwise: &'a str) -> &'a str {
 /// `PromptBuilder.system(s)`: the duel table's lean prompt in mode `duel`, else the full one.
 #[must_use]
 pub fn system(s: &Setup) -> String {
+    // The assistant's name is the person's to write, and starts no line of its own here (B49).
+    let s = &Setup { name: one_line::flat(&s.name, one_line::MAX), ..s.clone() };
     if s.mode == "duel" { duel(s) } else { full(s) }
 }
 
@@ -98,6 +101,7 @@ fn rules() -> String {
 /// `PromptBuilder.helper(name, soul)`: a helper's prompt (`delegate`): the soul, what a helper is, and the rules.
 #[must_use]
 pub fn helper(name: &str, soul: &str) -> String {
+    let name = one_line::flat(name, one_line::MAX);
     let mut out = String::new();
     ln(&mut out, kotlin::trim(soul));
     out.push('\n');

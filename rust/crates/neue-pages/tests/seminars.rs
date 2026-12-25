@@ -506,7 +506,7 @@ fn only_the_working_copy_is_written_while_it_records_and_the_whole_when_it_stops
     let kept = format!("seminar-audio/{DECK}/{}.wav", s.id);
     until(&mut w, "the sound kept", |w| has(&root(w), &kept) && raw(w).is_none());
     let info = root(&w).read(&kept).unwrap();
-    let info = wav::read(&info, info.len() as i64).unwrap().unwrap();
+    let info = wav::read(&info, info.len() as i64).unwrap();
     assert_eq!((info.rate, info.channels), (16_000, 1));
     until(&mut w, "the word", |w| w.said().iter().any(|said| said == "Seminar kept: 0:21"));
     assert_eq!(desk.asked.lock().unwrap().len(), 0, "nothing here writes it out");
