@@ -68,6 +68,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   what is held in its place while the page scrolls; `[[…]]` in a label only a screen reader says; a name cut short whose title is another;
   and a home whose way into the contents is hidden, since the contents are then not asked at all.
 - **`release-prep/security`'s `217170099`, `b24964b94` and `ca7c7aa60`**: read, mended, yes.
+- **`release-prep/security`'s `192f8ad0a`, `a59350c55`, `7414d683a` and `cd079c11d`**: read, yes.
+- **`hunt/duel`'s `649e06a3f` and `c0354a00f`** (B4, B119, B120, B206): read, yes. One more piece was asked for, by message.
 - **Next**: `rust-work/r713` once its two musts are pushed, then the lead's next push as
   one difference from `bb350779e`.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
