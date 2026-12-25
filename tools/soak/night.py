@@ -13,7 +13,7 @@ must be kept from the network by whoever runs this: its made-up library would be
 
 It fails when the app ends before it is asked to, when its log misses a minute or does not end in "closed", when a frame is
 drawn at rest, when memory climbs, and when the night was not one: a page that was turned to and not shown, a round that drew
-nothing, a crew that hardly asked the model, or anything the app refused.
+nothing, a crew that hardly asked the model or whose tasks did not end well, or anything the app refused.
 """
 import datetime
 import json
@@ -55,6 +55,10 @@ DRAWN, ASKED = 100, 10
 # the bar for two, and the log's line counts the minute before it.
 AWAKE, SAID, COUNTED = 60, 120, 60
 SPARE = 10
+# The app writes its line every 60 seconds: this many without one is a line that was not written.
+UNSAID = 90
+# While a crew is at work a task of it is done in this many seconds at the least, by the average. Two are, in some 50.
+DONE = 60
 
 
 class Night:
@@ -124,8 +128,8 @@ class Run:
                     "words": []}
         door, model, token = free(), free(), secrets.token_urlsafe(32)
         self.env = {**os.environ, "NEUE_RS_DATA_DIR": str(self.data)}
-        self.answers = self.home / "answers"
-        self.model = subprocess.Popen([sys.executable, str(HERE / "model.py"), str(model), "0.15", str(self.answers)])
+        self.answers, self.over = self.home / "answers", self.home / "over"
+        self.model = subprocess.Popen([sys.executable, str(HERE / "model.py"), str(model), "0.15", str(self.answers), str(self.over)])
         subprocess.run([night, str(SCENE), f"http://127.0.0.1:{model}/v1", str(door), token], env=self.env, check=True)
         self.desk = Desk(door, token)
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
@@ -165,34 +169,42 @@ class Run:
             self.say(f"{name} was refused: {text[:200]}")
         return None if refused else text
 
+    def sends(self, does, *given, **how):
+        """Something for the app's window alone: looked at right before, brought in front where it is not, and the night is over
+        where it will not come, for the keys would go to whatever else is there."""
+        if not self.hands.in_front():
+            self.hands.front()
+            end = time.time() + 5
+            while not self.hands.in_front():
+                if time.time() > end:
+                    raise SystemExit("the app's window did not come in front, and nothing was typed anywhere else")
+                time.sleep(0.2)
+        does(*given, **how)
+
     def turns(self, page):
         key, shift, _ = PAGES[page]
-        self.hands.key(key, ctrl=True, shift=shift)
+        self.sends(self.hands.key, key, ctrl=True, shift=shift)
 
     def uses(self, seconds, first, leaves):
         """The pages turned for `seconds` from the one at `first`, each moved over, scrolled and searched; `leaves` on show."""
         end = self.now() + seconds
-        self.hands.front()
-        time.sleep(0.5)
         page = first
         width, height = self.hands.screen()
         while self.now() < end and self.up():
-            if not self.hands.in_front():
-                self.hands.front()
             self.turns(page % len(PAGES))
             time.sleep(0.5)
             for i in range(40):
                 self.hands.move(width * (15 + (i * 17) % 70) / 100, height * (15 + (i * 7) % 70) / 100)
                 if i % 4 == 3:
-                    self.hands.wheel(down=i < 24)
+                    self.sends(self.hands.wheel, down=i < 24)
                 time.sleep(0.05)
-            self.hands.key("slash")
-            self.hands.type("lantern")
+            self.sends(self.hands.key, "slash")
+            for letter in "lantern":
+                self.sends(self.hands.key, letter)
+                time.sleep(0.06)
             time.sleep(1)
-            for _ in "lantern":
-                self.hands.key("back")
-            self.hands.key("escape")
-            self.hands.key("escape")
+            for key in ["back"] * len("lantern") + ["escape"] * 2:
+                self.sends(self.hands.key, key)
             page += 1
         self.turns(leaves)
         time.sleep(0.5)
@@ -224,17 +236,23 @@ class Run:
                           brief="Look up the made-up cards, two at a time, and report.")
         if began:
             self.did["crews"].append({"at": self.now(), "said": began[:200]})
+            # The panel comes out with it and has the keys, and an Escape there is a person's own Stop.
+            self.asks("desk_set_prefs", patch={"ai": {"panelOpen": False}})
             self.say(f"crew {len(self.did['crews'])} at work")
 
     def crew_ends(self):
+        self.did["ended"] = self.now()
+        # A stop ends the crew's tasks, and the one that leads them would send others: it is told that it is done.
+        self.over.touch()
         said = re.search(r"in conversation ([\w-]+)", self.did["crews"][-1]["said"]) if self.did["crews"] else None
         if said:
             self.asks("desk_crew", quietly=True, op="stop", conversation=said.group(1))
-        self.did["ended"] = self.now()
 
     def whole(self):
         self.until(self.desk.opened, 120, "the app's door")
         self.until(self.hands.find, 60, "the app's window")
+        # As large as the screen, once: `sends` brings it in front from here on.
+        self.hands.front()
         self.say("open")
         self.asks("desk_ai_tool", tool="duel_setup", input={})
         plan, turn, at_work = self.plan, 0, False
@@ -274,7 +292,10 @@ class Run:
             self.cover.terminate()
             time.sleep(1)
         if self.up():
-            self.hands.close()
+            try:
+                self.sends(self.hands.close)
+            except SystemExit as why:
+                self.say(str(why))
             try:
                 self.app.wait(60)
             except subprocess.TimeoutExpired:
@@ -287,6 +308,9 @@ class Run:
         for name in ("logs", "crashes"):
             if (self.data / name).is_dir():
                 shutil.copytree(self.data / name, self.out / name, dirs_exist_ok=True)
+        for log in (self.data / "ai" / "crews").glob("*/log-*.jsonl"):
+            (self.out / "crews" / log.parent.name).mkdir(parents=True, exist_ok=True)
+            shutil.copy(log, self.out / "crews" / log.parent.name)
         (self.out / "night.json").write_text(json.dumps(self.did, indent=1))
         shutil.rmtree(self.home, ignore_errors=True)
 
@@ -329,25 +353,54 @@ def said(rows):
     return "not known" if climb(rows) is None else f"{rise(rows):+.1f} MB ({climb(rows):+.1f} an hour)"
 
 
+def tasks_of(out, began):
+    """How each task of the crews ended, by their own logs: seconds from the start, in what state, and in what words."""
+    ends = []
+    for log in sorted((out / "crews").glob("*/log-*.jsonl")):
+        for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+            entry = json.loads(line)
+            if entry["kind"] == "ended":
+                ends.append((entry["at"] / 1000 - began, entry.get("state"), entry.get("text", "")))
+    return sorted(ends, key=lambda end: end[0])
+
+
+def of_the_crews(did, tasks):
+    """What makes the crews' part no work: none begun, a model hardly asked, a task that did not end well, or too few that did."""
+    if not did["crews"]:
+        yield "no crew was at work"
+        return
+    # What the end of their part cut off is no fault of theirs.
+    ended = did.get("ended", did["minutes"] * 60)
+    least = int(ended - did["crews"][0]["at"])
+    if did["answers"] < least // ASKED:
+        yield f"the crews asked the model {did['answers']} times, and a crew at work {least // ASKED} at the least"
+    theirs = [end for end in tasks if end[0] < ended]
+    ill = [f"{state} at {int(at) // 60} min: {words[:80]}" for at, state, words in theirs if state != "done"]
+    if ill:
+        yield f"{len(ill)} of the crews' tasks did not end well: {'; '.join(ill[:3])}"
+    if len(theirs) - len(ill) < least // DONE:
+        yield f"{len(theirs) - len(ill)} of the crews' tasks were done, and a crew at work does {least // DONE} at the least"
+
+
 def of_the_log(did, rows, lines):
     """What the log itself says against the night: that it ended, and that it was written all along."""
+    if did.get("stopped"):
+        yield f"the night was stopped: {did['stopped']}"
     if not did.get("up"):
         yield "the app ended before it was asked to"
     if not lines or "  closed " not in lines[-1]:
         yield f"the log does not end in \"closed\": {lines[-1][:160] if lines else 'there is none'}"
     times = [0, *(row[0] for row in rows), did["minutes"] * 60]
-    widest = max(range(1, len(times)), key=lambda i: times[i] - times[i - 1])
-    if times[widest] - times[widest - 1] > 150:
-        yield f"the log says nothing from {int(times[widest - 1]) // 60} to {int(times[widest]) // 60} min"
-    if len(rows) < did["minutes"] - 3:
-        yield f"the log has {len(rows)} minutes of {did['minutes']}"
+    gaps = [f"{int(a) // 60} to {int(b) // 60} min" for a, b in zip(times, times[1:]) if b - a > UNSAID]
+    if gaps:
+        yield f"the log says nothing from {', '.join(gaps[:6])}"
     without = sum(row[2] is None for row in rows)
     if without:
         yield f"{without} minutes do not say how many frames were drawn"
 
 
 def of_what_was_done(did, rows, plan):
-    """What makes it no night at all: pages that did not come, nothing drawn, no crew, something refused."""
+    """What makes it no night at all: pages that did not come, nothing drawn, something refused."""
     rounds = did["rounds"]
     if len(rounds) < plan.last // plan.round:
         yield f"{len(rounds)} rounds of {plan.last // plan.round} were made"
@@ -360,12 +413,6 @@ def of_what_was_done(did, rows, plan):
         if max(drawn, default=0) < DRAWN:
             yield f"the round at {int(r['from']) // 60} min drew {max(drawn, default=0)} frames in its busiest minute"
             break
-    if not did["crews"]:
-        yield "no crew was at work"
-    else:
-        least = int(did["ended"] - did["crews"][0]["at"]) // ASKED if "ended" in did else 1
-        if did["answers"] < least:
-            yield f"the crews asked the model {did['answers']} times, and a crew at work {least} at the least"
     if not did.get("covered"):
         yield "the last part was not behind another window"
     if did["refused"]:
@@ -389,7 +436,7 @@ def of_memory(used, second, behind):
 def read(out):
     """What a night kept in `out` came to: its lines in Markdown, and why it fails."""
     did = json.loads((out / "night.json").read_text())
-    rows = minutes_of(out, did["began"])
+    rows, tasks = minutes_of(out, did["began"]), tasks_of(out, did["began"])
     log = out / "logs" / "neue.log"
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else []
     plan = Night(did["minutes"])
@@ -410,7 +457,7 @@ def read(out):
     behind = [row for row, rest in quiet if rest["behind"]]
     second = [row for row in ends(did["rests"]) if row[0] >= plan.end / 2] + behind
 
-    wrong = [*of_the_log(did, rows, lines), *of_what_was_done(did, rows, plan)]
+    wrong = [*of_the_log(did, rows, lines), *of_what_was_done(did, rows, plan), *of_the_crews(did, tasks)]
     if drew:
         wrong.append(f"frames were drawn at rest: {'; '.join(drew[:12])}")
     if len(quiet) < 3 or not behind:
@@ -435,7 +482,8 @@ def read(out):
              f"| Climb in the last part alone, behind (at most {IDLE} MB) | {said(behind)} |",
              f"| Minutes at rest, and frames drawn in them | {len(quiet)}, {sum(row[2] or 0 for row, _ in quiet)} |",
              f"| Frames in the busiest minute | {max((row[2] or 0 for row in rows), default=0)} |",
-             f"| Rounds, crews begun, the model's answers | {len(did['rounds'])}, {len(did['crews'])}, {did['answers']} |", "",
+             f"| Rounds, crews begun, their tasks done, the model's answers | {len(did['rounds'])}, {len(did['crews'])}, "
+             f"{sum(state == 'done' for _, state, _ in tasks)}, {did['answers']} |", "",
              "<details><summary>Every minute: private MB, frames</summary>", "", "```",
              *(f"{int(at) // 60:4}  {held:5}  {'?' if frames is None else frames:>5}" for at, held, frames in rows), "```", "</details>"]
     kept = "".join(f"{int(at)},{held},{'' if frames is None else frames}\n" for at, held, frames in rows)
@@ -454,6 +502,9 @@ def main(argv):
         night = Run(argv[2], argv[3], argv[4], int(argv[5]) if len(argv) == 6 else 300)
         try:
             night.whole()
+        except SystemExit as why:
+            night.did["stopped"] = str(why)
+            night.say(night.did["stopped"])
         finally:
             night.ends()
         out = night.out

@@ -2,11 +2,13 @@
 """A made-up model on this computer, for the crew of a night's soak (night.py): it answers as an OpenAI-compatible server does.
 
     tools/soak/model.py <port> [seconds between two pieces of an answer] [a file that grows by a byte for each whole answer]
+                        [a file that, once it is there, ends what the leading one does]
 
 The one that leads the crew starts two agents, waits for them, and starts two more, six times over; an agent looks cards up a
 dozen times and reports. Every answer is streamed in pieces, as a real one is. It keeps nothing, and nothing leaves the machine.
 """
 import json
+import os
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 18765
 PACE = float(sys.argv[2]) if len(sys.argv) > 2 else 0.15
 COUNT = sys.argv[3] if len(sys.argv) > 3 else None
+OVER = sys.argv[4] if len(sys.argv) > 4 else None
 WORDS = "The line goes like this, and then it turns. "
 PIECES = 25
 ROUNDS = 6
@@ -35,7 +38,7 @@ def answer(asked):
         elif message["role"] == "user":
             turn = 0
     if "agent_spawn" in offered:
-        if turn >= 2 * ROUNDS:
+        if turn >= 2 * ROUNDS or OVER and os.path.exists(OVER):
             return "Both lists were read, and nothing was changed.", []
         if turn % 2:
             return "I wait for them.", [called("agent_wait", {"seconds": 300})]

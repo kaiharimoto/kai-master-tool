@@ -115,7 +115,7 @@ jobs:
       - name: The night (Linux)
         if: inputs.system == 'linux'
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q xvfb openbox xdotool python3-tk libfreetype6 libfontconfig1 libasound2
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb openbox xdotool python3-tk libfreetype6 libfontconfig1 libasound2 libxkbcommon-x11-0
           chmod +x "$RUNNER_TEMP"/night/*
           tools/soak/night-linux.sh "$RUNNER_TEMP/night/neue-preview" "$RUNNER_TEMP/night/night" "$RUNNER_TEMP/out" "$MINUTES"
 
