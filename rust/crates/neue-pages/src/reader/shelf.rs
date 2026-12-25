@@ -104,8 +104,13 @@ pub fn notes_hash(app: &App, deck: &str) -> Option<String> {
 /// `guideChapters`: how many chapters each of `ids`' guides has, for those with any. Titles are no identities: a copy can
 /// share a name with a deck that has a guide.
 pub fn chapters<'a>(app: &App, ids: impl Iterator<Item = &'a str>) -> HashMap<String, usize> {
-    let count =
-        |id: &str| guide_book::read(read(app, &guide_book::path(id)).as_deref()).map_or(0, |b| b.chapters.len());
+    // Most decks have none: the folder is asked once what is in it, and not once for every deck.
+    let listed = app.folder.as_ref().and_then(|root| root.list(&placed("guides")).ok()).unwrap_or_default();
+    let books: HashSet<String> = listed.into_iter().map(|name| format!("guides/{name}")).collect();
+    let count = |id: &str| {
+        let path = Some(guide_book::path(id)).filter(|path| books.contains(path));
+        path.and_then(|path| guide_book::read(read(app, &path).as_deref())).map_or(0, |b| b.chapters.len())
+    };
     ids.map(|id| (id.to_string(), count(id))).filter(|(_, count)| *count > 0).collect()
 }
 

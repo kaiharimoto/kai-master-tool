@@ -295,9 +295,19 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   Mended: B784, B785, B786. **Still slow**, by where the time goes:
   - *Whatever makes the deck's cards another size* (K, Shift K, a pane hidden, F11, a card added, and the first look at the Builder after
     a long while elsewhere): 40 to 55 ms, 115 to 165 at 4K, nearly all of it the foil of every card shaded anew, on one core.
-    `neue-foil` is arithmetic alone, so the cards could be shaded on every core at once with the same pixels.
+    Shared over the cores now (below); what is left is mostly Skia's, drawing each card on one core.
   - *Opening Decks*, 40 ms, before anything is drawn: the tags of three hundred decks the first time, and a guide's file looked for
     beside each, every time. The guides' could be kept until one is written.
   - *Filters opened* (F), *a card let go of* and *a letter in the search*, 15 to 35 ms before drawing: the page laid out and its words shaped.
   - *The wheel over the pool*, up to 100 ms at 4K when a row of new pictures comes in: opened and shaded in that frame.
   - Not in the numbers: how long a press waits for the window, and what a screen reader is told after each frame (one was on).
+- **The foil shaded by several cores** (`neue-foil/src/helpers.rs`): a card's foil is cut in strips of rows, whoever asked takes them
+  like the rest and waits only for strips the others took. The helpers sleep on a channel, with no clock; with whoever asks they are one
+  fewer than the cores, eight at most, two on Android. Under 8,000 pixels it is done alone. Three at it do a card in half the time. A card's empty middle
+  is passed over by runs, which is a fifth less for one alone. To the byte the same, in every kind at three densities.
+  With Skia's `graphics::init` put in for the measuring (it is r76b's, not here), one run each, before and after this alone:
+  1920 by 1080, Builder 12 / 48 and 12 / 42, the worst 58 and 52; 3840 by 2160, Builder 26 / 112 and 24 / 107, the Duel's
+  19 in 20 41 and 29, all pages' 79 and 66, the worst 164 and 132. Only four cores were there to try, so eight is a guess.
+- **Guides' files on Decks**: the folder is listed once and only the books there are opened, not one looked for beside every deck.
+  Decks from Shootout: 40 to 22 ms, 48 to 30 at 4K.
+- **Next in the list**: Filters the first time (38 ms before drawing), then a letter in the search.
