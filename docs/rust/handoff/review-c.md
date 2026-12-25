@@ -86,6 +86,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   stale, drift, the tools' and builder's pins, `viewer`, `lists`, `rules`, Clippy of three crates, and the three lanes' 18 wrong ports. Not
   run: the whole gate, Android, a browser.
 - **Next**: B400's mend, read alone, with the random test again (devices that add, edit, delete and sync to one cloud); the campaign's pause
-  when `rust-work/r68a` sends it; the lead's next push as one difference from `bb350779e`.
+  when `rust-work/r68a` sends it; what `hunt/duel` sends (B14, B71, B95, B122, B612, B613).
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
