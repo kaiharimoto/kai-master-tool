@@ -138,6 +138,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r710a-sync`'s `7bd3c4d5d` and `089d2de19`** (a stripped field read from its ancestors): read, played, not yet. 67 of 300 plays lose
   the last word on a new setting, none where no app strips; what both began from is not filled as what came is. The play and a trial that
   leaves 6 are `docs/rust/handoff/tests/shaken_beside.patch`, over `089d2de19`. The wrong ports of `sync-engine` and `sync-plan`: 58 of 58 caught.
-- **Next**: that mend again, and what the lead gives.
+- **`rust-work/r710a-sync`'s `15a17478f`** (that mend, joined with `rust-work/r62-book`'s B1088): read and played, nearly. The mend holds. Beside
+  every app from 1.2.24 on a chosen setting is never lost, and a cleared one comes back only from an older app that keeps its own. Beside an app
+  of before the looks it comes back as before (40 of 300), and one chosen is lost. `coverage` fails for `MAY_BE_EMPTY` and `with_unknown`.
+  At `7f3f2128c` alone 31 of 300 are lost beside such an app. The play is `docs/rust/handoff/tests/cleared_beside_older_apps.rs`.
+- **Next**: that join again, with the wrong ports of the three sync lanes, and what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
