@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"156f2a9783d74517fafe6af7cca35936f7bafafb","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"9e93e109345c47778303fb338a52797115bbd066","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -257,7 +257,7 @@
 "operator-log":{"file":"operator-log.json","kotlin":"com.kaiharimoto.mastertool.core.operator: OperatorLog, OperatorAlive, RefusalTally, OperatorRequests","cases":65,"sha256":"954c465e8e7ce6d1ebb45ac2baeb0bd9fcaf59d57c726eb9108ff4f6a5cfb791"},
 "operator-measures":{"file":"operator-measures.json","kotlin":"com.kaiharimoto.mastertool.core.operator: PairedMeasures, RunHours","cases":32,"sha256":"db3299cb5e07d879b74061c3d2689d37e66857b423b311a14453c8215193e12c"},
 "operator-reach":{"file":"operator-reach.json","kotlin":"com.kaiharimoto.mastertool.core.operator: OperatorLock.reachOf, aiToolChanges, actionChanges, prefsChange, acts, LOOKS; OperatorReach; OperatorPatch; OperatorPrefsView","cases":1127,"sha256":"a2e056d25e77256bad4f94da3a9de9bcb5110d1873dafe92f8c74e1f96d6aead"},
-"operator-scripts":{"file":"operator-scripts.json","kotlin":"com.kaiharimoto.mastertool.core.operator.Unattended; update.MacInstall","cases":631,"sha256":"5b0ee091b3b1720a5198183ca751a6a2449441086e84b4b4a04da7b8fd942c71"},
+"operator-scripts":{"file":"operator-scripts.json","kotlin":"com.kaiharimoto.mastertool.core.operator.Unattended; update.MacInstall","cases":631,"sha256":"2e3ef0910908dbcae233ff601c2c483b8f7a22b45b17adecb5262f38f1aa96f4"},
 "operator-sight":{"file":"operator-sight.json","kotlin":"com.kaiharimoto.mastertool.core.operator: ShotBox, ShotDiff, ShotCompare, SightTree","cases":218,"sha256":"0b6a88a00002c21bc7fb1b03794ff4248ad0f8d260e0b5a48ca949e7b5859a4e"},
 "operator-tools":{"file":"operator-tools.json","kotlin":"com.kaiharimoto.mastertool.core.operator.OperatorTools: served, all, operate, CONTRACT, INSTRUCTIONS","cases":27,"sha256":"ed31f9fb90bf6b2c7f61ca6e213e6ede158d4f9a7ef574032ee0e0a6295c43a3"},
 "operator-updates":{"file":"operator-updates.json","kotlin":"com.kaiharimoto.mastertool.core.update.GitHubReleaseApi, UpdateChecker; perf.MemoryGuard, MemoryRise, RestGiveBackPlan, ClassArchive; async.Background.words","cases":578,"sha256":"6a89a196dfc01b3164ef711a21e03c8e350e59638102669f20a3098d27764359"},

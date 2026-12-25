@@ -166,7 +166,7 @@ class UnattendedTest {
     fun kaisOwnUpdateWaitsForTheAppToCloseBeforeItInstalls() {
         val s = Unattended.windowsManual("C:\\Users\\kai\\Temp\\neue 100%.msi", "C:\\Program Files\\Neue Master Tool\\Neue Master Tool.exe", 4242,
             "C:\\D\\operator\\update.log", "C:\\D\\operator\\quit")
-        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq Neue Master Tool.exe\" /NH | find /I \"Neue Master Tool.exe\" >nul || goto gone")
+        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq Neue Master Tool.exe\" /NH | findstr /R /C:\" 4242 \" >nul || goto gone")
         val install = s.indexOf("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
         val start = s.indexOf("start \"\" \"%EXE%\"")
         assertTrue(wait in 0 until install && install < start, s)
@@ -253,7 +253,7 @@ class UnattendedTest {
             assertTrue(s.indexOf(">>\"%LOG%\" echo %DATE% %TIME% waited 60 s for the old process 4242 to end: ended it by force") in force until gone, s)
             // By its id and its program's name together (G12): an id given again to another program is never ended.
             assertTrue(s.indexOf("taskkill /F /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\"") in force until gone, s)
-            assertTrue(s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\" /NH | find /I \"N.exe\" >nul || goto gone") in wait until force, s)
+            assertTrue(s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\" /NH | findstr /R /C:\" 4242 \" >nul || goto gone") in wait until force, s)
             assertTrue(s.indexOf("msiexec").let { it < 0 || it > gone } && s.indexOf("start \"\" \"%EXE%\"") > gone, "it carries on after the wait")
             assertTrue("set \"LOG=l\"" in s, "the line has a log to go to")
         }

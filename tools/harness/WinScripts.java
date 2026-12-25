@@ -66,9 +66,10 @@ public class WinScripts {
         Scene(String name) throws IOException {
             String who = person.get();
             this.name = who == null ? name : name + ", " + who;
-            // Short: `tasklist` cuts a name at 25 letters, and the scripts' wait would not find a longer one (run 51831600002).
+            // Long in a person's folder, as one they renamed: `tasklist` cuts a name at 25 letters, and the scripts' wait once looked
+            // for the whole of it there (run 51831600002).
             synchronized (images) {
-                image = "neue-scene-" + images.size();
+                image = "neue-scene-" + images.size() + (who == null ? "" : " as somebody renamed it");
                 images.add(image);
             }
             dir = (who == null ? work : work.resolve(PEOPLE.get(who))).resolve(name);
