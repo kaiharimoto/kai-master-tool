@@ -890,6 +890,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-writer",
         file: WRITER,
+        from: "size.is_some_and(|size| !size.is_finite())",
+        to: "size.is_some_and(f32::is_nan)",
+        what: "a text size past every number kept, and the presentation never saved again",
+    },
+    Mutant {
+        lane: "present-writer",
+        file: WRITER,
         from: "out.touched = step.about.or(out.touched);",
         to: "out.touched = step.about;",
         what: "the slide last touched forgotten by an operation about none",

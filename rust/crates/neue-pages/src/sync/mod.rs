@@ -4,6 +4,7 @@
 
 mod art;
 mod centre;
+mod copies;
 mod items;
 mod memory;
 mod queue;
@@ -22,6 +23,8 @@ use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_profile::DataRoot;
 
 use art::Art;
+use copies::Copies;
+pub(crate) use items::ASIDE;
 use items::{Changed, Items, Window};
 use stores::Stores;
 
@@ -64,20 +67,21 @@ struct Who<'a> {
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
 /// only once all of it is done. What came is told beside it, whether it ended early or not: files put in place before another
 /// could not be fetched are there to be read. And how many edits here wait for an app that reads what came for them, and what
-/// went and came of the guides' artwork.
+/// went and came of the guides' artwork. And the broken copies of a device's list it was the first to go on without (`copies.rs`).
 fn run_once(
     place: &dyn SyncStore,
     at: &str,
     who: &Who<'_>,
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
-) -> (Result<SyncReport, SyncError>, Changed, usize, Art) {
+) -> (Result<SyncReport, SyncError>, Changed, usize, Art, Vec<String>) {
     let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
         Ok(items) => items,
-        Err(why) => return (Err(why), Changed::new(), 0, Art::default()),
+        Err(why) => return (Err(why), Changed::new(), 0, Art::default(), Vec::new()),
     };
-    let done = run(place, at, who, window, known, &items);
-    (done, items.changed.take(), items.waiting.get(), items.art.get())
+    let copies = Copies::of(place, who.root, (who.clock)());
+    let done = run(&copies, at, who, window, known, &items);
+    (done, items.changed.take(), items.waiting.get(), items.art.get(), copies.first_passed())
 }
 
 fn run(

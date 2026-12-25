@@ -166,6 +166,7 @@ impl SyncStore for Memory<'_> {
 }
 
 struct Own<'a> {
+    brief: bool,
     items: Items,
     asked: &'a RefCell<Vec<String>>,
     now: &'a dyn Fn() -> i64,
@@ -202,6 +203,12 @@ impl SyncLocal for Own<'_> {
         let known = known.map_or_else(|| "null".to_string(), |k| k.len().to_string());
         self.asked.borrow_mut().push(format!("art {} {known}", agreed.entries().len()));
         Ok(())
+    }
+
+    fn keep_aside(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
+        let content = shown(self.brief, bytes);
+        self.asked.borrow_mut().push(format!("aside {path} from {from}: {}", content.as_str().unwrap_or_default()));
+        Ok(!path.starts_with("ai/mail/"))
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
@@ -292,7 +299,7 @@ impl World {
             tick.get().wrapping_add(skew)
         };
         let memory = Memory { files: files.clone(), items: device.items.clone(), fault, asked: &asked, now: &now };
-        let own = Own { items: device.items.clone(), asked: &asked, now: &now };
+        let own = Own { brief, items: device.items.clone(), asked: &asked, now: &now };
         let engine = SyncEngine { store: &memory, local: &own, device: id, device_name: name(id), clock: &now };
         let end = outcome(engine.run(&device.state, device.cache.as_mut()).map(|(state, done)| {
             let text = sync::encode(&state).expect("a state is written");
@@ -331,7 +338,9 @@ fn report(r: &SyncReport) -> Value {
         r.guide_peers,
         r.presentation_peers,
         r.peer_names,
-        r.nothing()
+        r.nothing(),
+        r.aside,
+        r.unread
     ])
 }
 

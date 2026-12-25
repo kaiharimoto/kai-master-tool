@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
@@ -149,6 +150,9 @@ enum class ConflictRule {
      */
     SUGGESTIONS,
 
+    /** A deck's judged hands (B681): hand by hand against the version both started from ([SyncMerges.shootout]). */
+    SHOOTOUT,
+
     /** The editable guide and the reader's separate marks, each merged by stable id. */
     GUIDE_BOOK, GUIDE_NOTES,
 }
@@ -178,6 +182,19 @@ interface SyncLocal {
 
     /** Keeps the losing side of a conflict beside the winner, as a new item; false where there is no such thing. */
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
+
+    /**
+     * [path] is here as [version], which another device published: agreed, whatever becomes of the rest of this sync (B551).
+     * Taken for a change made here after a sync that ended early, it would be settled with what the other device made of it since.
+     * A guide is not told of.
+     */
+    fun took(path: String, version: Version) {}
+
+    /**
+     * The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
+     * reads (B900).
+     */
+    suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean = false
 
     fun rule(path: String): ConflictRule = Sync.rule(path)
 }
@@ -215,6 +232,7 @@ object Sync {
         path.startsWith("ai/guides/") && path.endsWith(".suggestions.json") -> ConflictRule.SUGGESTIONS
         // The remote's letters and the desk's answers (2026-12): each file written by one device alone, so the newer is the one.
         path.startsWith("ai/mail/") -> ConflictRule.NEWER
+        path.startsWith("${ShootoutPaths.FOLDER}/") && ShootoutPaths.isLog(path) -> ConflictRule.SHOOTOUT
         path.startsWith("ai/brain/") && path.endsWith("/items.json") -> ConflictRule.BRAIN_MARKS
         path.startsWith("ai/brain/") && path.endsWith("/archive.json") -> ConflictRule.BRAIN_ARCHIVE
         else -> ConflictRule.NEWER
@@ -246,6 +264,10 @@ data class SyncReport(
     /** A device has the whole presentation only when its JSON and every referenced file agree. */
     val presentationPeers: Map<String, Set<String>> = emptyMap(),
     val peerNames: Map<String, String> = emptyMap(),
+    /** The files whose other version was put aside. */
+    val aside: List<String> = emptyList(),
+    /** What waits, for one of its sides does not read here. */
+    val unread: List<String> = emptyList(),
 ) {
     val nothing: Boolean get() = sent + received + merged + conflicts == 0
 }

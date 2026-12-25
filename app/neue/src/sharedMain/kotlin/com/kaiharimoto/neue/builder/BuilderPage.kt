@@ -65,7 +65,6 @@ import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.layout.PaneBudget
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
@@ -637,7 +636,7 @@ fun historyMenu(
         if (saved.size > 1 || saved.any { it.second.print != now }) {
             add(MenuEntry("Saved versions", separatorBefore = true))
             saved.forEach { (n, v) ->
-                val day = IsoDate.of(Math.floorDiv(v.at, 86_400_000L))
+                val day = state.day(v.at)
                 add(MenuEntry("v$n · $day", hint = if (v.print == now) "Now" else "Put back", enabled = v.print != now) { onVersion(n, v) })
             }
         }

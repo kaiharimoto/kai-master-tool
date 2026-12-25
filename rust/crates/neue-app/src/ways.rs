@@ -53,6 +53,10 @@ impl Ways for Desk {
     fn random(&self, length: usize) -> Result<String, SyncError> {
         sign_in::random(length).map_err(SyncError::Said)
     }
+
+    fn log(&self, line: &str) {
+        crate::crashes::event(line);
+    }
 }
 
 /// The way a guide goes up on the person's own site: GitHub, and the pictures it names.

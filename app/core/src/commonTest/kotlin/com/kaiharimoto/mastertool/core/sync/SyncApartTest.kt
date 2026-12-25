@@ -1,0 +1,210 @@
+package com.kaiharimoto.mastertool.core.sync
+
+import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * B900 (`docs/rust/BUGS.md`): two devices that each send a change to the same thing before either sees the other's. Each has a copy
+ * of the store of its own here, as a synced folder's program keeps one, and what one wrote reaches the others when it is carried.
+ */
+class SyncApartTest {
+    private class Device(val name: String) : SyncStore, SyncLocal {
+        val items = LinkedHashMap<String, Pair<String, Long>>()
+        val store = LinkedHashMap<String, ByteArray>()
+        var state = SyncState(name.lowercase())
+        val aside = ArrayList<String>()
+        var now = 1_000L
+
+        /** What came in a sync that ended early, which the app writes down as it comes (B551). */
+        val taken = LinkedHashMap<String, Version>()
+
+        /** How many of the store's requests are answered before it goes away. */
+        var left = Int.MAX_VALUE
+        private fun asked() { if (left-- <= 0) throw SyncException("The store went away.") }
+
+        override val label = "a folder"
+        override suspend fun list(folder: String): List<String> { asked(); return store.keys.filter { it.startsWith("$folder/") }.map { it.removePrefix("$folder/") } }
+        override suspend fun read(name: String): ByteArray? { asked(); return store[name] }
+        override suspend fun write(name: String, bytes: ByteArray) { asked(); store[name] = bytes }
+        override suspend fun delete(name: String) { store.remove(name) }
+
+        override suspend fun snapshot() = items.mapValues { (_, v) -> v.first.encodeToByteArray().let { b -> LocalItem(Sha256.hex(b), v.second) { b } } }
+        override suspend fun apply(path: String, bytes: ByteArray?): Boolean { put(path, bytes?.decodeToString()); return true }
+        override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean { put("$path.${Sha256.hex(bytes).take(8)}", bytes.decodeToString()); return true }
+        override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean { aside += "$from: ${bytes.decodeToString()}"; return true }
+
+        override fun took(path: String, version: Version) { taken[path] = version }
+
+        fun put(path: String, text: String?) { if (text == null) items.remove(path) else items[path] = text to now }
+        operator fun get(path: String) = items[path]?.first
+
+        suspend fun sync(): SyncReport {
+            now += 10
+            val (next, report) = SyncEngine(this, this, name.lowercase(), name, { now }).run(state.copy(items = state.items + taken))
+            state = next
+            taken.clear()
+            return report
+        }
+    }
+
+    private fun at(list: ByteArray) = Sync.json.decodeFromString(Manifest.serializer(), list.decodeToString()).at
+
+    private fun carry(from: Device, to: Device, whether: (String) -> Boolean = { true }) {
+        if (from === to) return
+        for ((name, bytes) in from.store) {
+            val held = to.store[name]
+            if ((held == null || name.startsWith("devices/") && at(held) < at(bytes)) && whether(name)) to.store[name] = bytes
+        }
+    }
+
+    private fun carried(devices: List<Device>) = devices.forEach { from -> devices.forEach { carry(from, it) } }
+
+    /** Everything carried and synced until nobody has more to say. */
+    private suspend fun settled(vararg devices: Device) {
+        repeat(12) {
+            carried(devices.toList())
+            val quiet = devices.map { d -> d.sync().nothing.also { carried(devices.toList()) } }.all { it }
+            if (quiet) {
+                assertTrue(devices.all { d -> d.items.mapValues { it.value.first } == devices[0].items.mapValues { it.value.first } }, "they hold the same")
+                return
+            }
+        }
+        error("there is always more to say")
+    }
+
+    /** Each changes [path] from [was] and sends it, neither having seen the other's. */
+    private suspend fun unseen(path: String, was: String, one: String?, other: String?): Pair<Device, Device> {
+        val desk = Device("Desk")
+        val tablet = Device("Tablet")
+        desk.put(path, was)
+        settled(desk, tablet)
+        desk.now = 5_000
+        tablet.now = 6_000
+        desk.put(path, one)
+        tablet.put(path, other)
+        desk.sync()
+        tablet.sync()
+        settled(desk, tablet)
+        return desk to tablet
+    }
+
+    @Test
+    fun whatTwoDevicesEachSentUnseenIsAllThere() = runTest {
+        val (desk, _) = unseen(MEMORY, "- one\n- two\n", "- one\n- two\n- desk\n", "- two\n- tablet\n")
+        assertEquals(setOf("- two", "- desk", "- tablet"), desk[MEMORY]!!.lines().filter { it.isNotEmpty() }.toSet(), "what one took out stays out")
+    }
+
+    @Test
+    fun twoVersionsOfADeckAreBothKeptAndOnce() = runTest {
+        val (desk, _) = unseen(DECK, "a", "b", "c")
+        assertEquals("c", desk[DECK])
+        assertEquals(setOf("b", "c"), desk.items.values.map { it.first }.toSet())
+        assertEquals(2, desk.items.size)
+        for ((one, other) in listOf(null to "c", "c" to null)) assertEquals(listOf("c"), unseen(DECK, "a", one, other).second.items.values.map { it.first }, "an edit beats a deletion")
+    }
+
+    @Test
+    fun prepsGamesLoggedOnBothAreAllThere() = runTest {
+        fun games(ids: String) = "{\"games\":[" + ids.split(' ').joinToString(",") { "{\"id\":\"$it\"}" } + "]}"
+        assertEquals(games("a c desk tablet"), unseen("prefs/prep.json", games("a b c"), games("a b c desk"), games("a c tablet")).first["prefs/prep.json"])
+    }
+
+    @Test
+    fun oneThatWentBackToWhatStoodBeforeIsHeard() = runTest {
+        for (tabletFirst in listOf(true, false)) for ((path, x, y, w) in listOf(
+            listOf(MEMORY, "- x\n", "- x\n- y\n", "- x\n- y\n- w\n"), listOf(DECK, "x", "y", "w"), listOf("ai/SOUL.md", "x", "y", "w"),
+            listOf(SETTINGS, "{\"theme\":\"dark\",\"n\":1}", "{\"theme\":\"light\",\"n\":1}", "{\"theme\":\"light\",\"n\":2}"),
+        )) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            desk.put(path, x)
+            settled(desk, tablet)
+            desk.put(path, y)
+            settled(desk, tablet)
+            desk.now = 5_000
+            tablet.now = 6_000
+            desk.put(path, w)
+            tablet.put(path, x)
+            desk.sync()
+            tablet.sync()
+            carried(listOf(desk, tablet))
+            if (tabletFirst) tablet.sync()
+            settled(desk, tablet)
+            when (path) {
+                MEMORY -> assertEquals(setOf("- x", "- w"), desk[path]!!.lines().filter { it.isNotEmpty() }.toSet())
+                SETTINGS -> assertEquals("{\"theme\":\"dark\",\"n\":2}", desk[path])
+                DECK -> assertEquals(setOf("x", "w"), desk.items.values.map { it.first }.toSet())
+                else -> assertEquals(1, desk.aside.size + tablet.aside.size, "the other is aside")
+            }
+        }
+    }
+
+    @Test
+    fun ofAFileThatIsOneThingTheOtherVersionIsPutAside() = runTest {
+        val (desk, tablet) = unseen("ai/SOUL.md", "a", "b", "c")
+        assertEquals("c", tablet["ai/SOUL.md"])
+        assertEquals(listOf("Desk: b"), desk.aside, "whose version it was has it")
+    }
+
+    @Test
+    fun oneThatWasAwayForLongGetsTheNewestAndNoCopy() = runTest {
+        val devices = listOf(Device("Desk"), Device("Tablet"), Device("Phone"))
+        val (desk, tablet, phone) = devices
+        phone.put(DECK, "the phone's")
+        settled(desk, tablet, phone)
+        repeat(40) { n ->
+            val d = if (n % 2 == 0) desk else tablet
+            d.now = 10_000L + 1_000 * n
+            d.put(DECK, "version $n")
+            settled(desk, tablet)
+        }
+        settled(desk, tablet, phone)
+        assertEquals(listOf("version 39"), phone.items.values.map { it.first })
+    }
+
+    @Test
+    fun whateverTheOrderNothingThatWasWrittenIsGone() = runTest {
+        for (seed in 1..120) {
+            val r = Random(seed)
+            val devices = listOf(Device("Desk"), Device("Tablet"), Device("Phone"))
+            devices[0].put(MEMORY, "- first\n")
+            devices[0].put(DECK, "first")
+            settled(*devices.toTypedArray())
+            val lines = mutableSetOf("- first")
+            val out = mutableSetOf<String>()
+            val decks = mutableSetOf<String>()
+            val over = mutableSetOf<String>()
+            repeat(r.nextInt(60)) { n ->
+                val d = devices[r.nextInt(3)]
+                d.now += r.nextInt(500)
+                when (r.nextInt(10)) {
+                    0, 1 -> { d.put(MEMORY, d[MEMORY] + "- line $n\n"); lines += "- line $n" }
+                    2 -> d[MEMORY]!!.lines().filter { it.isNotEmpty() }.randomOrNull(r)?.let { gone -> d.put(MEMORY, d[MEMORY]!!.replace("$gone\n", "")); out += gone }
+                    3, 4 -> { over += d[DECK]!!; d.put(DECK, "deck $n"); decks += "deck $n" }
+                    5, 6, 7 -> {
+                        // Now and then the store goes away in the middle.
+                        if (r.nextInt(3) == 0) d.left = r.nextInt(12)
+                        try { d.sync() } catch (e: SyncException) { /* Something it names has not come yet, or it went away. */ }
+                        d.left = Int.MAX_VALUE
+                    }
+                    else -> carry(d, devices[r.nextInt(3)]) { r.nextInt(4) > 0 }
+                }
+            }
+            settled(*devices.toTypedArray())
+            val held = devices[0][MEMORY]!!.lines().toSet()
+            assertTrue(held.containsAll(lines - out), "seed $seed: ${lines - out - held} gone")
+            val there = devices[0].items.filterKeys { it.startsWith(DECK) }.values.map { it.first }.toSet()
+            assertTrue(there.containsAll(decks - over), "seed $seed: ${decks - over - there} gone")
+            assertTrue(devices[0][DECK] !in over, "seed $seed: an older one is back")
+        }
+    }
+
+    private companion object {
+        const val MEMORY = "ai/MEMORY.md"
+        const val DECK = "decks/lanterns.json"
+        const val SETTINGS = "prefs/neue.json"
+    }
+}

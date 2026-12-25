@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.sync
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.ai.AiFiles
 import java.io.File
 import java.util.UUID
@@ -39,15 +40,27 @@ internal class SyncMemory(
     private val asideFile = File(dir, "aside.txt")
     private val markFile = File(dir, "library.txt")
 
+    /** What came in a sync that has not ended, a line each: what [write] has not written yet (B551). */
+    private val takenFile = File(dir, "taken.jsonl")
+
     /** The state as `state.json` holds it, read or written last. */
     var onDisk: SyncState? = null
         private set
+
+    /** The broken copies of a device's list that syncs stopped at or go on without, as `SyncCopies` wrote them last. */
+    var copies: String
+        get() = File(dir, COPIES).readTextOrNull().orEmpty()
+        // One that cannot be written down is only tried again.
+        set(value) { runCatching { AiFiles(dir).write(COPIES, value) } }
 
     /** The libraries set aside when the state was last [read]: one set aside since is not of the library that sync was made with. */
     private var known: List<String> = emptyList()
 
     /** The library's mark at that moment, for the same reason. */
     private var was: String = ""
+
+    /** Whether the sync goes on from what was agreed, and does not meet its place afresh. */
+    private var goesOn = false
 
     /** Whether what is on disk was agreed with [where], by the library that is here now. */
     suspend fun holds(where: String): Boolean =
@@ -75,7 +88,8 @@ internal class SyncMemory(
         was = library.mark()?.takeIf { it.isNotEmpty() } ?: newMark().also { library.mark(it) }
         val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
         onDisk = stored
-        val state = if (stored != null && stored.device.isNotBlank() && holds) stored
+        goesOn = stored != null && stored.device.isNotBlank() && holds
+        val state = if (stored != null && goesOn) resumed(stored)
             else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
         return if (stores == null) state else state.copy(items = stores.begin(state.items))
     }
@@ -104,6 +118,26 @@ internal class SyncMemory(
         stores?.write(onDisk?.items.orEmpty(), state.items, every = !finished)
         files.write(markFile.name, next)
         onDisk = state
+        takenFile.delete()
+    }
+
+    /**
+     * What came whole in syncs that ended early, laid over [stored]: agreed all the same. A line cut off in the middle is passed over,
+     * and so are those of an agreement since replaced: each says which library's it is by the mark it had.
+     */
+    private fun resumed(stored: SyncState): SyncState {
+        val taken = takenFile.readTextOrNull()?.lineSequence().orEmpty()
+            .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
+            .filter { it.device == was }
+            .fold(emptyMap<String, Version>()) { all, one -> all + one.items }
+        return if (taken.isEmpty()) stored else stored.copy(items = stored.items + taken)
+    }
+
+    /** [path] came as [version] in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
+    fun took(path: String, version: Version) {
+        if (!goesOn) return
+        // One that cannot be written down is only as it was before.
+        runCatching { takenFile.appendText("\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(was, mapOf(path to version))) + "\n") }
     }
 
     /** Whether what was agreed is written down to its end: the library has one mark. */
@@ -112,6 +146,10 @@ internal class SyncMemory(
     private fun newMark() = UUID.randomUUID().toString()
 
     private fun File.readTextOrNull() = runCatching { readText() }.getOrNull()
+
+    private companion object {
+        const val COPIES = "copies.txt"
+    }
 }
 
 /** The mark's row in the app's database. */

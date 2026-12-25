@@ -4,6 +4,7 @@ use super::Mutant;
 
 const PLAYBOOK: &str = "crates/neue-core/src/ai/playbook/playbook.rs";
 const EDITS: &str = "crates/neue-core/src/ai/playbook/playbook_edits.rs";
+const IDS: &str = "crates/neue-core/src/ai/playbook/playbook_ids.rs";
 const NAMES: &str = "crates/neue-core/src/ai/playbook/playbook_names.rs";
 const SEARCH: &str = "crates/neue-core/src/ai/playbook/playbook_search.rs";
 const HINTS: &str = "crates/neue-core/src/ai/playbook/line_hints.rs";
@@ -127,9 +128,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-playbook",
         file: EDITS,
-        from: "    for id in fold.iter().filter(|id| !kotlin::equals_ignore_case(id, keep)) {",
-        to: "    for id in fold.iter().filter(|id| !kotlin::equals_ignore_case(kotlin::trim(id), keep)) {",
-        what: "an entry named with a space round it not folded into itself",
+        from: "            Some(play) if play.id == k.id => {}",
+        to: "            Some(play) if id == keep => {}",
+        what: "an entry named with a space round it folded into itself, and gone",
     },
     Mutant {
         lane: "ai-playbook",
@@ -151,6 +152,34 @@ pub const MUTANTS: &[Mutant] = &[
         from: "            out.book.next = out.book.next.wrapping_add(1);\n",
         to: "            out.book.next = i32::try_from(out.book.entries.len()).unwrap_or(0) + 1;\n",
         what: "an id used again after an entry is removed",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: IDS,
+        from: "said.extend(&p.needs);",
+        to: "",
+        what: "two entries of one title and other cards under one id",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: IDS,
+        from: "(i > 0).then_some(u16::from(b'\\n'))",
+        to: "None",
+        what: "an id of its own on each side of the two apps",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: IDS,
+        from: "id.find('-') == id.rfind('-')",
+        to: "!id.contains('-')",
+        what: "an id of before taken for one with a print",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: IDS,
+        from: "        confidence: Confidence::Stated,\n",
+        to: "",
+        what: "the same words taken for others once a run proved them",
     },
     Mutant {
         lane: "ai-playbook",
@@ -326,6 +355,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "kotlin::length(w) >= 2 && !STOP",
         to: "!STOP",
         what: "a letter alone searched for",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: SEARCH,
+        from: "            .then_with(|| kotlin::compare(&playbook_ids::plain(&a.play.id), &playbook_ids::plain(&b.play.id)))\n",
+        to: "",
+        what: "equals put in the order of their prints",
     },
     Mutant {
         lane: "ai-playbook",

@@ -21,6 +21,7 @@ use crate::backup::paths::guide_deck;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map};
 use crate::kotlinx_class;
+use crate::shootout::store::shootout_paths;
 
 /// `Sync.json`.
 pub(crate) const JSON: Config =
@@ -28,9 +29,6 @@ pub(crate) const JSON: Config =
 
 /// `Sync.DEVICES`: the folder of the devices' manifests.
 pub const DEVICES: &str = "devices";
-/// `Sync.STORE_MARK`: the file in a folder of this device's that says which folder sync last agreed with. It never travels, and whoever
-/// empties the folder leaves it.
-pub const STORE_MARK: &str = ".agreed";
 /// `Sync.BLOBS`: the folder of the items' contents.
 pub const BLOBS: &str = "blobs";
 /// `Sync.GUIDE_RECOVERY`: where the originals of a guide two edits met in are kept.
@@ -288,6 +286,16 @@ pub trait SyncLocal {
         Ok(false)
     }
 
+    /// The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
+    /// reads. Not Kotlin's, where it is gone (`docs/rust/BUGS.md`, B900).
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    fn keep_aside(&self, _path: &str, _bytes: &[u8], _from: &str) -> Result<bool, SyncError> {
+        Ok(false)
+    }
+
     /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
@@ -329,6 +337,8 @@ pub enum ConflictRule {
     Feedback,
     /// `SUGGESTIONS`: a guide's Editor Suggestions.
     Suggestions,
+    /// `SHOOTOUT`: a deck's judged hands.
+    Shootout,
     /// `GUIDE_BOOK`.
     GuideBook,
     /// `GUIDE_NOTES`: the reader's marks in a guide.
@@ -373,6 +383,10 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::GuideNotes
     } else if within("ai/guides/", ".suggestions.json") {
         ConflictRule::Suggestions
+    } else if path.strip_prefix(shootout_paths::FOLDER).is_some_and(|p| p.starts_with('/'))
+        && shootout_paths::is_log(path)
+    {
+        ConflictRule::Shootout
     } else if within("ai/brain/", "/items.json") {
         ConflictRule::BrainMarks
     } else if within("ai/brain/", "/archive.json") {
@@ -408,6 +422,10 @@ pub struct SyncReport {
     pub conflicts: i32,
     /// Of those, how many were kept beside the winner.
     pub copies: i32,
+    /// The files whose other version was put aside.
+    pub aside: Vec<String>,
+    /// What waits, for one of its sides does not read here.
+    pub unread: Vec<String>,
     /// When.
     pub at: i64,
     /// The other devices that have synced, by name.

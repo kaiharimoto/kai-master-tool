@@ -36,6 +36,9 @@ pub(super) trait Window {
     fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError>;
 }
 
+/// Where the older of two versions of a file is put when both were changed and it can be only one of them: on this device alone.
+pub(crate) const ASIDE: &str = "sync/kept";
+
 /// The folders that travel: each one's own, and the name its files go by.
 pub(super) const FOLDERS: [(&str, &str); 8] = [
     ("ai", "ai/"),
@@ -53,7 +56,7 @@ pub(super) fn travels(folder: &str, rel: &str) -> bool {
     match folder {
         "ai" => !paths::ai_private(rel) && !rel.starts_with("courses/"),
         "present" => paths::take_syncs(rel),
-        "duel" => rel.rsplit('/').next() != Some("current.json"),
+        "duel" => !matches!(rel.rsplit('/').next(), Some("current.json" | "logged.txt")),
         "world" => paths::world_syncs(rel),
         "deckversions" => rel.ends_with(".json"),
         "effects" => paths::fx_syncs(rel),
@@ -416,6 +419,24 @@ impl SyncLocal for Items<'_> {
         let Some(deck) = window::deck_of(bytes) else { return Ok(false) };
         self.window.copy(deck, from)?;
         self.change("decks");
+        Ok(true)
+    }
+
+    fn keep_aside(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
+        // A letter to one device, a picture or a sound is nothing to read beside another.
+        let text = std::str::from_utf8(bytes).is_ok_and(|text| !text.contains('\0'));
+        if !text || path.starts_with("ai/mail/") || paths::safe(path).is_none() {
+            return Ok(false);
+        }
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let (stem, end) = name.rsplit_once('.').unwrap_or((name, "txt"));
+        let from: String =
+            from.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).collect();
+        let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
+        let folder = format!("{ASIDE}/{folder}");
+        self.root.create_dir(&folder).map_err(unwritten)?;
+        let at = format!("{folder}/{stem} (from {from}) {}.{end}", &sha256::hex(bytes)[..8]);
+        self.root.write(&at, bytes).map_err(unwritten)?;
         Ok(true)
     }
 }

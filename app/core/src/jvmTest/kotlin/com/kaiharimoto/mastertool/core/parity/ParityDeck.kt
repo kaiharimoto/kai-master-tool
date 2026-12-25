@@ -773,6 +773,11 @@ internal object ParityDeck {
                     put("marks", pairs(GroupMarks.marksFor(entries).entries.map { (id, m) -> id to shown(m) }))
                 }))
             }
+            // B8: more of one letter than two characters can tell apart.
+            val crowd = (0 until 60).map { "c$it" to if (it % 7 == 0) "Gem line" else "Group" }
+            add(ParityCase("group marks of a crowd", buildJsonObject { put("op", "marksFor"); put("entries", pairs(crowd)) }, buildJsonObject {
+                put("marks", pairs(GroupMarks.marksFor(crowd).entries.map { (id, m) -> id to shown(m) }))
+            }))
             val groups = listOf(DeckGroup("g2", "Starter", 1, 1), DeckGroup("g1", "Starter", 0, 0), DeckGroup("g3", "Extender", 2, 2), DeckGroup("g4", "Engine", 3, 3))
             add(ParityCase("group marks of groups", buildJsonObject {
                 put("op", "groupMarks"); put("groups", buildJsonArray { groups.forEach { g -> add(buildJsonObject { put("id", g.id); put("name", g.name); put("color", g.color); put("order", g.order) }) } })

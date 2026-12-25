@@ -213,6 +213,138 @@ fn the_builder_s_own_deck_is_followed_and_not_fixed() {
     says(&window, &format!("{} · The deck alone", window.names()[2]));
 }
 
+/// B127: with no deck chosen by hand what is read is the builder's, and everything that goes by the deck goes by it.
+#[test]
+fn the_builder_s_deck_is_a_deck_too_though_nobody_chose_it() {
+    let mut window = desk(None);
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    window.settled();
+    window.hands.app.with(|s: &mut Shootouts, app| s.prepare(app, None, Some(ids[1].clone())));
+    wait(&mut window);
+    assert_eq!((s(&window).deck_id.as_ref(), s(&window).read_deck()), (None, Some(&*ids[0])));
+    window.key("enter");
+    wait(&mut window);
+    window.key("4");
+    wait(&mut window);
+    window.hands.app.with(|s: &mut Shootouts, app| {
+        s.stop();
+        s.settle(app);
+    });
+    window.settled();
+    assert!(s(&window).rates(&ids[0], &ids[1]).is_some(), "the event's rows");
+    assert!(s(&window).results_of(&ids[0], &ids[1]).is_some(), "Siding's board");
+    assert!(s(&window).can_side(), "Side it out");
+    let card = s(&window).canonical(s(&window).input.as_ref().expect("read").deck.main[0].0);
+    window.hands.app.with(|s: &mut Shootouts, app| s.try_in_builder(app, card));
+    assert!(window.hands.app.builder.selection.is_some(), "Try +1");
+    window.go(PageId::Builder);
+    says(&window, "Shootout against Marsh Choir");
+    window.go(PageId::Shootout);
+    window.hands.app.with(|s: &mut Shootouts, app| s.side_out(app, card, true));
+    let webs = window.hands.app.held::<Webs>().expect("webs");
+    assert_eq!(webs.siding_out.map(|(turn, _)| turn), Some(Turn::First));
+}
+
+/// B128: a deck chosen by hand is read again when its cards have changed, and not when nothing has.
+#[test]
+fn a_chosen_deck_is_read_again_when_it_has_changed() {
+    let mut window = results(12);
+    let ids = window.ids();
+    assert_eq!(s(&window).deck_id.as_ref(), Some(&ids[0]));
+    window.go(PageId::Builder);
+    window.go(PageId::Shootout);
+    wait(&mut window);
+    assert!(s(&window).results.is_some(), "nothing changed, and nothing is read or put away");
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    window.settled();
+    window.go(PageId::Builder);
+    let deck = &mut window.hands.app.builder.deck;
+    let gone = deck.main.remove(0);
+    let next = deck.clone();
+    neue_pages::library::save_builder(&mut window.hands.app).expect("saved");
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
+    window.settled();
+    window.go(PageId::Shootout);
+    for _ in 0..3 {
+        wait(&mut window);
+    }
+    assert_eq!(s(&window).input.as_ref().map(|input| &input.deck), Some(&next), "without {gone:?}");
+    assert!(s(&window).results.is_some(), "and its results are read again");
+    assert_eq!((s(&window).deck_id.as_ref(), s(&window).problem.as_ref()), (Some(&ids[0]), None));
+}
+
+/// `log`'s first hand as another device kept it, a hand for each of `ids`: it never had this one's.
+fn from_the_phone(log: &ShootoutLog, ids: &[&str]) -> String {
+    let theirs = |id: &&str| StoredTrial { id: (*id).to_string(), at: log.trials[0].at + 1, ..log.trials[0].clone() };
+    let log = ShootoutLog { trials: ids.iter().map(theirs).collect(), ..log.clone() };
+    shootout_log::encode(&log).expect("written")
+}
+
+fn ids_of(log: &ShootoutLog) -> Vec<&str> {
+    log.trials.iter().map(|t| t.id.as_str()).collect()
+}
+
+/// B681: the hands another device judged, put in the file by a sync while a session goes on here, are kept and counted.
+#[test]
+fn a_sync_during_a_session_loses_nobody_s_hands() {
+    let mut window = desk(Some(1));
+    key(&mut window, "enter");
+    let answer = |window: &mut Window, i: usize| {
+        answered(window, i);
+        wait(window);
+        window.hands.app.with(|s: &mut Shootouts, _| s.close_why(false));
+        window.settled();
+    };
+    answer(&mut window, 1);
+    let first = kept(&window, Some(1));
+    let mine = first.trials[0].id.clone();
+    let path = file(&window, Some(1));
+    fs::write(&path, from_the_phone(&first, &["phone-1", "phone-2"])).expect("a sync");
+    answer(&mut window, 2);
+    let now = kept(&window, Some(1));
+    assert_eq!(now.trials.len(), 4, "{:?}", ids_of(&now));
+    assert!(["phone-1", "phone-2", &mine].iter().all(|id| ids_of(&now).contains(id)));
+    assert_eq!((log(&window), s(&window).judged()), (now, 4), "the page counts them too");
+    // One more while the hand is on screen, and the app says that files came.
+    fs::write(&path, from_the_phone(&first, &["phone-1", "phone-2", "phone-3"])).expect("a sync");
+    neue_pages::shootout::read_again(&mut window.hands.app);
+    wait(&mut window);
+    assert!(s(&window).running(), "the session goes on");
+    assert_eq!((s(&window).judged(), kept(&window, Some(1)).trials.len()), (5, 5));
+    // Erased here, it stays erased.
+    let gone = log(&window).trials.iter().find(|t| t.id == "phone-1").cloned().expect("there");
+    window.hands.app.with(|s: &mut Shootouts, _| s.erase(&gone));
+    wait(&mut window);
+    answer(&mut window, 3);
+    let now = kept(&window, Some(1));
+    assert_eq!((now.trials.len(), ids_of(&now).contains(&"phone-1")), (5, false), "{:?}", ids_of(&now));
+}
+
+/// The same of card against card, whose hands are in a file of their own.
+#[test]
+fn a_sync_during_a_comparison_loses_nobody_s_hands() {
+    let mut window = desk(None);
+    let ids = window.ids();
+    press(&mut window, "shootout:compare");
+    let card = called(&window, "versus:card:")[3].clone();
+    window.click(&card);
+    window.click("versus:substitute");
+    let side = called(&window, "chooser:take:")[0].clone();
+    window.click(&side);
+    key(&mut window, "enter");
+    key(&mut window, "4");
+    let (card, substitute) = (s(&window).versus.card.expect("a card"), s(&window).versus.substitute.expect("another"));
+    let path = data(&window, &shootout_paths::versus(&ids[0], None, card, substitute));
+    let read = || shootout_log::decode(fs::read_to_string(&path).ok().as_deref()).expect("a log");
+    let first = read();
+    fs::write(&path, from_the_phone(&first, &["phone-1"])).expect("a sync");
+    key(&mut window, "5");
+    key(&mut window, "1");
+    assert_eq!(read().trials.len(), 4, "{:?}", ids_of(&read()));
+    assert!(ids_of(&read()).contains(&"phone-1") && ids_of(&read()).contains(&&*first.trials[0].id));
+}
+
 #[test]
 fn the_hands_to_deal_are_held_to_one_situation_and_those_that_wait_say_why() {
     let mut window = desk(Some(1));
@@ -859,6 +991,13 @@ fn a_called_card_is_tried_in_the_builder_and_sided_out() {
     let sides = called(&window, "shootout:side:");
     let tries = called(&window, "shootout:try:");
     assert!(!sides.is_empty() && !tries.is_empty(), "{:#?}", window.said());
+    press(&mut window, &tries[0].clone());
+    window.go(PageId::Builder);
+    assert_eq!(window.hands.app.builder.deck_id.as_ref(), Some(&window.ids()[0]));
+    assert!(window.hands.app.builder.selection.is_some());
+    says(&window, "Shootout against Marsh Choir");
+    says(&window, "Points of win chance from your Shootout answers, with the 95 % range");
+    window.go(PageId::Shootout);
     let (first, card) = sides[0].strip_prefix("shootout:side:").and_then(|of| of.split_once(':')).expect("a card");
     let (first, card) = (first == "true", card.parse::<i32>().expect("a passcode"));
     press(&mut window, &sides[0].clone());
@@ -872,13 +1011,13 @@ fn a_called_card_is_tried_in_the_builder_and_sided_out() {
     assert!(plan.out.iter().any(|id| id.0 == card), "one copy of it is out: {plan:?}");
     // Its worth stands on the board, from the results its page has.
     says(&window, "−");
+    // The plan is another than the hands were dealt under: the deck is read again (B128), and its results with it.
     window.go(PageId::Shootout);
-    press(&mut window, &tries[0].clone());
-    window.go(PageId::Builder);
-    assert_eq!(window.hands.app.builder.deck_id.as_ref(), Some(&window.ids()[0]));
-    assert!(window.hands.app.builder.selection.is_some());
-    says(&window, "Shootout against Marsh Choir");
-    says(&window, "Points of win chance from your Shootout answers, with the 95 % range");
+    for _ in 0..3 {
+        wait(&mut window);
+    }
+    assert_eq!(s(&window).input.as_ref().and_then(|i| i.mine[usize::from(!first)].as_ref()), Some(&plan));
+    assert!(s(&window).results.is_some());
 }
 
 #[test]
@@ -988,6 +1127,18 @@ fn a_guide_or_its_proofs_that_cannot_be_read_are_not_written_over() {
         assert!(!other.exists());
         fs::remove_file(unread).expect("there");
     }
+    // Proofs that were read and say nothing this version knows are as little an empty list (B660).
+    let torn = r#"[{"entry":"It opens 40% of"#;
+    fs::write(&ledger, torn).expect("kept");
+    window.click("shootout:write-up");
+    window.click("writeup:write");
+    assert!(
+        note(&window).starts_with("The guide could not be read, so nothing is written over it."),
+        "{}",
+        note(&window)
+    );
+    assert_eq!(fs::read_to_string(&ledger).expect("still there"), torn);
+    assert!(!guide.exists());
 }
 
 // ---- card against card -----------------------------------------------------------------------------------------------
@@ -2444,7 +2595,7 @@ fn a_comparison_that_cannot_begin_says_why_and_one_stopped_is_over() {
 }
 
 /// Another device's hands come while the page is open: they are read, and the next answer is written beside them, not over
-/// them. During a session they wait for its end.
+/// them. A session under way takes them in and goes on.
 #[test]
 fn hands_that_come_by_a_sync_are_read_and_never_written_over() {
     let answered = |window: &mut Window| {
@@ -2472,7 +2623,7 @@ fn hands_that_come_by_a_sync_are_read_and_never_written_over() {
     press(&mut window, "shootout:begin");
     answered(&mut window);
     came(&mut window, "while it goes");
-    assert!(s(&window).running() && !has(&log(&window), "while it goes"));
+    assert!(s(&window).running() && has(&log(&window), "while it goes"));
     window.hands.app.with(|s: &mut Shootouts, _| s.stop());
     came(&mut window, "on the results");
     assert!(has(&log(&window), "while it goes") && has(&log(&window), "on the results"));

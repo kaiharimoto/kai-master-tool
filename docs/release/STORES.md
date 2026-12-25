@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 7 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 74 |
+| The Rust app opens these | 76 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
@@ -75,6 +75,7 @@ another thing's own id.
 | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
+| `duel/logged.txt` | The duels already counted in Prep | `neue-pages/src/pages/duel/records.rs` |
 | `duel/lines.txt` | Lines typed lately at the table | `neue-pages/src/pages/duel/spotlight.rs` |
 | `duel/rulings.json` | The table's house rulings | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/replays/*.json` | Replays | `neue-pages/src/pages/duel/replays.rs` |
@@ -103,7 +104,8 @@ another thing's own id.
 | `lab/` | Trials of Ai's own workings | `neue-pages/src/lab/files.rs` |
 | `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
-| `sync/state.json, seen.json, place.txt, folders.json` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
+| `sync/state.json, seen.json, place.txt, copies.txt, folders.json` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
+| `sync/kept/` | The older of two versions of a file that two devices changed | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |

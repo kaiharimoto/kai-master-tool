@@ -107,10 +107,10 @@ class GoneStoresTest {
     /** Both agree on every one of [STORES]. */
     private suspend fun agreed(h: NeueHolders): Two {
         clear()
-        STORES.keys.forEach { write(it, MADE) }
+        STORES.keys.forEach { write(it, made(it)) }
         return Two(h).also { pair ->
             pair.settle()
-            STORES.keys.forEach { assertEquals(MADE, pair.there.text(it), it) }
+            STORES.keys.forEach { assertEquals(made(it), pair.there.text(it), it) }
         }
     }
 
@@ -153,14 +153,14 @@ class GoneStoresTest {
             val pair = agreed(h)
             val older = File(root, "older-${now++}")
             folder(path).copyRecursively(older)
-            pair.there.put(path, SINCE)
+            pair.there.put(path, made(path, SINCE))
             pair.settle()
-            assertEquals(SINCE, read(path), path)
+            assertEquals(made(path, SINCE), read(path), path)
             folder(path).deleteRecursively()
             older.copyRecursively(folder(path))
             pair.settle()
             // Two memory files that met afresh are merged: both their lines are there.
-            listOf(pair.there.text(path), read(path)).any { SINCE !in it.orEmpty().lines() }
+            listOf(pair.there.text(path), read(path)).any { SINCE !in it.orEmpty() }
         }
         assertEquals(emptyList(), undone)
     }
@@ -189,7 +189,7 @@ class GoneStoresTest {
             runCatching { pair.here() }
             assertNull(pair.place.meanwhile)
             pair.settle()
-            assertEquals(MADE to MADE, read(PLAYBOOK) to pair.there.text(PLAYBOOK), "marked $marked")
+            assertEquals(made(PLAYBOOK) to made(PLAYBOOK), read(PLAYBOOK) to pair.there.text(PLAYBOOK), "marked $marked")
         }
     }
 
@@ -209,7 +209,7 @@ class GoneStoresTest {
         pair.here()
         folder(PLAYBOOK).deleteRecursively()
         pair.settle()
-        assertEquals(MADE, pair.there.text(PLAYBOOK))
+        assertEquals(made(PLAYBOOK), pair.there.text(PLAYBOOK))
     }
 
     @Test
@@ -242,7 +242,7 @@ class GoneStoresTest {
         write("ai/playbooks/${Sync.STORE_MARK}", "another")
         file(PLAYBOOK).delete()
         pair.settle()
-        assertEquals(MADE, pair.there.text(PLAYBOOK), "brought back, and not deleted")
+        assertEquals(made(PLAYBOOK), pair.there.text(PLAYBOOK), "brought back, and not deleted")
         file(PLAYBOOK).delete()
         pair.settle()
         assertNull(pair.there.text(PLAYBOOK), "and from then on a deletion is one")
@@ -250,9 +250,9 @@ class GoneStoresTest {
 
     /** Every file edited here, and both synced: each edit is on both. */
     private suspend fun editsStay(pair: Two, whenever: String) {
-        STORES.keys.forEach { write(it, HERE) }
+        STORES.keys.forEach { write(it, made(it, HERE)) }
         pair.settle()
-        val gone = STORES.keys.filter { path -> listOf(read(path), pair.there.text(path)).any { HERE !in it.orEmpty().lines() } }
+        val gone = STORES.keys.filter { path -> listOf(read(path), pair.there.text(path)).any { HERE !in it.orEmpty() } }
         assertEquals(emptyList(), gone, whenever)
     }
 
@@ -281,7 +281,7 @@ class GoneStoresTest {
             if (!before) forgetTheMarks(pair)
             // Where a mark is written before it is put in place: nothing can be.
             val inTheWay = STORES.values.map { File(File(Platform.dataDir, it), ".${Sync.STORE_MARK}.tmp") }.onEach { assertTrue(it.mkdir()) }
-            STORES.keys.forEach { pair.there.put(it, SINCE) }
+            STORES.keys.forEach { pair.there.put(it, made(it, SINCE)) }
             pair.settle()
             inTheWay.forEach { assertTrue(it.delete()) }
             editsStay(pair, "marked before: $before")
@@ -306,7 +306,7 @@ class GoneStoresTest {
                 library.mark = null
                 file(PLAYBOOK).delete()
                 pair.settle()
-                assertEquals(MADE, pair.there.text(PLAYBOOK), "met afresh")
+                assertEquals(made(PLAYBOOK), pair.there.text(PLAYBOOK), "met afresh")
             } else {
                 editsStay(pair, "the library")
                 assertEquals(1, File(pair.dir, "library.txt").readLines().size)
@@ -373,7 +373,7 @@ class GoneStoresTest {
         forgetTheMarks(pair)
         assertTrue(folder("ai/MEMORY.md").deleteRecursively())
         pair.settle()
-        for (path in STORES.keys.filter { it.startsWith("ai/") }) assertEquals(MADE to MADE, read(path) to pair.there.text(path), path)
+        for (path in STORES.keys.filter { it.startsWith("ai/") }) assertEquals(made(path) to made(path), read(path) to pair.there.text(path), path)
     }
 
     /** The webs and Prep lie in the library, whose mark goes with it. */
@@ -403,10 +403,16 @@ class GoneStoresTest {
     }
 
     private companion object {
-        const val MADE = """{"made":"up"}"""
-        const val SINCE = """{"made":"up","since":"there"}"""
-        const val HERE = """{"made":"up","since":"here"}"""
+        const val SINCE = "since there"
+        const val HERE = "since here"
         const val PLAYBOOK = "ai/playbooks/a.json"
+
+        /** What stands at [path], saying [word]: a document that reads, where one that does not would wait. */
+        fun made(path: String, word: String = "up"): String = when {
+            path == PLAYBOOK -> """{"deckId":"a","entries":[{"id":"p-1","kind":"PRINCIPLE","title":"$word"}]}"""
+            path.startsWith("ai/evidence/") -> """[{"entry":"$word"}]"""
+            else -> """{"made":"$word"}"""
+        }
 
         /** One file of each kind that lies in a folder of the data folder, by the folder its whole store lies in. */
         val STORES = mapOf(

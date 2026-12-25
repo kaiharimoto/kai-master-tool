@@ -8,13 +8,13 @@ import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
-import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
@@ -128,6 +128,37 @@ class UnreadableFilesTest {
         }
         // Neither half was written.
         assertNull(h.ai.files.read(AiMemory.path(MemoryKind.GUIDE, deck)))
+    }
+
+    /** B660: there, and read, and nothing this version makes anything of: a damaged one, or a newer version's. */
+    @Test
+    fun proofsAndPredictionsThatSayNothingAreNeverWrittenOver() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = open(h)
+        h.ai.session = AiSession("s-u")
+        val files = h.ai.files
+        val path = Ledger.path(deck)
+        for (torn in listOf("""[{"entry":"It opens 40% of""", """{"version":9,"proofs":[]}""")) {
+            files.write(path, torn, whole = true)
+            val said = ask(h, "memory", "action" to s("add"), "scope" to s("guide"), "text" to s("Go second."))
+            assertTrue(said.isError && "cannot read what it says" in said.content, said.content)
+            assertEquals(torn, files.read(path))
+            // Neither half was written.
+            assertNull(files.read(AiMemory.path(MemoryKind.GUIDE, deck)))
+        }
+        files.write(path, "[]", whole = true)
+        assertFalse(ask(h, "memory", "action" to s("add"), "scope" to s("guide"), "text" to s("Go second.")).isError)
+
+        val torn = """{"version":1,"predictions":[{"id":"p1","chance":0."""
+        files.write(Predictions.PATH, torn, whole = true)
+        val why = assertFailsWith<UnreadableFile> { h.ai.predictions(toAdd = true) }
+        assertTrue("nothing was written" in why.message.orEmpty(), why.message)
+        assertEquals(emptyList(), h.ai.predictions())
+        assertEquals(torn, files.read(Predictions.PATH))
+        files.delete(Predictions.PATH)
+        files.delete(path)
+        files.delete(AiMemory.path(MemoryKind.GUIDE, deck))
+        assertEquals(emptyList(), h.ai.predictions(toAdd = true))
     }
 
     @Test

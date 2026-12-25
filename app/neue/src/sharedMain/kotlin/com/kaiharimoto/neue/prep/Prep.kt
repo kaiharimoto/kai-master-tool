@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.mastertool.core.prep.DrillStat
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.PrepProfile
@@ -88,7 +87,7 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     fun newId(prefix: String): String = "$prefix-${deps.now().toString(36)}-${(0..0xffff).random().toString(36)}"
 
-    fun today(): String = IsoDate.of(Math.floorDiv(deps.now(), 86_400_000L))
+    fun today(): String = deps.day()
 
     fun putEvent(event: PrepEvent, activate: Boolean = true, typing: Boolean = false) =
         commit(doc.put(event).let { if (activate) it.copy(active = event.id) else it }, typing)

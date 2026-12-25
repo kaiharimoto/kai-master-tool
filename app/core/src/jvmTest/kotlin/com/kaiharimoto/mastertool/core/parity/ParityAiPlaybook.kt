@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits.Draft
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookNames
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
@@ -85,7 +86,7 @@ internal object ParityAiPlaybook {
         edits(a)
         names(a)
         search(a)
-        return ParityLane("ai-playbook", "com.kaiharimoto.mastertool.core.ai.playbook: Playbook, PlaybookCodec, PlaybookPaths, LinePrint, PlaybookEdits, PlaybookNames, PlaybookSearch, LineHints; core.ai.vision.NameMatch", a.cases)
+        return ParityLane("ai-playbook", "com.kaiharimoto.mastertool.core.ai.playbook: Playbook, PlaybookCodec, PlaybookPaths, PlaybookIds, LinePrint, PlaybookEdits, PlaybookNames, PlaybookSearch, LineHints; core.ai.vision.NameMatch", a.cases)
     }
 
     private fun stored(a: Asking) {
@@ -189,7 +190,7 @@ internal object ParityAiPlaybook {
         val folds = listOf(
             Triple("line-1", listOf("line-20"), "nothing new"), Triple("line-1", listOf("line-21"), "needs more"), Triple("line-1", listOf("line-22"), "the same"), Triple("line-20", listOf("line-1"), "takes the steps"),
             Triple("line-20", listOf("line-21", "line-1"), "the first that has it"), Triple("line-1", listOf("line-21", "line-23", "line-21"), "one twice"), Triple("LINE-1", listOf("line-1", " line-20 "), "itself by another case"),
-            Triple("line-1", listOf(" line-1"), "itself with a space"), Triple("line-1", listOf("line-1"), "itself"), Triple("line-1", emptyList(), "none"), Triple("line-1", listOf("line-99"), "unknown"), Triple("line-99", listOf("line-1"), "unknown keep"),
+            Triple("line-1", listOf(" line-1"), "itself with a space"), Triple("line-1", listOf("LINE-1 ", "line-20"), "itself with a space, beside another"), Triple(" line-1", listOf("line-1"), "the kept one with a space"), Triple("line-1", listOf("line-1"), "itself"), Triple("line-1", emptyList(), "none"), Triple("line-1", listOf("line-99"), "unknown"), Triple("line-99", listOf("line-1"), "unknown keep"),
             Triple("line-1", listOf("decision-2"), "another kind"), Triple("decision-2", listOf("decision-24"), "a decision"), Triple("decision-24", listOf("decision-2"), "a decision back"), Triple("card-3", listOf("card-25"), "past the cap"), Triple("card-26", listOf("card-3"), "into an empty one"),
         )
         a.ask("merge", "merge", "book" to text(twins), "folds" to folds.map { (keep, fold, what) -> mapOf("keep" to keep, "fold" to fold, "what" to what) }) {
@@ -201,6 +202,13 @@ internal object ParityAiPlaybook {
         a.ask("unprove", "unprove", "book" to text(checked), "prints" to prints) { prints.map { after(checked, PlaybookEdits.unproveStale(checked, it)) } }
         val pairs = listOf("The Fox" to "the  FOX!", "The Fox" to "The Fo x", "" to "!!", "\u00c9tude" to "\u00e9tude", "a-b" to "a b", "\ud83c\udccf" to "")
         a.ask("same", "same", "pairs" to pairs) { pairs.map { (x, y) -> PlaybookEdits.same(x, y) } }
+        val learned = PlaybookEdits.add(Playbook("d"), (1..12).map { Draft(Play.Kind.PRINCIPLE, "Rule $it", "Hold the lamp.", sources = listOf(Source("ch. 1"))) }, NOW).book
+        a.ask("equals, by number", "search", "book" to text(learned), "query" to "lamp", "limit" to 20) { PlaybookSearch.search(learned, "lamp").map { it.play.id to it.score } }
+        a.ask("ids", "ids", "book" to text(book)) {
+            val all = book.entries.map { p -> PlaybookIds.of(p, 7) to PlaybookIds.apart(p) }
+            all.map { (new, apart) -> listOf(new, apart, PlaybookIds.shared(new), PlaybookIds.plain(new), PlaybookIds.plain(apart)) } +
+                book.entries.map { p -> listOf(PlaybookIds.shared(p.id)) + book.entries.map { PlaybookIds.same(p, it.copy(id = "x", updatedAt = 1, confidence = Play.Confidence.SHOWN)) } }
+        }
         a.ask("caps", "caps") { listOf(PlaybookEdits.BODY_CAP, PlaybookEdits.FIELD_CAP, PlaybookEdits.STEPS_CAP, PlaybookSearch.COMPACT_BODY) }
         a.ask("refusal", "refusal", "book" to text(book)) { book.entries.map { p -> listOf(PlaybookEdits.refusal(p, true), PlaybookEdits.refusal(p, false)) } }
     }

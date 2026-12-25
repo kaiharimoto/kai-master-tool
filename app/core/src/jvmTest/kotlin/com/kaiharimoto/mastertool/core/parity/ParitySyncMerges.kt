@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Check
 import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
@@ -31,7 +32,7 @@ internal object ParitySyncMerges {
     /** Three sides at a time, each one shaken. */
     private fun shaken(a: Asking) {
         val merges = mapOf<String, (ByteArray?, ByteArray, ByteArray) -> ByteArray?>(
-            "playbook" to SyncMerges::playbook, "ledger" to SyncMerges::ledger, "predictions" to { _, x, y -> SyncMerges.predictions(x, y) },
+            "playbook" to SyncMerges::playbook, "ledger" to SyncMerges::ledger, "predictions" to SyncMerges::predictions,
             "feedback" to { _, x, y -> SyncMerges.feedback(x, y) }, "marks" to SyncMerges::brainMarks, "archive" to SyncMerges::brainArchive,
         )
         for ((op, merge) in merges) {
@@ -100,12 +101,20 @@ internal object ParitySyncMerges {
         ask("merged on both sides, no base", null, sent(book(one), "p-2" to "p-1"), sent(book(two), "p-1" to "p-2"))
         ask("forwards that come round on their own", joined, sent(book(three), "p-1" to "p-2", "p-2" to "p-1", "p-4" to "p-1"), sent(book(three), "p-5" to "p-5"))
         ask("each side added one", base, book(one, two, three, four, next = 5), book(one, two, three, five, next = 9))
+        val ahead = one.copy(body = "By a clock ahead.", updatedAt = 900)
+        ask("one changed on one side alone, by a clock behind", book(ahead, two, three), book(ahead.copy(body = "Edited.", updatedAt = 50), two, three), book(ahead, two, three.copy(updatedAt = 60)))
+        ask("one changed on both sides since a clock ahead", book(ahead, two, three), book(ahead.copy(body = "Here.", updatedAt = 50), two, three), book(ahead.copy(body = "There.", updatedAt = 60), two, three))
+        ask("a check swept away with no time moved", book(proved(one), two, three), book(one, two, three), book(proved(one), two, three, four))
+        ask("a check taken away by a clock behind", book(proved(one), two, three), book(one.copy(updatedAt = 4), two, three), book(proved(one), two, three, four))
+        ask("a field an older build dropped, with no time moved", book(one.copy(againstId = "deck-9"), two), book(one, two.copy(updatedAt = 30)), book(one.copy(againstId = "deck-9"), two))
+        ask("words and check gone with no time moved", book(proved(one), two, three), book(one.copy(body = "Zebra."), two, three), book(proved(one), two, three, four))
         ask("one removed on one side", base, book(one, three), book(one, two, three.copy(body = "Keep two.", updatedAt = 11)))
         ask("one removed on one side and changed on the other", base, book(one, three), book(one, two.copy(body = "Changed.", updatedAt = 99), three))
         ask("no base, so nothing is known removed", null, book(one, three), book(one, two, three))
         ask("a base that does not read is none", "{", book(one, three), book(one, two, three))
         ask("the newer edit", base, book(one.copy(body = "Go second.", updatedAt = 20), two, three), book(one.copy(body = "Always first.", updatedAt = 30), two, three))
         ask("a tie to the one a run proves", base, book(proved(one), two, three), book(one.copy(body = "Zebra first."), two, three))
+        ask("both changed at one moment, one proved", base, book(proved(one.copy(body = "Alpha.")), two, three), book(one.copy(body = "Zebra first."), two, three))
         ask("a check that is of another line proves nothing", base, book(one.copy(confidence = Play.Confidence.VERIFIED, check = Check(Check.ENGINE, 9, entry = "other")), two, three), book(proved(one.copy(body = "A")), two, three))
         ask("a proof taken away since", base, book(proved(one), two, three), book(one.copy(updatedAt = 11), two, three))
         ask("a tie to the larger encoding", base, book(one.copy(body = "Alpha."), two, three), book(one.copy(body = "Beta."), two, three))
@@ -127,6 +136,35 @@ internal object ParitySyncMerges {
         ask("an empty file", base, "", book(one, two, three))
         ask("a file that does not read", base, "{\"entries\":3}", book(one))
         ask("a newer build's words", base, book(one, two).dropLast(1) + ",\"later\":[1]}", book(one, two, three).replace("\"id\":\"p-1\"", "\"id\":\"p-1\",\"stars\":5"))
+        // Two entries under one id, as builds that numbered them on each device alone left them (B400), and every later merge.
+        val old = book(one, next = 2)
+        val lamp = two.copy(title = "Lamp first", updatedAt = 6)
+        val snare = two.copy(title = "Snare first", body = "Hold\u00a0the Snare \ud83e\udd8a.", updatedAt = 5)
+        val (here, there) = book(one, lamp) to book(one, snare)
+        ask("one id given to two", old, here, there)
+        ask("one id given to two, no base", null, here, there)
+        ask("one id given to two at one moment", old, book(one, lamp.copy(updatedAt = 5)), there)
+        ask("one id, one title and one source, no base", null, here, book(one, lamp.copy(title = "LAMP, first!", body = "Other words.", sources = listOf(Source("ch. 9"), Source(" Ch. 1")), updatedAt = 7)))
+        ask("one id and one title, no source in common, no base", null, here, book(one, lamp.copy(body = "Other words.", sources = listOf(Source("ch. 9")))))
+        ask("one id and one title, a side with no source, no base", null, here, book(one, lamp.copy(body = "Other words.", sources = emptyList())))
+        ask("one id and one title, two kinds, no base", null, here, book(one, lamp.copy(kind = Play.Kind.RULING)))
+        ask("one id and one title, new on both", old, here, book(one, lamp.copy(body = "Other words.")))
+        ask("the same words learned on both", old, here, book(one, lamp.copy(sources = listOf(Source("ch. 9")), updatedAt = 7, confidence = Play.Confidence.SHOWN)))
+        ask("the same id with a print, other words", old, book(one, lamp.copy(id = "p-abcde-2")), book(one, snare.copy(id = "p-abcde-2")))
+        val told = SyncMerges.playbook(bytes(old), here.encodeToByteArray(), there.encodeToByteArray())!!.decodeToString()
+        val moved = PlaybookCodec.read(told, "")!!.entries.last()
+        val more = snare.copy(body = "More words.", updatedAt = 8)
+        ask("told apart, and the one that moved as it was", old, told, there)
+        ask("told apart, and the one that moved changed since", old, told, book(one, more))
+        ask("told apart, and a third", old, told, book(one, three.copy(id = "p-2", updatedAt = 1)))
+        ask("told apart, to a device that had the one that moved", there, told, book(one, more, three))
+        ask("told apart, to a device that had it and changed nothing", there, told, book(one, snare, three))
+        ask("told apart, and taken for one again", told, told, book(one, snare, moved, three))
+        ask("told apart, the one that kept the id changed", told, told + " ", book(one, lamp.copy(body = "Other words.", updatedAt = 9), moved))
+        ask("told apart, both of one title", old, book(one, lamp, more.copy(id = moved.id, title = "Lamp first")), book(one, lamp.copy(body = "Other words.")))
+        ask("one that moved had others merged into it", old, here, book(one, snare, forwards = mapOf("p-7" to "p-2", "p-8" to "p-7")))
+        ask("one put back as it was, with its old stamp", there, book(one, lamp), book(one, snare, three))
+        ask("one changed here with an older stamp", base, book(one, two.copy(body = "Changed.", updatedAt = 1), three), book(one, two.copy(updatedAt = 30), three, four))
         ask("one id twice", base, book(one, one.copy(body = "Again.", updatedAt = 12), two, three), book(one.copy(updatedAt = 11, body = "First."), two, three, three.copy(body = "Twice.", updatedAt = 12)))
     }
 
@@ -140,6 +178,7 @@ internal object ParitySyncMerges {
         fun ask(name: String, b: String?, m: String, t: String) = both(a, "a ledger: $name", "ledger", b, m, t, SyncMerges::ledger)
         ask("each side's proofs of one entry", base, list(one.copy(proofs = one.proofs + proof("calculate", at = 2)), two), list(one.copy(proofs = listOf(proof("hand_odds", at = 3), one.proofs[0].copy(excerpt = "other words"), proof("hand_odds", "{\"n\":5}")), status = Proven.Status.CONTRADICTED, checkedAt = 9, note = "now 38 %"), two))
         ask("checked at the same moment", base, list(one.copy(status = Proven.Status.STALE), two), list(one.copy(note = "still so"), two))
+        ask("checked on one side alone, by a clock behind", base, list(one.copy(status = Proven.Status.STALE, checkedAt = 2, proofs = listOf(proof("calculate"))), two), list(one, two, Proven("New there.")))
         ask("an entry dropped, and one added", base, list(two, Proven("New here.")), list(one, two.copy(checkedAt = 9), Proven("New there.")))
         ask("no base", null, list(two), list(one))
         ask("a base that does not read", "[", list(two), list(one))
@@ -154,7 +193,13 @@ internal object ParitySyncMerges {
         val p1 = Prediction("p1", 5, target = "d1", chance = 0.7)
         val p2 = Prediction("p2", 5, target = "d2")
         val p3 = Prediction("p3", 3, target = "d3")
-        fun ask(name: String, m: String, t: String) = both(a, "predictions: $name", "predictions", null, m, t) { _, x, y -> SyncMerges.predictions(x, y) }
+        fun ask(name: String, m: String, t: String, b: String? = null) = both(a, "predictions: $name", "predictions", b, m, t, SyncMerges::predictions)
+        val settled = p1.copy(happened = true, settled = 900)
+        ask("settled otherwise on one side alone", Predictions.write(listOf(settled.copy(happened = false, settled = 50))), Predictions.write(listOf(settled, p2)), Predictions.write(listOf(settled)))
+        ask("settled otherwise on both", Predictions.write(listOf(settled.copy(happened = false))), Predictions.write(listOf(settled.copy(settled = 901))), Predictions.write(listOf(settled)))
+        ask("still open, and changed on one side alone", Predictions.write(listOf(p1.copy(chance = 0.2))), Predictions.write(listOf(p1, p3)), Predictions.write(listOf(p1)))
+        ask("opened again on one side alone", Predictions.write(listOf(p1)), Predictions.write(listOf(settled, p3)), Predictions.write(listOf(settled)))
+        ask("one id twice, changed on one side", Predictions.write(listOf(p1, p1.copy(chance = 0.1))), Predictions.write(listOf(p1.copy(chance = 0.3))), Predictions.write(listOf(p1)))
         ask("each side's", Predictions.write(listOf(p1, p2)), Predictions.write(listOf(p3, p1)))
         ask("one settled over one open", Predictions.write(listOf(p1.copy(happened = false, settled = 9), p2)), Predictions.write(listOf(p1, p2.copy(void = "a draw"))))
         ask("both settled, one otherwise", Predictions.write(listOf(p1.copy(happened = false))), Predictions.write(listOf(p1.copy(happened = true))))
