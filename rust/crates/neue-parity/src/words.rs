@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::{FixtureError, diff, load_lane, read_manifest};
+use crate::{FixtureError, answered, diff, load_lane, read_manifest};
 
 /// How much of a sum names its words: some answers hold no more of one. As many letters may be a number's bits, too, and are taken
 /// for a sum only where words with it are known.
@@ -100,7 +100,7 @@ impl Words {
         let mut seen = BTreeSet::new();
         for case in &lane.cases {
             listen();
-            if !diff(&case.expect, &answer(&case.input)).is_empty() {
+            if answered(answer, &case.input).map_or(true, |new| !diff(&case.expect, &new).is_empty()) {
                 kept.differ += 1;
                 continue;
             }

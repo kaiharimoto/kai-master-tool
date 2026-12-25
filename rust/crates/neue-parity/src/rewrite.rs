@@ -8,7 +8,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::words::{Words, apart, listen, sums};
-use crate::{FixtureError, Lane, MANIFEST, diff, parse, private_looking, read, read_manifest, sha256_hex};
+use crate::{FixtureError, Lane, MANIFEST, answered, diff, parse, private_looking, read, read_manifest, sha256_hex};
 
 /// `kept` where `new` agrees with it, part by part, so that what is held within a tolerance stays held so; else `new`.
 fn joined(kept: &Value, new: Value) -> Value {
@@ -121,6 +121,7 @@ fn told(at: &str, was: &str, new: &str, words: &Words, found: &mut Vec<String>) 
 }
 
 /// Every kind of change `answer` makes to the lane `name` of the folder `dir`, as [`rewrite`] would say it, and nothing written.
+/// A panic inside `answer` is one of them, as it is a difference to [`crate::run_lane`]: what a lane's run found is still said.
 ///
 /// # Errors
 ///
@@ -136,7 +137,15 @@ pub fn changes(
     let mut changed = Vec::new();
     for case in &lane.cases {
         listen();
-        let new = answer(&case.input);
+        let new = match answered(answer, &case.input) {
+            Ok(new) => new,
+            Err(words) => {
+                let first = words.lines().next().unwrap_or_default();
+                *counts.entry(format!("$: {}", called(&Value::from(first)))).or_default() += 1;
+                changed.push(case.name.clone());
+                continue;
+            }
+        };
         if !diff(&case.expect, &new).is_empty() {
             count(&case.expect, &new, words, &mut counts);
             changed.push(case.name.clone());
@@ -280,6 +289,22 @@ mod tests {
         let differ = words.keep(dir, "base45", &after).expect("kept");
         assert_eq!((differ.sums, differ.differ), (0, told.cases.len()), "what differs is not the kept words");
         assert_eq!(rewrite(dir, "base45", &after, &words).expect("written").kinds, told.kinds);
+    }
+
+    /// An answer that panics is a kind of change as any other, so whoever asks what changed is still told.
+    #[test]
+    fn an_answer_that_panics_is_told_with_the_rest() {
+        let scratch = tempfile::tempdir().expect("a folder");
+        let dir = scratch.path();
+        one_lane(dir);
+        let (case, answer) = otherwise(dir, "base45", 1);
+        let panics = |asked: &Value| {
+            let answer = answer(asked);
+            assert!(answer.get("another").is_none(), "not this one\nand more");
+            answer
+        };
+        let told = changes(dir, "base45", &panics, &none()).expect("told");
+        assert_eq!((told.cases, told.kinds), (vec![case], vec![("$: \"panicked: not this one\"".to_string(), 1)]));
     }
 
     #[test]
