@@ -20,7 +20,13 @@ pub fn folder() -> (tempfile::TempDir, DataRoot) {
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
     let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
     seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
-    let mut store = neue_store::open(&root).expect("the store");
+    fill(&root);
+    (dir, root)
+}
+
+/// The made-up scene's pool made as large as the real one, each card a copy of one of the scene's by a name of its own.
+pub fn fill(root: &DataRoot) {
+    let mut store = neue_store::open(root).expect("the store");
     let few = neue_store::cards::all(&store).expect("the scene's cards");
     let many: Vec<Card> = (0..CARDS)
         .map(|i| {
@@ -33,7 +39,6 @@ pub fn folder() -> (tempfile::TempDir, DataRoot) {
         })
         .collect();
     neue_store::cards::replace_all(&mut store, &many, 1_797_893_759_000).expect("a full pool");
-    (dir, root)
 }
 
 /// The cards drawn without their picture, as a window's own fetcher is told of them.

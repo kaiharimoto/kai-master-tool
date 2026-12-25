@@ -97,7 +97,8 @@ fn promises_without_end_are_ended() {
 #[test]
 fn memory_is_blamed_only_when_there_is_none_left() {
     let small = Limits { heap_mb: 32, steps: 5_000_000, ..Limits::default() };
-    let keeps = "var kept = new Uint8Array(24000000);\n";
+    // In small pieces: a Mac may hand out a large one a third larger than was asked, and the engine counts what it was handed.
+    let keeps = "for (var kept = [], i = 0; i < 2400; i++) kept.push(new Uint8Array(10000));\n";
     for (code, words) in [
         ("nope();", "ReferenceError: nope is not defined (test.js, line 2)"),
         ("while (true) {}", "Stopped: past 5 million steps. Fewer trials, or a cheaper loop."),

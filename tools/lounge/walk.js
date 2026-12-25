@@ -5,12 +5,14 @@
 // Steps: wait:ms  shot:name  click:x,y  rclick:x,y  dbl:x,y  drag:x,y,x2,y2  type:text  key:Name  eval:js  offline:1|0
 //        cut:  — drops the page's socket to kai's computer, as a lost connection would (the page should come back by itself)
 // The browser's profile is kept in $PROFILE (default ./profile), so a second walk comes back under the first one's
-// token; $W and $H set the window (1280×800), and $MOBILE a phone's touch screen.
-const { chromium } = require('playwright');
+// token; $W and $H set the window (1280×800), and $MOBILE a phone's touch screen. $ENGINE is firefox or
+// webkit in place of Chromium.
+const engine = process.env.ENGINE || 'chromium';
+const browser = require('playwright')[engine];
 
 (async () => {
-  const ctx = await chromium.launchPersistentContext(process.env.PROFILE || 'profile', {
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  const ctx = await browser.launchPersistentContext(process.env.PROFILE || 'profile', {
+    args: engine === 'chromium' ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [],
     viewport: { width: +(process.env.W || 1280), height: +(process.env.H || 800) },
     // Headless Chromium has no locale of its own, and Skia's text shaping asks for one.
     locale: 'en-US',

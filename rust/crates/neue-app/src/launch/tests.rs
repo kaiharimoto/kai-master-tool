@@ -251,7 +251,8 @@ fn a_path_and_a_moment_are_written_as_the_system_reads_them() {
 fn a_bundle(place: &Place) -> String {
     let bundle = place.dir.path().join("Applications/Neue 'Rust'.app");
     fs::create_dir_all(bundle.join("Contents/MacOS")).expect("a bundle");
-    format!("{}/Contents/MacOS/neue-preview", bundle.display())
+    // As a Mac writes it, on Windows too.
+    format!("{}/Contents/MacOS/neue-preview", bundle.display()).replace('\\', "/")
 }
 
 const UPDATE: Install<'static> =

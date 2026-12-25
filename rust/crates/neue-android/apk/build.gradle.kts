@@ -87,7 +87,14 @@ android {
 
     // The Rust library keeps the names of the workspace's own functions, which `keepOwnNames` below left in it and which the
     // plugin's strip would take out: a crash's frames are named on the device by them.
-    packaging { jniLibs { keepDebugSymbols += "**/libneue_android.so" } }
+    // Packed small: laid in whole, the two libraries made a download of 173 MB where the Kotlin APK's is 35 (docs/release/SLOW.md).
+    // The phone unpacks its own as it installs, and takes less room in all than both laid in whole.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libneue_android.so"
+        }
+    }
 
     sourceSets["main"].jniLibs.srcDir(rustLibs)
     // The Kotlin APK's own icon, from its own resources.

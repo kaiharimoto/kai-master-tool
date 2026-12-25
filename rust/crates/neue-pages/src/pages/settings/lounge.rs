@@ -6,16 +6,17 @@ use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_probe::{self, Verdict};
 use neue_core::kotlin;
 use neue_core::update::release_track::DesktopOs;
-use neue_kit::kit::ActionStyle;
+use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use super::forms::{Forms, LINE, Line};
 use super::rows::Sheet;
 use crate::desk::Input;
 use crate::lounge::center::Center;
 use crate::menus::Ask;
 use crate::parts::{Writing, Wrote, written};
-use crate::shell::{App, Held};
+use crate::shell::{App, Field, Held};
 
 const ALL: &str = "settings:lounge:";
 const OPEN: &str = "settings:lounge:open:";
@@ -248,6 +249,71 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 fn install_line(app: &App) -> Option<&'static str> {
     let os = if app.android { DesktopOs::Android } else { DesktopOs::of(std::env::consts::OS) };
     lounge_probe::install_line(os)
+}
+
+/// The passcode's field in the setup's step.
+static STEP: Line = Line { name: "start:lounge:passcode", secret: true, most: 128, ..LINE };
+
+/// The passcode friends come in by, as the setup asks for it (`StartStep.LOUNGE`), with what is written in it: kept nowhere
+/// but here until it is saved.
+#[derive(Default)]
+pub(crate) struct LoungeStep {
+    forms: Forms,
+    /// Why what was typed is no passcode.
+    said: Option<String>,
+}
+
+impl LoungeStep {
+    /// Whether anything is typed.
+    pub fn typed(&self, app: &App) -> bool {
+        !self.forms.says(app, &STEP).is_empty()
+    }
+
+    /// The field under its label, and what is wrong with what it says.
+    pub fn draw(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let field = self.forms.draw(kit, app, &STEP, "At least eight characters", false);
+        let field = field.outside(vec![Modifier::WidthIn(0, kit.px(280.0))]);
+        let mut parts = vec![Node::column(kit.px(6.0), Bias::START, vec![kit.label("Passcode", false), field])];
+        parts.extend(self.said.as_ref().map(|why| kit.words(why, true, false)));
+        parts
+    }
+
+    /// What pressing `name` does: the keys put in the field, or taken from it. Whether it was the field.
+    pub fn chose(&mut self, app: &mut App, name: &str) -> bool {
+        if name == STEP.name {
+            self.forms.write(app, &STEP);
+            return true;
+        }
+        self.forms.let_go(app);
+        false
+    }
+
+    /// What is typed kept as the Lounge's passcode. Whether it was, and why not is said.
+    pub fn keeps(&mut self, app: &mut App) -> bool {
+        let typed = self.forms.says(app, &STEP).to_string();
+        self.said = app.with(|center: &mut Center, app| center.set_passcode(app, &typed)).err();
+        self.said.is_none()
+    }
+
+    /// The keys, while the field has them. Whether it took them.
+    pub fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        let was = self.forms.says(app, &STEP).to_string();
+        let took = self.forms.takes(app, input, &[&STEP]).handled;
+        if self.forms.says(app, &STEP) != was {
+            self.said = None;
+        }
+        took
+    }
+
+    /// The field with the keys handed to `change`. Whether it has them.
+    pub fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        self.forms.edits(change)
+    }
+
+    /// What the field says, while it has the keys.
+    pub fn field(&self) -> Option<&str> {
+        self.forms.field()
+    }
 }
 
 /// Every secret's letter is said so.

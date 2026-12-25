@@ -263,9 +263,12 @@ impl Swarms {
             }
         };
         let verdicts: Vec<_> = runs.into_iter().map(|r| r.verdict).collect();
-        let (outcome, why) = keeper_verdict::combine(&verdicts);
+        let (outcome, why) = keeper_verdict::combine(&verdicts, d.outside_sourced());
         let mut reasons: Vec<String> = verdicts.iter().flat_map(|v| v.reasons.clone()).take(8).collect();
-        if !kotlin::is_blank(&why) {
+        // Why it waits comes before what its advisor thought of it: the progress chapter tells the first.
+        if why == keeper_verdict::ONE_MAKER {
+            reasons.insert(0, why.clone());
+        } else if !kotlin::is_blank(&why) {
             reasons.push(why.clone());
         }
         let decided = JournalEntry {

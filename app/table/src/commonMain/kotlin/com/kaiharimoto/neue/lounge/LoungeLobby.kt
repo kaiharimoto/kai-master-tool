@@ -105,8 +105,11 @@ private fun Rooms(client: LoungeClient, lounge: Lounge, me: Member?) {
                         if (r.ai && lounge.aiOff == null) Label("Ai", quiet = true)
                     }
                     Words(r.seats.joinToString("  v  ") { seatName(lounge, it) } + watchersLine(lounge, r), quiet = true, maxLines = 1)
+                    // Said before anyone goes in: going in is seeing both hands.
+                    if (me != null && r.open(me.id) != null) Words(Room.EMPTY, quiet = true)
                 }
-                Action(if (r.seats.any { it.empty }) "Go in" else "Watch", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)
+                me?.let { r.open(it.id) }?.let { seat -> Action("Take the seat", { client.ask(LoungeWire.Sit(seat, r.id)) }) }
+                Action(if (r.seats.any { it.empty } && !r.playing) "Go in" else "Watch", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)
             }
         }
         if (me != null) {
@@ -126,11 +129,20 @@ private fun RoomPanel(client: LoungeClient, lounge: Lounge, room: Room, me: Memb
     val mine = room.seated(me.id)
     // The seat Ai is being sat down at, while its deck is chosen.
     var aiAt by remember(room.id) { mutableStateOf<Int?>(null) }
+    // Asked before a duel is left: it cannot be undone.
+    val leaving = room.leaving(me.id)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Glyph("←", { client.ask(LoungeWire.Enter(null)) }, label = "Back to the lobby")
+            Glyph("←", { if (leaving != null) client.leaving = true else client.ask(LoungeWire.Enter(null)) }, label = "Back to the lobby")
             Words(room.name, Modifier.weight(1f), medium = true, maxLines = 1)
             if (room.playing && onTable != null) Action(if (mine != null) "To the table" else "Watch the duel", onTable, primary = true, goes = true)
+        }
+        if (client.leaving && leaving != null) Column {
+            Words(leaving, medium = true)
+            Row(Modifier.flushStart()) {
+                Action("Leave the duel", { client.leaving = false; client.ask(LoungeWire.Enter(null)) })
+                Action("Stay", { client.leaving = false }, primary = true)
+            }
         }
         MatchRow(client, lounge, room, me)
         AiRow(client, lounge, room, me)
@@ -192,10 +204,13 @@ private fun SeatRow(client: LoungeClient, lounge: Lounge, room: Room, i: Int, se
                 else -> null
             }
             state?.let { Words(it, quiet = true) }
+            // The seat says why it is not theirs, before it is pressed and after.
+            if (seat.empty && mine == null && room.barred(me.id)) Words(Room.SEEN, quiet = true)
         }
         when {
             i == mine && !room.playing && !room.siding -> Action("Stand", { client.ask(LoungeWire.Stand) })
-            seat.empty && mine == null -> Action(if (room.playing) "Take the seat" else "Sit", { client.ask(LoungeWire.Sit(i)) }, primary = true)
+            seat.empty && mine == null -> Action(if (room.playing) "Take the seat" else "Sit", { client.ask(LoungeWire.Sit(i)) }, primary = true,
+                enabled = !room.barred(me.id), reason = if (room.barred(me.id)) Room.SEEN else null)
             seat.empty && mine != null && !room.playing -> Action("Move here", { client.ask(LoungeWire.Sit(i)) })
             seat.ai && !room.playing -> Action("Stand Ai up", { client.ask(LoungeWire.AiSeat(i, on = false)) })
         }

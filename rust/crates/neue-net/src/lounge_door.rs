@@ -265,6 +265,12 @@ impl Asked {
         self.header(name).is_some_and(|v| v.split(',').any(|w| plain(w).eq_ignore_ascii_case(word)))
     }
 
+    /// Whether the browser has what goes by `tag` already. One a tunnel packed again on the way is named weakly, `W/` before it.
+    fn has(&self, tag: &str) -> bool {
+        let asks = self.header("if-none-match");
+        asks.is_some_and(|v| v.split(',').any(|t| plain(t).strip_prefix("W/").unwrap_or(plain(t)) == tag))
+    }
+
     fn cookie(&self, name: &str) -> Option<&str> {
         let pairs = self.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case("cookie"));
         pairs
@@ -558,10 +564,14 @@ impl Door {
             "/cards.json" if !self.signed_in(asked) => Answer::empty(401),
             "/cards.json" => {
                 let (of, body) = self.behind.cards();
-                let packed = self.packed("/cards.json", of, &body);
-                Answer::bytes(200, "application/json", packed.1)
-                    .with("Content-Encoding", "gzip")
-                    .with("Cache-Control", "private, no-cache")
+                // Megabytes, and the same from one visit to the next: Kotlin's door sends them whole each time.
+                let (tag, gzip) = self.packed("/cards.json", of, &body);
+                let answer = if asked.has(&tag) {
+                    Answer::empty(304)
+                } else {
+                    Answer::bytes(200, "application/json", gzip).with("Content-Encoding", "gzip")
+                };
+                answer.with("Cache-Control", "private, no-cache").with("ETag", tag)
             }
             "/" if self.behind.page("index.html").is_none() => Answer::words(503, NO_PAGE),
             "/" => self.file(asked, "index.html"),
@@ -686,7 +696,7 @@ impl Door {
         // Asked again every time and answered "unchanged" by its tag: a new version's page is never mixed with an old one's
         // files in a friend's browser. The WebAssembly is megabytes, so it goes packed, once.
         let (tag, gzip) = self.packed(path, hasher.finish(), &bytes);
-        let same = asked.header("if-none-match") == Some(tag.as_str());
+        let same = asked.has(&tag);
         let answer = if same {
             Answer::empty(304)
         } else if packs && asked.header("accept-encoding").is_some_and(|v| v.contains("gzip")) {

@@ -43,6 +43,8 @@ pub(crate) fn download(app: &App) -> String {
 pub(super) struct Voice {
     /// It was the table's push-to-talk that asked, in the table's words: Ai may be off.
     pub for_duel: bool,
+    /// It was talk mode that asked, and it goes on at a yes.
+    pub talks: bool,
 }
 
 impl Dialog for Voice {
@@ -93,7 +95,7 @@ impl Dialog for Voice {
         match name {
             LATER => return After::Closes,
             DOWNLOAD => {
-                hearing::fetch(app, self.for_duel);
+                hearing::agreed(app, self.for_duel, self.talks);
                 return After::Closes;
             }
             _ => _ = chose(app, name),

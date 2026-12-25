@@ -49,5 +49,19 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   they do the window. 20: `present/scrub.rs`, for the panel's amounts and the presenter's text size. 21 was done already
   (6f47bd336, `net.rs` `is_the_guest`). 15 cannot be done on winit 0.30, which hands a window files alone on Windows, the Mac
   and X11; it is said where a drop is read (`neue-app/src/main.rs`).
-- **Next:** Ai's still mark in the World's lines, once Ai's living face is in the base.
+- **Ai's mark and its face in the World** (on 275df182c): the mark in the lines to ask on, by a reply, on a window's bar and asleep
+  at home; the living face (`ai::face`'s `At::World`) out on the desktop, or at home while it is kept there, wearing its work's
+  expression (`world::wears`). A mouse over it pets it, with no
+  button down. On a phone the bar's face is away while Ai is down in the app on screen
+  (`phone::face_home`). For Chessy her emoticon, cut to a spot of 28 dp as Kotlin's is. Shootout's question has the mark too, and its
+  picture `exam` is judged whole.
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).
+- **What a move at the duel's table costs** (asked by the lead after 7.7 ms was read where 4 had been). The joins did not do it: the
+  same program, 240 moves in turn on one machine, reads the same at 3cd925f5a and 50cd9b009, and one unchanged program read 7.7 and
+  11.5 ms two hours apart. By instructions, which the machine's load does not move, they add 9 %, 5.5 of it the living face (drawn,
+  and looked for five times in the page). A move laid the whole page out twice, since the log went on to its new line only once it
+  had been laid out without it. A reader at its end is laid out at the new end now (`log::Kept::end`), and the faces are found in
+  one walk (`Placed::wholes`): 26 % fewer instructions, 12.4 ms to 9.3. `duel_page.rs` `a_move_lays_the_page_out_once_and_as_afresh`
+  holds it, pixel for pixel. What is left of a move is the duel's file written whole (LATER's row 7).
+- **The pointer over the deck at 4K** is the foil of the few cards that lean (93 %), so it goes by how large a card is drawn:
+  `foil_speed` draws at twice the size, `large` at one and a half.

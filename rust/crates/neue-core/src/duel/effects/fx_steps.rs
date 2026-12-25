@@ -8,6 +8,7 @@
 //! Parity lanes: `fx-rules`, `fx-moves`.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Pile, Place, Under, Zone};
@@ -765,7 +766,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
     }
 
     fn emit(&mut self, a: DuelAction, memo: FxMemo) -> Result<(), FxStop> {
-        let tag = FxTag { memo: Some(Rc::new(FxMemo { batch: Some(self.batch), ..memo })), ..self.act.tag() };
+        let tag = FxTag { memo: Some(Arc::new(FxMemo { batch: Some(self.batch), ..memo })), ..self.act.tag() };
         self.sc.emit(a, tag)
     }
 

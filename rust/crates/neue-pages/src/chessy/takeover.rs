@@ -562,6 +562,7 @@ fn breach(kit: &Kit, stage: Stage, t: f32) -> Node {
 /// Chessy: centre stage with her aura, then pushed into the corner by Ai's sweep and held there in its frame.
 fn her_own(kit: &Kit, her: &LiveChessy, all: &Rc<Assets>, stage: Stage, t: f32) -> Node {
     let draws = her.paints(all);
+    let all = all.clone();
     let (colours, px) = (kit.colors, kit.density);
     let (x, y, scale) = stage.her(t);
     let side = kotlin_round(stage.side());
@@ -575,8 +576,8 @@ fn her_own(kit: &Kit, her: &LiveChessy, all: &Rc<Assets>, stage: Stage, t: f32) 
         if alpha < 1.0 {
             canvas.save_layer_alpha_f(sized(0.0, 0.0, wide, wide), alpha);
         }
-        let picture = recorded(wide, |canvas| {
-            super::ink::aura(canvas, (wide, wide), t, &|canvas: &Canvas| draws(canvas, own));
+        let picture = all.put_down_at(scale, || {
+            recorded(wide, |canvas| super::ink::aura(canvas, (wide, wide), t, &|canvas: &Canvas| draws(canvas, own)))
         });
         if let Some(picture) = picture {
             ink::contained(&Pen { canvas, colours, px }, wide, t, &picture);

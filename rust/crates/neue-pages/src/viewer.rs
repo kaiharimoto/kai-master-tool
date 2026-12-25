@@ -19,7 +19,7 @@ use crate::card_menu;
 use crate::faces::{self, Shown, Slot};
 use crate::inspector::{self, chose as read};
 use crate::own_art::Artwork;
-use crate::shell::{App, Drawn, Row};
+use crate::shell::{App, Drawn, Row, choosing};
 use crate::showcase;
 
 /// What everything pressed on it begins with.
@@ -109,6 +109,11 @@ fn words(card: &Card) -> &str {
     if neue_core::kotlin::is_blank(&card.description) { "No card text." } else { &card.description }
 }
 
+/// Its words are ones to choose.
+fn chooses(kit: &Kit, app: &App, card: &Card) -> Modifier {
+    choosing::chooses(kit, app, format!("{OWN}words:{}", card.id.0))
+}
+
 fn art(kit: &Kit, app: &App, card: &Card) -> Node {
     let state = &app.builder;
     let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
@@ -133,7 +138,7 @@ fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
     let inner = kit.px(details) - kit.px(12.0);
     let mut said = vec![
         head(kit, app, card, (true, 16.0)),
-        kit.words(words(card), false, false),
+        kit.words(words(card), false, false).outside(vec![chooses(kit, app, card)]),
         Node::space(),
         art(kit, app, card),
         inspector::tags(kit, OWN, card, inner),
@@ -183,7 +188,7 @@ fn tall(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
     let said = vec![
         head,
         picture,
-        set(fit.size),
+        set(fit.size).outside(vec![chooses(kit, app, card)]),
         Node::space(),
         kit.section("Do"),
         does(kit, &entries(app, card)),

@@ -165,6 +165,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for a player's time to run out, until the match is over; and between two moves or two tries, until Stop",
     ),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
+    (
+        "neue-pages/src/pages/duel/saves.rs",
+        1,
+        "for the duel's last move to be in its file as the app closes, five seconds at the longest",
+    ),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
     (
         "neue-pages/src/pages/duel/store.rs",
@@ -249,7 +254,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
-    ("wake(", "neue-android/src/handed.rs", 5, "the system handed something over"),
+    (
+        "wake(",
+        "neue-android/src/handed.rs",
+        8,
+        "the system handed something over; a network only while somebody waits for one",
+    ),
     ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
@@ -293,6 +303,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/lounge/center.rs", 2, "a friend said something, or the rooms' clock went on"),
     ("wake(", "neue-pages/src/pages/duel/ear.rs", 1, "a command that nobody will hear is said on the next look"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
+    ("wake(", "neue-pages/src/pages/duel/saves.rs", 2, "the duel in play could not be kept"),
     (
         "wake(",
         "neue-pages/src/present/takes.rs",
