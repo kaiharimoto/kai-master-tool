@@ -156,7 +156,9 @@ mod tests {
                 steps.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with('#')).collect();
             let text = text.join("\n");
             let builds = text.contains("switched") || text.contains("neueTakesOver");
-            assert_eq!(builds, ["rust-release.yml", "rust-switch-trial.yml"].contains(&name.as_str()), "{name}");
+            // The release, and two walks on machines that are thrown away: what they build is kept a day and published by nobody.
+            let may = ["rust-release.yml", "rust-switch-trial.yml", "windows-letters.yml"];
+            assert_eq!(builds, may.contains(&name.as_str()), "{name}");
             assert!(!text.contains("--all-features"), "{name}: that is `switched` too");
         }
         // The APK's build is handed the feature only with the version it takes over as.

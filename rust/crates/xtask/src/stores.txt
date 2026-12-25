@@ -67,7 +67,7 @@ ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: se
   neue/ai/crew/CrewReviews.kt : sessions/*.json
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
-  core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md
+  core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md skills//SKILL.md
   neue/ai/AiFiles.kt : SKILL.md
   neue/ai/MemoryDialog.kt : SKILL.md
 ai/reports/*.json | Fine Tuning's reports | opened | neue-pages/src/tools/memory.rs :: session_report::path
@@ -173,6 +173,7 @@ duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/du
   core/duel/HouseRulings.kt : rulings.json
 duel/replays/*.json | Replays | opened | neue-pages/src/pages/duel/replays.rs :: DuelCodec::decode
   neue/duel/DuelReplays.kt : */*.json
+  neue/ai/AiDuel.kt : replays/*.json
 duel/records/*.json | Duels finished, and who won | opened | neue-pages/src/pages/duel/records.rs :: duel_results::decode
   neue/prep/Ledgers.kt : @"duel/" + DuelResultCodec.FOLDER
 duel/combos/*.json | Combos recorded for a deck | opened | neue-pages/src/pages/duel/combos.rs :: ComboBook::read
@@ -266,6 +267,7 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
+  neue/Main.kt : @"backups"
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
