@@ -32,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -85,6 +86,44 @@ class PaneLayerTest {
                 assertTrue(h.neue.poolOut && h.neue.builderPanes?.poolLayer == true, "$action, hidden before: $hidden")
                 if (action == DeskAction.FOCUS_SEARCH) assertTrue(h.neue.searchFocused, "the keys are the search's, hidden before: $hidden")
             }
+        }
+        // The keys that add and walk bring it before they do anything to a card nobody sees.
+        runOnIdle { h.neue.showList(null) }
+        for (action in listOf(DeskAction.POOL_ADD, DeskAction.POOL_ADD_TO_SIDE, DeskAction.POOL_NEXT, DeskAction.POOL_PREVIOUS)) {
+            val before = runOnIdle {
+                h.neue.poolOut = false
+                h.neue.selection = null
+                h.neue.poolCursor = 1
+                h.builder.deck
+            }
+            waitForIdle()
+            runOnIdle { h.run(action) }
+            waitForIdle()
+            assertTrue(h.neue.poolOut && h.neue.searchFocused, "$action")
+            assertEquals(before to 1, h.builder.deck to h.neue.poolCursor, "$action")
+        }
+        // The filters' key opens them with the pool however they were left, and turns them once it is there.
+        for (left in listOf(true, false)) {
+            runOnIdle {
+                h.neue.poolOut = false
+                h.neue.update { it.copy(filtersOpen = left) }
+            }
+            waitForIdle()
+            runOnIdle { h.run(DeskAction.TOGGLE_FILTERS) }
+            waitForIdle()
+            assertTrue(h.neue.prefs.filtersOpen, "left open: $left")
+            runOnIdle { h.run(DeskAction.TOGGLE_FILTERS) }
+            waitForIdle()
+            assertFalse(h.neue.prefs.filtersOpen)
+        }
+        // From another page they lead to the builder: no layer is out behind a page that has none.
+        for (action in listOf(DeskAction.TOGGLE_FILTERS, DeskAction.SHOW_LIST)) {
+            runOnIdle {
+                h.neue.showList(null)
+                h.neue.go(Page.DECKS)
+                h.run(action)
+            }
+            assertEquals(Page.BUILDER, h.neue.page, "$action")
         }
         // Beside the deck there is nothing to bring out.
         runOnIdle { wide = 1_920 }
