@@ -169,6 +169,8 @@ class BookTextbookTest {
         assertNull(BookMath.check(nested(299)))
         assertEquals("The formula nests past 300 at column 301.", BookMath.check(nested(300)))
         assertEquals("The formula nests past 300 at column 301.", BookMath.check("(".repeat(200_000)))
+        // As deep as one a guide would hold.
+        assertNull(BookMath.check("P = 1 - ((1 - frac(binom(28, 5), binom(40, 5))) * (1 - frac(sum(j = 1, 3, (binom(3, j) * binom(37, 5 - j))), binom(40, 5))))"))
         // Beside one another, any number of them.
         assertNull(BookMath.check("(x)".repeat(1_000)))
     }
