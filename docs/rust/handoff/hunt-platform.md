@@ -86,7 +86,12 @@
   argument, so a computer with Linux tests Windows'. A sync leaves such a file in the place, a restore counts it in its note, and a World refuses
   the name on every system. What a Python run writes by its own hand is not refused. Reviewer A builds the rest of a restore on it (B1001).
 - **Runs read on 25 December**: the window walk 51785875330 and the update walk 51769543988 are whole on every system. What was red on
-  an Intel Mac in 51769543936 was the tests' own. **Still to be read**: the 300-minute soak on Windows, 51769619448.
+  an Intel Mac in 51769543936 was the tests' own. The 300-minute soak on
+  Windows, 51769619448, passed: private memory 158 to 174 MB, no frame drawn in 132 minutes at rest.
+- **B569 to the end** (`121a7ae45`, `eed1a606a` Kotlin; `5ac948987`, `b6246d70f`, `aa14a434b` Rust; read by `r76b`): for the release after 1.3.7.
+  `tools/rewrite/kotlin-window.py` opens the real Kotlin app nine times: nothing kept, a place kept, a library another program holds, a screen
+  that is gone, settings that are damaged. Whole here on Linux; the job `kotlin` of `rust-window-walk.yml` runs it on Windows and a Mac, and
+  **is yet to be run there**.
 - **One heavy check at a time**: Kotlin's `:neue` suite falls in its waits of 10 to 30 seconds when a Rust build runs beside it (6 of 1,196 did).
 - **The next free number** is B574; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
