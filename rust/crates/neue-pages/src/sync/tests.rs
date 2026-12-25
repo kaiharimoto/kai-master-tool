@@ -1462,6 +1462,8 @@ fn a_deletion_of_the_deck_open_here_is_said() {
     pair.settle();
     let said = || pair.phone.app.borrow().notes.said().map(|note| note.words().to_string()).unwrap_or_default();
     assert!(!said().contains("deleted on another device"), "{}", said());
+    // Its guide is up on this device's site too: that stays said in Settings, and does not take this one's place.
+    pair.phone.write("site/site.json", r#"{"repo":"rowan/reeds","deck":"a","title":"On moss"}"#);
     pair.desk.drop_deck("a");
     pair.settle();
     assert!(pair.phone.decks().is_empty());
