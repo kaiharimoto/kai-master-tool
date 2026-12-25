@@ -427,6 +427,7 @@ impl Host<'_> {
             "spawn" => self.start(ROOT, &step[1]),
             "busy" => self.engine.root_busy(now),
             "done" => self.engine.root_done(step.get(1).and_then(Value::as_str), now),
+            "taken" => self.engine.taken_up(step[1] == true, now),
             "cancel" => {
                 let n = self.engine.cancel(&words(&step[1]));
                 self.say(ROOT, &json!(n));

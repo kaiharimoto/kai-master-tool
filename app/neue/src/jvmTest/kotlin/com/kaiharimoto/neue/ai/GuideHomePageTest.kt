@@ -30,6 +30,9 @@ class GuideHomePageTest {
     )
 
     @Test fun customDesignUsesThisBookAndItsLiveDeck() = runBlocking {
+        // The cover's words are read as the guide's are (B891): no brackets, no stars.
+        val named = GuideHomePage.render(book.copy(bigIdea = "One [[Lamp]] a **turn**."), fonts, null)
+        assertTrue("One <span class=\"cg-card\">Lamp</span> a <strong>turn</strong>." in named)
         val page = GuideHomePage.render(book, fonts, List(43) { "A" })
         assertFalse("guide-methodology" in page)
         assertTrue("&lt;One&gt; __TITLE__" in page)

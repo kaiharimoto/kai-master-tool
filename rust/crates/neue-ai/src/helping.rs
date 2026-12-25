@@ -379,6 +379,16 @@ impl Models for Reaching {
         Some(if put.answered { Ok(()) } else { Err(put.failed.unwrap_or_else(|| asks.silent.to_string())) })
     }
 
+    fn reflect(
+        &self,
+        by: &Asker,
+        asks: (&str, &str),
+        runner: &mut dyn ToolRunner,
+        ending: &Ending,
+    ) -> Option<Result<(), String>> {
+        self.helped(by, runner, ending, |helper| helper.reflect(asks))
+    }
+
     fn writes(&self, by: &Asker, asks: &Plain, ending: &Ending) -> Option<Result<String, String>> {
         let Some(connection) = &by.connection else { return Some(Err("No connection is set up.".to_string())) };
         let stop = stopping(ending);

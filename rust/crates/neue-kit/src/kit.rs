@@ -43,6 +43,8 @@ pub struct Kit {
     /// Whether a finger is what it is used with (`LocalTouchFirst`): a control's line is then two lines high, and an
     /// action at least as wide.
     pub touch: bool,
+    /// Whether a finger's device has a keyboard too (`NeueState.hardwareKeyboard`).
+    pub keyboard: bool,
     /// How many times their size words are set (`Density.fontScale`): a tablet's are a little larger, and Settings' own.
     pub text_scale: f32,
     /// Whether larger letters follow Android's table, where large ones grow less ([`letters`]), or are multiplied.
@@ -156,6 +158,7 @@ impl Kit {
             density,
             raster: Raster::compose(),
             touch: false,
+            keyboard: false,
             text_scale: 1.0,
             curved: cfg!(target_os = "android"),
             making: None,
@@ -174,6 +177,18 @@ impl Kit {
     pub fn for_touch(mut self, touch: bool) -> Self {
         self.touch = touch;
         self
+    }
+
+    /// The same kit for a finger's device that has a keyboard, or has none.
+    #[must_use]
+    pub fn with_keyboard(mut self, there: bool) -> Self {
+        self.keyboard = there;
+        self
+    }
+
+    /// Whether there are keys to press, and so to name (`LocalHardwareKeyboard`).
+    pub fn has_keys(&self) -> bool {
+        !self.touch || self.keyboard
     }
 
     /// The same kit with its words set `scale` times their size.

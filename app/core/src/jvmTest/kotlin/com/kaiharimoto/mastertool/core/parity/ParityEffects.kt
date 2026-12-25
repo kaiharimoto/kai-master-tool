@@ -872,6 +872,8 @@ internal object ParityEffects {
             add(codecCase("an effect with no id", """{"card":7,"name":"N","effects":[{"kind":"IGNITION"}]}"""))
             add(codecCase("defaults written out", """{"card":7,"vocab":1,"name":"N","text":"","alsoNamed":[],"effects":[{"id":"e1","label":"","kind":"QUICK","from":[],"cost":[],"targets":[],"does":[{"op":{"t":"draw","n":1,"rel":"YOU"},"link":"AND"}],"leaves":[],"sameTurn":false}],"unsupported":[],"notes":"","source":""}"""))
             add(codecCase("explicit nulls", """{"card":7,"name":"N","summon":null,"effects":[{"id":"e1","kind":"TRIGGER","trigger":null,"respond":null,"opt":null,"condition":null}]}"""))
+            // A word kept as it came that no writer writes: such a script could be neither kept nor hashed.
+            listOf("1e400", "-1e400", "NaN").forEach { n -> add(codecCase("a number out of range, $n", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","does":[{"op":{"t":"later","n":$n}}]}]}""")) }
             add(codecCase("a null for a default", """{"card":7,"name":"N","text":null}"""))
             // Every word of the vocabulary's enums, as the codec writes them: one no script above happens to hold too.
             add(ParityCase("every word", buildJsonObject { put("op", "words") }, buildJsonObject {

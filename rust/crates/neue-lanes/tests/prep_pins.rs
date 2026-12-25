@@ -118,7 +118,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Words(\"Choose your deck, and it is checked here: its legality on the day and every siding plan.\", quiet = true)",
             "val validation = rules?.validate(deck, state.index::byId, onTheDay ?: state.today)",
             "?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)",
-            "EventCheck.check(deck, validation, webs.sidingOf(mine, state), event.tier) { id -> state.index.byId(id)?.isExtraDeck }",
+            "val siding = webs.sidingOf(mine, state)",
+            "EventCheck.check(deck, validation, siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }",
             "value = EventCheck.coverage(webs.coverage(mine, state)) { state.index.byId(it)?.name ?: \"#${it.value}\" }",
             "(items + listOfNotNull(coverage)).forEach { item ->",
             "Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {",
@@ -587,7 +588,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "field",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/field/FieldCache.kt",
         &[
-            "suspend fun archived(): List<String> = withContext(Dispatchers.IO) { File(dir, FieldArchive.FOLDER).list()?.filter { !it.startsWith(\".\") }.orEmpty() }",
+            "suspend fun archived(): List<String> = withContext(Dispatchers.IO) { File(dir, FieldArchive.FOLDER).list()?.filter { !it.startsWith(\".\") }.orEmpty().sorted() }",
             "archive(read?.let { FieldArchive.whole(s, it) } ?: s)",
             "YgoProDeckDecks(HttpClientFactory.create(), userAgent = \"NeueMasterTool/${Platform.version}\", clock = System::currentTimeMillis)",
             "problem = if (read.problems.isNotEmpty()) \"YGOPRODeck could not be read: ${read.problems.first()}\" else \"No ${format.name} results at tier $tier+ in the last $days days.\"",
