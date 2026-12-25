@@ -398,5 +398,6 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - `recovered/cut-off` is left out of the kept copy (`LEFT`), so a start cut off after it does not keep the data a second time.
 - **What costs an hour or money outlives a held file** (B1085, critic A's second reading): a rendered video takes a free name "(2)" and
   the note says so, in both apps; a book saved inside a lab's run, and the judge's reading and its spend, are tried again.
-- `present_takes`' `a_take_is_the_show_as_it_was_given` fails now and then, as before: the camera's last picture can take the next
-  thirtieth's place, 33 ms past the take's end. The video ends at the take's length all the same.
+- **The camera's last picture** (after B1071): the second of two that came together at a take's end was put 33 ms past it. No frame of a video
+  asks for one there, in either app, so nothing is wrong in what a person sees; Rust's file lets it go (`Writer::close_at`), and Kotlin's
+  keeps it.
