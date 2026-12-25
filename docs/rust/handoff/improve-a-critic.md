@@ -467,6 +467,6 @@ one thing, wrong clocks and syncs cut off midway, lose nothing (`docs/improve/cr
 `neue-core/tests/critic_apart.rs`, `COUNT=`, `CUTS=1`, `SKEW=1`, `NOTOOK=1`). One must: *Forget everything* leaves the copies in `sync/kept`.
 Kotlin's half needs what a cut sync took to be remembered (`took`, B551): without it 3 plays of 12,000 lost a line.
 
-Yes to r67c's B6, B7, B8 and B660 (`c9833dfe7`, `ccd84f89d`) and to hunt/ai's B466 (`5f5b731bb`), both apps.
+Yes to r67c's B6, B7, B8 and B660 (`c9833dfe7`, `ccd84f89d`), to its B892 (`d16961cfa`), and to hunt/ai's B466 (`5f5b731bb`), both apps.
 
 Expected: r710a's cure and its Kotlin half; r64b-studying's B140, B142, B681, B127, B128.
