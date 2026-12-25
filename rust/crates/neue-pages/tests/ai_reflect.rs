@@ -18,6 +18,8 @@ use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::kotlinx;
+use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_profile::DataRoot;
 
@@ -148,7 +150,7 @@ fn a_short_one_and_one_deleted_are_not_and_turning_ai_off_ends_it() {
     w.settled();
     talks(&mut w, "gone", 5);
     root(&w).remove_file("ai/sessions/gone.json").unwrap();
-    w.hands.app.with(|ai: &mut AiState, _| ai.show(None));
+    hands::new_chat(&mut w.hands.app);
     w.settled();
     assert!(kept(&w, "gone").is_none(), "and it is not brought back");
     assert_eq!(models.asked.lock().unwrap().len(), 0);
@@ -159,4 +161,70 @@ fn a_short_one_and_one_deleted_are_not_and_turning_ai_off_ends_it() {
     hands::enable(&mut w.hands.app, false);
     until(&mut w, "ended", |_| models.ended.load(Ordering::SeqCst));
     assert!(user(&w).is_empty(), "{}", user(&w));
+}
+
+/// What a chat taught is no part of a lesson begun from it: the lesson is put before the person as what it learned itself.
+#[test]
+fn a_lesson_begun_from_a_chat_does_not_read_it_back() {
+    let (mut w, models) = desk();
+    talks(&mut w, "one", 4);
+    hands::learn_about(&mut w.hands.app);
+    w.settled();
+    w.click("ai:tune:start");
+    w.settled();
+    let on = |w: &Window| w.hands.app.held::<AiState>().and_then(|ai| Some(ai.session()?.mode.clone()));
+    assert_eq!(on(&w).as_deref(), Some("profile"));
+    hands::new_chat(&mut w.hands.app);
+    for _ in 0..20 {
+        w.settled();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(models.asked.lock().unwrap().len(), 0);
+    assert!(!w.has("ai:review:keep") && user(&w).is_empty(), "{:?}", w.said());
+}
+
+/// A chat goes to the connection it was held on and to no other maker's, and never to an app that runs a loop of its own.
+#[test]
+fn it_is_read_back_by_the_connection_it_was_held_on_or_by_nobody() {
+    let (mut w, models) = desk();
+    talks(&mut w, "one", 5);
+    w.hands.app.update_settings(|s| {
+        s.ai.connections.push(common::ai::connection("two"));
+        s.ai.active = Some("two".into());
+    });
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    assert_eq!(models.asked.lock().unwrap().len(), 0, "another's");
+    assert_eq!(kept(&w, "one").expect("kept").reflected, 0, "and it may still be");
+    w.hands.app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(OwnLoop)));
+    talks(&mut w, "two", 5);
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    assert_eq!(models.asked.lock().unwrap().len(), 0, "a loop of its own");
+}
+
+/// A plan's command-line app, which runs its own loop.
+struct OwnLoop;
+
+impl Run for OwnLoop {
+    fn begin(&mut self, _: Begin) -> Result<(), String> {
+        Err("Nothing is answered here.".into())
+    }
+    fn next(&mut self) -> Option<Told> {
+        None
+    }
+    fn answer(&mut self, _: u64, _: Answer) {}
+    fn stop(&mut self) -> Option<AiSession> {
+        None
+    }
+    fn forget(&mut self) {}
+    fn clear_results(&mut self, _: i32) -> bool {
+        false
+    }
+    fn reads_queue(&self) -> bool {
+        false
+    }
+    fn own_loop(&self, _: &AiConnection) -> bool {
+        true
+    }
 }

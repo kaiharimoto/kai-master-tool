@@ -11,8 +11,8 @@ use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::ai_modes;
 use neue_core::ai::avatar::ai_mood::is_thanks;
 use neue_core::ai::chat::{
-    Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR,
-    MODE_RUBRIC, MODE_WRITE, Role, ToolUse,
+    Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_EFFECTS, MODE_MATCH, MODE_PRESENT,
+    MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE, MODE_RUBRIC, MODE_WORLD, MODE_WRITE, Role, ToolUse,
 };
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::operator_words;
@@ -421,6 +421,14 @@ impl AiState {
         self.notice = notice;
     }
 
+    /// The conversation on screen is left for `next`, another or a new one, and read back for what to remember of it. A lesson
+    /// begun leaves it too, and never comes here: what a chat taught is no part of what the lesson learned.
+    pub(super) fn leaves_for(&mut self, next: Option<&str>) {
+        if let Some(left) = self.session.as_ref().filter(|s| Some(s.id.as_str()) != next) {
+            self.reflections.left(left);
+        }
+    }
+
     /// The conversation put on screen as it is.
     pub fn show(&mut self, session: Option<AiSession>) {
         if self.session.as_ref().map(|s| &s.id) != session.as_ref().map(|s| &s.id) {
@@ -428,9 +436,6 @@ impl AiState {
             self.opened = HashSet::new();
             self.follow = Follow::default();
             self.place.set(None);
-            if let Some(left) = self.session.take() {
-                self.reflections.left(left);
-            }
         }
         self.told_at += 1;
         self.counted.set(None);
@@ -767,6 +772,10 @@ impl AiState {
     ) -> Option<String> {
         let connection = app.settings().ai.connection()?.id.clone();
         self.stop();
+        // These are begun as any new conversation is (`newChat(mode)`).
+        if [MODE_WORLD, MODE_PRESENT, MODE_RESTYLE, MODE_EFFECTS].contains(&mode) {
+            self.leaves_for(None);
+        }
         self.demo = None;
         (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
         self.todos = Vec::new();
@@ -1203,6 +1212,7 @@ impl AiState {
     fn fresh(&mut self, app: &mut App, summary: Option<String>) {
         let Some(from) = self.session.as_ref().map(|s| s.id.clone()) else { return };
         let connection = app.settings().ai.connection().map(|c| c.id.clone()).unwrap_or_default();
+        self.leaves_for(None);
         self.show(None);
         self.todos = Vec::new();
         let said = if let Some(summary) = summary {
@@ -1234,6 +1244,7 @@ impl AiState {
     /// A fresh conversation (`newChat`): the one on screen stops and stays where it is kept.
     pub(super) fn new_chat(&mut self) {
         self.stop();
+        self.leaves_for(None);
         self.todos = Vec::new();
         self.problem = None;
         self.show(None);

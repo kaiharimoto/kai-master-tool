@@ -32,10 +32,10 @@ pub(super) struct Reflections {
 }
 
 impl Reflections {
-    /// `session` was on screen and is no more.
-    pub(super) fn left(&mut self, session: AiSession) {
-        if reflection::due(&session) {
-            self.left.push(session);
+    /// `session` was on screen and is left.
+    pub(super) fn left(&mut self, session: &AiSession) {
+        if reflection::due(session) {
+            self.left.push(session.clone());
         }
     }
 

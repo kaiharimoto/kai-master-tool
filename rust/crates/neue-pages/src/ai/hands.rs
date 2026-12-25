@@ -892,6 +892,7 @@ pub fn open_kept(app: &mut App, id: &str) {
     app.with(|ai: &mut AiState, _| {
         if let Some(session) = kept.filter(|_| !ai.running()) {
             ai.problem = None;
+            ai.leaves_for(Some(&session.id));
             ai.show(Some(session));
             ai.come_back();
             ai.history_open = false;
@@ -920,6 +921,7 @@ impl AiState {
         }
         let Some((_, Read::Here(reading))) = self.directory.preview.take() else { return };
         self.problem = None;
+        self.leaves_for(Some(&reading.session.id));
         self.show(Some(reading.session));
         self.come_back();
         self.history_open = false;

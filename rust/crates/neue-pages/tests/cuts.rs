@@ -53,10 +53,31 @@ fn the_last_copy_gone_says_what_used_it_and_undo_puts_it_back() {
     assert!(had >= 1 && !w.mentions(&said), "{:?}", w.said());
 }
 
+/// Not even one whose own playbook uses a card that it does not hold and the deck before it did.
 #[test]
 fn another_deck_opened_is_no_cut() {
     let (mut w, card) = desk();
-    w.hands.app.builder.new_deck();
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let app = &mut w.hands.app;
+    let one = app.builder.deck_id.clone().expect("a deck");
+    let other = library::duplicate(app, &one).expect("a copy");
+    assert!(library::load(app, &other));
+    app.builder.set_count(&card, DeckSection::Main, 0);
+    library::save_builder(app).expect("kept");
+    assert!(library::load(app, &one));
     w.settled();
-    assert!(!w.mentions(&card.name) || !w.mentions("used by 1 playbook line"), "{:?}", w.said());
+    w.hands.app.notes = neue_pages::shell::Notes::default();
+    let book = root.read(&format!("ai/{}", playbook::path(&one))).expect("its playbook");
+    root.write(&format!("ai/{}", playbook::path(&other)), &book).expect("written");
+    assert!(copies(&w, &card) > 0);
+    assert!(library::load(&mut w.hands.app, &other));
+    w.settled();
+    assert_eq!(copies(&w, &card), 0);
+    assert!(!w.mentions("used by 1 playbook line"), "{:?}", w.said());
+    // The same cut made here is one.
+    assert!(library::load(&mut w.hands.app, &one));
+    w.settled();
+    w.hands.app.builder.set_count(&card, DeckSection::Main, 0);
+    w.settled();
+    assert!(w.mentions("used by 1 playbook line"), "{:?}", w.said());
 }
