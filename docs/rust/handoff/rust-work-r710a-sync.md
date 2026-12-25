@@ -240,3 +240,11 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **What a new field needs**: a value always, in a web (an empty one is not written there). Decks are not covered.
 - **The hole left**, held by a test: changed on one device and stripped before another looked, that other's next edit says its older
   word for it. The stripped version names what it was made of (`bases`): reading the field from there would mend it, in the engine.
+
+## Five hours of the Rust app on Windows (25 December, run 51769619448 on `64793eba6`)
+
+- **Passed.** Private memory at the end of each hour: 164, 165, 172, 174, 174 MB, from 158. The third hour had the crews (+8 MB left).
+  In the last hour, behind another window, it did not move and nothing was drawn; at rest 0 frames in 132 minutes.
+- **Its log**: no error in its 546 lines, and it ends in "closed". The two tasks said "Cancelled." are the night's own stop at
+  four hours; 71 of the 80 starts asked for are the night asking while a crew was at work.
+- **Not seen by it**: a graphics card (the runner draws in software), the network, sync, Android.
