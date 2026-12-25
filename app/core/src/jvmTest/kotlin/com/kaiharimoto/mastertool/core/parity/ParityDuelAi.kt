@@ -428,7 +428,7 @@ internal object ParityDuelAi {
 
     private fun secrets(): ParityLane = ParityLane(
         "duel-secrets",
-        "Secrets.names, redact, Redactor, shortNames, head, options, answer, COMMON",
+        "Secrets.names, redact, Redactor, Redactor.arriving, shortNames, head, options, answer, COMMON",
         buildList {
             for (t in listOf(T.main, T.leak, T.leakTheirs, T.crowd, T.solo, T.chain, T.stranger, shorts)) {
                 val cards = if (t === shorts) SHORTS + (BORROWED to DuelCardInfo("Borrowed Reed", CardKind.MONSTER)) else rich
@@ -463,6 +463,10 @@ internal object ParityDuelAi {
             }
             add(ParityCase("the common words", buildJsonObject { put("op", "common") }, T.words(Secrets.COMMON)))
             val pools = names.filter { it.length >= 3 }
+            // A text as it comes, a letter at a time.
+            for (text in listOf("I hold [[Mirror Fens]] and two Dusk Mages, then Pot", "One, Two & Three of the Four; dusk mage's", "Remirror fens, MIRROR FENS. Mirror fensway")) add(ParityCase("words as they come: $text", buildJsonObject {
+                put("op", "arriving"); put("names", T.words(pools.sortedByDescending { it.length })); put("text", text)
+            }, T.words((0..text.length).map { Secrets.Redactor(pools.sortedByDescending { n -> n.length }).arriving(text.take(it)) })))
             for (text in ParityStir.texts("duel-secrets", said, pools + listOf("[[", "]]", "a card"))) add(ParityCase("words with names in them: ${ParityJson.sha256(text.encodeToByteArray()).take(12)}", buildJsonObject {
                 put("op", "once"); put("names", T.words(pools)); put("text", text)
             }, Secrets.Redactor(pools).once(text).let { r -> buildJsonObject { put("text", r.text); put("hidden", T.words(r.hidden)) } }))

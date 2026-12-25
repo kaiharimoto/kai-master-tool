@@ -202,7 +202,7 @@ internal fun AiState.answerAloud() {
         if (reply != null && voice.canSpeak && prefs.speakReplies != AiPrefs.SPEAK_NEVER) {
             aloud = true
             try {
-                voice.speak(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(reply), prefs.speechRate)
+                voice.speak(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(host.asTheLogSays(reply)), prefs.speechRate)
             } finally {
                 aloud = false
             }

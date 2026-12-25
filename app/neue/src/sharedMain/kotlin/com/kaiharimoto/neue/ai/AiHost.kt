@@ -742,6 +742,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     /** The same, in the duel's own conversation: what is asked in another is the person's to have answered whole. */
     internal val playsAcross: Boolean get() = ai.session?.mode == AiSession.MODE_DUEL && acrossTheTable
 
+    /** [text] of the duel's own conversation as the person may hear it: its hidden cards "a card", as the log writes them. */
+    internal fun asTheLogSays(text: String): String {
+        val g = h.duel.game?.takeIf { ai.session?.mode == AiSession.MODE_DUEL && h.duel.role == null && !it.state.solo } ?: return text
+        val seat = neue.prefs.duel.aiSeat
+        return Secrets.redact(text, g.state, 1 - seat, seat, h.duel.catalog).text
+    }
+
     /**
      * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
      * that knows its own cards alone, never the builder's deck nor the card chosen there: they are mostly the person's own, whom
