@@ -112,7 +112,7 @@ by Skia (below).
 | The duel's window resized, a step, 19 in 20 † | | 11 ms | 35 |
 | A turn of the wheel over a script of 2,000 lines, three windows open in the World, 19 in 20 † | | 11 ms | 35 |
 | The Mapper, a hand | 1.9 s | 1.7 s | 4.5 s |
-| The most memory held | 192 MB | 201 MB | 300 MB |
+| The most memory held (**255 MB on GitHub's Linux**, 25 December) | 192 MB | 201 MB | 300 MB |
 | kai's window (2,560 by 1,380 at 1.25, the app at 1.25, Dark, Chessy docked), drawn whole † | | 23 ms | 75 |
 | The same, 19 in 20 † | | 24 to 49 ms | 150 |
 | The most memory held with that window, a program of its own † | | 179 MB | 250 MB |
