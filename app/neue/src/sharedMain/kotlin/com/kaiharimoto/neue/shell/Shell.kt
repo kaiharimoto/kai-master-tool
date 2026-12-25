@@ -109,7 +109,8 @@ fun TitleBar(
                 // The subject takes what the actions leave, its words at its start: one weight in the row, so no share is
                 // left empty at the bar's end.
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
-                    claim.subject?.let { Title(it, maxLines = 1) }
+                    // What stands after a long name has its room first (B301).
+                    claim.subject?.let { Title(it, if (claim.after != null) Modifier.weight(1f, fill = false) else Modifier, maxLines = 1) }
                     claim.detail?.let { Label(it, quiet = true) }
                     claim.after?.invoke(this)
                 }

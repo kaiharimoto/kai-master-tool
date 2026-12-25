@@ -166,7 +166,7 @@ fun FormatPage(
                     listOf(MenuEntry("Your library has no decks yet", enabled = false))
                 } else {
                     listOf(MenuEntry("A copy comes into the web; the library keeps its own", enabled = false)) +
-                        decks.take(30).mapIndexed { i, stored ->
+                        decks.mapIndexed { i, stored ->
                             MenuEntry(stored.entry.name, hint = "${stored.entry.deck.main.size}", separatorBefore = i == 0) {
                                 webs.addFromLibrary(into.id, stored) { neue.note = Note("Copied “${stored.entry.name}” into ${into.name}") }
                             }
