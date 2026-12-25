@@ -272,7 +272,7 @@ fn a_package_taken_back_leaves_its_numbers_stale() {
     });
 }
 
-fn form(brief: &str) -> Fields {
+pub fn form(brief: &str) -> Fields {
     Fields {
         brief: brief.into(),
         preset: FREE_HAND.into(),
