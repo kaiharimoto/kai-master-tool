@@ -49,6 +49,7 @@ object BookProse {
             add("the pass changed the sections: ${before.sections.size} before, ${after.sections.size} after. Rewrite the words only.")
             return@buildList
         }
+        if (after.title.isNotBlank()) prose("the chapter's title", before.title, after.title)?.let { add(it) }
         prose("the chapter's summary", before.summary, after.summary)?.let { add(it) }
         before.sections.zip(after.sections).forEachIndexed { si, (a, b) ->
             val where = "section ${si + 1} (\"${a.title.take(50)}\")"
@@ -81,7 +82,8 @@ object BookProse {
     /** [after] as [before] would be kept: every id and stamp the chapter had, the prose rewritten. */
     fun kept(before: GuideBook.Chapter, after: GuideBook.Chapter): GuideBook.Chapter = after.copy(
         id = before.id,
-        title = before.title,
+        // A title is prose too (B22); one left out is no title taken away.
+        title = after.title.ifBlank { before.title },
         part = before.part,
         deckPrint = before.deckPrint,
         notesHash = before.notesHash,

@@ -79,6 +79,8 @@ class LoungeBrowserHarness {
                         online[m.id] = m.online
                     }
                     if (w is LoungeWire.Deck) kai.hear(LoungeWire.Ready(w.id))
+                    // What the browser's keys did: its hand grows by a card at every draw.
+                    ((w as? LoungeWire.Table)?.wire as? Wire.Update)?.view?.let { v -> println("[lounge] the browser holds ${v.seats[1].hand.size} cards") }
                     // kai throws once the browser has, and gives the browser the first turn.
                     val o = ((w as? LoungeWire.Table)?.wire as? Wire.Update)?.view?.opening ?: return@open
                     // After this push, not inside it.

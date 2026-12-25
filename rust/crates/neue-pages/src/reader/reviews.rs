@@ -868,6 +868,10 @@ impl Dialog for Reviews {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
+    fn prepare(&mut self, _app: &mut App, size: (i32, i32)) {
+        self.size.set(size);
+    }
+
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let mut changed = self.size.replace(drawn.size) != drawn.size;
         changed |= self.follow(app);

@@ -1,6 +1,7 @@
 //! R6.5a's lanes beside the engine, in the shapes `ParityCrew.kt` wrote Kotlin's answers: `crew-log`, `crew-words`,
 //! `crew-claims`, `crew-profile`, `crew-routes`, `crew-schedules` and `crew-review`.
 
+use crate::sums::hex_text;
 use neue_core::ai::chat::{ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::{self, Claim, ClaimBoard};
@@ -27,7 +28,6 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 

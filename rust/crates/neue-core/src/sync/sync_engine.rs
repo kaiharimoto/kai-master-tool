@@ -535,12 +535,13 @@ pub fn joined(
     let out = match rule {
         ConflictRule::Entries => Some(sync_merges::entries(b, &m, &t, mine_newer)),
         ConflictRule::Reports => Some(sync_merges::reports(&m, &t)?),
-        ConflictRule::Predictions => Some(sync_merges::predictions(&m, &t)),
+        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)),
         ConflictRule::Playbook => sync_merges::playbook(b, &m, &t),
         ConflictRule::Ledger => sync_merges::ledger(b, &m, &t),
         ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,
         ConflictRule::BrainMarks => sync_merges::brain_marks(b, &m, &t),
         ConflictRule::BrainArchive => sync_merges::brain_archive(b, &m, &t),
+        ConflictRule::Shootout => sync_merges::shootout(b, &m, &t),
         ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
         _ => settings(b, &m, &t, mine_newer)?,
     };

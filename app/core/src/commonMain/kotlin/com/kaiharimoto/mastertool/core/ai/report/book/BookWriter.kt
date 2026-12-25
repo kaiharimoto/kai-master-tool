@@ -89,13 +89,40 @@ object BookWriter {
         }
     }
 
+    /** The most chapters one outline sets: many times a long guide's. */
+    private const val MOST_CHAPTERS = 500
+
+    /** The chapter with [id], else the one titled [title]: by its id first, since its title may be the new one, and another's (B893). */
+    internal fun chapterAt(book: GuideBook, id: String, title: String): GuideBook.Chapter? =
+        book.chapters.firstOrNull { id.isNotBlank() && it.id == id } ?: book.chapters.firstOrNull { title.isNotBlank() && sameTitle(it.title, title) }
+
+    private fun sameTitle(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
+
+    /**
+     * What stops a new [title] on the chapter [of]: chapters are found by their titles and ids too, so none takes another's.
+     * The title it has already is let stand: a guide may have two of one title from before.
+     */
+    private fun titleTaken(book: GuideBook, title: String, of: GuideBook.Chapter?): List<String> {
+        if (of != null && sameTitle(of.title, title)) return emptyList()
+        return book.chapters.filter { it !== of }.mapNotNull {
+            when {
+                sameTitle(it.title, title) -> "another chapter is titled \"${it.title}\"."
+                sameTitle(it.id, title) -> "\"${title.trim()}\" is the id of another chapter, \"${it.title}\"."
+                else -> null
+            }
+        }
+    }
+
     /** The order of the chapters and the ones still to write. Written chapters keep their sections; none is dropped here. */
     fun setOutline(book: GuideBook, chapters: List<JsonObject>): Result {
         if (chapters.isEmpty()) return Result(book, "set_outline needs chapters: each a title, and a summary of what it will hold.", false)
+        if (chapters.size > MOST_CHAPTERS) return Result(book, "That is too many chapters for a guide: at most $MOST_CHAPTERS.", false)
+        val used = mutableListOf<GuideBook.Chapter>()
         val placed = chapters.mapNotNull { o ->
             val title = o["title"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val id = o["id"]?.jsonPrimitive?.content.orEmpty()
-            val had = book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || it.title.equals(title, ignoreCase = true) }
+            val had = chapterAt(book, id, title)
+            had?.let(used::add)
             val chapter = had ?: GuideBook.Chapter(id = id, title = title)
             chapter.copy(
                 title = title,
@@ -103,7 +130,8 @@ object BookWriter {
                 part = o["part"]?.jsonPrimitive?.content?.trim() ?: chapter.part,
             )
         }
-        val kept = book.chapters.filter { c -> c.written && placed.none { it.id == c.id && c.id.isNotBlank() } && placed.none { it.title.equals(c.title, ignoreCase = true) } }
+        // By the chapters they are: one given another's title does not stand for the other (B893).
+        val kept = book.chapters.filter { c -> c.written && used.none { it === c } }
         val next = book.copy(chapters = placed + kept).withIds()
         val note = if (kept.isNotEmpty()) " Written chapters not in the outline were kept at the end: ${kept.joinToString { it.title }} (remove_chapter to drop one)." else ""
         return Result(next, "Outline set: ${next.chapters.size} chapters, ${next.chapters.count { it.written }} written.$note\n\n${outline(next)}")
@@ -227,10 +255,10 @@ object BookWriter {
         val obj = chapter as? JsonObject ?: return Result(book, "write_chapter needs chapter: {\"title\", \"summary\", \"sections\": [{\"title\", \"blocks\": [...]}]}.", false)
         val read = runCatching { GuideBook.json.decodeFromJsonElement(GuideBook.Chapter.serializer(), obj) }.getOrElse {
             return Result(book, "The chapter did not read: ${it.message?.take(400)}. Each block needs \"type\": one of ${TYPES.joinToString()}.", false)
-        }
+        }.let { it.copy(title = it.title.trim()) }
         // What the chapter it replaces already said twice passes again (IMPROVEMENTS #73).
-        val had = book.chapters.firstOrNull { (read.id.isNotBlank() && it.id == read.id) || it.title.equals(read.title, ignoreCase = true) }
-        val problems = versionGuard(read, ctx) + check(read, ctx) + repeated(read, had).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
+        val had = chapterAt(book, read.id, read.title)
+        val problems = versionGuard(read, ctx) + check(read, ctx) + titleTaken(book, read.title, had) + repeated(read, had).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
             dangling(book, read).map { "$it names nothing. Use a chapter or section ID, or the ref of a caption, formula or note." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and write it again:\n" + problems.joinToString("\n") { "- $it" }, false)
         // Written on this deck, from these notes: the app's stamp, whatever the chapter Ai sent says.
@@ -238,10 +266,10 @@ object BookWriter {
             deckPrint = ctx.deckPrint, notesHash = ctx.notesHash,
             part = if ("part" in obj) read.part.trim() else had?.part.orEmpty(),
         )
-        val at = book.chapters.indexOfFirst { (c.id.isNotBlank() && it.id == c.id) || it.title.equals(c.title, ignoreCase = true) }
+        val at = book.chapters.indexOfFirst { it === had }
         val chapters = if (at >= 0) book.chapters.toMutableList().also { it[at] = c.copy(id = it[at].id) } else book.chapters + c
         val next = book.copy(chapters = chapters, updatedAt = ctx.now).withIds()
-        val written = next.chapters.first { it.title.equals(c.title, ignoreCase = true) }
+        val written = if (at >= 0) next.chapters[at] else next.chapters.last()
         val left = next.chapters.filter { !it.written }.map { it.title }
         return Result(
             next,
@@ -259,18 +287,18 @@ object BookWriter {
         val obj = chapter as? JsonObject ?: return Result(book, "revise_prose needs chapter: the whole chapter as read_chapter gave it, its words rewritten.", false)
         val read = runCatching { GuideBook.json.decodeFromJsonElement(GuideBook.Chapter.serializer(), obj) }.getOrElse {
             return Result(book, "The chapter did not read: ${it.message?.take(400)}.", false)
-        }
-        val at = book.chapters.indexOfFirst { (read.id.isNotBlank() && it.id == read.id) || it.title.equals(read.title, ignoreCase = true) }
-        val was = book.chapters.getOrNull(at)?.takeIf { it.written }
+        }.let { it.copy(title = it.title.trim()) }
+        val was = chapterAt(book, read.id, read.title)?.takeIf { it.written }
             ?: return Result(book, "revise_prose rewrites the words of a chapter already written: write_chapter first, then read_chapter, then this.", false)
-        val problems = BookProse.check(was, read) + repeated(read, was).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." }
+        val at = book.chapters.indexOfFirst { it === was }
+        val problems = BookProse.check(was, read) + titleTaken(book, read.title, was) + repeated(read, was).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — the pass may change words only:\n" + problems.joinToString("\n") { "- $it" }, false)
         val kept = BookProse.kept(was, read)
-        val changed = was.sections.zip(kept.sections).sumOf { (a, b) -> a.blocks.zip(b.blocks).count { (x, y) -> x != y } + if (a.title != b.title) 1 else 0 }
+        val changed = (if (was.title != kept.title) 1 else 0) + was.sections.zip(kept.sections).sumOf { (a, b) -> a.blocks.zip(b.blocks).count { (x, y) -> x != y } + if (a.title != b.title) 1 else 0 }
         val next = book.copy(chapters = book.chapters.toMutableList().also { it[at] = kept }, updatedAt = ctx.now)
         // Reported, never a gate (DECISIONS 2026-12-08): how the words measure before and after, with the style's version.
         val style = BookStyle.report(BookProse.paragraphs(was), BookProse.paragraphs(kept))
-        return Result(next, "Kept the rewritten words of \"${was.title}\": $changed of its blocks and titles reworded, every number, card, reference and quote as before.\n$style")
+        return Result(next, "Kept the rewritten words of \"${kept.title}\": $changed of its blocks and titles reworded, every number, card, reference and quote as before.\n$style")
     }
 
     /**
@@ -299,7 +327,7 @@ object BookWriter {
         val o = chapter as? JsonObject ?: return null
         val id = o["id"]?.jsonPrimitive?.content.orEmpty()
         val title = o["title"]?.jsonPrimitive?.content.orEmpty()
-        val had = book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || (title.isNotBlank() && it.title.equals(title, ignoreCase = true)) }
+        val had = chapterAt(book, id, title)
             ?.takeIf { it.written } ?: return null
         val now = GuidePages.stamp(had)
         return when {
@@ -391,8 +419,8 @@ object BookWriter {
     }
 
     fun removeChapter(book: GuideBook, id: String): Result {
-        val c = book.chapters.firstOrNull { it.id == id || it.title.equals(id, ignoreCase = true) } ?: return Result(book, "No chapter $id.", false)
-        return Result(book.copy(chapters = book.chapters - c), "Removed \"${c.title}\".")
+        val c = chapterAt(book, id, id) ?: return Result(book, "No chapter $id.", false)
+        return Result(book.copy(chapters = book.chapters.filter { it !== c }), "Removed \"${c.title}\".")
     }
 
     /** The numbers to quote, worked out: never write odds you have not read here. */
@@ -799,7 +827,8 @@ object BookWriter {
 
     /** The references in [c] that name nothing in [book] (with [c] in it): a figure, table, equation, note or chapter. */
     fun dangling(book: GuideBook, c: GuideBook.Chapter): List<String> {
-        val with = book.copy(chapters = book.chapters.filter { !(it.id == c.id && c.id.isNotBlank()) && !it.title.equals(c.title, ignoreCase = true) } + c)
+        val had = chapterAt(book, c.id, c.title)
+        val with = book.copy(chapters = book.chapters.filter { it !== had } + c)
         val refs = BookRefs(with)
         val texts = c.sections.flatMap { s -> s.blocks.flatMap { b -> GuideBook.json.encodeToJsonElement(Block.serializer(), b).let { strings(it) } } }
         val out = mutableListOf<String>()

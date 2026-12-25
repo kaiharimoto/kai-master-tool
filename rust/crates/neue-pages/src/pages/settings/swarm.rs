@@ -125,6 +125,9 @@ impl Sheet<'_> {
             let ways = [(says, does), ("Stop", STOP)]
                 .map(|(says, does)| kit.action(says, plain).pressing(Press::new(format!("{does}{}", one.id))));
             parts.push(kit.words(&one.line, false, false));
+            if !one.review.is_empty() {
+                parts.push(kit.words(&one.review, false, false));
+            }
             parts.push(Node::row(self.px(8.0), Bias::START, ways.into()));
         }
         if deck.is_some_and(|deck| standing.iter().all(|one| one.deck != deck)) {

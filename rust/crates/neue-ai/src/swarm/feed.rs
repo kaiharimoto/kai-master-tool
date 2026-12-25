@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, CampaignView, kinds};
-use neue_core::ai::swarm::failover;
+use neue_core::ai::swarm::failover::{self, for_review};
 use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, HELD, REFUSED, WAITING};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::keep::keeper_calibration::{self, Reading};
@@ -133,6 +133,7 @@ impl Swarms {
             }
             let mut drafts = self.drafts_of(&c.id);
             let waiting = drafts.iter().filter(|d| waits(d)).count();
+            let review = for_review::words(v.state, for_review::held(&drafts));
             drafts.retain(|d| [WAITING, AWAITING_KEEPER, HELD, REFUSED].contains(&d.state.as_str()));
             let past = drafts.len().saturating_sub(MOST_DRAFTS);
             out.drafts.extend(drafts.iter().skip(past).map(|d| DraftStatus {
@@ -174,6 +175,7 @@ impl Swarms {
                 counts: Map(counts.collect()),
                 print: String::new(),
                 targets: self.targets(&c),
+                review,
             };
             card.print = swarm_feed::print_campaign(&card);
             out.campaigns.push(card);

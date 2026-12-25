@@ -230,7 +230,8 @@ internal class AiPrep(private val h: NeueHolders) {
         val mine = deck(e.deckId)
         // One reading for the plan, the practice tab, Format and here (Phase G, G.5): the point, its range and the games.
         val read = h.ledger(e.deckId, web)
-        val reading = withContext(Dispatchers.Default) { EventOdds.read(read.games, web.entries, e, e.deckId, mine?.entry?.name) }
+        val names = webs.decks(web).associate { it.entry.id to it.entry.name }
+        val reading = withContext(Dispatchers.Default) { EventOdds.read(read.games, web.entries, e, e.deckId, mine?.entry?.name, names = names) }
         val rows = reading.rows
         val total = reading.interval?.point ?: TestStats.expected(rows, shares)
         val text = buildString {
@@ -317,7 +318,7 @@ internal class AiPrep(private val h: NeueHolders) {
         h.duel.loadReplays()
         val books = reviews.readAll()
         val kept = h.duel.replays.associateBy { it.id }
-        val items = MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps) } == true })
+        val items = MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps, it.print) } == true })
         if (items.isEmpty()) return fail("No mistakes to drill yet: the person reviews a kept replay (Review in its bar), and its mistakes and blunders become drills.")
         fun name(id: String) = kept[id]?.name ?: "a replay"
         return when (ToolArgs.string(i, "action")) {

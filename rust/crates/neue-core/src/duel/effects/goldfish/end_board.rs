@@ -12,8 +12,8 @@ use crate::kotlinx::{Config, Failure, Typed};
 use crate::kotlinx_class;
 
 use super::super::card_script::{
-    Area, CardFrame, CardType, Dest, Effect, Event, Filter, Kind, Op, Opt, Pick, Rel, Step, Where, kept, lenient,
-    written,
+    Area, CardFrame, CardType, Dest, Effect, Event, Filter, Kind, Op, Opt, Pick, Rel, Step, Where, as_it_came, kept,
+    lenient, written,
 };
 use super::super::fx_filters::{self, FxScope};
 use super::super::fx_state::FxTable;
@@ -122,7 +122,7 @@ impl Typed for BoardCond {
             Self::Banished(c) => written("banished", c.write(config)?, config),
             Self::Interruptions(c) => written("interruptions", c.write(config)?, config),
             Self::AnyOf(c) => written("any-of", c.write(config)?, config),
-            Self::Unknown(raw) => Ok(Element::Object(raw.clone())),
+            Self::Unknown(raw) => Ok(as_it_came(raw)),
         }
     }
 

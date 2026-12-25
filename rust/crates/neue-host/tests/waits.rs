@@ -11,6 +11,7 @@ use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
+use neue_core::ai::crew::crew_clearing::EndedCrew;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
@@ -621,6 +622,9 @@ impl crews::Engine for Busy {
         Err(NEVER.into())
     }
     fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
+        Vec::new()
+    }
+    fn cleared(&self, _: &str) -> Vec<EndedCrew> {
         Vec::new()
     }
     fn routed(&self) -> Option<crews::Routed> {

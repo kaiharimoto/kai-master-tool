@@ -139,7 +139,7 @@ fn a_run_stopped_half_way_keeps_what_it_mapped_and_says_how_far_it_got() {
 fn held(name: &str) -> String {
     format!(
         "effects/mapper/{DECK}/{name} is there but this version of Neue cannot read what it says, so nothing was written and \
-         it is as it was. A newer version may have written it."
+         it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
     )
 }
 

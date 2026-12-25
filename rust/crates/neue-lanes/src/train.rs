@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::sums as sha256;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -36,7 +37,6 @@ use neue_core::duel::rules;
 use neue_core::json::{self as tree, Element};
 use neue_core::kotlinx::{self, Config, Map, Typed};
 use neue_core::stored::generated::MapperTrainPrefs;
-use neue_core::sync::sha256;
 use neue_parity::{Within, double_bits, near};
 use serde_json::{Value, json};
 

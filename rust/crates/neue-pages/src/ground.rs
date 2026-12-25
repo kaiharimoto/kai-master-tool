@@ -18,7 +18,7 @@ use neue_core::stored::generated::MaterialSettings;
 use neue_kit::grounds::{self, Tile};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Placed, Rect};
-use skia_safe::{AlphaType, Canvas, ColorType, Data, ImageInfo, images};
+use skia_safe::{AlphaType, Bitmap, Canvas, ColorType, ImageInfo};
 
 use crate::shell::Waker;
 use crate::work::{Came, Work};
@@ -41,7 +41,7 @@ pub struct WindowGround {
 /// The thread the steps are taken on: what it is sent, and what comes back.
 struct Thread {
     orders: Sender<(Tiles, Order)>,
-    done: Work<Stepped>,
+    done: Work<Tiles>,
 }
 
 /// One place of the pointer in the window, in dp, or none for having left it; where that is across it, and when.
@@ -69,9 +69,6 @@ struct Order {
     tilt: Option<(f64, f64)>,
     standing: Standing,
 }
-
-/// A step taken: the tiles again, and their picture's bytes.
-type Stepped = (Tiles, Vec<u8>);
 
 /// The tile at its own pixel, and at twice that once the ladder came to its last rung.
 struct Tiles {
@@ -199,8 +196,8 @@ impl WindowGround {
             let (orders, asked) = channel::<(Tiles, Order)>();
             let steps = Work::begin("ground", waker.clone(), move |_, tell| {
                 while let Ok((mut tiles, order)) = asked.recv() {
-                    let pixels = tiles.step(order);
-                    tell.say((tiles, pixels));
+                    tiles.step(order);
+                    tell.say(tiles);
                 }
             });
             self.thread = steps.ok().map(|done| Thread { orders, done });
@@ -210,8 +207,8 @@ impl WindowGround {
             None => Some((tiles, order)),
         };
         if let Some((mut tiles, order)) = kept {
-            let pixels = tiles.step(order);
-            made.shows((tiles, pixels));
+            tiles.step(order);
+            made.shows(tiles);
             shown = true;
         }
         shown
@@ -246,18 +243,9 @@ impl Tiles {
     }
 
     /// The tile where it is, no time passing, with what is held on it and the veil as they are now.
-    fn stand(&mut self, standing: &Standing, now: f64) -> Vec<u8> {
+    fn stand(&mut self, standing: &Standing, now: f64) {
         self.stands(standing);
         self.tile().step(0.0, now);
-        self.pixels()
-    }
-
-    /// The tile's picture, in Skia's own order, as Kotlin writes it: drawing it is then a copy, and a veil of it is blended as
-    /// Kotlin's.
-    fn pixels(&mut self) -> Vec<u8> {
-        let swapped = ColorType::N32 == ColorType::BGRA8888;
-        let order = |[r, g, b, a]: [u8; 4]| if swapped { [b, g, r, a] } else { [r, g, b, a] };
-        self.tile().tile.iter().flat_map(|word| order(word.to_le_bytes())).collect()
     }
 
     /// Which of the two pixels moves from here on, the ground passed to it whole.
@@ -276,8 +264,8 @@ impl Tiles {
         self.on_coarse = coarse;
     }
 
-    /// The step `order` says: the pointer's places since the last, the ease and the ground's time. Its picture.
-    fn step(&mut self, order: Order) -> Vec<u8> {
+    /// The step `order` says: the pointer's places since the last, the ease and the ground's time.
+    fn step(&mut self, order: Order) {
         let began = Instant::now();
         self.at_pixel(self.ladder.coarse());
         self.stands(&order.standing);
@@ -295,12 +283,10 @@ impl Tiles {
         tile.ease(awake_dt(order.span), order.now);
         tile.step(ground_dt(&settings, tile.rate(), order.span), order.now);
         let drawn = tile.tile.len();
-        let pixels = self.pixels();
         // As it would have cost at its own pixel, so the last rung's cheaper steps never lift the ground off it.
         let cost = i64::try_from(began.elapsed().as_nanos()).unwrap_or(i64::MAX);
         let whole = i64::try_from(self.fine.tile.len() / drawn.max(1)).unwrap_or(1).max(1);
         self.ladder.record(cost.saturating_mul(whole).saturating_mul(self.cost), order.wall);
-        pixels
     }
 }
 
@@ -353,26 +339,41 @@ impl Material {
     /// Its picture made again where it stands. Whether it could be.
     fn stand(&mut self) -> bool {
         let Some(tiles) = &mut self.tiles else { return false };
-        let pixels = tiles.stand(&self.standing, self.now);
+        tiles.stand(&self.standing, self.now);
         self.drawn = self.standing.clone();
-        self.pictures(&pixels);
+        self.pictures();
         true
     }
 
-    fn pictures(&mut self, pixels: &[u8]) {
+    /// Its picture as the tile now is, in Skia's own order, as Kotlin writes it: drawing it is then a copy, and a veil of it is
+    /// blended as Kotlin's. Written once and where Skia reads it: it is eight megabytes at 1920 by 1080, and a page of memory
+    /// touched for the first time costs more than what is written in it.
+    fn pictures(&mut self) {
         let Some(tiles) = &mut self.tiles else { return };
         let tile = tiles.tile();
-        let (size, pixel) = ((tile.cols as i32, tile.rows as i32), tile.pp);
-        let info = ImageInfo::new(size, ColorType::N32, AlphaType::Opaque, None);
-        let image = images::raster_from_data(&info, Data::new_copy(pixels), info.min_row_bytes());
-        self.picture = image.map(|image| Tile { image, pixel, density: self.density });
+        let size = (tile.cols as i32, tile.rows as i32);
+        let mut bitmap = Bitmap::new();
+        self.picture = None;
+        if !bitmap.try_alloc_pixels_info(&ImageInfo::new(size, ColorType::N32, AlphaType::Opaque, None), None) {
+            return;
+        }
+        let Some(out) = bitmap.peek_pixels().and_then(|mut pixels| pixels.bytes_mut()) else { return };
+        let swapped = ColorType::N32 == ColorType::BGRA8888;
+        // A word at a time, its red and blue changed places in it: a byte at a time was a fifth of what a frame cost.
+        for (to, word) in out.chunks_exact_mut(4).zip(&tile.tile) {
+            let word = if swapped { word & 0xFF00_FF00 | word >> 16 & 0xFF | (word & 0xFF) << 16 } else { *word };
+            to.copy_from_slice(&word.to_le_bytes());
+        }
+        // Shared by its picture and not copied, once nothing can write to it.
+        bitmap.set_immutable();
+        self.picture = Some(Tile { image: bitmap.as_image(), pixel: tile.pp, density: self.density });
     }
 
     /// A step that was taken, shown.
-    fn shows(&mut self, (tiles, pixels): Stepped) {
+    fn shows(&mut self, tiles: Tiles) {
         (self.every, self.rung) = (tiles.ladder.every(), tiles.ladder.rung);
         self.tiles = Some(tiles);
-        self.pictures(&pixels);
+        self.pictures();
     }
 
     /// Whether the ground is to rest, or a step of it is due: that step, and the tiles to take it with. What is drawn again where

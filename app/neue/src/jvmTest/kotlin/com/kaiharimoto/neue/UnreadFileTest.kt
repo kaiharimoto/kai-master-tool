@@ -250,6 +250,16 @@ class UnreadFileTest {
         val write = suspend { withContext(Dispatchers.Main) { s.deckReading.keepWriteUp(listOf(line)) } }
         files.write(guide, own)
         files.write(ledger, "[]")
+        // Proofs that were read and say nothing this version knows are as little an empty list (B660).
+        val torn = """[{"entry":"It opens 40% of"""
+        files.write(ledger, torn, whole = true)
+        h.neue.note = null
+        write()
+        until { h.neue.note != null }
+        assertTrue(h.neue.note!!.message.contains("cannot read what it says"), h.neue.note!!.message)
+        assertEquals(torn, files.read(ledger))
+        assertEquals(own, files.read(guide))
+        files.write(ledger, "[]", whole = true)
         for (path in listOf(guide, ledger)) {
             h.neue.note = null
             val held = files.file(path)

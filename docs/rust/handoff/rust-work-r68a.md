@@ -285,3 +285,15 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   same tools, the web's among them. An opponent-read looks its opponent up, and a matchup-study may. A **study-line** works from
   the deck, the playbook and the engine, and a **seminar-read** from the seminar in its brief. Without the web tools, those two
   would write unmarked drafts on Anthropic's connection and Claude Code's as well.
+
+## A campaign that waits for the person's review
+
+kai's decision of 25 December, in both apps; `X.md` §5.4 says the rule. Reader: hunt/ai. For the release after the coming one.
+
+- **Where**: `ForReview` beside `Backlog` (`failover.rs`'s `for_review`) counts, words and tells the turn; `Swarms.reviewing` is
+  asked by the advisor's step, the planner's, the lanes and Kotlin's exam; `reviewTurn` writes the log's line and the note.
+  Rust has no exam sitting and no three-way to hold back: both are off there.
+- **Tests**: `SwarmReviewTest` and two in `neue-ai/tests/swarm.rs`, over a model that counts. Each of the three places that
+  ask was opened again in Rust, and the rule was turned off in both: the tests failed each time.
+- **Decided**: the note waits out the quiet hours, as every step does; `desk_runs` and the digest say what the app tells kai, since
+  their reader is Claude; the computer is still held awake while a campaign waits; a new spell has a note of its own.

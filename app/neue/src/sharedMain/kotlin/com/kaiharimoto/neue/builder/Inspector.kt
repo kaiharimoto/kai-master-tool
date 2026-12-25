@@ -393,7 +393,7 @@ internal fun DeckBuilderState.standingOf(card: Card): DeckRules.Standing = rules
 internal fun CardTags(card: Card, state: DeckBuilderState) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            card.race?.let { race -> Tag(race, false, { state.onFilterChange(CardFilter(races = setOf(race), format = state.format)) }, caption = "Search") }
+            card.race?.let { race -> Tag(race, false, { state.onFilterChange(CardFilter.ofType(card, state.format)) }, caption = "Search") }
             if (card.category == CardCategory.MONSTER) {
                 val attribute = card.attribute
                 Tag(attributeWords(attribute), false, {
@@ -434,8 +434,7 @@ internal fun Copies(card: Card, state: DeckBuilderState) {
         val inMain = state.deck.main.count { it in printings }
         val size = state.deck.main.size
         if (home == DeckSection.MAIN && inMain > 0 && size > 0) {
-            Words("Opening hand in $size cards · ${percent(state.mainStatistics.openingHandOdds(inMain, 5))} going first · " +
-                    "${percent(state.mainStatistics.openingHandOdds(inMain, 6))} going second")
+            Words(openingHandWords(size, percent(state.mainStatistics.openingHandOdds(inMain, 5)), percent(state.mainStatistics.openingHandOdds(inMain, 6))))
         }
         val groups = state.groups.ordered()
         if (groups.isNotEmpty()) {
@@ -454,3 +453,7 @@ internal fun Copies(card: Card, state: DeckBuilderState) {
         }
     }
 }
+
+/** How often a card opens the hand, of a main deck of [size] cards: [first] the odds going first, [second] going second. */
+internal fun openingHandWords(size: Int, first: String, second: String): String =
+    "Opening hand in $size ${if (size == 1) "card" else "cards"} · $first going first · $second going second"

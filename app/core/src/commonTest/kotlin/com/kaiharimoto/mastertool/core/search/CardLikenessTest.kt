@@ -57,6 +57,24 @@ class CardLikenessTest {
         assertEquals("Labrynth Chandraglier", CardLikeness.similar(listOf(stovie), pool, tcg).first().card.name)
     }
 
+    /** B19: an archetype of any number of words is met where a text names it, in quotation marks as cards print it. */
+    @Test
+    fun aTextThatNamesAnArchetypeIsLikeIt() {
+        for (archetype in listOf("Quillfen", "Ember Petal", "Hollow Moon Rite")) {
+            val one = CardLikeness.profile(monster(1, "First", "", 4, Attribute.FIRE, "Plant", archetype = archetype))
+            fun gain(text: String): Double {
+                val spell = CardLikeness.profile(spell(2, "Second", text))
+                return CardLikeness.score(one, spell)
+            }
+            for (named in listOf("Send 1 \"$archetype\" monster there.", "Send 1 \"$archetype Wisp\" there.")) {
+                assertEquals(0.6 * CardLikeness.ARCHETYPE, gain(named), 1e-9, named)
+            }
+            for (other in listOf("Send 1 \"Un$archetype\" monster there.", "Send 1 monster to the quillfen ember petal hollow moon rite.")) {
+                assertEquals(0.0, gain(other), 1e-9, other)
+            }
+        }
+    }
+
     @Test
     fun nothingTheRulesBarIsOfferedNorACardAlreadyAtItsLimit() {
         val found = CardLikeness.similar(listOf(ash), pool, tcg)

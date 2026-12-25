@@ -181,3 +181,32 @@ fn the_search_asked_for_by_its_key_takes_the_keys_from_the_panel() {
         assert_eq!((w.hands.app.builder.query.as_str(), draft(&w).as_str()), ("lantern", "hello"));
     }
 }
+
+/// The same where the panel opens over a search that has them, by its key or by a thread's word: its box takes them, and the
+/// search asked for again has them back.
+#[test]
+fn the_panel_opened_takes_the_keys_from_the_search_and_the_search_takes_them_back() {
+    for outside in [false, true] {
+        let (mut w, _) = open(WIDE);
+        neue_pages::ai::hands::set_open(&mut w.hands.app, false);
+        w.hands.lay_out();
+        let find = Input::Key("f", true, false, false);
+        w.hands.dispatch(find);
+        w.typed("one");
+        if outside {
+            neue_pages::ai::hands::set_open(&mut w.hands.app, true);
+            w.hands.dispatch(Input::Tick);
+        } else {
+            w.hands.dispatch(Input::Key("i", true, false, false));
+        }
+        w.hands.lay_out();
+        assert!(!w.hands.app.builder.search_focused, "opened from outside an input: {outside}");
+        w.typed("hello");
+        w.hands.dispatch(find);
+        w.hands.lay_out();
+        w.typed("two");
+        assert!(w.hands.app.builder.search_focused);
+        assert_eq!(draft(&w), "hello", "opened from outside an input: {outside}");
+        assert!(w.hands.app.builder.query.contains("two"), "{:?}", w.hands.app.builder.query);
+    }
+}

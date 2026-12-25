@@ -1317,6 +1317,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-digest",
         file: DIGEST,
+        from: "if kotlin::is_blank(name) { id } else { name }",
+        to: "name",
+        what: "a campaign with no name waiting for review",
+    },
+    Mutant {
+        lane: "operator-digest",
+        file: DIGEST,
         from: "out.split_off(out.len().saturating_sub(KEEP))",
         to: "out",
         what: "every miss ever said kept",
@@ -1682,7 +1689,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-updates",
         file: CHECKER,
-        from: "release.pre_release && !AppVersion::parse(current)?.is_pre_release()",
+        from: "release.pre_release && !AppVersion::parse(current).is_pre_release()",
         to: "release.pre_release",
         what: "a test build never offered the next one",
     },

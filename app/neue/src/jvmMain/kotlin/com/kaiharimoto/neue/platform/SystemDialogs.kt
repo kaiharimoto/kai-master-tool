@@ -45,6 +45,19 @@ internal object SystemDialogs {
     }
 
     /**
+     * [chosen] with the [kind] its name was typed without. The dialog asked about the name as it was typed, so one completed here
+     * never falls on a file that is there: it takes a number (B88).
+     */
+    fun ofKind(chosen: File, kind: String): File =
+        if (kind.isEmpty() || chosen.name.endsWith(".$kind", ignoreCase = true)) {
+            chosen
+        } else {
+            generateSequence(1) { it + 1 }
+                .map { n -> File(chosen.parentFile, if (n == 1) "${chosen.name}.$kind" else "${chosen.name} ($n).$kind") }
+                .first { !it.exists() }
+        }
+
+    /**
      * A folder: on macOS the system's own, `FileDialog` asked for folders; elsewhere Swing's chooser set to folders, since
      * Windows' `FileDialog` cannot choose one.
      */

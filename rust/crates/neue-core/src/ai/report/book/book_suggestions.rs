@@ -17,6 +17,7 @@ use crate::json::{self, Element, Object};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
+use crate::sync::sync_merges::takes_theirs;
 
 /// `BookSuggestions.RETITLE`.
 pub const RETITLE: &str = "retitle";
@@ -851,10 +852,22 @@ pub fn read(text: Option<&str>) -> BookSuggestions {
     out
 }
 
-/// Of a suggestion both sides hold: the words of the newer, the state of the newer, and every entry of either thread once.
-fn merged(x: &Suggestion, y: &Suggestion) -> Suggestion {
-    let mut out = if y.at > x.at { y.clone() } else { x.clone() };
-    let state = if y.state_at > x.state_at { y } else { x };
+/// Of a suggestion both sides hold: the words and the state of whoever alone changed them since `was`, or of the newer, and every
+/// entry of either thread once.
+fn merged(was: Option<&Suggestion>, x: &Suggestion, y: &Suggestion) -> Suggestion {
+    let said = |s: &Suggestion| Suggestion {
+        basis: String::new(),
+        state: String::new(),
+        state_at: 0,
+        cleared: None,
+        thread: Vec::new(),
+        ..s.clone()
+    };
+    let stands = |s: &Suggestion| (s.basis.clone(), s.state.clone(), s.state_at, s.cleared.clone());
+    let words = takes_theirs(was.map(said).as_ref(), &said(x), &said(y)).unwrap_or(y.at > x.at);
+    let mut out = if words { y.clone() } else { x.clone() };
+    let state = takes_theirs(was.map(stands).as_ref(), &stands(x), &stands(y)).unwrap_or(y.state_at > x.state_at);
+    let state = if state { y } else { x };
     out.state.clone_from(&state.state);
     out.state_at = state.state_at;
     out.cleared.clone_from(&state.cleared);
@@ -894,16 +907,27 @@ pub fn merge(base: Option<&str>, mine: &str, theirs: &str) -> Result<Option<Stri
     let items = ids
         .into_iter()
         .filter_map(|id| match (last(&m, id), last(&t, id)) {
-            (Some(x), Some(y)) => Some(merged(&x, &y)),
+            (Some(x), Some(y)) => Some(merged(last(&base, id).as_ref(), &x, &y)),
             (one, other) => one.or(other).filter(|_| base.of(id).is_none()),
         })
         .collect();
+    // Whether the other side's stands, where one side alone changed it.
+    let pass = |of: &'_ BookSuggestions, id: &str| of.passes.iter().rev().find(|p| p.id == id).cloned();
+    let alone = |p: &Pass| {
+        let (x, y) = (pass(&m, &p.id)?, pass(&t, &p.id)?);
+        takes_theirs(pass(&base, &p.id).as_ref(), &x, &y)
+    };
     let mut passes: Vec<Pass> = Vec::new();
     for p in m.passes.iter().chain(&t.passes) {
         match passes.iter_mut().find(|q| q.id == p.id) {
             Some(q) if p.touched() > q.touched() => *q = p.clone(),
             Some(_) => {}
             None => passes.push(p.clone()),
+        }
+    }
+    for p in &mut passes {
+        if let Some(theirs) = alone(p) {
+            *p = pass(if theirs { &t } else { &m }, &p.id).unwrap_or_else(|| p.clone());
         }
     }
     passes.sort_by_key(|p| p.at);
