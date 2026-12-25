@@ -76,16 +76,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   `neue-android/tests/wiring.rs` set aside the workspace compiles; that test still reads Kotlin's manifest (line 106), and the script has to
   mend it before its day.
   Its later `b841abe6d`: yes; the script is tried again on the last tree.
-- **`rust-work/r68a`'s B400 at `3d77434b9`** (two devices that each learn about a deck): read, **not yet**. Adds alone lose nothing. An entry
-  deleted, or merged by Sleep, on one device after another's merge gave it a new id takes the other device's entry with it; so, rarely, does
-  one edited on both. A source and a pin can be left behind. The cases went to its builder. The Rust half is read, not run.
-- **The lead's push `56fc9b34a` as one difference from `bb350779e`**: the hand-made part of each of its 22 joins read. Nothing was lost.
-  One join left a function that Windows' lint refuses (`names_on_the_way` in `neue-store/src/adopt.rs`); told.
-- **Built here, for somebody else to read: B16, B18 and B19**, in both apps, on `56fc9b34a`. B17 is met by nobody and is left. The Kotlin tests
-  failed first. Run: Kotlin's search tests and the parity fixtures (three lanes move), 17 of the app's own tests; in Rust the lanes, coverage,
-  stale, drift, the tools' and builder's pins, `viewer`, `lists`, `rules`, Clippy of three crates, and the three lanes' 18 wrong ports. Not
-  run: the whole gate, Android, a browser.
-- **Next**: B400's mend, read alone, with the random test again (devices that add, edit, delete and sync to one cloud); the campaign's pause
-  when `rust-work/r68a` sends it; the lead's next push as one difference from `bb350779e`.
+- **`rust-work/r68a`'s B400**, mended at `209fa9abc` and `67013bf66`: read, yes. Two to four devices at random (adds, edits, new titles,
+  deletions, 1,500 runs of each way) lose nothing and agree. One rarer piece is asked for after it: an entry that Sleep merged away on one
+  device before it ever synced still takes another device's of the same old number. A mend of a few lines was tried and sent.
+- **`hunt/duel` at `4efb0cfd9`** (B14, B71, B91, B94, B95, B122, B612, B613): read, yes. The Kotlin of `:table` and `:neue` was compiled and its
+  tests run here; the Rust was read, not run.
+- **Next**: that piece of B400; the campaign's pause when `rust-work/r68a` sends it; critic A's answer on B986.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.

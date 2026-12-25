@@ -159,7 +159,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (!lounge.open || client == null) {",
             "description = \"Friends duel at your tables from a browser, with a passcode you give them: rooms to sit or watch in, \" +",
             "\"their decks kept on this computer. Open while Neue is.\",",
-            "Action(\"Open the Lounge\", lounge::openLounge, primary = true, enabled = lounge.hasPasscode, reason = \"Set a passcode first\")",
+            "Action(\"Open the Lounge\", lounge::openLounge, primary = true, enabled = lounge.hasPasscode && !lounge.closing,",
             "if (!lounge.hasPasscode) {",
             "Words(\"A passcode, the address and Cloudflare's tunnel are set in Settings › The Lounge.\", quiet = true)",
             "if (client.seated?.room != null && client.room?.playing == true) close()",
@@ -247,8 +247,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "\"Friends duel at your tables from a browser: rooms to sit or watch in, their decks kept here, the table drawn as Neue \" +",
             "\"draws it. Everything runs on this computer, so it is open only while Neue is.\",",
-            "Toggle(lounge.open, { toggle() }, name = \"The Lounge\")",
-            "lounge.problem ?: if (lounge.open) \"Open on this computer at http://localhost:${prefs.port}\" else \"Closed\",",
+            "Toggle(lounge.open && !lounge.closing, { toggle() }, name = \"The Lounge\", enabled = !lounge.closing, reason = \"The Lounge is closing\")",
+            "lounge.problem ?: if (lounge.closing) \"Closing…\" else if (lounge.open) \"Open on this computer at http://localhost:${prefs.port}\" else \"Closed\",",
             "\"What friends type to come in: at least ${LoungeAuth.MIN_LENGTH} characters, shared only with them. Only a hash of it \" +",
             "if (passcode.length >= LoungeAuth.MIN_LENGTH) passcode = \"\"",
             "placeholder = if (lounge.hasPasscode) \"Set · type to change\" else \"None yet\", secret = true, dense = true, onSubmit = set)",
@@ -524,7 +524,7 @@ fn the_kotlin_lines_the_lounge_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 354, "pinned lines were lost: {held}");
+    assert!(held >= 361, "pinned lines were lost: {held}");
 }
 
 /// `LoungeAuthTest`'s own cases: a browser the door does not know is asked for the passcode, and a line that dropped is tried again.

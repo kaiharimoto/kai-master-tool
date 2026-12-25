@@ -8,6 +8,9 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.neue.platform.Platform
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** The desk's door: [LoungeServer] on 127.0.0.1 (and the LAN when asked), and `cloudflared` beside it. */
 actual object LoungeDoor {
@@ -21,7 +24,8 @@ actual object LoungeDoor {
     private val ends by lazy { Runtime.getRuntime().addShutdownHook(Background.thread("the tunnel's end", start = false) { stopTunnel() }) }
 
     actual fun open(host: LoungeHost, prefs: LoungePrefs, passcodeHash: () -> Result<String?>, pool: () -> List<Card>, original: (Int) -> File?, artCache: File): String? {
-        close()
+        server?.stop()
+        server = null
         val s = LoungeServer(
             host, passcodeHash, pool, original, artCache, page = { path -> page(path) }, door = UUID.randomUUID().toString(),
             // The remote through this door (2026-12): only while the person lets phones through, from Settings › Ai › Remote.
@@ -31,9 +35,11 @@ actual object LoungeDoor {
             .getOrElse { "The door could not open on port ${prefs.port}: ${it.message ?: "it is in use"}. Choose another port." }
     }
 
-    actual fun close() {
-        server?.stop()
+    actual suspend fun close() {
+        val s = server ?: return
         server = null
+        s.shut()
+        withContext(NonCancellable + Dispatchers.IO) { s.stop() }
     }
 
     /** The Lounge's page, shipped inside the app (`:guest`'s build): the same version as the computer serving it. */
