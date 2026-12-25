@@ -456,10 +456,14 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
         // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = said(name, runCatching { f.readText() }.getOrDefault(""))
     }
     return out
 }
+
+/** What a file says. A crew that works writes once a minute that it does, whatever is asked meanwhile, so that line is no call's. */
+private fun said(name: String, text: String) =
+    if (name.startsWith("ai/crews/") && name.endsWith(".jsonl")) text.lineSequence().filterNot { "\"kind\":\"alive\"" in it }.joinToString("\n") else text
 
 private val com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState.groupsOut: Boolean
     get() = lens == com.kaiharimoto.mastertool.core.deck.Lens.ROLES
