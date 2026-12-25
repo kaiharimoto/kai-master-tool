@@ -73,6 +73,8 @@ const AT_ONCE: usize = 32;
 /// `DuelNet.HELLO_MS`: how long a device that found the table has to give its code.
 const HELLO: Duration = Duration::from_secs(10);
 /// Why whoever is at the seat, or at the door, is turned away.
+/// What whoever only watches a room is told, as they press what is a player's.
+pub(super) const WATCHING: &str = "You are watching: sit down to play";
 const SILENT: &str = "The table heard nothing. Join again with its code.";
 const TAKEN: &str = "A duel is in play at this table.";
 const NO_CODE: &str = "The code is not this table's.";
@@ -961,7 +963,7 @@ impl Duels {
     /// `ask(actions)`: a guest's moves, asked of the host.
     pub(super) fn ask_the_host(&mut self, actions: &[DuelAction]) -> bool {
         if self.watching() {
-            self.problem = Some("You are watching: sit down to play".into());
+            self.problem = Some(WATCHING.into());
             return false;
         }
         if self.net.link.is_none() && !self.in_room() {
