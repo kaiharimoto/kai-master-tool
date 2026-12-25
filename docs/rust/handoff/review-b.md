@@ -39,9 +39,9 @@
   held to the wide bounds made for Kotlin's. On `bb350779e` its script has also to learn of `neue-android/tests/wiring.rs`.
 - **On this branch, over `bb350779e`, for the lead to take**: `84c9983eb` (a closing window keeps what a phone out of sight keeps),
   `733b7daff` (B757), `73464284d` (B758), and B759 after it.
-- **The merged app as a stranger to it** (`c6ae72008`): about 180,000 made-up presses, keys, drags, drops and waits over all the pages, on
-  a desk, a tablet and a phone either way up, and some 85,000 more on Prep's neighbours one at a time (Settings, Decks, the World, Ai's
-  panel with no model behind it). Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
+- **The merged app as a stranger to it** (`bb350779e`): about 180,000 made-up presses, keys, drags, drops and waits over all the pages, on
+  a desk, a tablet and a phone either way up, and 74,000 more on Settings, Decks and the World alone and with Ai's panel open, no model
+  behind it. Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
   the builder alone was cut off by its time and had found nothing. It looks for what breaks and not for what is unlike Kotlin.
 - **Next**: r713's mends.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
