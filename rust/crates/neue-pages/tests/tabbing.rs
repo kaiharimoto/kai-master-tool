@@ -1,7 +1,7 @@
 //! Tab, Shift Tab, Enter and Space from control to control, and what a dialog and a field with the keys make of them.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_kit::reader::Does;

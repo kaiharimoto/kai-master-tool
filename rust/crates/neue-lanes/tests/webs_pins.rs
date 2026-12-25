@@ -505,7 +505,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Words(\"What the deck is checked against, and what fails it.\", Modifier.padding(top = 4.dp))",
             "EmptyState(\"Legal.\", \"In $words.\", inset = 24.dp)",
             "listOf(IssueSeverity.ERROR to \"Not legal\", IssueSeverity.WARNING to \"Worth a look\").forEach { (severity, heading) ->",
-            "val rows = validation.issues.filter { it.severity == severity }",
+            "val rows = if (waits != null) emptyList() else validation.issues.filter { it.severity == severity }",
             "Label(heading, Modifier.weight(1f))",
             "Label(if (failed) \"Failed\" else \"Note\", Modifier.width(NuGrid.module / 2).padding(top = 2.dp), quiet = !failed)",
             "Words(issue.message, Modifier.weight(1f), maxLines = 3)",

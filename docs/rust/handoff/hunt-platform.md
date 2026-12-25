@@ -1,7 +1,7 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
 - **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
-  B534 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
+  B572 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
   `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
 - **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
   folder that cannot be written says so; 25 photos worn by cards.
@@ -81,6 +81,17 @@
   downloaded is not known for every site: a kind that is on neither list, at an address with no name, is no longer offered the app.
 - **B110 and B513** are mended in both, B30 and B42 were (by B108 and B544). **B566, B567**: found by the walks, Rust's alone. `neue-android` is linted
   for Android and its `wiring` tests run in this container.
+- **B569, B571** (`432ca6ad2`, read by `r68a`) and **B572** (`11c644379` Kotlin, `ce449ce8e` Rust, read by `rel-security`) are mended. B572's rule is
+  one function, `InboundPath.named(path, windows)` and `paths::named`, held by the lane `backup-paths`; what asks it takes the system as an
+  argument, so a computer with Linux tests Windows'. A sync leaves such a file in the place, a restore counts it in its note, and a World refuses
+  the name on every system. What a Python run writes by its own hand is not refused. Reviewer A builds the rest of a restore on it (B1001).
+- **Runs read on 25 December**: the window walk 51785875330 and the update walk 51769543988 are whole on every system. What was red on
+  an Intel Mac in 51769543936 was the tests' own. **Still to be read**: the 300-minute soak on Windows, 51769619448.
+- **One heavy check at a time**: Kotlin's `:neue` suite falls in its waits of 10 to 30 seconds when a Rust build runs beside it (6 of 1,196 did).
+- **An account in other letters**: `windows-letters.yml` makes a Windows account called Zoë Müller and one called 日本 太郎, signs in to each
+  (`as-somebody.ps1`), and has it use both apps by their real installers (`letters-walk.ps1`). **Yet to be run.** Until B730 is joined its part
+  *app* is likely red on the Kotlin app's own scripts, which is that bug seen.
+- **The next free number** is B575; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.

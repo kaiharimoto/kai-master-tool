@@ -237,6 +237,7 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
     host.app.waker.bind(platform::wake);
+    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;

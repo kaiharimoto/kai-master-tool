@@ -1,7 +1,7 @@
 //! Backups and the newer version: one made by itself and by hand, the list of them restored from, and what GitHub's answer
 //! opens, pressed as a window presses them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::duel::log::DuelHeader;
@@ -678,9 +678,20 @@ fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
     assert_eq!(window.hands.shell.wakes(&window.hands.app, clock), None);
 }
 
+/// The markdown a release's page is written in is never seen: its words are, their headings in the medium weight (B1086).
+#[test]
+fn the_notes_are_words_under_their_headings() {
+    let mut window = desk();
+    let notes = "## Fixes\n\n**Decks**\n\n- *Undo* brings `it` back.\n- **Two**: more.";
+    updates::offer(&mut window.hands.app, newer("0.5.0", notes));
+    window.settled();
+    let said = "Fixes\n\nDecks\n\n\u{2013} Undo brings it back.\n\u{2013} Two: more.";
+    assert!(window.says(said), "{:?}", window.said());
+}
+
 #[test]
 fn long_notes_scroll_above_a_footer_that_stays() {
-    let notes = (1..=60).map(|n| format!("Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
+    let notes = (1..=60).map(|n| format!("- Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
     for (form, size) in [(Form::Desk, (900, 420)), (PHONE, (360, 420))] {
         let mut window = sized(form, size, 1.0);
         updates::offer(&mut window.hands.app, newer("0.5.0", &notes));
@@ -924,7 +935,7 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
 
         let mut window = on_a_taken_folder(dir.path(), form, size, density);
         let words = note(&window);
-        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Backups.";
+        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Data & offline \u{203a} Backups & restore.";
         assert_eq!(words, unread);
 
         neue_store::decks::save(
@@ -1029,6 +1040,23 @@ fn saved_keys_that_cannot_be_read_are_said_and_begun_anew_by_a_press_alone() {
             assert!(w.hands.app.notes.said().is_some_and(|note| note.words().contains("begun anew")));
         }
     }
+}
+
+/// The pool stood empty without a word before its cards came, as on a first run (B1015).
+#[test]
+fn a_pool_that_has_not_come_yet_says_so() {
+    let mut window = desk();
+    let cards = window.hands.app.builder.cards.cards().to_vec();
+    let empty = || neue_core::search::card_index::CardIndex::build(Vec::new());
+    window.hands.app.builder.renew_pool(empty());
+    window.settled();
+    assert!(window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.syncing = true;
+    window.settled();
+    assert!(window.says("Fetching the card pool") && !window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    window.settled();
+    assert!(!window.says("Fetching the card pool") && window.mentions("Search 60 cards"), "{:?}", window.said());
 }
 
 /// B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back.

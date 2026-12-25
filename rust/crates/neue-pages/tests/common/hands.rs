@@ -50,6 +50,7 @@ impl Hands {
         Hands { app, shell, kit, size: (width, height), page, clock: 1_000 }.laid()
     }
 
+    #[must_use]
     pub fn laid(mut self) -> Self {
         self.lay_out();
         self
