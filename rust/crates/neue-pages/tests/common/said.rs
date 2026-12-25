@@ -196,8 +196,12 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        let out =
-            took(&hashed(&out)).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let mut out = took(&hashed(&out)).replace(&self.today, "<today>");
+        // Today's name beside its date, as Ai is told it.
+        for name in ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] {
+            out = out.replace(&format!("<today> ({name})"), "<today> (<its name>)");
+        }
+        let out = out.replace(&legality::readable(&self.today), "<the day>");
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
 }
