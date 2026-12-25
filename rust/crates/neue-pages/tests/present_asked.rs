@@ -506,8 +506,6 @@ fn every_dialog_and_menu_does_what_kotlins_does() {
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                // Kotlin's words for a place in Settings, on this thread (B950).
-                neue_pages::places::as_the_studio(true);
                 let (mut window, p) = begun();
                 let prefs = window.hands.app.settings().present.clone();
                 loop {

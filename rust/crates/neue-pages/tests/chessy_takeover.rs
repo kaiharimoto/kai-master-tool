@@ -158,7 +158,6 @@ fn apart(ours: &Picture, theirs: &Picture, [left, top, right, bottom]: [u32; 4],
 
 #[test]
 fn its_moments_are_kotlins() {
-    neue_pages::places::as_the_studio(true);
     let mut window = Window::desk(PageId::Builder);
     let mut wrong = Vec::new();
     for (name, blind) in KEPT {
