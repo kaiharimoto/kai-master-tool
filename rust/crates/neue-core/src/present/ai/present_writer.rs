@@ -86,8 +86,7 @@ fn fail<T>(message: impl Into<String>) -> Tried<T> {
 ///
 /// # Errors
 ///
-/// An operation holds a value of a kind Kotlin's writer throws on instead of refusing: a colour that is a list, a fill
-/// that does not read.
+/// An element of the presentation that kotlinx cannot write.
 pub fn apply(start: &Presentation, ops: &[Object], ctx: &mut Context<'_>) -> Result<Written, Thrown> {
     let mut out = Written { presentation: start.clone(), lines: Vec::new(), ok: true, touched: None };
     for (n, op) in (1..).zip(ops) {
@@ -263,8 +262,9 @@ fn set_props(p: &Presentation, op: &Object) -> Tried<Step> {
     if let Some(colors) = op.get("colors").and_then(Json::as_object) {
         let colors_of = &mut over.get_or_insert_with(ThemeOverride::new).colors;
         for (token, color) in colors.entries() {
-            // Kotlin's `jsonPrimitive` throws on a list or an object, and nothing here catches it.
-            let Some(color) = color.content() else { return Err(Refusal::Thrown(Thrown::IllegalArgument)) };
+            let Some(color) = color.content() else {
+                return fail(format!("a colour is one word, as #FF8800: colors.{token} is none"));
+            };
             put(colors_of, token.to_string(), color.to_string());
         }
     }
@@ -420,10 +420,10 @@ fn flag(o: &Object, key: &str) -> Option<bool> {
     }
 }
 
-/// `number`: a number quoted or not; none for "NaN" or one past every float, or the presentation could never be saved again (B7).
+/// `floatOrNull`: a number quoted or not, one that is not finite too.
 fn number(e: &Json) -> Option<f32> {
     match e {
-        Json::Primitive { content, .. } => kotlin::to_float_or_null(content).filter(|n| n.is_finite()),
+        Json::Primitive { content, .. } => kotlin::to_float_or_null(content),
         _ => None,
     }
 }
@@ -555,7 +555,9 @@ fn focus_of(o: &Object, p: &Presentation, ctx: &Context<'_>) -> Tried<DeckFocus>
     let mut groups = Vec::new();
     if let Some(Json::Array(named)) = o.get("groups") {
         for g in named {
-            let Some(name) = g.content() else { return Err(Refusal::Thrown(Thrown::IllegalArgument)) };
+            let Some(name) = g.content() else {
+                return fail(format!("a group is its name: {} is none", crate::json::to_text(g)));
+            };
             let Some(known) = deck.groups.iter().find(|g| g.id == name || kotlin::equals_ignore_case(&g.name, name))
             else {
                 let names: Vec<&str> = deck.groups.iter().map(|g| g.name.as_str()).collect();
@@ -591,12 +593,14 @@ fn focus_of(o: &Object, p: &Presentation, ctx: &Context<'_>) -> Tried<DeckFocus>
 }
 
 /// A fill from a colour or its own fields; none for null.
+const A_FILL: &str = "a fill is a colour or {kind, color, stops, angle}";
+
 fn fill_of(v: &Json) -> Tried<Option<Fill>> {
     match v {
         Json::Null => Ok(None),
         Json::Primitive { content, .. } => Ok(Some(Fill::solid(content))),
-        Json::Object(_) => Ok(Some(kotlinx::from_tree(v, &present_codec::JSON)?)),
-        Json::Array(_) => fail("a fill is a colour or {kind, color, stops, angle}"),
+        Json::Object(_) => kotlinx::from_tree(v, &present_codec::JSON).map(Some).or_else(|_| fail(A_FILL)),
+        Json::Array(_) => fail(A_FILL),
     }
 }
 
@@ -781,12 +785,18 @@ pub fn element_of(
     if let Some(cards) = o.get("cards") {
         e.cards = cards_of(Some(cards), ctx)?;
     }
+    // JSON has no such number: a presentation that held one would never be saved again.
+    let size = o.get("size").and_then(number);
+    if size.is_some_and(|size| !size.is_finite()) {
+        let said = text(o, "size").unwrap_or_default();
+        return fail(format!("size is a number of canvas units, as 48; {said} is none"));
+    }
     let font = text(o, "font").map(font_of).transpose()?;
     for style in e.paras.iter_mut().flat_map(|p| &mut p.runs).map(|r| &mut r.style) {
         if let Some(color) = text(o, "color") {
             style.color = Some(color.to_string());
         }
-        if let Some(size) = o.get("size").and_then(number) {
+        if let Some(size) = size {
             style.size = Some(size);
         }
         if let Some(bold) = flag(o, "bold") {

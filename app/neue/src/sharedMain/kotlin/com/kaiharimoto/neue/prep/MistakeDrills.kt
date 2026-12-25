@@ -50,7 +50,7 @@ internal fun rememberMistakes(h: NeueHolders): MistakeSource {
     val replays = h.duel.replays
     val items = remember(books, replays) {
         val kept = replays.associateBy { it.id }
-        MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps, it.log) } == true })
+        MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps, it.print) } == true })
     }
     return MistakeSource(items, { id -> replays.firstOrNull { it.id == id }?.name ?: "a replay" }) { item ->
         h.duel.openReplay(item.replay, item.at)

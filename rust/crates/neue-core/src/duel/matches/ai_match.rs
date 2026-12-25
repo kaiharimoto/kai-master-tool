@@ -7,7 +7,6 @@
 use std::cell::RefCell;
 use std::ops::ControlFlow;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use crate::ai;
 use crate::ai::agent_loop::{self, AgentEvent, AgentLoop, ModelBackend, ToolRunner, TurnRequest};
@@ -25,8 +24,6 @@ use crate::duel::record::duel_results::{self, CONCEDE, DuelResult, Engine, LIMIT
 use crate::duel::search::seat_door::{CueKind, DoorPlayer};
 use crate::duel::text::words::seat_name;
 use crate::kotlin;
-use crate::model::card::CardId;
-use crate::search::card_index::CardIndex;
 
 use super::match_door::MatchDoor;
 use super::match_prompt;
@@ -305,9 +302,6 @@ pub struct AiMatch {
     /// `used(usage)`: each seat's, after each cue.
     pub used: Uses,
     kit: Option<GoldfishKit>,
-    /// `cards`: a printing as its card, for each deck's print: a deck with an alternate artwork is the deck it is at any other table
-    /// (B106).
-    pub cards: Option<Arc<CardIndex>>,
     /// Kotlin's cancellation and its limit on a cue, for the seats the app plays: asked before every cue and after a cue
     /// through a door. The clock is the caller's, who began it at the last `status`; the same answer is what ends the
     /// search a door's player is thinking with. A told player asks for itself ([`AgentPlayer::cut`]).
@@ -352,7 +346,6 @@ impl AiMatch {
             spent: Box::new(|_| {}),
             used: Box::new(|_| {}),
             kit,
-            cards: None,
             cut: Box::new(|| None),
             memo: MatchMemo::default(),
             usage,
@@ -484,14 +477,8 @@ impl AiMatch {
         let forfeit =
             noted.filter(|n| g.state.conceded.is_some() && (n.contains("forfeits") || n.contains("decked out")));
         let said = limit.map(|why| match_referee::limit_words(&g.state, why)).or(forfeit);
-        let end = (Some(ending), said.as_deref());
-        let result = match &self.cards {
-            Some(cards) => {
-                let find = |id: CardId| cards.by_id(id);
-                duel_results::ai_vs_ai(g, (self.now)(), &g.header.id, &self.engines, end, Some(&find))
-            }
-            None => duel_results::ai_vs_ai(g, (self.now)(), &g.header.id, &self.engines, end, None),
-        };
+        let result =
+            duel_results::ai_vs_ai(g, (self.now)(), &g.header.id, &self.engines, Some(ending), said.as_deref());
         self.told("Over");
         let words = result.as_ref().map_or_else(|| "The match ended.".to_string(), |r| end_words(r, g));
         if limit.is_none() {

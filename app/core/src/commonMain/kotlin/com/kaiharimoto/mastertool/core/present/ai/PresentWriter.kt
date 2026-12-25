@@ -33,7 +33,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 
 /**
@@ -94,7 +93,7 @@ object PresentWriter {
             (op["webcam"] as? JsonObject)?.let { w -> next = next.copy(webcam = webcam(next.webcam, w)) }
             (op["colors"] as? JsonObject)?.let { colors ->
                 val o = next.themeOverride ?: ThemeOverride()
-                next = next.copy(themeOverride = o.copy(colors = o.colors + colors.mapValues { it.value.jsonPrimitive.content }))
+                next = next.copy(themeOverride = o.copy(colors = o.colors + colors.mapValues { (name, c) -> (c as? JsonPrimitive)?.content ?: fail("a colour is one word, as #FF8800: colors.$name is none") }))
             }
             op.str("heading_font")?.let { f -> next = next.copy(themeOverride = (next.themeOverride ?: ThemeOverride()).copy(headingFont = fontOf(f))) }
             op.str("body_font")?.let { f -> next = next.copy(themeOverride = (next.themeOverride ?: ThemeOverride()).copy(bodyFont = fontOf(f))) }
@@ -213,10 +212,7 @@ object PresentWriter {
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString || it.contentOrNull != null }?.contentOrNull
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
     private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
-    private fun JsonObject.float(key: String): Float? = this[key]?.let(::number)
-
-    /** A number that can be kept: "NaN" and one past every float read as none, or the presentation could never be saved again (B7). */
-    private fun number(e: JsonElement): Float? = (e as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() }
+    private fun JsonObject.float(key: String): Float? = (this[key] as? JsonPrimitive)?.floatOrNull
 
     fun styleOf(s: String): String? = when (s.lowercase().replace("-", "_").replace(" ", "_")) {
         "spotlight" -> Presentation.STYLE_SPOTLIGHT
@@ -274,7 +270,7 @@ object PresentWriter {
     private fun focusOf(o: JsonObject, p: Presentation, ctx: Context): DeckFocus {
         val deck = p.deck ?: fail("this presentation has no deck")
         val groups = (o["groups"] as? JsonArray)?.map { g ->
-            val name = g.jsonPrimitive.content
+            val name = (g as? JsonPrimitive)?.content ?: fail("a group is its name: $g is none")
             deck.groups.firstOrNull { it.id == name || it.name.equals(name, ignoreCase = true) }?.id ?: fail("the deck has no group $name; its groups are ${deck.groups.joinToString { it.name }}")
         }.orEmpty()
         val cards = cardsOf(o["cards"], ctx)
@@ -290,10 +286,12 @@ object PresentWriter {
         )
     }
 
+    private const val A_FILL = "a fill is a colour or {kind, color, stops, angle}"
+
     private fun fillOf(v: JsonElement): Fill = when (v) {
         is JsonPrimitive -> Fill.solid(v.content)
-        is JsonObject -> PresentCodec.json.decodeFromJsonElement(Fill.serializer(), v)
-        else -> fail("a fill is a colour or {kind, color, stops, angle}")
+        is JsonObject -> runCatching { PresentCodec.json.decodeFromJsonElement(Fill.serializer(), v) }.getOrElse { fail(A_FILL) }
+        else -> fail(A_FILL)
     }
 
     private fun transitionOf(v: JsonElement, base: Transition): Transition = when (v) {
@@ -376,7 +374,7 @@ object PresentWriter {
         val easy = setOf("text", "cards", "box", "color", "size", "bold", "align", "fill", "font", "italic")
         val raw = JsonObject(o.filterKeys { it !in easy })
         // The geometry given, by the box or by its own keys: numbers past 1 are canvas units (1.0.73).
-        val given = (o["box"] as? JsonArray)?.mapNotNull(::number).orEmpty() +
+        val given = (o["box"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.floatOrNull }.orEmpty() +
             listOf("x", "y", "w", "h").mapNotNull { k -> o.float(k) }
         val canvasNumbers = given.any { kotlin.math.abs(it) > 1.01f }
         // Canvas units over a stage-anchored placeholder: the placeholder turned into canvas units first, so
@@ -392,7 +390,7 @@ object PresentWriter {
         if (base == null && e.type.uppercase() !in Element.TYPES) fail("type is one of ${Element.TYPES.joinToString()}")
         e = e.copy(type = e.type.uppercase(), id = base?.id ?: e.id)
         (o["box"] as? JsonArray)?.let { b ->
-            val v = b.mapNotNull(::number)
+            val v = b.mapNotNull { (it as? JsonPrimitive)?.floatOrNull }
             if (v.size == 4) e = e.copy(x = v[0], y = v[1], w = v[2], h = v[3])
         }
         o.str("text")?.let { t ->
@@ -402,7 +400,8 @@ object PresentWriter {
         o["cards"]?.let { e = e.copy(cards = cardsOf(it, ctx)) }
         fun restyle(change: (RunStyle) -> RunStyle) { e = e.copy(paras = e.paras.map { p -> p.copy(runs = p.runs.map { r -> r.copy(style = change(r.style)) }) }) }
         o.str("color")?.let { c -> restyle { it.copy(color = c) } }
-        o.float("size")?.let { s -> restyle { it.copy(size = s) } }
+        // JSON has no such number: a presentation that held one was never saved again (B7).
+        o.float("size")?.let { s -> if (!s.isFinite()) fail("size is a number of canvas units, as 48; ${o.str("size")} is none") else restyle { it.copy(size = s) } }
         o.bool("bold")?.let { b -> restyle { it.copy(weight = if (b) 700 else 400) } }
         o.bool("italic")?.let { b -> restyle { it.copy(italic = b) } }
         o.str("font")?.let { f -> val id = fontOf(f); restyle { it.copy(font = id) } }

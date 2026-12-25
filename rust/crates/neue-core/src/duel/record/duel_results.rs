@@ -382,17 +382,17 @@ pub struct Engine {
     pub no_brain: bool,
 }
 
-/// `aiVsAi(game, ended, id, engines, end, said, cards)`: a match of two Ai sessions, its seats' connections and models kept.
+/// `aiVsAi(game, ended, id, engines, end, said)`: a match of two Ai sessions, its seats' connections and models kept.
 #[must_use]
-pub fn ai_vs_ai<'a>(
+pub fn ai_vs_ai(
     game: &DuelGame,
     ended: i64,
     id: &str,
     engines: &[Engine],
-    (end, said): (Option<(Option<i32>, &str)>, Option<&str>),
-    cards: Option<&dyn Fn(CardId) -> Option<&'a Card>>,
+    end: Option<(Option<i32>, &str)>,
+    said: Option<&str>,
 ) -> Option<DuelResult> {
-    let mut r = of(game, ended, id, false, end, cards)?;
+    let mut r = of(game, ended, id, false, end, None)?;
     for (seat, e) in r.seats.iter_mut().zip(engines) {
         seat.connection = Some(e.connection.clone());
         seat.model = Some(e.model.clone());

@@ -37,7 +37,7 @@ enum class EffectKind(val label: String) {
 object EffectKinds {
 
     private val search = Regex("""\badd\b[^.]{0,140}?\bfrom your (deck|deck or gy|deck or banishment|deck and/or gy)\b[^.]{0,40}?\bto your hand""")
-    private val summonConditions = Regex("""(cannot|must (first )?be|can only be|must be|can be) special summoned""")
+    private val summonConditions = Regex("""(cannot be|must (first )?be|can only be|can be) special summoned""")
     private val draw = Regex("""\bdraws? (\d|a card|cards|one|two|three|1 card|2 cards)""")
     private val cannotBeDestroyed = Regex("""cannot be destroyed""")
     private val sendToGy = Regex("""\bsend[^.]{0,120}?\bto the gy\b""")

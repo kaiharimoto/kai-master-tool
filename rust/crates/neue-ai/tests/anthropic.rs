@@ -224,7 +224,7 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     let slow = "Anthropic is rate-limiting this key; try again in a moment.";
     assert_eq!(failure(&at), (slow.to_string(), false, true));
     assert_eq!(failure(&at), ("Anthropic answered 529: 529: Unknown".to_string(), false, true));
-    let broken = "Could not reach api.anthropic.com: Stream failed";
+    let broken = "Could not reach 127.0.0.1: Stream failed";
     assert_eq!(failure(&at), (broken.to_string(), false, true));
     let early = "The app could not read Anthropic's answer: 'message_stop' event not yet received.";
     assert_eq!(failure(&at), (early.to_string(), false, false));
@@ -347,7 +347,7 @@ fn a_takeover_that_names_nobody_is_read() {
 #[test]
 fn nobody_there_and_nowhere_to_ask() {
     let (said, _, again) = failure("http://127.0.0.1:1");
-    assert_eq!((said.as_str(), again), ("Could not reach api.anthropic.com: Request failed", true));
+    assert_eq!((said.as_str(), again), ("Could not reach 127.0.0.1: Request failed", true));
     let (said, _, again) = failure("http://example.org");
     assert!(said.starts_with("Plain http only on this machine") && !again, "{said}");
     let mut request = hi();

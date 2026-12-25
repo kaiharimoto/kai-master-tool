@@ -206,7 +206,7 @@ fn judged(input: &Value) -> Value {
             twin.insert(i.to_string(), o);
         }
     }
-    json!({ "judged": said, "twin": twin, "log": review::log_of(&g.entries) })
+    json!({ "judged": said, "twin": twin })
 }
 
 /// `ParityCoach.made`: a judgment made of where the decision was, and of how many moves it holds.
@@ -359,7 +359,6 @@ fn reviews(input: &Value) -> Value {
     };
     let one = |b: &ReviewBook| {
         let c = MarkCount::of(b, Some(Provenance::PERSON));
-        let fits = [(10, ""), (0, ""), (b.steps, "a1"), (b.steps, "b2"), (b.steps + 1, "a1")];
         json!([
             review_words::replay(b, "A name", false),
             review_words::replay(b, "", true),
@@ -369,7 +368,7 @@ fn reviews(input: &Value) -> Value {
                 "MarkCount(blunders={}, mistakes={}, inaccuracies={}, judged={}, notJudged={})",
                 c.blunders, c.mistakes, c.inaccuracies, c.judged, c.not_judged
             ),
-            fits.map(|(n, log)| b.fits(n, log).to_string()).join(" "),
+            format!("{} {}", b.fits(10, &b.print), b.fits(0, "")),
         ])
     };
     let taught = |b: &ReviewBook| {

@@ -2,6 +2,7 @@
 //! `ProviderMixTest` by name; a unit to its Keep; whole campaigns, stopped and cut off. No request leaves this device.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -32,7 +33,9 @@ use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
-use neue_core::ai::swarm::keep::draft::{self, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who};
+use neue_core::ai::swarm::keep::draft::{
+    self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
+};
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_journal::{
     self, DESK, DecidedBy, JournalEntry, JournalOutcome, KEEPING, Reversal,
@@ -66,6 +69,8 @@ struct Desk {
     web: Mutex<Vec<WebDeck>>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
     notes: Mutex<Vec<String>>,
+    /// The quiet notes the person was given.
+    told: Mutex<Vec<String>>,
     awake: Mutex<Vec<bool>>,
     login: Mutex<Vec<bool>>,
     hour: Mutex<Option<i32>>,
@@ -162,6 +167,10 @@ impl Home for Desk {
         held(&self.notes).push(words.to_string());
     }
 
+    fn tells(&self, words: &str) {
+        held(&self.told).push(words.to_string());
+    }
+
     fn changed(&self) {}
 }
 
@@ -244,6 +253,7 @@ fn bed() -> Bed {
         web: Mutex::default(),
         corrected: Mutex::default(),
         notes: Mutex::default(),
+        told: Mutex::default(),
         awake: Mutex::default(),
         login: Mutex::default(),
         hour: Mutex::default(),
@@ -1284,6 +1294,106 @@ fn quiet_hours_ask_nobody_and_the_switch_keeps_the_state() {
     assert_eq!(bed.swarms.view(&c.id).state, RUNNING, "taken up again once it is on and the app is opened");
     let events = held(&bed.room.desk.events).join("\n");
     assert!(events.contains("heavy-swarm switched off: 1 campaign loop(s) stopped, their state kept"), "{events}");
+}
+
+/// A campaign with `many` drafts held for the person, one that waits for the advisor and a unit queued before a restart, over
+/// models that are counted and answer nothing.
+fn for_review(many: i32) -> (Bed, Campaign, Arc<AtomicUsize>) {
+    let bed = bed();
+    let c = Campaign { name: "Lanterns".into(), ..bed.campaign("deck-review") };
+    bed.keep(&c);
+    bed.brains.book(&c.deck, Vec::new());
+    for n in 1..=many {
+        let p = Play { title: format!("Hold lantern {n}"), ..principle(&format!("principle-{n}")) };
+        let id = format!("d{n}");
+        bed.put(&Draft { id: id.clone(), state: HELD.into(), ..adding(&c, &p) });
+        bed.line(&JournalEntry { draft: id, ..entry(&c, n, JournalOutcome::Held) });
+    }
+    bed.put(&Draft { id: "waits".into(), ..adding(&c, &principle("principle-90")) });
+    let before = CampaignEntry {
+        unit: "u-before".into(),
+        unit_kind: STUDY_LINE.into(),
+        part: "lines".into(),
+        draft: "u-before".into(),
+        ..line(2, 2, kinds::UNIT_QUEUED)
+    };
+    bed.log(&c.id, &before);
+    let asked: Arc<AtomicUsize> = Arc::default();
+    let count = asked.clone();
+    bed.room.mind(move |_, _, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        vec![answers("Nothing.")]
+    });
+    (bed, c, asked)
+}
+
+impl Bed {
+    /// How many lines of `kind` its log has.
+    fn said(&self, c: &Campaign, kind: &str) -> usize {
+        self.swarms.log(&c.id).iter().filter(|e| e.kind == kind).count()
+    }
+
+    fn review(&self, c: &Campaign) -> String {
+        self.swarms.feed().campaigns.into_iter().find(|card| card.id == c.id).expect("its card").review
+    }
+}
+
+/// `SwarmReviewTest`: with twenty drafts held for the person nothing that asks a model starts, a unit queued before a restart
+/// among them; it is said, with one note a spell; and once one of them is undone, kept or refused it goes on by itself.
+#[test]
+fn a_campaign_waits_for_the_person_once_twenty_drafts_are_held_for_them() {
+    let words = "Waiting for you: 20 drafts to review";
+    for settled in [UNDONE, KEPT, REFUSED] {
+        let (mut bed, c, asked) = for_review(20);
+        // Opened again twice: the same spell, told once.
+        for _ in 0..3 {
+            bed.put(&Draft { id: "waits".into(), ..adding(&c, &principle("principle-90")) });
+            bed.again();
+            bed.swarms.restore();
+            until("the draft waits", || bed.swarms.draft(&c.id, "waits").is_some_and(|d| d.state == AWAITING_KEEPER));
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 0, "no planner, advisor or unit");
+        let view = bed.swarms.view(&c.id);
+        assert_eq!(view.state, RUNNING, "no pause of the person's");
+        assert!(view.queued().any(|u| u.unit == "u-before"), "{:?}", view.units);
+        assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (words.to_string(), 1));
+        let told = held(&bed.desk.told).clone();
+        assert_eq!(told, [format!("Lanterns. {words}. It starts nothing new until fewer than 20 wait.")]);
+
+        match settled {
+            UNDONE => assert_eq!(bed.reverse(&c.id, 1, JournalOutcome::Undone), "Undone."),
+            KEPT => {
+                bed.reverse(&c.id, 1, JournalOutcome::Kept);
+            }
+            state => bed.put(&Draft { id: "d1".into(), state: state.into(), ..adding(&c, &principle("principle-1")) }),
+        }
+        let settled = bed.swarms.draft(&c.id, "d1").expect("a draft").state == settled;
+        assert!(settled && asked.load(Ordering::SeqCst) == 0, "the person's own word lands, and asks nobody");
+        bed.again();
+        bed.swarms.restore();
+        until("it goes on", || asked.load(Ordering::SeqCst) > 0);
+        assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_OVER)), (String::new(), 1));
+        assert_eq!(held(&bed.desk.told).len(), 1);
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
+/// At nineteen it works on; and one the person paused or stopped, whatever is held, says nothing of it.
+#[test]
+fn a_campaign_with_nineteen_drafts_held_works_on() {
+    let (bed, c, asked) = for_review(19);
+    bed.swarms.restore();
+    until("a model asked", || asked.load(Ordering::SeqCst) > 0);
+    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
+    bed.swarms.stop(&c.id).expect("written");
+
+    let (bed, c, asked) = for_review(21);
+    bed.log(&c.id, &line(3, 3, kinds::PAUSED));
+    bed.swarms.restore();
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!((asked.load(Ordering::SeqCst), bed.review(&c), held(&bed.desk.told).len()), (0, String::new(), 0));
+    assert_eq!(bed.said(&c, kinds::REVIEW_WAITS), 0);
 }
 
 /// The gate ledger: declared before its series plays, on deals fixed there; its verdict from that run alone; and

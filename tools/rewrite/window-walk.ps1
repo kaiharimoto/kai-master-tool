@@ -139,9 +139,10 @@ function Press-Key([string[]] $chords) {
     foreach ($chord in $chords) {
         Assert-Front
         $keys = $chord.Split('+') | ForEach-Object { if ($named.ContainsKey($_)) { $named[$_] } else { [int][char]$_.ToUpper() } }
-        foreach ($key in $keys) { [Hands]::Press($key, $false) }
+        # As a hand does it, which has each of them down for a moment.
+        foreach ($key in $keys) { [Hands]::Press($key, $false); Start-Sleep -Milliseconds 40 }
         [array]::Reverse($keys)
-        foreach ($key in $keys) { [Hands]::Press($key, $true) }
+        foreach ($key in $keys) { [Hands]::Press($key, $true); Start-Sleep -Milliseconds 20 }
         Start-Sleep -Milliseconds 180
     }
 }
@@ -202,7 +203,14 @@ function Start-Program([string] $folder) {
 
 function Stop-Program {
     Press-Key 'alt+f4'
-    if (-not $script:app.WaitForExit(20000)) { throw 'it did not close' }
+    if (-not $script:app.WaitForExit(20000)) {
+        # Said, and the walk goes on: closed as the cross in its bar closes it, which tells a key that never came from an app that stays.
+        $script:failed += 'alt+f4'
+        Write-Host 'FAIL  alt+f4: it did not close by it'
+        [void]$script:app.CloseMainWindow()
+        if (-not $script:app.WaitForExit(20000)) { throw 'nor by the cross in its bar' }
+        Write-Host 'ok    closed by the cross in its bar'
+    }
     if ($script:app.ExitCode -ne 0) { throw "it ended with $($script:app.ExitCode)" }
 }
 
@@ -210,6 +218,10 @@ $steps = [ordered]@{
     'first-start'  = {
         Start-Program (Join-Path $folders 'nothing')
         Save-Picture 'first-start'
+        # The setup is put away by a key, so the keys are known to come before one is blamed.
+        Press-Key 'escape'
+        [void](Get-Shown 'Deck name' 'Edit')
+        Write-Host 'ok    the setup put away by Escape'
         Stop-Program
         & $Seeder $data
         if ($LASTEXITCODE) { throw 'the made-up folder could not be made' }

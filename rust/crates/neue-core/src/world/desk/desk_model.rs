@@ -327,6 +327,8 @@ pub enum DeskOp {
         /// Its row.
         row: i32,
     },
+    /// Every icon back in its own place, wherever the desktop's size puts that.
+    TidyIcons,
     /// Ai starts a turn in this world.
     TurnStart,
     /// Ai arrives in an app, as the focus policy decided.

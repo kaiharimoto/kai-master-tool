@@ -21,6 +21,7 @@ use crate::ai::report::book::book_suggestions;
 use crate::ai::report::session_report;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map, Set};
+use crate::shootout::store::shootout_log;
 
 /// A set three ways, biased to keep: what both sides still hold of `base`, and what either added since.
 fn three_way<T: PartialEq + Clone>(base: &[T], mine: &[T], theirs: &[T]) -> Vec<T> {
@@ -284,6 +285,15 @@ pub fn suggestions(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Op
     let text = |b: &[u8]| kotlin::decode_to_string(b);
     let merged = book_suggestions::merge(base.map(text).as_deref(), &text(mine), &text(theirs))?;
     Ok(merged.map(String::into_bytes))
+}
+
+/// `SyncMerges.shootout(base, mine, theirs)`: a deck's judged hands three ways, hand by hand (B681); none when a side is not a
+/// log.
+#[must_use]
+pub fn shootout(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
+    let read = |text: &str| shootout_log::decode(Some(text));
+    let (m, t) = (read(mine)?, read(theirs)?);
+    shootout_log::encode(&m.joined(base.and_then(read).as_ref(), &t, true)).ok()
 }
 
 /// `entries(base, mine, theirs, mineNewer)`: a memory file. This side's entries in their order, then the other's new ones; an

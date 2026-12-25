@@ -145,7 +145,7 @@ internal object ParityCoach {
             put("op", "judge"); put("record", text); put("floor", g.floor); put("at", T.ints(ds.map { it.at })); put("prior", S.priorEl(how.prior)); put("version", how.version); put("stop", how.stop)
             put("twins", JsonObject(others.entries.associate { (k, v) -> k.toString() to JsonPrimitive(v) }))
         }, buildJsonObject {
-            put("judged", JsonArray(said)); put("log", ReviewBook.logOf(h.entries))
+            put("judged", JsonArray(said))
             put("twin", buildJsonObject { ds.forEachIndexed { i, d -> others[d.seat]?.let { t -> val o = judge(read(t).copy(floor = g.floor), d, how); if (o != said[i]) put(i.toString(), o) } } })
         })
     }
@@ -321,7 +321,7 @@ internal object ParityCoach {
                     r.below(4) > 0, if (r.below(5) == 0) pick("before the first turn", "") else null, r.below(4), pick("", "Main 1", "Battle"), List(r.below(5)) { Way(say(), n()) }, pick(null, null, null, "search-v0"), pick("self", "self", "self", "auto", null),
                 )
             },
-            r.below(4) > 0, r.below(3) * 10, pick("", "blank", "interaction", "field", "decklist", "other"), pick("", "0123456789ab"), pick(null, "2026-10-01"), if (id % 3 == 0) "a1" else "",
+            r.below(4) > 0, r.below(3) * 10, pick("", "blank", "interaction", "field", "decklist", "other"), pick("", "0123456789ab"), pick(null, "2026-10-01"),
         )
     }
 
@@ -340,7 +340,7 @@ internal object ParityCoach {
         val others = MisplayRate.byMonth(books, { b, j -> b.complete && j.seat == 1 }, ::monthOf)
         buildJsonObject {
             put("list", ReviewWords.list(books, months) { "The $it" }); put("months", T.words((months + others).map { "${it.month} ${it.decisions} ${it.misplays} ${it.inaccuracies} ${it.label}" })); put("rates", JsonArray(months.flatMap { listOf(it.rate, it.range.first, it.range.second) }.map(ParityJson::double)))
-            put("replays", JsonArray(books.map { b -> T.words(listOf(ReviewWords.replay(b, "A name", all = false), ReviewWords.replay(b, "", all = true), "${PriorPrint.words(b)}", MarkCount.of(b, "ai").words, "${MarkCount.of(b, "person")}", listOf(b.fits(10), b.fits(0), b.fits(b.steps, "a1"), b.fits(b.steps, "b2"), b.fits(b.steps + 1, "a1")).joinToString(" "))) }))
+            put("replays", JsonArray(books.map { b -> T.words(listOf(ReviewWords.replay(b, "A name", all = false), ReviewWords.replay(b, "", all = true), "${PriorPrint.words(b)}", MarkCount.of(b, "ai").words, "${MarkCount.of(b, "person")}", "${b.fits(10, b.print)} ${b.fits(0, "")}")) }))
             put("beside", AiBesideYou.read(books)?.let { r -> buildJsonObject { put("ai", side(r.ai)); put("you", side(r.you)); put("reading", "${r.replays} ${r.aiLower} ${r.youLower} ${r.aiFewer} ${r.youFewer}"); put("words", T.words(listOf(AiBesideYou.words(r), AiBesideYou.words(r, "Chessy")))) } } ?: JsonNull)
             put("lessons", JsonArray(books.map { b -> JsonArray(listOf(lessons(b, "", "", emptySet()), lessons(b, "Fens", "d2", b.decisions.take(4).map { MisplayLessons.ref(b.replay, it.at) }.toSet()))) }))
         }

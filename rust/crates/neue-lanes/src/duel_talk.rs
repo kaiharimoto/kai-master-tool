@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::duel::Thrown;
 use neue_core::duel::battle::BattleOutcome;
 use neue_core::duel::effects::script_book::ScriptBook;
@@ -14,7 +15,6 @@ use neue_core::duel::text::preview::preview;
 use neue_core::duel::text::spotlight::{self, Mode, Row, State, View};
 use neue_core::duel::text::{Eyes, words as log};
 use neue_core::duel::voice::duel_speech::{self, Spoken};
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Map, Value, json};
 
 use crate::duel::{field, read, text, written};

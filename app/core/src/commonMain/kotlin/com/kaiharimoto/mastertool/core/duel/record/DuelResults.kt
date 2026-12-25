@@ -261,18 +261,10 @@ object DuelResults {
     /**
      * An Ai vs Ai match's game as a result (`docs/phases/C.md` §6): two Ai sessions, one a seat, each named by its
      * connection and model, its own [DuelResult.kind] so it is never counted as a game against a person. [end] and [said]
-     * when the table ended it (a draw by limit, a forfeit); null while it goes on and nothing ended it. [cards] is [of]'s.
+     * when the table ended it (a draw by limit, a forfeit); null while it goes on and nothing ended it.
      */
-    fun aiVsAi(
-        game: DuelGame,
-        ended: Long,
-        id: String,
-        engines: List<Engine>,
-        end: Pair<Int?, String>? = null,
-        said: String? = null,
-        cards: ((CardId) -> Card?)? = null,
-    ): DuelResult? =
-        of(game, ended, id, end = end, cards = cards)?.let { r ->
+    fun aiVsAi(game: DuelGame, ended: Long, id: String, engines: List<Engine>, end: Pair<Int?, String>? = null, said: String? = null): DuelResult? =
+        of(game, ended, id, end = end)?.let { r ->
             r.copy(
                 kind = DuelResult.AI_VS_AI,
                 ai = null,

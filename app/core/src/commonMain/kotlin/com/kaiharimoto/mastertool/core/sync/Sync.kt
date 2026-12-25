@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.predict.Predictions
@@ -149,6 +150,9 @@ enum class ConflictRule {
      */
     SUGGESTIONS,
 
+    /** A deck's judged hands (B681): hand by hand against the version both started from ([SyncMerges.shootout]). */
+    SHOOTOUT,
+
     /** The editable guide and the reader's separate marks, each merged by stable id. */
     GUIDE_BOOK, GUIDE_NOTES,
 }
@@ -209,6 +213,7 @@ object Sync {
         path.startsWith("ai/guides/") && path.endsWith(".suggestions.json") -> ConflictRule.SUGGESTIONS
         // The remote's letters and the desk's answers (2026-12): each file written by one device alone, so the newer is the one.
         path.startsWith("ai/mail/") -> ConflictRule.NEWER
+        path.startsWith("${ShootoutPaths.FOLDER}/") && ShootoutPaths.isLog(path) -> ConflictRule.SHOOTOUT
         path.startsWith("ai/brain/") && path.endsWith("/items.json") -> ConflictRule.BRAIN_MARKS
         path.startsWith("ai/brain/") && path.endsWith("/archive.json") -> ConflictRule.BRAIN_ARCHIVE
         else -> ConflictRule.NEWER

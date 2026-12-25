@@ -2,8 +2,11 @@ package com.kaiharimoto.mastertool.core.duel.coach
 
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelEntry
+import com.kaiharimoto.mastertool.core.duel.DuelFixtures
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
@@ -65,18 +68,6 @@ class ReviewTest {
         assertEquals(Provenance.PERSON, ds[0].by?.by)
         assertEquals(1, ds[1].seat)
         assertTrue(ds.all { it.end > it.at })
-    }
-
-    @Test
-    fun aReplayWithAsManyStepsPutInAsTakenOutIsNotTheOneReviewed() {
-        // B206: only the number of steps was compared, and the marks stood on the wrong ones.
-        val e = listOf(0 to 10L, 1 to 20L, 0 to 30L).mapIndexed { i, (seat, at) -> DuelEntry(i, at, seat, i, DuelAction.EndTurn) }
-        val b = ReviewBook("r1", steps = e.size, log = ReviewBook.logOf(e))
-        assertTrue(b.fits(e.size, ReviewBook.logOf(e)))
-        val changed = listOf(e[0], e[2], DuelEntry(2, 40L, 0, 3, DuelAction.Note("wait", 0)))
-        assertFalse(b.fits(changed.size, ReviewBook.logOf(changed)))
-        // One reviewed before its print was kept is asked by its length alone.
-        assertTrue(b.copy(log = "").fits(changed.size, ReviewBook.logOf(changed)))
     }
 
     @Test
@@ -195,6 +186,20 @@ class ReviewTest {
         val count = MarkCount.of(books[0])
         assertEquals(2, count.blunders)
         assertEquals("1 ?? · 1 ? · 1 ?! in 4 decisions", MarkCount.of(books[0], Provenance.PERSON).words)
+    }
+
+    /** As many steps with another among them are not the steps reviewed. */
+    @Test
+    fun aReviewFitsTheStepsItWasMadeOf() {
+        val g = DuelGame.start(DuelFixtures.header())
+        val reviewed = DuelRecord(g.header, g.entries + DuelEntry(g.entries.size, 1L, 0, 9, DuelAction.Chat(0, "a word")))
+        val edited = reviewed.copy(entries = g.entries + DuelEntry(g.entries.size, 1L, 0, 9, DuelAction.Note("a note", 0)))
+        val book = ReviewBook("r1", steps = reviewed.entries.size, print = DuelCodec.print(reviewed))
+        assertTrue(book.fits(reviewed.entries.size, DuelCodec.print(DuelCodec.decode(DuelCodec.encode(reviewed))!!)), "read again from its file")
+        assertTrue(book.fits(reviewed.entries.size, DuelCodec.print(reviewed.copy(name = "Another name"))))
+        assertFalse(book.fits(edited.entries.size, DuelCodec.print(edited)))
+        assertFalse(book.fits(reviewed.entries.size + 1, DuelCodec.print(reviewed)))
+        assertTrue(book.copy(print = "").fits(edited.entries.size, DuelCodec.print(edited)), "a review from before goes by the count")
     }
 
     @Test

@@ -890,9 +890,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-writer",
         file: WRITER,
-        from: ".filter(|n| n.is_finite())",
-        to: "",
-        what: "a size that is no number kept",
+        from: "size.is_some_and(|size| !size.is_finite())",
+        to: "size.is_some_and(f32::is_nan)",
+        what: "a text size past every number kept, and the presentation never saved again",
     },
     Mutant {
         lane: "present-writer",
@@ -960,9 +960,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-writer",
         file: WRITER,
-        from: "return Err(Refusal::Thrown(Thrown::IllegalArgument)) };\n            put",
-        to: "return fail(\"a colour is a word\") };\n            put",
-        what: "a colour that is a list refused, where Kotlin throws",
+        from: ".map(Some).or_else(|_| fail(A_FILL)),",
+        to: ".map(Some).or(Ok(None)),",
+        what: "a fill that does not read taken for none, and nothing said",
     },
     Mutant {
         lane: "present-writer",
@@ -1054,13 +1054,6 @@ pub const MUTANTS: &[Mutant] = &[
         from: "kotlin::equals_ignore_case(&g.name, name)",
         to: "g.name == name",
         what: "a group named in other capitals not found",
-    },
-    Mutant {
-        lane: "present-writer",
-        file: WRITER,
-        from: "kotlinx::from_tree(v, &present_codec::JSON)?",
-        to: "kotlinx::from_tree(v, &present_codec::JSON).unwrap_or_else(|_| Fill::new())",
-        what: "a fill that does not read taken for the usual one",
     },
     Mutant {
         lane: "present-writer",

@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
+import com.kaiharimoto.mastertool.core.duel.ZoneKind
 
 /**
  * What a seat may do at an Ai vs Ai table beyond the physics (the red team on Ai vs Ai, 2026-10): the table is manual and
@@ -17,7 +18,8 @@ import com.kaiharimoto.mastertool.core.duel.Place
  * - What only an effect does — anything to the other seat's cards, life points, locks or chain links; a draw, a search,
  *   a look at or a shuffle of a Deck; a die, a coin, a random pick; a link negated — happens only while the seat is
  *   **resolving its own chain link** (its RESOLVE cue, its link on top), as the prompt teaches every effect to be made.
- * - Battle is its own: in its Battle Phase the turn player destroys the other's monsters and deals them damage.
+ * - Battle is its own: in its Battle Phase the turn player destroys the other's monster a declared attack met, and deals
+ *   them damage.
  * - A chain resolves link by link, each by its own player: never a link of the other's, never the whole chain cleared, and
  *   no phase moved or turn ended while one stands.
  * - Only a seat's own cards go on the chain.
@@ -65,10 +67,14 @@ object MatchLaw {
                 else -> c.owner != seat
             }
         }
+        /** The other player's monster, sent to the GY by the battle an attack of this turn began. */
+        fun battled(uid: Int, to: Place): Boolean = battle && to is Place.Pile && to.kind == PileKind.GY &&
+            s.placeOf(uid).let { it is Place.Zone && (it.kind == ZoneKind.MONSTER || it.kind == ZoneKind.EMZ) } &&
+            s.attacks.any { it.attacker == uid || it.target == uid }
         fun inDeck(uid: Int): Boolean = s.placeOf(uid).let { it is Place.Pile && it.kind == PileKind.DECK }
         return when (a) {
             is DuelAction.Move -> when {
-                theirs(a.uid) && !resolving && !(battle && a.to is Place.Pile && (a.to as Place.Pile).kind == PileKind.GY) ->
+                theirs(a.uid) && !resolving && !battled(a.uid, a.to) ->
                     EFFECT_ONLY + " (the other player's card)"
                 inDeck(a.uid) && !resolving -> EFFECT_ONLY + " (a card from a Deck)"
                 else -> null

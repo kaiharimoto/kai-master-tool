@@ -22,8 +22,6 @@ import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
-import com.kaiharimoto.mastertool.core.model.Card
-import com.kaiharimoto.mastertool.core.model.CardId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
@@ -195,8 +193,6 @@ class AiMatch(
     private val used: (List<Usage>) -> Unit = {},
     /** The written effects, for a seat the app plays itself ([DoorPlayer]); null when no seat is one. */
     private val kit: GoldfishKit? = null,
-    /** A printing as its card, for each deck's print: a deck with an alternate artwork is the deck it is at any other table (B106). */
-    private val cards: ((CardId) -> Card?)? = null,
 ) {
     init {
         table.onRefused = { seat, line -> status("${DuelWords.seatName(table.state, seat)}: ${line.take(160)}") }
@@ -286,7 +282,7 @@ class AiMatch(
             ?.let { (it.action as DuelAction.Note).text }
             ?.takeIf { g.state.conceded != null && ("forfeits" in it || "decked out" in it) }
         val said = limit?.let { MatchReferee.limitWords(g.state, it) } ?: forfeit
-        val r = DuelResults.aiVsAi(g, now(), g.header.id, engines, end = ending, said = said, cards = cards)
+        val r = DuelResults.aiVsAi(g, now(), g.header.id, engines, end = ending, said = said)
         status("Over")
         val words = r?.let { words(it, g) } ?: "The match ended."
         // The result is the log's last line, so it is read there after the bar is closed (a limit has said its own).

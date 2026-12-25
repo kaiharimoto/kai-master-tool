@@ -63,6 +63,19 @@ fn ai_runs_and_records_combos_with_its_own_seat_and_its_own_eyes() {
     assert!(name == own || !said.contains(&name), "{said}");
 }
 
+/// However long Ai says to wait between the moves of a combo, the table is its for seconds and not for days (B829).
+#[test]
+fn a_combo_is_played_at_a_pace_a_person_can_sit_through() {
+    let mut t = table();
+    let saved = r#"{"action":"save","name":"Line","steps":["d","lp -100"],"combo_id":"c1"}"#;
+    assert!(!asked(&mut t.window, "duel_combo", saved).0);
+    let begun = std::time::Instant::now();
+    let run = r#"{"action":"run","combo_id":"c1","pace_ms":2147483647}"#;
+    let (refused, said) = asked(&mut t.window, "duel_combo", run);
+    let took = begun.elapsed().as_secs();
+    assert!(!refused && (4..30).contains(&took), "{took} s: {said}");
+}
+
 /// Whose each move was is kept with it: Ai's are Ai's, and the person's next one is the person's again.
 #[test]
 fn the_persons_next_move_is_their_own_and_ai_reaches_for_no_card_it_cannot_see() {

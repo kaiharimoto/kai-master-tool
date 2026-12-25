@@ -165,7 +165,8 @@ pub(crate) fn copies(kit: &Kit, state: &BuilderState, own: &str, card: &Card) ->
     if home == DeckSection::Main && in_main > 0 && size > 0 {
         children.push(kit.words(
             &format!(
-                "Opening hand in {size} cards \u{b7} {} going first \u{b7} {} going second",
+                "Opening hand in {size} {} \u{b7} {} going first \u{b7} {} going second",
+                if size == 1 { "card" } else { "cards" },
                 percent(opening_hand_odds(in_main, size, 5)),
                 percent(opening_hand_odds(in_main, size, 6)),
             ),
@@ -376,7 +377,7 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str),
     };
     // A question asked of the pool: the card's own word for it, and nothing else asked.
     let by = match part {
-        "race" => card.race.clone().map(|race| CardFilter { races: vec![race], ..CardFilter::NONE }),
+        "race" => card.race.is_some().then(|| CardFilter::of_type(card, CardFilter::NONE.format)),
         "attribute" => Some(CardFilter { attributes: vec![card.attribute], ..CardFilter::NONE }),
         "archetype" => card.archetype.clone().map(|name| CardFilter { archetypes: vec![name], ..CardFilter::NONE }),
         _ => None,

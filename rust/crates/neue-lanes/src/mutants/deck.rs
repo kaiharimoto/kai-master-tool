@@ -604,6 +604,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-marks",
         file: GROUP_MARKS,
+        from: "    (10..=10 + taken.len())",
+        to: "    (10..=10)",
+        what: "the groups past a letter's 36 marks given the same one",
+    },
+    Mutant {
+        lane: "deck-marks",
+        file: GROUP_MARKS,
         from: "        [only] => uppercase(&only[..2]),",
         to: "        [only] => uppercase(&only[..1]),",
         what: "one word giving one letter",
@@ -635,13 +642,6 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    for n in (index + 1..).take(",
         to: "    for n in (index..).take(",
         what: "the counter from the group's place, not one past it",
-    },
-    Mutant {
-        lane: "deck-marks",
-        file: GROUP_MARKS,
-        from: "    while n > 0 || out.len() < 2 {",
-        to: "    while n > 0 || out.is_empty() {",
-        what: "a mark one letter wide once an initial has no more to give",
     },
     Mutant {
         lane: "deck-marks",

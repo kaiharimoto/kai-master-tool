@@ -16,7 +16,7 @@ use crate::duel::rules::{self, Outcome};
 use crate::duel::state::{DuelState, PileKind, ZoneKind};
 use crate::duel::text::notation;
 use crate::duel::text::shortcut_line::{ShortcutAnswers, position_word};
-use crate::duel::verbs::{DuelCatalog, name_of};
+use crate::duel::verbs::{self, CardKind, DuelCatalog, name_of};
 use crate::duel::view::DuelSight;
 
 /// Who a span is read for: a seat, or everyone; and how its cards are named.
@@ -47,7 +47,7 @@ pub fn steps(start: &Rc<DuelState>, entries: &[DuelEntry], reader: Reader<'_>) -
                 let end = entries[k..].iter().position(|x| x.group != e.group).map_or(entries.len(), |n| k + n);
                 out.extend(shortcut(&s, &entries[k..end], reader)?);
             } else {
-                out.extend(command(&s, &e.action, &|uid| {
+                out.extend(command(&s, &e.action, reader.catalog, &|uid| {
                     named(&s, &after, uid, reader)
                         .or_else(|| (!hidden(&s, &after, uid, reader)).then(|| format!("#{uid}")))
                 }));
@@ -155,11 +155,16 @@ fn knew(before: &DuelState, after: &DuelState, uid: i32, seat: i32) -> bool {
 
 /// `command(s, a, catalog, knows, coord)`: one action as a command line, or none for what a combo does not repeat. `name`
 /// says a card, or that it cannot be said, and then nor can the move.
-fn command(s: &DuelState, a: &DuelAction, name: &dyn Fn(i32) -> Option<String>) -> Option<String> {
+fn command(
+    s: &DuelState,
+    a: &DuelAction,
+    catalog: &dyn DuelCatalog,
+    name: &dyn Fn(i32) -> Option<String>,
+) -> Option<String> {
     let mark = |n: Option<i32>, word: &str| n.map(|n| format!(" {word} {n}")).unwrap_or_default();
     let theirs = |seat: i32| if seat == 1 { "opp " } else { "" };
     match a {
-        DuelAction::Move(a) => moved(s, a, name),
+        DuelAction::Move(a) => moved(s, a, catalog, name),
         DuelAction::Draw(a) => Some(if a.n == 1 { "draw".to_string() } else { format!("draw {}", a.n) }),
         DuelAction::Shuffle(a) => {
             Some(if a.pile == PileKind::Deck { "shuffle".to_string() } else { format!("shuffle {}", word(a.pile)) })
@@ -206,7 +211,12 @@ pub(super) fn phase_word(phase: DuelPhase) -> &'static str {
     }
 }
 
-fn moved(s: &DuelState, a: &action::Move, name: &dyn Fn(i32) -> Option<String>) -> Option<String> {
+fn moved(
+    s: &DuelState,
+    a: &action::Move,
+    catalog: &dyn DuelCatalog,
+    name: &dyn Fn(i32) -> Option<String>,
+) -> Option<String> {
     let how = a.how.as_deref();
     if matches!(how, Some("resolve" | "negate")) {
         return None;
@@ -218,6 +228,10 @@ fn moved(s: &DuelState, a: &action::Move, name: &dyn Fn(i32) -> Option<String>) 
         _ => String::new(),
     };
     let down = a.pos.is_some_and(|p| !p.face_up());
+    // A monster dragged from the hand says no kind, and the turn's count takes it for its Normal Summon.
+    let unsaid = how.is_none()
+        && matches!(&from, Some(Place::Pile(p)) if p.kind == PileKind::Hand)
+        && s.card(a.uid).is_some_and(|c| verbs::kind_of(c, catalog) == CardKind::Monster);
     match &a.to {
         Place::Zone(to) => {
             let zone = match to.kind {
@@ -236,7 +250,7 @@ fn moved(s: &DuelState, a: &action::Move, name: &dyn Fn(i32) -> Option<String>) 
                 "move"
             } else if spell {
                 if how == Some("activate") { "activate" } else { "place" }
-            } else if how == Some("normal") {
+            } else if matches!(how, Some("normal" | "tribute")) || unsaid {
                 "summon"
             } else {
                 "ss"

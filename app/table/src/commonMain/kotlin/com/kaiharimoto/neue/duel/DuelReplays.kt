@@ -10,7 +10,6 @@ import com.kaiharimoto.mastertool.core.duel.DuelRandom
 import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelTimeline
-import com.kaiharimoto.mastertool.core.duel.coach.ReviewBook
 import com.kaiharimoto.mastertool.core.duel.net.NetReplay
 import com.kaiharimoto.mastertool.core.duel.replay.Past
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
@@ -85,7 +84,7 @@ class DuelReplays(private val d: Duels) {
                         r.header.seats.mapNotNull { it.deckName.ifBlank { null } }.joinToString(" v ").ifBlank { r.header.seats.joinToString(" v ") { it.name } },
                         r.parent,
                         steps = r.entries.size,
-                        log = ReviewBook.logOf(r.entries),
+                        print = DuelCodec.print(r),
                     )
                 }.sortedByDescending { it.saved }
             }

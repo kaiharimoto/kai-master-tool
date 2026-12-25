@@ -178,7 +178,9 @@ pub fn openings(args: &Object, host: &dyn WorldHost) -> Result<Answer, String> {
         s.say(format!("  {}: first {}, second {}{how}", r.text, pct(r.first), pct(r.second)));
     }
     let goal = &goals[focus];
-    let bricks = bricks(&mut read, goal);
+    // This condition's own words, resolved apart from the others', so that each count stands beside its own word.
+    let own = read.resolve(std::slice::from_ref(goal), &main, false)?;
+    let bricks = bricks(&read, &own.goals[0], &own.sets, goal);
     let worth = contribution(&mut read, goal);
     if let Some((hand, p)) = bricks.first() {
         s.say(format!(
@@ -311,17 +313,13 @@ fn findings(s: &mut Study, goal: &str, top: &Row, bricks: &[(String, f64)], wort
     }
 }
 
-/// The failing hands going first, by how many of each of the deck's groups, and the goal's words, they hold.
-fn bricks(read: &mut DeckRead, g: &Goal) -> Vec<(String, f64)> {
-    // This condition's words alone, each beside its own cards: with every condition's, the counts stood beside another's name (B136).
-    let main = read.main.clone();
-    let Ok(own) = read.resolve(std::slice::from_ref(g), &main, false) else { return Vec::new() };
-    let Some(goal) = own.goals.first() else { return Vec::new() };
-    let words = distinct_by(g.words(), |w| kotlin::lowercase(w));
+/// The failing hands going first, by how many of each of the deck's groups, and the goal's words, they hold: `sets` are the
+/// words' of `g` alone, in its order.
+fn bricks(read: &DeckRead, goal: &[Vec<Bound>], sets: &[Vec<String>], g: &Goal) -> Vec<(String, f64)> {
     let held = |v: &Set<String>| read.main.iter().any(|c| v.0.contains(c));
     let groups: Vec<&(String, Set<String>)> = read.groups.iter().filter(|(_, v)| held(v)).take(6).collect();
-    let all: Vec<Vec<String>> = own.sets.iter().cloned().chain(groups.iter().map(|(_, v)| v.0.clone())).collect();
-    let labels: Vec<&str> = words.into_iter().chain(groups.iter().map(|(k, _)| k.as_str())).collect();
+    let all: Vec<Vec<String>> = sets.iter().cloned().chain(groups.iter().map(|(_, v)| v.0.clone())).collect();
+    let labels: Vec<&str> = g.words().into_iter().chain(groups.iter().map(|(k, _)| k.as_str())).collect();
     if all.len() > 12 {
         return Vec::new();
     }
@@ -1260,12 +1258,12 @@ fn planned(args: &Object, key: &str, read: &DeckRead) -> Result<Vec<String>, Str
 ///
 /// No deck, no plan, or one the deck does not hold.
 pub fn siding(args: &Object, host: &dyn WorldHost) -> Result<Answer, String> {
-    // The deck as it is: what goes out and in is this study's own, never first a change to the deck it reads (B135).
-    let mut whole = Object::default();
+    // The deck as it is: `out` and `in` are the plan here, read below in every form, and no change to the deck studied.
+    let mut asked = Object::default();
     for (key, value) in args.entries().filter(|(key, _)| !["out", "in"].contains(key)) {
-        whole.put(key, value.clone());
+        asked.push(key, value.clone());
     }
-    let mut read = deck_for(&whole, host)?;
+    let mut read = deck_for(&asked, host)?;
     let out = planned(args, "out", &read)?;
     let into = planned(args, "in", &read)?;
     if out.is_empty() && into.is_empty() {

@@ -15,6 +15,7 @@ import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.operator.OperatorPlatform
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.tunnel.TunnelHolder
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -53,11 +54,13 @@ class LoungeCenter(private val h: NeueHolders) {
                 if (b.index.cards.isEmpty()) null
                 else LoungeLegality(rules.words(), mark = Triple(rules, b.index, b.today)) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
             },
-            cards = { h.duel.cardIndex?.let { it::byId } },
         )
     }
 
     var open by mutableStateOf(false)
+        private set
+    /** Shut already, and ending: [open] until the door is closed. */
+    var closing by mutableStateOf(false)
         private set
     var problem by mutableStateOf<String?>(null)
     /** What the tunnel said last: connecting, connected, or why it stopped. */
@@ -107,6 +110,7 @@ class LoungeCenter(private val h: NeueHolders) {
     }
 
     fun openLounge() {
+        if (closing) return
         if (!hasPasscode) { problem = "Set a passcode first: it is what friends type to come in"; return }
         problem = LoungeDoor.open(
             host, prefs,
@@ -122,14 +126,23 @@ class LoungeCenter(private val h: NeueHolders) {
     }
 
     fun closeLounge() {
+        if (!open || closing) return
+        closing = true
         client?.lost()
         client = null
         host.shutdown()
-        LoungeDoor.close()
-        // The tunnel is shared (Phase K): letting go of it stops it only when the operator's door does not want it too.
-        h.tunnel.release(TunnelHolder.LOUNGE)
-        tunnel = null
-        open = false
+        // Begun here and now: nobody comes in between the goodbye and the door that is shut.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                LoungeDoor.close()
+            } finally {
+                // The tunnel is shared (Phase K): letting go of it stops it only when the operator's door does not want it too.
+                h.tunnel.release(TunnelHolder.LOUNGE)
+                tunnel = null
+                open = false
+                closing = false
+            }
+        }
     }
 
     fun startTunnel() {

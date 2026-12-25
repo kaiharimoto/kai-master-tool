@@ -128,11 +128,10 @@ pub fn after(current: &str) -> Result<Vec<String>, NetError> {
 
 fn versions_after(answer: &str, current: &str) -> Result<Vec<String>, Failure> {
     let mut all = versions(answer)?;
-    if let Ok(current) = AppVersion::parse(current) {
-        all.retain(|(version, _)| version.compare(&current).is_gt());
-    }
+    let current = AppVersion::parse(current);
+    all.retain(|(version, _)| version.compare(&current).is_gt());
     all.sort_by(|a, b| a.0.compare(&b.0));
-    Ok(all.into_iter().filter_map(|(_, tag)| Track::PREVIEW.version_of(&tag).ok().flatten()).collect())
+    Ok(all.into_iter().filter_map(|(_, tag)| Track::PREVIEW.version_of(&tag)).collect())
 }
 
 fn text(bytes: &[u8]) -> Result<String, NetError> {
@@ -152,9 +151,8 @@ fn versions(answer: &str) -> Result<Vec<(AppVersion, String)>, Failure> {
     let refs = kotlinx::decode::<Vec<RefDto>>(answer, &ANSWERS)?;
     let mut all = Vec::new();
     for tag in refs.iter().filter_map(|tag| tag.name.strip_prefix("refs/tags/")) {
-        let Ok(Some(version)) = TRACK.version_of(tag) else { continue };
-        let Ok(version) = AppVersion::parse(&version) else { continue };
-        all.push((version, tag.to_string()));
+        let Some(version) = TRACK.version_of(tag) else { continue };
+        all.push((AppVersion::parse(&version), tag.to_string()));
     }
     Ok(all)
 }

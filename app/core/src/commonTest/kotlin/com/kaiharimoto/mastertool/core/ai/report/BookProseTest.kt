@@ -49,6 +49,26 @@ class BookProseTest {
         assertTrue("whenever a Normal Trap" in (kept.sections[0].blocks.first { it is Block.Claim } as Block.Claim).mechanism)
     }
 
+    /** B22: a better title was dropped, and the pass said it had kept every word. */
+    @Test
+    fun aBetterChapterTitleIsKeptAndOneThatChangesAFactIsRefused() {
+        val r = BookWriter.reviseProse(book, json(chapter.copy(title = "What makes the deck work")), ctx)
+        assertTrue(r.ok, r.message)
+        val kept = r.book.chapters.first { it.id == "argument" }
+        assertEquals("What makes the deck work", kept.title)
+        assertTrue("1 of its blocks and titles" in r.message && "What makes the deck work" in r.message, r.message)
+        // One left out is no title taken away.
+        assertEquals(chapter.title, BookProse.kept(chapter, chapter.copy(title = "")).title)
+        assertEquals(emptyList(), BookProse.check(chapter, chapter.copy(title = " ")))
+        val numbered = chapter.copy(title = "Three reasons, 74% of hands")
+        assertTrue(BookProse.check(numbered, numbered.copy(title = "Three reasons, 75% of hands")).any { "title" in it && "74" in it })
+        // Nor another chapter's: a chapter is found by its title too.
+        val other = book.chapters.first { it.id != "argument" }.title
+        val taken = BookWriter.reviseProse(book, json(chapter.copy(title = other)), ctx)
+        assertFalse(taken.ok)
+        assertTrue(other in taken.message, taken.message)
+    }
+
     @Test
     fun aNumberACardAReferenceOrAQuoteChangedIsRefused() {
         // A card gone.

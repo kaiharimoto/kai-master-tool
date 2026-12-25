@@ -9,8 +9,9 @@ import com.kaiharimoto.mastertool.core.duel.nameOf
  * Ai's own secrets kept out of what it writes where its opponent reads (1.0.81, kai: "it said explicitly
  * 'I drew X'. Private information should be in thinking and not shown unless I want to see it"). The
  * names of Ai's cards the person's seat cannot see — its hand, its Deck, its set cards, a face-down Extra
- * Deck — are put as "a card", unless the person can see a card of that name anyway (a face-up copy, one
- * revealed). Judged through the person's seat's own eyes, whatever the hot-seat shows. The prompt asks
+ * Deck — are put as "a card", unless a card of that name lies open to both seats (a face-up copy, one
+ * revealed): one only the person sees, in their own hand, would tell them Ai holds it too, and tell Ai
+ * they do. Judged through the person's seat's own eyes, whatever the hot-seat shows. The prompt asks
  * Ai not to say them; this is the guard for when it does.
  *
  * From 1.0.86 it also knows the names players actually say — "Ash Blossom", "Droll", "Nibiru" for
@@ -30,7 +31,8 @@ object Secrets {
     /** The names to keep out: Ai's hidden cards' full names, then the short names players say for them. */
     fun names(s: DuelState, opponent: Int, aiSeat: Int, catalog: DuelCatalog): List<String> {
         if (s.solo || opponent == aiSeat) return emptyList()
-        val seen = seen(s, opponent, catalog).map { it.lowercase() }.toSet()
+        fun known(uid: Int) = DuelSight.sees(s, uid, aiSeat)
+        val seen = s.cards.values.filter { known(it.uid) && DuelSight.sees(s, it.uid, opponent) }.map { catalog.nameOf(it).lowercase() }.toSet()
         val secret = s.cards.values
             .filter { it.owner == aiSeat || it.controller == aiSeat }
             .filter { !it.token && !DuelSight.sees(s, it.uid, opponent) }
@@ -39,7 +41,8 @@ object Secrets {
             .distinct()
             // Longer names first, so a name inside a longer one is not cut out of it.
             .sortedByDescending { it.length }
-        val everyName = s.cards.values.filter { !it.token }.map { catalog.nameOf(it) }.distinct()
+        // Of the cards Ai's seat knows: what it says is cut the same whatever the other seat hides.
+        val everyName = s.cards.values.filter { !it.token && (it.owner == aiSeat || known(it.uid)) }.map { catalog.nameOf(it) }.distinct()
         val short = shortNames(secret, seen, everyName).filter { it !in secret }
         return secret + short.sortedByDescending { it.length }
     }
@@ -50,10 +53,10 @@ object Secrets {
 
     /**
      * Those of [seen] that hold one of the hidden [names]: they are passed over whole, for with a hidden name cut out of it a card
-     * everyone reads would say which card that is.
+     * everyone reads would say which card that is. A hidden name itself, seen by the other seat alone, is no such one.
      */
     fun over(names: List<String>, seen: List<String>): List<String> =
-        seen.filter { v -> names.any { v.contains(it, ignoreCase = true) && pattern(it).containsMatchIn(v) } }
+        seen.filter { v -> names.none { it.equals(v, ignoreCase = true) } && names.any { v.contains(it, ignoreCase = true) && pattern(it).containsMatchIn(v) } }
 
     /** The pattern that finds [name] in Ai's words: a whole name, one or more of it, any case, with the `[[…]]` round it if it has one. */
     private fun pattern(name: String): Regex =

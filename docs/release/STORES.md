@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 7 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 74 |
+| The Rust app opens these | 75 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
@@ -75,6 +75,7 @@ another thing's own id.
 | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
+| `duel/logged.txt` | The practice game last logged from the duel in play | `neue-pages/src/pages/duel/records.rs` |
 | `duel/lines.txt` | Lines typed lately at the table | `neue-pages/src/pages/duel/spotlight.rs` |
 | `duel/rulings.json` | The table's house rulings | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/replays/*.json` | Replays | `neue-pages/src/pages/duel/replays.rs` |
@@ -101,7 +102,7 @@ another thing's own id.
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-pages/src/seminars/files.rs` |
 | `lab/` | Trials of Ai's own workings | `neue-pages/src/lab/files.rs` |
-| `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
+| `backups/*.nmtbackup` | Backups, the version last seen, and the one a backup is owed from | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
 | `sync/state.json, seen.json, place.txt, copies.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |

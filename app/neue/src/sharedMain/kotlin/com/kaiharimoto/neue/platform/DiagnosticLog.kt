@@ -97,7 +97,7 @@ object DiagnosticLog {
     fun watchBackground() {
         Background.clock = System::currentTimeMillis
         Background.report = { where, e ->
-            event("failed in the background · $where · ${Background.words(e)}" + (e.stackTrace.firstOrNull()?.let { " · at $it" } ?: ""))
+            event("failed in the background · $where · ${Background.kind(e)}" + (e.stackTrace.firstOrNull()?.let { " · at $it" } ?: ""))
         }
     }
 

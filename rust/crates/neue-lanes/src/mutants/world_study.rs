@@ -18,13 +18,6 @@ const API: &str = "crates/neue-core/src/world/world_api.rs";
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-hands",
-        file: HANDS,
-        from: "![\"out\", \"in\"].contains(key)",
-        to: "![\"in\"].contains(key)",
-        what: "a siding read first as a change to the deck",
-    },
-    Mutant {
-        lane: "world-hands",
         file: INSTR,
         from: ".filter(|n| far(n) <= 3)",
         to: ".filter(|n| far(n) <= 30)",
@@ -92,6 +85,20 @@ pub const MUTANTS: &[Mutant] = &[
         from: "\"\\u{201c}{n}\\u{201d} (group",
         to: "\"{n} (group",
         what: "a card outside the deck unquoted",
+    },
+    Mutant {
+        lane: "world-hands",
+        file: HANDS,
+        from: "read.resolve(std::slice::from_ref(goal), &main, false)?",
+        to: "read.resolve(&goals, &main, false)?",
+        what: "a failing hand named by the first condition's words",
+    },
+    Mutant {
+        lane: "world-hands",
+        file: HANDS,
+        from: ".filter(|(key, _)| ![\"out\", \"in\"].contains(key))",
+        to: ".filter(|(key, _)| ![\"out\"].contains(key))",
+        what: "a side plan's cards brought in twice",
     },
     Mutant {
         lane: "world-hands",

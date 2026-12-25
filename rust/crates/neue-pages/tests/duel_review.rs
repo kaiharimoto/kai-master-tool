@@ -239,6 +239,27 @@ fn an_edited_replay_says_its_review_is_of_another() {
     assert!(t.everything().iter().any(|w| w.contains("The replay was edited since its review")));
 }
 
+/// As many steps with others among them are not the ones reviewed.
+#[test]
+fn a_step_cut_and_words_put_in_leave_the_review_behind() {
+    let mut t = short(8);
+    t.click("duel:replay:review");
+    until(&mut t, "the review", |t| !t.duel().reviewing());
+    let steps = |t: &Table| t.duel().replay.as_ref().expect("a replay").record.entries.len();
+    let had = steps(&t);
+    assert!(t.window.mentions("win chance"), "{:?}", t.window.said());
+    t.duels(|d, _| d.delete_step());
+    assert!(steps(&t) < had);
+    while steps(&t) < had {
+        t.duels(|d, _| d.annotate("a word"));
+    }
+    assert_eq!(steps(&t), had, "as many");
+    t.duels(|d, _| d.seek(had));
+    assert!(!t.window.mentions("win chance"), "its marks would stand over other steps");
+    t.window.point(t.window.at("duel:replay:review"));
+    assert!(t.everything().iter().any(|w| w.contains("The replay was edited since its review")));
+}
+
 #[test]
 fn a_seats_decision_is_not_said_to_eyes_that_do_not_see_it() {
     let mut t = desk(&[one(6, 0, "person", "BLUNDER", ""), one(9, 1, "person", "BLUNDER", "")].join(", "));
@@ -576,14 +597,6 @@ fn each_replay_has_a_review_of_its_own() {
     std::fs::copy(replays.join("two.json"), replays.join("three.json")).expect("copied");
     t.duels(|d, _| assert!(d.open_replay("three", None)));
     assert!(t.window.says("Review") && fresh(&t));
-    // One with as many steps put in as taken out is another replay all the same (B206).
-    std::fs::copy(replays.join("two.json"), replays.join("four.json")).expect("copied");
-    let of_others = r#"{"replay": "four", "log": "0123456789ab"}"#;
-    std::fs::write(book_file(&t).with_file_name("four.json"), of_others).expect("written");
-    t.duels(|d, _| d.reviews = neue_pages::pages::duel::reviews::Reviews::default());
-    t.duels(|d, _| assert!(d.open_replay("four", None)));
-    assert!(!fresh(&t), "{:?}", t.window.said());
-    t.duels(|d, _| assert!(d.open_replay("three", None)));
     t.click("duel:replay:review");
     t.duels(|d, _| assert!(d.open_replay("two", None)));
     if t.duel().reviewing() {

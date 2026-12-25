@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.plus
 import java.lang.ref.WeakReference
 import java.util.UUID
+import java.util.TimeZone
 
 /**
  * Builds the object graph once per process.
@@ -121,6 +122,7 @@ class MasterToolApplication : Application() {
             updater = AndroidAppUpdater(this, httpClient),
             newDeckId = { UUID.randomUUID().toString() },
             now = System::currentTimeMillis,
+            offsetAt = { TimeZone.getDefault().getOffset(it).toLong() },
             imageCacheDir = cacheDir.resolve("card_art").absolutePath,
         )
     }

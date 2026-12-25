@@ -1,9 +1,10 @@
 //! `cargo xtask parity`: the port against Kotlin's answers.
 
-use std::path::PathBuf;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 
-use neue_lanes::{LANES, controls, run_all, run_lanes};
-use neue_parity::{committed_dir, compare_dirs, dir, read_manifest, rewrite};
+use neue_lanes::{LANES, LaneRunner, Report, controls, run_all, run_lanes};
+use neue_parity::{Words, changes, committed_dir, compare_dirs, dir, read_manifest, rewrite};
 
 use crate::args::{Args, Takes};
 
@@ -25,14 +26,25 @@ const STIR: &str = "cd app && NEUE_PARITY_STIR=0-399 NEUE_PARITY_OUT=<a new fold
 /// With `--write` beside `--lane`, those lanes' answers are written anew from the Rust code where they differ: what was meant
 /// to change. Only once the Kotlin app is gone: until then it alone writes them.
 ///
+/// With `--words` beside `--lane`, the words behind those lanes' sums are kept beside the build, so that a change made after it is
+/// told in words.
+///
 /// With `--stirred <folder>`, the folder holds Kotlin's answers on random inputs (`ParityStir`, `NEUE_PARITY_STIR`), of
 /// the lanes that read other people's words. Those lanes alone are answered, and nothing in it is a committed fixture.
 pub fn run(args: &[String]) -> Result<(), String> {
-    let known =
-        [("--fresh", Takes::One), ("--lane", Takes::One), ("--stirred", Takes::One), ("--write", Takes::Nothing)];
+    let known = [
+        ("--fresh", Takes::One),
+        ("--lane", Takes::One),
+        ("--stirred", Takes::One),
+        ("--write", Takes::Nothing),
+        ("--words", Takes::Nothing),
+    ];
     let args = Args::read("parity", args, &known)?;
     if args.has("--write") {
         return written(args.one("--lane"));
+    }
+    if args.has("--words") {
+        return kept(args.one("--lane"));
     }
     if let Some(given) = args.one("--stirred") {
         if args.one("--fresh").is_some() || args.one("--lane").is_some() {
@@ -61,7 +73,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         let report = run_lanes(&folder, Some(&only))
             .map_err(|e| format!("the fixtures in {} are not whole: {e}", folder.display()))?;
         println!("{}", report.summary());
-        return if report.passed() { Ok(()) } else { Err(report.failures()) };
+        return if report.passed() { Ok(()) } else { Err(format!("{}{}", report.failures(), told(&folder, &report))) };
     }
     let committed = committed_dir();
     let fresh: Option<PathBuf> = args.one("--fresh").map(|given| crate::fresh(given, &committed, HOW)).transpose()?;
@@ -90,7 +102,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("  {:<18} {:>5} cases", outcome.lane, outcome.compared);
     }
     if !report.passed() {
-        return Err(report.failures());
+        return Err(format!("{}{}", report.failures(), told(&folder, &report)));
     }
 
     let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder: {e}"))?;
@@ -118,17 +130,64 @@ fn written(names: Option<&str>) -> Result<(), String> {
     }
     let names =
         names.ok_or("parity: --write needs --lane and the lanes' names: a change is meant for some, never for all")?;
-    for name in names.split(',').filter(|name| !name.is_empty()) {
-        let lane = LANES.iter().find(|lane| lane.name == name).ok_or_else(|| format!("there is no lane {name}"))?;
-        let written = rewrite(&committed_dir(), name, &lane.answer).map_err(|e| format!("lane {name}: {e}"))?;
-        println!("{name}: {} answers written", written.cases.len());
-        for (kind, cases) in written.kinds.iter().take(KINDS) {
-            println!("  {cases:>5} \u{d7} {kind}");
-        }
-        if written.kinds.len() > KINDS {
-            println!("  and {} more kinds of change", written.kinds.len() - KINDS);
-        }
+    for lane in named(names)? {
+        let name = lane.name;
+        let written =
+            rewrite(&committed_dir(), name, &lane.answer, &words()).map_err(|e| format!("lane {name}: {e}"))?;
+        println!("{name}: {} answers written{}", written.cases.len(), said(&written.kinds));
     }
     println!("Each kind of change above is something the app does differently now. One you did not mean is a fault.");
+    Ok(())
+}
+
+/// The words behind the sums: beside the build, and never committed.
+fn words() -> Words {
+    Words::of(crate::repository().join("rust/target/parity-words"))
+}
+
+/// The lanes called `names`.
+fn named(names: &str) -> Result<Vec<&'static LaneRunner>, String> {
+    let one =
+        |name: &str| LANES.iter().find(|lane| lane.name == name).ok_or_else(|| format!("there is no lane {name}"));
+    names.split(',').filter(|name| !name.is_empty()).map(one).collect()
+}
+
+/// `kinds` of change, a line each.
+fn said(kinds: &[(String, usize)]) -> String {
+    let mut out = String::new();
+    for (kind, cases) in kinds.iter().take(KINDS) {
+        let _ = write!(out, "\n  {cases:>5} \u{d7} {kind}");
+    }
+    if kinds.len() > KINDS {
+        let _ = write!(out, "\n  and {} more kinds of change", kinds.len() - KINDS);
+    }
+    out
+}
+
+/// What changed in every lane of `report` that differs, by its kind.
+fn told(folder: &Path, report: &Report) -> String {
+    let mut out = String::new();
+    for outcome in report.outcomes.iter().filter(|outcome| !outcome.agrees()) {
+        let lane = LANES.iter().find(|lane| lane.name == outcome.lane);
+        let changed = lane.and_then(|lane| changes(folder, lane.name, &lane.answer, &words()).ok());
+        let Some(changed) = changed else { continue };
+        let _ = write!(out, "\n{}, by its kind of change:{}", outcome.lane, said(&changed.kinds));
+    }
+    out
+}
+
+/// `--words`: the words behind the sums of the lanes `names`, where the code still answers with those sums.
+fn kept(names: Option<&str>) -> Result<(), String> {
+    let names = names.ok_or("parity: --words needs --lane and the lanes' names")?;
+    for lane in named(names)? {
+        let kept = words().keep(&dir(), lane.name, &lane.answer).map_err(|e| format!("lane {}: {e}", lane.name))?;
+        println!("{}: the words of {} of its {} sums are kept", lane.name, kept.words, kept.sums);
+        if kept.differ > 0 {
+            println!(
+                "  {} answers differ, and nothing is kept of those: run this on the commit before the change",
+                kept.differ
+            );
+        }
+    }
     Ok(())
 }

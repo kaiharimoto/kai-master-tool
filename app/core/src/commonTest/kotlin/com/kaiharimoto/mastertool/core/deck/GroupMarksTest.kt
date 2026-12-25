@@ -68,6 +68,17 @@ class GroupMarksTest {
         assertTrue(marks.values.all { it.length == 2 })
     }
 
+    /** B8: past the 36 marks of two characters one letter has, the search went on for ever and the app stood still. */
+    @Test
+    fun moreGroupsOfOneLetterThanTwoCharactersHoldStillGetAMarkEach() {
+        val groups = (0 until 60).map { group("g$it", "Group", it) }
+        val marks = GroupMarks.marks(groups).values.toList()
+
+        assertEquals(60, marks.toSet().size)
+        assertTrue(marks.all { it.startsWith("G") })
+        assertTrue(marks.take(36).all { it.length == 2 })
+    }
+
     @Test
     fun marksAreAlwaysDistinctAndShort() {
         val groups = (0 until 12).map { group("g$it", "Group", it) }
@@ -76,13 +87,5 @@ class GroupMarksTest {
         assertEquals(12, marks.values.toSet().size)
         assertTrue(marks.values.all { it.length in 1..2 })
         assertTrue(marks.values.all { mark -> mark.all { it.isLetterOrDigit() } })
-    }
-
-    /** B8: past 37 of one initial the search for a free mark never ended. */
-    @Test
-    fun moreGroupsThanAnInitialHasMarksForAreStillToldApart() {
-        val marks = GroupMarks.marksFor(List(200) { "g$it" to "Marsh" })
-        assertEquals(200, marks.values.toSet().size)
-        assertTrue(marks.values.all { it.length == 2 })
     }
 }

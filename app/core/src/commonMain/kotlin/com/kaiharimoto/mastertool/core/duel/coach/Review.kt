@@ -208,22 +208,15 @@ data class ReviewBook(
     val prior: String = "",
     val priorPrint: String = "",
     val priorDay: String? = null,
-    /** The replay's steps as they were when it was reviewed ([logOf]): as many put in as taken out have moved them too (B206). "": a review before. */
-    val log: String = "",
+    /** The print of the [steps] then ([DuelCodec.print]): as many may be there with others among them. "": a review before. */
+    val print: String = "",
 ) {
-    /** Whether this review still lines up with a replay of [entries] steps, whose own are [log]; "" when only their number is known. */
-    fun fits(entries: Int, log: String = ""): Boolean =
-        (steps == 0 || steps == entries) && (this.log.isEmpty() || log.isEmpty() || this.log == log)
+    /** Whether this review still lines up with a replay of [entries] steps, whose print is [now]. */
+    fun fits(entries: Int, now: String): Boolean = (steps == 0 || steps == entries) && (print.isEmpty() || print == now)
 
     /** This review's [prior], [priorPrint] and [priorDay] from [p], read off the field of [day] when it came from one. */
     fun under(p: Prior, day: String? = null): ReviewBook =
         copy(prior = PriorPrint.kind(p), priorPrint = PriorPrint.of(p), priorDay = day?.takeIf { PriorPrint.fromField(p) })
-
-    companion object {
-        /** A short print of a replay's steps, by when each was made and whose it was: one cut, put in or moved makes another. */
-        fun logOf(entries: List<DuelEntry>): String =
-            Sha256.hex(entries.joinToString("") { "${it.at}:${it.seat};" }).take(12)
-    }
 }
 
 /**

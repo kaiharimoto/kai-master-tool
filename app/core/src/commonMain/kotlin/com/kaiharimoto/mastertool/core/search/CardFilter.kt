@@ -100,7 +100,7 @@ data class CardFilter(
         if (attributes.isNotEmpty() && card.attribute !in attributes) return false
         if (onlyIds != null && card.id.value !in onlyIds) return false
         if (races.isNotEmpty() || properties.isNotEmpty()) {
-            val monster = races.isNotEmpty() && card.race in races
+            val monster = races.isNotEmpty() && card.category == CardCategory.MONSTER && card.race in races
             val spellTrap = properties.isNotEmpty() && card.category != CardCategory.MONSTER && card.race in properties
             if (!monster && !spellTrap) return false
         }
@@ -137,6 +137,12 @@ data class CardFilter(
 
     companion object {
         val NONE = CardFilter()
+
+        /** Every card of [card]'s own type: a monster's race, or a Spell's or Trap's property. */
+        fun ofType(card: Card, format: Format = Format.TCG): CardFilter {
+            val type = setOfNotNull(card.race)
+            return if (card.category == CardCategory.MONSTER) CardFilter(races = type, format = format) else CardFilter(properties = type, format = format)
+        }
 
         /** The newest date a card was released anywhere, for [CardSort.NEWEST]. */
         fun newest(card: Card): String = listOfNotNull(card.tcgDate, card.ocgDate).maxOrNull().orEmpty()

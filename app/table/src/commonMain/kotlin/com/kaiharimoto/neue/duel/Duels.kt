@@ -55,7 +55,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
-data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries, /** Their print, which a review keeps (`ReviewBook.logOf`). */ val log: String = "")
+data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries, /** The print of those steps ([DuelCodec.print]). */ val print: String = "")
 
 /**
  * A replay open on the table: its record, where it stands ([at] entries played), and whether it is
@@ -319,8 +319,20 @@ class Duels(val store: DuelStore) {
     fun goFirst(seat: Int, first: Boolean): Boolean = opener.goFirst(seat, first)
     fun aiOpening(): Boolean = opener.aiOpening()
 
-    /** The duel already logged to Prep as a practice game, so it is logged once. */
-    var loggedDuel: String? = null
+    /**
+     * The duel already logged to Prep as a practice game, so it is logged once: kept beside the duel in play, so a game the
+     * person took out of Prep is not put back when the app opens on that duel again (B140).
+     */
+    var loggedDuel: String?
+        get() = loggedNow ?: (store.readNow(LOGGED)?.trim().orEmpty()).also { loggedNow = it }.ifEmpty { null }
+        set(v) {
+            if (v.orEmpty() == loggedDuel.orEmpty()) return
+            loggedNow = v.orEmpty()
+            scope.launch { io.withLock { runCatching { store.write(LOGGED, loggedNow.orEmpty()) } } }
+        }
+
+    /** [loggedDuel] once read, empty for none; null until then. */
+    private var loggedNow: String? = null
 
     // ---- who moved (Phase C): every entry's provenance, and the results: DuelRecords --------------------------------
 
@@ -438,10 +450,12 @@ class Duels(val store: DuelStore) {
             }
         }
         scope.launch {
-            val text = runCatching { store.read(CURRENT) }.getOrNull()
-            val record = text?.let(DuelCodec::decode) ?: return@launch
+            val left = io.withLock { store.held(CURRENT, ::leftInPlay) }
+            ours = ours || left is OnDisk.Is
+            if (left == OnDisk.Unread) problem = UNREAD
+            val (kept, record) = (left as? OnDisk.Is)?.it ?: return@launch
             if (game == null) {
-                game = runCatching { DuelGame.of(record) }.getOrNull()
+                game = kept
                 // A what-if keeps where it branched from across a restart (1.0.85).
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
                 network.readBack()
@@ -453,6 +467,7 @@ class Duels(val store: DuelStore) {
     fun reload() {
         aiWatch.otherDuel()
         loaded = false
+        ours = false
         game = null
         network.dealt()
         load()
@@ -893,8 +908,28 @@ class Duels(val store: DuelStore) {
         scope.launch { write(g) }
     }
 
+    /** The duel in [text] and its record, or null for what is none to this version: one with no name and no move is no duel. */
+    private fun leftInPlay(text: String): Pair<DuelGame, DuelRecord>? =
+        DuelCodec.decode(text)?.takeIf { it.header.id.isNotBlank() || it.entries.isNotEmpty() }?.let { r -> runCatching { DuelGame.of(r) }.getOrNull()?.let { it to r } }
+
+    /** The file of the duel in play was read or written by this table since the app was opened: it is this one's to write. */
+    private var ours = false
+
+    /** The duel this was last said of, as not kept. */
+    private var unkept: String? = null
+
+    /** [g] written, unless the file holds a duel that does not read, which is left as it is (B118) and said once a duel. */
     private suspend fun write(g: DuelGame) {
         io.withLock {
+            if (!ours) {
+                val there = store.held(CURRENT, ::leftInPlay)
+                if (there == OnDisk.Unread || there == OnDisk.Busy) {
+                    if (unkept != g.header.id) problem = if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW
+                    unkept = g.header.id
+                    return
+                }
+                ours = true
+            }
             store.write(CURRENT, DuelCodec.encode(g.record(parent = replayer.origin?.first, parentAt = replayer.origin?.second)))
         }
     }
@@ -1057,8 +1092,16 @@ class Duels(val store: DuelStore) {
         /** How long "Shuffle Deck" stands by a deck after it was looked through. */
         const val SHUFFLE_OFFER_MS = 6000L
         const val CURRENT = "current.json"
+
+        private const val UNREAD = "The duel left in play cannot be read by this version. The file is left as it is, in duel/$CURRENT. " +
+            "A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
+        private const val NOT_KEPT = "This duel is not kept: duel/$CURRENT holds one this version cannot read, and is left as it is."
+        private const val NOT_KEPT_NOW = "This duel is not kept just now: another program is holding duel/$CURRENT. The next move tries again."
         /** The Spotlight's history (1.0.87): one line made per line of text. */
         const val LINES = "lines.txt"
+
+        /** The practice game last logged from the duel in play. */
+        const val LOGGED = "logged.txt"
         const val PLACED_MS = 2500L
         @OptIn(kotlin.time.ExperimentalTime::class)
         fun now(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

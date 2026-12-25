@@ -127,9 +127,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-playbook",
         file: EDITS,
-        from: "            Some(play) if play.id == k.id => {}\n",
-        to: "            Some(_) if kotlin::equals_ignore_case(id, keep) => {}\n",
-        what: "an entry named with a space round it folded into itself, and so deleted",
+        from: "            Some(play) if play.id == k.id => {}",
+        to: "            Some(play) if id == keep => {}",
+        what: "an entry named with a space round it folded into itself, and gone",
     },
     Mutant {
         lane: "ai-playbook",

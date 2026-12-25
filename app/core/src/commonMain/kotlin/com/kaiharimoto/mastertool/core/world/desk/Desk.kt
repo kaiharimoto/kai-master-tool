@@ -181,6 +181,9 @@ sealed interface DeskOp {
     /** An icon dragged to another cell (snapped to the grid); one already there takes the icon's old cell. */
     data class MoveIcon(val app: String, val col: Int, val row: Int) : DeskOp
 
+    /** Every icon back in its own place, wherever the desktop's size puts that. */
+    data object TidyIcons : DeskOp
+
     /** Ai starts a turn in this world. */
     data class TurnStart(val at: Long) : DeskOp
 

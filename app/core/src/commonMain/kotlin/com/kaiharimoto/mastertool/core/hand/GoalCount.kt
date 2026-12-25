@@ -28,7 +28,9 @@ object GoalCount {
 
     /**
      * [goal] over the Main Deck [main] with [groups], [name] naming a card: going first and second. A condition that does not
-     * read, or names a word that is no group or card, throws with the reason ([problem] says it without throwing).
+     * read, or names a word that is no group or card, throws with the reason ([problem] says it without throwing). With
+     * [known], which says what names a card that could stand there, one the deck has none of counts as nought copies: a question
+     * is not lost with a card's last copy (B601), and [absent] names it.
      */
     fun odds(
         goal: HandGoal,
@@ -36,17 +38,18 @@ object GoalCount {
         groups: DeckGroups,
         name: (CardId) -> String?,
         searchers: ((Set<CardId>) -> Set<CardId>)? = null,
+        known: ((String) -> Boolean)? = null,
     ): Odds {
-        val counted = Counted(goal, main, groups, name, searchers)
+        val counted = Counted(goal, main, groups, name, searchers, known)
         return Odds(counted.at(5), counted.at(6))
     }
 
     /** [goal]'s odds with one copy of [card] cut and one more added, beside the deck as it is. */
-    fun steps(goal: HandGoal, main: List<CardId>, card: CardId, groups: DeckGroups, name: (CardId) -> String?): Steps {
-        val now = odds(goal, main, groups, name)
+    fun steps(goal: HandGoal, main: List<CardId>, card: CardId, groups: DeckGroups, name: (CardId) -> String?, known: ((String) -> Boolean)? = null): Steps {
+        val now = odds(goal, main, groups, name, known = known)
         val i = main.lastIndexOf(card)
-        val less = if (i < 0) null else odds(goal, main.toMutableList().also { it.removeAt(i) }, groups, name)
-        val more = odds(goal, main + card, groups, name)
+        val less = if (i < 0) null else odds(goal, main.toMutableList().also { it.removeAt(i) }, groups, name, known = known)
+        val more = odds(goal, main + card, groups, name, known = known)
         return Steps(less, now, more)
     }
 
@@ -70,9 +73,15 @@ object GoalCount {
         groups: DeckGroups,
         name: (CardId) -> String?,
         searchers: ((Set<CardId>) -> Set<CardId>)? = null,
+        known: ((String) -> Boolean)? = null,
     ): String? =
         if (goal.condition.isBlank()) null
-        else runCatching { Counted(goal, main, groups, name, searchers) }.exceptionOrNull()?.let { it.message ?: "The condition does not read." }
+        else runCatching { Counted(goal, main, groups, name, searchers, known) }.exceptionOrNull()?.let { it.message ?: "The condition does not read." }
+
+    /** The cards [goal]'s condition names that [main] holds no copy of, as it writes them, in its order; none where it does not read. */
+    fun absent(goal: HandGoal, main: List<CardId>, groups: DeckGroups, name: (CardId) -> String?, known: (String) -> Boolean): List<String> =
+        if (goal.condition.isBlank()) emptyList()
+        else runCatching { Counted(goal, main, groups, name, null, known).absent.toList() }.getOrDefault(emptyList())
 
     /** The goal laid over the deck once: the sets its words name, the branches as bounds on them, and the counter. */
     private class Counted(
@@ -81,7 +90,11 @@ object GoalCount {
         groups: DeckGroups,
         private val name: (CardId) -> String?,
         private val searchers: ((Set<CardId>) -> Set<CardId>)? = null,
+        private val known: ((String) -> Boolean)? = null,
     ) {
+        /** The cards named that the deck has none of. Before what fills it. */
+        val absent = LinkedHashSet<String>()
+
         private val counter: HandCounter
         private val branches: List<List<Bound>>
 
@@ -122,6 +135,10 @@ object GoalCount {
             groups.groups.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { g -> return main.filterTo(HashSet()) { groups.groupOf(it) == g.id } }
             val cards = main.filterTo(HashSet()) { name(it)?.equals(t, ignoreCase = true) == true }
             if (cards.isNotEmpty()) return cards
+            if (known?.invoke(t) == true) {
+                absent += t
+                return emptySet()
+            }
             throw IllegalArgumentException(
                 "“$t” is neither a group (${(groups.ordered().map { it.name } + UNGROUPED).joinToString()}) nor a card in the Main Deck.",
             )

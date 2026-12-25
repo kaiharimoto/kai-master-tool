@@ -1,5 +1,6 @@
 //! R6.4b's `harness-lab`, in the shape `ParityAiLab.kt` wrote Kotlin's answers.
 
+use crate::sums::hex_text;
 use neue_core::ai::chat::{ChatTurn, Usage};
 use neue_core::ai::lab::guide_measures::{self, Deck, GuideMeasures};
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
@@ -19,7 +20,6 @@ use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::LabPrefs;
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, double_bits, near};
 use serde_json::{Value, json};
 

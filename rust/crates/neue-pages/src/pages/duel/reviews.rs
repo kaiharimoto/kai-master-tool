@@ -69,8 +69,8 @@ enum Told {
     Kept(Box<ReviewBook>, Result<(), String>),
 }
 
-/// What lessons were worked out from: the replay, its steps, when it was reviewed, the eyes looking and the pool.
-type Of = (String, usize, i64, Vec<i32>, usize);
+/// What lessons were worked out from: the replay, its steps' print, when it was reviewed, the eyes looking and the pool.
+type Of = (String, String, i64, Vec<i32>, usize);
 
 /// The reviews kept, and the one under way (`Reviews`).
 #[derive(Default)]
@@ -205,10 +205,10 @@ fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {
         complete: judged.len() == decisions.len(),
         decisions: judged,
         steps: i32::try_from(n).unwrap_or(i32::MAX),
+        print: DuelCodec::print(&record),
         prior: String::new(),
         prior_print: String::new(),
         prior_day: None,
-        log: review::log_of(&record.entries),
     };
     let book = prior_print::under(&book, &prior, day.as_deref());
     let written = Store::new(input.root).write(&file(&book.replay), &review::encode(&book));
@@ -376,7 +376,7 @@ impl Duels {
     pub(super) fn lessons(&self, app: &App) -> Vec<Lesson> {
         let replay = self.replay.as_ref().filter(|r| r.kept && app.settings().ai.enabled);
         let found = replay.and_then(|r| {
-            let book = self.review_of(&r.id).filter(|b| b.fits(steps(r), &log(r)))?;
+            let book = self.review_of(&r.id).filter(|b| b.fits(steps(r), &r.print))?;
             Some((r, book, Self::ais_deck(r, book)?))
         });
         let Some((replay, book, (seat, deck, against))) = found else { return Vec::new() };
@@ -385,7 +385,7 @@ impl Duels {
             return Vec::new();
         }
         let cards = app.builder.cards.cards().as_ptr() as usize;
-        let of = (replay.id.clone(), replay.record.entries.len(), book.at, eyes, cards);
+        let of = (replay.id.clone(), replay.print.clone(), book.at, eyes, cards);
         if let Some((was, lessons)) = &*self.reviews.lessons.borrow()
             && *was == of
         {
@@ -415,7 +415,7 @@ impl Duels {
     pub(super) fn review_view(&self, app: &App) -> Option<ReviewView> {
         let replay = self.replay.as_ref().filter(|r| r.kept)?;
         let all = self.review_of(&replay.id);
-        let book = all.filter(|b| b.fits(steps(replay), &log(replay)));
+        let book = all.filter(|b| b.fits(steps(replay), &replay.print));
         let judged = book.map(|b| b.decisions.as_slice()).unwrap_or_default();
         let at = i32::try_from(replay.at).unwrap_or(i32::MAX);
         let here = judged.iter().rev().find(|j| j.at < at).cloned();
@@ -434,10 +434,6 @@ impl Duels {
 
 fn steps(replay: &Replay) -> i32 {
     i32::try_from(replay.record.entries.len()).unwrap_or(i32::MAX)
-}
-
-fn log(replay: &Replay) -> String {
-    review::log_of(&replay.record.entries)
 }
 
 /// The mark of a decision, by its kept word.

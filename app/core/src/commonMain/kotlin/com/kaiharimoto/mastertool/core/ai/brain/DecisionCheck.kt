@@ -123,8 +123,7 @@ object DecisionCheck {
             val d = choiceAt(p, m, record, catalog)
             outcomes += outcome(m, d?.let { judge(DuelGame.of(record), it) })
         }
-        // Said only when every moment was looked at: a check that was stopped has not read the others (B103).
-        if (found.isNotEmpty() && outcomes.size == found.size && outcomes.none { it.why != "its choice is not a move there" }) {
+        if (found.isNotEmpty() && outcomes.none { it.why != "its choice is not a move there" }) {
             return Reading(BrainState.UNCHECKABLE, "its choice does not read as a move at any moment (write it as a typed move, e.g. \"s h2 m3\")", found.size, 0, 0)
         }
         return verdict(always(p), found.size, outcomes)

@@ -23,7 +23,7 @@ use crate::parts::{self, Writing, Wrote};
 use crate::questions::{self, QUESTION};
 use crate::sets::{self, SETS};
 use crate::shell::{App, Bar, Drawn, Field, Menu, More, Page, PageId, Room, Row, keys};
-use crate::webs::{self, Asked, Webs};
+use crate::webs::{self, Webs};
 use crate::{drafting, library, lists, own_art, panel, panes, reader, rules, shot, slides, studio, viewer};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
@@ -547,7 +547,7 @@ fn web_menu(app: &mut App, at: (f32, f32)) -> Option<Menu> {
     rows.push(Row::new("format", "Open the web in Format", move |app: &mut App| {
         app.with(|webs: &mut Webs, _| {
             webs.select(&web);
-            webs.asked = Asked::default();
+            webs.asked.deck = None;
         });
         app.go(PageId::Format, None);
     }));

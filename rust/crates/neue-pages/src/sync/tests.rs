@@ -283,6 +283,7 @@ fn what_is_this_devices_own_never_leaves_it() {
         "operator/log.jsonl",
         "crashes/x.json",
         "duel/current.json",
+        "duel/logged.txt",
         "present/p/takes/t.json",
         "world/w/.py/ygo.py",
         "fxcache/x",
@@ -1133,7 +1134,7 @@ fn what_was_agreed_is_one_places_and_one_librarys() {
     let fresh = memory::read(root, "folder:/a", "m1", false);
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
-    memory::write(root, &state, "folder:/a", "m1").expect("written");
+    memory::write(root, &state, "folder:/a", "m1", &[]).expect("written");
     assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
         let other = memory::read(root, place, mark, false);
