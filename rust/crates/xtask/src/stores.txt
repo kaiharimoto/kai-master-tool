@@ -15,6 +15,8 @@ kai_master_tool.db | Decks, the card pool and the settings documents | opened | 
   neue/Main.kt : @DatabaseFactory.DATABASE_NAME
 neue.lock | Held while the app is open | none
   neue/platform/InstanceLock.kt : @FILE neue.lock
+neue.open | Where a second start asks the open app for its window | device
+  neue/platform/SecondStart.kt : @FILE
 
 ai/MEMORY.md, USER.md, SOUL.md | What Ai remembers, and who it is | opened | neue-pages/src/tools/memory.rs :: MemoryKind::User
   core/ai/memory/AiMemory.kt : MEMORY.md USER.md
