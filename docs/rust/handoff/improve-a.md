@@ -89,9 +89,10 @@ conversation's crew files had stayed whole; they go now, but for those writes.
 Reviewer C's two findings in it are mended (`17da28981`, `23fb8d5a6`): what a deleted conversation's tasks had read is remembered while the app runs, and one that comes back is like any other. The four commits go in together.
 - `rust-work/r78a`'s page laid out once, with its two mends and the duel's log and the guide at a new width: **yes**, at `18c3cf211`.
 - `hunt/pages`' B301, B302 and B317: **yes**, at `c55ea8218` (Kotlin) and `a79278098` (Rust).
-**When `hunt/ai`'s B458 is on the lead's branch:** make one thing of the two, in both apps. Theirs stops the crew and lets nothing of it be written again; ours keeps the record of what waits for the person
-(`CrewReviews.delete` in Kotlin, `Reviews::gone` in Rust), so their removal of the whole folder gives way to it.
+Both halves and `hunt/ai`'s B458 are one thing on the lead's branch now, and this branch holds it (`b55821399`).
 - The tools' scenes (`ToolScenes.kt`) run on the app's own thread now (`4ba63fe88`): on a pool of threads a deck half opened was edited, and "unsaved changes" went missing now and then.
 - Kotlin's four files of swarm tests at the operator are all held in Rust now: most were there under other names, and three whole ones are new in `neue-runs/src/swarm_tests.rs`.
 - Usability's `aad5a262b`, `b0fe91b27` and `08c880ba7`, and `release-prep/security`'s `c531adcaf`: **yes** to each. The last goes in with its Rust half, `65e82cf1b`, not read here.
 Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mistake that got through there mends itself within the same input, so no test can see it; the line taken out whole is caught.
+- `rust-work/r76b`'s `9c45c2967` and `905c3aee6`: **yes** to each. `hunt/pages`' `33a047e22`, `1a551efe1` and `f717ac35b`: **yes** to each.
+- A seminar said "Opened the deck Untitled Deck" when a deck was saved for the first time, as opening another one does by itself: mended in both apps (`76b2c1c25`), for whoever reads it next.
