@@ -796,9 +796,15 @@ fn a_check_of_a_deck_that_changed_meanwhile_is_not_kept() {
     std::fs::write(&book, format!(r#"{{"deckId":"{DECK}","entries":[{line}]}}"#)).expect("written");
     let kept = std::fs::read_to_string(&book).expect("there");
     let moved = "The deck changed while they ran: nothing was kept";
-    let waiting = asking(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
-    // Begun on the deck as it is, and answered at a later tick than this one.
-    w.hands.dispatch(Input::Tick);
+    // Begun on the deck as it is, and answered at a later tick than that one. A machine with much to do may be so slow that the
+    // engine is done within it: then nothing changed meanwhile, and it is asked again.
+    let waiting = (0..200).find_map(|_| {
+        std::fs::write(&book, &kept).expect("written");
+        let waiting = asking(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+        w.hands.dispatch(Input::Tick);
+        waiting.now().is_none().then_some(waiting)
+    });
+    let waiting = waiting.expect("a check still under way after the tick it began at");
     w.hands.app.builder.deck.main.pop();
     let (_, said) = came(&mut w, "playbook_check", &waiting);
     assert!(said.contains(moved), "{said}");
