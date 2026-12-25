@@ -12,7 +12,10 @@ import kotlin.test.assertTrue
 class LogLawTest {
     private val roots = listOf("src/sharedMain/kotlin", "src/jvmMain/kotlin", "src/androidMain/kotlin", "../table/src", "../builder/src", "../core/src/commonMain", "../androidApp/src/main").map(::File)
     private val writes = Regex("""DiagnosticLog\.(event|note)\(|RemoteDevices\.logLine\(|\blog\("""")
-    private val named = Regex("""\b(\w*([dD]eck|[wW]eb|[eE]vent|[cC]ourse|[sS]eminar|[dD]evice|[pP]hone|[pP]layer|[pP]eer|[gG]uest|[sS]eat|[mM]ember|[rR]oom|[cC]ard|[pP]resentation|[wW]orld|[rR]equest)|it|c|d|p|s)[?!]*\.(name|title|deckName)\b|\b(deckName|peer|title|hostname)\b""")
+    private val named = Regex("""\b(\w*([dD]eck|[wW]eb|[eE]vent|[cC]ourse|[sS]eminar|[dD]evice|[pP]hone|[pP]layer|[pP]eer|[gG]uest|[sS]eat|[mM]ember|[rR]oom|[cC]ard|[pP]resentation|[wW]orld|[rR]equest|[eE]ntry|[bB]uilder|[oO]pponent|[cC]ampaign|[sS]tored|[sS]kill)|it|c|d|p|s)[?!]*\.(name|title|nick|deckName)\b|\b(deckName|peer|title|hostname)\b|[$](name|who|nick)\b""")
+
+    /** Where the name is a file's of the app's own: the effects library's lists; and a JVM option's. */
+    private val own = setOf("Effects.kt", "RestGiveBack.kt")
 
     /** The words of the call that opens at [at] in [text], up to the bracket that closes it. */
     private fun call(text: String, at: Int): String {
@@ -33,13 +36,15 @@ class LogLawTest {
     fun theLogNamesNothingAPersonNamed() {
         val files = roots.flatMap { it.walkTopDown() }.filter { it.isFile && it.extension == "kt" && "Test/" !in it.path }
         assertTrue(files.sumOf { writes.findAll(it.readText()).count() } > 100, "read the calls")
-        assertEquals(emptyList(), files.flatMap { f -> breaches(f.readText()).map { "${f.name}: ${it.take(200)}" } })
+        assertEquals(emptyList(), files.filter { it.name !in own }.flatMap { f -> breaches(f.readText()).map { "${f.name}: ${it.take(200)}" } })
     }
 
     @Test
     fun aNameIsSeen() {
         assertEquals(1, breaches("""DiagnosticLog.event("training on ${'$'}{deck.name.ifBlank { id }} by ${'$'}by")""").size)
         assertEquals(1, breaches("""log("Remote: ${'$'}{request!!.name.take(40)}: paired")""").size)
+        for (name in listOf("mine.entry.name", "h.builder.name", "guest.nick")) assertEquals(1, breaches("DiagnosticLog.event(\"on ${'$'}{$name}\")").size, name)
+        assertEquals(1, breaches("DiagnosticLog.event(\"on ${'$'}name\")").size)
         assertEquals(0, breaches("""DiagnosticLog.event("study ended: ${'$'}{it.state.name.lowercase()}")""").size)
     }
 }
