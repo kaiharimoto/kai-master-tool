@@ -418,7 +418,8 @@ fn script(op: &str, a: &[Value]) -> Value {
                 seconds: number(&c[4]),
                 server: c[5].as_bool().expect("a flag"),
             });
-            json!([mac_install::script(t(0), t(1), n(2), t(3), check.as_ref(), a[5].as_str())])
+            let ours = mac_install::script(t(0), t(1), n(2), t(3), check.as_ref(), a[5].as_str());
+            json!([mac_install::as_kotlin_writes(&ours)])
         }
         op => unasked(op),
     }

@@ -48,7 +48,7 @@ use crate::life::{Around, Handle, Life, Wait};
 use crate::operate::Kept;
 use crate::server;
 use crate::sight::Shot;
-use crate::window::Window;
+use crate::window::{Runs, Window};
 use crate::words::take;
 
 /// `TOKEN`: what it is kept as, with the app's keys.
@@ -220,7 +220,7 @@ impl Around for Standing {
 
     fn want_tunnel(&mut self, era: u64) -> Result<(), String> {
         let center = self.0.upgrade().ok_or("the app is closing")?;
-        let tunnel = center.outside.tunnel.as_ref().ok_or("it is not in this version")?;
+        let tunnel = center.outside.tunnel.as_ref().ok_or("this window was given no tunnel")?;
         // The holder tells a door that joins what is up before it returns, and the life is held here until it has: what is
         // said waits its turn on a thread of its own, which ends with the claim it was begun for.
         let (says, told) = channel::<Told>();
@@ -947,7 +947,13 @@ impl Desk for Center {
     }
 
     fn live(&self) -> Result<String, String> {
-        self.outside.window.live()
+        let runs = self.runs();
+        let crews = runs.as_ref().map(|runs| runs.running()).unwrap_or_default();
+        self.outside.window.live(Runs { crews, swarms: runs.is_some_and(|runs| runs.swarms()) })
+    }
+
+    fn live_crews(&self) -> Vec<String> {
+        self.runs().map(|runs| runs.working()).unwrap_or_default()
     }
 
     fn prefs_json(&self) -> Result<String, String> {

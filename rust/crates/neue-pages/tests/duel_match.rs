@@ -578,6 +578,12 @@ fn whoever_watches_presses_nothing_of_the_players() {
         assert!(t.duel().spot.open.is_none(), "{key} opened the line");
     }
     assert_eq!(t.note(), ON_THE_TABLE);
+    // Nor does Ai, in the panel, play into it, nor on the person's own duel under it (`Duels.act`).
+    let own = |t: &Table| t.duel().game.as_ref().expect("the person's own").cursor;
+    let mine = own(&t);
+    let (refused, said) = common::mapper::asked(&mut t.window, "duel_act", r#"{"ops":["d"]}"#);
+    assert!(refused && said.contains(ON_THE_TABLE), "{said}");
+    assert_eq!(own(&t), mine);
     t.click("duel:bar:table");
     let menu = t.window.menu();
     assert!(!menu.iter().any(|row| row.starts_with("Ai vs Ai") || row.starts_with("Concede")), "{menu:?}");
@@ -650,7 +656,7 @@ fn what_cannot_play_a_seat_says_why() {
     assert_eq!(matches::start(app, &gone).as_deref(), Some("Could not connect to My server: it is not there"));
     assert!(!app.held::<Duels>().expect("the page").spectating());
     app.with(|c: &mut Connections, _| c.0 = None);
-    assert!(says(app, &good)[0].contains("in this version yet"));
+    assert!(says(app, &good)[0].contains("data folder could not be used as it opened"));
     app.update_settings(|s| s.ai.enabled = false);
     assert!(says(app, &good)[0].starts_with("Ai is off"));
 }
@@ -761,7 +767,7 @@ fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
         d.redo();
         d.swap(app);
         d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
-        assert!(!d.replace(ZoneKind::Monster, 1));
+        assert!(!d.replace(app, ZoneKind::Monster, 1));
         d.placed = None;
         assert!(!d.may_roll(app, 0, true) && !d.may_roll(app, 1, true), "a match's dice are its players'");
         // Nor is a match under way put away.
@@ -812,6 +818,10 @@ fn a_series_stopped_by_the_person_plays_no_more_of_it() {
     assert!(!pairs.running() && !p.t.duel().matches.running());
     let said = "Stopped after 0 of 4 matches: what was played is read as it stands.";
     assert_eq!((pairs.played, pairs.said.as_deref()), (0, Some(said)));
+    // Test scores says where it came to.
+    neue_pages::ai::hands::open_scores(&mut p.t.window.hands.app);
+    p.t.window.settled();
+    assert!(p.t.window.says(said), "{:?}", p.t.window.said());
 }
 
 #[test]

@@ -1,0 +1,269 @@
+# The real program walked through its real window, on Windows: what `window-walk.py` does on Linux, as far as a runner's own
+# session lets it. The window is read by UI Automation, which is what Narrator reads it by, and pressed by SendInput, so the
+# presses are the system's own and nothing in the program knows that it is walked.
+#
+#   powershell -File tools/rewrite/window-walk.ps1 -Program <neue-preview.exe> -Seeder <seeded.exe> -Out <an empty folder>
+#
+# Windows PowerShell 5.1, which has UI Automation; its data folder is new and holds made-up cards alone.
+param(
+    [Parameter(Mandatory)] [string] $Program,
+    [Parameter(Mandatory)] [string] $Seeder,
+    [Parameter(Mandatory)] [string] $Out
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class Hands {
+    [StructLayout(LayoutKind.Sequential)] struct Mouse { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Key { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Explicit)] struct Union { [FieldOffset(0)] public Mouse mouse; [FieldOffset(0)] public Key key; }
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public Union of; }
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, Input[] of, int size);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint how);
+    static void Send(Input one) {
+        if (SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))) != 1) throw new Exception("SendInput was refused");
+    }
+    // 2 and 4: the left button down and up; 8 and 16: the right one. 1: moved by nothing, so that the window hears of it.
+    public static void Button(uint flags) {
+        var one = new Input { type = 0 }; one.of.mouse.flags = flags; Send(one);
+    }
+    // By the key's place on the keyboard, as a hand presses it.
+    public static void Press(ushort vk, bool up) {
+        bool far = vk >= 0x21 && vk <= 0x2E;
+        var one = new Input { type = 1 };
+        one.of.key.vk = vk; one.of.key.scan = (ushort)MapVirtualKey(vk, 0);
+        one.of.key.flags = (far ? 1u : 0u) | (up ? 2u : 0u);
+        Send(one);
+    }
+    public static void Letter(char c) {
+        foreach (uint up in new uint[] { 0, 2 }) {
+            var one = new Input { type = 1 }; one.of.key.scan = c; one.of.key.flags = 4u | up; Send(one);
+        }
+    }
+}
+'@
+[void][Hands]::SetProcessDPIAware()
+$script:app = $null
+$script:failed = @()
+
+if ((Test-Path $Out) -and (Get-ChildItem $Out)) { throw "$Out is not empty" }
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+$data = Join-Path $Out 'data'
+
+function Wait-For([string] $what, [scriptblock] $asks, [double] $seconds = 15) {
+    $end = (Get-Date).AddSeconds($seconds)
+    while ($true) {
+        $said = & $asks
+        if ($said) { return $said }
+        if ((Get-Date) -gt $end) { throw "never came: $what" }
+        Start-Sleep -Milliseconds 150
+    }
+}
+
+function Get-Window {
+    $script:app.Refresh()
+    if ($script:app.HasExited) { throw "the program ended by itself: $($script:app.ExitCode)" }
+    if ($script:app.MainWindowHandle -ne [IntPtr]::Zero) { $script:app.MainWindowHandle }
+}
+
+function Get-Things {
+    $window = [Windows.Automation.AutomationElement]::FromHandle((Get-Window))
+    $all = [Windows.Automation.Condition]::TrueCondition
+    $window.FindAll([Windows.Automation.TreeScope]::Subtree, $all)
+}
+
+function Find-Thing([string] $name, [string] $kind = '') {
+    foreach ($one in Get-Things) {
+        try {
+            $said = $one.Current
+            if ($said.Name -match "^(?:$name)$" -and (-not $kind -or $said.ControlType.ProgrammaticName -eq "ControlType.$kind")) {
+                if ($said.BoundingRectangle.Width -gt 0) { return $one }
+            }
+        } catch [Windows.Automation.ElementNotAvailableException] { }
+    }
+}
+
+function Get-Shown([string] $name, [string] $kind = '', [double] $seconds = 12) {
+    Wait-For "$kind called '$name'" { Find-Thing $name $kind } $seconds
+}
+
+function Get-Middle($thing) {
+    $r = $thing.Current.BoundingRectangle
+    , @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+}
+
+function Move-Hand([int] $x, [int] $y) {
+    [void][Hands]::SetCursorPos($x, $y)
+    [Hands]::Button(1)
+    Start-Sleep -Milliseconds 30
+}
+
+function Press-Thing($thing, [switch] $Right) {
+    $at = Get-Middle $thing
+    Move-Hand $at[0] $at[1]
+    Start-Sleep -Milliseconds 150
+    if ($Right) { [Hands]::Button(8); [Hands]::Button(16) } else { [Hands]::Button(2); [Hands]::Button(4) }
+    Start-Sleep -Milliseconds 300
+}
+
+function Drag-Hand($from, $to) {
+    Move-Hand $from[0] $from[1]
+    [Hands]::Button(2)
+    foreach ($i in 1..12) {
+        Move-Hand ([int]($from[0] + ($to[0] - $from[0]) * $i / 12)) ([int]($from[1] + ($to[1] - $from[1]) * $i / 12))
+    }
+    Start-Sleep -Milliseconds 350
+    [Hands]::Button(4)
+    Start-Sleep -Milliseconds 500
+}
+
+# `ctrl+s`: every key by its Windows name, the last pressed while the others are held.
+function Press-Key([string[]] $chords) {
+    $named = @{ ctrl = 0x11; shift = 0x10; alt = 0x12; enter = 0x0D; escape = 0x1B; down = 0x28; back = 0x08; f4 = 0x73; f11 = 0x7A
+        slash = 0xBF; comma = 0xBC }
+    foreach ($chord in $chords) {
+        $keys = $chord.Split('+') | ForEach-Object { if ($named.ContainsKey($_)) { $named[$_] } else { [int][char]$_.ToUpper() } }
+        foreach ($key in $keys) { [Hands]::Press($key, $false) }
+        [array]::Reverse($keys)
+        foreach ($key in $keys) { [Hands]::Press($key, $true) }
+        Start-Sleep -Milliseconds 180
+    }
+}
+
+function Type-Words([string] $words) {
+    foreach ($c in $words.ToCharArray()) { [Hands]::Letter($c); Start-Sleep -Milliseconds 40 }
+    Start-Sleep -Milliseconds 300
+}
+
+function Get-Written([string] $field) {
+    $of = Get-Shown $field 'Edit'
+    $of.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value
+}
+
+function Get-Cards {
+    $list = Find-Thing 'Main deck, \d+ cards?'
+    if ($list -and $list.Current.Name -match '\d+') { [int]$Matches[0] } else { 0 }
+}
+
+function Assert-Cards([int] $many) { [void](Wait-For "$many cards in the Main deck" { (Get-Cards) -eq $many }) }
+
+function Save-Picture([string] $name) {
+    $room = [Windows.Forms.SystemInformation]::VirtualScreen
+    $picture = New-Object Drawing.Bitmap $room.Width, $room.Height
+    $on = [Drawing.Graphics]::FromImage($picture)
+    try { $on.CopyFromScreen($room.Location, [Drawing.Point]::Empty, $room.Size); $picture.Save((Join-Path $Out "$name.png")) }
+    finally { $on.Dispose(); $picture.Dispose() }
+}
+
+function Start-Program([string] $folder) {
+    $env:NEUE_RS_DATA_DIR = $folder
+    $script:app = Start-Process -FilePath $Program -PassThru
+    # Without this its exit code is not kept.
+    [void]$script:app.Handle
+    $window = Wait-For 'the window' { Get-Window } 60
+    [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30)
+    [void][Hands]::SetForegroundWindow($window)
+    Start-Sleep -Milliseconds 700
+}
+
+function Stop-Program {
+    Press-Key 'alt+f4'
+    if (-not $script:app.WaitForExit(20000)) { throw 'it did not close' }
+    if ($script:app.ExitCode -ne 0) { throw "it ended with $($script:app.ExitCode)" }
+}
+
+$steps = [ordered]@{
+    'first-start'  = {
+        Start-Program (Join-Path $Out 'nothing')
+        Save-Picture 'first-start'
+        Stop-Program
+        & $Seeder $data
+        if ($LASTEXITCODE) { throw 'the made-up folder could not be made' }
+        Start-Program $data
+        Assert-Cards 40
+    }
+    'by-mouse'     = {
+        Press-Key 'ctrl+n'
+        if ($asked = Find-Thing "(Don't save|New deck|Leave it|Discard.*)" 'Button') { Press-Thing $asked }
+        Assert-Cards 0
+        foreach ($name in 'Abacus', 'Anchor', 'Anchor', 'Awning') { Press-Thing (Get-Shown "Made-up $name(,.*)?" 'ListItem') -Right }
+        Assert-Cards 4
+    }
+    'by-keys'      = {
+        Press-Key 'slash'
+        Type-Words 'bobbin'
+        [void](Wait-For 'the others gone' { -not (Find-Thing 'Made-up Chisel(,.*)?' 'ListItem') })
+        Press-Key 'down', 'enter', 'enter'
+        Assert-Cards 6
+        Press-Key 'ctrl+a', 'back', 'escape'
+    }
+    'dragged'      = {
+        $card = Get-Middle (Get-Shown 'Made-up Chisel(,.*)?' 'ListItem')
+        Drag-Hand $card (Get-Middle (Get-Shown 'Main deck, \d+ cards?'))
+        Assert-Cards 7
+    }
+    'undone'       = {
+        Press-Key 'ctrl+z'
+        Assert-Cards 6
+        Press-Key 'ctrl+y'
+        Assert-Cards 7
+    }
+    'saved'        = {
+        Press-Thing (Get-Shown 'Deck name' 'Edit')
+        Press-Key 'ctrl+a'
+        Type-Words ('Walk' + [char]0xE9)
+        Press-Key 'enter', 'ctrl+s'
+        [void](Wait-For 'it saved' { Find-Thing 'Saved' 'Button' })
+    }
+    'copied'       = {
+        [Windows.Forms.Clipboard]::SetText('Orchard ' + [char]0xE9)
+        Press-Key 'ctrl+f', 'ctrl+v'
+        [void](Wait-For 'the words pasted' { (Get-Written 'Search 60 cards') -eq ('Orchard ' + [char]0xE9) })
+        Press-Key 'ctrl+a', 'back', 'escape'
+    }
+    'immersive'    = {
+        $was = [Windows.Automation.AutomationElement]::FromHandle((Get-Window)).Current.BoundingRectangle
+        $room = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $now = { [Windows.Automation.AutomationElement]::FromHandle((Get-Window)).Current.BoundingRectangle }
+        Press-Key 'f11'
+        [void](Wait-For 'the whole screen' { $r = & $now; $r.Width -ge $room.Width -and $r.Height -ge $room.Height })
+        Save-Picture 'immersive'
+        Press-Key 'f11'
+        [void](Wait-For "the window at $was" { (& $now) -eq $was })
+    }
+    'settings'     = {
+        Press-Key 'ctrl+comma'
+        Press-Thing (Get-Shown 'Dark')
+        Press-Thing (Get-Shown 'Light')
+        Press-Key 'ctrl+1'
+        [void](Get-Shown 'Deck name' 'Edit')
+    }
+    'opened-again' = {
+        Stop-Program
+        Start-Program $data
+        Assert-Cards 7
+        if ((Get-Written 'Deck name') -ne ('Walk' + [char]0xE9)) { throw "the deck is called $(Get-Written 'Deck name')" }
+    }
+}
+
+foreach ($name in $steps.Keys) {
+    try {
+        & $steps[$name]
+        Write-Host "ok    $name"
+    } catch {
+        $script:failed += $name
+        Write-Host "FAIL  ${name}: $_"
+        try { Get-Things | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) $($_.Current.Name)" } | Set-Content (Join-Path $Out "$name.txt") } catch { }
+        if (-not $script:app -or $script:app.HasExited) { Write-Host 'the program is gone, and the walk ends here'; break }
+    }
+    try { Save-Picture "after-$name" } catch { Write-Host "no picture: $_" }
+}
+if ($script:app -and -not $script:app.HasExited) { [void]$script:app.CloseMainWindow(); [void]$script:app.WaitForExit(20000) }
+if ($script:failed) { Write-Host "failed: $($script:failed -join ', ')"; exit 1 }
+Write-Host 'the walk is whole'

@@ -23,6 +23,8 @@ use super::window::Window;
 /// Devices that count who holds them.
 #[derive(Default)]
 pub struct MadeUp {
+    /// There is none of either.
+    pub none: bool,
     pub cameras: Arc<AtomicUsize>,
     pub microphones: Arc<AtomicUsize>,
     /// Why the camera would not open.
@@ -82,7 +84,7 @@ impl MadeUp {
 
 impl Capture for MadeUp {
     fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
-        Ok(vec!["Made-up eye".into(), "Second eye".into()])
+        Ok(if self.none { Vec::new() } else { vec!["Made-up eye".into(), "Second eye".into()] })
     }
 
     fn camera(&self, name: Option<&str>, woken: Woken, wanted: &dyn Fn() -> bool) -> Result<Camera, String> {
@@ -103,7 +105,7 @@ impl Capture for MadeUp {
     }
 
     fn microphones(&self) -> Vec<String> {
-        vec!["Made-up ear".into(), "Second ear".into()]
+        if self.none { Vec::new() } else { vec!["Made-up ear".into(), "Second ear".into()] }
     }
 
     fn microphone(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {

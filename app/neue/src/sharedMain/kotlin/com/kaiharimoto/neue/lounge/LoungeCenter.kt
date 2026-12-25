@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.TunnelToken
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.operator.OperatorPlatform
@@ -42,6 +43,7 @@ class LoungeCenter(private val h: NeueHolders) {
             catalog = { h.duel.catalog },
             keep = { name, game -> h.duel.replayer.keepReplay(name, game) },
             record = { r -> h.duel.keepResult(r) },
+            tell = { h.neue.note = Note(it) },
             ai = { aiPlayers.takeIf { h.neue.prefs.ai.enabled } },
             legality = {
                 // The builder's rules in force — kai's region, day or Genesys — over the pool kai has.

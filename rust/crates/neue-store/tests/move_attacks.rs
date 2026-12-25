@@ -474,3 +474,25 @@ fn the_apps_library_is_found_where_android_keeps_it() {
     drop(neue_store::open(&root).expect("a new one"));
     assert!(databases.join(check::DATABASE).is_file());
 }
+
+/// A copy whose sums are gone or cut short never goes back, so a later start that finds the same data keeps it anew beside it.
+#[test]
+fn a_kept_copy_without_its_sums_is_not_taken_for_whole() {
+    for spoilt in [None, Some(&b""[..])] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = home(dir.path(), "1.3.3", 2);
+        let Ok(Began::Kept(first)) = start::begin(&root, "2.0.0") else { panic!() };
+        let sums = dir.path().join(&first.place).join("sums.txt");
+        match spoilt {
+            None => fs::remove_file(sums).unwrap(),
+            Some(bytes) => fs::write(sums, bytes).unwrap(),
+        }
+        // The Kotlin app was the last here, so everything is kept again.
+        used(&root, "1.3.3");
+        let Ok(Began::Kept(second)) = start::begin(&root, "2.0.0") else { panic!() };
+        assert_ne!(second.place, first.place);
+        used(&root, "2.0.0");
+        start::ask_back(&root, &second.place).unwrap();
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+    }
+}

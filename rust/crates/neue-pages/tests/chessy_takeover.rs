@@ -68,6 +68,7 @@ fn moment(app: &mut App, kit: &Kit, size: (i32, i32), t: f32) -> Picture {
 fn still(app: &mut App, kit: &Kit, size: (i32, i32), t: f32, steps: i64) -> Picture {
     stage::hold_at(app, t);
     dressed(app);
+    app.held::<Pictures>().and_then(Pictures::here).expect("her pictures").as_kotlin_asks();
     let placed = measure(&boxes(), Constraints::fixed(size.0, size.1));
     let drawn = Drawn { placed: &placed, size, density: kit.density };
     for step in 0..steps {
