@@ -386,17 +386,6 @@ class NeueHolders(
         flushOutOfSight()
     }
 
-    /**
-     * What is unsaved, saved, the deck whatever Auto save says: before a tablet is put away and the app killed in the background,
-     * and before an update, whose prompt only pauses the app and then ends it. Here and not the activity's, since [updates] holds
-     * it for as long as the process lives.
-     */
-    fun keepAll() {
-        if (builder.unkept()) builder.save(quiet = true)
-        // A slide's last edit (B12), and every other debounced save.
-        flushOutOfSight()
-    }
-
     private val closingScope = Background.scope("closing", Dispatchers.IO)
 
     /** Where a deck nobody saved is copied as the app closes: the data folder, or a test's own. */
