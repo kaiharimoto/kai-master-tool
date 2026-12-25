@@ -505,8 +505,7 @@ impl Shell {
     }
 
     /// The index held out folds at a press past it, and the bar's own field lets go at one under the bar that is out over
-    /// the page, which would never fold otherwise. Whether either did. The bar that is never over the page has no height
-    /// here (`FoldedBars`), so a press on it folds the index too.
+    /// the page, which would never fold otherwise. Whether either did. A press on the bar itself does neither (B115).
     fn press_outside(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
         let under = at.1 > self.folded.get() as f32;
         let fold = self.held && at.0 > index_width(app, drawn) && under;
@@ -1064,7 +1063,7 @@ impl Shell {
                     app.back_or_close();
                 }
             }
-            PLACE if app.index_pinned() => self.go(app, PageId::Builder, None),
+            PLACE if app.index_stands() => self.go(app, PageId::Builder, None),
             PLACE => self.held = !self.held,
             WORK => self.go(app, PageId::Settings, None),
             UPDATE => updates::open(app),

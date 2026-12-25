@@ -120,7 +120,7 @@ pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
             }
         })
         .collect();
-    let said = |m: &&Matchup| m.first.sided() || m.second.sided() || !neue_core::kotlin::is_blank(&m.note);
+    let said = |m: &&Matchup| m.started();
     let loose = siding.matchups.iter().filter(|m| opponents.iter().all(|o| against(o) != Some(*m)));
     matchups.extend(loose.filter(said).map(|m| GuideMatchup {
         name: m.name.clone(),

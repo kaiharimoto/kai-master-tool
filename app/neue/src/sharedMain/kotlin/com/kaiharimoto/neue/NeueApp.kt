@@ -278,7 +278,7 @@ private fun ShellIn(h: NeueHolders) {
     val immersive = neue.immersive
     // The tablet's haptics: nothing on the desk (touch swarm, rec 13).
     neue.feel = com.kaiharimoto.neue.kit.rememberFeel()
-    val pinned = neue.railPinned && !immersive
+    val pinned = neue.indexStands
     // How tall the folded bars are when out, measured, so the pointer knows when it has left them.
     val measured = remember { FoldedBars() }
 

@@ -616,6 +616,8 @@ fun Modifier.gapTaps(taps: TapSurface, trace: ((String) -> Unit)? = null): Modif
                 val kind = taps.burst.release(up.uptimeMillis).kind
                 trace?.invoke("gap $kind anchor=${taps.anchor != null}")
                 if (kind == TapBurst.Kind.TAP) {
+                    // It starts nothing: counted, it made the next tap a double-tap on whatever card that was on (B369).
+                    taps.burst.reset()
                     taps.anchor = null
                 } else {
                     LateTap.clear()

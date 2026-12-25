@@ -31,7 +31,9 @@ object SwarmBook {
         if (exists && text == null) return Step.Unreadable(UNREADABLE)
         val book = GuideBook.read(text)
         if (book == null && !text.isNullOrBlank()) return Step.Unreadable(UNREADABLE)
-        if (book != null && !text.isNullOrBlank() && runCatching { STRICT.decodeFromString(GuideBook.serializer(), text) }.isFailure) {
+        // Blocks are read one at a time and one that will not read is kept whole: read strictly, one holding a key this build
+        // does not know is such a block, and the two readings differ (B99).
+        if (book != null && !text.isNullOrBlank() && runCatching { STRICT.decodeFromString(GuideBook.serializer(), text) }.getOrNull() != book) {
             return Step.Unreadable(NEWER)
         }
         val next = put(book ?: GuideBook(title = title))

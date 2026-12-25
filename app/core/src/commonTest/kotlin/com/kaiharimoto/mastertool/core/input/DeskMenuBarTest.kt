@@ -52,10 +52,24 @@ class DeskMenuBarTest {
     fun onePressArrivingTwiceRunsOnce() {
         val echo = ActionEcho()
         assertTrue(echo.admit(DeskAction.SAVE, 1_000))
-        assertFalse(echo.admit(DeskAction.SAVE, 1_005), "the accelerator and the key handler heard one press")
+        assertFalse(echo.admit(DeskAction.SAVE, 1_005, menu = true), "the accelerator and the key handler heard one press")
         assertTrue(echo.admit(DeskAction.SAVE, 1_000 + ActionEcho.ECHO_MS + 10), "a second press")
         assertTrue(echo.admit(DeskAction.UNDO, 1_050))
         assertTrue(echo.admit(DeskAction.REDO, 1_051), "a different action is never an echo")
+    }
+
+    /** One way alone hears each press once: a key pressed twice, however fast, is two presses (B111). */
+    @Test
+    fun twoPressesOfOneKeyAreTwoHoweverFast() {
+        val echo = ActionEcho()
+        assertTrue(echo.admit(DeskAction.UNDO, 1_000))
+        assertTrue(echo.admit(DeskAction.UNDO, 1_010), "the key again")
+        assertFalse(echo.admit(DeskAction.UNDO, 1_012, menu = true), "the second press, heard by the menu too")
+        assertTrue(echo.admit(DeskAction.UNDO, 1_020), "and a third")
+        val menu = ActionEcho()
+        assertTrue(menu.admit(DeskAction.REDO, 1_000, menu = true))
+        assertFalse(menu.admit(DeskAction.REDO, 1_001), "the menu heard it first")
+        assertTrue(menu.admit(DeskAction.REDO, 1_002, menu = true))
     }
 
     @Test

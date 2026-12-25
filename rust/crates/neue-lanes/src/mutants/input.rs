@@ -762,4 +762,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: ".contains(&(now_ms - self.last_at))",
         what: "Long arithmetic that stops where Kotlin's wraps",
     },
+    Mutant {
+        lane: "desk-menu-bar",
+        file: MENU,
+        from: "menu != self.last_menu",
+        to: "true",
+        what: "one key pressed twice taken for one press",
+    },
 ];

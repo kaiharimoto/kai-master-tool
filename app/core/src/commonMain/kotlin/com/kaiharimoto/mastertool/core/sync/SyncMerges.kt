@@ -135,15 +135,11 @@ object SyncMerges {
         return ShootoutCodec.encode(m.joined(base?.let { ShootoutCodec.decode(it.decodeToString()) }, t)).encodeToByteArray()
     }
 
-    /**
-     * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
-     * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
-     */
-    /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
     /** A guide's Editor Suggestions three ways, by suggestion; null when a side will not read ([BookSuggestions.merge]). */
     fun suggestions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? =
         BookSuggestions.merge(base?.decodeToString(), mine.decodeToString(), theirs.decodeToString())?.encodeToByteArray()
 
+    /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
     fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray {
         val (m, t) = mine.decodeToString() to theirs.decodeToString()
         // What this app does not read of it stays as it is, after what it does.
@@ -178,6 +174,10 @@ object SyncMerges {
         }
     }
 
+    /**
+     * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
+     * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
+     */
     fun predictions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray {
         val b = base?.let { Predictions.read(it.decodeToString()) }.orEmpty().associateBy { it.id }
         val m = Predictions.read(mine.decodeToString())

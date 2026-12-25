@@ -573,6 +573,9 @@ class NeueState(
     /** The index rail stays out: pinned, or on a touch screen, where nothing can reach for it. */
     val railPinned: Boolean get() = prefs.railPinned || touchFirst
 
+    /** Whether it stands there now: immersive mode puts even a pinned one away, to come out over the page. */
+    val indexStands: Boolean get() = railPinned && !immersive
+
     /** What the inspector is showing: the hover, else the selection. */
     val inspected: Card? get() = hovered ?: selection?.card
 
