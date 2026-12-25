@@ -160,6 +160,10 @@ impl Page for Builder {
             STANDING => app.run(DeskAction::Issues),
             SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
             NAME => {
+                // The bar stands clear of the drawer, which has the keys while it is open.
+                if app.dialog_is::<Legality>() {
+                    app.close_dialog();
+                }
                 app.builder.let_go_of_search();
                 self.writing = Some(Writing::new(NAME, &app.builder.name, false));
             }
