@@ -435,7 +435,8 @@ fn kept_work_is_what_was_kept() {
 fn a_root_cut_off_in_its_answer_is_cued_when_taken_up() {
     let calls = ChatTurn::new(Role::Assistant, vec![call("a", "calculate", &[])], 2);
     let whole = ChatTurn::new(Role::Assistant, vec![Part::of_text("Whole.")], 2);
-    for (last, resume, cues) in [(calls.clone(), true, 1), (whole, true, 0), (calls, false, 0)] {
+    let waits = (whole.clone(), false, 0);
+    for (last, resume, cues) in [(calls.clone(), true, 1), (whole, true, 0), (calls, false, 0), waits] {
         let mut room = Room::new();
         let hold = holding(&room);
         let profile = RunProfile { resume, ..preset(run_profile::OVERNIGHT) };
@@ -455,6 +456,10 @@ fn a_root_cut_off_in_its_answer_is_cued_when_taken_up() {
             thread::sleep(Duration::from_millis(1_700));
         }
         assert_eq!(held(&room.desk.cues).len(), cues, "{resume}");
+        if !resume {
+            // Its agent waits for the person's Go on, so it is not over, whatever its root had said.
+            assert_eq!(room.crews.resume("s", "t1"), None);
+        }
         old.stop("s");
         hold.stop();
     }

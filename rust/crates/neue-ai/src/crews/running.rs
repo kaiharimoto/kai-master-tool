@@ -207,6 +207,9 @@ pub(super) struct Shared {
     pub keeper: Keeper,
     /// Raised by [`Crews::forget`]: a crew or a task begun before it writes nothing after it.
     pub era: AtomicU64,
+    /// The folders of the conversations deleted since the app opened, and whose each is: nothing of a crew of theirs is written
+    /// or shown again.
+    pub gone: Mutex<BTreeMap<String, String>>,
     pub open: Mutex<BTreeMap<String, Open>>,
     /// Each conversation's crew as it stands, for the panel.
     pub shown: Mutex<BTreeMap<String, CrewSnapshot>>,
@@ -231,6 +234,15 @@ pub(super) struct Shared {
     pub full: Mutex<BTreeSet<String>>,
     /// `carryMemos`: what the supervisor remembers of each run's cues.
     pub memos: Mutex<BTreeMap<String, Memo>>,
+}
+
+impl Shared {
+    /// Whether `file` is of a crew whose conversation was deleted, and has not come back from a backup or another device.
+    pub fn is_gone(&self, file: &str) -> bool {
+        let of = |folder: &str| file.strip_prefix(folder).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        let whose = held(&self.gone).iter().find(|(folder, _)| of(folder)).map(|(_, whose)| whose.clone());
+        whose.is_some_and(|whose| !self.reviews.outside().is_kept(&whose))
+    }
 }
 
 impl std::fmt::Debug for Crews {
@@ -311,6 +323,9 @@ impl Hosting {
     /// `engine.entries.collect`: shown, its ends said, and once it is finished kept as history. On the files' thread.
     fn tell(&self, shared: &Shared) {
         self.telling.store(false, Ordering::SeqCst);
+        if shared.is_gone(&folder(&self.conversation)) {
+            return;
+        }
         if shared.era.load(Ordering::SeqCst) != self.era {
             // Forgotten while a task of it still worked: what that wrote meanwhile goes too, once the task has ended.
             if !held(&shared.open).contains_key(&self.conversation) {
@@ -430,7 +445,7 @@ impl Works for Host {
         let (hosting, keep) = (self.0.clone(), shared.clone());
         let tells = !self.0.telling.swap(true, Ordering::SeqCst);
         shared.keeper.put(move || {
-            if keep.era.load(Ordering::SeqCst) == hosting.era {
+            if keep.era.load(Ordering::SeqCst) == hosting.era && !keep.is_gone(&hosting.log) {
                 for line in lines {
                     if let Err(why) = keep.files.append(&hosting.log, &line) {
                         keep.app.event(&format!("crew {}: a line of its log was lost: {why}", hosting.conversation));
@@ -473,6 +488,7 @@ impl Crews {
             version: version.to_string(),
             keeper,
             era: AtomicU64::new(0),
+            gone: Mutex::default(),
             open: Mutex::default(),
             shown: Mutex::default(),
             bounds: Mutex::default(),

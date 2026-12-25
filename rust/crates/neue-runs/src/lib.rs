@@ -19,6 +19,8 @@ pub mod crews;
 mod crews_played_tests;
 #[cfg(not(target_os = "android"))]
 pub mod desk_crews;
+#[cfg(test)]
+mod evening_tests;
 mod learning;
 pub mod machine;
 mod model;

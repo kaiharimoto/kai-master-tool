@@ -285,7 +285,7 @@ const PINS: &[(&str, &[&str])] = &[
             "Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))",
             "brief, preset, RunBudget.CLOCK, (minutes ?: RunProfile.preset(preset).budget.minutes).toString(), \"\",",
             r#"if (preset == RunProfile.STUDY) " Open the deck in the builder first." else """#,
-            "ai.crews.working.takeIf { it.isNotEmpty() }?.let { w ->",
+            "inTheWay().takeIf { it.isNotEmpty() }?.let { w ->",
             "ai.startCrew(brief, profile, by = ASKER)",
             r#"const val ASKER = "operator:claude""#,
             r#"OperatorKeep.readFirst(setOf("crew:$conversation"), write.at, h.operator.calls())"#,

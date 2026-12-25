@@ -300,7 +300,7 @@ impl Crews {
     /// One that is waited for could not be written: its calls must not run, or taken up again it would run them twice.
     fn keep(&self, task: &Task, file: &str, turns: &[ChatTurn], era: u64, durable: bool) -> Result<(), String> {
         let shared = &self.0;
-        if shared.era.load(Ordering::SeqCst) != era || held(&shared.full).contains(file) {
+        if shared.era.load(Ordering::SeqCst) != era || held(&shared.full).contains(file) || shared.is_gone(file) {
             return Ok(());
         }
         let text = kotlinx::encode(&turns.to_vec(), &JSON).map_err(|why| why.what)?;
@@ -314,7 +314,7 @@ impl Crews {
         let done = Arc::new(Mutex::new(Ok(())));
         let how = done.clone();
         let write = move || {
-            if keep.era.load(Ordering::SeqCst) == era {
+            if keep.era.load(Ordering::SeqCst) == era && !keep.is_gone(&to) {
                 *held(&how) = keep.files.write(&to, Some(&text));
             }
         };

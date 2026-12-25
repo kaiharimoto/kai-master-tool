@@ -104,7 +104,7 @@ pub trait Engine: Send + Sync {
     fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
         Vec::new()
     }
-    /// The person deleted `conversation`: its crew's files go with it, but for the writes that wait.
+    /// The person deleted `conversation`: its crew stops, and its files go with it, but for the writes that wait.
     ///
     /// # Errors
     ///

@@ -496,7 +496,9 @@ impl page::Engine for Runs {
     }
 
     fn gone(&self, conversation: &str) -> Result<(), String> {
-        self.crews.reviews().gone(conversation)?;
+        // A save already on its way would bring the file back: the deletion goes in after it.
+        self.window.talks.delete(conversation);
+        self.crews.delete(conversation)?;
         self.window.beat.changed();
         Ok(())
     }
