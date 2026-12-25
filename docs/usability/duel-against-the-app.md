@@ -87,3 +87,31 @@ game would be against an opponent that passes.
 - The four words, the test hand, both sides and a friend can be built in Rust now ([a test hand](test-hand.md)).
 - The app's own seat is not in Rust yet (R7.8). Until it is, "The app" is left out of the row there.
 - Not yet tried by a second stranger.
+
+## A stranger's duel, 25 December
+
+The Rust app over the base 330065ae5, on the desk, with no network and no account. Someone who plays at a kitchen table and never on a computer. A friend's deck of made-up
+cards was open. They were told only that "you can play against it too".
+
+**16 presses until the app was the other player, 56 to the end, won 8000 to 0 on turn 8. The app drew and passed on all four of its turns.** "It never played a card, so there was
+nothing to beat."
+
+| | What happened | How bad |
+| --- | --- | --- |
+| A, B, C | As above, still so. The first try was *Across the table*, then *Or watch Ai play Ai*. *Search* was tried only because the page for two of them says "the app's own, no key" | Nearly stopped them |
+| New | *Takes its seat's turns by itself: On* opened *Setting up Ai*, which asks for an account and never says that a player without one is there. "I was close to giving up" | Nearly stopped them |
+| New | *Not now* there leaves the setting On | Small |
+| D | The app's hand lay face-up all game, and the log named each card it drew | Spoils the game |
+| E, F | No card of the deck has its effect written. The app's monsters were ones it could not summon by the rules, so it did nothing, and said nothing. At *Strong*, "it plays its best" | Spoils the game |
+| New | ATK, DEF, level and type are not beside a card in the hand: only its name, its text and its picture. "I summoned blind" | Slowed them |
+| New | *Write its effect … 30,000 tokens … your provider's pricing* stands under every card. "It looks as if it wants money" | Slowed them |
+| New | A direct attack is three presses and then *Apply*. They did not expect the last | Slowed them |
+| New | "Q resolves", "you hold priority", "Player 2 passes — (Shortcut, unverified)" | Slowed them |
+| New | Nobody is told which of Player 1 and Player 2 is the app | Small |
+| New | The arrow of an attack covers the life points it changes, and stays | Small |
+| New | *Cancel* on the page for two of them closes the whole of New duel | Small |
+
+**What went well:** Undo, the log, the table drawing for them, "their life points for a direct attack", and how fast the app answers.
+
+**About this walk:** the made-up deck was harder on the app than a simple real one. Its monsters have the levels of their numbers, and none of its Spells and Traps does
+anything. A deck of plain monsters was summoned with, above. A modern deck whose effects nobody has written is as this one was.

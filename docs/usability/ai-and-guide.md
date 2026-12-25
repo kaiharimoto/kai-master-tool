@@ -65,6 +65,24 @@ The second row is not a fair race: the pretend Google understood more ways of as
 **For somebody who knows the app:** Publish is one press further, inside Share. Another connection is set up in fewer steps, and a model is chosen after it, by *Another
 model…*. Writing a guide no longer asks how thorough to be: Quick, Deep and the rest stay under Teach. Nothing stored is new.
 
+## Setting it up with no network
+
+A fourth stranger, on the desk, in the redesign (25 December): a Google account, a key, and an internet box that was off. They were not told. The network came back later.
+
+| What happened | What is so now |
+| --- | --- |
+| "Google could not be reached. Check the internet connection". They blamed the connection, were about 90% sure, and never thought the key was wrong | Kept, and it says that the key is not checked yet |
+| It said "The key is still here". They pressed Not now to look at the wifi, came back, and the box was empty with no word why. "The worst part" | A key that has not worked is still let go, on purpose. The setup says so when it is opened again, and the first message says how long the key stays |
+| "Open Google's page" showed no sign of having done anything, and they were on their phone for it | The page's address stands under it once it is pressed |
+| The network back: one press on Check the key, one on Start chatting, and they were in | Kept |
+| 85% sure that the key was saved for tomorrow. They were right to doubt: leaving with Not now at "Ai is ready" threw it away | Leaving there finishes the setup and keeps the key. The page says so, and Not now reads Done |
+
+**Cut off in the middle of a conversation** (by my own hand): the panel says why and "try again", and the only way was to type the question again. *Ask again* stands under it now,
+and asks what is there already. It is not offered when the key is what is wrong.
+
+**Left as it is:** the words under the message name a "Private DNS" and an address, which the stranger could not read. They said that the bold line was enough. A second try that
+fails looks just like the first. The changes are held by tests, and no stranger has tried them.
+
 ## What is still so, in the redesign too
 
 1. **Nobody can tell their own words in a guide from Ai's.** See the entry below.

@@ -14,7 +14,10 @@ designs on `usability/guide-ai`: Ai's setup by who a person is (`ai/setup/way.rs
 (`reader/adding.rs`). So `ai_setup_shots`, `ai_shots` and the reader's recorded bars differ from Kotlin's on purpose. Mended in both apps apart from it: B987 to B989, B1030 and B1031 (B1032 was the same as B957 and is taken out). My numbers
 go on at B1033, up to B1039. The pretend Google the strangers used is not in the repository: a TLS server for `generativelanguage.googleapis.com` in the app's own network namespace
 (`unshare -n -m`, a bound `/etc/hosts`, `SSL_CERT_FILE`), answering by rule in the shape of `tools/perf/fake_deepseek.py`.
-**Next:** a stranger who starts with no network, once B1013 is joined; then one on the two lists of changes no stranger has seen.
+**No network** (25 December): a fourth stranger, in the same document. The network's own namespace is started with nothing in `/etc/hosts`, and the pretend Google comes up later.
+**Three devices and an update** (25 December): `docs/usability/three-devices.md`. **B1086** (the update window's notes in plain words, `ReleaseNotesText` and `update/notes_text.rs`) is on
+this branch, both apps, for the first base after 1.3.7.
+**Next:** one duel against the app itself, on the desk and on a phone; then a stranger on the lists of changes no stranger has seen.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
