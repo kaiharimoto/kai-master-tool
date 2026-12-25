@@ -1459,3 +1459,21 @@ fn what_the_kotlin_app_agreed_is_taken_over_as_sync_is_opened() {
         assert_eq!(root.read("sync/library.txt").is_ok(), taken, "marked as this library's");
     }
 }
+
+/// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.
+#[test]
+fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
+    let pair = Pair::new();
+    let at = "duel/replays/r.json";
+    pair.desk.write(at, r#"{"by":"one"}"#);
+    pair.settle();
+    let path = pair.desk.root.file_path(at).expect("its place");
+    let time = std::fs::metadata(&path).and_then(|of| of.modified()).expect("a time");
+    pair.desk.write(at, r#"{"by":"two"}"#);
+    std::fs::File::options().write(true).open(&path).and_then(|file| file.set_modified(time)).expect("the same time");
+    pair.phone.write(at, r#"{"by":"theirs"}"#);
+    pair.sync(&pair.phone);
+    assert_eq!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string(), window::MOVED);
+    assert_eq!(pair.desk.read(at).as_deref(), Some(r#"{"by":"two"}"#));
+    pair.settle();
+}
