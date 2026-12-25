@@ -90,8 +90,8 @@ private val PHASE_SHORT = mapOf(
  */
 @Composable
 fun ScoreColumn(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
-    // Watching Ai vs Ai the life points are read, never changed (the design review, finding 1): no pad, no pointer.
-    val watching = duels.spectating
+    // Watching Ai vs Ai or a room, the life points are read, never changed (the design review, finding 1): no pad, no pointer.
+    val watching = duels.looksOn
     l.score.forEach { (seat, slot) ->
         val st = s.seats[seat]
         val turn = s.active == seat
@@ -155,8 +155,8 @@ private fun Modifier.unbounded(): Modifier = wrapContentWidth(Alignment.Start, u
  */
 @Composable
 fun PhaseStrip(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
-    // Watching Ai vs Ai the phases are the players' (the design review, finding 1): quiet, no pointer, no press.
-    val watching = duels.spectating
+    // Watching Ai vs Ai or a room, the phases are the players' (the design review, finding 1): quiet, no pointer, no press.
+    val watching = duels.looksOn
     fun Modifier.acts(caption: String, onClick: () -> Unit): Modifier = if (watching) this else cursorPointer(caption = caption).muClickable(onClick = onClick)
     var menuAt by remember { mutableStateOf(Offset.Zero) }
     l.phaseBoxes().forEach { b ->
@@ -428,7 +428,8 @@ data class VerbMenu(val uid: Int, val verbs: List<DuelVerb>, val mine: Boolean) 
 }
 
 fun verbMenu(duels: Duels, s: DuelState, uid: Int, playsBoth: Boolean): VerbMenu? {
-    if (uid !in s.cards) return null
+    // Whoever watches a room has no moves there (B1145).
+    if (uid !in s.cards || duels.network.watching) return null
     val actor = duels.seatFor(uid)
     val inStrip = duels.strip?.let { (seat, kind) -> s.placeOf(uid).let { it is Place.Pile && it.seat == seat && it.kind == kind } } == true
     // Another seat's open pile is for pointing at, unless the person plays both seats (1.0.86).
@@ -463,15 +464,17 @@ fun runVerbItem(duels: Duels, menu: VerbMenu, i: Int) {
 fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>, playsBoth: Boolean) {
     val uid = duels.inspected?.takeIf { it in s.cards } ?: return
     val f = frames.firstOrNull { it.uid == uid && it.shown } ?: return
-    val menu = verbMenu(duels, s, uid, playsBoth) ?: return
-    val cursor = duels.verbCursor?.coerceIn(0, menu.size - 1)
+    val menu = verbMenu(duels, s, uid, playsBoth)
+    val touch = LocalTouchFirst.current
+    val reads = touch && l.drawers && (menu != null || duels.network.watching)
+    if (menu == null && !reads) return
+    val cursor = menu?.let { duels.verbCursor?.coerceIn(0, it.size - 1) }
     val turned = f.rotation % 180f != 0f
     val vw = if (turned) f.h else f.w
     val vh = if (turned) f.w else f.h
     val anchor = com.kaiharimoto.mastertool.core.layout.Slot(f.centerX - vw / 2f, f.centerY - vh / 2f, vw, vh)
     val inHand = s.placeOf(uid).let { it is Place.Pile && it.kind == PileKind.HAND }
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val touch = LocalTouchFirst.current
     // Another card's menu begins at its top, whatever this one was scrolled to (B239).
     val scroll = remember(uid) { ScrollState(0) }
     androidx.compose.ui.layout.Layout(
@@ -484,17 +487,17 @@ fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>
             ) {
                 // Upright on a phone the inspector is a drawer, and a finger had no way to it from the card (2026-10, the
                 // red team): Read it opens it, as Table ▾ › The card does.
-                if (touch && l.drawers) VerbChip("Read it", modifier = Modifier.fillMaxWidth()) {
+                if (reads) VerbChip("Read it", modifier = Modifier.fillMaxWidth()) {
                     duels.drawer = "card"
                     // Put away behind it: the drawer shut, the next tap would press one of its verbs (B1034).
                     duels.verbStrip = false
                 }
-                menu.verbs.forEachIndexed { i, v ->
+                menu?.verbs?.forEachIndexed { i, v ->
                     val key = VERB_KEYS[v]?.let { DeskShortcuts.chordFor(it) }?.let(DeskShortcuts::kbd)
                     VerbChip(verbWords(v, s), key, strong = if (cursor == null) i == 0 else i == cursor, modifier = Modifier.fillMaxWidth()) { runVerbItem(duels, menu, i) }
                 }
                 // A finger has no Alt click: the row is its only way to point.
-                VerbChip("Point at it", if (touch) null else "Alt click", strong = cursor == menu.verbs.size, modifier = Modifier.fillMaxWidth()) { runVerbItem(duels, menu, menu.verbs.size) }
+                if (menu != null) VerbChip("Point at it", if (touch) null else "Alt click", strong = cursor == menu.verbs.size, modifier = Modifier.fillMaxWidth()) { runVerbItem(duels, menu, menu.verbs.size) }
                 if (cursor != null) Keys("↑ ↓ choose · Enter · Esc", Modifier.padding(horizontal = 8.dp))
             }
         },
