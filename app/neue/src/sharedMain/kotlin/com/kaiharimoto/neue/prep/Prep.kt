@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.mastertool.core.prep.DrillStat
+import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.PrepProfile
@@ -37,10 +38,20 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     /** The page's tab, kept for the app's lifetime (and set by the studio's `--prep-tab`). */
     var tab by mutableStateOf(PrepTab.PLAN)
 
+    /** Whether the stored document is being read, and what was changed meanwhile: put with it, never in its place (B502). */
+    private var reading = false
+    private var early: PrepDoc? = null
+
     fun load() {
+        reading = true
         scope.launch {
-            doc = deps.preferencesRepository.loadPrep()
+            val stored = KeepTrying.read("events and games") { deps.preferencesRepository.loadPrep() }
+            val made = early
+            early = null
+            reading = false
+            doc = stored
             loaded = true
+            if (made != null) commit(PrepCodec.over(stored, made))
         }
     }
 
@@ -57,6 +68,10 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
      */
     fun commit(next: PrepDoc, typing: Boolean = false) {
         doc = next
+        if (reading) {
+            early = next
+            return
+        }
         pending = next
         saveJob?.cancel()
         saveJob = scope.launch {
