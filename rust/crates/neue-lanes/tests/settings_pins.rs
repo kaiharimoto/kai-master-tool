@@ -319,7 +319,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "maximised = placement == WindowPlacement.Maximized,",
             "val borderless = Platform.os == DesktopOs.WINDOWS",
             "if (!borderless && last == WindowPlacement.Fullscreen && placement != WindowPlacement.Fullscreen && h.neue.immersive) {",
-            "window.minimumSize = Dimension(1024, 680)",
+            "window.minimumSize = Dimension(least.toInt(), short.toInt())",
             "onCloseRequest = {",
         ],
     ),
