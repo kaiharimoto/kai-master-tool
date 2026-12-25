@@ -57,6 +57,10 @@ pub mod names;
 
 use lexical::{Lexical, fold};
 
+/// Whether this was built for other crates' tests (the `testing` feature): a data folder outside the system's temporary one is
+/// then refused, so an app built so opens nobody's data. The apps refuse to be built so for a release.
+pub const FOR_TESTS: bool = cfg!(feature = "testing");
+
 /// `Sync.STORE_MARK`: the file in a folder of this device's that says which folder sync last agreed with. It never travels, and whoever
 /// empties the folder leaves it.
 pub const STORE_MARK: &str = ".agreed";

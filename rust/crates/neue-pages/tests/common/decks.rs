@@ -462,6 +462,7 @@ impl Shot {
     }
 
     /// The same without what `flag` puts over it.
+    #[must_use]
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
         let args = self.args.iter().filter(|arg| !arg.starts_with(&flag)).cloned().collect();
