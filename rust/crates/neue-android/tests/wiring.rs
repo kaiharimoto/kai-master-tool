@@ -167,6 +167,9 @@ fn the_logs_first_line_says_the_version() {
 #[test]
 fn android_lays_no_mark_of_its_own_over_the_page() {
     let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
-    let made = java.split("super.onCreate(savedInstanceState);\n        // The page is one view").nth(1).expect("once it is made");
+    let made = java
+        .split("super.onCreate(savedInstanceState);\n        // The page is one view")
+        .nth(1)
+        .expect("once it is made");
     assert!(made.contains("mSurfaceView.setDefaultFocusHighlightEnabled(false);"));
 }
