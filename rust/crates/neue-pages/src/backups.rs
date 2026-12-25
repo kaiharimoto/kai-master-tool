@@ -601,10 +601,10 @@ fn cut_off_words(recovered: usize, unrecovered: usize) -> String {
     let there = match recovered {
         0 => String::new(),
         1 => format!(
-            " One file was cut off while it was being saved and is not in its place: what was to be saved is in the {at} folder."
+            " One file was cut off while it was being saved and is not in its place: what was written of it is in the {at} folder."
         ),
         many => format!(
-            " {many} files were cut off while they were being saved and are not in their places: what was to be saved is in the \
+            " {many} files were cut off while they were being saved and are not in their places: what was written of them is in the \
              {at} folder."
         ),
     };
@@ -995,7 +995,7 @@ mod tests {
         assert_eq!(cut_off_words(0, 0), "");
         assert_eq!(
             cut_off_words(1, 0),
-            " One file was cut off while it was being saved and is not in its place: what was to be saved is in the \
+            " One file was cut off while it was being saved and is not in its place: what was written of it is in the \
              recovered/cut-off folder."
         );
         let three = cut_off_words(3, 0);
