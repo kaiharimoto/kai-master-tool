@@ -232,6 +232,8 @@ pub struct Host {
     hold: Option<neue_profile::lock::Hold>,
     /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
     copied: Option<guard::Copied>,
+    /// What the last run left to be said ([`Host::restarted`]).
+    left: Option<guard::Left>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -334,6 +336,7 @@ impl Host {
             looked: Instant::now(),
             hold: None,
             copied: None,
+            left: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -1548,6 +1551,9 @@ impl Host {
         }
         // Under the companion nothing of the window's own is looked at.
         let open = self.companion.is_none();
+        if open {
+            self.say_what_was_left();
+        }
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();

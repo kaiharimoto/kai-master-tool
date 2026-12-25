@@ -18,6 +18,7 @@ use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
+use neue_core::ydk::file_names;
 use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
@@ -328,10 +329,9 @@ impl Host {
             return Some((last.file.clone(), false));
         }
         root.create_dir(RECOVERED).ok()?;
-        let plain = |c: &char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '.' | '-');
-        let own: String = called.chars().filter(plain).collect();
-        let own = if kotlin::is_blank(&own) { "deck".to_string() } else { own };
-        let file = [own.as_str(), "deck"]
+        // Its own name, in whatever letters: the deck is called by it again.
+        let own = file_names::safe(&format!("{called}.ydkx"));
+        let file = [own.strip_suffix(".ydkx").unwrap_or("deck"), "deck"]
             .into_iter()
             .map(|name| format!("{name} {stamp}.ydkx"))
             .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())?;
@@ -339,18 +339,46 @@ impl Host {
         Some((file, true))
     }
 
-    /// What the last run left for this one, said once (`restartedNote`), with the deck it kept a copy of offered beside it.
+    /// What the last run left for this one (`sayWhatWasLeft`), with the deck it kept a copy of offered beside it.
     pub fn restarted(&mut self, root: &DataRoot) {
         let Ok(bytes) = root.read(MARKER) else { return };
-        let _ = root.remove_file(MARKER);
-        let words = String::from_utf8_lossy(&bytes).into_owned();
-        let note = match copy_named(&words).map(str::to_string) {
-            Some(file) => Note::new(words).with("Open", move |app| open_copy(app, &file)).lasting(60_000),
-            None => Note::new(words).lasting(20_000),
-        };
-        self.app.notes.say(note);
-        self.invalidate();
+        self.left =
+            Some(Left { words: String::from_utf8_lossy(&bytes).into_owned(), root: root.clone(), stands: false });
+        self.say_what_was_left();
     }
+
+    /// It is said until it was answered or has run out, and only then let go of: there is one place for a note, and another's (a
+    /// crash's, say) takes it. Then it waits for that one to go and is said again; an app closed meanwhile says it at the next start.
+    pub(crate) fn say_what_was_left(&mut self) {
+        let Some(left) = &mut self.left else { return };
+        match self.app.notes.said() {
+            Some(note) => left.stands = note.words() == left.words,
+            None if left.stands => {
+                // Unless this run has left a word of its own since.
+                if left.root.read(MARKER).is_ok_and(|now| now == left.words.as_bytes()) {
+                    let _ = left.root.remove_file(MARKER);
+                }
+                self.left = None;
+            }
+            None => {
+                let note = Note::new(left.words.clone());
+                let note = match copy_named(&left.words).map(str::to_string) {
+                    Some(file) => note.with("Open", move |app| open_copy(app, &file)).lasting(60_000),
+                    None => note.lasting(20_000),
+                };
+                left.stands = true;
+                self.app.notes.say(note);
+                self.invalidate();
+            }
+        }
+    }
+}
+
+/// What the last run left to be said, where it lies, and whether it stands in the window now.
+pub(crate) struct Left {
+    words: String,
+    root: DataRoot,
+    stands: bool,
 }
 
 /// The deck copied last: what it held, what it was called, and its file.
