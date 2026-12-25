@@ -112,10 +112,18 @@ impl Reviews {
     /// The writes of `of` written down as `text`.
     fn put(&self, of: &str, text: &str) -> Result<(), String> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&safe_id(of));
-        self.files.write(&core::path(of), Some(text))?;
+        let mark = mark(of);
         // A deleted conversation's stays for as long as one write of it waits ([`Reviews::gone`]), and goes with the last.
-        if matches!(core::left(Some(text)), Ok(None)) && self.files.size(&mark(of)).is_some() {
-            self.files.remove_folder(&folder(of));
+        if self.outside.is_ended(of) || (self.files.size(&mark).is_some() && !self.outside.is_kept(of)) {
+            match core::left(Some(text)).map_err(|why| why.what)? {
+                None => self.files.remove_folder(&folder(of)),
+                Some(left) => {
+                    self.files.write(&mark, Some("{}"))?;
+                    self.files.write(&core::path(of), Some(&left))?;
+                }
+            }
+        } else {
+            self.files.write(&core::path(of), Some(text))?;
         }
         self.revision.fetch_add(1, Ordering::AcqRel);
         Ok(())
@@ -123,22 +131,19 @@ impl Reviews {
 
     /// Whether `conversation` is kept nowhere any more, by the person's Delete here or on another device.
     fn deleted(&self, conversation: &str) -> bool {
-        if self.files.size(&mark(conversation)).is_some() {
-            return true;
-        }
-        let kept = self.files.size(&format!("sessions/{}.json", safe_id(conversation)));
-        kept.is_none() && !self.outside.is_here(conversation)
+        !self.outside.is_here(conversation) && !self.outside.is_kept(conversation)
     }
 
     /// `gone(conversation)`, and what `AiFiles.deleteSession` does of its crew: it was deleted here, and all of its crew's goes
-    /// with it but the writes that wait for the person's Keep: what they put in Ai's knowledge stands there still.
+    /// with it but the writes that wait for the person's Keep: what they put in Ai's knowledge stands there still. What its
+    /// tasks read from outside is remembered while the app runs.
     ///
     /// # Errors
     ///
     /// What waits could not be written down: its record stays whole.
     pub fn gone(&self, conversation: &str) -> Result<(), String> {
         let _turn = self.turn();
-        self.outside.not_here(conversation);
+        self.outside.ends(conversation);
         self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&safe_id(conversation));
         let (folder, path) = (folder(conversation), core::path(conversation));
         let was = kept(&*self.files, &path);
