@@ -769,7 +769,10 @@ impl Page for GuestPage {
         // What a soft keyboard leaves of the page; the table keeps its place under it, and its log's box stands over it.
         let covered = if Self::at_table(app) { 0 } else { app.ime.clamp(0, room.height) };
         let room = Room { height: room.height - covered, ..room };
+        let short = covered > 0 && guest.stage == Stage::In && guest.screen == Screen::Decks;
+        let looked_for = if short { guest.decks.looked_for(kit, app, room) } else { None };
         let held = match &guest.stage {
+            _ if looked_for.is_some() => looked_for.unwrap_or_else(Node::space),
             Stage::Checking => Node::space(),
             Stage::Loading(what) => middle(kit.working(what, None)),
             Stage::Passcode | Stage::Name => guest.asking(kit, room),
