@@ -11,6 +11,7 @@ use common::mapper::{
     DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, asked, asking, came, folder, mapper, on, opened, over, over_with,
     said, until,
 };
+use common::place::{meets, synced};
 use common::window::Window;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::kit;
@@ -462,6 +463,34 @@ fn a_deck_deleted_takes_its_folder_and_its_run_with_it() {
     let left: Vec<_> =
         std::fs::read_dir(folder(&w)).map(|d| d.flatten().map(|f| f.path()).collect()).unwrap_or_default();
     assert!(left.is_empty(), "the run wrote nothing after: {left:?}");
+}
+
+/// A sync only takes the deck out of the library: a run of it goes on, and what it writes goes as it ends (B352).
+#[test]
+fn a_run_whose_deck_another_device_deleted_leaves_nothing() {
+    let place = tempfile::tempdir().expect("a folder");
+    let mut w = desk();
+    let deck = app(&mut w).builder.deck.clone();
+    let library = app(&mut w).library.as_ref().expect("a library");
+    neue_store::decks::save(library, DECK, "Example Scouts", &deck, None, "", 1).expect("kept");
+    meets(app(&mut w), "Desk", place.path());
+    let mut other = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let theirs = &mut other.hands.app;
+    meets(theirs, "Phone", place.path());
+    assert!(on(&mut w, |m, app, deck| m.start_hands(app, deck, 60, true)));
+    let library = theirs.library.as_ref().expect("a library");
+    assert!(neue_store::decks::by_id(library, DECK).expect("asked").is_some(), "it came across");
+    neue_store::decks::delete(library, DECK).expect("deleted");
+    neue_pages::sync::sync_now(theirs);
+    synced(theirs);
+    neue_pages::sync::sync_now(app(&mut w));
+    synced(app(&mut w));
+    assert_eq!(mapper(&w).running().map(|r| r.kind), Some(Kind::Hands), "it is still at it");
+    over_with(&mut w);
+    w.settled();
+    let left: Vec<_> =
+        std::fs::read_dir(folder(&w)).map(|d| d.flatten().map(|f| f.path()).collect()).unwrap_or_default();
+    assert!(left.is_empty() && mapper(&w).deck_id().is_none(), "{left:?}");
 }
 
 #[test]
