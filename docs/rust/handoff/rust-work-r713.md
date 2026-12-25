@@ -174,3 +174,12 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   A document in the Kotlin test goes through `stored("<what reads it>", …)`. Its real cards' names were made up on the way.
 - **`tools/rewrite/after-the-switch.sh`** takes the Kotlin app out, once, and commits nothing. It stops where the tree is not as it was
   written for, so a test that comes to read `app/` by then has to be added to it. `git worktree add` is the way to try it.
+- **`docs/rust/start/workflows.md`**: each workflow that goes and what guards its work afterwards, with what nothing guards yet marked
+  "Owed"; the two release roads; `CLAUDE.md`'s sentences that become untrue. **`areas/decisions.md`** has the decisions no test holds.
+- **`cargo xtask kept <tag>…`** holds what this tree stores to what a release stored. **`cargo xtask update-scripts <folder>`** writes the
+  update scripts as Kotlin's exporter did, for their trials on Windows and a Mac.
+- **Tried in a worktree of its own, 25 December**: clippy over the workspace, the formatting, the notices, the tests of `xtask`,
+  `neue-store`'s `homes` and `old_shapes`, and every test of `neue-pages`. Red there as here, and of the base: `guest_law` (five calls of
+  the shell's), and `crews_law` (`neue-runs/src/crews_played_tests.rs` is not on its list). `neue-profile`'s
+  `a_test_can_open_only_a_scratch_folder` fails in a worktree beneath `/tmp`, where no folder is outside the temporary one.
+  Not run: Android's lint, the rest of the workspace's tests, Windows, a Mac, or any workflow.

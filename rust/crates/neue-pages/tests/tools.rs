@@ -866,3 +866,14 @@ fn the_world() {
 fn ais_own_code() {
     held("code");
 }
+
+/// A run under a millisecond is kept without its time, and reads as any other.
+#[test]
+fn how_quick_a_run_was_is_no_difference() {
+    let mut same = Same::new("2026-01-01".to_string(), Vec::new());
+    let mut read = |fields: &str| same.text(&format!("{{\"run\":{{{fields}}}}}"));
+    assert_eq!(read(""), read("\"ms\":7"));
+    assert_eq!(read(r#""path":"a.js","out":"1""#), read(r#""path":"a.js","ms":12,"out":"1""#));
+    assert_eq!(read(r#""path":"a.js","ok":false,"err":"no""#), read(r#""path":"a.js","ok":false,"ms":3,"err":"no""#));
+    assert_ne!(read(r#""ok":false"#), read(""), "what else is said of it still counts");
+}

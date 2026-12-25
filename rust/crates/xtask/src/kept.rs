@@ -232,7 +232,9 @@ kotlinx_class! {
     fn this_tree_reads_what_it_stores() {
         let text = fs::read_to_string(repository().join(DECLARED)).expect("the declarations");
         let here = declared(&text).expect("read");
-        assert_eq!(here.classes.values().map(BTreeMap::len).sum::<usize>(), text.matches("\" => pub ").count());
+        let code = text.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with("//"));
+        let fields = code.filter(|line| line.contains("\" => pub ")).count();
+        assert_eq!(here.classes.values().map(BTreeMap::len).sum::<usize>(), fields);
         assert!(lost(&here, &here).is_empty());
     }
 }
