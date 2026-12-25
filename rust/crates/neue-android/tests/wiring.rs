@@ -297,3 +297,27 @@ fn an_update_is_handed_to_android_only_once_everything_is_kept() {
     assert_eq!(asks.matches("host.before_the_installer(); ask(app, what::INSTALL, &name, from);").count(), 1);
     assert_eq!(asks.matches("ask(app, what::INSTALL").count(), 1, "by no other way");
 }
+
+/// Android 16 sends no key for Back: the activity asks for it beforehand, only while the app has something to close, and Rust is told
+/// of the press by a way of its own. Kotlin's `MainActivity` has a callback for the same.
+#[test]
+fn back_is_asked_for_where_no_key_says_it() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "getOnBackPressedDispatcher().addCallback(this, takesBack);",
+        "new OnBackPressedCallback(false) { @Override public void handleOnBackPressed() { backPressed(); } };",
+        "case BACK: takesBack.setEnabled(\"on\".equals(first)); break;",
+        "takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed();",
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+    let shell = shell();
+    let at = |line: &str| shell.find(line).expect(line);
+    // What was pressed closes something first, and only then is Java told whether there is more to close.
+    assert!(at("if platform::BACK_PRESSED.swap(false, Ordering::SeqCst) { self.back(); }") < at("self.follow_back();"));
+    assert_eq!(
+        shell.matches("asks::ask(&self.app, what::BACK, if takes { \"on\" } else { \"off\" }, \"\");").count(),
+        1
+    );
+}
