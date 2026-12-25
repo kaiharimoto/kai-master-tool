@@ -204,7 +204,8 @@ internal object TestHolders {
         )
         builder.start()
         h.webs.load()
-        runBlocking { withTimeout(10_000) { while (builder.index.size < (cards?.size ?: 7)) delay(20) } }
+        // The webs too: one made before they were read is put away by what was read.
+        runBlocking { withTimeout(10_000) { while (builder.index.size < (cards?.size ?: 7) || !h.webs.loaded) delay(20) } }
         return h
     }
 
