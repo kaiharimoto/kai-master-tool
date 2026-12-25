@@ -227,6 +227,7 @@ fn a_web_s_notes_and_a_guide_s_chapters_are_reviewed_too() {
     put(&w, "webs/w1.md", b"- One\n- Two\n");
     put(&w, "guides/d9.book.json", book(&["first", "third"]).as_bytes());
     press(&mut w, "ai:finish");
+    assert!(w.says("Deleted deck \u{b7} d9 \u{b7} the player's guide"), "{:?}", w.said());
     assert!(w.says("Web: w1.md") && w.says("Two") && w.mentions("third") && w.mentions("second"), "{:?}", w.said());
     press(&mut w, "ai:review:undo-all");
     assert_eq!(get(&w, "webs/w1.md").as_deref(), Some("- One\n"));

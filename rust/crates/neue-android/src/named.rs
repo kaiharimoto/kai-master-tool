@@ -9,7 +9,8 @@ use neue_host::Host;
 use crate::spoken;
 
 /// What a press's or a place's name begins with, of those a walk has a use for.
-const NAMED: [&str; 20] = [
+const NAMED: [&str; 21] = [
+    "chessy:takeover:",
     "field:",
     "dock:",
     "action:",

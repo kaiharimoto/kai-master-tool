@@ -369,6 +369,9 @@ kotlinx_class! {
         /// Who spoke a user turn when it was not the person ([`operator_words::BY`] for Claude at the desk); empty
         /// for the person, and left out when empty.
         "by" never => pub by: String = String::new(),
+        /// A command-line app has begun on this message: its own conversation holds it, and it may have carried it out, so it is
+        /// never sent to it again. Written only when so.
+        "taken" never => pub taken: bool = false,
     }
 }
 
@@ -376,7 +379,16 @@ impl ChatTurn {
     /// `ChatTurn(role, parts, at)`, the provider's fields and the speaker at their defaults.
     #[must_use]
     pub fn new(role: Role, parts: Vec<Part>, at: i64) -> Self {
-        Self { role, parts, at, wire_from: String::new(), reasoning: None, extra: None, by: String::new() }
+        Self {
+            role,
+            parts,
+            at,
+            wire_from: String::new(),
+            reasoning: None,
+            extra: None,
+            by: String::new(),
+            taken: false,
+        }
     }
 
     /// `ChatTurn.user(text, context, at, images)`.

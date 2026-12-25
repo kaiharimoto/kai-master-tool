@@ -225,9 +225,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-catalogue",
         file: BRAIN,
-        from: "on ${LineReach.HANDS} real ",
-        to: "on 40 real ",
-        what: "Kotlin's unfilled template filled as a careful port would expect it to be",
+        from: "on 40 real ",
+        to: "on ${LineReach.HANDS} real ",
+        what: "the name of a number told to Ai where the number should stand",
     },
     Mutant {
         lane: "ai-catalogue",
@@ -1870,23 +1870,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-prompt",
         file: KOTLIN_RS,
-        from: "    let indent = |line: &str| line.chars().take_while(|c| is_whitespace_char(*c)).count();",
-        to: "    let indent = |line: &str| line.chars().take_while(|c| *c == ' ' || *c == '\\t').count();",
-        what: "only spaces and tabs counted as indent",
-    },
-    Mutant {
-        lane: "ai-prompt",
-        file: KOTLIN_RS,
         from: "    let common = all.iter().filter(|l| !is_blank(l)).map(|l| indent(l)).min().unwrap_or(0);",
         to: "    let common = all.iter().map(|l| indent(l)).min().unwrap_or(0);",
         what: "the indent counted over blank lines too",
-    },
-    Mutant {
-        lane: "ai-prompt",
-        file: KOTLIN_RS,
-        from: "        .filter(|(i, l)| !((*i == 0 || *i == last) && is_blank(l)))",
-        to: "        .filter(|(_, l)| !is_blank(l))",
-        what: "every blank line dropped, not only the first and last",
     },
     // ---- ai-words -----------------------------------------------------------------------------------------------------
     Mutant {
@@ -2113,5 +2099,47 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        || (a == 169 && b == 254)",
         to: "        || (a == 169 && b == 254 && ipv4(host).is_some_and(|parts| parts[2] == 0))",
         what: "a link-local address refused past its first block",
+    },
+    Mutant {
+        lane: "ai-evidence",
+        file: EVIDENCE,
+        from: "rsplit_once(\"\\nCountdown:\\n\")",
+        to: "split_once(\"\\nCountdown:\\n\")",
+        what: "a note that writes a countdown of its own believed",
+    },
+    Mutant {
+        lane: "ai-evidence",
+        file: EVIDENCE,
+        from: ".filter(|l| !l.starts_with(\"At the event: \"))",
+        to: "",
+        what: "an opponent's name taken for a number worked out",
+    },
+    Mutant {
+        lane: "ai-memory",
+        file: QUERY,
+        from: "let at = context_windows::place_in(&m.entry, at);",
+        to: "",
+        what: "an excerpt cut where the lower case has the words",
+    },
+    Mutant {
+        lane: "ai-memory",
+        file: WINDOWS,
+        from: "if lower > at {",
+        to: "if lower >= at {",
+        what: "a find placed a letter early",
+    },
+    Mutant {
+        lane: "ai-evidence",
+        file: EVIDENCE,
+        from: "r\"claims \\d{1,3} %\"",
+        to: "r\"claims \\d{1,2} %\"",
+        what: "a claim of every game taken for what the check found",
+    },
+    Mutant {
+        lane: "ai-evidence",
+        file: EVIDENCE,
+        from: "rated.sort_by_key(|name| std::cmp::Reverse(kotlin::length(name)));",
+        to: "",
+        what: "a name found inside another first",
     },
 ];

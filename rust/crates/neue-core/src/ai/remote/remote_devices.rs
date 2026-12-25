@@ -74,10 +74,10 @@ pub fn of<'a>(list: &'a [RemoteDevice], fingerprint: &str) -> Option<&'a RemoteD
     list.iter().find(|d| d.fingerprint == shown)
 }
 
-/// `RemoteDevices.logLine(device, accepted, why)`: never a key.
+/// `RemoteDevices.logLine(device, accepted, why)`: never a key, nor the name its owner gave the phone.
 #[must_use]
 pub fn log_line(device: Option<&RemoteDevice>, accepted: bool, why: &str) -> String {
-    let name = device.map_or("an unknown phone", |d| d.name.as_str());
+    let name = if device.is_some() { "a paired phone" } else { "an unknown phone" };
     let came = if accepted { "accepted" } else { "refused" };
     let why = if kotlin::is_blank(why) { String::new() } else { format!(" ({why})") };
     format!("Remote: {name}: {came}{why}")

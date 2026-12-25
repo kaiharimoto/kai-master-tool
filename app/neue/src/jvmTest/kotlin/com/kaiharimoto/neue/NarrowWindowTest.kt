@@ -26,6 +26,17 @@ import com.kaiharimoto.neue.builder.BuilderPage
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.pages.PageHeader
+import com.kaiharimoto.neue.pages.BoardGroups
+import com.kaiharimoto.mastertool.core.layout.GroupArrangement
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.DeckGroup
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.height
+import com.kaiharimoto.mastertool.core.siding.Turn
+import com.kaiharimoto.mastertool.core.siding.SidePlan
+import com.kaiharimoto.neue.shootout.HandCard
+import com.kaiharimoto.neue.pages.TagWords
+import com.kaiharimoto.neue.pages.SidingBoard
 import com.kaiharimoto.neue.shell.BarSlot
 import com.kaiharimoto.neue.shell.LocalBarSlot
 import com.kaiharimoto.neue.shell.TitleBar
@@ -127,5 +138,42 @@ class NarrowWindowTest {
             }
         })
         whole("Picture", "Speak", "Talk", "Queue", "Stop")
+    }
+
+    @Test
+    fun aDecksLastTagIsWhole() = runComposeUiTest {
+        val tags = listOf("Made-up archetype", "Made-up others", "Fusion", "Xyz", "Monster-heavy")
+        // The tags' column of a row, in a window of any width.
+        setContent(window { Box(Modifier.width(((wide.intValue - 400) / 2).dp)) { TagWords(tags, null) {} } })
+        whole(*tags.toTypedArray())
+    }
+
+    @Test
+    fun theSideDeckSaysHowManyItHasBesideTheBoard() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        val deck = Deck(main = List(40) { CardId(14558127) }, extra = List(15) { CardId(86066372) }, side = List(14) { CardId(12580477) } + CardId(86066372))
+        waitUntil(timeoutMillis = 5_000) { h.builder.index.byId(CardId(86066372)) != null }
+        val tall = mutableIntStateOf(560)
+        // With the groups' switches, as on the page: they take all that the Main Deck's heading has.
+        val groups = BoardGroups(DeckGroups(listOf(DeckGroup("g", "Starters", 0, 0)), mapOf(CardId(14558127) to "g")), false, GroupArrangement.FITTED, {}, {})
+        setContent(window { Box(Modifier.height(tall.intValue.dp)) { SidingBoard(deck, SidePlan(), Turn.FIRST, h.builder, true, {}, fit = true, grouping = groups) {} } })
+        for (size in listOf(1f, 1.3f)) for (high in listOf(220, 260, 300, 560)) for (dp in 580..1_300 step 24) {
+            runOnIdle { letters.floatValue = size; tall.intValue = high; wide.intValue = dp }
+            waitForIdle()
+            val counts = onAllNodesWithText("15").fetchSemanticsNodes().map { it.size.width * 2 }
+            assertTrue(counts.size == 2 && counts.all { it >= 11 * size }, "$dp by $high dp, letters $size: $counts")
+        }
+    }
+
+    @Test
+    fun aCardsGroupIsAsTallAsItsLetters() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        setContent(window { HandCard(h, 14558127, 88.dp, role = "Openers") })
+        for (size in listOf(1f, 1.3f)) {
+            runOnIdle { letters.floatValue = size }
+            waitForIdle()
+            val tall = onNodeWithText("Openers").getUnclippedBoundsInRoot().height.value
+            assertTrue(tall >= 13.5f * size, "letters $size: $tall")
+        }
     }
 }

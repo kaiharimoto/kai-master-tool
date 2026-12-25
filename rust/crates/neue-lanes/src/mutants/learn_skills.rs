@@ -62,6 +62,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-skills",
         file: SKILLS,
+        from: " && path.len() > \"skills//SKILL.md\".len()",
+        to: "",
+        what: "a file with no folder of its own taken for a skill",
+    },
+    Mutant {
+        lane: "ai-skills",
+        file: SKILLS,
         from: "\"[^a-z0-9]+\"",
         to: "\"[^a-z0-9]\"",
         what: "two dashes for two spaces",

@@ -35,7 +35,7 @@ mod tests {
             std::fs::read_to_string(format!("{folder}{name}")).expect("the Java layer")
         };
         let (takes, video) = (read("Takes.java"), read("TakeVideo.java"));
-        let kinds: [(&str, Is); 8] = [
+        let kinds: [(&str, Is); 9] = [
             ("NAMES", |told| matches!(told, Told::Names(_))),
             ("OPEN", |told| matches!(told, Told::Open(..))),
             ("FAILED", |told| matches!(told, Told::Failed(_))),
@@ -44,6 +44,7 @@ mod tests {
             ("SIZE", |told| matches!(told, Told::Size(..))),
             ("DONE", |told| matches!(told, Told::Done)),
             ("RELEASED", |told| matches!(told, Told::Released)),
+            ("SILENCED", |told| matches!(told, Told::Silenced(_))),
         ];
         for (kind, (name, is)) in (0..).zip(kinds) {
             assert!(takes.contains(&format!("    static final int {name} = {kind};")), "{name}");

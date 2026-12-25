@@ -517,10 +517,10 @@ fn pair(place: &Place, print: &str, line: &Line, until: Instant) {
                         None => refused(format!("{} phones are paired: unpair one first", remote_devices::MOST), true),
                         // Nor is one the desk could not keep.
                         Some(all) if its.desk.save(&all).is_err() => refused(UNKEPT.to_string(), true),
-                        Some(all) => {
-                            let name = all.last().map(|d| d.name.clone()).unwrap_or_default();
-                            (one("paired", Element::literal("true".to_string())), format!("Remote: {name}: paired"))
-                        }
+                        Some(_) => (
+                            one("paired", Element::literal("true".to_string())),
+                            "Remote: a phone was paired".to_string(),
+                        ),
                     }
                 }
             }

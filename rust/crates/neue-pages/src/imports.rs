@@ -73,11 +73,7 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     }
     let name = deck_name.to_string();
     taken(app, true, move |app| {
-        // A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page). The page is
-        // turned with the deck and not before: a page turned to puts away the question of the one there.
-        if !start::open(app) {
-            app.go(PageId::Builder, None);
-        }
+        to_builder(app);
         adopt(&mut app.builder, parsed, &name)
     })
 }
@@ -86,10 +82,22 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
 pub fn scanned(app: &mut App, text: &str) -> String {
     // A code with no deck in it takes nobody's place.
     if deck_exports::read_codes(text, &Miniz).is_none_or(|read| read.parsed.document.deck.too_many().is_some()) {
+        to_builder(app);
         return code(&mut app.builder, text);
     }
     let text = text.to_string();
-    taken(app, false, move |app| code(&mut app.builder, &text))
+    taken(app, false, move |app| {
+        to_builder(app);
+        code(&mut app.builder, &text)
+    })
+}
+
+/// The page turned to what was brought in: with the deck and not before, since a page turned to puts away the question of the one
+/// there. A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page).
+fn to_builder(app: &mut App) {
+    if !start::open(app) {
+        app.go(PageId::Builder, None);
+    }
 }
 
 /// A deck read, from a `file` or not, made the builder's by `take`, once the one there is kept. What was said, for the log.

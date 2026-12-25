@@ -7,11 +7,12 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::offers::thrown;
 use crate::secrets;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream};
-use neue_core::ai::wire::unreachable::{self, Fault};
+use neue_core::ai::wire::unreachable::{self, Fault, NoList};
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_net::live::{self, Ask, Got, Head, Live, Place, Stop};
@@ -51,17 +52,18 @@ impl OpenAiBackend {
     /// # Errors
     ///
     /// Why it would not say, for [`unreachable::of`] to put in words.
-    pub fn models(&self) -> Result<Vec<String>, Fault> {
-        let stopped = || refusal("Stopped.");
+    pub fn models(&self) -> Result<Vec<String>, NoList> {
+        let stopped = || thrown(&refusal("Stopped."));
         let mut live = self.ask("models", None);
         let head = match live.got() {
             Got::Head(head) => head,
-            Got::Failed(why) => return Err(why),
+            Got::Failed(why) => return Err(thrown(&why)),
             Got::Line(_) | Got::Bytes(_) | Got::End | Got::Stopped => return Err(stopped()),
         };
-        let said = live.rest(WORDS).map_err(|end| if let Got::Failed(why) = end { why } else { stopped() })?;
+        let ended = |end| if let Got::Failed(why) = end { thrown(&why) } else { stopped() };
+        let said = live.rest(WORDS).map_err(ended)?;
         if !(200..300).contains(&head.status) {
-            return Err(refusal(&self.error(&head, &said)));
+            return Err(NoList { status: Some(head.status), message: self.error(&head, &said), kind: None });
         }
         Ok(open_ai_chat::model_ids(&said))
     }

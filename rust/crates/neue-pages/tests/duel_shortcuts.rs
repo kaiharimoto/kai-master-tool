@@ -919,6 +919,40 @@ fn the_window_stands_whole_within_the_page_in_every_window() {
     }
 }
 
+/// B998: lying down the sheet lay over the whole table, with no zone in sight. It stands beside it, its buttons in view, and a
+/// lit zone is chosen by a finger, with the log and the card beside the table or put away.
+#[test]
+fn on_a_phone_lying_down_the_table_is_seen_and_a_lit_zone_is_tapped() {
+    for shown in [true, false] {
+        for shot in ["which", "pick", "pick2", "place", "extra", "target", "order", "declare"] {
+            let mut t = Table::bare(Form::Phone { tall: false }, (2220, 1080), 3.0);
+            t.window.hands.app.update_settings(|s| s.duel.log_shown = shown);
+            t.window.hands.lay_out();
+            t.duels(|d, app| shortcut::stand_at(app, d, shot));
+            t.window.hands.lay_out();
+            let [left, top, right, bottom] = t.window.hands.rect("duel:shortcut");
+            let [table, ..] = t.window.hands.rect("duel:table");
+            let field = t.duel().layout.borrow().as_ref().expect("a table").field.left;
+            assert!(right <= table + field * 3.0, "{shot}, {shown}: over the table, {right}");
+            assert!(!t.window.says("The card"), "{shot}, {shown}: the rail is not drawn under it");
+            for button in ["duel:shortcut:back", "duel:shortcut:enter"] {
+                let page = &t.window.hands.page;
+                let Some(at) = page.press_at(button) else {
+                    assert!(button.ends_with("enter") && shot == "declare", "{shot}, {shown}: no {button}");
+                    continue;
+                };
+                assert!(at[0] >= left && at[1] >= top && at[2] <= right && at[3] <= bottom, "{shot}: {button} {at:?}");
+            }
+            if let Decision::Zone { among, .. } = asked(&t) {
+                let (zone, was) = (*among.last().expect("a zone"), t.entries());
+                t.tap_at(t.at_zone(zone.seat, zone.kind, zone.index));
+                let went = t.duel().choosing().is_none_or(|c| !matches!(&c.question, Decision::Zone { .. }));
+                assert!(went || t.entries() > was, "{shot}, {shown}: the zone was not chosen");
+            }
+        }
+    }
+}
+
 #[test]
 fn nothing_asks_for_a_frame_while_it_waits_for_an_answer() {
     for shot in ["which", "pick2", "place", "target", "order", "declare"] {
@@ -999,11 +1033,7 @@ fn the_line_opens_the_window_for_what_it_leaves_out() {
             panic!("the pick was given: the zone is asked, {}", t.note())
         };
         assert_eq!((card, t.entries() == was), (Some(uid::VELL_GY), true));
-        if t.duel_writing().is_some() {
-            // The log's box keeps the keys after a line, as it does after any: Esc hands them on.
-            t.key("escape");
-            assert!(t.duel_writing().is_none() && matches!(asked(&t), Decision::Zone { .. }));
-        }
+        assert!(t.duel_writing().is_none(), "the window that asks has the keys, not the box the line was typed in");
         // What the line said is no answer of the window's to take back: with none given in it, Esc lets the use go.
         t.key("escape");
         assert!(t.duel().choosing().is_none() && !stands(&t, "duel:shortcut") && t.entries() == was);

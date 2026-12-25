@@ -70,6 +70,17 @@ impl State {
         }
     }
 
+    /// `reopened(was, mode)`: the box opened again with nothing typed for it: what stands in it stays, but a question that was
+    /// answered is over, or a "yes" said next would ask it again.
+    #[must_use]
+    pub fn reopened(self, mode: Mode) -> Self {
+        if self.mode == Mode::Answer {
+            Self { mode, ..Self::new("") }
+        } else {
+            Self { mode, answer: None, problem: None, ..self }
+        }
+    }
+
     /// `typed(text, cursor)`: the line changed by hand: the first row chosen again, and what was heard gone.
     #[must_use]
     pub fn typed(&self, text: &str, cursor: i32) -> Self {
@@ -693,4 +704,20 @@ fn segment(words: &str, parts: usize, i: usize) -> Option<&str> {
 #[must_use]
 pub fn seen(s: &DuelState, uid: i32, seat: i32) -> bool {
     DuelSight::sees(s, uid, Some(seat))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B616: "yes" after a question asked it again, since the microphone opened the box with the question still in it.
+    #[test]
+    fn a_question_answered_is_over_as_the_box_is_opened_again() {
+        let asked = State { mode: Mode::Answer, answer: Some("Empty".into()), ..State::new("their gy?") };
+        assert_eq!(asked.reopened(Mode::Listening).text, "");
+        // A move shown and not yet made is what a "yes" is for.
+        let heard = State { mode: Mode::Heard, problem: Some("The table changed".into()), ..State::new("s h1 m3") };
+        let again = heard.reopened(Mode::Listening);
+        assert_eq!((again.text.as_str(), again.problem), ("s h1 m3", None));
+    }
 }

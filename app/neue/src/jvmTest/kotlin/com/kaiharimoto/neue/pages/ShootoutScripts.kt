@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,20 +39,15 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.builder.BuilderScripts
 import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import com.kaiharimoto.neue.kit.LocalOverlays
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.run
 import com.kaiharimoto.neue.shell.BarSlot
-import com.kaiharimoto.neue.shell.LocalBarSlot
 import com.kaiharimoto.neue.shootout.ShootoutBarItems
 import com.kaiharimoto.neue.shootout.ShootoutPage
 import com.kaiharimoto.neue.shootout.ShootoutVersus
 import com.kaiharimoto.neue.shootout.Shootouts
-import com.kaiharimoto.neue.theme.NuLook
-import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.tools.DeckToolScenes
 import com.kaiharimoto.neue.tools.card
 import java.io.File
@@ -82,7 +76,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * everything the page says with every hand as it is kept.
  */
 @OptIn(ExperimentalTestApi::class)
-internal class ShootoutScript(private val n: Int, h: NeueHolders, test: ComposeUiTest, private val passes: (Long) -> Unit) : PageScript(h, test) {
+internal class ShootoutScript(private val n: Int, h: NeueHolders, test: ComposeUiTest, private val passes: (Long) -> Unit) : PageScript(h, test, n) {
     private val d = Draw("ShootoutScript".hashCode() * 1_000_003L + n)
     private var shown by mutableStateOf(true)
     private val s: Shootouts get() = h.shootout
@@ -297,17 +291,15 @@ internal class ShootoutScript(private val n: Int, h: NeueHolders, test: ComposeU
         val slot = BarSlot()
         test.setContent {
             LaunchedEffect(h.webs.sidingAsked) { if (h.webs.sidingAsked > 0) h.neue.go(Page.SIDING) }
-            NuTheme(NuLook.LIGHT) {
-                CompositionLocalProvider(LocalEffectsHolders provides h, LocalBarSlot provides slot, LocalOverlays provides h.overlays) {
-                    Box(Modifier.requiredSize(1920.dp, HIGH.dp)) {
-                        // What the window's bar holds of the page, before it; a session's own while one runs.
-                        Column {
-                            if (h.shootout.running) Row { ShootoutBarItems(h, narrow = false) }
-                            else slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
-                            Box(Modifier.weight(1f)) { if (h.neue.page == Page.SIDING) SidingPage(h.webs, h.builder, h.neue, h.decksReload, onSave = {}, holders = h) else if (shown) ShootoutPage(h) }
-                        }
-                        OverlayLayer(h.overlays)
+            Held(slot) {
+                Box(Modifier.requiredSize(wide.dp, HIGH.dp)) {
+                    // What the window's bar holds of the page, before it; a session's own while one runs.
+                    Column {
+                        if (h.shootout.running && !phone) Row { ShootoutBarItems(h, narrow = false) }
+                        else slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
+                        Box(Modifier.weight(1f)) { if (h.neue.page == Page.SIDING) SidingPage(h.webs, h.builder, h.neue, h.decksReload, onSave = {}, holders = h) else if (shown) ShootoutPage(h) }
                     }
+                    OverlayLayer(h.overlays)
                 }
             }
         }
@@ -324,7 +316,7 @@ internal class ShootoutScript(private val n: Int, h: NeueHolders, test: ComposeU
             lines += BuilderScripts.json(listOf(step, answer, said, changed(was, now))).toString()
             was = now
         }
-        return "{\"script\":$n,\"on\":$on,\"ai\":$ai,\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
+        return "{\"script\":$n${if (phone) ",\"phone\":true" else ""},\"on\":$on,\"ai\":$ai,\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
     }
 
     private companion object {
@@ -393,7 +385,7 @@ internal object ShootoutScripts {
             }
             BuilderScripts.waited { h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
             lateinit var out: String
-            runDesktopComposeUiTest(width = 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = ShootoutScript(n, h, this) { now += it }.played() }
+            runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = ShootoutScript(n, h, this) { now += it }.played() }
             return out
         } finally {
             scope.cancel()

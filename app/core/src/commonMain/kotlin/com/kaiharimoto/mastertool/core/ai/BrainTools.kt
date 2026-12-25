@@ -53,13 +53,13 @@ object BrainTools {
 
     val check = ToolSpec(
         "brain_check",
-        "Check brain entries by running them (W.2a): a line is followed on the engine on its needs alone, and on ${'$'}{LineReach.HANDS} real " +
+        "Check brain entries by running them (W.2a): a line is followed on the engine on its needs alone, and on ${LineReach.HANDS} real " +
             "hands holding its needs, dealt from the deck by the app's own seeds (the same entry on the same deck deals the same " +
             "hands). It reads back checked (every hand), measured (how often), contradicted (under half, naming no condition), " +
             "or uncheckable (a card whose effect isn't written — never counted against it). Lines only in this version.",
         schema {
             string("deck_id", DECK)
-            strings("ids", "Up to ${'$'}{LineCheck.MOST} ids from brain_search (p:…), lines", required = true)
+            strings("ids", "Up to ${LineCheck.MOST} ids from brain_search (p:…), lines", required = true)
         },
         ToolGroup.LOOK,
         phase = 3,

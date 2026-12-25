@@ -1778,4 +1778,18 @@ pub const MUTANTS: &[Mutant] = &[
         to: "    all.iter().find(|(k, _)| k == id)",
         what: "the first of two blocks of one id named",
     },
+    Mutant {
+        lane: "guide-writer",
+        file: WRITER,
+        from: "None | Some(Element::Null) => Ok(None),",
+        to: "None => Ok(None),",
+        what: "a chapter named null",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: CHECKS,
+        from: "(major == 1 && (",
+        to: "((",
+        what: "a version before the first said to keep what it cannot read",
+    },
 ];

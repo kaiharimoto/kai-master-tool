@@ -258,6 +258,41 @@ fn a_read_that_began_before_a_delete_does_not_bring_it_back() {
     assert_eq!(on_disk(&root, "p").expect("written").name, "Edited again");
 }
 
+/// One saved while the folder is read is in the list as it was saved, not as the reading saw it, and a newer one from elsewhere
+/// stands.
+#[test]
+fn a_read_that_began_before_a_save_does_not_bring_the_older_back() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    present.create(talk("p"));
+    present.rename("Read");
+    present.flush_now();
+    let mut saw = present.files.read_all();
+    present.reads += 1;
+    let number = present.reads;
+    present.rename("Saved since");
+    present.create(talk("q"));
+    present.flush_now();
+    let names = |present: &Presentations| {
+        let mut names: Vec<_> = present.library.iter().map(|p| (p.id.clone(), p.name.clone())).collect();
+        names.sort();
+        names.into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+    };
+    present.took(number, Read { library: saw.library.clone(), unread: Vec::new() });
+    assert_eq!(names(&present), ["Saved since", "A made-up talk"]);
+    let later = Presentation { name: "From elsewhere".into(), updated_at: i64::MAX / 2, ..talk("p") };
+    saw.library = vec![Arc::new(later)];
+    present.took(number, saw);
+    assert_eq!(names(&present), ["From elsewhere", "A made-up talk"]);
+    // A reading that begins after it is believed, though what it finds is older: a backup put back.
+    Files::new(Some(root.clone()))
+        .write(&Presentation { name: "Put back".into(), ..talk("q") }, i64::MAX)
+        .expect("restored");
+    present.load();
+    settle(&mut present);
+    assert_eq!(names(&present), ["Saved since", "Put back"]);
+}
+
 #[test]
 fn each_talk_s_last_edit_waits_for_its_own_file() {
     let (_dir, root) = folder();

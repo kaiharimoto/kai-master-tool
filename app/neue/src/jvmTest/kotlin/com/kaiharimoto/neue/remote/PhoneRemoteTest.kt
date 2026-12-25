@@ -8,6 +8,8 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
@@ -19,6 +21,9 @@ import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import kotlin.test.AfterTest
@@ -112,6 +117,33 @@ class PhoneRemoteTest {
         // The feed came over the line.
         repeat(50) { if (phone.feed == null) delay(100) }
         assertEquals(listOf("study"), phone.feed?.profiles?.map { it.name })
+        phone.disconnect()
+    }
+
+    /** Lines are opened one at a time, and how one ended that another has taken the place of is nobody's news (B472). */
+    @Test
+    fun aLineAnotherTookThePlaceOfSaysNothingWentWrong(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        val opened = AtomicInteger()
+        val inside = AtomicInteger()
+        val most = AtomicInteger()
+        val go = CountDownLatch(1)
+        keys.opening = {
+            most.accumulateAndGet(inside.incrementAndGet(), ::maxOf)
+            val first = opened.incrementAndGet() == 1
+            if (first) go.await(20, TimeUnit.SECONDS)
+            inside.decrementAndGet()
+            if (first) error("The network went.")
+        }
+        val a = async(Dispatchers.IO) { phone.connect() }
+        withTimeout(20_000) { while (inside.get() == 0) delay(5) }
+        val b = async(Dispatchers.IO) { phone.connect() }
+        delay(300)
+        go.countDown()
+        assertEquals(listOf<String?>(null, null), listOf(a.await(), b.await()))
+        assertEquals(1, most.get())
+        assertTrue(phone.connected && phone.note == null, phone.note)
+        keys.opening = {}
         phone.disconnect()
     }
 

@@ -344,3 +344,19 @@ The lead's second list of 25 December; the rows of `BUGS.md` say what each was. 
 
 Kotlin alone. `Presentations.unsaid` lets go of the word with the last unsaved one, and one still owed is named again by the next try.
 Every other stop of a sync (`SyncException`) was read: each looks at the files or the settings as they are then, so nothing deleted leaves one behind.
+
+## The profile's test that failed under load (B649's other half)
+
+- **The test's own race**: `whatThePersonDoesWhileAProfileIsMadeStands` said that prints were waited for, and in tests none are fetched. A
+  second and a half given to the profile makes the old test fail each time. Its deck is now read once the person is done. In the app
+  Ai's tools and the person's presses are on one thread, and what is made holds nothing of the open talk while it is made.
+- **Found beside it, the app's, in both**: a reading of the folder that ends after a save put the older copy in the list. `Presentations.since`
+  and Rust's `written` keep what was saved meanwhile; a file from elsewhere that is newer stands.
+- **Read, not mended**: `present_edit`'s `add_module` and `refresh_module` ask the database between taking the open talk and putting it
+  back (`AiPresent.edit`, Kotlin). What the person does to it in those milliseconds is lost. Undo has it.
+
+## The walk of 233f49192 (run 51803461639)
+
+- **Windows** failed in the walk's script: "left its tunnel running" named a number that an earlier tunnel had. The app's own last tunnel had another,
+  which it wrote down, and that one had ended. Windows gives a number out again soon, so a tunnel is now known by its program too
+  (`App.tunnel_lives`). That the number was another's is worked out from the log and `tunnel.txt`, not seen.
