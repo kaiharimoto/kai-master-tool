@@ -259,15 +259,26 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     var opens by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf<java.awt.Window?>(null) }
     LaunchedEffect(windowState) {
-        withTimeoutOrNull(3_000) { snapshotFlow { h.neue.ready }.first { it } }
-        val saved = h.neue.prefs.window
-        if (saved != null) {
-            // On a screen that is gone it would open where nobody can reach it (B107): the middle of the first one then.
-            if (WindowPlace.reachable(saved, screensNow())) windowState.position = WindowPosition(saved.x.dp, saved.y.dp)
-            windowState.size = DpSize(saved.width.dp, saved.height.dp)
+        fun place() {
+            val saved = h.neue.prefs.window
+            if (saved != null) {
+                val screens = screensNow()
+                val (width, height) = WindowPlace.again(saved, screens, firstScreen())
+                // On a screen that is gone it would open where nobody can reach it (B107): the middle of the first one then.
+                windowState.position = if (WindowPlace.reachable(saved, screens)) WindowPosition(saved.x.dp, saved.y.dp) else WindowPosition(Alignment.Center)
+                windowState.size = DpSize(width.dp, height.dp)
+            }
+            if (saved?.maximised ?: first.maximised) windowState.placement = WindowPlacement.Maximized
         }
-        if (saved?.maximised ?: first.maximised) windowState.placement = WindowPlacement.Maximized
+        val inTime = withTimeoutOrNull(3_000) { snapshotFlow { h.neue.ready }.first { it } } != null
+        if (inTime) place()
         opens = true
+        if (!inTime) {
+            // Read at last: the place kept goes on the window there is, once the system has said all it says of a new one.
+            snapshotFlow { h.neue.ready && host != null }.first { it }
+            delay(400)
+            place()
+        }
         if (Platform.os == DesktopOs.LINUX && windowState.placement == WindowPlacement.Floating) {
             // X11 tells how thick a window's frame is only once it has one: made by a guess, the window lost the difference at every start.
             val asked = windowState.size
@@ -275,8 +286,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             delay(400)
             if (windowState.placement == WindowPlacement.Floating) windowState.size = asked
         }
-        // Where it stands is kept only over settings that are read: before, it would write the usual ones over all of them (B573).
-        snapshotFlow { h.neue.ready }.first { it }
+        // Where it stands is kept only from here, over settings that are read: before, the usual ones went over all of them (B573).
         snapshotFlow { Triple(windowState.position, windowState.size, windowState.placement) }
             .collectLatest { (position, size, placement) ->
                 delay(600)
@@ -506,7 +516,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             LaunchedEffect(logo) { dockIcon(windowIcon(logo)) }
             LaunchedEffect(Unit) {
                 host = window
-                val (least, short) = WindowPlace.least(firstScreen())
+                val (least, short) = WindowPlace.least(screensNow())
                 window.minimumSize = Dimension(least.toInt(), short.toInt())
                 window.background = if (h.neue.prefs.theme == NeueTheme.INK) java.awt.Color.BLACK else java.awt.Color.WHITE
                 // On screen and painted: the window it takes over from may go.
