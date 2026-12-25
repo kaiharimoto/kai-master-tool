@@ -185,6 +185,19 @@ struct Shell {
     gone: bool,
 }
 
+/// Where the last run and the start `began` left off, said: a deck it copied as it crashed among it, and this one's left for a crash to
+/// copy.
+fn picks_up(host: &mut Host, root: Option<&DataRoot>, began: &Began) {
+    backups::began(&mut host.app, began);
+    let Some(root) = root else { return };
+    host.restarted(root);
+    // A deck's name is the person's word: said where a walk reads the log, and nowhere else.
+    if let Some(note) = host.app.notes.said().filter(|_| log::is_watched()) {
+        say(CRASH, &format!("the last run left: {}", note.words()));
+    }
+    crashes::copies(host.standing());
+}
+
 /// The app's thread, from `android_main` to the activity's end.
 pub fn run(app: &AndroidApp) {
     log::start();
@@ -242,16 +255,8 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
-    backups::began(&mut host.app, &began);
+    picks_up(&mut host, root.as_deref(), &began);
     given(&mut host, root.as_ref());
-    if let Some(root) = &root {
-        host.restarted(root);
-        // A deck's name is the person's word: said where a walk reads the log, and nowhere else.
-        if let Some(note) = host.app.notes.said().filter(|_| log::is_watched()) {
-            say(CRASH, &format!("the last run left: {}", note.words()));
-        }
-        crashes::copies(host.standing());
-    }
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
