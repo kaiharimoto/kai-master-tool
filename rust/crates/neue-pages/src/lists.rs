@@ -124,6 +124,7 @@ pub(crate) fn turn(app: &mut App) {
     let id = id.unwrap_or_else(|| new(app));
     show(app, Some(id));
     app.update_settings(|s| s.pool_visible = true);
+    app.builder.bring_pool();
 }
 
 /// The palette's row for a new list.

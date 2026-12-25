@@ -394,8 +394,8 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::ToggleFilters => {
-                let prefs = &mut app.builder.prefs;
-                (prefs.filters_open, prefs.pool_visible) = (!prefs.filters_open, true);
+                app.builder.prefs.filters_open = !app.builder.prefs.filters_open;
+                app.builder.bring_pool();
                 return Outcome::done();
             }
             DeskAction::AdvancedSearch => {

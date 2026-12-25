@@ -57,10 +57,7 @@ impl BuilderState {
 
     fn turn_pool_out(&mut self) {
         self.pool_out = !self.pool_out;
-        if self.pool_out {
-            // The search asked for while the pool was away has the keys as it comes.
-            self.search_focused |= std::mem::take(&mut self.search_asked);
-        } else {
+        if !self.pool_out {
             self.let_go_of_search();
         }
     }
@@ -116,15 +113,17 @@ impl BuilderState {
         self.prefs.inspector_visible = false;
     }
 
-    /// The search asked for (`focusSearch`): the pool shown, and the keys in its field. Where the pool is a layer that is
-    /// away there is no field yet: it takes them as it comes out.
-    pub fn focus_search(&mut self) {
+    /// The pool in sight, for what is asked of it (`bringPool`): shown, and out over the deck where the width makes it a
+    /// layer. Where it stands beside the deck [`BuilderState::follow_width`] takes the second back.
+    pub fn bring_pool(&mut self) {
         self.prefs.pool_visible = true;
-        if self.made_layers().0 && !self.pool_out {
-            self.search_asked = true;
-        } else {
-            self.search_focused = true;
-        }
+        self.pool_out = !self.form.phone();
+    }
+
+    /// The search asked for (`focusSearch`): the pool in sight, and the keys in its field.
+    pub fn focus_search(&mut self) {
+        self.bring_pool();
+        self.search_focused = true;
     }
 
     /// The groups put away, or out (`setGroups`).
