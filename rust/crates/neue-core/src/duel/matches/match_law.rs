@@ -10,7 +10,7 @@ use crate::duel::Thrown;
 use crate::duel::action::{DuelAction, Place};
 use crate::duel::rules::{self, Outcome};
 use crate::duel::search::seat_door::CueKind;
-use crate::duel::state::{DuelState, PileKind, ZoneKind};
+use crate::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use crate::kotlin;
 
 /// `TALK`: the characters of one thing said.
@@ -32,8 +32,9 @@ pub fn resolving(s: &DuelState, seat: i32, kind: Option<CueKind>) -> bool {
     kind == Some(CueKind::Resolve) && s.chain.last().is_some_and(|l| l.seat == seat)
 }
 
-/// `refusal(s, seat, kind, actions)`: why these moves may not be made, each on the table the one before left; none where
-/// they may.
+/// `refusal(s, seat, kind, actions, fought)`: why these moves may not be made, each on the table the one before left; none
+/// where they may. `fought`: the attack still being settled, though its attacker may have left the field already, and the
+/// table's own memory of it with it (B1069).
 ///
 /// # Errors
 ///
@@ -43,10 +44,11 @@ pub fn refusal(
     seat: i32,
     kind: Option<CueKind>,
     actions: &[DuelAction],
+    fought: Option<&Attack>,
 ) -> Result<Option<String>, Thrown> {
     let mut state = s.clone();
     for a in actions {
-        let law = Law { s: &state, seat, resolving: resolving(&state, seat, kind) };
+        let law = Law { s: &state, seat, resolving: resolving(&state, seat, kind), fought };
         if let Some(why) = law.refusal(a) {
             return Ok(Some(why));
         }
@@ -62,6 +64,7 @@ struct Law<'a> {
     s: &'a DuelState,
     seat: i32,
     resolving: bool,
+    fought: Option<&'a Attack>,
 }
 
 impl Law<'_> {
@@ -84,7 +87,7 @@ impl Law<'_> {
         self.battle()
             && to.is_pile(PileKind::Gy)
             && monster
-            && self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid))
+            && self.s.attacks.iter().chain(self.fought).any(|a| a.attacker == uid || a.target == Some(uid))
     }
 
     fn battle(&self) -> bool {

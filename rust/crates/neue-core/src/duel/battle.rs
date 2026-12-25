@@ -123,6 +123,28 @@ impl DuelBattle {
         Self::standing(game, catalog, |a| !a.social() && !matches!(a, DuelAction::Answer(answer) if !answer.respond))
     }
 
+    /// The newest attack while it is being settled: declared, and nothing since but its own battle put to the table by hand
+    /// (life points, and its two monsters to the GY). The table forgets an attack as its attacker leaves; the log does not.
+    #[must_use]
+    pub fn fought(game: &DuelGame) -> Option<Attack> {
+        let mut gone: Vec<i32> = Vec::new();
+        for e in game.played().iter().rev() {
+            match &e.action {
+                DuelAction::Attack(a) => {
+                    let own = |u: &i32| *u == a.attacker || Some(*u) == a.target;
+                    let attack = Attack { seat: a.seat, attacker: a.attacker, target: a.target };
+                    return gone.iter().all(own).then_some(attack);
+                }
+                a if a.social() => {}
+                DuelAction::Answer(a) if !a.respond => {}
+                DuelAction::Lp(_) if e.fx.is_none() => {}
+                DuelAction::Move(m) if e.fx.is_none() && m.to.is_pile(PileKind::Gy) => gone.push(m.uid),
+                _ => return None,
+            }
+        }
+        None
+    }
+
     /// `actions(s, o)`: the outcome as moves, one group: the life points, then each monster destroyed to its owner's GY.
     #[must_use]
     pub fn actions(s: &DuelState, o: &BattleOutcome) -> Vec<DuelAction> {

@@ -1,0 +1,109 @@
+//! What the app's own players do at a match's table, where they once did it wrong: each test is one bug, by its number in
+//! `docs/rust/BUGS.md`.
+
+use std::rc::Rc;
+
+use neue_core::board::board_card::{CardPosition, DuelPhase};
+use neue_core::duel::action::{self, DuelAction, Place};
+use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::matches::match_door::MatchDoor;
+use neue_core::duel::matches::match_referee::MatchRules;
+use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+use neue_core::duel::search::ladder::bench;
+use neue_core::duel::search::seat_door::{CueKind, SeatDoor};
+use neue_core::duel::state::{PileKind, ZoneKind};
+
+/// Made-up monsters of the reference cards, with the ATK printed on them.
+const KNIGHT_2100: i32 = 900_000_004;
+const PAWN_1500: i32 = 900_000_006;
+
+/// A table of two at the second turn, which is seat 1's, each seat dealt these five cards.
+struct Sat {
+    game: DuelGame,
+}
+
+impl Sat {
+    fn with(hands: [[i32; 5]; 2]) -> Self {
+        // A deck of forty and its hand's five on top, wherever the shuffle put them: they are fetched by hand.
+        let seat = |hand: [i32; 5]| SeatSetup {
+            main: hand.iter().copied().chain(std::iter::repeat_n(PAWN_1500, 35)).collect(),
+            ..SeatSetup::default()
+        };
+        let header = DuelHeader { seed: 7, seats: hands.map(seat).to_vec(), ..DuelHeader::default() };
+        let mut out = Self { game: DuelGame::start(&header, 0).expect("a duel") };
+        out.does(&[DuelAction::EndTurn]);
+        for (seat, hand) in (0..).zip(hands) {
+            let back = |u: &i32| (*u, Place::pile(seat, PileKind::Deck, None));
+            let held: Vec<_> = out.game.state.seats[usize::from(seat == 1)].hand.iter().map(back).collect();
+            for (uid, to) in held {
+                out.moved(uid, to, None);
+            }
+            for code in hand {
+                let uid = out.of(seat, code, PileKind::Deck);
+                out.moved(uid, Place::pile(seat, PileKind::Hand, None), None);
+            }
+        }
+        out.does(&[DuelAction::Phase(action::Phase { phase: DuelPhase::Main1 })]);
+        out
+    }
+
+    fn does(&mut self, actions: &[DuelAction]) {
+        let r = self.game.act(actions, None, 0, false, None, &[]).expect("a table that holds");
+        assert_eq!(r.problem, None);
+        self.game = r.game;
+    }
+
+    fn moved(&mut self, uid: i32, to: Place, pos: Option<CardPosition>) {
+        self.does(&[DuelAction::Move(action::Move { uid, to, pos, how: None, over: false })]);
+    }
+
+    /// A card of this code in a seat's pile.
+    fn of(&self, seat: i32, code: i32, pile: PileKind) -> i32 {
+        let s = &self.game.state;
+        let of_code = |u: &&i32| s.card(**u).is_some_and(|c| c.code == code);
+        *s.seat(seat).expect("a seat").pile(pile).iter().find(of_code).expect("the card is there")
+    }
+
+    /// One of its hand put into a Monster Zone.
+    fn monster(&mut self, seat: i32, code: i32, index: i32, pos: CardPosition) -> i32 {
+        let uid = self.of(seat, code, PileKind::Hand);
+        let to = Place::Zone(action::Zone { seat, kind: ZoneKind::Monster, index });
+        self.moved(uid, to, Some(pos));
+        uid
+    }
+
+    fn battle(&mut self) {
+        self.does(&[DuelAction::Phase(action::Phase { phase: DuelPhase::Battle })]);
+    }
+
+    /// The match's table, seat 1 cued.
+    fn table(self, kind: CueKind) -> MatchTable {
+        let rules = MatchRules { pace_ms: 0, ..MatchRules::default() };
+        let mut t = MatchTable::new(self.game, Rc::new(bench::kit().catalog), rules, Reaches::default());
+        t.begin_cue(1, Some(kind));
+        t
+    }
+}
+
+fn in_gy(t: &MatchTable, uid: i32) -> bool {
+    t.state().place_of(uid).is_some_and(|p| matches!(p, Place::Pile(p) if p.kind == PileKind::Gy))
+}
+
+/// B1069: the attacker went first, the table forgot its attack with it, and the monster it fought was then the other
+/// player's card, which only an effect sends away.
+#[test]
+fn two_monsters_of_equal_atk_both_leave() {
+    let mut sat = Sat::with([[KNIGHT_2100; 5], [KNIGHT_2100; 5]]);
+    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
+    let other = sat.monster(0, KNIGHT_2100, 3, CardPosition::FaceUpAtk);
+    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+    sat.battle();
+    let mut t = sat.table(CueKind::Play);
+    let mut door = MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit());
+    let (said, refused) = door.ops(&["a m3 om2"]);
+    assert!(!refused, "{said}");
+    assert!(door.settle(), "the battle is made whole");
+    // What battle does not send away is still the other player's.
+    assert!(door.ops(&["g om4"]).1);
+    assert!(in_gy(&t, attacker) && in_gy(&t, target) && !in_gy(&t, other));
+}
