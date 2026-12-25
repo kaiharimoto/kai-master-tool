@@ -145,6 +145,14 @@ class LoungeMatchFlowTest {
         mira.say(LoungeWire.Table(Wire.Look(true)))
         kai.say(LoungeWire.Table(Wire.Look(true)))
         assertTrue("Sit down" in (kai.next<LoungeWire.Table> { it.wire is Wire.Refused }.wire as Wire.Refused).reason)
+        // Said again it is nothing, and none of it goes to the others.
+        mira.next<LoungeWire.Table> { (it.wire as? Wire.Update)?.deck != null }
+        Thread.sleep(200)
+        val before = ash.heard.size
+        repeat(3) { mira.say(LoungeWire.Table(Wire.Look(true))) }
+        mira.say(LoungeWire.Table(Wire.SetWindows("off")))
+        Thread.sleep(200)
+        assertEquals(before to 0, ash.heard.size to mira.heard.size)
         ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Chat(0, "well met")))))
         assertEquals(List(35) { 2002 }, told(mira, "well met").deck)
         assertEquals(listOf(null, null), listOf(told(ash, "well met").deck, told(kai, "well met").deck))

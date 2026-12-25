@@ -138,8 +138,11 @@ class LoungeClient(
         }
         if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) { tableNet?.again(); return }
         val net = LoungeTableNet(duels, w.seat, send, { asksFirst }) {
-            // By their name in the Lounge: whoever took a seat left empty is not who the table was dealt to.
-            me?.let { room?.absent(it) }?.takeIf { !over }?.let { (at, why) -> Triple(at, lounge.member(room?.seats?.get(at)?.member.orEmpty())?.nick, why) }
+            // By the name of whoever holds the seat now: seats are swapped, and taken, in a duel dealt to others.
+            me?.let { id -> room?.absent(id)?.takeIf { !over }?.let { (at, why) ->
+                val nobody = if (room?.seated(id) == null) "A player" else "The other player"
+                "${lounge.member(room?.seats?.get(at)?.member.orEmpty())?.nick ?: nobody} $why"
+            } }
         }
         net.peer = room?.name
         tableNet = net
