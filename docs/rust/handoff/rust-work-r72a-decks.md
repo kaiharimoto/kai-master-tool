@@ -132,5 +132,10 @@ the same hands. Left out: everything Ai answers, a phone, the mouse resting on a
   worth the same but for the last binary digit, which each computer rounds its own way. 3 of 60 drawn scripts meet it; none committed does.
 - The chance the fit gave an answer is compared to nine figures.
 
+**Present's editor done.** `fixtures/pages/present.json`, played by `neue-pages/tests/present_page_asked.rs`: the library, a new profile, the
+editor's bar, list of slides, panel, colours, dialogs, modules and keys, Undo, and the presentation after each step. Left out: the hand on
+the slide itself (a drag, a box, a turn: `present_panel.rs`, `present_slides.rs` and the edits' lanes hold those), pictures and files, takes,
+exports, Ai's part, a phone. What chance names is called by the order it is met in.
+
 **Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
 for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.

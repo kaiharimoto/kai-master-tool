@@ -7,6 +7,7 @@ use neue_core::present::themes::{self, Theme};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
 
 use super::form::{Form, Sheet};
 use crate::desk::Input;
@@ -192,15 +193,20 @@ impl<S: Asks> Dialog for Asked<S> {
         let form = state.form(&self.kept, app);
         let theme = state.theme();
         let (from, share, over) = state.splits();
-        let sheet = |width: i32| {
-            Sheet { kit, app, theme: &theme, writing: self.writing.as_ref(), width, asked: Some(S::LAYER) }.draw(&form)
+        let on = |width: i32| {
+            let writing = self.writing.as_ref();
+            Sheet { kit, app, theme: &theme, writing, width, asked: Some(S::LAYER) }
         };
+        let sheet = |width: i32| on(width).draw(&form);
         let gap = kit.px(28.0);
         let wide = room as f32 >= from * kit.density;
         let own = if wide { ((room - gap) as f32 * share).round() as i32 } else { room };
-        let Some(beside) = state.beside(kit, app, if wide { room - gap - own } else { room }) else {
-            return Some(sheet(room));
-        };
+        let left = if wide { room - gap - own } else { room };
+        let Some(mut beside) = state.beside(kit, app, left) else { return Some(sheet(room)) };
+        if !form.under().is_empty() {
+            let line = kit.px(tokens().grid.line as f32);
+            beside = Node::column(line, Bias::START, vec![beside, on(left).column(form.under())]);
+        }
         if wide {
             return Some(Node::row(gap, Bias::START, vec![sheet(own), beside]));
         }

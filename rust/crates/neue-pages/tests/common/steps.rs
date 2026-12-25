@@ -340,6 +340,18 @@ pub fn spliced(was: &Value, change: &Value) -> Value {
 
 /// Where `ours` and `theirs` differ, with what stands round it.
 pub fn apart(ours: &Value, theirs: &Value) -> String {
+    // Down to where two trees part.
+    if let (Some(a), Some(b)) = (ours.as_object(), theirs.as_object()) {
+        let key = a.keys().chain(b.keys()).find(|key| a.get(*key) != b.get(*key)).expect("a difference");
+        return format!(".{key} {}", apart(&ours[key.as_str()], &theirs[key.as_str()]));
+    }
+    if let (Some(a), Some(b)) = (ours.as_array(), theirs.as_array())
+        && a.len() == b.len()
+        && let Some(at) = a.iter().zip(b).position(|(a, b)| a != b)
+        && a[at].is_object()
+    {
+        return format!("[{at}]{}", apart(&a[at], &b[at]));
+    }
     let (Some(a), Some(b)) = (ours.as_array(), theirs.as_array()) else {
         return format!("here {ours}\n   there {theirs}");
     };
@@ -388,7 +400,9 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
             played.steps().window.hands.lay_out();
         }
         let ours = played.left();
-        for (key, value) in &theirs {
+        // What it says tells the most of what went another way.
+        let words = theirs.get_key_value("words").into_iter();
+        for (key, value) in words.chain(&theirs) {
             let own = ours.get(key).unwrap_or(&Value::Null);
             if own != value {
                 return tell(n, step, key, apart(own, value));
