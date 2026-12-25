@@ -5,9 +5,95 @@ use super::Mutant;
 
 const MERGES: &str = "crates/neue-core/src/sync/sync_merges.rs";
 
+const TWINS: &str = "crates/neue-core/src/sync/playbook_twins.rs";
+
 /// Its wrong ports.
 pub const MUTANTS: &[Mutant] = &[
     // ---- sync-merges ---------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "    playbook_twins::apart(&mut b, &mut m, &mut t);\n",
+        to: "",
+        what: "two entries learned at once under one id, and one of them dropped",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "if was.is_some() || (base.is_none() && one(&x, &y)) {",
+        to: "if was.is_some() || one(&x, &y) {",
+        what: "two entries of one title learned at once taken for one",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "if was.is_some() || (base.is_none() && one(&x, &y)) {",
+        to: "if was.is_some() {",
+        what: "one entry edited on one device made two at the first sync",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "if order == Ordering::Less {",
+        to: "if order != Ordering::Less {",
+        what: "the older of two keeping the id that older builds leave with the newer",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "std::iter::once(entry).chain(was).map(",
+        to: "std::iter::once(entry).map(",
+        what: "one that moved, edited where it had not, kept as two",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "None => b.entries.retain(|e| e.id != *id),",
+        to: "None => {}",
+        what: "the one that kept the id read as taken out",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "                    Some(to) => rename(b, id, to),\n",
+        to: "                    Some(_) => {}\n",
+        what: "the one that kept the id read as taken out where the other had it",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "        book.entries.retain(|e| e.id != id);\n",
+        to: "",
+        what: "one entry twice under the id it moved to",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "        *follows = to.to_string();\n",
+        to: "        let _ = follows;\n",
+        what: "what was merged into the one that moved left with the other",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "common())",
+        to: "true)",
+        what: "two entries of one title and no common source taken for one",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "let all = newer.sources.iter().chain(&a.sources).chain(&b.sources).cloned();",
+        to: "let all = newer.sources.iter().cloned();",
+        what: "the same thing learned on two devices, and one's source dropped",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "Some(was) if playbook_ids::same(a, was) != playbook_ids::same(b, was) => {",
+        to: "Some(was) if playbook_ids::same(a, was) && playbook_ids::same(b, was) => {",
+        what: "an undo on one device lost to what it undid",
+    },
     Mutant {
         lane: "sync-merges",
         file: MERGES,
@@ -144,8 +230,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "let t = playbook::read(Some(theirs), &m.deck_id)?;",
-        to: "let t = playbook::read(Some(theirs), &m.deck_id).unwrap_or_else(|| Playbook::new(&m.deck_id));",
+        from: "let mut t = playbook::read(Some(theirs), &m.deck_id)?;",
+        to: "let mut t = playbook::read(Some(theirs), &m.deck_id).unwrap_or_else(|| Playbook::new(&m.deck_id));",
         what: "their file that does not read merged as an empty one",
     },
     Mutant {
@@ -186,7 +272,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "Some(other) if *other != e => pick(e, other),",
+        from: "Some(other) if *other != e => pick(e, other, base_by.get(e.id.as_str()).copied()),",
         to: "Some(other) if *other != e => (*other).clone(),",
         what: "their copy of an entry always over ours",
     },

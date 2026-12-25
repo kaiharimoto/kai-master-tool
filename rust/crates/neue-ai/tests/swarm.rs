@@ -532,16 +532,16 @@ fn a_unit_by_hand_writes_a_draft_the_advisor_keeps() {
         all_minds(request)
     });
     let said = bed.swarms.run_study_line(deck, "", &Stop::new()).expect("a unit");
-    assert_eq!(said, "Kept by the advisor: principle-40.");
+    assert_eq!(said, "Kept by the advisor: principle-45mau-40.");
     let hand = Swarms::hand_campaign(deck);
     let book = read(bed.files(), deck);
-    assert_eq!(book.entries.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["principle-40"]);
+    assert_eq!(book.entries.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["principle-45mau-40"]);
     let d = bed.swarms.drafts(&hand).remove(0);
     assert_eq!((d.state.as_str(), d.writer.connection.as_str(), d.evidence.len()), (KEPT, "c-made", 1));
     // The intent, then the Keep: its number is the draft's.
     assert_eq!(bed.outcomes(&hand), [JournalOutcome::Waiting, JournalOutcome::Kept]);
     let kept = &bed.swarms.journal(&hand)[1];
-    assert_eq!((d.entry, kept.items.clone(), kept.same_model), (2, vec!["p:principle-40".into()], true));
+    assert_eq!((d.entry, kept.items.clone(), kept.same_model), (2, vec!["p:principle-45mau-40".into()], true));
     // What each cost is in the hand's log: the unit's and the advisor's.
     let spent: Vec<String> =
         bed.swarms.log(&hand).into_iter().filter(|e| e.kind == kinds::SPENT).map(|e| e.why).collect();
@@ -591,7 +591,7 @@ fn taint_is_on_the_draft_as_the_crew_records_it_and_asks_two_advisors() {
     held(&bed.room.desk.made).clear();
     let said = bed.swarms.run_study_line(deck, "", &Stop::new()).expect("a unit");
     assert!(held(&there)[0].contains(&web), "on disk at once, before the unit ends");
-    assert_eq!(said, "Kept by the advisor: principle-40.");
+    assert_eq!(said, "Kept by the advisor: principle-45mau-40.");
     let kept = bed.swarms.journal(&Swarms::hand_campaign(deck)).pop().expect("a line");
     let keepers: Vec<&str> = kept.by.keepers.iter().map(|k| k.connection.as_str()).collect();
     assert_eq!(keepers, ["c-gpt", "c-made"]);
@@ -651,7 +651,7 @@ fn one_makers_advisor_never_keeps_what_was_read_outside() {
 #[test]
 fn only_one_well_formed_verdict_keeps_a_draft() {
     let cases: [(&str, i32, &str, &str); 4] = [
-        ("keep", 4, "Kept by the advisor: principle-40.", KEPT),
+        ("keep", 4, "Kept by the advisor: principle-45mau-40.", KEPT),
         ("keep", 2, "Held for you: a keep at sureness 2 is read as a hold.", HELD),
         ("undo", 4, "Undone by the advisor.", UNDONE),
         ("hold", 4, "Held for you: the advisor held it.", HELD),
@@ -739,7 +739,7 @@ fn a_lines_keep_is_proved_or_taken_back() {
 
     bed.put(&d);
     *held(&bed.desk.proves) = Some(Vec::new());
-    assert_eq!(bed.judge(&d), "Refused: the check at Keep did not prove line-40.");
+    assert_eq!(bed.judge(&d), "Refused: the check at Keep did not prove line-glfy6-40.");
     assert!(read(bed.files(), &c.deck).entries.is_empty(), "taken back out");
     let last = bed.swarms.journal(&c.id).pop().expect("a line");
     assert_eq!((last.outcome, last.by.gate.as_str()), (JournalOutcome::Refused, "G10 Checked"));
@@ -764,7 +764,7 @@ fn a_lines_keep_is_proved_or_taken_back() {
     *held(&bed.desk.refuses) = None;
     let asked = held(&bed.room.desk.made).len();
     let said = bed.judge(&next);
-    assert!(said.starts_with("Kept by the advisor: line-4"), "{said}");
+    assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
     assert_eq!(held(&bed.room.desk.made).len(), asked, "the advisor is never asked twice");
     assert!(read(bed.files(), &c.deck).entries[0].checked());
 }
@@ -1555,7 +1555,7 @@ fn an_advisor_that_fails_is_passed_over() {
             bed.judge(&d);
             assert_eq!(bed.outcomes(&c.id), [JournalOutcome::Waiting]);
         } else {
-            assert_eq!(said, "Kept by the advisor: principle-40.");
+            assert_eq!(said, "Kept by the advisor: principle-45mau-40.");
             assert_eq!(bed.swarms.journal(&c.id)[1].by.keepers[0].connection, "c-two");
         }
     }

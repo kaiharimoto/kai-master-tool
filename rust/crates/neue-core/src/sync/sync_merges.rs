@@ -9,13 +9,15 @@
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
+use super::playbook_twins;
 use crate::ai::brain::sleep::sleep::{self, Archived, BrainMarks};
 use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
 use crate::ai::evidence::ledger::{self, Proven};
 use crate::ai::feedback;
 use crate::ai::memory::ai_memory::{self, MemoryDoc};
-use crate::ai::playbook::playbook::{self, Play, Playbook};
+use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
+use crate::ai::playbook::playbook_ids;
 use crate::ai::predict::predictions::{self, Prediction};
 use crate::ai::report::book::book_suggestions;
 use crate::ai::report::session_report;
@@ -116,9 +118,11 @@ pub fn predictions(mine: &str, theirs: &str) -> String {
 /// the other side merged away follows its forward.
 #[must_use]
 pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
-    let m = playbook::read(Some(mine), "")?;
-    let t = playbook::read(Some(theirs), &m.deck_id)?;
-    let b = base.and_then(|b| playbook::read(Some(b), &m.deck_id));
+    let mut m = playbook::read(Some(mine), "")?;
+    let mut t = playbook::read(Some(theirs), &m.deck_id)?;
+    let mut b = base.and_then(|b| playbook::read(Some(b), &m.deck_id));
+    // Two different entries under one id both stay.
+    playbook_twins::apart(&mut b, &mut m, &mut t);
     let base_by = b.as_ref().map(by_id).unwrap_or_default();
     let (mine_by, theirs_by) = (by_id(&m), by_id(&t));
     // Each forward three ways, as the guide's are: a merge undone on one device stays undone.
@@ -148,7 +152,7 @@ pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> 
     let mut out: Vec<Play> = Vec::new();
     for e in m.entries.iter().filter(|e| !gone(&e.id) && !forwarded(&e.id)) {
         out.push(match theirs_by.get(e.id.as_str()) {
-            Some(other) if *other != e => pick(e, other),
+            Some(other) if *other != e => pick(e, other, base_by.get(e.id.as_str()).copied()),
             _ => e.clone(),
         });
     }
@@ -165,8 +169,7 @@ pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> 
         if e.updated_at <= s.updated_at {
             continue;
         }
-        let sources =
-            distinct_by(s.sources.iter().chain(&e.sources).cloned(), |x| kotlin::lowercase(kotlin::trim(&x.ref_)));
+        let sources = distinct_by(s.sources.iter().chain(&e.sources).cloned(), named);
         let check = e.check.clone().or_else(|| s.check.clone());
         *s = Play { id: s.id.clone(), sources, check, ..e.clone() };
     }
@@ -193,11 +196,40 @@ fn by_id(book: &Playbook) -> HashMap<&str, &Play> {
     book.entries.iter().map(|e| (e.id.as_str(), e)).collect()
 }
 
-/// Of two copies of one entry: the newer edit; a tie to the one whose check proves what it holds; then the larger
-/// encoding, so every device lands on the same.
-fn pick(a: &Play, b: &Play) -> Play {
-    let written =
-        |p: &Play| kotlinx::encode(p, &Config { encode_defaults: true, ..Config::DEFAULT }).unwrap_or_default();
+/// Of two copies of one entry, `was` the one both had: learned on both in the same words, it is one with both sources; where
+/// only one of them changed its words since, that is the change, whatever the stamps say (an undo puts the old one back).
+fn pick(a: &Play, b: &Play, was: Option<&Play>) -> Play {
+    match was {
+        None if playbook_ids::same(a, b) => {
+            let newer = newer(a, b);
+            let all = newer.sources.iter().chain(&a.sources).chain(&b.sources).cloned();
+            let sources = distinct_by(all, named);
+            Play { sources, ..newer }
+        }
+        Some(was) if playbook_ids::same(a, was) != playbook_ids::same(b, was) => {
+            if playbook_ids::same(a, was) {
+                b.clone()
+            } else {
+                a.clone()
+            }
+        }
+        _ => newer(a, b),
+    }
+}
+
+/// What a source is known by, however it is spelt.
+fn named(x: &Source) -> String {
+    kotlin::lowercase(kotlin::trim(&x.ref_))
+}
+
+/// `p` whole, as two are put in one order on every device.
+pub(super) fn written(p: &Play) -> String {
+    kotlinx::encode(p, &Config { encode_defaults: true, ..Config::DEFAULT }).unwrap_or_default()
+}
+
+/// The newer edit; a tie to the one whose check proves what it holds; then the larger encoding, so every device lands on the
+/// same.
+fn newer(a: &Play, b: &Play) -> Play {
     let order = a.updated_at.cmp(&b.updated_at).then_with(|| a.checked().cmp(&b.checked()));
     let order = order.then_with(|| kotlin::compare(&written(a), &written(b)));
     if order == Ordering::Less { b.clone() } else { a.clone() }
