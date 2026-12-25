@@ -23,6 +23,7 @@ use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{KEPT, PENDING};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
+use neue_core::ai::crew::schedules;
 use neue_core::ai::tool_tiers::{ALLOW, ASK};
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
@@ -498,6 +499,35 @@ fn a_root_cut_off_in_its_answer_is_cued_when_taken_up() {
             }
             until("over", || crew.is_over());
         }
+    }
+}
+
+/// A scheduled run's brief is answered by nobody there, so its run is over with its agent, whoever has that go on (B476).
+#[test]
+fn a_scheduled_runs_root_is_owed_nothing() {
+    for resume in [true, false] {
+        let mut room = Room::new();
+        let hold = holding(&room);
+        let profile = RunProfile { resume, ..preset(run_profile::OVERNIGHT) };
+        room.crews.begin("s", &profile).expect("begun");
+        spawned(&room, "s", r#"{"role":"scout","brief":"look"}"#);
+        until("asked", || !held(&room.desk.made).is_empty());
+        let mut session = asked("s");
+        session.turns.truncate(1);
+        session.turns[0].by = schedules::BY.to_string();
+        held(&room.desk.sessions).push(session);
+        room.crews.of("s").root_done(None);
+        let old = room.crews.clone();
+        room.again();
+        room.crews.restore("s");
+        let crew = room.crews.of("s");
+        assert!(!crew.is_over(), "{resume}: its agent is not done");
+        if !resume {
+            assert_eq!(room.crews.resume("s", "t1"), None);
+        }
+        old.stop("s");
+        hold.stop();
+        until("over", || crew.is_over());
     }
 }
 
