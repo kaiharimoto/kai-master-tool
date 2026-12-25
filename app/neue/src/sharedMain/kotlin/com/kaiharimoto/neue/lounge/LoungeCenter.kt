@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.TunnelToken
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.Note
@@ -203,13 +204,15 @@ class LoungeCenter(private val h: NeueHolders) {
     }
 
     /** kai in the Lounge as the host: a client in-process, the table going back to the local network's after a room. */
-    private fun joinAsKai() {
+    internal fun joinAsKai() {
         val lan = h.duel.network
         lateinit var session: LoungeHost.Session
         val c = LoungeClient(h.duel, send = { w -> session.hear(w) }, away = { lan })
         session = host.open(out = { w -> c.hear(w) })
         client = c
         host.hostJoin(session, prefs.nick)
+        // As a friend's page does when it comes in: the decks brought the last time are there from the start (B213).
+        c.ask(LoungeWire.Decks)
     }
 
     companion object {

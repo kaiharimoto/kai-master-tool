@@ -7,7 +7,11 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.net.Wire
+import com.kaiharimoto.neue.TestHolders
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -59,6 +63,35 @@ class LoungeMembersTest {
         host.tick()
         assertEquals(listOf("Ash"), host.lounge.members.map { it.nick })
         host.shutdown()
+    }
+
+    /** B214: a connection that says it is someone else is no longer who it was. */
+    @Test
+    fun aConnectionThatBecomesSomeoneElseLeavesWhoItWasAway() = main {
+        val ash = Member("Ash")
+        ash.session.hear(LoungeWire.Hi(nick = "Bo"))
+        assertEquals(listOf("Ash" to false, "Bo" to true), host.lounge.members.map { it.nick to it.online })
+        clock += LoungeHost.AWAY_MS
+        host.tick()
+        assertEquals(listOf("Bo"), host.lounge.members.map { it.nick })
+        host.shutdown()
+    }
+
+    /** B213: the app's own window shows the decks brought the last time without another being brought. */
+    @Test
+    fun theAppsOwnWindowHasTheDecksBroughtBefore() = main {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val lounge = TestHolders.make(scope).lounge
+            val before = lounge.host.open(out = {})
+            lounge.host.hostJoin(before, "kai")
+            before.hear(LoungeWire.DeckSave(null, "Lanterns", deck(1001)))
+            lounge.joinAsKai()
+            assertTrue("Lanterns" in assertNotNull(lounge.client).decks.map { it.name })
+            lounge.host.shutdown()
+        } finally {
+            scope.cancel()
+        }
     }
 
     /** B430: members there and not to be read as the door opens are never written over; who comes meanwhile is put with them. */
