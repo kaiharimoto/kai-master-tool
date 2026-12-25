@@ -86,20 +86,14 @@ internal object ParityAiExam {
 
     private val duels = listOf(whole) + shapes + ParityDuelingBook.drawn + (21L..32L).map { ParityDuelingBook.made(it, games = 1, length = 70, numbered = it % 3 != 0L, wild = true) }
 
-    /** Main Decks of one card, of none, of fewer than none, and one of these for the second player alone. */
-    private val counts = listOf(1 to 5, 0 to 5, -1 to 5, 5 to 0, 5 to -3).map { (one, two) ->
+    /** Main Decks of one card, of none, of fewer than none, of the most a seat has numbers for and of more (B68), and some of these for the second player alone. */
+    private val counts = listOf(1 to 5, 0 to 5, -1 to 5, 5 to 0, 5 to -3, 997 to 5, 998 to 5, 5 to Int.MAX_VALUE).map { (one, two) ->
         ParityDuelingBook.doc(seat("Ada", 100, one, 2), seat("Bo", 200, two, 2), listOf(play("Enter M1", "Ada"), play("Set ST", "Ada") { at(100) }, play("Mill", "Bo") { at(200) }))
     }
 
-    /** Not a deck of millions, which fills the memory of both (docs/rust/BUGS.md, B68). */
-    private fun fits(d: String): Boolean = !Regex("_total\":\\D{0,3}\\d{5}").containsMatchIn(d)
-
-    /** Nor a deck of fewer than no cards, which throws: the converter's own cases say so. */
-    private fun converts(d: String): Boolean = fits(d) && runCatching { DbConvert.convert(d, "", ::codeOf) }.isSuccess
-
     private fun convert(): ParityLane {
         val c = ParityAiCourse.Cases()
-        for (d in ParityDuelingBook.written + duels + counts + (ParityDuelingBook.stirred() + ParityStir.documents("converted", listOf(whole) + shapes)).filter(::fits)) for (title in if (d == whole) listOf("", "The final") else listOf("")) c.ask("convert", { put("raw", d); put("title", title) }, ParityJson.outcome {
+        for (d in ParityDuelingBook.written + duels + counts + ParityDuelingBook.stirred() + ParityStir.documents("converted", listOf(whole) + shapes)) for (title in if (d == whole) listOf("", "The final") else listOf("")) c.ask("convert", { put("raw", d); put("title", title) }, ParityJson.outcome {
             val r = DbConvert.convert(d, title, ::codeOf)
             if (r == null) JsonNull else buildJsonObject {
                 put("players", strs(r.players))
@@ -164,7 +158,7 @@ internal object ParityAiExam {
     private fun exam(): ParityLane {
         val c = ParityAiCourse.Cases()
         val docs = listOf(whole, long) + ParityDuelingBook.written.filter { DbReplays.parse(it) != null } + ParityDuelingBook.drawn.take(6) + (21L..24L).map { ParityDuelingBook.made(it, games = 2, length = 50, wild = false) }
-        for (d in docs + (ParityDuelingBook.stirred() + ParityStir.documents("exams", listOf(whole, long) + shapes)).filter { DbReplays.parse(it) != null && converts(it) }) for (who in listOf("Ada", "Bo") + if (d == whole) listOf("Cy") else emptyList()) for (table in if (d == whole || d == long) listOf(true, false) else listOf(true)) {
+        for (d in docs + (ParityDuelingBook.stirred() + ParityStir.documents("exams", listOf(whole, long) + shapes)).filter { DbReplays.parse(it) != null }) for (who in listOf("Ada", "Bo") + if (d == whole) listOf("Cy") else emptyList()) for (table in if (d == whole || d == long) listOf(true, false) else listOf(true)) {
             c.ask("points", { put("raw", d); put("author", who); put("table", table) }, buildJsonArray { AuthorExam.points(7, DbReplays.parse(d)!!, who, if (table) d else null).forEach { add(point(it)) } })
         }
         c.ask("points", { put("raw", watched); put("author", "Cy"); put("table", false) }, buildJsonArray { AuthorExam.points(7, DbReplays.parse(watched)!!, "Cy", null).forEach { add(point(it)) } })
@@ -172,7 +166,7 @@ internal object ParityAiExam {
             val places = (-1..70).toList() + listOf(113, 118, 124, 999)
             c.ask("table", { put("raw", d); put("author", who); put("at", ParityAiCourse.ints(places)) }, buildJsonArray { val t = ExamTable.of(d, who); places.forEach { p -> val s = t?.at(p); add(if (s == null) JsonNull else buildJsonObject { put("hand", hand(s.hand)); put("lines", strs(s.lines)) }) } })
         }
-        for (d in (ParityDuelingBook.stirred() + ParityStir.documents("tables", listOf(whole, long) + shapes)).filter(::converts)) { val places = (-1..45).toList(); c.ask("table", { put("raw", d); put("author", "Ada"); put("at", ParityAiCourse.ints(places)) }, buildJsonArray { val t = ExamTable.of(d, "Ada"); places.forEach { p -> val s = t?.at(p); add(if (s == null) JsonNull else buildJsonObject { put("hand", hand(s.hand)); put("lines", strs(s.lines)) }) } }) }
+        for (d in (ParityDuelingBook.stirred() + ParityStir.documents("tables", listOf(whole, long) + shapes))) { val places = (-1..45).toList(); c.ask("table", { put("raw", d); put("author", "Ada"); put("at", ParityAiCourse.ints(places)) }, buildJsonArray { val t = ExamTable.of(d, "Ada"); places.forEach { p -> val s = t?.at(p); add(if (s == null) JsonNull else buildJsonObject { put("hand", hand(s.hand)); put("lines", strs(s.lines)) }) } }) }
         c.ask("table", { put("raw", JsonNull); put("author", "Ada"); put("at", ParityAiCourse.ints(listOf(1))) }, buildJsonArray { add(if (ExamTable.of(null, "Ada")?.at(1) == null) JsonNull else JsonPrimitive("a table")) })
         for (h in listOf(ExamTable.Hand(emptyList(), 0), ExamTable.Hand(emptyList(), 1), ExamTable.Hand(emptyList(), 5), ExamTable.Hand(listOf("A"), 0), ExamTable.Hand(listOf("A", "B", "A"), 0), ExamTable.Hand(listOf("A", "B"), 1), ExamTable.Hand(listOf("A", "A"), 3))) c.ask("hand", { put("named", strs(h.named)); put("unshown", h.unshown) }, hand(h))
         // The positions a run asks.
