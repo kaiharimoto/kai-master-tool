@@ -137,6 +137,9 @@ byte there changes. What the app itself does on the person's own data is written
   it was. Without that, the desk came back as another device, and a deck deleted on it since its last sync came back; a test
   shows both. It is taken over only where Kotlin itself would hold to it: `sync/place.txt` names a place, and `sync/aside.txt` knows
   every library and document set aside since. Anywhere else the place is met afresh, and nothing is deleted.
+- **Both apps mark the library** once the Kotlin release with B183's mend is on the device: a random word in the database (`neue.sync.library`)
+  and in `sync/library.txt`, new with each agreement. Then there is nothing to take over: both go by the same mark and the same list of
+  what was set aside, in either direction. A database that is gone, or an older one, has not that mark, and deletes nothing anywhere.
 
 ### What was only opened over
 
@@ -179,7 +182,7 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 | Store | What the test does |
 | --- | --- |
 | `ai/crews/*/log.jsonl`, `wrote.json` | **Done.** A write that waits is kept, and one taken back. A crew Kotlin was cut off in goes on, and its scout ends with a report |
-| `ai/crewhistory/*/*.json` | A second crew ends beside the first |
+| `ai/crewhistory/*/*.json` | A second crew ends beside the first. Thirty days after its end it is deleted with its log, and `ended-*.jsonl` beside it keeps a line of it (B814) |
 | `ai/schedules.json`, `ai/run/confirmed.json` | **Done** for one turned off. One confirmed under Kotlin is not asked about again: not tried |
 | `ai/run/routes-seen.json` | A new route is said once, and an old one not again |
 | `ai/swarm/*/` but the journal | **Done.** A campaign goes on from its log with the unit that was at work queued again, and a draft held for the person is kept by them |

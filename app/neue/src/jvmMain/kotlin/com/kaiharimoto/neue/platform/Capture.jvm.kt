@@ -117,7 +117,7 @@ actual object TakeVideo {
 actual suspend fun deliverCopy(source: File, name: String, mime: String): String? {
     val extension = name.substringAfterLast('.', "")
     val chosen = SystemDialogs.save("Save $name", name) ?: return null
-    val target = if (extension.isNotEmpty() && !chosen.name.endsWith(".$extension", ignoreCase = true)) File(chosen.parentFile, "${chosen.name}.$extension") else chosen
+    val target = SystemDialogs.ofKind(chosen, extension)
     val copied = withContext(Dispatchers.IO) { runCatching { source.copyTo(target, overwrite = true) }.isSuccess }
     return if (copied) "Saved ${target.name}" else "${target.name} could not be saved there"
 }

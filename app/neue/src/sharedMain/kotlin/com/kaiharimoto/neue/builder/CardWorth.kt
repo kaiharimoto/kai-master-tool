@@ -63,7 +63,7 @@ internal fun CardWorth(card: Card, state: DeckBuilderState) {
     history?.let { Words("On the lists: $it") }
     if (card.requiredSection() != DeckSection.MAIN) return
     val s = h.shootout
-    val r = s.results?.takeIf { s.deckId != null && s.deckId == state.deckId }
+    val r = s.results?.takeIf { s.readDeck != null && s.readDeck == state.deckId }
     val passcode = canonical.value
     val row = r?.cards?.firstOrNull { it.card == passcode }
     val held = state.deck.main.count { CardIdentity.canonical(it, state.index::byId).value == passcode }

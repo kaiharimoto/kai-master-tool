@@ -368,7 +368,7 @@ fn reviews(input: &Value) -> Value {
                 "MarkCount(blunders={}, mistakes={}, inaccuracies={}, judged={}, notJudged={})",
                 c.blunders, c.mistakes, c.inaccuracies, c.judged, c.not_judged
             ),
-            format!("{} {}", b.fits(10), b.fits(0)),
+            format!("{} {}", b.fits(10, &b.print), b.fits(0, "")),
         ])
     };
     let taught = |b: &ReviewBook| {

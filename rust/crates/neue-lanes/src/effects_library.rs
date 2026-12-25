@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use crate::sums as sha256;
 use neue_core::ai::chat::Usage;
 use neue_core::ai::providers::prices::Price;
 use neue_core::backup::paths;
@@ -21,7 +22,6 @@ use neue_core::duel::word::Word;
 use neue_core::json::Object;
 use neue_core::kotlinx;
 use neue_core::model::card::{Card, CardId};
-use neue_core::sync::sha256;
 use serde_json::{Value, json};
 
 use crate::prep::{bits, dbl_of, field, flag, int, int_of, ints, list, long, text, text_of, text_or_none, texts};

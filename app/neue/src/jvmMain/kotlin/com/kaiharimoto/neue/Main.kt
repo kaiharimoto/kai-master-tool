@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.TimeZone
 
 /**
  * Neue Master Tool.
@@ -549,6 +550,7 @@ private fun buildDependencies(): AppDependencies {
         updater = ReleasePageUpdater,
         newDeckId = { UUID.randomUUID().toString() },
         now = System::currentTimeMillis,
+        offsetAt = { TimeZone.getDefault().getOffset(it).toLong() },
         imageCacheDir = File(Platform.dataDir, "card-art").absolutePath,
     )
 }

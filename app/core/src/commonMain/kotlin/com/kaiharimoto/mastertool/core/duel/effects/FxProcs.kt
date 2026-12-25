@@ -235,7 +235,7 @@ object FxProcs {
             }
             val m = proc.materials[i]
             val fit = FxFilters.among(m.where, pool.filter { it !in used }, scope)
-            subsets(fit, m.least..minOf(m.most, fit.size), budget).forEach { pick -> if (pick.isNotEmpty() || m.least == 0) assign(i + 1, used + pick) }
+            subsets(fit, m.least..minOf(m.most, fit.size), budget).takeWhile { found == null && out.size < MOST }.forEach { pick -> if (pick.isNotEmpty() || m.least == 0) assign(i + 1, used + pick) }
         }
         assign(0, emptyList())
         return found?.let(::listOf) ?: out.toList()

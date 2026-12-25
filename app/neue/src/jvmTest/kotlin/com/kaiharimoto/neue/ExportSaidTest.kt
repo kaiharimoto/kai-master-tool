@@ -7,7 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
@@ -22,12 +22,21 @@ class ExportSaidTest {
 
     private fun said(ended: Exported): String? {
         val b = TestHolders.make(scope, exported = ended).builder
-        b.exportFile(withGroups = false)
-        // The pool says a word of its own as the app opens: only what is said of the file counts.
+        // The pool says a word of its own as the app opens: only what is said of the file counts, and where that word took its
+        // place before anybody looked, the file is handed out again.
         fun of() = b.toast?.message?.takeIf { ".ydk" in it }
         return runBlocking {
-            runCatching { withTimeout(if (ended == Exported.PutAway) 1_000 else 10_000) { while (of() == null) delay(5) } }
-            of()
+            withTimeoutOrNull(if (ended == Exported.PutAway) 1_000 else 20_000) {
+                var said: String? = null
+                while (said == null) {
+                    b.exportFile(withGroups = false)
+                    said = withTimeoutOrNull(500) {
+                        while (of() == null) delay(1)
+                        of()
+                    }
+                }
+                said
+            }
         }
     }
 

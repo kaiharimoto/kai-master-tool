@@ -138,7 +138,7 @@ object ReaderGuideTool {
             val wrote = if (whole) ToolArgs.element(input, "chapter") as? JsonObject else null
             val id = if (whole) (wrote?.get("id") as? JsonPrimitive)?.content.orEmpty() else ToolArgs.string(input, "id").orEmpty()
             val title = (wrote?.get("title") as? JsonPrimitive)?.content.orEmpty()
-            val replaced = if (whole) book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || (title.isNotBlank() && it.title.equals(title, ignoreCase = true)) }
+            val replaced = if (whole) BookWriter.chapterAt(book, id, title)
             else GuidePages.find(book, id)
             // Old imports may reuse a block id. A single finding must never change multiple passages.
             if (action == "replace_block" && replaced != null) {

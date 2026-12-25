@@ -910,6 +910,9 @@ impl Host {
             let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
             let kit = Kit { making: self.making.as_ref().map(|making| making.words.clone()), ..kit };
             let (width, height) = (window.width as i32, window.height as i32);
+            if self.companion.is_none() {
+                self.shell.prepare(&mut self.app, (width, height));
+            }
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
             let failed = self.ask_pictures();
@@ -1361,6 +1364,14 @@ impl Host {
         self.keep_owed(true);
     }
 
+    /// The settings something just changed kept now, and not a moment from now: for whoever is about to say that they are.
+    pub fn keep_changed(&mut self) {
+        self.follow();
+        if self.owed != (false, false) {
+            self.keep_settings();
+        }
+    }
+
     /// The library opened anew where its drive went away and is back ([`neue_store::again`]). What is owed may be written to it
     /// only where it is as this window last saw it: a drive may have been at another computer meanwhile, whose work is the newer.
     fn library_again(&mut self) -> Back {
@@ -1528,6 +1539,9 @@ impl Host {
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();
+        if open && self.app.turn_day() {
+            self.invalidate();
+        }
         if open && self.app.follow_rules() {
             self.invalidate();
         }

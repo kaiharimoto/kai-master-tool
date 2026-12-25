@@ -26,6 +26,10 @@ Nothing here is released, and no workflow was started.
   once until its file changes, and more than four away from the window.
 - **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it is 84 (CI, `bb350779e`). Android unpacks them as it installs, so a start should cost
   the same. That is not measured.
+- **B183, both apps.** Kotlin deleted every deck on the other device when its own database was gone (`SyncAfterDamageTest`, four tests that failed
+  first, `e5e9b25fd`). It marks the library now as Rust does, by the same row and file. Rust went by an agreement whose library was lost before
+  its first start, and by one whose webs Kotlin had set aside: both mended. `stores.sh --sync` holds, Kotlin to Rust to Kotlin.
+- **B643 is closed**: `c94041bb6` and `d99f557dd` are in neue-v1.3.4 and v1.5.11, and Rust has had its own since R7.10b.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
   and finds the folder as it was. A screen reader is told its three lines at a desk; on Android it is not, yet. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a

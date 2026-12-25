@@ -207,6 +207,7 @@ mod tests {
 
     #[test]
     fn the_caret_turns_with_its_words_about_the_middle_of_their_box() {
+        neue_kit::fonts::draws_its_fastest();
         let written = |rotation: f32| Written {
             at: Box::new(200.0, 100.0, 200.0, 80.0),
             rotation,

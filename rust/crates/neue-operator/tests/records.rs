@@ -4,6 +4,7 @@
 mod desk;
 
 use desk::{FakeDesk, SECRET, ask, now, tools};
+use neue_core::ai::crew::crew_clearing::{self, Around, Logged, Looks, Unit};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_log::{self, OperatorCall};
@@ -240,6 +241,53 @@ fn the_last_ends_are_read_from_the_logs_last_written() {
     assert_eq!(ends(r#"{"brief":true}"#), last[..5]);
 }
 
+/// B814: what a list of crews says is the same after the old ones were cleared as before, read from the line kept of each.
+#[test]
+fn a_crew_that_was_cleared_is_listed_as_it_was() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let old = now() - 40 * DAY;
+    let mut logs = Vec::new();
+    for n in 0..25_i64 {
+        let began = if n % 2 == 0 { old - n * DAY } else { now() - n * 60_000 };
+        let entry = |at: i64, from: &str, kind: &str, rest: &str| {
+            format!(r#"{{"seq":{at},"at":{},"from":"{from}","kind":"{kind}"{rest}}}"#, began + at) + "\n"
+        };
+        let text = entry(1, "a1", "spawned", r#","text":"Count the reeds","role":"scout","parent":"root""#)
+            + &entry(2, "a1", "spent", r#","input":1000,"output":50,"costUsd":0.25"#)
+            + &entry(
+                3,
+                "a1",
+                "ended",
+                if n % 4 == 0 { r#","state":"done""# } else { r#","state":"failed","text":"No reeds""# },
+            );
+        let (of, run) = (format!("k{n:02}"), format!("log-{began}"));
+        desk.write(&format!("ai/crews/{of}/{run}.jsonl"), &text);
+        logs.push((of, Logged { run, began, text: Some(text) }));
+    }
+    let said = |input: &str| ask(&tools, names::RUNS, input).content;
+    let before = said(r#"{"kind":"crew"}"#);
+    let mut lines = String::new();
+    for (of, log) in &logs {
+        let around = Around { unit: Unit::None, ..Around::default() };
+        if let Ok(crew) = &crew_clearing::judge(of, std::slice::from_ref(log), &around, now())[0].1 {
+            lines += &(crew_clearing::line_of(crew).expect("a line") + "\n");
+            std::fs::remove_file(desk.path(&format!("ai/crews/{of}/{}.jsonl", log.run))).expect("cleared");
+        }
+    }
+    assert_eq!(lines.lines().count(), 13);
+    let looks = Looks { since: 1, looked: 1, whose: "abc".into(), told: true };
+    desk.write(&format!("ai/{}", crew_clearing::LOOKS), looks.words());
+    desk.write(&format!("ai/{}", crew_clearing::file("def", now())), &lines);
+    assert_ne!(said(r#"{"kind":"crew"}"#), before, "another device's crews are not this desk's");
+    std::fs::remove_file(desk.path(&format!("ai/{}", crew_clearing::file("def", now())))).expect("gone");
+    desk.write(&format!("ai/{}", crew_clearing::file("abc", now())), &lines);
+    assert_eq!(said(r#"{"kind":"crew"}"#), before);
+    // By its name too, with what it was for.
+    let one = said(r#"{"id":"k02"}"#);
+    assert!(one.contains("one line kept") && one.contains("Count the reeds") && one.contains("1 failed"), "{one}");
+}
+
 #[test]
 fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     let desk = FakeDesk::new();
@@ -375,4 +423,31 @@ fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
     };
     assert!(of(4, 4).is_ok());
     assert_eq!(of(30_000, 30_000), Err("It is 30000\u{d7}30000 points: too large to send".to_string()));
+}
+
+/// Twenty drafts held for the person: the campaign's line, its own page and the digest say what it waits for, and at nineteen
+/// none of them does. The digest's reader is Claude, so there it is what the app tells kai.
+#[test]
+fn a_campaign_that_waits_for_review_is_said_so() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let draft = |n: usize, state: &str| {
+        let text = format!(r#"{{"id":"d{n}","campaign":"camp1","resource":"playbook:d1","state":"{state}"}}"#);
+        desk.write(&format!("ai/swarm/camp1/drafts/d{n}.json"), text);
+    };
+    (1..=19).for_each(|n| draft(n, "held"));
+    draft(20, "waiting");
+    let told = "tells kai \u{201c}Waiting for you: 20 drafts to review\u{201d}";
+    let said = || {
+        [(names::RUNS, r#"{"kind":"campaign"}"#), (names::RUNS, r#"{"id":"camp1"}"#), (names::DIGEST, "{}")]
+            .map(|(tool, input)| ask(&tools, tool, input).content)
+    };
+    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+    draft(20, "held");
+    assert!(said().iter().all(|text| text.contains(told)), "{:?}", said());
+    let line = format!("Paused for review: Overnight (camp1) {told}. [ai/swarm/]");
+    assert!(said()[2].contains(&line), "{}", said()[2]);
+    // One the person paused waits for their Go on, not for a review.
+    desk.write("ai/swarm/camp1/log.jsonl", "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n");
+    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
 }

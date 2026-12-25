@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelBattle
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
+import com.kaiharimoto.mastertool.core.duel.CardInst
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelEntry
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
@@ -27,6 +28,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelTally
 import com.kaiharimoto.mastertool.core.duel.DuelTimeline
 import com.kaiharimoto.mastertool.core.duel.DuelView
 import com.kaiharimoto.mastertool.core.duel.Outcome
+import com.kaiharimoto.mastertool.core.duel.SeatState
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.Provenance
@@ -319,6 +321,14 @@ internal object ParityDuelLog {
             Op.Act(listOf(DuelAction.Attack(0, 100_000, 100_002)), 0),
             Op.Act(listOf(DuelAction.Lock(0, "c")), 0),
         )))
+        // Every card of a seat put in a Monster Zone, face-down and face-up, out of the hand and out of the Deck, by each word.
+        for (pos in listOf(CardPosition.FACE_DOWN_DEF, CardPosition.FACE_UP_ATK, null)) add(gameCase("cards put in a Monster Zone, $pos", header(9L, hand = 0), (1..14).flatMap { u ->
+            listOf(null, "set", "special", "place").flatMap { how ->
+                listOf(true, false).map { hand ->
+                    Op.Act(listOfNotNull(DuelAction.Move(u, Place.Pile(0, PileKind.HAND)).takeIf { hand }, DuelAction.Move(u, Place.Zone(0, ZoneKind.MONSTER, 0), pos, how), DuelAction.Move(u, Place.Pile(0, PileKind.GY))), 0)
+                }
+            }
+        }))
         add(gameCase("a turn of battle alone", header(6L, solo = true), bp.filter { it !is Op.Act || it.seat != 1 }))
         add(gameCase("a turn of battle, the hands of two", header(7L, hand = 2, names = "You" to "Opponent"), bp))
         // The opening roll, stamped.
@@ -410,13 +420,38 @@ internal object ParityDuelLog {
 
     private const val oldLog = """{"header":{"id":"d4","seed":9,"seats":[{"name":"North","main":[900000001,900000002,900000003,900000004,900000005,900000006]},{"name":"South","main":[900000007,900000008]}]},"entries":[{"i":0,"group":0,"action":{"t":"draw","seat":0,"n":5}},{"i":1,"seat":0,"group":1,"action":{"t":"phase","phase":"MAIN1"}},{"i":2,"seat":0,"group":2,"action":{"t":"lock","seat":0,"text":"Made-up only","until":"duel"}},{"i":3,"seat":0,"group":3,"action":{"t":"token","seat":0,"to":{"t":"zone","seat":0,"kind":"MONSTER","index":0},"name":"Made-up"}},{"i":4,"seat":0,"group":4,"action":{"t":"pos","uid":100000,"pos":"FACE_UP_ATK"}},{"i":5,"seat":0,"group":5,"action":{"t":"unlock","id":1}},{"i":6,"seat":0,"group":6,"action":{"t":"lock","seat":0,"text":" "}},{"i":7,"seat":0,"group":7,"action":{"t":"token","seat":0,"to":{"t":"zone","seat":0,"kind":"MONSTER","index":0}}}],"cursor":8}"""
 
+    /** Duels that begin where another left off: at a table the rules made, and at ones they never would, each changed in one thing. */
+    private fun unsound(): Map<String, String> {
+        val h = header(77)
+        val s = ParityDuel.walk(DuelGame.start(h).state, 9L, 40).fold(DuelGame.start(h).state) { t, (a, by) -> (runCatching { DuelRules.apply(t, a, by) }.getOrNull() as? Outcome.Ok)?.state ?: t }
+        val (a, b) = s.seats[0].deck.take(2)
+        fun DuelState.card(uid: Int, f: (CardInst) -> CardInst) = copy(cards = cards.toMap() + (uid to f(cards.getValue(uid))))
+        fun DuelState.seat(i: Int, f: (SeatState) -> SeatState) = copy(seats = seats.mapIndexed { k, x -> if (k == i) f(x) else x })
+        val made = s.seat(0) { it.copy(deck = it.deck - a - b, monsters = listOf(a, null, null, null, null)) }
+        val lock = com.kaiharimoto.mastertool.core.duel.Lock(5, 0, "x")
+        val tables = mapOf(
+            "the rules made" to s, "with a material" to made.card(a) { it.copy(under = listOf(b)) }, "whose material has one" to made.seat(1) { it.copy(deck = it.deck.drop(1)) }.card(a) { it.copy(under = listOf(b)) }.card(b) { it.copy(under = listOf(s.seats[1].deck[0])) },
+            "with a card its own material" to made.card(a) { it.copy(under = listOf(a)) }, "with materials in a ring" to made.card(a) { it.copy(under = listOf(b)) }.card(b) { it.copy(under = listOf(a)) }.seat(0) { it.copy(monsters = List(5) { null }) },
+            "with an owner of no seat" to s.card(a) { it.copy(owner = 2) }, "with an owner below none" to s.card(a) { it.copy(owner = -1) }, "with a controller of no seat" to s.card(a) { it.copy(controller = 2) },
+            "with a place of no card" to s.seat(1) { it.copy(hand = it.hand + 77) }, "with a material of no card" to made.card(a) { it.copy(under = listOf(77)) }, "with a card in a Deck twice" to s.seat(0) { it.copy(deck = it.deck + a) }, "with a card in a zone and a pile" to s.seat(1) { it.copy(gy = it.gy + a) },
+            "with a card in both Extra Monster Zones" to made.seat(0) { it.copy(monsters = List(5) { null }) }.copy(emz = listOf(a, a)), "with a card in the Field Zone and a hand" to made.seat(0) { it.copy(monsters = List(5) { null }, field = a, hand = it.hand + a) }, "with a card in a Spell Zone and banished" to made.seat(0) { it.copy(monsters = List(5) { null }, spells = listOf(null, a, null, null, null), banished = it.banished + a) },
+            "with a card in an Extra Deck twice" to s.seat(1) { it.copy(extra = it.extra + it.extra.take(1)) }, "with a card by another's number" to s.copy(cards = s.cards.toMap() + (a to s.cards.getValue(b))),
+            "of one seat" to s.copy(seats = s.seats.take(1)), "of three seats" to s.copy(seats = s.seats + SeatState()), "of four Monster Zones" to s.seat(0) { it.copy(monsters = List(4) { null }) }, "of six Spell and Trap Zones" to s.seat(1) { it.copy(spells = List(6) { null }) }, "of one Extra Monster Zone" to s.copy(emz = listOf(null)),
+            "on a turn of no seat" to s.copy(active = 2), "at its last token" to s.copy(nextUid = 2_000_000_000), "past its last token" to s.copy(nextUid = 2_000_000_001), "at its last lock" to s.copy(lastLock = 2_000_000_000), "past its last lock" to s.copy(lastLock = 2_000_000_001),
+            "with a lock at the last" to s.copy(locks = listOf(lock.copy(id = 2_000_000_000))), "with a lock past the last" to s.copy(locks = listOf(lock.copy(id = 2_000_000_001))), "with a card in no place" to s.seat(0) { it.copy(deck = it.deck - a) },
+        )
+        val after = listOf(DuelAction.Chat(0, "x"), DuelAction.Move(b, Place.Pile(0, PileKind.GY)), DuelAction.EndTurn)
+        return tables.map { (name, t) -> "a table $name" to DuelCodec.encode(DuelRecord(h.copy(start = t), after.mapIndexed { i, x -> DuelEntry(i, 0L, 0, i, x) })) }.toMap() + ("numbers past the last" to
+            DuelCodec.encode(DuelRecord(h, listOf(DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = 1_000_000_001), DuelAction.Lock(0, "x", id = Int.MAX_VALUE), DuelAction.Lock(0, "x", id = 1_000_000_002), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = 1_000_000_000), DuelAction.Lock(0, "y", id = 1_000_000_000)).mapIndexed { i, x -> DuelEntry(i, 0L, 0, i, x) })))
+    }
+
     /** The duel files `duel-codec` reads, folded: each build's log played as a duel. */
     private fun oldCases(): List<ParityCase> = buildList {
         val texts = ParityDuel.oldRecords + ("1.0.85 with refusals" to oldLog) + ("a cursor before the end" to """{"header":{"seed":2,"seats":[{"main":[900000001,900000002,900000003]},{}]},"entries":[{"i":0,"action":{"t":"draw","seat":0,"n":2}},{"i":7,"seat":0,"group":4,"action":{"t":"draw","seat":0}},{"i":3,"seat":0,"group":4,"action":{"t":"draw","seat":0}}],"cursor":2}""") +
             ("a fork's table that holds a uid twice" to """{"header":{"start":{"cards":{"1":{"uid":1,"code":5,"owner":0},"2":{"uid":2,"code":6,"owner":0,"under":[1]}},"seats":[{"hand":[1],"monsters":[2,null,null,null,null]},{}],"phase":"MAIN1"}},"entries":[{"i":0,"seat":0,"action":{"t":"move","uid":1,"to":{"t":"pile","seat":0,"kind":"GY"}}},{"i":1,"seat":0,"action":{"t":"move","uid":2,"to":{"t":"pile","seat":0,"kind":"GY"}}}]}""") +
             ("a card its own material" to """{"header":{"start":{"cards":{"1":{"uid":1,"code":5,"owner":0,"pos":"FACE_UP_ATK","under":[1]}},"seats":[{"monsters":[1,null,null,null,null]},{}]}},"entries":[{"i":0,"seat":1,"action":{"t":"chat","seat":1,"text":"x"}}]}""") +
             ("a token on a seat the table has not" to """{"header":{"seats":[{"main":[1]},{}]},"entries":[{"i":0,"seat":0,"action":{"t":"token","seat":0,"to":{"seat":4,"kind":"SPELL"}}}]}""")
-        for ((label, text) in texts) {
+        for ((label, text) in texts + unsound().toList()) {
             val r = DuelCodec.decode(text)!!
             val answer = runCatching {
                 val g = DuelGame.of(r)

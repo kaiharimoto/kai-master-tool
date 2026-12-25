@@ -62,7 +62,8 @@ object DuelPreview {
     }
 
     private fun replaceWords(text: String, q: String, with: String): String {
-        val i = text.lowercase().lastIndexOf(q.lowercase())
+        // Letter by letter, never on a text made lower case: "İ" is two letters then, and the place found another's.
+        val i = text.lastIndexOf(q, ignoreCase = true)
         return if (i < 0) text else text.substring(0, i) + with + text.substring(i + q.length)
     }
 
@@ -245,7 +246,7 @@ object DuelPreview {
             }
             is DuelAction.Phase -> "${a.phase.label} Phase"
             DuelAction.EndTurn -> "End the turn"
-            is DuelAction.Propose -> if (a.end) "Ask to end the turn" else "Ask for the ${a.phase?.label} Phase"
+            is DuelAction.Propose -> if (a.end) "Ask to end the turn" else a.phase?.let { "Ask for the ${it.label} Phase" } ?: "Ask for another phase"
             is DuelAction.Decline -> "Not yet"
             is DuelAction.Lock -> "Lock: ${a.text}"
             is DuelAction.Unlock -> "Unlock ${a.id}"

@@ -2,7 +2,8 @@
 //! window, since a long log is never folded while a page draws. A campaign stopped is not among them.
 
 use neue_core::ai::swarm::campaign::{self, STOPPED};
-use neue_core::ai::swarm::failover::{warn_read, warn_words};
+use neue_core::ai::swarm::failover::{for_review, warn_read, warn_words};
+use neue_core::ai::swarm::keep::draft::{self, Draft};
 use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::prep::prep_plan;
 use neue_profile::DataRoot;
@@ -20,6 +21,8 @@ pub struct Standing {
     pub running: bool,
     /// What it is and has come to.
     pub line: String,
+    /// "Waiting for you: 20 drafts to review", or empty.
+    pub review: String,
 }
 
 /// The campaigns, as they were last read.
@@ -42,6 +45,14 @@ fn words(root: &DataRoot, path: &str) -> Option<String> {
     String::from_utf8(root.read(&format!("ai/{path}")).ok()?).ok()
 }
 
+/// The drafts of campaign `id` that read.
+fn drafts(root: &DataRoot, id: &str) -> Vec<Draft> {
+    let folder = swarm_paths::drafts(id);
+    let names = root.list(&format!("ai/{folder}")).unwrap_or_default();
+    let names = names.iter().filter(|name| name.strip_suffix(".json").is_some());
+    names.filter_map(|name| draft::read(words(root, &format!("{folder}/{name}")).as_deref())).collect()
+}
+
 /// Every campaign not stopped, by its folder's name, with what was spent `today`.
 fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
     let day = |at: i64| prep_plan::iso_of((at + zone(at)).div_euclid(86_400_000));
@@ -54,6 +65,7 @@ fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
         let (running, ended) = (view.running().count(), view.ended().count());
         (view.state != STOPPED).then(|| Standing {
             id: id.clone(),
+            review: for_review::words(view.state, for_review::held(&drafts(root, id))),
             line: format!(
                 "{}: {} \u{b7} {running} running \u{b7} {ended} ended \u{b7} {spent}",
                 campaign.name, view.state

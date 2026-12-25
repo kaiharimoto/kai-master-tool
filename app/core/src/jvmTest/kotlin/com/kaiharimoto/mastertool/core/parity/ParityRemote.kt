@@ -202,7 +202,7 @@ internal object ParityRemote {
 
     private val schedule = Schedule(id = "s1", brief = "Study the made-up deck.", profile = RunProfile(name = "study"), everyMinutes = 60, desk = "desk-1")
     private val swarm = SwarmFeed(
-        5, listOf(SwarmFeed.CampaignCard("c1", "Study", "d1", "running", 1, 2, listOf(3), 4, 5, "Today: $1 of your $150 line", "m on a: answering", mapOf("kept" to 2), "p", listOf(SwarmFeed.Target("lines", "the deck's lines")))),
+        5, listOf(SwarmFeed.CampaignCard("c1", "Study", "d1", "running", 1, 2, listOf(3), 4, 5, "Today: $1 of your $150 line", "m on a: answering", mapOf("kept" to 2), "p", listOf(SwarmFeed.Target("lines", "the deck's lines")), "Waiting for you: 20 drafts to review")),
         listOf(SwarmFeed.Row("c1", 3, "Line: A", "kept", "the advisor (m)", "line", listOf("It runs."), 4, outside = true, sameModel = true, why = "w", at = 9, cls = "own-play", print = "p", standing = 4, standingOutcome = "undone")),
         listOf(SwarmFeed.DraftStatus("c1", "u1", "Line: A", "held", 3, "One")), listOf(SwarmFeed.ClassCard("own-play", "the deck's own play", true, "p", "c1")), listOf("nightly"),
     )

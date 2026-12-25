@@ -14,6 +14,7 @@ use std::rc::Rc;
 use crate::json::{Element, Object};
 use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
+use crate::sync::sha256;
 
 use super::Thrown;
 use super::action::{self, DuelAction};
@@ -22,7 +23,7 @@ use super::ids::DuelIds;
 use super::opening::Opening;
 use super::provenance::Provenance;
 use super::rules::{self, DuelRandom, Outcome};
-use super::state::{CardInst, DuelState, SEAT_UIDS, START_LP, SeatState, index_of};
+use super::state::{CardInst, DuelState, SEAT_UIDS, START_LP, SeatState, ZONES, index_of};
 
 kotlinx_class! {
     /// `SeatSetup`: a seat's deck as it was dealt, in its written order.
@@ -252,6 +253,14 @@ impl DuelCodec {
         kotlinx::encode(record, &Self::JSON)
     }
 
+    /// `print(record)`: a short print of a duel's steps, the same for the same steps on every device: another when one was cut,
+    /// moved or put in.
+    #[must_use]
+    pub fn print(record: &DuelRecord) -> String {
+        let steps = kotlinx::encode(&record.entries, &Self::JSON);
+        steps.map(|steps| sha256::hex_text(&steps).chars().take(16).collect()).unwrap_or_default()
+    }
+
     /// `decode(text)`: none when the text is not a duel at all.
     #[must_use]
     pub fn decode(text: &str) -> Option<DuelRecord> {
@@ -266,7 +275,7 @@ impl DuelSetup {
     /// `initial(h)`: the decks laid out in their written order, or a fork's starting table.
     #[must_use]
     pub fn initial(h: &DuelHeader) -> DuelState {
-        if let Some(start) = &h.start {
+        if let Some(start) = h.start.as_ref().filter(|start| Self::sound(start)) {
             return start.clone();
         }
         let mut cards: Vec<(i32, CardInst)> = Vec::new();
@@ -298,6 +307,43 @@ impl DuelSetup {
             opening: if h.opening_roll && !h.solo { Some(Opening::default()) } else { None },
             ..DuelState::default()
         }
+    }
+
+    /// `sound(s)`: whether the rules could have made a table read from a file: two seats with their zones, every card its own
+    /// number's and a seat's, in one place at most, no material with materials of its own. A duel does not begin from any
+    /// other: its moves would throw where the rules only refuse.
+    fn sound(s: &DuelState) -> bool {
+        /// Numbers a starting table may have come to: well past [`super::ids::LAST`], and a duel's worth short of the most.
+        const ROOM: i32 = 2_000_000_000;
+        let seat = |i: i32| (0..=1).contains(&i);
+        let zones = |list: &[Option<i32>]| list.len() == ZONES;
+        if s.seats.len() != 2 || s.emz.len() != 2 || !seat(s.active) || s.next_uid > ROOM || s.last_lock > ROOM {
+            return false;
+        }
+        if s.seats.iter().any(|x| !zones(&x.monsters) || !zones(&x.spells)) || s.locks.iter().any(|l| l.id > ROOM) {
+            return false;
+        }
+        if s.cards
+            .uids()
+            .iter()
+            .zip(s.cards.values())
+            .any(|(uid, c)| c.uid != *uid || !seat(c.owner) || !seat(c.controller))
+        {
+            return false;
+        }
+        let mut placed = std::collections::HashSet::new();
+        let mut stands = |uid: i32| s.cards.contains(uid) && placed.insert(uid);
+        let on_table = s.emz.iter().flatten().all(|u| stands(*u))
+            && s.seats.iter().all(|x| {
+                let zones = x.monsters.iter().chain(x.spells.iter()).chain([&x.field]).flatten();
+                let piles = [&x.hand, &x.deck, &x.extra, &x.gy, &x.banished].into_iter().flat_map(|pile| pile.iter());
+                zones.chain(piles).all(|u| stands(*u))
+            });
+        on_table
+            && s.cards
+                .values()
+                .flat_map(|host| &host.under)
+                .all(|u| stands(*u) && s.card(*u).is_some_and(|c| c.under.is_empty()))
     }
 
     /// `opening(h)`: what every duel's log begins with, each deck shuffled and the opening hands drawn.

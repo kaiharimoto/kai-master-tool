@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -100,5 +101,26 @@ class AnthropicAdvisorTest {
         val last = body.get("messages").toList().last()
         assertEquals("assistant", last.get("role").asText())
         assertEquals("srvtoolu_9", last.get("content").toList().single().get("id").asText(), "the pending call goes back as it came")
+    }
+
+    /** B630: what another model may take over is asked for once, in the text as it is sent, which a tree read from it would hide. */
+    @Test
+    fun whatToFallBackOnIsNamedOnce() {
+        val model = "claude-fable-5-1"
+        assertTrue(AnthropicModels.fallbacks(model))
+        val sent = com.anthropic.core.jsonMapper().writeValueAsString(backend.advisorParams(request().copy(model = model), model, "claude-opus-5-5")._body())
+        assertEquals(1, Regex("\"fallbacks\"").findAll(sent).count(), sent)
+        assertEquals("default", backend.reader.readTree(sent).get("fallbacks").asText())
+    }
+
+    /** B633: when the network fails it is the connection's own address that did not answer. */
+    @Test
+    fun aNetworkThatFailsIsSaidOfTheAddressAsked() {
+        val away = java.net.ConnectException("Connection refused")
+        val own = AnthropicBackend("sk-ant-test", "https://claude.example/v1")
+        val said = own.failed(away, "m").message
+        assertTrue("claude.example" in said && "anthropic.com" !in said, said)
+        own.close()
+        assertTrue("api.anthropic.com" in backend.failed(away, "m").message)
     }
 }

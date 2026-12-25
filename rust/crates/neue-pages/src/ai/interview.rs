@@ -19,7 +19,7 @@ fn under_way(app: &App) -> Option<&str> {
 pub fn start(app: &mut App) {
     let on = app.with(|s: &mut Shootouts, app| {
         let on = under_way(app);
-        s.rubric_target(app, on)
+        s.rubric_target(on)
     });
     let Some(target) = on else {
         app.note("Choose a saved deck on Shootout first: the rubric is kept with its trials");

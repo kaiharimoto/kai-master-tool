@@ -318,7 +318,7 @@ fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<
 }
 
 /// The folders of `files` waited for, up to `within`.
-#[cfg_attr(not(unix), allow(clippy::unnecessary_wraps))] // Windows has no folder to wait for.
+#[cfg_attr(not(unix), allow(clippy::unnecessary_wraps))] // Windows waits for no folder.
 fn names_on_the_way(within: &Path, files: &[&Path]) -> io::Result<()> {
     #[cfg(unix)]
     {

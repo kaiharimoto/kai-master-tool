@@ -9,6 +9,7 @@ use neue_core::ai::chat::{
     AiSession, ChatTurn, MODE_MATCH, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC, MODE_STUDY, MODE_TUNE,
     MODE_WRITE, Usage,
 };
+use neue_core::ai::trace::run_trace::{self, RunTrace, ToolCall};
 use neue_kit::kit::Role;
 use neue_kit::press::Press;
 use neue_pages::ai::run::{Problem, Told, Work};
@@ -983,4 +984,32 @@ fn a_face_has_its_room_on_a_desk_and_on_a_phone() {
     assert!((wide(DESK, true) - 44.0).abs() < 0.6);
     assert!((wide(PHONE, false) - 105.0).abs() < 0.6);
     assert!((wide(PHONE, true) - 73.5).abs() < 0.6, "smaller while the keyboard is up");
+}
+
+/// Its context says what each run of the conversation came to (B364).
+#[test]
+fn the_context_lists_the_conversations_runs() {
+    let (mut w, _) = open(TALL);
+    show(&mut w, long(4));
+    let id = w.hands.app.held::<AiState>().and_then(|ai| ai.session()).expect("a conversation").id.clone();
+    w.click("ai:context");
+    assert!(!w.says("Its runs since the app opened"), "none yet");
+    w.click("ai:context:done");
+    let now = neue_pages::library::now();
+    let run = |session: &str, started: i64, ms: i64| {
+        let tool = ToolCall { name: "search_cards".into(), ms, ..ToolCall::default() };
+        let run = RunTrace { session: session.into(), started, ended: started + 12_000, ..RunTrace::default() };
+        run_trace::line(&RunTrace { tools: vec![tool], end: "done".into(), ..run }).expect("a line")
+    };
+    let mut kept: Vec<String> = (0..8).map(|i| run(&id, now + 60_000 + i, 2_000)).collect();
+    // One of a run of the app before this one, and one of another conversation.
+    kept.extend([run(&id, 1_000, 9_000), run("another", now + 60_000, 9_000), "not a run".into()]);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/traces").expect("made");
+    root.write("ai/traces/2026-12-25.jsonl", kept.join("\n").as_bytes()).expect("written");
+    w.click("ai:context");
+    assert!(w.says("Its runs since the app opened") && w.says("2 before these."), "{:?}", w.said());
+    let each = "0 rounds \u{b7} 1 tool \u{b7} 12 s \u{b7} 0 read, 0 written";
+    assert_eq!(w.said().iter().filter(|said| *said == each).count(), 6, "{:?}", w.said());
+    assert!(w.says("Slowest tools: search_cards 8 \u{d7} 2 s"), "{:?}", w.said());
 }

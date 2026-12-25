@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.report.book
 
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
+import com.kaiharimoto.mastertool.core.sync.SyncMerges
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
@@ -440,13 +441,16 @@ data class BookSuggestions(
          * Two devices' documents merged three ways against [base], entry by entry (sync): a pass or a suggestion either side
          * made stays; one taken back on either since [base] goes. Of a suggestion both changed, the person's words go to the
          * newer [Suggestion.at], its state to the newer [Suggestion.stateAt], and its thread is every entry either side kept,
-         * once each, in order. Of a pass, the newer [Pass.touched]. Null when a side will not read: never merged into.
+         * once each, in order. Of a pass, the newer [Pass.touched]. What one side alone changed is that side's, whatever the times (B808). Null when a side will not read: never merged into.
          */
         fun merge(base: String?, mine: String, theirs: String): String? {
             val m = read(mine).takeIf { !it.whole } ?: return null
             val t = read(theirs).takeIf { !it.whole } ?: return null
             val b = base?.let { read(it) }
-            val baseIds = b?.items?.map { it.id }?.toSet().orEmpty()
+            val baseById = b?.items.orEmpty().associateBy { it.id }
+            val basePasses = b?.passes.orEmpty().associateBy { it.id }
+            fun Suggestion.said() = copy(basis = "", state = OPEN, stateAt = 0L, cleared = null, thread = emptyList())
+            fun Suggestion.stands() = Suggestion("", "", "", basis = basis, state = state, stateAt = stateAt, cleared = cleared)
             val mineById = m.items.associateBy { it.id }
             val theirsById = t.items.associateBy { it.id }
             val items = (m.items.map { it.id } + t.items.map { it.id }).distinct().mapNotNull { id ->
@@ -454,19 +458,26 @@ data class BookSuggestions(
                 val y = theirsById[id]
                 when {
                     x != null && y != null -> {
-                        val words = if (y.at > x.at) y else x
-                        val state = if (y.stateAt > x.stateAt) y else x
+                        // What one side alone changed is that side's; a time decides only where both did.
+                        val was = baseById[id]
+                        val words = if (SyncMerges.takesTheirs(was?.said(), x.said(), y.said()) ?: (y.at > x.at)) y else x
+                        val state = if (SyncMerges.takesTheirs(was?.stands(), x.stands(), y.stands()) ?: (y.stateAt > x.stateAt)) y else x
                         words.copy(
                             state = state.state, stateAt = state.stateAt, cleared = state.cleared, basis = state.basis,
                             thread = (x.thread + y.thread).distinct().sortedBy { it.at },
                         )
                     }
                     // Made on one side since the base: kept. In the base and gone from one side: taken back there.
-                    x != null -> x.takeIf { id !in baseIds }
-                    else -> y?.takeIf { id !in baseIds }
+                    x != null -> x.takeIf { id !in baseById }
+                    else -> y?.takeIf { id !in baseById }
                 }
             }
-            val passes = (m.passes + t.passes).groupBy { it.id }.map { (_, ps) -> ps.maxBy { it.touched } }.sortedBy { it.at }
+            val passes = (m.passes + t.passes).groupBy { it.id }.map { (id, ps) ->
+                val x = m.passes.lastOrNull { it.id == id }
+                val y = t.passes.lastOrNull { it.id == id }
+                val stands = if (x != null && y != null) SyncMerges.takesTheirs(basePasses[id], x, y) else null
+                if (stands != null) (if (stands) y!! else x!!) else ps.maxBy { it.touched }
+            }.sortedBy { it.at }
             return write(BookSuggestions(maxOf(m.version, t.version), passes, items, (m.unread + t.unread).distinct()))
         }
     }

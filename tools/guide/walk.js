@@ -40,6 +40,9 @@ async function step(where, work) {
   }
 }
 
+/** Chromium rounding each letter's width to a whole pixel, as it does on many a screen: a drawn line has to hold there too (B894). */
+const start = kind => playwright[kind].launch(kind === 'chromium' ? { args: ['--font-render-hinting=full'] } : {})
+
 /** Run in the page before its own scripts: what its policy refuses, in it and in the frame its artwork runs in. */
 function listen() {
   addEventListener('securitypolicyviolation', e => console.error(`policy: ${e.violatedDirective} refused ${e.blockedURI}`))
@@ -60,7 +63,9 @@ async function open(browser, kind, file, frame, mood) {
   const outside = []
   const said = []
   page.on('request', r => { if (!/^(file|data|blob|about):/.test(r.url())) outside.push(r.url()) })
-  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') said.push(m.text()) })
+  // Firefox remarks on how a cover's artwork is put in its frame, whole at once (component.js, `mount`). Nothing is lost by it.
+  const meant = /An unbalanced tree was written using document\.write/
+  page.on('console', m => { if (/error|warning/.test(m.type()) && !meant.test(m.text())) said.push(m.text()) })
   page.on('pageerror', e => said.push(String(e)))
   await context.route(/^https?:/, r => r.abort())
   await page.addInitScript(listen)
@@ -88,10 +93,9 @@ function measured() {
     const el = node.parentElement
     if (!node.nodeValue.trim() || el.closest('script,style,title,desc,defs,.skip') || !seen(el)) continue
     if (/\[\[|\]\]|\*\*/.test(node.nodeValue)) out.raw.push(node.nodeValue.trim().slice(0, 60))
-    // What stays in its place while the page goes by under it lies over the page's words on purpose.
+    // What stays in its place while the page goes by under it lies over the page's words on purpose: that, and nothing else, is let off.
     let held = false
     for (let up = el; up; up = up.parentElement) if (/sticky|fixed/.test(getComputedStyle(up).position)) held = true
-    if (held) continue
     // Said to a screen reader alone: a table's heads where its rows are blocks.
     let told = false
     for (let up = el; up; up = up.parentElement) if (up.clientWidth <= 1 && /absolute/.test(getComputedStyle(up).position) && !up.closest('svg')) told = true
@@ -116,7 +120,7 @@ function measured() {
       const scaled = el.closest('svg') ? b.height * .7 : Math.min(b.height, size * .8)
       const middle = (b.top + b.bottom) / 2
       const line = { words: node.nodeValue.trim().slice(0, 40), left: b.left, right: b.right, top: middle - scaled / 2, bottom: middle + scaled / 2, node }
-      lines.push(line)
+      if (!held) lines.push(line)
       if (b.right > document.documentElement.clientWidth + 1 || b.left < -1) {
         let rolled = false
         for (let up = el; up; up = up.parentElement) if (/auto|scroll/.test(getComputedStyle(up).overflowX) && up.scrollWidth > up.clientWidth && up !== root) rolled = true
@@ -127,10 +131,10 @@ function measured() {
         if (!/hidden|clip/.test(style.overflowX + style.overflowY)) continue
         const box = up.getBoundingClientRect()
         // A name shortened with its dots, and whole in its title, is shortened on purpose, as the builder's tab is.
-        if (style.textOverflow === 'ellipsis' && up.closest('[title]')) break
-        // Nor can a print of 32 to 55 px in a deck's list hold a long name where it has no picture (B892): what it is told as holds
-        // it, and a press opens it.
-        if (up.matches('.cg-no-art') && up.closest('.cg-mention[aria-label]')?.getAttribute('aria-label') === node.nodeValue.trim()) {
+        if (style.textOverflow === 'ellipsis' && up.closest('[title]')?.title === up.textContent.trim()) break
+        // Nor can a print of 22 to 37 px in a deck's overview hold the longest name where it has no picture (B892): what it is
+        // told as holds it, a press opens it, and the rows under the overview have to say it whole.
+        if (up.matches('.cg-deck-overview .cg-no-art') && up.closest('.cg-mention[aria-label]')?.getAttribute('aria-label') === node.nodeValue.trim()) {
           line.bottom = Math.min(line.bottom, box.bottom)
           line.right = Math.min(line.right, box.right)
           break
@@ -139,6 +143,10 @@ function measured() {
         break
       }
     }
+  }
+  // What a screen reader is told instead of the words, or a pointer that rests.
+  for (const el of document.querySelectorAll('[aria-label],[title],[alt]')) {
+    for (const key of ['aria-label', 'title', 'alt']) if (/\[\[|\]\]|\*\*/.test(el.getAttribute(key) || '')) out.raw.push(`${key} ${el.getAttribute(key)}`.slice(0, 60))
   }
   lines.sort((a, b) => a.top - b.top)
   for (let i = 0; i < lines.length; i++) {
@@ -423,7 +431,7 @@ async function print(at, file) {
 async function walk(kind) {
   let browser
   try {
-    browser = await playwright[kind].launch()
+    browser = await start(kind)
   } catch (e) {
     if (browsers.length) check(kind, false, `does not start: ${String(e.message).split('\n')[0]}`)
     else console.log(`${kind} is not here, and was not walked`)
@@ -448,7 +456,7 @@ async function walk(kind) {
       }
       for (const [act, mood] of [[contents, MOODS[0]], [passages, MOODS[1]], [cards, MOODS[0]], [folds, MOODS[0]]]) {
         const at = await open(browser, kind, file, frame, mood)
-        if (act !== contents || await at.page.locator('#nav-button:visible, .tocb').count()) await act(at)
+        if (act !== contents || await at.page.locator('#nav-button, .tocb').count()) await act(at)
         await at.close()
       }
     }
@@ -471,6 +479,11 @@ const SPOILT = [
   ['a page too wide', look, /sideways/, h => h.replace('</main>', '<div style="width:3000px">wide</div></main>')],
   ['words on words', look, /overlap/, h => h.replace('</main>', '<p style="height:0">Some first words</p><p>And others over them</p></main>')],
   ['words cut short', look, /are cut/, h => h.replace('</main>', '<p style="width:40px;overflow:hidden;white-space:nowrap">Words with no room</p></main>')],
+  ['words cut in the title that stays', look, /are cut/, h => h.replace('<p>Player’s guide</p>', '<p style="position:sticky;top:0;width:40px;overflow:hidden;white-space:nowrap">Player’s guide</p>')],
+  ['words past the edge in what stays', look, /past the edge/, h => h.replace('</main>', '<p style="position:fixed;top:0;left:-60px">Some words that stay</p></main>')],
+  ['a name cut short whose title is another', look, /are cut/, h => h.replace('</main>', '<p title="Somebody else" style="width:40px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">A name with no room</p></main>')],
+  ['brackets in what a screen reader is told', look, /own marks/, h => h.replace('</main>', '<p aria-label="See [[Somebody]]">See them</p></main>')],
+  ['a home whose contents are hidden', contents, /Timeout/, h => h.replace('</head>', '<style>#nav-button{display:none}</style></head>')],
   ['a link to nothing', look, /lead nowhere/, h => h.replace('</main>', '<a href="#not-there">There</a></main>')],
   ['brackets left in the words', look, /own marks/, h => h.replace('</main>', '<p>See [[Somebody]]</p></main>')],
   ['a picture that is none', look, /do not come/, h => h.replace('</main>', '<img src="data:image/png;base64,AAAA"></main>')],
@@ -487,10 +500,12 @@ const SPOILT = [
 
 /** Each fault put into a copy of the app's own page with a home, and the step that ought to notice it. */
 async function prove() {
-  const browser = await playwright[browsers[0] || 'chromium'].launch()
+  const browser = await start(browsers[0] || 'chromium')
   const whole = fs.readFileSync(path.join(folder, 'app-home.html'), 'utf8')
   let missed = 0
-  for (const [name, act, says, spoil] of SPOILT) {
+  // Chromium alone makes a print.
+  const asks = SPOILT.filter(([, act]) => act !== print || !browsers[0] || browsers[0] === 'chromium')
+  for (const [name, act, says, spoil] of asks) {
     const html = spoil(whole)
     const file = path.join(shots, 'spoilt.html')
     fs.writeFileSync(file, html)
@@ -504,7 +519,7 @@ async function prove() {
     console.log(`${noticed ? 'noticed' : 'FAILED to notice'} ${name}${noticed ? '' : `: ${html === whole ? 'the page is as it was' : heard.slice(0, 2).join(' | ')}`}`)
   }
   await browser.close()
-  console.log(`${SPOILT.length - missed} of ${SPOILT.length} faults noticed`)
+  console.log(`${asks.length - missed} of ${asks.length} faults noticed${asks.length < SPOILT.length ? '; a chapter not printed was not tried, since this browser makes no print' : ''}`)
   process.exitCode = missed ? 1 : 0
 }
 

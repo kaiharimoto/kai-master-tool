@@ -60,6 +60,20 @@ class MasteryTest {
         assertEquals(Play.Confidence.SHOWN, PlaybookEdits.update(upd.book, "line-1", PlaybookEdits.Draft(confidence = Play.Confidence.INFERRED), now = 4).book.entry("line-1")!!.confidence)
     }
 
+    /** B6: an id is found with the spaces taken off, so the kept entry named with one was folded into itself, and gone. */
+    @Test
+    fun anEntryFoldedIntoItselfStays() {
+        val b = PlaybookEdits.add(Playbook("d1"), listOf(aluber, aluber.copy(title = "Another", body = "Seen twice.")), now = 1).book
+        for (self in listOf(" line-1", "LINE-1 ")) {
+            val alone = PlaybookEdits.merge(b, "line-1", listOf(self), now = 2)
+            assertEquals(b, alone.book)
+            assertEquals(emptyList(), alone.changed)
+            val beside = PlaybookEdits.merge(b, "line-1", listOf(self, "line-2"), now = 2)
+            assertEquals(listOf("line-1"), beside.book.entries.map { it.id })
+            assertTrue("Seen twice." in beside.book.entry("line-1")!!.body)
+        }
+    }
+
     @Test
     fun twoEntriesForOneThingBecomeOneWithEverySource() {
         var b = PlaybookEdits.add(Playbook("d1"), listOf(aluber), now = 1).book

@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::ai::playbook::line_check::{self, Verdict};
 use neue_core::ai::playbook::line_reach::{self, Reading};
 use neue_core::ai::playbook::line_read::{BoardCard, StepRead, Verb, Where};
@@ -40,7 +41,6 @@ use neue_core::duel::search::turn_line::move_text;
 use neue_core::duel::shortcuts::Shortcuts;
 use neue_core::kotlinx;
 use neue_core::model::card::{Attribute, Card, CardId};
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Value, json};
 
 use crate::prep::{bits, field, flag, int, int_of, ints, list, text, text_of, text_or_none, texts};

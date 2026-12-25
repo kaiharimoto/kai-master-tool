@@ -12,9 +12,6 @@ class LibraryQuery private constructor(val terms: List<Term>) {
     /** A term: lowercase words joined by single spaces; [prefix] lets its last word be the start of a longer one. */
     data class Term(val text: String, val prefix: Boolean)
 
-    /** The longest term, in characters: how far a window must overlap the last so no match is cut in two. */
-    val longest: Int get() = terms.maxOf { it.text.length }
-
     companion object {
         const val MIN_LENGTH = 2
 
@@ -43,8 +40,8 @@ data class LibraryHit(val doc: LibraryDoc, val offset: Long, val line: String, v
 /**
  * Searching the Library by walking, not by an index (§10.3, `LibrarySearchTest`, `LibraryScaleTest`) — the lesson of
  * `EffectMatching`: an index of every word costs more than it saves. Each document is read in [WINDOW]-character windows,
- * line by line (a line longer than a window is searched in pieces overlapping by the query's longest term), a hit being a
- * line that holds every term. Nothing is copied but the lines that hit. Cancellable between windows: the next keystroke
+ * line by line, a hit being a line that holds every term, wherever in it each stands: a line that runs past its window is
+ * held whole until it ends. Nothing else is copied but the lines that hit. Cancellable between windows: the next keystroke
  * cancels the search under way. At most [limit] hits (500, then *More*).
  */
 object LibrarySearch {
@@ -81,14 +78,12 @@ object LibrarySearch {
         val carry = StringBuilder()
         var carryAt = 0L
         var at = 0L
-        val overlap = q.longest * 2 + 16
         var lines = 0
-        fun test(text: CharSequence, from: Int, to: Int, offset: Long, reportBefore: Int): Boolean {
+        fun test(text: CharSequence, from: Int, to: Int, offset: Long): Boolean {
             // Asked every few thousand lines and after every hit too, not only between windows: a window of short lines
             // that all hit would otherwise run on past the keystroke that cancelled it.
             if ((++lines and 0xFFF) == 0 && cancelled()) return false
             val ranges = matchLine(text, from, to, q) ?: return true
-            if (ranges.first().first - from >= reportBefore) return true
             onHit(hit(doc, offset, text.subSequence(from, to).toString(), ranges.map { (it.first - from)..(it.last - from) }))
             hits++
             return hits < limit && !cancelled()
@@ -105,29 +100,22 @@ object LibrarySearch {
                 if (e < n) {
                     // A whole line: the carried start of it, then this.
                     if (carry.isEmpty()) {
-                        if (!test(view, s, e, at + s, Int.MAX_VALUE)) return hits
+                        if (!test(view, s, e, at + s)) return hits
                     } else {
                         carry.appendRange(buf, s, e)
-                        if (!test(carry, 0, carry.length, carryAt, Int.MAX_VALUE)) return hits
+                        if (!test(carry, 0, carry.length, carryAt)) return hits
                         carry.clear()
                     }
                     s = e + 1
                 } else {
                     if (carry.isEmpty()) carryAt = at + s
                     carry.appendRange(buf, s, n)
-                    if (carry.length > WINDOW) {
-                        // A line longer than a window: search what is held, keep its tail so a match across the cut is found once.
-                        val keep = minOf(overlap, carry.length)
-                        if (!test(carry, 0, carry.length, carryAt, carry.length - keep)) return hits
-                        carryAt += carry.length - keep
-                        carry.deleteRange(0, carry.length - keep)
-                    }
                     s = n
                 }
             }
             at += n
         }
-        if (carry.isNotEmpty()) test(carry, 0, carry.length, carryAt, Int.MAX_VALUE)
+        if (carry.isNotEmpty()) test(carry, 0, carry.length, carryAt)
         return hits
     }
 

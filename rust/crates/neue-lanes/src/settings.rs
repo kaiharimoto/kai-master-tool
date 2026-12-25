@@ -170,7 +170,10 @@ pub fn offline_words(input: &Value) -> Value {
                 "percent": art.percent(),
             })
         }
-        "art" => json!(offline::art_line(&art(field(input, "art")), flag(input, "on"), maybe(input, "problem"))),
+        "art" => {
+            let on = input.get("switch").and_then(Value::as_bool).unwrap_or(true);
+            json!(offline::art_line(&art(field(input, "art")), flag(input, "on"), maybe(input, "problem"), on))
+        }
         "ready" => {
             let check = check(field(input, "check"));
             let art = art(field(input, "art"));
