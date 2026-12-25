@@ -318,8 +318,8 @@ private fun asked(hand: List<Int>, draw: Int?): List<Pair<Int, Boolean>> {
 /** The asked-about hand's card width: small, so the card stays a card over the scale. */
 private val ASKED_DESK = 44.dp
 
-// On a phone their hand and yours stand side by side at 411 dp and wrap at 360, so the trial keeps its room.
-private val ASKED_PHONE = 26.dp
+/** On a phone the card has the page to itself: six cards across the narrowest one, large enough to be known by their art. */
+private val ASKED_PHONE = 46.dp
 
 /**
  * A calibration set done: Ai's exam on it, as it goes and when it is done. The agreement is the page's figure, and the

@@ -1,5 +1,15 @@
 package com.kaiharimoto.neue.pages
 
+import kotlin.test.assertNull
+import kotlin.test.assertFalse
+import com.kaiharimoto.neue.shootout.runShootout
+import com.kaiharimoto.neue.kit.MenuLayer
+import com.kaiharimoto.mastertool.core.shootout.bench.TrialMarks
+import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.click
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -35,6 +45,17 @@ class ShootoutPhoneTest {
 
     @Test
     fun aLargerPhoneIsAsItWas() = on(412, 803, folds = false)
+
+    @Test
+    fun aNoteHasASmallPhonesPage() = notes(360, 688, folds = true)
+
+    @Test
+    fun aNoteHasALargerPhonesPage() = notes(412, 803, folds = false)
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun notes(wide: Int, high: Int, folds: Boolean) = ShootoutScripts.held { h ->
+        runDesktopComposeUiTest(width = wide, height = high, effectContext = StandardTestDispatcher(), testTimeout = 5.minutes) { Phone(h, this, wide, high).notes(folds) }
+    }
 
     @OptIn(ExperimentalTestApi::class)
     private fun on(wide: Int, high: Int, folds: Boolean) = ShootoutScripts.held { h ->
@@ -91,6 +112,68 @@ class ShootoutPhoneTest {
                 rated++
             }
             assertEquals(Shootouts.View.TRIAL, s.view)
+        }
+
+        /** A note, and Ai's question, have the page; the way to one is said; and the card that decided a hand is pressed with the menu open. */
+        fun notes(folds: Boolean) {
+            h.neue.page = Page.SHOOTOUT
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) }
+            val s = h.shootout
+            val slot = BarSlot()
+            test.setContent {
+                Held(slot) {
+                    Box(Modifier.requiredSize(wide.dp, high.dp)) {
+                        ShootoutPage(h)
+                        MenuLayer(h.neue.menu) { h.neue.menu = null }
+                    }
+                }
+            }
+            settled()
+            test.runOnIdle { s.prepare("deck-0", "deck-2") }
+            waits { !s.loading && s.bench != null }
+            test.runOnIdle { s.start() }
+            fun next() { waits { !s.thinking && s.proposal != null }; if (s.asking != null) test.runOnIdle { s.closeWhy(false) }; settled() }
+            fun says(part: String) = words(page).any { part in it }
+            next()
+            assertFalse(says("You answered"))
+            if (folds) {
+                press(presses.first { own(it).first() == "Why" })
+                settled()
+                val (box, card) = s.markable.values.minBy { (box, _) -> box.left }
+                test.onRoot().performTouchInput { click(box.center) }
+                settled()
+                assertEquals(card, s.marks.decisive)
+                assertNull(h.neue.menu)
+            }
+            test.runOnIdle { s.answer(Answer.entries[2]) }
+            next()
+            assertTrue(says("You answered: "), "${words(page)}")
+            assertEquals(folds && s.proposal is Proposal.Rate, says("Note on the last hand is under Why."))
+            // Nothing of the hand after it is asked while the note is open, and no key answers it.
+            test.runOnIdle { s.teach.noteOnLast() }
+            settled()
+            assertTrue("A note on the hand you just answered" in words(page))
+            assertTrue(says("Your hand"))
+            assertFalse(says(ShootoutWords.question(false)) || says("Which would you rather"), "${words(page)}")
+            assertFalse(says("Bricked") || says("Coin flip"))
+            val kept = s.log!!.trials.size
+            test.runOnIdle {
+                listOf(DeskAction.SHOOTOUT_ANSWER_3, DeskAction.SHOOTOUT_LEFT, DeskAction.SHOOTOUT_TAG_BRICKED, DeskAction.SHOOTOUT_DECIDING).forEach { runShootout(h, it) }
+                assertEquals(TrialMarks.NONE, s.marks)
+                s.teach.draft = "Too slow"
+                s.teach.sendNote()
+            }
+            next()
+            assertEquals(kept, s.log!!.trials.size)
+            assertTrue(says("Your note is kept with that hand."), "${words(page)}")
+            // Two hands to choose from have no *Why*: the note's own way is there.
+            var rounds = 0
+            while (s.proposal !is Proposal.Compare && rounds++ < 40) {
+                test.runOnIdle { s.answer(Answer.entries[rounds % 5]) }
+                next()
+            }
+            assertTrue(s.proposal is Proposal.Compare, "two hands were asked about")
+            assertTrue("Note on the last hand" in words(page), "${words(page)}")
         }
 
         private fun waits(there: () -> Boolean) {
