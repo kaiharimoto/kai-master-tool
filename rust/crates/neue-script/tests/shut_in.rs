@@ -385,7 +385,8 @@ fn a_script_prints_no_more_at_once_than_the_door_takes() {
 /// A screen far past what is drawn is refused before it is copied out of the engine or read.
 #[test]
 fn a_screen_far_too_large_is_refused_before_it_is_read() {
-    let many = "var row = new Array(1000).fill(0); return { t: 'col', c: new Array(20000).fill(row) };";
+    // Past both bounds at once, and written out well within the second a call has, on a slow computer too.
+    let many = "return { t: 'col', c: new Array(1000001).fill('a line of made-up words') };";
     let why = failed(drawn("many", many));
     assert_eq!(why.error, "the screen is more than 16 MB. Show less at once.");
     let parts = "return { t: 'col', c: new Array(1000001).fill(0) };";

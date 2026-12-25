@@ -612,7 +612,6 @@ fn the_app_that_is_ended() {
     let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(MODELS)) else { return };
     let scene = std::env::var(SCENE).unwrap_or_default();
     let mut app = App::opens(&DataRoot::open_at(Path::new(&folder)).expect("its folder"), &at);
-    println!("open");
     if scene == "campaign" {
         app.host.app.update_settings(|s| {
             s.ai.heavy_swarm = true;
@@ -628,6 +627,8 @@ fn the_app_that_is_ended() {
         spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
+    // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
+    println!("open");
     if scene == "swarm" {
         let runs = app.runs.clone();
         spawned(move || runs.start(&swarm_form()).expect("begun"));
