@@ -32,6 +32,7 @@ import com.kaiharimoto.neue.mapper.Mappers
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.present.PresentFiles
 import com.kaiharimoto.neue.present.record.TakeLibrary
+import com.kaiharimoto.neue.present.record.placedVideo
 import com.kaiharimoto.neue.sync.FileFolderStore
 import com.kaiharimoto.neue.sync.NeueSyncLocal
 import com.kaiharimoto.neue.sync.SeenTimes
@@ -134,6 +135,21 @@ class RefusedStoresTest {
         withTimeout(60_000) { while (h.reviews.running != null) delay(20) }
         assertEquals(null, h.reviews.problem)
         assertTrue(File(Platform.dataDir, "duel/coach/kept.json").isFile)
+    }
+
+    /** A finished video was deleted where the one before it is open in a player: an hour's render, gone. */
+    @Test
+    fun aFinishedVideoIsKeptUnderAFreeNameWhereItsPlaceIsHeld() {
+        val half = File(dir, "half.mp4").apply { writeText("new") }
+        val old = File(dir, "Take 1.mp4").apply { writeText("old") }
+        WholeFiles.place = { from, to -> if (to == old) throw IOException("held") else place(from, to) }
+        assertEquals("Take 1 (2).mp4", placedVideo(half, dir, old.name).name)
+        assertEquals("old" to "new", old.readText() to File(dir, "Take 1 (2).mp4").readText())
+        assertTrue(!half.exists())
+        WholeFiles.place = place
+        half.writeText("newer")
+        assertEquals(old, placedVideo(half, dir, old.name))
+        assertEquals("newer", old.readText())
     }
 
     @Test

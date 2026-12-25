@@ -329,8 +329,11 @@ class Labs(
         val run = LabRun(
             h, plan, snap, variant, connection, h.neue.prefs.lab, pair, seq,
             save = { book, notes ->
-                write("$dir/book.json", GuideBook.write(book))
-                write("$dir/notes.md", notes)
+                // Paid for, so tried again where it is held, and written though the run is being stopped.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    insist { write("$dir/book.json", GuideBook.write(book)) }
+                    insist { write("$dir/notes.md", notes) }
+                }
             },
             stillAlone = ::busyNow,
             make = make,
@@ -449,12 +452,12 @@ class Labs(
         val spent = r1.usage + r2.usage
         val cents = (Prices.of(judge)?.let { Prices.cost(it, spent) * 100 })
         withContext(Dispatchers.IO) {
-            write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents)))
+            insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents))) }
             val all = judged(plan.id) + LabJudge.Judged(
                 pair, r1.teaches ?: "none", r2.teaches ?: "none", r1.why, r2.why, judge.model,
                 readsFirst = r1.reads ?: "none", readsSecond = r2.reads ?: "none", judge = LabJudge.API, weak = plan.judgeWeak,
             )
-            write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all))
+            insist { write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all)) }
         }
         log("judged", plan.id, "pair $pair", "${r1.teaches ?: "no verdict"} / ${r2.teaches ?: "no verdict"}${if (plan.judgeWeak) " (weak: the writer's own connection)" else ""}")
     }
