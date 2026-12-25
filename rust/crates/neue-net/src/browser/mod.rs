@@ -41,6 +41,9 @@ const MOVED: &str = "The page went on to another as it was pressed: read its ele
 const LOOK: Duration = Duration::from_millis(50);
 /// How long a page is given to settle.
 const SETTLES: Duration = Duration::from_secs(20);
+/// How long something the page is still receiving is waited for, and how often it is asked for.
+const ARRIVES: Duration = Duration::from_secs(4);
+const COMES: Duration = Duration::from_millis(200);
 /// How long the browser has to say where it listens.
 const OPENS: Duration = Duration::from_secs(30);
 /// How long it has to close by itself.
@@ -673,19 +676,32 @@ impl Browser {
         if kotlin::is_blank(&marked) { self.html() } else { Ok(marked) }
     }
 
-    /// `resource(url)`: the bytes the page itself received for `url`, the browser's own copy: nothing is asked for again.
+    /// `resource(url)`: the bytes the page itself received for `url`, the browser's own copy: nothing is asked for again. A page
+    /// that shows a picture may be receiving it once more, and the browser has no copy to give until it is here: that is
+    /// waited for.
     pub fn resource(&self, url: &str) -> Asked<Option<Vec<u8>>> {
-        fn holds(node: &Value, url: &str) -> Option<String> {
+        fn holds<'a>(node: &'a Value, url: &str) -> Option<(&'a str, &'a Value)> {
             let frame = node["frame"]["id"].as_str()?;
-            if node["resources"].as_array().into_iter().flatten().any(|r| r["url"] == url) {
-                return Some(frame.to_string());
+            if let Some(it) = node["resources"].as_array().into_iter().flatten().find(|r| r["url"] == url) {
+                return Some((frame, it));
             }
             node["childFrames"].as_array().into_iter().flatten().find_map(|child| holds(child, url))
         }
-        let tree = self.send("Page.getResourceTree", &json!({}))?;
-        let Some(frame) = holds(&tree["frameTree"], url) else { return Ok(None) };
-        let content = self.send("Page.getResourceContent", &json!({ "frameId": frame, "url": url }));
-        Ok(content.ok().and_then(|r| bytes_of(&r, "content")))
+        let until = Instant::now() + ARRIVES;
+        loop {
+            let tree = self.send("Page.getResourceTree", &json!({}))?;
+            let Some((frame, it)) = holds(&tree["frameTree"], url) else { return Ok(None) };
+            let content = self.send("Page.getResourceContent", &json!({ "frameId": frame, "url": url }));
+            if let Some(bytes) = content.ok().and_then(|r| bytes_of(&r, "content")) {
+                return Ok(Some(bytes));
+            }
+            let over = it["failed"] == true || it["canceled"] == true;
+            let coming = !over && text(it, "mimeType").is_empty() && it["contentSize"].as_f64() == Some(0.0);
+            if !coming || Instant::now() >= until {
+                return Ok(None);
+            }
+            pause(COMES, &self.stop)?;
+        }
     }
 
     // ---- a video chapter

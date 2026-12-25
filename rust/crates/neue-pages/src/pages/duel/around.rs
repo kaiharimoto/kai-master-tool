@@ -221,7 +221,12 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     let high =
         neue_kit::layout::measure(&panel, neue_kit::layout::Constraints::up_to(INFINITY, INFINITY)).bounds.height;
     let want = Slot { left, top, width: wide, height: high as f32 / kit.density };
-    let within = Slot { left: EDGE, top: EDGE, width: l.width - 2.0 * EDGE, height: l.height - 2.0 * EDGE };
+    // Between the rails where there is room for it: over one, as Kotlin lets it lie on a phone on its side, neither is read.
+    let from = l.inspector.as_ref().map_or(0.0, Slot::right);
+    let to = l.log.as_ref().map_or(l.width, |log| log.left);
+    let (from, to) = if to - from >= wide + 2.0 * EDGE { (from, to) } else { (0.0, l.width) };
+    let within = Slot { left: from + EDGE, top: EDGE, width: to - from - 2.0 * EDGE, height: l.height - 2.0 * EDGE };
+    let want = Slot { left: left.max(within.left).min(within.right() - wide), ..want };
     let at = clear_of::place(want, &super::dice::come_to_rest(v), within);
     out.put(PANEL_Z, (at.left, at.top), panel);
 }

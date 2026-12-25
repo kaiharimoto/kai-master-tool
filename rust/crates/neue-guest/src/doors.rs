@@ -85,3 +85,10 @@ pub extern "C" fn frame(now: f64) -> *const u8 {
 pub extern "C" fn wakes(now: f64) -> f64 {
     with(|doors| when(doors.view.as_ref().and_then(|view| view.wakes(now as i64))))
 }
+
+/// Every door named, so that a linker with no script to ask keeps what they lead to.
+#[cfg(guests_alone)]
+pub fn all() {
+    let doors = [room as *const (), tell as _, gives as _, asks as _, long as _, frame as _, wakes as _];
+    std::hint::black_box(doors);
+}

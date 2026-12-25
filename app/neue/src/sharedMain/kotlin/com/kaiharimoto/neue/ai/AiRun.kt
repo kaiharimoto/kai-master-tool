@@ -123,6 +123,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
             crews.rootBusy(start.id)
             // Past most of the model's window, the oldest turns become a summary first (1.0.47).
             val ready = if (budget > 0) summarizedIfLong(start, model, connection, budget) else start
+            // What it was told of Ai's knowledge, weighed before it can write: a write of another conversation's may wait there.
+            weighGiven(start.id)
             // What the mode closes is never offered (`AiTools.barredIn`): the decks while Ai learns one or the person,
             // and from first principles (1.0.54) the web and the community's lists too.
             // A tier the person turned off is never offered either (H.4, `ToolTiers`).
@@ -326,7 +328,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
     job = null
     // Talk mode (1.0.57): the answer said aloud, then the microphone again; a Stop or a problem ends it.
     if (talkMode) {
-        if (problem == null && !wasStopped) answerAloud() else endTalk()
+        if (problem == null && !wasStopped) answerAloud() else cutTalk()
     } else if (problem == null && !wasStopped && pendingCompact == null) {
         // The fact-check pass (1.0.58): the answer's claims checked against the card text.
         checkLastAnswer()

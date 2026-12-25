@@ -287,7 +287,7 @@ const PINS: &[(&str, &[&str])] = &[
             "return@synchronized \"That write is decided already.\"",
             "if (all.any { CrewReview.after(w, it) }) return@synchronized \"A later write to the same place waits: decide it first.\"",
             "return@synchronized \"The playbook could not be read; nothing was undone.\"",
-            "CrewReview.write(CrewReview.decide(all, n, CrewWrite.UNDONE))",
+            "put(conversation, CrewReview.decide(all, n, CrewWrite.UNDONE))",
         ],
     ),
     (
@@ -484,6 +484,8 @@ const PINS: &[(&str, &[&str])] = &[
             "if (!begun) add(Unwatched.NOT_BEGUN_HERE)",
             "taint(to, CrewEntry.ROOT, outsideOf(from, CrewEntry.ROOT))",
             "unknown(to, unknownOf(from))",
+            "val given = others.filter { (own, w) -> own || reach.holds(w) }.map { it.second }",
+            "return KnowledgeReach.words(given.filter(reach::holds), unreadable)",
         ],
     ),
     (

@@ -17,6 +17,7 @@ use neue_ai::traces::Traces;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
+use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, unreadable_waiting};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, CONFIRMED_PATH, PATH, Schedule};
 use neue_core::ai::playbook::playbook::Playbook;
@@ -181,7 +182,12 @@ fn a_review_that_cannot_be_read_is_never_begun_again() {
     assert!(reviews.wrote(WORKER, ("memory", "y"), &before, None, 2).is_err());
     assert!(reviews.keep("s", 1, "").is_err() && reviews.undo("s", 1, &Nobody, 3).is_err());
     assert!(reviews.settle("s").is_err());
-    assert!(reviews.launder("s", "t9").is_err(), "what waits in what it read is not known");
+    assert!(reviews.launder("s", "t9", &KnowledgeReach::default()).is_err(), "what waits in what it read is not known");
+    // Another conversation's reader is told as much, and is as one that read outside.
+    let told = reviews.launder("next", "root", &KnowledgeReach::beginning()).expect("written");
+    assert_eq!(reviews.launder("idle", "root", &KnowledgeReach::default()), Ok(String::new()), "given nothing");
+    assert!(told.contains(&unreadable_waiting("s")), "{told}");
+    assert_eq!(reviews.outside().of("next", "root"), [unreadable_waiting("s")]);
     assert_eq!(disk.get(&path), was);
     disk.lock(&[]);
     // And one whose decision was not written is not decided.

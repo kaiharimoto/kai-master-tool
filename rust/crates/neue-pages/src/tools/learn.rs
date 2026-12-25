@@ -126,7 +126,11 @@ fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
 /// `learningDeck`: the deck Ai plays at the table, else the builder's.
 pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
     let at_table = desk.mode() == Some(neue_core::ai::chat::MODE_DUEL);
-    let app = &mut *desk.app;
+    deck_in_view(desk.app, at_table)
+}
+
+/// The same, with whether the conversation is the duel's own.
+pub(super) fn deck_in_view(app: &mut App, at_table: bool) -> Option<String> {
     let seated = at_table.then(|| {
         app.with(|duels: &mut Duels, app| {
             let g = duels.game.as_ref()?;

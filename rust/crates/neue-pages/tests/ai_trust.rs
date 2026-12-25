@@ -114,7 +114,11 @@ fn a_run_says_what_it_would_spend_and_is_never_begun_by_one_press() {
     assert!(w.has("ai:trust:run:0") && !w.has("ai:trust:really"));
     press(&mut w, "ai:trust:run:0");
     press(&mut w, "ai:trust:really");
-    assert!(w.mentions("This version cannot ask a model yet") && w.has("ai:trust:run:0"), "{:?}", w.said());
+    assert!(
+        w.mentions("Ai cannot work in this window: the app's data folder could not be used") && w.has("ai:trust:run:0"),
+        "{:?}",
+        w.said()
+    );
 }
 
 /// Whoever asks the model, by hand: what it is begun with, what it tells next, and whether it was stopped.

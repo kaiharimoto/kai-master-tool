@@ -42,7 +42,8 @@ pub fn of<'a>(deck: &Deck, card: impl Fn(CardId) -> Option<&'a Card>) -> Vec<Str
     // A share of the known cards, asked as Kotlin asks it: a quotient of doubles against a decimal.
     let count = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
     let known = count(main.len().max(1));
-    let share = |kind: CardCategory| count(main.iter().filter(|c| c.category() == kind).count()) / known;
+    let kinds: Vec<CardCategory> = main.iter().map(|c| c.category()).collect();
+    let share = |kind: CardCategory| count(kinds.iter().filter(|k| **k == kind).count()) / known;
     let leans = [
         (CardCategory::Monster, 0.6, "Monster-heavy"),
         (CardCategory::Spell, 0.4, "Spell-heavy"),

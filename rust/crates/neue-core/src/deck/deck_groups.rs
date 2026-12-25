@@ -18,7 +18,7 @@ pub struct DeckGroup {
 
 /// `DeckGroups`: the groups, which group each card is in, and the order cards are read in when the groups stand
 /// Fitted or Separate.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct DeckGroups {
     /// The groups, in their stored order.
     pub groups: Vec<DeckGroup>,
@@ -27,6 +27,18 @@ pub struct DeckGroups {
     /// The Fitted order: each card once.
     pub fitted: Vec<CardId>,
 }
+
+/// Kotlin keeps the assignments in a map: the same cards in the same groups are the same, in whatever order they were put there.
+impl PartialEq for DeckGroups {
+    fn eq(&self, other: &Self) -> bool {
+        self.assignments.len() == other.assignments.len()
+            && (&self.groups, &self.fitted) == (&other.groups, &other.fitted)
+            && (self.assignments == other.assignments
+                || self.assignments.iter().all(|assigned| other.assignments.contains(assigned)))
+    }
+}
+
+impl Eq for DeckGroups {}
 
 /// The order colours are given in: green, cyan, violet and magenta before red and amber, which read as faults.
 const COLORS: [i32; 6] = [2, 3, 4, 5, 0, 1];

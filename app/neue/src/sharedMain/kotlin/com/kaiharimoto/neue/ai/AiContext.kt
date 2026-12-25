@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
@@ -158,6 +159,9 @@ internal fun AiState.standingContext(s: AiSession): String {
             "“${s.againstName.orEmpty()}”. The skill's section on it:\n" + DeckSkills.MATCHUP_STEP.trim()
     }
     if (guide == null && notes == null && matchup == null && style == null) return ""
+    if (guide != null) gave(s.id, KnowledgeReach.of("guide:$deckId"))
+    if (style != null) gave(s.id, KnowledgeReach.of("deck:$deckId"))
+    if (notes != null) gave(s.id, KnowledgeReach.of(scope.resource))
     return buildString {
         append("\n\n(Still in force after the summary.)")
         matchup?.let { append("\n\n").append(it) }

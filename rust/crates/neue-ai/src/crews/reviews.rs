@@ -2,11 +2,15 @@
 //! (`crews/<conversation>/wrote.json`, this device's), offered for the person's Keep or Undo by task, and kept as it stands when
 //! the conversation's next crew begins, unless it rests on something from outside. What a task read there is [`Outside`]'s.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use neue_core::ai::crew::crew_log::FOLDER;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
+use neue_core::ai::crew::knowledge_reach::{self, KnowledgeReach};
 use neue_core::ai::crew::review_targets;
+use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 use super::outside::Outside;
@@ -62,6 +66,8 @@ pub struct Reviews {
     turn: Mutex<()>,
     outside: Outside,
     revision: AtomicU64,
+    /// Each conversation's tainted writes that wait, as its record last said, and how long that was.
+    held: Mutex<BTreeMap<String, (u64, Vec<CrewWrite>)>>,
 }
 
 impl std::fmt::Debug for Reviews {
@@ -74,7 +80,13 @@ impl Reviews {
     /// Those kept in `files`.
     #[must_use]
     pub fn new(files: Arc<dyn Files>) -> Self {
-        Self { outside: Outside::new(files.clone()), files, turn: Mutex::new(()), revision: AtomicU64::new(0) }
+        Self {
+            outside: Outside::new(files.clone()),
+            files,
+            turn: Mutex::new(()),
+            revision: AtomicU64::new(0),
+            held: Mutex::default(),
+        }
     }
 
     fn turn(&self) -> MutexGuard<'_, ()> {
@@ -89,6 +101,7 @@ impl Reviews {
 
     /// The writes of `of` written down as `text`.
     fn put(&self, of: &str, text: &str) -> Result<(), String> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&safe_id(of));
         self.files.write(&core::path(of), Some(text))?;
         self.revision.fetch_add(1, Ordering::AcqRel);
         Ok(())
@@ -235,16 +248,62 @@ impl Reviews {
         self.put(by.crew, &text)
     }
 
-    /// `launder(conversation, task)`: it read a deck's knowledge: the sources of every tainted write still waiting there are
-    /// its too.
+    /// `launder(conversation, task, reach)`: it was given what is in `reach` of Ai's knowledge: the sources of every tainted write
+    /// still waiting there are its too, whichever conversation wrote it, and so are those of every one waiting in its own. A
+    /// record of another's that does not read is a source of its own. What the reader is told of it, or nothing.
     ///
     /// # Errors
     ///
-    /// What waits could not be read, or what it rests on not written down: what it read is not to be given to it.
-    pub fn launder(&self, conversation: &str, task: &str) -> Result<(), String> {
-        let waiting = self.known(conversation)?.into_iter().filter(|w| w.pending() && w.tainted() && w.task != task);
-        let sources: Vec<String> = waiting.flat_map(|w| w.outside).collect();
-        self.outside.taint(conversation, task, &sources)
+    /// What waits in its own could not be read, or what it rests on not written down: what it read is not to be given to it.
+    pub fn launder(&self, conversation: &str, task: &str, reach: &KnowledgeReach) -> Result<String, String> {
+        kept(&*self.files, &core::path(conversation))?;
+        let mine = safe_id(conversation);
+        let (mut given, mut told, mut unreadable) = (Vec::new(), Vec::new(), Vec::new());
+        for (of, waiting) in self.waiting_writes() {
+            let own = of == mine;
+            let Some(waiting) = waiting else {
+                unreadable.extend((own || !reach.is_empty()).then_some(of));
+                continue;
+            };
+            for w in waiting.into_iter().filter(|w| !own || w.task != task) {
+                let held = reach.holds(&w);
+                if own || held {
+                    given.extend(w.outside.iter().cloned());
+                }
+                told.extend(held.then_some(w));
+            }
+        }
+        given.extend(unreadable.iter().map(|of| knowledge_reach::unreadable_waiting(of)));
+        self.outside.taint(conversation, task, &given)?;
+        Ok(knowledge_reach::words(&told, &unreadable))
+    }
+
+    /// Every conversation's tainted writes that wait, by its folder's name; none for a record that does not read. One that has
+    /// not changed since it was last asked for is not read again: only [`Reviews::put`] writes them.
+    fn waiting_writes(&self) -> BTreeMap<String, Option<Vec<CrewWrite>>> {
+        let _turn = self.turn();
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let names = self.files.list(FOLDER);
+        held.retain(|of, _| names.contains(of));
+        let mut out = BTreeMap::new();
+        for of in names {
+            let path = core::path(&of);
+            let Some(size) = self.files.size(&path) else {
+                held.remove(&of);
+                continue;
+            };
+            let known = held.get(&of).filter(|(was, _)| *was == size).map(|(_, waiting)| waiting.clone());
+            let waiting = known.or_else(|| {
+                let all = core::readable(kept(&*self.files, &path).ok()?.as_deref())?;
+                Some(all.into_iter().filter(|w| w.pending() && w.tainted()).collect())
+            });
+            match &waiting {
+                Some(waiting) => _ = held.insert(of.clone(), (size, waiting.clone())),
+                None => _ = held.remove(&of),
+            }
+            out.insert(of, waiting);
+        }
+        out
     }
 
     /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand.

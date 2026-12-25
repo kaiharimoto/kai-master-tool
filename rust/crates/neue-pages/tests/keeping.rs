@@ -13,10 +13,12 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
-use neue_pages::shell::{Held, Notes, PageId};
+use neue_pages::saved_keys;
+use neue_pages::shell::{Held, Note, Notes, PageId};
 use neue_pages::updates;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
+use neue_store::secrets::{Seal, Secrets};
 use neue_store::start;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -560,6 +562,7 @@ fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
     window.settled();
     window.is_set(&[("T", "Neue (Rust preview) 0.5.0"), ("t", "One line."), ("t", "Later")]);
     assert!(window.mentions("You have 0.4.0. This release has no installer for this system yet."));
+    assert_eq!(window.drags("One line.").as_deref(), Some("One line."));
     window.click("update:page");
     assert_eq!(window.asked(), [Ask::Browse("https://example.invalid/releases/0.5.0".into())]);
     assert!(window.hands.app.dialog_open(), "the notes stay to be read beside its page");
@@ -863,5 +866,59 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
         let mut names: Vec<_> = decks.iter().map(|deck| deck.entry.name.as_str()).collect();
         names.sort_unstable();
         assert_eq!(names, ["Lantern Parade", "Paper Boats"]);
+    }
+}
+
+/// Shuts by turning every byte over, and opens nothing while it refuses: for now, or for good.
+struct Refuses(Arc<Mutex<Option<bool>>>);
+
+impl Seal for Refuses {
+    fn shut(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(plain.iter().map(|b| !b).collect())
+    }
+    fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String> {
+        let refuses = self.0.lock().unwrap_or_else(PoisonError::into_inner).is_some();
+        if refuses { Err("not opened".into()) } else { Ok(kept.iter().map(|b| !b).collect()) }
+    }
+    fn lost(&self, _: &[u8]) -> bool {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) == Some(true)
+    }
+}
+
+/// Keys that cannot be read are said as the app opens, beside what the first start says; they are written over by nothing, and begun
+/// anew only where they can never be opened, by the person's own press.
+#[test]
+fn saved_keys_that_cannot_be_read_are_said_and_begun_anew_by_a_press_alone() {
+    for for_good in [false, true] {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let refuses = Arc::new(Mutex::new(None));
+        let secrets = Secrets::new(root.clone(), Some(Box::new(Refuses(Arc::clone(&refuses)))));
+        secrets.put("sync:webdav", "made-up word").expect("kept");
+        let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+        assert!(!saved_keys::looked_at(&mut w.hands.app, &secrets) && w.hands.app.notes.said().is_none());
+
+        *refuses.lock().expect("free") = Some(for_good);
+        let kept = root.read("secrets/credentials.bin").expect("there");
+        w.hands.app.notes.say(Note::new("This is the new Neue."));
+        assert!(saved_keys::looked_at(&mut w.hands.app, &secrets));
+        w.settled();
+        let said = w.hands.app.notes.said().expect("said").words().to_string();
+        assert!(said.starts_with("This is the new Neue. The keys saved on this device ") && !said.contains("made-up"));
+        // What is said of the files a moment later does not take its place, nor its press.
+        w.hands.app.notes.beside(Note::new("Two files could not be read."));
+        w.settled();
+        let both = w.hands.app.notes.said().expect("said").words().to_string();
+        assert!(both.starts_with(&said) && both.ends_with(" Two files could not be read."), "{both}");
+        assert_eq!(w.says("Begin anew"), for_good, "{:?}", w.said());
+        assert!(secrets.put("another", "word").is_err());
+        assert_eq!(root.read("secrets/credentials.bin").expect("there"), kept, "nothing is written over them");
+        if for_good {
+            w.click("shell:note");
+            assert!(root.read("secrets/credentials.bin").is_err());
+            *refuses.lock().expect("free") = None;
+            secrets.put("sync:webdav", "another word").expect("asked for again, and kept");
+            assert!(w.hands.app.notes.said().is_some_and(|note| note.words().contains("begun anew")));
+        }
     }
 }

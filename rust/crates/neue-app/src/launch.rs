@@ -193,7 +193,9 @@ impl Launches {
         let home = folder(if HERE == Os::Windows { "APPDATA" } else { "HOME" });
         let config = folder("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|home| home.join(".config")));
         let exe = std::env::current_exe().ok().and_then(|exe| exe.to_str().map(str::to_string));
-        let built = exe.as_ref().and_then(|exe| Path::new(exe).parent()).is_some_and(|own| there(&own.join("deps")));
+        // Cargo keeps what it built beside the app in `deps`, and runs a crate's tests from in there.
+        let of_cargo = |own: &Path| own.ends_with("deps") || there(&own.join("deps"));
+        let built = exe.as_ref().and_then(|exe| Path::new(exe).parent()).is_some_and(of_cargo);
         Launches {
             os: HERE,
             is: edition::THIS,

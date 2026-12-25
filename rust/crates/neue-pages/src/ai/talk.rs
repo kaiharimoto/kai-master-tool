@@ -26,6 +26,8 @@ use crate::{ai_face, assistant, chessy};
 
 /// The box the conversation scrolls in.
 pub const SCROLL: &str = "scroll:ai";
+/// The box a conversation with nothing in it greets in.
+pub const GREETS: &str = "scroll:ai:greeting";
 /// What a press on a thought begins with, then its row; the one arriving is `live`.
 pub(super) const THOUGHT: &str = "ai:thought:";
 /// What a press on a check or a summary begins with, then its row.
@@ -181,7 +183,7 @@ impl Talk<'_> {
         // Kotlin greets over a question here, and nobody could answer it.
         if ai.rows().is_empty() && !ai.running() && ai.asks.is_none() {
             ai.at_end.set(true);
-            return self.greeting();
+            return self.greeting(height);
         }
         let items = self.items();
         if items.is_empty() {
@@ -699,8 +701,9 @@ impl Talk<'_> {
         Node::row(0, Bias::CENTER, vec![not_now, goes])
     }
 
-    /// `Greeting`: a conversation with nothing in it, and what to ask.
-    fn greeting(&self) -> Node {
+    /// `Greeting`: a conversation with nothing in it, and what to ask. It scrolls where it is taller than its room, as over a
+    /// soft keyboard: Kotlin's is squeezed there, its face to a mark and its last rows cut through (B793).
+    fn greeting(&self, height: i32) -> Node {
         let kit = self.kit();
         let (chessy, edge) = (face::chessy(self.app), kit.px(EDGE));
         let face = face::greets(kit, self.app, if chessy { chessy::GREETING } else { ai_face::GREETING });
@@ -727,8 +730,13 @@ impl Talk<'_> {
             Node::flow(gap, Along::Start, gap, ideas.collect()),
             self.action("What can you do?", DEMO.into(), goes).outside(vec![kit.flush_start()]),
         ];
-        Node::column(edge, Bias::START, head.into_iter().chain(rest).collect())
-            .outside(vec![Modifier::Padding(edge, edge, edge, edge)])
+        Node::column(edge, Bias::START, head.into_iter().chain(rest).collect()).outside(vec![
+            Modifier::Named(GREETS.into()),
+            Modifier::Width(self.width),
+            Modifier::Height(height),
+            Modifier::VerticalScrolled(kit.px(crate::builder::SCROLL_REACH), self.app.scrolled(GREETS)),
+            Modifier::Padding(edge, edge, edge, edge),
+        ])
     }
 }
 

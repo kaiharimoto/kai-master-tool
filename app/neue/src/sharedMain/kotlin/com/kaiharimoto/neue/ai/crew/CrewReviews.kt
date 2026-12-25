@@ -5,6 +5,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
@@ -92,8 +93,7 @@ class CrewReviews(private val ai: AiState) {
             }
             if (w != null) all = all + w
         }
-        ai.files.write(path, CrewReview.write(all))
-        revision++
+        put(crew, all)
     }
 
     // ---- O.4d: what each task read from outside -------------------------------------------------------------------
@@ -247,10 +247,54 @@ class CrewReviews(private val ai: AiState) {
         taint(conversation, task, read.flatMap { outsideOf(conversation, it) })
     }
 
-    /** [task] read a deck's knowledge: the sources of every tainted write still waiting in this conversation are its too. */
-    fun launder(conversation: String, task: String) {
-        val waiting = of(conversation).filter { it.pending && it.tainted && it.task != task }
-        taint(conversation, task, waiting.flatMap { it.outside })
+    /**
+     * [task] was given what is in [reach] of Ai's knowledge: the sources of every tainted write still waiting there are its too,
+     * whichever conversation wrote it, and so are those of every one waiting in its own. A record that does not read is a source
+     * of its own. What the reader is told of it, or nothing ([KnowledgeReach.words]).
+     */
+    fun launder(conversation: String, task: String, reach: KnowledgeReach): String {
+        val mine = AiMemory.safeId(conversation)
+        val records = waitingWrites()
+        val others = records.flatMap { (of, all) -> all.orEmpty().filter { of != mine || it.task != task }.map { (of == mine) to it } }
+        val given = others.filter { (own, w) -> own || reach.holds(w) }.map { it.second }
+        val unreadable = records.filter { (of, all) -> all == null && (of == mine || !reach.isEmpty) }.keys.toList()
+        taint(conversation, task, given.flatMap { it.outside } + unreadable.map(Taint::unreadableWaiting))
+        return KnowledgeReach.words(given.filter(reach::holds), unreadable)
+    }
+
+    /** A conversation's record as it was last read: when it was written and how long it is, and its tainted writes that wait. */
+    private class Held(val at: Long, val size: Long, val waiting: List<CrewWrite>?)
+
+    private val held = HashMap<String, Held>()
+
+    /**
+     * Every conversation's tainted writes that wait, by its folder's name; null for a record that does not read. One that has
+     * not changed since it was last asked for is not read again.
+     */
+    private fun waitingWrites(): Map<String, List<CrewWrite>?> = synchronized(lock) {
+        val names = ai.files.file(CrewLog.FOLDER).list().orEmpty().sorted()
+        held.keys.retainAll(names.toSet())
+        names.mapNotNull { name ->
+            val path = CrewReview.path(name)
+            val file = ai.files.file(path)
+            if (!file.isFile) {
+                held.remove(name)
+                return@mapNotNull null
+            }
+            val (at, size) = file.lastModified() to file.length()
+            val now = held[name]?.takeIf { it.at == at && it.size == size && it.waiting != null } ?: Held(
+                at, size,
+                runCatching { ai.files.readToChange(path) }.getOrNull()?.let(CrewReview::readable)?.filter { it.pending && it.tainted },
+            ).also { held[name] = it }
+            name to now.waiting
+        }.toMap()
+    }
+
+    /** [conversation]'s record written, and read again when it is next asked for. */
+    private fun put(conversation: String, all: List<CrewWrite>) {
+        held.remove(AiMemory.safeId(conversation))
+        ai.files.write(CrewReview.path(conversation), CrewReview.write(all))
+        revision++
     }
 
     fun of(conversation: String): List<CrewWrite> = CrewReview.read(ai.files.read(CrewReview.path(conversation)))
@@ -302,8 +346,7 @@ class CrewReviews(private val ai: AiState) {
             }, { it.message })
         }
         if (refused == null) {
-            ai.files.write(CrewReview.path(conversation), CrewReview.write(CrewReview.decide(all, n, CrewWrite.UNDONE)))
-            revision++
+            put(conversation, CrewReview.decide(all, n, CrewWrite.UNDONE))
         }
         refused
     }
@@ -313,8 +356,7 @@ class CrewReviews(private val ai: AiState) {
         val all = CrewReview.read(ai.files.readToChange(path))
         val w = all.firstOrNull { it.n == n } ?: return@synchronized "This crew has no write $n."
         if (!w.pending) return@synchronized "That write is decided already."
-        ai.files.write(path, CrewReview.write(CrewReview.decide(all, n, state, why)))
-        revision++
+        put(conversation, CrewReview.decide(all, n, state, why))
         null
     }
 
@@ -323,8 +365,7 @@ class CrewReviews(private val ai: AiState) {
         val path = CrewReview.path(conversation)
         val all = CrewReview.read(ai.files.read(path))
         if (all.any { it.pending }) {
-            ai.files.write(path, CrewReview.write(CrewReview.settle(all)))
-            revision++
+            put(conversation, CrewReview.settle(all))
         }
     }
 }

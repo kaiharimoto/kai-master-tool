@@ -256,7 +256,7 @@ fn tune(app: &mut App, i: &Object) -> Go {
         }
         let (config, problems) = train_tools::tuned(&state.config, &i);
         let why = tool_spec::string(&i, "why").unwrap_or_default();
-        let set = trainer(app, |t, app| t.tune(app, &config, AI, why));
+        let set = trainer(app, |t, app| t.tune(app, &config, AI, why))?;
         let set = set.ok_or("The run's state could not be read: nothing was changed.")?;
         let problems = problems.iter().fold(String::new(), |all, p| all + " " + p);
         let limits = trainer_link::LIMITS;

@@ -336,3 +336,16 @@ fn the_pool_s_search_takes_a_finger_at_every_width() {
     // Kotlin's test lays the desk's in 372 dp, on one line; a desk's pool is 312 now, and `builder`'s own test holds the line.
     assert!(!same_line(search_takes_a_finger(Form::Desk, (1920, 1080), 1.0)));
 }
+
+/// A card the pool does not know keeps its place in the deck and says its number there (B872).
+#[test]
+fn a_card_the_pool_does_not_know_keeps_its_place_and_says_its_number() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.given("Brought.ydk", b"#main\n900000001\n12345\n12345\n900000002\n");
+    window.settled();
+    let numbers = |window: &Window| window.said().iter().filter(|said| *said == "12345").count();
+    assert_eq!(numbers(&window), 2, "{:?}", window.said());
+    // Between the two it knows, and no press of its own: there is nothing of it to read or to take out by hand.
+    let placed = |at: usize| window.hands.page.whole(&format!("card:main:{at}")).is_some();
+    assert_eq!([0, 1, 2, 3].map(placed), [true, false, false, true]);
+}

@@ -32,6 +32,50 @@ class DuelDropTest {
         assertEquals(listOf(DuelAction.Move(pot, Place.Zone(0, ZoneKind.SPELL, 1), CardPosition.FACE_UP_ATK, "activate"), DuelAction.ChainAdd(0, pot)), spell.actions)
     }
 
+    /** kai, 2026-12-24: a Trap dragged from the hand to the Spell & Trap row is Set, as clicking it sets it. Traps alone. */
+    @Test
+    fun aTrapFromTheHandIsSetInTheSpellAndTrapRow() {
+        val mirror = CommandFixtures.uid(0, 3)
+        val s = CommandFixtures.ok(CommandFixtures.battle(), DuelAction.Move(mirror, Place.Pile(0, PileKind.HAND)))
+        assertEquals(CardKind.TRAP, DuelVerbs.kindOf(s.cards.getValue(mirror), CommandFixtures.catalog))
+        fun over(uid: Int, zone: Place.Zone, alt: Boolean = false, on: DuelState = s) = DuelDrop.intent(on, uid, DropSpot.Zone(zone), CommandFixtures.catalog, alt)
+        val s3 = Place.Zone(0, ZoneKind.SPELL, 2)
+        val set = over(mirror, s3)
+        assertEquals("Set in S/T 3", set.label)
+        assertEquals(listOf<DuelAction>(DuelAction.Move(mirror, s3, CardPosition.FACE_DOWN_ATK, "set")), set.actions)
+        // What the verb of a right-click does there, and what Alt does.
+        assertEquals(DuelVerbs.actions(s, 0, mirror, DuelVerb.DEFAULT, CommandFixtures.catalog, s3).actions, set.actions)
+        assertEquals(set, over(mirror, s3, alt = true))
+        // From anywhere else, and anywhere else, a Trap is as it was.
+        assertEquals("Summon to M3", over(mirror, m3).label)
+        val inGy = CommandFixtures.ok(s, DuelAction.Move(mirror, Place.Pile(0, PileKind.GY)))
+        assertEquals("Activate in S/T 3", over(mirror, s3, on = inGy).label)
+        // A Spell is as it was, and a monster only placed.
+        s.seats[0].hand.filter { it != mirror }.forEach { u ->
+            val monster = DuelVerbs.kindOf(s.cards.getValue(u), CommandFixtures.catalog) == CardKind.MONSTER
+            assertEquals(if (monster) "Place in S/T 3" else "Activate in S/T 3", over(u, s3).label, "$u")
+        }
+    }
+
+    /** Whoever carries a card they cannot see reads the same of a Trap, a Spell and a monster, wherever it is over. */
+    @Test
+    fun aCardItsCarrierCannotSeeIsNotToldByTheWords() {
+        val mirror = CommandFixtures.uid(0, 3)
+        val s = CommandFixtures.ok(CommandFixtures.battle(), DuelAction.Move(mirror, Place.Pile(0, PileKind.HAND)))
+        val over = listOf(DropSpot.Chain, DropSpot.Pile(0, PileKind.EXTRA), DropSpot.Zone(Place.Zone(0, ZoneKind.MONSTER, 0)), DropSpot.Zone(m3)) +
+            (1..4).map { DropSpot.Zone(Place.Zone(0, ZoneKind.SPELL, it)) }
+        over.forEach { spot ->
+            val said = s.seats[0].hand.map { DuelDrop.intent(s, it, spot, CommandFixtures.catalog, unseen = true).label }
+            assertEquals(1, said.toSet().size, "$spot: $said")
+        }
+        // Nor where it was dealt: one of the Extra Deck, face-down on the field, lights that pile for whoever sees it alone.
+        val zeus = CommandFixtures.uid(0, 40)
+        val down = CommandFixtures.ok(s, DuelAction.Position(zeus, CardPosition.FACE_DOWN_DEF))
+        val extra = DropSpot.Pile(0, PileKind.EXTRA)
+        assertEquals("To the Extra Deck", DuelDrop.intent(down, zeus, extra, CommandFixtures.catalog).label)
+        assertTrue(DuelDrop.intent(down, zeus, extra, CommandFixtures.catalog, unseen = true).none)
+    }
+
     @Test
     fun aMonsterDroppedOnAMonsterGoesOnTopAndAnyOtherCardUnder() {
         // kai (1.0.87): "when I drag a monster atop another card, it should overlay on top of it instead of attaching itself".
