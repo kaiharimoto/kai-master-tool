@@ -273,14 +273,19 @@ pub fn run(app: &AndroidApp) {
     app.enable_motion_axis(Axis::Vscroll);
     shell.caught_up(&waited);
     while !shell.gone {
-        // What waits is heard before the time that went by is acted on: after a slow frame the second tap of a double-tap is here
-        // already, and a tick first would open the card for the first alone.
-        app.poll_events(Some(Duration::ZERO), |event| shell.event(event));
-        shell.after_events();
+        // What waits is heard before the time that went by is acted on, with no frame drawn between: after a slow one the second tap
+        // of a double-tap is here already, and a tick first would open the card for the first alone.
+        let mut heard = false;
+        app.poll_events(Some(Duration::ZERO), |event| {
+            heard |= !matches!(event, PollEvent::Timeout);
+            shell.event(event);
+        });
         if shell.gone {
             break;
         }
-        let timeout = shell.next_look();
+        // What was heard is answered at once, and not after a sleep.
+        let next = shell.next_look();
+        let timeout = if heard { Duration::ZERO } else { next };
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
