@@ -246,7 +246,13 @@ jobs:
           {
             echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><selectfont><rejectfont>'
             sed 's|.*|<glob>&</glob>|' <<< "$others"
-            echo '</rejectfont></selectfont></fontconfig>'
+            echo '</rejectfont></selectfont>'
+            # The pictures were drawn where Inter is the plain family; Ubuntu's own choice is DejaVu Sans.
+            for family in sans-serif system-ui ui-sans-serif -apple-system BlinkMacSystemFont 'SF Pro Text' 'SF Pro Display' \
+              'Segoe UI' 'Helvetica Neue'; do
+              echo "<alias><family>$family</family><prefer><family>Inter</family></prefer></alias>"
+            done
+            echo '</fontconfig>'
           } > ~/.config/fontconfig/fonts.conf
           fc-match "sans:charset=30fb" | tee /dev/stderr | grep -q "WenQuanYi Zen Hei"
           fc-match "sans:bold:charset=2661" | tee /dev/stderr | grep -q "Inter"
