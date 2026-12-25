@@ -428,4 +428,9 @@ yes, together, for the fixtures.
 next update brings back the older number heard.
 **usability `aad5a262b`** (B870, B873), **r76b `da2b260ee`** (B880), **r67b-apps `e82c3654f`** (B791) and **`a01da7655`** (B793): yes.
 
-Expected: hunt/ai's B456 to B460 and B462, hunt/duel's cure, r68a's small ones.
+**hunt/duel `65b0aa3cf`** (the slow line's cure): yes. **r68a `b7fa7fc4f`** (Kotlin's four, B813, B815, B816, and two advisors for what was read
+outside): yes. **r76b `79179df5c`** (a card's art alone fills the window): yes.
+**hunt/ai `d07e2210b`** (B456 to B460, B462, B811, B812): yes, but for one must in `55ef23651`. After the app closes under a swarm that does not
+go on by itself, the person's *Go on* is refused: the run is ended as it is opened.
+
+Expected: hunt/ai's line for *Go on*.
