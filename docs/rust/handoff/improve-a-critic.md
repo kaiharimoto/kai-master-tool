@@ -526,4 +526,7 @@ Then yes to hunt/ai's addition to B437 (`d5445c041`, `826e3834e`) and r67c's tip
 `36642abc7` not yet, since the Decks list measures a row at 400 dp and not at its own width, so rows jump as it scrolls
 (`tools/improve/attack_decks_rows.rs`).
 
-Expected: hunt/pages' mend of B958 in Rust; r64b's B1011 to B1013.
+Of r64b's `9ed634933`, `8f09125c1` and `129ee3226`: yes to B1011 and B1013, and to B1012 in Rust; in Kotlin one must is left, that the
+desk's keys file says when it could not be written. DeckGoneTest failed once by chance at line 113.
+
+Expected: r64b's mend of that; hunt/pages' of B958 in Rust.
