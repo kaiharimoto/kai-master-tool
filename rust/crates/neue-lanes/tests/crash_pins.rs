@@ -120,7 +120,7 @@ const PINS: &[(&str, &[&str])] = &[
     (
         "app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt",
         &[
-            "adopt(YdkCodec.parse(file.content), file.name.substringBeforeLast('.').ifBlank { \"Imported Deck\" })",
+            "adopt(parsed, file.name.substringBeforeLast('.').ifBlank { \"Imported Deck\" })",
             "showToast(\"That code holds no deck.\")",
             "adopt(found.parsed, found.name ?: fallbackName)",
             "?.let { \" ($it line${if (it == 1) \"\" else \"s\"} skipped)\" }",

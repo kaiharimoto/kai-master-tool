@@ -632,8 +632,12 @@ pub fn code(app: &mut App, into: &str, text: &str) {
     }
 }
 
-/// A deck read put in the web `into`, and said.
+/// A deck read put in the web `into`, and said; one that holds far more than a deck can is not, and that is said.
 pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
+    if let Some(why) = document.deck.too_many() {
+        app.note(why);
+        return;
+    }
     let (web, added) = app.with(|webs: &mut Webs, app| {
         let web = webs.library.by_id(Some(into)).map(|w| w.name.clone()).unwrap_or_default();
         (web, webs.add(app, into, name, document))

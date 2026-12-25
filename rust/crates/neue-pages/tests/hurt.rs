@@ -16,7 +16,9 @@ use neue_core::model::deck::Deck;
 use neue_core::ydk::{deck_exports::read_codes, deck_qr::Miniz};
 use neue_pages::builder::Form;
 use neue_pages::present::archive;
-use neue_pages::{faces, imports, lounge, shell::PageId};
+use neue_pages::shell::{App, PageId};
+use neue_pages::webs::{self, Webs};
+use neue_pages::{faces, imports, lounge};
 use neue_parity::hurt::{self, Dice};
 use neue_profile::DataRoot;
 use neue_store::backup::Made;
@@ -241,6 +243,25 @@ fn a_web_past_any_size_is_said_to_be_one() {
     assert!(w.says("That holds 20000 decks, far more than a web can. It was not opened."), "{:?}", w.said());
 }
 
+/// A deck file or a code brought into a web asks the same limit, and the web is as it was.
+#[test]
+fn a_web_takes_no_deck_past_any_size() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let app = &mut w.hands.app;
+    let web = app.with(|webs: &mut Webs, app| webs.create(app, "Locals"));
+    let held =
+        |app: &App| app.held::<Webs>().and_then(|webs| webs.library().by_id(Some(&web))).map(|web| web.entries.len());
+    let told = |app: &App| app.notes.said().map(|note| note.words().to_string());
+    let vast = format!("#main\n{}", "1\n".repeat(1_001));
+    let said = "That holds 1001 cards, far more than a deck can. It was not opened.";
+    webs::file(app, Some(&web), "Vast.ydk", &vast);
+    assert_eq!((told(app).as_deref(), held(app)), (Some(said), Some(0)));
+    webs::code(app, &web, &vast);
+    assert_eq!((told(app).as_deref(), held(app)), (Some(said), Some(0)));
+    webs::file(app, Some(&web), "Mine.ydk", "#main\n1\n");
+    assert_eq!(held(app), Some(1));
+}
+
 /// A deck told in twenty-four codes that do not agree is not a deck, however they come, and what is kept of them is bounded.
 #[test]
 fn codes_that_do_not_agree_make_no_deck() {
@@ -273,4 +294,69 @@ fn a_duel_of_many_moves_is_read_within_a_moment() {
         DuelGame::of(&record)
     });
     assert_eq!(game.expect("a duel").cursor, 50_000);
+}
+
+/// Every place that makes a deck or a web of words from outside asks the one limit ([`Deck::too_many`]), within the few lines
+/// after: Kotlin's is `DeckLimitLawTest`. What the Lounge reads has a tighter one of its own.
+#[test]
+fn every_deck_from_outside_asks_the_one_limit() {
+    const READS: [&str; 6] =
+        ["ydk_codec::parse(", "ydke_decode(", "read_codes(", "deck_qr::read(", "web_codec::read(", "deck_list("];
+    /// The readers themselves, the Lounge's, the studio's made-up scene, and a guide's own list, which is no deck's text.
+    const OWN: [&str; 7] = [
+        "neue-core/src/ydk/deck_qr.rs",
+        "neue-core/src/ydk/deck_exports.rs",
+        "neue-core/src/web/web_codec.rs",
+        "neue-core/src/duel/lounge/lounge_decks.rs",
+        "neue-core/src/ai/card_words.rs",
+        "neue-core/src/ai/report/book/guide_reading_html.rs",
+        "neue-pages/src/scene.rs",
+    ];
+    fn sources(at: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(at).expect("a folder of sources").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|of| of == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut files = Vec::new();
+    for of in std::fs::read_dir(&crates).expect("the crates").flatten() {
+        let (name, at) = (of.file_name().to_string_lossy().into_owned(), of.path().join("src"));
+        // The lanes ask each reader what Kotlin's says of a text, and keep no deck.
+        if at.is_dir() && name != "neue-lanes" {
+            sources(&at, &mut files);
+        }
+    }
+    let (mut wrong, mut met, mut own) = (Vec::new(), 0, Vec::new());
+    for file in files {
+        let name = file.strip_prefix(&crates).expect("beneath").to_string_lossy().replace('\\', "/");
+        let text = std::fs::read_to_string(&file).expect("read");
+        // A module's own tests come last.
+        let text = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if line.contains("fn ") || line.contains("//") || !READS.iter().any(|read| line.contains(read)) {
+                continue;
+            }
+            if OWN.contains(&name.as_str()) {
+                own.push(name.clone());
+                continue;
+            }
+            met += 1;
+            // `add_deck` puts one in a web, and asks it first.
+            let asks = |line: &&str| line.contains("too_many()") || line.contains("add_deck(app");
+            if !lines[i..].iter().take(20).any(asks) {
+                wrong.push(format!("{name}:{}", i + 1));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "these make a deck of any size: {wrong:?}");
+    assert!(met >= 9, "only {met} were found: a reader has another name");
+    for of in OWN {
+        assert!(of.ends_with("card_words.rs") || own.iter().any(|name| name == of), "{of} reads none any more");
+    }
 }

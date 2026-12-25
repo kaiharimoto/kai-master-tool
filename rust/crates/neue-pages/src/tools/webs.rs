@@ -267,7 +267,7 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
         let name = string("name").unwrap_or(&s.entry.name).to_string();
         (name, YdkDocument { deck, extended, ..YdkDocument::default() })
     } else if let Some(text) = string("text") {
-        if let Some(read) = deck_exports::read_codes(text, &Miniz) {
+        let read = if let Some(read) = deck_exports::read_codes(text, &Miniz) {
             let name = string("name").map(String::from).or(read.name).unwrap_or_else(|| "Deck".into());
             (name, read.parsed.document)
         } else {
@@ -277,7 +277,11 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
                 return Ok(Answer::fail("No deck in that text."));
             }
             (string("name").unwrap_or("Deck").to_string(), YdkDocument { deck, ..YdkDocument::default() })
+        };
+        if let Some(why) = read.1.deck.too_many() {
+            return Ok(Answer::fail(why));
         }
+        read
     } else {
         return Ok(Answer::fail("Give deck_id (a library deck) or text (a decklist)."));
     };
