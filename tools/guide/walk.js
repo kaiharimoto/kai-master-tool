@@ -60,7 +60,9 @@ async function open(browser, kind, file, frame, mood) {
   const outside = []
   const said = []
   page.on('request', r => { if (!/^(file|data|blob|about):/.test(r.url())) outside.push(r.url()) })
-  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') said.push(m.text()) })
+  // Firefox remarks on how a cover's artwork is put in its frame, whole at once (component.js, `mount`). Nothing is lost by it.
+  const meant = /An unbalanced tree was written using document\.write/
+  page.on('console', m => { if (/error|warning/.test(m.type()) && !meant.test(m.text())) said.push(m.text()) })
   page.on('pageerror', e => said.push(String(e)))
   await context.route(/^https?:/, r => r.abort())
   await page.addInitScript(listen)
@@ -498,7 +500,9 @@ async function prove() {
   const browser = await playwright[browsers[0] || 'chromium'].launch()
   const whole = fs.readFileSync(path.join(folder, 'app-home.html'), 'utf8')
   let missed = 0
-  for (const [name, act, says, spoil] of SPOILT) {
+  // Chromium alone makes a print.
+  const asks = SPOILT.filter(([, act]) => act !== print || !browsers[0] || browsers[0] === 'chromium')
+  for (const [name, act, says, spoil] of asks) {
     const html = spoil(whole)
     const file = path.join(shots, 'spoilt.html')
     fs.writeFileSync(file, html)
@@ -512,7 +516,7 @@ async function prove() {
     console.log(`${noticed ? 'noticed' : 'FAILED to notice'} ${name}${noticed ? '' : `: ${html === whole ? 'the page is as it was' : heard.slice(0, 2).join(' | ')}`}`)
   }
   await browser.close()
-  console.log(`${SPOILT.length - missed} of ${SPOILT.length} faults noticed`)
+  console.log(`${asks.length - missed} of ${asks.length} faults noticed`)
   process.exitCode = missed ? 1 : 0
 }
 

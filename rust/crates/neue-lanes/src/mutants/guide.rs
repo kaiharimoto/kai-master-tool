@@ -1207,9 +1207,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: UPGRADE,
-        from: "        return if about.cannons { Err(Failure::new(\"a chapter with no last section\")) } else { Ok(Vec::new()) };",
-        to: "        return Ok(Vec::new());",
-        what: "a planned chapter Kotlin cannot plan answered",
+        from: "            !held.is_empty() && (held",
+        to: "            (held",
+        what: "a chapter titled in no Latin letters found by any name",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: UPGRADE,
+        from: "        return Vec::new();",
+        to: "        return vec![step(\"\", \"\", \"formula\", \"\", \"\")];",
+        what: "a planned chapter given a block with nowhere to stand",
     },
     Mutant {
         lane: "guide-writer",

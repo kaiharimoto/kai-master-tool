@@ -565,7 +565,10 @@ pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Co
         Ok(read) => read,
         Err(why) => return Ok(refused(book, why)),
     };
-    let at = chapter_at(book, &read.id, &read.title);
+    // By its id first: its title may be the new one, and another chapter's.
+    let titled = |c: &Chapter| kotlin::equals_ignore_case(&c.title, &read.title);
+    let known = book.chapters.iter().position(|c| !kotlin::is_blank(&read.id) && c.id == read.id);
+    let at = known.or_else(|| book.chapters.iter().position(titled));
     let Some((at, was)) = at.and_then(|at| book.chapters.get(at).map(|c| (at, c))).filter(|(_, c)| c.written()) else {
         return Ok(refused(
             book,
@@ -573,12 +576,15 @@ pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Co
         ));
     };
     let mut problems = book_prose::check(was, &read)?;
+    // Chapters are found by their titles too, so two never share one.
+    let taken = book.chapters.iter().enumerate().filter(|(i, c)| *i != at && titled(c));
+    problems.extend(taken.map(|(_, c)| format!("another chapter is titled \"{}\".", c.title)));
     problems.extend(twice(repeated(&read, Some(was))));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} the pass may change words only:\n{}", list(&problems))));
     }
     let kept = book_prose::kept(was, &read);
-    let changed: usize = was
+    let words: usize = was
         .sections
         .iter()
         .zip(&kept.sections)
@@ -586,11 +592,12 @@ pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Co
             a.blocks.0.iter().zip(&b.blocks.0).filter(|(x, y)| !x.same(y)).count() + usize::from(a.title != b.title)
         })
         .sum();
+    let changed = words + usize::from(was.title != kept.title);
     // Reported, never a gate: how the words measure before and after.
     let style = book_style::report(&book_prose::paragraphs(was)?, &book_prose::paragraphs(&kept)?);
     let message = format!(
         "Kept the rewritten words of \"{}\": {changed} of its blocks and titles reworded, every number, card, reference and quote as before.\n{style}",
-        was.title
+        kept.title
     );
     let mut next = book.clone();
     next.chapters[at] = kept;
