@@ -33,9 +33,8 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `CrewWrites`. Until R6.7d gives `Follows`, a playbook's write cannot be undone, and says so.
   - The phone's preview is seen by `desk_screenshot` and `desk_tree` with `window: phone`, and opened, turned and closed.
 - **Seams that wait**, and where each joins:
-  - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
-  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
-    line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
+  - None is left in `window.rs`'s `live`: it tells the crews at work, Heavy Swarm and the Lounge. What runs also needs its line in `guard.rs`'s
+    `blockers`, or the memory guard would cut it short (reviewer B).
 - **Decided for the operating half**:
   - An inbox file that is there and does not read (`inbox.jsonl`, `channel.json`) holds all that acts, says so once in the log and
     is never written over; it is read again by whoever asks next (reviewer B).
@@ -124,7 +123,10 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `OperatorUnreadInboxTest` are whole, by name.
 - **Settings' rows are all here**: Keep Neue running where the app can be kept running, as Kotlin has it, and the door's five where there is a
   tunnel. Neither says any more that it is not in this version.
-- **Next**: what reviewer A and security find in the channel; then `live()` telling what runs, and the harness lab with its own slice.
+- **The walk**: `tools/rewrite/operator-walk.sh`, both apps as they really run, in homes of their own with made-up cards. GitHub, the model and
+  `cloudflared` are made up (`walk_pretends.py`), and nothing else is reached. What is known to differ is named in `operator-walk.py`'s `KNOWN` with why; any other line fails it. Quit is tried as the system's own
+  asking to stop, since no window manager runs there; the window's own close is not.
+- **Next**: what critic A finds in the walk.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:
   - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).
@@ -258,3 +260,18 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   - `OperatorInbox.post` compares what it is given with what it kept, cut at 600 characters and made one line, so a long
     message, or one whose subject has a line break, is kept again each time it is said.
   - `OperatorFiles.refusal` tells folders apart by their capitals. The host asks it of the real path too, so the wall holds.
+
+## The operator on other systems, and for a night
+
+- **`rust-operator-walk.yml`** walks the preview on Windows and both Macs, by a dispatch alone. None of it has run yet: what
+  `walk_systems.py` does for Windows and the Mac was written from their documentation. It changes the machine it runs on.
+- **Not walked on a Mac**: a person's own Quit, and the button of the box a second start shows. Both need a leave a person gives.
+- **`operator-night.py`** ran whole on Linux, in a build made for tests: 756 calls in twelve hours, none refused, none over
+  0.9 s of real time. 24 clients that stopped answering cost 6 threads and 21 MB, all let go of within twenty minutes. The tunnel came
+  back each of five times, and the app after a close and after an end by force, its campaign with it.
+- **Memory** stands at 30 MB of its own, and 130 to 150 once Chessy has come, and is level from then on. Without `MALLOC_ARENA_MAX=1` it climbs to 190 on Linux: glibc keeps
+  what threads that ended let go of. Windows and the Mac have other heaps, and were not measured.
+- **Not in the clock**: the processor's time, the pretend servers' and the files' own dates, which are this computer's. So the
+  digest leaves out ends it reads by a log's date.
+- **Found by it**: B811 to B814 in `BUGS.md`, and B461 too, which is why no campaign had drafted anything in the Rust app: hunt/ai found it
+  first and mended it.

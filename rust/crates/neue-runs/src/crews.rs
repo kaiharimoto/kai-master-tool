@@ -369,6 +369,11 @@ impl Runs {
         self.standing.decides(row, to, why)
     }
 
+    /// Whether Heavy Swarm runs.
+    pub fn swarms(&self) -> bool {
+        self.swarms.get().is_some()
+    }
+
     /// The Heavy Swarm unit at work in a crew's conversation, once campaigns were started here.
     pub(crate) fn unit_of(&self, conversation: &str) -> Option<Arc<Unit>> {
         self.swarms.get()?.unit_of(conversation)

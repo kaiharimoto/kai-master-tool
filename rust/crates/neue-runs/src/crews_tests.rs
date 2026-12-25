@@ -463,6 +463,49 @@ fn a_campaign_lives_as_the_person_says() {
     room.until("nothing of it is at work", |_| (swarm.at_work() == 0).then_some(()));
 }
 
+/// A campaign's unit writes and searches through the app's own tools: into its draft, which it then reads back, and never into the
+/// playbook. It names no deck, and the one it studies is meant: none is open here.
+#[test]
+fn a_campaigns_unit_drafts_through_the_tools() {
+    const LINE: &str = r#"{"op":"add","entries":[{"kind":"principle","title":"Keep the lantern lit",
+        "body":"Hold the lantern back until the other player has nothing left to answer it with.","sources":[{"ref":"get_deck"}]}]}"#;
+    let (mut room, asked) = Room::new(|body| {
+        if !body.contains("Study one deck's lines") {
+            return Says::Words("Nothing more.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("playbook_write", LINE),
+            1 => Says::Calls("playbook_search", r#"{"query":"lantern"}"#),
+            2 => Says::Calls("playbook_write", r#"{"op":"remove","id":"principle-1"}"#),
+            3 => Says::Calls("playbook_search", r#"{"deck_id":"deck-2"}"#),
+            _ => Says::Words("Written."),
+        }
+    });
+    room.host.app.update_settings(|s| s.ai.heavy_swarm = true);
+    room.host.dispatch(Input::Tick);
+    let swarm = crews::swarm(&room.host.app).expect("it runs here");
+    swarm.study_line("deck-1");
+    room.until("the unit reported", |_| {
+        asked.lock().expect("held").iter().any(|b| b.matches("\"role\":\"tool\"").count() == 4).then_some(())
+    });
+    let said = asked.lock().expect("held").iter().max_by_key(|body| body.len()).cloned().expect("asked");
+    for words in [
+        "A draft for the advisor's Keep",
+        "Matches 1\u{2013}1 of 1",
+        "merging and removing are left to the person and Sleep",
+        "alone.",
+    ] {
+        assert!(said.contains(words), "{words}: {said}");
+    }
+    assert!(!said.contains("is not running here"), "{said}");
+    let drafts = "ai/swarm/desk-deck-1/drafts";
+    room.until("its draft is kept", |room| {
+        let kept = room.root.list(drafts).unwrap_or_default();
+        let text = kept.first().and_then(|name| room.root.read(&format!("{drafts}/{name}")).ok())?;
+        String::from_utf8(text).ok()?.contains("Keep the lantern lit").then_some(())
+    });
+}
+
 /// The key is where keys are, and nowhere else: not in a request's words, an agent's log, a review, a trace or the settings.
 #[test]
 fn a_key_is_in_nothing_a_crew_leaves() {
