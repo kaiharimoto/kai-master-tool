@@ -155,8 +155,9 @@ time of the processor; the tablet kept the card added with no room left. What wa
 
 - *Kotlin*, two commits, for critic A: B791 and B793. The studio's `fixtures/ui/ai/course-phone.png` was drawn before the second; drawn
   again, `course-phone`'s aside in `neue-pages/tests/common/decks.rs` can go.
-- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app opened on the same folder deletes it
-  with the rest of `ai/run`. Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
+- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app before this mend
+  deletes it with the rest of `ai/run` as a plan's command-line app first starts; since 7c50eb522 Kotlin's own list names it too. "Forget
+  everything" leaves what stands in the box, which is in sight and which its dialog does not name (decided here, both apps). Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
 - *B792.* No timer of its own: `Host::asks_again` is one more time in the wake chain, there only while a card on the screen misses its
   picture and somebody will still be there. A network that returns wakes the thread only then (`handed::MISSES`).
 - *B794.* Java hands on the display's size, never the window's; what it makes of the device is `turns::Size::form`. `walk-life.sh` sets
