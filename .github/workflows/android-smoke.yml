@@ -21,9 +21,14 @@ on:
       - 'app/**'
       - '.github/workflows/android-smoke.yml'
   workflow_dispatch:
+    inputs:
+      android16:
+        description: 'Not the smoke test: what one press of Back closes, on Android 16'
+        type: boolean
+        default: false
 
 concurrency:
-  group: android-smoke-${{ github.ref }}
+  group: android-smoke-${{ inputs.android16 && 'android16-' || '' }}${{ github.ref }}
   cancel-in-progress: true
 
 # A checkout that stands still for a minute gives up, and is tried again: one stood for an hour (25 December, run 51756243612).
@@ -34,6 +39,7 @@ env:
 jobs:
   smoke:
     name: Emulator smoke test (${{ matrix.profile }})
+    if: ${{ !inputs.android16 }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -92,6 +98,68 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: neue-android-smoke-${{ matrix.profile }}
+          path: |
+            app/smoke/*.png
+            app/smoke/*.mp4
+            app/smoke/*.txt
+            app/smoke/*.hprof
+            app/androidApp/build/reports/androidTests/
+            app/androidApp/build/outputs/androidTest-results/
+          if-no-files-found: warn
+
+  # The smoke test is on Android 14, and Android 16 hands Back over another way (B1182). By hand, with android16 ticked.
+  back-on-16:
+    name: Back on Android 16
+    if: ${{ inputs.android16 == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the app and the test
+        working-directory: app
+        run: ./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest -Pmastertool.android=true --stacktrace
+
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          working-directory: app
+          # Left installed, or the run uninstalls the app and its screenshot with it.
+          script: |
+            ../tools/android/walk.sh -Pandroid.testInstrumentationRunnerArguments.class=com.kaiharimoto.mastertool.BackWalkTest
+            mkdir -p smoke && adb pull /sdcard/Android/data/com.kaiharimoto.mastertool/files/. smoke/ || true
+            adb logcat -d -b crash > smoke/crash.txt || true
+            adb logcat -d > smoke/logcat.txt || true
+            test ! -f smoke-failed
+
+      - name: Keep the picture and the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neue-android-16-back
           path: |
             app/smoke/*.png
             app/smoke/*.mp4

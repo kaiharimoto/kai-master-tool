@@ -590,7 +590,10 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         // that focus: the help, a menu or the viewer stayed open under a pressed Back.
         // Android 16 sends no key for Back but the end of a press that put the keyboard away: [backCallback] hears the rest, and
         // that press is spent (the walk of 25 December: it put away the keyboard, and the page under it too).
-        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && android.os.Build.VERSION.SDK_INT >= 36) return true
+        // An app built for an older Android than 16 is sent its keys there still, so both are asked.
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK && android.os.Build.VERSION.SDK_INT >= 36 &&
+            applicationInfo.targetSdkVersion >= 36
+        ) return true
         if (h != null && event.keyCode == android.view.KeyEvent.KEYCODE_BACK && h.canGoBack()) {
             if (event.action == android.view.KeyEvent.ACTION_UP && !event.isCanceled) h.back()
             return true
