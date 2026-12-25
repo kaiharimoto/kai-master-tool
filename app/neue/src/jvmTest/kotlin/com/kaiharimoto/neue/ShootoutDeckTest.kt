@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.neue.shootout.ShootoutTeach
 import com.kaiharimoto.neue.shootout.Shootouts
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -161,15 +162,16 @@ class ShootoutDeckTest {
         assertEquals(Shootouts.View.SETUP, s.view)
     }
 
-    /** B1080: nothing is read while Ai sits its exam, so a setup come back to meanwhile is read as the exam ends. */
-    @Test
-    fun aDeckOpenedBeforeAnExamIsThePagesAsTheExamEnds() = on("a") { h, s ->
+    /** Deck a's exam on one hand, [before] done first; Ai answers once [then] lets it. */
+    private fun anExam(before: suspend (NeueHolders) -> Unit = {}, then: suspend (NeueHolders, Shootouts, CompletableDeferred<Unit>) -> Unit) = on("a") { h, s ->
+        val go = CompletableDeferred<Unit>()
         val conn = AiConnection("c-judge", "anthropic", model = "scripted")
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
         val verdict = buildJsonObject { put("answer", JsonPrimitive("3")); put("sure", JsonPrimitive(0.8)); put("why", JsonPrimitive("a made-up reason")) }
         h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
             override val runsOwnLoop = false
             override fun turn(request: TurnRequest) = flow {
+                go.await()
                 emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("j1", "shootout_judge", verdict))), usage = Usage(1, 1)))
             }
         }
@@ -180,17 +182,61 @@ class ShootoutDeckTest {
         until("it kept") { !s.thinking && s.sessionAnswers == 1 }
         s.stop()
         until("the results") { !s.thinking && s.results != null }
-        h.builder.load("b")
-        until("the other deck") { h.builder.deckId == "b" }
+        before(h)
         s.teach.startExam()
         assertTrue(s.teach.examRunning)
-        s.toSetup()
-        assertEquals("a", s.readDeck, "not while it is sat")
+        then(h, s, go)
         until("the exam's end") { !s.teach.examRunning }
-        until("the other deck's bench") { !s.loading && s.readDeck == "b" }
-        assertEquals("b", s.deckNamed)
         val kept = ShootoutCodec.decode(File(s.dataDir, ShootoutPaths.file("a", null)).readText())!!.trials
         assertEquals(listOf(StoredTrial.PERSON, StoredTrial.AI), kept.map { it.judge }, "Ai's answer is with the hand it is of")
+    }
+
+    /** The page stays deck a's until the exam is over, and is deck b's once it is on its setup. */
+    private suspend fun Shootouts.isBsAfter(go: CompletableDeferred<Unit>) {
+        repeat(20) { assertEquals("a" to "a", readDeck to deckNamed, "nothing is read while it is sat"); delay(10) }
+        go.complete(Unit)
+        until("the exam's end") { !teach.examRunning }
+        if (!onSetup) {
+            assertEquals("a", readDeck, "what it came to is on the page still")
+            toSetup()
+        }
+        until("the other deck's bench") { !loading && readDeck == "b" }
+        assertEquals("b", deckNamed)
+    }
+
+    private suspend fun NeueHolders.opensB() {
+        builder.load("b")
+        until("the other deck") { builder.deckId == "b" }
+    }
+
+    /** B1080: nothing is read while Ai sits its exam, so a setup come back to meanwhile is read as the exam ends. */
+    @Test
+    fun aDeckOpenedBeforeAnExamIsThePagesAsTheExamEnds() = anExam({ it.opensB() }) { _, s, go ->
+        s.toSetup()
+        s.isBsAfter(go)
+    }
+
+    /** The same of a deck opened while it is sat, and the page come back to: on the exam, and on the setup. */
+    @Test
+    fun aDeckOpenedDuringAnExamIsThePagesOnceItIsOver() {
+        for (onSetup in listOf(false, true)) anExam { h, s, go ->
+            if (onSetup) s.toSetup()
+            h.opensB()
+            s.follow()
+            s.isBsAfter(go)
+        }
+    }
+
+    /** Another deck chosen by hand meanwhile is read at once, and Ai's answers never put the first one's hands beside its cards. */
+    @Test
+    fun aDeckChosenDuringAnExamKeepsItsOwnHands() = anExam { _, s, go ->
+        s.toSetup()
+        s.chooseDeck("b")
+        until("it") { !s.loading && s.readDeck == "b" }
+        go.complete(Unit)
+        until("the exam's end") { !s.teach.examRunning }
+        assertEquals("b", s.readDeck)
+        assertTrue(s.log!!.trials.isEmpty())
     }
 
     private fun File.hands() = ShootoutCodec.decode(readText())!!.trials.map { it.id }
