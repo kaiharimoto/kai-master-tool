@@ -77,8 +77,9 @@ object DuelRules {
                         chain = chain,
                         arrows = now.arrows.filterNot { top.uid != null && it.from == top.uid },
                         locks = if (chain.isEmpty()) s.locks.filterNot { it.until == Lock.UNTIL_CHAIN } else s.locks,
-                        // Its card waits on the field until the chain is over.
-                        resolved = if (top.uid != null && top.uid !in s.resolved) s.resolved + top.uid else s.resolved,
+                        // Its card waits on the field until the chain is over; one back in the hand then waits for nothing.
+                        resolved = (if (top.uid != null && top.uid !in s.resolved) s.resolved + top.uid else s.resolved)
+                            .let { all -> if (chain.isEmpty()) all.filterNot { s.inHand(it) } else all },
                     ),
                 )
             }
@@ -263,7 +264,9 @@ object DuelRules {
      * to being one of its owner's cards and takes a new veil, so it cannot be followed back into the hand (1.0.87).
      */
     private fun DuelState.rehidden(): DuelState =
-        reveiled((chain.mapNotNull { it.uid } + resolved).filter { u -> placeOf(u).let { it is Place.Pile && it.kind == PileKind.HAND } })
+        reveiled((chain.mapNotNull { it.uid } + resolved).filter { inHand(it) })
+
+    private fun DuelState.inHand(uid: Int): Boolean = placeOf(uid).let { it is Place.Pile && it.kind == PileKind.HAND }
 
     /**
      * [uids] take new veils, and nothing still points at them by an old one: an arrow or a chain link's target
