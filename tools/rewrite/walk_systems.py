@@ -52,7 +52,11 @@ class Linux:
             return False
 
     def kills(self, pid):
-        os.kill(pid, signal.SIGKILL)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            # It ended by itself.
+            pass
 
     def closes(self, pid):
         """The system asks it to stop, as at a logout."""

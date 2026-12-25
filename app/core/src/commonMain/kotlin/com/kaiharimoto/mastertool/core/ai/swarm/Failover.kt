@@ -110,6 +110,32 @@ object Backlog {
 }
 
 /**
+ * What a campaign waits for the person with (kai, 25 December 2026; `X.md` §5.4): once [MOST] of its drafts are held for them,
+ * whatever held each, nothing that asks a model starts: no unit, planner, advisor or sitting. What is under way ends as ever,
+ * and the engine's own checks go on. It is read from the drafts each time and is no pause of the person's: the campaign goes on
+ * by itself once fewer wait. **Nothing is ever kept or thrown away to get there.**
+ */
+object ForReview {
+    const val MOST = 20
+
+    /** Why a draft waits while its campaign does. */
+    const val WAITS = "the advisor is asked again once fewer than $MOST drafts wait for you"
+
+    fun held(drafts: List<Draft>): Int = drafts.count { it.state == DraftState.HELD }
+
+    fun full(held: Int): Boolean = held >= MOST
+
+    /** What a campaign in [state] says beside it; empty while it waits for nobody, or is paused or stopped. */
+    fun words(state: String, held: Int): String = if (state == Campaign.RUNNING && full(held)) "Waiting for you: $held drafts to review" else ""
+
+    /** The line its log takes now: it begins to wait, or goes on; null when that is said already, so it is told once a spell. */
+    fun turn(log: List<CampaignEntry>, held: Int): String? {
+        val waits = log.lastOrNull { it.kind == CampaignKinds.REVIEW_WAITS || it.kind == CampaignKinds.REVIEW_OVER }?.kind == CampaignKinds.REVIEW_WAITS
+        return if (full(held) == waits) null else if (waits) CampaignKinds.REVIEW_OVER else CampaignKinds.REVIEW_WAITS
+    }
+}
+
+/**
  * The daily line (D8, `X.md` §6): a reading of a day's spend that **only warns** — nothing in it pauses or stops a campaign.
  * A call that could not be priced is said as "plus unpriced calls on <connection>", never guessed.
  */

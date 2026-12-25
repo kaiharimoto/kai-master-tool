@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use crate::sums as hashing;
 use neue_core::ai::rules::yugipedia;
 use neue_core::ai::web::html_text;
 use neue_core::cards::banlist_store::{self, BanlistDoc, Members};
@@ -27,7 +28,6 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::card_dto::{self, DecodeError};
 use neue_core::search::text_matching;
 use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan, Turn};
-use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
 use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
 use neue_core::ydk::base45 as b45;

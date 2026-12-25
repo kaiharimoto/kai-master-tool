@@ -66,12 +66,16 @@ object Offline {
         }
     }
 
-    /** The art library's row in Settings: `6,210 of 14,590 · 1.1 GB · about 12 min left`. */
-    fun artLine(art: ArtCount, enabled: Boolean, problem: String?): String {
+    /**
+     * The art library's row in Settings: `6,210 of 14,590 · 1.1 GB · about 12 min left`. [on] is the person's own switch: turned
+     * off, or never agreed to, it is off and not paused, which is a download that goes on by itself (a phone off its Wi-Fi).
+     */
+    fun artLine(art: ArtCount, enabled: Boolean, problem: String?, on: Boolean = true): String {
         val base = "${Sizes.grouped(art.settled.toLong())} of ${Sizes.grouped(art.total.toLong())} · ${Sizes.disk(art.bytes)}"
         val tail = when {
             art.total == 0 -> ""
             art.complete -> " · every card"
+            !on -> " · off"
             !enabled -> " · paused"
             problem != null -> " · $problem"
             else -> eta(art.remaining, art.perSecond)?.let { " · $it" }.orEmpty()

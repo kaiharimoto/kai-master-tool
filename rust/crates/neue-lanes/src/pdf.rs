@@ -3,13 +3,13 @@
 
 use std::rc::Rc;
 
+use crate::sums as sha256;
 use neue_core::kotlin;
 use neue_core::kotlinx::Failure;
 use neue_core::pdf::pdf_document::{
     self, Bookmark, FontId, LineCap, Page, PageId, PdfDocument, PdfImage, PdfPath, Stroke,
 };
 use neue_core::pdf::true_type::TrueType;
-use neue_core::sync::sha256;
 use neue_core::ydk::deck_qr::Zlib;
 use serde_json::{Value, json};
 

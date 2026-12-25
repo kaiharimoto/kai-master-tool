@@ -371,7 +371,7 @@ fn removed(s: &[char], pattern: fn(&[char], usize) -> Option<usize>) -> String {
 /// tried in its order, the optional `first ` taken first, and each with the rest of the pattern.
 fn summon_condition(s: &[char], at: usize) -> Option<usize> {
     let rest = |from: usize| lit(s, from, " special summoned");
-    lit(s, at, "cannot")
+    lit(s, at, "cannot be")
         .and_then(rest)
         .or_else(|| lit(s, at, "must first be").and_then(rest))
         .or_else(|| lit(s, at, "must be").and_then(rest))

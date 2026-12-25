@@ -109,12 +109,15 @@ impl DuelTally {
                         let from_hand = from.is_pile(PileKind::Hand);
                         let how = a.how.as_deref();
                         let kind = kind_of(card, catalog);
+                        // A card put there face-down counts as a monster whatever it is: left out, the count would tell
+                        // it is none.
+                        let down = a.pos.is_some_and(|p| !p.face_up());
                         if from_hand
                             && (matches!(how, Some("normal" | "tribute" | "set"))
-                                || (how.is_none() && kind == CardKind::Monster))
+                                || (how.is_none() && (down || kind == CardKind::Monster)))
                         {
                             normal[seat] = normal[seat].wrapping_add(1);
-                        } else if matches!(kind_of(card, catalog), CardKind::Monster | CardKind::ExtraMonster) {
+                        } else if down || matches!(kind, CardKind::Monster | CardKind::ExtraMonster) {
                             special[seat] = special[seat].wrapping_add(1);
                         }
                     }

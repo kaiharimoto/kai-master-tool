@@ -24,6 +24,9 @@ object PracticePlan {
     /** Playing [games] of [kind] against [opponent] would narrow the field's range from [before] to [after] (points, full width). */
     data class Step(val opponent: String, val name: String, val kind: Kind, val games: Int, val before: Double, val after: Double) {
         val gain: Double get() = before - after
+
+        /** The same against a deck as [names] has it by its id, where no game says what it is called: it was named by that id (B89). */
+        fun named(names: Map<String, String>): Step = if (name != opponent) this else copy(name = names[opponent]?.ifBlank { "Untitled Deck" } ?: "a deck")
     }
 
     /** Every opponent with a share, every kind of game, the most narrowing first. */

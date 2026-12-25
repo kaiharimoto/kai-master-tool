@@ -1379,8 +1379,9 @@ impl DataRoot {
     fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
-        // A name no other write of this process has, so two threads never write into one.
-        let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        // A name no other write of this process has, so two threads never write into one. Its ending is the one the Kotlin app's sync
+        // passes over: one left by an app that was ended would go to every device as a file of its own (B850).
+        let beside = format!("{relative}.writing-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);

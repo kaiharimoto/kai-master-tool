@@ -70,6 +70,8 @@ internal object ParityAiCourse {
     // ---- course-guard ---------------------------------------------------------------------------------------------
 
     private val addresses = listOf(
+        "https://evil.example%2f.courses.example/", "https://evil.example%23.courses.example/", "https://evil.example\uff0f.courses.example/", "https://courses\u3002example/", "https://c\u00f3urses.example/", "https://evil.example;.courses.example/",
+        "https://[::1].courses.example/", "https://courses.example:x/", "https://courses.example:443:1/", "https://courses.example:%34/", "https://courses.example:/x", "https://a_b-1.courses.example/", "https://courses.example./", "https://.courses.example/",
         "", " ", "://", "://courses.example/x", "https://", "https:///x", "http://courses.example/x", START, "$START/1", " $START/1 ", "HTTPS://Courses.Example/x",
         "https://www.courses.example", "https://www.www.courses.example/x", "https://a.b.courses.example/x", "https://notcourses.example/x", "https://courses.example.evil.example/x",
         "https://courses.example:443/x", "https://courses.example:pass_@evil.example/x", "https://evil.example\\@courses.example/x", "https://evil.example\\courses.example/x",
@@ -88,7 +90,31 @@ internal object ParityAiCourse {
         "https://evil.example/replay?id=900000001&u=https://www.duelingbook.com/replay?id=900000001", "https://${"long".repeat(30)}", "not an address at all but a sentence that is a good deal longer than eighty characters, to be cut",
     )
 
+    /** Addresses that do something, and some that only read as if they did. */
+    private val doings = listOf(
+        "/logout", "/people/sign_out", "/cart/add?id=1", "/x?add-to-cart=12", "/x?wc-ajax=add_to_cart", "/checkout.php", "/Order-Now", "/buyNow", "/x?action=delete", "/x?do=log-out", "/%6cogout", "/%256cogout", "/%25256cogout", "/%2525256cogout", "/%252525256cogout",
+        "/x%2fcart", "/x%5ccart", "/cart;x=1/2", "/x;cart/2", "/#/checkout", "/#!/x?do=buy", "/#checkout", "/#/a/cart?x=1", "/posts/3/like", "/thread/3/post", "/post/123-a-plan", "/post/", "/u/joe/follow", "/@ada/guides/made-up-masterclass/buy",
+        "/@ada/guides/made-up-masterclass/..;/x", "/@ada/guides/made-up-masterclass/..%2f..%2fx", "/@ada/guides/made-up-masterclass/%252e%252e/x", "/@ada/guides/made-up-masterclass/...", "/@ada/guides/made-up-masterclass/.x", "/subscribe/monthly", "/cancel-subscription",
+        "/how-to-order-your-lines", "/@ada/guides/made-up-masterclass/tip-3", "/@ada/guides/made-up-masterclass/follow-up", "/@ada/guides/made-up-masterclass/the-order", "/@ada/guides/made-up-masterclass/review", "/@ada/guides/made-up-masterclass/3/post", "/@ada/guides/made-up-masterclass/order-now", "/@ada/guides/made-up-masterclass/add-to-cart",
+        "/@ada/guides/made-up-masterclass/delete-comment", "/@ada/guides/made-up-masterclass/3?do=post", "/@ada/guides/made-up-masterclass/3#/review", "/@ada/guides/made-up-masterclass#/tip-3", "/@ada/guides/tip-3", "/tip-3", "/leave", "/accept", "/bookings", "/ordering-your-end-board", "/follow-up-plays", "/2?utm_source=share&ref=order", "/2?UTM_x=buy;via=cart;cart=1", "/2?lesson=2&t=90", "/3#order", "/tips", "/order-2", "/buy-to-win", "/buy.now", "/BUY.HTML", "/buy.html.php", "/book/1", "/book",
+        "/x?next=/cart", "/x?a=b=checkout", "/x?q=1,buy", "/x?q=order%20now", "/x?q=order+now", "/x?post=3", "/x?view=post", "/x?view=post/3", "/x??buy", "/x?=buy", "/x?&&buy", "/?buy", "/add/to/me", "/sign-out-now", "/wc-api/v3/orders", "/a/like?x#like", "/ buy /x",
+        "/b\u00fcy", "/buy\u017f", "/li\u212ae", "/\u0130like", "/x/%zz/%2", "/x/%00buy", "/x/%0abuy", "/%e4%ba%ba/buy", "/addToCart", "/ADDToCart", "/xBuy", "/buy2Win", "/buy2", "//cart", "/x//cart//", "/members/login?x", "/x#/sign-in", "/%6cog%69n",
+    ).flatMap { listOf("https://courses.example$it", "https://cdn.courses.example$it") } + listOf(
+        "https://checkout.courses.example/x", "https://buy-now.courses.example/", "https://post.courses.example/", "https://cart2.courses.example/", "https://www.cart.courses.example/x", "https://courses.example", "https://courses.example?buy", "https://courses.example#/buy",
+        "https://checkout.duelingbook.com/replay?id=1", "https://www.duelingbook.com/replay?id=900000001&do=buy",
+    )
+
+    /** A guide that is a whole site, and what its list of chapters names of it. */
+    private val whole = Course("w", "https://joe.example/", chapters = listOf(Chapter(1, "A", "https://joe.example/going-first"), Chapter(2, "B", "https://www.joe.example/?p=2"), Chapter(3, "C", "https://joe.example/Lines/#one"), Chapter(4, "D", "https://joe.example/buy")))
+
+    private val wholes = listOf(
+        "/going-first", "/Going-First/#top", "https://www.joe.example/going-first", "/?p=2", "?p=2", "/?p=2#x", "/?P=2", "/?p=3", "/?p=2&x", "/", "", "#a", "/members", "/going-first/x", "/going-first?x=1", "/lines", "/lines?", "/buy", "/going-first/../members", "//evil.example/going-first",
+        "http://joe.example/going-first", "https://sub.joe.example/going-first", "https://joe.example:8/going-first", "/;x", "/going-first;x",
+    )
+
     private val logins = listOf(
+        "https://courses.example/%4Cogin", "https://courses.example/login;j=1/x", "https://courses.example/login.php", "https://courses.example/login.PHP?x", "https://courses.example/login.txt", "https://courses.example/log_in", "https://courses.example/oauth2/x",
+        "https://courses.example/#/login", "https://courses.example/#!/members/sign-in?x=1", "https://courses.example/#login", "https://courses.example/x#/author/ada", "https://login.courses.example/", "https://auth.example", "https://login/", "https://my.login.example/", "https://courses.example/%2Elogin", "https://courses.example/%zzlogin",
         START, "$START/chapter-3", "https://courses.example/login", "https://courses.example/LOGIN/", "https://courses.example/a/log-in/b", "https://courses.example/auth/callback", "https://courses.example/sign-in?x=1",
         "https://courses.example/Sessions/new", "https://accounts.example/sso/start", "https://courses.example/register#top", "https://courses.example/people/sign_in", "https://courses.example/log_in", "https://courses.example/sign_up",
         "https://courses.example/oauth/authorize?redirect_uri=https://courses.example/", "https://courses.example/oauth/authorize", "https://courses.example/authorize?redirect_uri=x", "https://courses.example/login.php?next=/guide", "https://courses.example/login.php",
@@ -131,10 +157,38 @@ internal object ParityAiCourse {
         listOf("https://evil.example/", "http://courses.example/x", replay("900000001"), "https://www.duelingbook.com/", "JavaScript:void(0)", " javascript:void(0)", "java\tscript:alert(1)", "#buy", "/relative", "tel:1").forEach { h ->
             add(e("a", "Go", h)); add(e("span", "Go", h, role = "link"))
         }
+        listOf("Going second", "Comprar", "Buy", "", "5").forEach { w ->
+            for (tag in listOf("summary", "SUMMARY", "button", "a", "div", "input")) for (role in listOf("", "tab", "TAB", "tablist")) for (opens in listOf(false, true)) {
+                add(e(tag, w, role = role, type = if (tag == "input") "button" else "").copy(opens = opens))
+            }
+            add(e("a", w, "https://courses.example/other").copy(opens = true)); add(e("a", w, "https://evil.example/", role = "tab")); add(e("a", w, replay("900000001")))
+        }
+        listOf("Read and accept", "Next: enrol", "Show me what it costs", "Show \u0432\u0441\u0451", "Show more \u8cfc\u5165", "More \u00e9", "Next \ud83d\uded2").forEach { w -> add(e("button", w)) }
+        val turns = listOf("Show", "more", "Read", "Next", "Continue", "reading", "Go", "to", "the", "chapter", "12", "Play", "video", "\u2192", "\u25b6", "\u25be", "...", "Buy", "now", "Comprar", "\u00e9", "\u0130", "\u212a", "\u00a0", "-", "'", "_", "*", "\ud83d\uded2", "Close", "all", "list")
+        ParityStir.texts("what a button says", turns + listOf("Show more", "Continue reading", "Go to the next chapter", "Table of contents", "SHOW 12 MORE \u25be"), turns).forEach { w -> add(e("button", w)) }
+        listOf("play", "PLAY", "player-play", "player", "next buy", "swiper button next", "x_next", "expand", "transcript captions", "previous", "prev", "pause", "\u25b6", "nextdoor").forEach { h ->
+            add(e("button", "", hints = h)); add(e("button", "\u25b6", hints = h)); add(e("button", "5", hints = h))
+        }
+        listOf("Show more", "Buy", "Comprar", "", "Next", "Ordering your end board").forEach { w ->
+            for (h in listOf("$START/2", "$START#", "#", "", "/", "javascript:void(0)", "https://courses.example/other", "https://courses.example/cart", "$START/2/buy", replay("900000001"), "https://evil.example/")) for (acts in listOf(false, true)) add(e("a", w, h).copy(acts = acts))
+            add(e("a", w, "$START/2", role = "tab").copy(acts = true)); add(e("a", w, "$START/2").copy(acts = true, opens = true)); add(e("button", w).copy(acts = true))
+            listOf("Show more", "Comprar", "buy it", "12", "\u25b6", " ", "Pause", "\u00e9").forEach { l -> add(e("button", w).copy(label = l)); add(e("a", w, "$START/2").copy(label = l)); add(e("a", w, "$START/2").copy(label = l, acts = true)); add(e("div").copy(label = l)) }
+        }
+        for (w in listOf("Pause", "Resume", "Close", "Answer", "Resume video", "Close section", "Pause 2", "Resume 2")) for (h in listOf("", "player", "video-player", "Audio", "players", "plan")) add(e("button", w, hints = h))
+        for (t in listOf("checkbox", "radio", "button", "BUTTON", "")) add(e("input", "read", type = t))
+        for (h in doings) add(e("a", "Next chapter", h))
+        for (h in listOf("review", "tip-3", "buy", "3?do=post", "3")) for (w in listOf("Review", "Post-side games", "Next")) { add(e("a", w, "$START/$h")); add(e("a", w, "$START/$h").copy(acts = true)) }
         add(e("a", "Get it", "$START/file.zip", download = true)); add(e("button", "Get it", download = true)); add(e("a", "Next", "$START/2", type = "submit")); add(e("a", "Next", "https://courses.example/y", type = "submit"))
         add(e("button", "A long name that goes on and on past sixty characters, with order in it near the front of the words"))
         add(e("button", "  spaces  ", hints = "  share this ")); add(e("button", "", hints = "")); add(e("a"))
     }
+
+    /** What a button stands in, and hears its press. */
+    private val boxes = listOf(
+        e("div").copy(label = "Show more"), e("div").copy(label = "Comprar"), e("div", " ").copy(label = "5"), e("li").copy(label = "\u00e9"), e("a", role = "tab"), e("a").copy(opens = true), e("a", "Next", "$START/2"), e("a", "Comprar", "$START/2"), e("section").copy(opens = true),
+        e("div"), e("DIV", "  "), e("section", hints = "buy it all"), e("div", hints = "share-panel share panel"), e("div", role = "button"), e("div", role = "Tab"), e("div", role = "link"), e("div", role = "tabpanel"),
+        e("div", "Buy"), e("div", "Comprar"), e("button"), e("summary"), e("input", type = "checkbox"), e("a"), e("a", href = "$START/2"), e("a", href = "https://courses.example/other"), e("li", "", inForm = true), e("label", hints = "email"),
+    )
 
     private val contents = listOf(
         listOf("Home" to "/", "The whole guide" to START, "Another guide" to "${START}2/x", "Continue" to "$START/2", "1. The plan" to "$START/1", "2. The lines" to "$START/2#top", "Reviews" to "$START/reviews", "Buy" to "$START/checkout", "3. Elsewhere" to "https://evil.example/@ada/guides/made-up-masterclass/3", "2. Again" to "$START/2/"),
@@ -163,6 +217,12 @@ internal object ParityAiCourse {
             c.ask("open", { put("url", u); put("course", text(course)) }, opt(BrowseGuard.openRefusal(u, course)))
             for (r in listOf(false, true)) c.ask("landed", { put("url", u); put("replay", r); put("course", text(course)) }, opt(BrowseGuard.landedRefusal(u, course, r)))
         }
+        for (u in doings + ParityStir.texts("doings", doings, listOf("cart", "buy", "order", "post", "log", "out", "-", "_", "/", "%2f", "%63", "?", "&", ";", "=", "#/", "..", "add", "To", "Now", "a", "2", ".php"))) c.ask("open", { put("url", u); put("course", text(course)) }, opt(BrowseGuard.openRefusal(u, course)))
+        val orders = Course("o", "https://courses.example/orders/guide")
+        for (u in listOf("/orders/guide/2", "/orders/guide", "/orders", "/orders/other", "/orders/guide/2/cancel", "/Orders/guide/2", "/guide/orders", "/orders/guide?do=buy")) for (h in listOf("courses.example", "www.courses.example", "a.courses.example")) c.ask("open", { put("url", "https://$h$u"); put("course", text(orders)) }, opt(BrowseGuard.openRefusal("https://$h$u", orders)))
+        for (u in listOf("/review", "/tip-3", "/follow-up", "/a/review", "/a/tip-3", "/lines", "/buy", "/review/a")) c.ask("open", { put("url", "https://joe.example$u"); put("course", text(whole)) }, opt(BrowseGuard.openRefusal("https://joe.example$u", whole)))
+        for (h in wholes) for (x in listOf(whole, whole.copy(start = "https://joe.example"), whole.copy(start = "https://www.joe.example/?x#a"))) c.ask("inGuide", { put("href", h); put("course", text(x)) }, JsonPrimitive(BrowseGuard.inGuide(h, x)))
+        for (h in wholes) for (w in listOf("Comprar", "Next")) e("a", w, Chapters.absolute(h, whole.start) ?: h).let { x -> c.ask("click", { put("element", small.encodeToString(PageElement.serializer(), x)); put("course", text(whole)) }, opt(BrowseGuard.clickRefusal(x, whole))) }
         for (u in listOf("https://solo.example/x", "https://www.solo.example/x", "https://x.solo.example/", "https://courses.example/")) {
             c.ask("open", { put("url", u); put("course", text(plain)) }, opt(BrowseGuard.openRefusal(u, plain)))
             c.ask("open", { put("url", u); put("course", text(none)) }, opt(BrowseGuard.openRefusal(u, none)))
@@ -174,6 +234,7 @@ internal object ParityAiCourse {
             c.ask("absolute", { put("href", h); put("page", x.start) }, opt(Chapters.absolute(h, x.start)))
         }
         for (x in elements) c.ask("click", { put("element", small.encodeToString(PageElement.serializer(), x)); put("course", text(course)) }, opt(BrowseGuard.clickRefusal(x, course)))
+        for (x in elements.filter { it.text.length < 9 } + boxes) c.ask("click", { put("element", small.encodeToString(PageElement.serializer(), x)); put("course", text(course)); put("heard", true) }, opt(BrowseGuard.clickRefusal(x, course, heard = true)))
         val menu = listOf("Next", "Previous", "Go to", "Continue", "Start", "Up next", "Back", "Read", "Resume", "\u2192", "\u2190", "1.", "lesson", "the plan", "Chapter 2", "View", "Home", "Reviews", "now", "here", "more")
         for (t in ParityStir.texts("link titles", menu, menu)) { val xs = listOf(t to "$START/1", "Two" to "$START/2"); c.ask("links", { put("links", links(xs)); put("start", START) }, buildJsonArray { Chapters.fromLinks(xs, START).forEach { ch -> add(buildJsonArray { add(JsonPrimitive(ch.n)); add(JsonPrimitive(ch.title)); add(JsonPrimitive(ch.url)) }) } }) }
         for (xs in contents) for (s in listOf(START, "$START/", "not an address")) c.ask("links", { put("links", links(xs)); put("start", s) }, buildJsonArray {

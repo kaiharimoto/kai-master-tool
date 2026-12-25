@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.duel.ai
 
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.board.DuelPhase
+import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelEntry
@@ -9,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelReach
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
@@ -328,7 +330,9 @@ object ComboRecorder {
                             from is Place.Zone -> "move"
                             a.how == "activate" && (to.kind == ZoneKind.SPELL || to.kind == ZoneKind.FIELD) -> "activate"
                             to.kind == ZoneKind.SPELL || to.kind == ZoneKind.FIELD -> "place"
-                            a.how == "normal" -> "summon"
+                            // A monster dragged from the hand says no kind, and the turn's count takes it for its Normal Summon ([DuelTally]).
+                            a.how == "normal" || a.how == "tribute" -> "summon"
+                            a.how == null && (from as? Place.Pile)?.kind == PileKind.HAND && s.cards[a.uid]?.let { DuelVerbs.kindOf(it, catalog) } == CardKind.MONSTER -> "summon"
                             else -> "ss"
                         }
                         val def = if (a.pos == CardPosition.FACE_UP_DEF) " def" else ""

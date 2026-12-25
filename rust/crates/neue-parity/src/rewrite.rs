@@ -7,6 +7,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::words::{Words, apart, listen, sums};
 use crate::{FixtureError, Lane, MANIFEST, diff, parse, private_looking, read, read_manifest, sha256_hex};
 
 /// `kept` where `new` agrees with it, part by part, so that what is held within a tolerance stays held so; else `new`.
@@ -50,7 +51,7 @@ fn called(value: &Value) -> String {
 }
 
 /// Every kind of change from `was` to `new`, into `found`: where, without the places in lists, and what.
-fn kinds(at: &str, was: &Value, new: &Value, found: &mut Vec<String>) {
+fn kinds(at: &str, was: &Value, new: &Value, words: &Words, found: &mut Vec<String>) {
     if diff(was, new).is_empty() {
         return;
     }
@@ -61,14 +62,14 @@ fn kinds(at: &str, was: &Value, new: &Value, found: &mut Vec<String>) {
             }
             for (key, value) in new {
                 match was.get(key) {
-                    Some(was) => kinds(&format!("{at}.{key}"), was, value, found),
+                    Some(was) => kinds(&format!("{at}.{key}"), was, value, words, found),
                     None => found.push(format!("{at}.{key} new: {}", called(value))),
                 }
             }
         }
         (Value::Array(was), Value::Array(new)) if was.len() == new.len() => {
             for (was, new) in was.iter().zip(new) {
-                kinds(&format!("{at}[]"), was, new, found);
+                kinds(&format!("{at}[]"), was, new, words, found);
             }
         }
         // A list with one more in the middle: what came and what went, and not everything after it.
@@ -82,8 +83,83 @@ fn kinds(at: &str, was: &Value, new: &Value, found: &mut Vec<String>) {
             }
             found.extend(left.into_iter().map(|value| format!("{at}[] gone: {}", called(value))));
         }
+        (Value::String(was), Value::String(new)) => told(at, was, new, words, found),
         _ => found.push(format!("{at}: {} \u{2192} {}", called(was), called(new))),
     }
+}
+
+/// The change from the text `was` to `new`: where they hold sums, of the words behind those, as far as the words are kept.
+fn told(at: &str, was: &str, new: &str, words: &Words, found: &mut Vec<String>) {
+    let (before, after) = (sums(was), sums(new));
+    let text = |text: &str| called(&Value::String(text.to_string()));
+    let sum = |word: &&str| word.len() == 64 || words.find(word).is_some();
+    if before.is_empty() || before.len() != after.len() || !before.iter().chain(&after).all(sum) {
+        found.push(format!("{at}: {} \u{2192} {}", text(was), text(new)));
+        return;
+    }
+    for (was, new) in before.iter().zip(&after).filter(|(was, new)| was != new) {
+        let (Some(was), Some(new)) = (words.find(was), words.find(new)) else {
+            found.push(format!(
+                "{at}: a sum \u{2192} a sum, and the words before are not kept (--words, before a change)"
+            ));
+            continue;
+        };
+        let at = format!("{at} (its words)");
+        let whole = |text: &str| serde_json::from_str::<Value>(text).ok().filter(|v| v.is_object() || v.is_array());
+        if let (Some(was), Some(new)) = (whole(&was), whole(&new))
+            && !diff(&was, &new).is_empty()
+        {
+            kinds(&at, &was, &new, words, found);
+        } else if was.contains('\n') && new.contains('\n') {
+            let lines = |text: &str| Value::from(text.split('\n').collect::<Vec<_>>());
+            kinds(&at, &lines(&was), &lines(&new), words, found);
+        } else {
+            let (was, new) = apart(&was, &new);
+            found.push(format!("{at}: {} \u{2192} {}", text(&was), text(&new)));
+        }
+    }
+}
+
+/// Every kind of change `answer` makes to the lane `name` of the folder `dir`, as [`rewrite`] would say it, and nothing written.
+///
+/// # Errors
+///
+/// When the file is no lane.
+pub fn changes(
+    dir: &Path,
+    name: &str,
+    answer: &dyn Fn(&Value) -> Value,
+    words: &Words,
+) -> Result<Written, FixtureError> {
+    let lane = crate::load_lane(dir, &read_manifest(dir)?, name)?;
+    let mut counts = BTreeMap::new();
+    let mut changed = Vec::new();
+    for case in &lane.cases {
+        listen();
+        let new = answer(&case.input);
+        if !diff(&case.expect, &new).is_empty() {
+            count(&case.expect, &new, words, &mut counts);
+            changed.push(case.name.clone());
+        }
+    }
+    Ok(Written { cases: changed, kinds: commonest(counts) })
+}
+
+/// The kinds of change of one case, each counted once.
+fn count(was: &Value, new: &Value, words: &Words, counts: &mut BTreeMap<String, usize>) {
+    let mut found = Vec::new();
+    kinds("$", was, new, words, &mut found);
+    found.sort_unstable();
+    found.dedup();
+    for kind in found {
+        *counts.entry(kind).or_default() += 1;
+    }
+}
+
+fn commonest(counts: BTreeMap<String, usize>) -> Vec<(String, usize)> {
+    let mut all: Vec<(String, usize)> = counts.into_iter().collect();
+    all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    all
 }
 
 /// The lane `name` of the folder `dir`, each case that `answer` answers otherwise given that answer; which those are, and what changed.
@@ -92,7 +168,12 @@ fn kinds(at: &str, was: &Value, new: &Value, found: &mut Vec<String>) {
 /// # Errors
 ///
 /// When the file is no lane, or holds what looks like a person's own.
-pub fn rewrite(dir: &Path, name: &str, answer: &dyn Fn(&Value) -> Value) -> Result<Written, FixtureError> {
+pub fn rewrite(
+    dir: &Path,
+    name: &str,
+    answer: &dyn Fn(&Value) -> Value,
+    words: &Words,
+) -> Result<Written, FixtureError> {
     let manifest = read_manifest(dir)?;
     let entry = manifest.lanes.get(name).ok_or_else(|| FixtureError::UnknownLane { lane: name.to_string() })?;
     let path = dir.join(&entry.file);
@@ -100,17 +181,12 @@ pub fn rewrite(dir: &Path, name: &str, answer: &dyn Fn(&Value) -> Value) -> Resu
     let mut lane: Lane = parse(&path, &bytes)?;
     let (mut changed, mut counts) = (Vec::new(), BTreeMap::<String, usize>::new());
     for case in &mut lane.cases {
+        listen();
         let new = answer(&case.input);
         if diff(&case.expect, &new).is_empty() {
             continue;
         }
-        let mut found = Vec::new();
-        kinds("$", &case.expect, &new, &mut found);
-        found.sort_unstable();
-        found.dedup();
-        for kind in found {
-            *counts.entry(kind).or_default() += 1;
-        }
+        count(&case.expect, &new, words, &mut counts);
         case.expect = joined(&case.expect, new);
         for value in [&case.input, &case.expect] {
             if let Some(what) = private_looking(value) {
@@ -143,14 +219,12 @@ pub fn rewrite(dir: &Path, name: &str, answer: &dyn Fn(&Value) -> Value) -> Resu
     }
     let at = dir.join(MANIFEST);
     let list = String::from_utf8_lossy(&read(&at)?).into_owned();
-    let count = |cases: usize, sha: &str| format!("\"cases\":{cases},\"sha256\":\"{sha}\"");
-    let new = list.replace(&count(entry.cases, &entry.sha256), &count(lane.cases.len(), &sha256_hex(&written)));
+    let entry_of = |cases: usize, sha: &str| format!("\"cases\":{cases},\"sha256\":\"{sha}\"");
+    let new = list.replace(&entry_of(entry.cases, &entry.sha256), &entry_of(lane.cases.len(), &sha256_hex(&written)));
     if new != list {
         fs::write(&at, new).map_err(io)?;
     }
-    let mut all: Vec<(String, usize)> = counts.into_iter().collect();
-    all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-    Ok(Written { cases: changed, kinds: all })
+    Ok(Written { cases: changed, kinds: commonest(counts) })
 }
 
 #[cfg(test)]
@@ -178,6 +252,36 @@ mod tests {
         })
     }
 
+    fn none() -> Words {
+        Words::of("/no/such/folder")
+    }
+
+    /// What was meant is told in its words once they were kept, and that they were not when they were not.
+    #[test]
+    fn a_sum_is_told_in_the_words_kept_of_it() {
+        let scratch = tempfile::tempdir().expect("a folder");
+        let dir = scratch.path();
+        one_lane(dir);
+        let answer = |said: &'static str| {
+            move |asked: &Value| {
+                let text = format!("{{\"asked\":{},{said}}}", Value::String(asked.to_string()));
+                json!({ "sha256": crate::sha256_hex(text.as_bytes()) })
+            }
+        };
+        let (before, after) = (answer("\"n\":1"), answer("\"n\":1,\"deckAges\":false"));
+        rewrite(dir, "base45", &before, &none()).expect("written");
+        let untold = changes(dir, "base45", &after, &none()).expect("told");
+        assert!(untold.kinds.len() == 1 && untold.kinds[0].0.contains("not kept"), "{untold:?}");
+        let words = Words::of(dir.join("words"));
+        let kept = words.keep(dir, "base45", &before).expect("kept");
+        assert!(kept.sums > 10 && kept.words == kept.sums && kept.differ == 0, "{kept:?}");
+        let told = changes(dir, "base45", &after, &words).expect("told");
+        assert_eq!(told.kinds, [("$.sha256 (its words).deckAges new: false".to_string(), told.cases.len())]);
+        let differ = words.keep(dir, "base45", &after).expect("kept");
+        assert_eq!((differ.sums, differ.differ), (0, told.cases.len()), "what differs is not the kept words");
+        assert_eq!(rewrite(dir, "base45", &after, &words).expect("written").kinds, told.kinds);
+    }
+
     #[test]
     fn only_the_case_that_differs_is_written_and_the_folder_is_whole_again() {
         let scratch = tempfile::tempdir().expect("a folder");
@@ -185,14 +289,14 @@ mod tests {
         one_lane(dir);
         let was = fs::read_to_string(dir.join("base45.json")).expect("read");
         let (case, answer) = otherwise(dir, "base45", 1);
-        let written = rewrite(dir, "base45", &answer).expect("written");
+        let written = rewrite(dir, "base45", &answer, &none()).expect("written");
         assert_eq!(written.cases, [case]);
         assert!(written.kinds.contains(&("$.another new: \"answer\"".to_string(), 1)), "{written:?}");
         let now = fs::read_to_string(dir.join("base45.json")).expect("read");
         assert_eq!(was.lines().zip(now.lines()).filter(|(a, b)| a != b).count(), 1);
         let manifest = read_manifest(dir).expect("whole");
         assert!(run_lane(dir, &manifest, "base45", &answer).expect("read").agrees());
-        assert_eq!(rewrite(dir, "base45", &answer).expect("read"), Written::default(), "and nothing more");
+        assert_eq!(rewrite(dir, "base45", &answer, &none()).expect("read"), Written::default(), "and nothing more");
     }
 
     #[test]
@@ -200,7 +304,7 @@ mod tests {
         let mut found = Vec::new();
         let (was, new) =
             (json!({ "names": ["a", "b", "c"], "n": 1 }), json!({ "names": ["a", "x", "b", "c"], "n": 2 }));
-        kinds("$", &was, &new, &mut found);
+        kinds("$", &was, &new, &none(), &mut found);
         assert_eq!(found, ["$.n: 1 \u{2192} 2", "$.names[] new: \"x\""]);
     }
 
@@ -216,7 +320,7 @@ mod tests {
         let kept = serde_json::from_str::<Lane>(&was).expect("a lane").cases;
         let answer =
             |asked: &Value| kept.iter().find(|c| c.input == *asked).map_or(json!("mine"), |c| c.expect.clone());
-        assert_eq!(rewrite(dir, "base45", &answer).expect("written").cases, ["one more"]);
+        assert_eq!(rewrite(dir, "base45", &answer, &none()).expect("written").cases, ["one more"]);
         let lane = load_lane(dir, &read_manifest(dir).expect("whole"), "base45").expect("whole");
         assert_eq!((lane.cases.len(), &lane.cases[kept.len()].expect), (kept.len() + 1, &json!("mine")));
     }

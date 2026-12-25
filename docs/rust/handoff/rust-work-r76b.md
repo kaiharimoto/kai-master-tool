@@ -324,6 +324,55 @@ How it is on a processor without AVX2 was not tried: there Skia keeps to what it
 - **What is left at 4K** is the glow behind her and, while she moves, her triangles. Skia's objects may not go to another thread as this
   crate has them, so sharing the work among cores was not tried.
 
+## A weak machine
+
+`tests/weak_machine.rs`, two cores of a 2.1 GHz server, 1920 by 1080, Skia's plain code (its fast instructions not asked for, by a line since
+taken out). 483 states of all pages from the studio's lists, foil on where they leave it off, and what a hand does most. The machine's own speed
+moves a number by a fifth between runs.
+
+| | Before | After |
+| --- | --- | --- |
+| A page laid out again, the middle one | 2.3 ms | 1.2 ms |
+| The World's tabs, laid out again | 11.3 | 4.5 |
+| The search pop-out in Material, whole | 20.6 | 7.4 |
+| Goldfish hands in Material (`effects/result-line`), whole | 36.7 | 7.1 |
+| The pool under a turning wheel | 19.6 | 12.7 |
+| A menu in Material under a turning wheel | 51 | 41 |
+
+What was mended, each with the same pixels:
+
+- **Words are set once** (`neue-kit/src/set.rs`): half of every layout was setting the same words again. The last thousand at the most are kept with
+  their fonts, by everything they depend on; 14 KB each, so 14 MB at the most. The busiest page has 371, the middle one 112.
+- **Material's held ground** (`grounds.rs`) ran two gradients over all of a box whose inside they leave as it is. Past its edges alone now.
+- **A foiled card out of sight** in a list had its foil worked out, for Skia to leave out every pixel.
+- **Material's pixels** were put in order a byte at a time.
+
+Still over 16 ms, nearly all of it foil shading or a card in perspective: its art full screen under a moving pointer 99 ms (45 with the fast
+instructions; at 3840 by 2160, 402 and 175), deep zen in foil 65, a card full screen 44, a page's first frame with foil about 45 (less since, below), the
+pointer over a card 20. Beside them Chessy moving in her room, 60, and Material's menu, 41, whose ground is worked out again as what stands on it moves; both a little
+less since, below.
+
+**Material's ground**, a step of it at one pixel a pixel, 1920 by 1080: 20 ms to 16.5, and its picture (8 MB) was copied twice over for Skia and
+is written once. So the menu under a turning wheel went from 45 to 38 as measured that day. Along a row the pixels nearest a node are one of four
+colours, worked out once for all of them. Four rows at a time was tried (15.7) and left out: not worth its code. What is left is each pixel's
+place in the far screen, which is worked out from the one before it, in Kotlin's own order.
+The picture is written on the window's thread, where it was copied before, so the ladder's cost no longer counts it: look there first if a slow
+machine never steps down a rung (critic A).
+
+**A page's first frame in foil**, the builder's: about 55 ms to 33, the duel's 18 to 13, and the pool scrolled at 3840 by 2160 from 31 or more to 26. Every card at
+rest with one size and one frame has the same foil, and each was shaded by itself: sixty times for four different ones. Those last used are kept,
+6 MB at the most, and only for a card on whole pixels, where the arithmetic is exact wherever it stands, so the bytes are the same.
+
+**Zen in foil is left as it is.** A card at rest keeps its foil already; in deep zen none is at rest: each leans a little more every frame, and its
+light with it. Keeping its foil until the pointer or the tilt moves would hold still a light that moves, which is not the same picture.
+
+**Chessy in her room.** Her copies' sheet is laid down three times a frame, and was laid whole, twice as wide as she is: only where she is now. A
+frame where her aura alone moves went from 20 ms to 16, one where she moves from 61 to 57 (at 3840 by 2160, 200 to 185). What is left is her 28
+pictures, 26 ms, bent and lit by Skia a pixel at a time.
+
+Tried and left out: not drawing the pieces of her that others hide whole. It gives another tenth, and with Skia's fast instructions one byte in 54
+pictures of her came out one level off, so the pixels are not the same.
+
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
 Both were read in the code and not run.

@@ -1,5 +1,8 @@
 package com.kaiharimoto.mastertool.core.duel.match
 
+import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.DuelFixtures
+import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -187,6 +190,21 @@ class MatchFairnessTest {
         assertNull(MatchLaw.refusal(battle, 0, CueKind.PLAY, listOf(DuelAction.Lp(1, -500))), "battle damage")
         assertNotNull(MatchLaw.refusal(battle, 0, CueKind.PLAY, listOf(DuelAction.Lp(1, set = 0))), "never set to zero")
         assertNotNull(MatchLaw.refusal(battle, 1, CueKind.RESPOND, listOf(DuelAction.Lp(0, -500))), "not the other's battle")
+        // A monster is destroyed by the battle a declared attack began: never one no attack met, a Set Spell or Trap, a card
+        // in the hand, or one the attack is past.
+        fun on(s: DuelState, uid: Int, to: Place, pos: CardPosition = CardPosition.FACE_UP_ATK) = DuelFixtures.ok(s, DuelAction.Move(uid, to, pos), null)
+        val (mine, met) = battle.seats[0].deck.first() to battle.seats[1].deck[0]
+        val (passed, set, hand) = battle.seats[1].deck.drop(1).take(3)
+        var field = on(battle.copy(opening = null), mine, Place.Zone(0, ZoneKind.MONSTER, 0))
+        field = on(on(field, met, Place.Zone(1, ZoneKind.MONSTER, 0)), passed, Place.Zone(1, ZoneKind.MONSTER, 1))
+        field = on(on(field, set, Place.Zone(1, ZoneKind.SPELL, 0), CardPosition.FACE_DOWN_ATK), hand, Place.Pile(1, PileKind.HAND))
+        fun toGy(uid: Int) = DuelAction.Move(uid, Place.Pile(1, PileKind.GY))
+        for (uid in listOf(met, passed, set, hand)) assertNotNull(MatchLaw.refusal(field, 0, CueKind.PLAY, listOf(toGy(uid))), "no attack met $uid")
+        val attack = DuelAction.Attack(0, mine, met)
+        DuelFixtures.ok(field, attack)
+        assertNull(MatchLaw.refusal(field, 0, CueKind.PLAY, listOf(attack, toGy(met))), "destroyed by battle")
+        for (uid in listOf(passed, set, hand)) assertNotNull(MatchLaw.refusal(field, 0, CueKind.PLAY, listOf(attack, toGy(uid))), "$uid")
+        assertNotNull(MatchLaw.refusal(field, 0, CueKind.PLAY, listOf(attack, DuelAction.Move(met, Place.Pile(1, PileKind.BANISHED)))))
         // A link of the other's: never resolved, negated or cleared by this seat; its own link it resolves.
         val theirs = s0.copy(chain = listOf(ChainLink(1, null, "", emptyList())))
         assertNotNull(MatchLaw.refusal(theirs, 0, CueKind.RESPOND, listOf(DuelAction.ChainResolve)))

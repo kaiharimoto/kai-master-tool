@@ -2,14 +2,15 @@
 //! shown. A row's height is worked out once and again only when something in it changes, so a long guide costs no more to
 //! scroll than a short one.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{LazyCell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use neue_core::ai::report::book::book_flow::{BookFlow, Decks as Zones, Known, Scroll};
+use neue_core::ai::report::book::book_flow::{BookFlow, Decks as Zones, Known, Refs, Scroll};
 use neue_core::ai::report::book::book_grid::BookGrid;
 use neue_core::ai::report::book::book_marks::BookMarks;
 use neue_core::ai::report::book::guide_book::GuideBook;
+use neue_core::ai::report::book::guide_facts::GuideFacts;
 use neue_core::ai::report::book::ink::Drawing;
 use neue_core::ai::report::book::lookups::CardStats;
 use neue_core::ai::report::book::pen::Faces;
@@ -29,6 +30,10 @@ pub struct Source {
     pub decks: Decks,
     /// The kept decks' cover cards, by the deck's name in lower case.
     pub covers: HashMap<String, String>,
+    /// The deck's numbers, which no width changes: worked out the first time something shows one.
+    pub facts: OnceCell<GuideFacts>,
+    /// The guide's references, read off it once as well.
+    pub refs: Refs,
 }
 
 /// A width's layout and the grid and spacing of the cover in it.
@@ -58,7 +63,10 @@ impl<'a> Flows<'a> {
         let Decks { main, extra, side } = &self.source.decks;
         let zones = Zones { main: main.as_deref(), extra: extra.as_deref(), side: side.as_deref() };
         let kind = self.kind;
-        let known = Known::of(&self.source.book, zones, Some(Rc::new(kind)), self.marks);
+        let mut known = Known::of(&self.source.book, zones, Some(Rc::new(kind)), self.marks);
+        let (kept, reads) = (&self.source.facts, Rc::clone(&known.facts));
+        known.facts = Rc::new(LazyCell::new(Box::new(move || kept.get_or_init(|| (**reads).clone()).clone())));
+        known.refs = Rc::clone(&self.source.refs);
         BookFlow::new(self.faces, &self.source.book, known, grid, false, Some(scroll)).ok()
     }
 

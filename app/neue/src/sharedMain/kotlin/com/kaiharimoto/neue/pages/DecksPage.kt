@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
@@ -130,8 +132,12 @@ fun DecksPage(
     }
     // The deck whose covers are being picked (kai, 1.0.15: click the thumbnails).
 
-    fun duplicate(stored: StoredDeck) {
+    /** A deck as it is kept now: Ai may have written its plans since the page read it (B938). */
+    suspend fun now(shown: StoredDeck): StoredDeck = deps.deckRepository.byId(shown.entry.id) ?: shown
+
+    fun duplicate(shown: StoredDeck) {
         scope.launch {
+            val stored = now(shown)
             val id = deps.newDeckId()
             deps.deckRepository.save(id, "${stored.entry.name} copy", stored.entry.deck, stored.extended, stored.entry.notes)
             onDuplicated(stored.entry.id, id)
@@ -141,11 +147,12 @@ fun DecksPage(
         }
     }
 
-    fun export(stored: StoredDeck, format: DeckExportFormat) {
+    fun export(shown: StoredDeck, format: DeckExportFormat) = scope.launch {
+        val stored = now(shown)
         val deck = stored.entry.deck
         val name = stored.entry.name.ifBlank { "deck" }
         when (format) {
-            DeckExportFormat.YDK, DeckExportFormat.YDKX -> scope.launch {
+            DeckExportFormat.YDK, DeckExportFormat.YDKX -> {
                 val groups = format == DeckExportFormat.YDKX
                 val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = if (groups) stored.extended else null)
                 val file = "$name.${if (groups) "ydkx" else "ydk"}"
@@ -191,8 +198,9 @@ fun DecksPage(
                         state.shareDeck()
                     } else {
                         scope.launch {
-                            val text = YdkCodec.write(stored.entry.deck, createdBy = "kai's master tool", extended = stored.extended)
-                            deps.fileAccess.shareDeck("${stored.entry.name.ifBlank { "deck" }}.${if (stored.extended != null) "ydkx" else "ydk"}", text)
+                            val kept = now(stored)
+                            val text = YdkCodec.write(kept.entry.deck, createdBy = "kai's master tool", extended = kept.extended)
+                            deps.fileAccess.shareDeck("${kept.entry.name.ifBlank { "deck" }}.${if (kept.extended != null) "ydkx" else "ydk"}", text)
                         }
                     }
                 },
@@ -286,6 +294,8 @@ fun DecksPage(
             decks?.isEmpty() == true -> EmptyState(
                 "Nothing yet.",
                 "Build a deck and save it, or import a .ydk file, and it is kept here.",
+                // On a phone lying down its one action stood under the page's foot (B313).
+                Modifier.verticalScroll(rememberScrollState()),
             ) { Action("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, primary = true, goes = true) }
             shown.isEmpty() -> EmptyState("No matches.", "No saved deck has that in its name, in its cards or in its tags.")
             else -> Box(Modifier.fillMaxSize()) {
@@ -491,19 +501,43 @@ private fun DeckRow(
                 Box(Modifier.align(Alignment.TopEnd).onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
                     Action("More", { onMenu(moreAt) }, opens = true)
                 }
-            } else if (hovered) Row(Modifier.align(Alignment.TopEnd).hold()) {
-                Action("Open", onOpen, goes = true)
-                Action("Duplicate", onDuplicate)
-                var exportAt by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.onGloballyPositioned { exportAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    Action("Export", { onExport(exportAt) }, opens = true)
-                }
-                Action(if (default) "Not default" else "Make default", onDefault)
-                Action("Versions", onVersions, opens = true)
-                Action("Delete", onDelete, opens = true)
+            } else if (hovered) {
+                // In a window with no room for all of them, More holds them, or the last had no width (B312).
+                WholeOrElse(
+                    Modifier.align(Alignment.TopEnd),
+                    whole = {
+                        Row(Modifier.hold()) {
+                            Action("Open", onOpen, goes = true)
+                            Action("Duplicate", onDuplicate)
+                            var exportAt by remember { mutableStateOf(Offset.Zero) }
+                            Box(Modifier.onGloballyPositioned { exportAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                                Action("Export", { onExport(exportAt) }, opens = true)
+                            }
+                            Action(if (default) "Not default" else "Make default", onDefault)
+                            Action("Versions", onVersions, opens = true)
+                            Action("Delete", onDelete, opens = true)
+                        }
+                    },
+                    otherwise = {
+                        var moreAt by remember { mutableStateOf(Offset.Zero) }
+                        Box(Modifier.hold().onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                            Action("More", { onMenu(moreAt) }, opens = true)
+                        }
+                    },
+                )
             }
         }
         if (!phone) Words(ago(stored.entry.updatedAtEpochMs, now), Modifier.width(DECK_CHANGED), maxLines = 1, align = TextAlign.End)
+    }
+}
+
+/** [whole] where all of it has room, else [otherwise]: only one of them stands, to be seen and pressed. */
+@Composable
+private fun WholeOrElse(modifier: Modifier, whole: @Composable () -> Unit, otherwise: @Composable () -> Unit) {
+    Layout(contents = listOf(whole, otherwise), modifier = modifier) { (all, less), room ->
+        val fits = all.first().maxIntrinsicWidth(room.maxHeight) <= room.maxWidth
+        val placed = (if (fits) all else less).first().measure(room.copy(minWidth = 0, minHeight = 0))
+        layout(placed.width, placed.height) { placed.place(0, 0) }
     }
 }
 

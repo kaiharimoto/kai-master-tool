@@ -32,7 +32,7 @@ import com.kaiharimoto.mastertool.core.shootout.teach.HandKinds
 import com.kaiharimoto.mastertool.core.shootout.teach.Situation
 
 /** The other deck of a matchup, as it stands: its id (the log's file), its name and its cards. */
-class Opponent(val id: String, val name: String, val deck: Deck)
+data class Opponent(val id: String, val name: String, val deck: Deck)
 
 /**
  * What a Shootout is built from (Phase S §1½): the deck as it stands, its groups, the card pool's lookup (so an

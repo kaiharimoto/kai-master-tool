@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.ui
 
 import io.ktor.client.HttpClient
 import com.kaiharimoto.mastertool.core.data.CardRepository
+import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.update.UpdateChecker
@@ -63,6 +64,8 @@ class AppDependencies(
     val updater: AppUpdater,
     val newDeckId: () -> String,
     val now: () -> Long,
+    /** How far the person's own clock is ahead of UTC at a moment, in milliseconds, summer time and all. */
+    val offsetAt: (Long) -> Long,
     /**
      * Where CPU-bound work runs.
      *
@@ -86,4 +89,7 @@ class AppDependencies(
      * held StudyCrewProofTest past its 30 s on a CI runner (build-app 48009823802) while it took 1.8 s here.
      */
     val webClient: (() -> HttpClient)? = null,
-)
+) {
+    /** The person's own calendar day at [at], `2026-12-25` (B142: it was UTC's, a day out for hours at every edge of a day). */
+    fun day(at: Long = now()): String = IsoDate.of((at + offsetAt(at)).floorDiv(86_400_000L))
+}

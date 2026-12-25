@@ -340,7 +340,7 @@ internal object ParityCoach {
         val others = MisplayRate.byMonth(books, { b, j -> b.complete && j.seat == 1 }, ::monthOf)
         buildJsonObject {
             put("list", ReviewWords.list(books, months) { "The $it" }); put("months", T.words((months + others).map { "${it.month} ${it.decisions} ${it.misplays} ${it.inaccuracies} ${it.label}" })); put("rates", JsonArray(months.flatMap { listOf(it.rate, it.range.first, it.range.second) }.map(ParityJson::double)))
-            put("replays", JsonArray(books.map { b -> T.words(listOf(ReviewWords.replay(b, "A name", all = false), ReviewWords.replay(b, "", all = true), "${PriorPrint.words(b)}", MarkCount.of(b, "ai").words, "${MarkCount.of(b, "person")}", "${b.fits(10)} ${b.fits(0)}")) }))
+            put("replays", JsonArray(books.map { b -> T.words(listOf(ReviewWords.replay(b, "A name", all = false), ReviewWords.replay(b, "", all = true), "${PriorPrint.words(b)}", MarkCount.of(b, "ai").words, "${MarkCount.of(b, "person")}", "${b.fits(10, b.print)} ${b.fits(0, "")}")) }))
             put("beside", AiBesideYou.read(books)?.let { r -> buildJsonObject { put("ai", side(r.ai)); put("you", side(r.you)); put("reading", "${r.replays} ${r.aiLower} ${r.youLower} ${r.aiFewer} ${r.youFewer}"); put("words", T.words(listOf(AiBesideYou.words(r), AiBesideYou.words(r, "Chessy")))) } } ?: JsonNull)
             put("lessons", JsonArray(books.map { b -> JsonArray(listOf(lessons(b, "", "", emptySet()), lessons(b, "Fens", "d2", b.decisions.take(4).map { MisplayLessons.ref(b.replay, it.at) }.toSet()))) }))
         }

@@ -294,9 +294,8 @@ impl Form {
 /// pool, by its passcode and its row in the results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
-    /// A card of the deck (`Selection.InDeck`): the card picked out, and its section and position. The position is
-    /// what is raised; the card is what the side column reads, as Kotlin keeps both, so the two part when the deck is
-    /// reordered under them.
+    /// A card of the deck (`Selection.InDeck`): the card picked out, which the side column reads, and its section and
+    /// position, which is what is raised. The deck changed under it, it is followed ([`BuilderState::follow_selection`]).
     InDeck(CardId, DeckSection, usize),
     /// A card of the pool (`Selection.InPool`): the card, and the row it was picked out at.
     InPool(CardId, usize),
@@ -425,6 +424,8 @@ pub struct BuilderState {
     pub ringed: Option<(DeckSection, usize)>,
     /// How many times another deck took the builder's place: what waited on the one before it is over.
     pub(crate) arrived: u64,
+    /// How many times it was another deck that stood there: one brought in again is the same.
+    pub(crate) moved: u64,
     /// What the builder is laid out for: the desk unless a window says otherwise.
     pub form: Form,
     /// Whether the window is the page and nothing else (`NeueState.immersive`): a strip of paper stands over the page
@@ -601,6 +602,7 @@ impl BuilderState {
             edits: 0,
             ringed: None,
             arrived: 0,
+            moved: 0,
             form: Form::Desk,
             immersive: false,
             composing: None,
@@ -670,6 +672,24 @@ impl BuilderState {
         match self.selection? {
             Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.cards.by_id(id),
         }
+    }
+
+    /// `Selection.InDeck.followed(deck)`: the card picked out where the deck has it now, after a drag, an Undo or a sort: its own
+    /// place while it stands there, else the nearest copy in its section, else the first in another; let go of where it is gone.
+    /// Its place kept alone, another card was raised for it, and Delete took that one out (B15).
+    pub(crate) fn follow_selection(&mut self) {
+        let Some(Selection::InDeck(card, section, at)) = self.selection else { return };
+        let pictures = self.cards.by_id(card).map_or_else(|| vec![card], Card::passcodes);
+        let mine = |id: &CardId| pictures.contains(id);
+        if self.deck.section(section).get(at).is_some_and(mine) {
+            return;
+        }
+        let others = [DeckSection::Main, DeckSection::Extra, DeckSection::Side].into_iter().filter(|s| *s != section);
+        self.selection = std::iter::once(section).chain(others).find_map(|s| {
+            let near = if s == section { at } else { 0 };
+            let cards = self.deck.section(s).iter().enumerate().filter(|(_, id)| mine(id));
+            cards.map(|(i, _)| i).min_by_key(|i| i.abs_diff(near)).map(|i| Selection::InDeck(card, s, i))
+        });
     }
 
     /// The part of a phone's pool on show: never the groups' while they are in.
@@ -2331,8 +2351,7 @@ fn under_the_cards(
 
 /// `face` with the selected card's line round it, for a moment, where a finger left it.
 fn ringed(kit: &Kit, face: Node) -> Node {
-    let line = Node::space().with(Modifier::FillMaxSize).with(faces::lined(kit));
-    Node::stack((Bias::START, Bias::START), vec![face, line])
+    face.outside(vec![faces::lined(kit)])
 }
 
 /// How many of `id` were `seen` before it, which it is counted among from now on.

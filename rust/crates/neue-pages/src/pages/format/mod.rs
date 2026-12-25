@@ -35,9 +35,12 @@ pub(super) struct Format {
     writing: Option<Writing>,
     /// The deck whose tile the pointer is on.
     hovered: Option<String>,
-    /// Which of the person's decks the matchups are read from the side of, and which the event is.
+    /// Which of the person's decks the matchups are read from the side of, and which the event is: the first of them as it is
+    /// come to, and whoever that was from then on, for as long as the one web is looked at that way.
     own: Option<String>,
     read_as: Option<String>,
+    /// The web that is of.
+    of: Option<String>,
 }
 
 /// The page's own things to press.
@@ -58,11 +61,11 @@ const MINE: &str = "format:mine:";
 const MORE: &str = "format:more:";
 /// The tiles' scrolling box.
 const GRID: &str = "scroll:format";
+/// The list of webs' own.
+const LISTS: &str = "scroll:format:webs";
 
 /// The shares offered for a deck, in percent of the field.
 const SHARES: [i32; 9] = [5, 10, 15, 20, 25, 30, 35, 40, 50];
-/// How many of the library's decks the menu offers.
-const OFFERED: usize = 30;
 
 /// Sizes in dp: the list of webs, a row of it, a cover, and the least a tile is wide.
 const LIST: f32 = 248.0;
@@ -93,6 +96,7 @@ impl Page for Format {
     fn open(&mut self, app: &mut App, _about: Option<&str>) {
         self.writing = None;
         self.hovered = None;
+        self.of = None;
         app.with(|webs: &mut Webs, app| webs.reread(app));
         app.with(|prep: &mut Prep, _| prep.look_again());
         Self::event_read(app);
@@ -131,8 +135,16 @@ impl Page for Format {
         }
     }
 
+    fn rests(&mut self, _app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
+        self.hover(tile_under(drawn, at)).redraw
+    }
+
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
-        app.with(|webs: &mut Webs, app| webs.follow(app))
+        app.with(|webs: &mut Webs, app| {
+            let moved = webs.follow(app);
+            self.stand(webs);
+            moved
+        })
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
@@ -216,6 +228,19 @@ impl Format {
         Outcome { redraw, ..Outcome::default() }
     }
 
+    /// Whose side the web is read from now.
+    fn stand(&mut self, webs: &Webs) {
+        let web = webs.selected().map(|web| web.id.clone());
+        if self.of != web {
+            (self.own, self.read_as, self.of) = (None, None, web);
+        }
+        let first = matchups::own(webs, None);
+        let stays =
+            |on: bool, was: &mut Option<String>| *was = first.clone().filter(|_| on).map(|id| was.take().unwrap_or(id));
+        stays(webs.view == View::Matchups, &mut self.own);
+        stays(webs.view == View::Event, &mut self.read_as);
+    }
+
     /// What the event is read from asked for, while it is what the page shows.
     fn event_read(app: &mut App) {
         if app.held::<Webs>().is_some_and(|webs| webs.view == View::Event) {
@@ -231,7 +256,6 @@ impl Format {
             app.scrolls.remove(GRID);
             app.scrolls.remove(matchups::SCROLL);
             app.scrolls.remove(event::SCROLL);
-            self.read_as = None;
         } else if let Some(view) = of(VIEW).and_then(|at| at.parse::<usize>().ok()).and_then(|at| View::ALL.get(at)) {
             app.with(|webs: &mut Webs, _| webs.view = *view);
             Self::event_read(app);
@@ -305,7 +329,7 @@ fn import_menu(web: &str, at: (f32, f32)) -> Menu {
 /// The library's decks, a copy of each a press away.
 fn library_menu(app: &App, web: &str, at: (f32, f32)) -> Menu {
     let line = |key: &str, words: &str| Row::new(key, words, |_: &mut App| {}).unless(true, "");
-    let decks: Vec<&StoredDeck> = app.held::<Webs>().map(|w| w.loose().take(OFFERED).collect()).unwrap_or_default();
+    let decks: Vec<&StoredDeck> = app.held::<Webs>().map(|w| w.loose().collect()).unwrap_or_default();
     if decks.is_empty() {
         return Menu::new("weblibrary", at, vec![line("none", "Your library has no decks yet")]);
     }
@@ -378,7 +402,7 @@ fn ask_remove(app: &mut App, deck: &str) {
     app.open_dialog(Confirm {
         title: format!("Remove \u{201c}{name}\u{201d}"),
         words: format!(
-            "The deck leaves {} and is deleted: a web\u{2019}s decks are nowhere else. Copy it to your library first to \
+            "The deck leaves {} and is deleted: a web's decks are nowhere else. Copy it to your library first to \
              keep it. This cannot be undone.",
             web.name
         ),
@@ -562,9 +586,14 @@ impl Sheet<'_> {
         }));
         let (across, down) = (self.px(16.0), self.px(20.0));
         Node::column(self.px(2.0), Bias::START, lines)
-            .with(Modifier::Width(self.px(LIST)))
-            .with(Modifier::FillMaxHeight)
             .with(Modifier::Padding(across, down, across, down))
+            .outside(vec![
+                Modifier::Width(self.px(LIST)),
+                Modifier::FillMaxHeight,
+                // A web past the window's foot could not be opened (B82).
+                Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(LISTS)),
+            ])
+            .named(LISTS)
     }
 
     /// The open web: its name and notes, what can be done to it, and what it shows, `width` pixels wide.

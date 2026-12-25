@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::ai::agent_loop::{
     self, AgentEvent, AgentLoop, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest,
 };
@@ -23,7 +24,6 @@ use neue_core::ai::{compaction, context_windows, operator_words};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, double_bits, near};
 use serde_json::{Map, Value, json};
 

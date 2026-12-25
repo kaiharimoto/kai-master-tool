@@ -87,7 +87,11 @@ pub const NOT_IN_PAGE: &[(&str, [i32; 4])] = &[
 /// The most entries [`NOT_YET`] and [`NOT_IN_PAGE`] may hold together: lowered as they shrink, never raised.
 const NOT_YET_MOST: usize = 4;
 
+/// What `list` says of `shot`: nothing, where the picture is one of our own and not Kotlin's.
 fn listed(list: &[(&str, [i32; 4])], shot: Shot) -> Vec<[i32; 4]> {
+    if common::answers::own(&common::folder().join("shots").join(shot.name())) {
+        return Vec::new();
+    }
     list.iter().filter(|(s, _)| *s == shot.name()).map(|(_, b)| *b).collect()
 }
 
@@ -186,6 +190,11 @@ fn outside_of(
     (out, worst)
 }
 
+/// Whether a page says anything else, or elsewhere, than `theirs`.
+fn reworded(theirs: &std::collections::BTreeSet<common::Read>, ours: &[common::Read]) -> bool {
+    *theirs != ours.iter().cloned().collect()
+}
+
 #[test]
 fn every_page_element_and_outline_is_within_the_bound() {
     let listed_now = NOT_YET.len() + NOT_IN_PAGE.len();
@@ -194,6 +203,7 @@ fn every_page_element_and_outline_is_within_the_bound() {
     for shot in Shot::ALL {
         let app = common::shot(shot);
         let (studio, ours) = (studio(shot), drawn_in(shot.look(), &app));
+        let before = failed.len();
         for b in listed(NOT_YET, shot) {
             let raster = page::compare_within(&studio, &ours, within(b)).expect("compared");
             if raster.element_within_bound() {
@@ -229,6 +239,15 @@ fn every_page_element_and_outline_is_within_the_bound() {
             failed.push(format!("{}: the page is outside the bound: {whole:?}", shot.name()));
         }
         failed.extend(out.into_iter().map(|o| format!("{}: {o}", shot.name())));
+        let reads = common::ours(&common::laid_out_in(shot.look(), &app));
+        let stem = common::folder().join("shots").join(shot.name());
+        if common::answers::own(&stem) {
+            failed.extend(common::answers::redrawn_whole(&studio, &ours).map(|why| format!("{}: {why}", shot.name())));
+        }
+        let differs = failed.len() > before || reworded(&common::reference(shot.name()), &reads);
+        if common::answers::picture(&stem, differs, || ours, &reads) {
+            failed.truncate(before);
+        }
     }
     assert!(failed.is_empty(), "outside their bound:\n  {}", failed.join("\n  "));
 }
@@ -400,6 +419,7 @@ fn every_gesture_script_ends_within_the_bound() {
             let png = ours.encode().expect("a PNG");
             std::fs::write(std::path::Path::new(&out).join(format!("{}.png", script.name)), png).expect("written");
         }
+        let before = failed.len();
         let waiting: Vec<[i32; 4]> =
             GESTURES_NOT_YET.iter().filter(|(s, _)| *s == script.name).map(|(_, b)| *b).collect();
         for b in &waiting {
@@ -434,6 +454,15 @@ fn every_gesture_script_ends_within_the_bound() {
             println!("{}: the worst region is {name}: mean {:.2}", script.name, raster.mean());
         }
         failed.extend(out.into_iter().map(|o| format!("{}: {o}", script.name)));
+        let reads = common::ours(&driver.laid_out());
+        let stem = common::folder().join("gestures").join(&script.name);
+        if common::answers::own(&stem) {
+            failed.extend(common::answers::redrawn_whole(&studio, &ours).map(|why| format!("{}: {why}", script.name)));
+        }
+        let differs = failed.len() > before || reworded(&common::gesture_reference(&script.name), &reads);
+        if common::answers::picture(&stem, differs, || ours, &reads) {
+            failed.truncate(before);
+        }
     }
     assert!(failed.is_empty(), "outside their bound:\n  {}", failed.join("\n  "));
 }
