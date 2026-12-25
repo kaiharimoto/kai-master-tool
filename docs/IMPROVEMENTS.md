@@ -891,7 +891,7 @@ word on why, never deleted.
   stops them. Esc puts every step away for good and does not say that Settings has them. *Later*, *Skip* and *Next* all mean "not
   now" on three steps. Five of the eleven steps ask about pages nobody has seen yet. Some words are an insider's: a file's path,
   "Cloudflare's tunnel", "WebDAV", a line of table notation.
-- **Change**: the download waits for its answer. Leaving says where the steps are kept. One word for "not now". Voice, Python, the
+- **Change**: the download waits for its answer (kai asked for this on 24 December: being built in both apps). Leaving says where the steps are kept. One word for "not now". Voice, Python, the
   camera, the Lounge and seminars ask on the first opening of their own page. Plain words. Then the walk again with a newcomer.
 - **Size**: M. **Release**: after the switch (Rust), before the public release.
 

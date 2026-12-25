@@ -1023,3 +1023,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **A conversation that is deleted stops its crew**, and all of the crew's goes but the writes that wait for a Keep. Two branches had each mended half of
   it; the join does both in one step, and a conversation that comes back from a backup writes its crew's log again.
 - **Clearing old crews waits for a clearer yes** (B814). It deletes for good on every device, so it is built only once kai has said yes to those words.
+- **The app asks before it downloads the 2 GB of card pictures** (kai, 24 December), starts only once the person agrees, and *Skip* means no download.
+  Both apps, with no new setting: the download waits while the setup's step about it is unanswered. A device whose person has answered, or updated past
+  that step, goes on as it does. In Kotlin with the release after the coming one.
+- **What a study's browser may press and what it may open are judged by one rule** (B10), and where the rule is not sure it refuses: a chapter that could
+  not be opened is said, and a purchase cannot be taken back.
+- **While the old data is copied, the window's picture is the plain mark**: whether Ai is off has not been read yet.
