@@ -108,4 +108,6 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
   (eight frames were over before the change was told). Mended in the tests, `bfd7494d4`, `0640e7365` and the commit before this note. The app has the second one too, in its first moment: `Webs.load` and `Prep.load`.
 - Two tests that failed on GitHub's Mac: `ai_lessons` pressed "Teach it more" while the teaching notes were still being read (the button moves down as they come; with the reading slowed by 40 ms it failed here the same way), and
   `keyboard` looked for "Ctrl K" where a Mac says ⌘. Both mended in the tests (`notes_read` in `common/ai.rs`), not yet seen on a Mac. `Webs.load` and `Prep.load` are row B995, left open.
+- `hunt/duel`'s `3818ea079` and `5005d6f58`: **yes** to B106 (a deck's print in the Lounge's and a match's record is of its cards). B437 there is **not needed**: `hunt/ai`'s `4269913f4` and `1b2d3006b` mend it, the mistake
+  drills too, and ask the wider question of Ai's seat. Told: `hunt/ai`'s misses a review whose replay was deleted while the duel goes on; the review's own `duel` closes it.
 - **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
