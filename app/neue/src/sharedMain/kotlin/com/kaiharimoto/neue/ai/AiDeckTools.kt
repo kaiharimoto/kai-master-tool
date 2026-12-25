@@ -330,9 +330,9 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             if (from == null && to == null) {
                 appendLine("“${s.entry.name}” has ${versions.size} ${if (versions.size == 1) "version" else "versions"} (a new one each time the Main or Extra Deck changes by card). Games: ${ledgerWords(read, counted)}")
                 numbered.forEach { (n, v) ->
-                    val parent = numbered.firstOrNull { it.second.print == v.parent }?.second
-                    val change = parent?.let { DeckVersions.words(DeckVersions.changes(it.deck, v.deck, byId), ::name, most = 6) }
-                    appendLine("- ${label(v)}: ${rates(v.print)}" + (change?.let { ". From v${numbered.first { it.second == parent }.first}: $it" } ?: ""))
+                    val from = DeckVersions.changedFrom(v, versions)
+                    val change = from?.let { (at, before) -> "From v$at: ${DeckVersions.words(DeckVersions.changes(before.deck, v.deck, byId), ::name, most = 6)}" }
+                    appendLine("- ${label(v)}: ${rates(v.print)}" + (change?.let { ". $it" } ?: ""))
                 }
                 by.keys.filter { p -> p == null || versions.none { it.print == p } }.forEach { p -> appendLine("- ${DeckVersions.UNKNOWN} (games from before versions were kept): ${rates(p)}") }
                 lineage.firstOrNull()?.let { (deck, print) -> appendLine("Duplicated from deck $deck at its ${DeckVersions.nameOf(print, h.versions.of(deck))}: its games at that list count here too.") }
