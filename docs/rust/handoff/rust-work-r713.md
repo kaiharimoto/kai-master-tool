@@ -183,3 +183,5 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   the shell's), and `crews_law` (`neue-runs/src/crews_played_tests.rs` is not on its list). `neue-profile`'s
   `a_test_can_open_only_a_scratch_folder` fails in a worktree beneath `/tmp`, where no folder is outside the temporary one.
   Not run: Android's lint, the rest of the workspace's tests, Windows, a Mac, or any workflow.
+- **The three additions of `proof.md`, made in that tree**: ten lanes differed, `--write` told the changes in words and wrote them, and the
+  lanes and pictures then passed. Two tests of `neue-pages --test settings` stay red until the new row is put on their lists by hand.
