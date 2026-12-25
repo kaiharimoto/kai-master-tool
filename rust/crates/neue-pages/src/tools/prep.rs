@@ -430,7 +430,7 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
         out += &format!("Top {}: {} at this rate ({record}); {how}\n", swiss.top_cut, pct(cut));
     }
     if let Some(next) = &reading.next {
-        let next = practice_plan::words(&next.named(|id| stored(app, id).ok().flatten().map(|d| d.entry.name)));
+        let next = practice_plan::words(next);
         out +=
             &format!("Practise next: {next} \u{2014} the games that narrow the range most, not the weakest matchup.\n");
     }

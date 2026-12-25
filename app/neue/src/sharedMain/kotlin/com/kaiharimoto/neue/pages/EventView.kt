@@ -137,7 +137,7 @@ internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilde
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         r.cut?.let { Words("Top ${r.swiss?.topCut}: ${EventOdds.pct(it)} at this rate. ${r.cutRecord}.") }
-                        r.next?.takeIf { it.gain >= 0.5 }?.let { Words("Practise next: ${PracticePlan.words(it.named(names::get))}.") }
+                        r.next?.takeIf { it.gain >= 0.5 }?.let { Words("Practise next: ${PracticePlan.words(it)}.") }
                     }
                 }
             } else if (r != null) {

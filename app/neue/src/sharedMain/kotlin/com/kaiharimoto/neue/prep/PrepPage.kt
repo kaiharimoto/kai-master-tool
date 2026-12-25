@@ -268,7 +268,7 @@ private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, min
         val side: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 // Your odds beside the countdown (Phase G, G.5): what the days left are for.
-                OddsBox(odds, event) { id -> library.firstOrNull { it.entry.id == id }?.entry?.name }
+                OddsBox(odds, event)
                 // W.4e: a classifier of Ai's code, as a reading of its own — labelled, never folded into the odds above.
                 CodeReadingsBox(mine?.entry?.id)
                 CountdownBox(event, prep.today())
@@ -628,7 +628,7 @@ private fun Summary(games: List<TestGame>, field: List<Foe>, mine: StoredDeck?, 
             Words("No games logged yet.", quiet = true)
             return@Column
         }
-        odds?.next?.takeIf { it.gain >= 0.5 }?.let { Words("Practise next: ${PracticePlan.words(it.named { id -> field.firstOrNull { f -> f.key == id }?.name ?: mine?.entry?.takeIf { d -> d.id == id }?.name })}: the games that narrow the range most.") }
+        odds?.next?.takeIf { it.gain >= 0.5 }?.let { Words("Practise next: ${PracticePlan.words(it)}: the games that narrow the range most.") }
         Matrix(rows, shares, risk)
         if (risk.isNotEmpty()) {
             Words("At risk of time: ${rows.filter { it.opponent in risk }.joinToString(" · ") { it.name }}. Three games of these run past 50 minutes, and an unfinished match is a loss for both.", medium = true)

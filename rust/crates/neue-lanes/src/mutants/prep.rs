@@ -763,13 +763,6 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "prep-odds",
-        file: PRACTICE,
-        from: "(self.name == self.opponent)",
-        to: "(self.name != self.opponent)",
-        what: "a deck no game has named said by its id",
-    },
-    Mutant {
-        lane: "prep-odds",
         file: ODDS,
         from: "if n == 1 { \"1 game\"",
         to: "if n == 0 { \"1 game\"",

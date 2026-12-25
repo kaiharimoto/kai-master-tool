@@ -72,7 +72,7 @@ internal fun rememberEventOdds(ledger: LedgerRead?, event: PrepEvent, web: DeckW
 
 /** "Your odds at this event", beside the countdown: the match win, the cut, and the next games. */
 @Composable
-internal fun OddsBox(r: EventOdds.Reading?, event: PrepEvent, nameOf: (String) -> String?) {
+internal fun OddsBox(r: EventOdds.Reading?, event: PrepEvent) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Board `08-prep`: the figure in Title, its range and games in words beside it, then what it means, line by line.
         Label("Your odds at this event")
@@ -89,7 +89,7 @@ internal fun OddsBox(r: EventOdds.Reading?, event: PrepEvent, nameOf: (String) -
                 cut != null -> Words("Top ${r.swiss?.topCut}: ${EventOdds.pct(cut)} at this rate. ${r.cutRecord}.")
                 event.attendance == 0 -> Words("Give the expected players for the chance of making the cut.", quiet = true)
             }
-            r.next?.takeIf { it.gain >= 0.5 }?.let { Words("Practise next: ${PracticePlan.words(it.named(nameOf))}.") }
+            r.next?.takeIf { it.gain >= 0.5 }?.let { Words("Practise next: ${PracticePlan.words(it)}.") }
             r.other?.let { Words("${it.share}% of the room is decks the web does not hold, at ${EventOdds.pct(it.matchWin)}.", quiet = true) }
             if (event.countTime) Words("A match too long for the round counts as the loss it is.", quiet = true)
             Words("Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.", quiet = true)

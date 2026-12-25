@@ -263,7 +263,7 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     } else if sheet.event.attendance == 0 {
         lines.push(sheet.quiet("Give the expected players for the chance of making the cut."));
     }
-    lines.extend(next_words(r, sheet.webs).map(|words| sheet.words(&format!("{words}."))));
+    lines.extend(next_words(r).map(|words| sheet.words(&format!("{words}."))));
     if let Some(o) = &r.other {
         let words = format!("{}% of the room is decks the web does not hold, at {}.", o.share, pct(o.match_win));
         lines.push(sheet.quiet(&words));
@@ -294,12 +294,9 @@ pub(in crate::pages) fn cut_words(r: &Reading) -> Option<String> {
 }
 
 /// The games that narrow the range most, while they narrow it by anything.
-pub(in crate::pages) fn next_words(r: &Reading, webs: &Webs) -> Option<String> {
+pub(in crate::pages) fn next_words(r: &Reading) -> Option<String> {
     let step = r.next.as_ref().filter(|step| step.gain() >= WORTH)?;
-    Some(format!(
-        "Practise next: {}",
-        practice_plan::words(&step.named(|id| webs.deck(id).map(|d| d.entry.name.clone())))
-    ))
+    Some(format!("Practise next: {}", practice_plan::words(step)))
 }
 
 /// Readings of Ai's code for the event's deck (`CodeReadingsBox`), beside the odds and never part of them.

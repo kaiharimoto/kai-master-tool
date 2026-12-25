@@ -92,16 +92,6 @@ class EventOddsTest {
         assertEquals("0 games, 1 game, 2 games", (0..2).joinToString { EventOdds.gamesWords(it) })
     }
 
-    /** B89: with no game against a deck yet, what to practise next named it by its id. */
-    @Test
-    fun aDeckNoGameHasNamedIsSaidByItsOwnName() {
-        val next = PracticePlan.next(emptyList(), mapOf("deck-1" to 50))!!
-        assertEquals("deck-1", next.name)
-        assertEquals("Heron", next.named { "Heron".takeIf { _ -> it == "deck-1" } }.name)
-        assertEquals("deck-1", next.named { null }.name)
-        assertEquals("Herons", next.copy(name = "Herons").named { "Heron" }.name, "the name the games keep stands")
-    }
-
     @Test
     fun theFieldsIntervalCoversTheTruthInSimulation() {
         // Two opponents with true game rates; games logged at those rates; the field's 95 % interval holds the true expected
