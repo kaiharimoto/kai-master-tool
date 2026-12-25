@@ -14,10 +14,12 @@ use neue_core::edition::{self, NAME};
 use neue_core::kotlin;
 use neue_core::operator::unattended;
 use neue_core::update::download::Wanted;
+use neue_core::update::notes_text;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Update};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::text::{Look, Span};
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
@@ -350,6 +352,26 @@ pub fn report(app: &mut App) {
     app.asked.push(Ask::Browse(url));
 }
 
+/// `releaseWords`: a release's notes in plain words, their headings in the medium weight (B1086).
+fn said(notes: &str) -> (String, Vec<Span>) {
+    let lines = notes_text::lines(notes);
+    if lines.is_empty() {
+        return ("No notes for this release.".to_string(), Vec::new());
+    }
+    let (mut text, mut headings) = (String::new(), Vec::new());
+    for (i, line) in lines.iter().enumerate() {
+        if i > 0 {
+            text.push('\n');
+        }
+        let from = text.len();
+        text.push_str(&line.text);
+        if line.heading {
+            headings.push(Span { of: from..text.len(), look: Look { medium: true, ..Look::default() }, press: None });
+        }
+    }
+    (text, headings)
+}
+
 /// `UpdateDialog`.
 struct Newer;
 
@@ -381,9 +403,8 @@ impl Dialog for Newer {
     }
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
-        let notes = &available(app)?.release.notes;
-        let notes = if kotlin::is_blank(notes) { "No notes for this release." } else { notes };
-        let words = kit.nu_text(notes, Role::Text, kit.colors.ink, None, TextAlign::Left);
+        let (notes, headings) = said(&available(app)?.release.notes);
+        let words = kit.runs(&notes, headings, Role::Text, false, TextAlign::Left);
         let words = words
             .outside(vec![choosing::chooses(kit, app, format!("{NOTES}:words"))])
             .outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(NOTES))])
