@@ -111,7 +111,9 @@ fun DuelPlayArea(
             Box(Modifier.zIndex(96f).then(across)) { ProposalBar(duels, game.state) }
         }
         // A duel that has ended says so (kai, after 1.1.49): who won and how, and what comes next.
-        if (replay == null) DuelResults.ending(game.state)?.let { end -> Box(Modifier.zIndex(96f).then(across)) { DuelOverBar(h, game.state, end) } }
+        // Upright on a phone a card's moves come as high as these words, and the first of them is the way to read it (B1148).
+        val moves = layout.drawers && duels.verbStrip && duels.inspected != null
+        if (replay == null && !moves) DuelResults.ending(game.state)?.let { end -> Box(Modifier.zIndex(96f).then(across)) { DuelOverBar(h, game.state, end) } }
         // A drawer over all of these: what the table waits on is read again once it is closed, and never lies over its Close.
         if (layout.drawers) Box(Modifier.fillMaxSize().zIndex(97f)) {
             NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { Label("The card") }) {

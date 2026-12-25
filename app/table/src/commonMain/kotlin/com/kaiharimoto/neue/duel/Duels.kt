@@ -436,6 +436,9 @@ class Duels(val store: DuelStore) {
     /** An Ai vs Ai match is on the table: watched, never played into. */
     val spectating: Boolean get() = match.live != null
 
+    /** What is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into. */
+    val looksOn: Boolean get() = spectating || network.watching
+
     // ---- replays (1.0.75): DuelReplays -------------------------------------------------------------------
 
     var replay by replayer::replay

@@ -86,9 +86,9 @@ class LoungeClient(
             }
         }
 
-    /** What comes after a room's duel has ended: its End, in the room's page. */
+    /** What comes after a room's duel has ended: its End, in the room's page, for its players to press. */
     val afterDuel: String?
-        get() = room?.let { r -> if (r.match?.let { it.bestOf > 1 && !it.over } == true) null else "End it in the room's page (Lobby) to play again." }
+        get() = room?.takeIf { tableNet?.watching != true }?.let { r -> if (r.match?.let { it.bestOf > 1 && !it.over } == true) null else "End it in the room's page (Lobby) to play again." }
 
     /** Words to the room (a watcher's, who has no seat to chat from). */
     fun roomSay(text: String): Boolean {

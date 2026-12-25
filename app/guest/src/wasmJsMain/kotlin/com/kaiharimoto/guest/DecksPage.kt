@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Choice
@@ -227,7 +228,11 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
                 if (ch.issues.size > 6) Words("and ${ch.issues.size - 6} more", quiet = true)
             }
         }
-        Words("Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.", quiet = true)
+        Words(
+            if (LocalTouchFirst.current) "Tap a card here to take one copy out; hold it to move it between the decks and the Side Deck."
+            else "Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.",
+            quiet = true,
+        )
         Section("Main deck", main, cards) { i -> side += main.removeAt(i) }
         Section("Extra deck", extra, cards) { i -> side += extra.removeAt(i) }
         Section("Side deck", side, cards) { i ->
@@ -235,8 +240,12 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
             if (cards.byId(id)?.isExtraDeck == true) extra += id else main += id
         }
     }
-    val find: @Composable () -> Unit = {
-        Label("Find cards")
+    val find: @Composable (Boolean) -> Unit = { over ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label("Find cards")
+            // The deck lies under all that is found: a card added is seen here (B1144).
+            if (over) Label("Main ${main.size} · Extra ${extra.size} · Side ${side.size}", quiet = true)
+        }
         Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "A name, or text: words it says", dense = true)
         Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Action(if (filter.activeFacetCount > 0) "Filters · ${filter.activeFacetCount}" else "Filters", { filters = !filters }, toggled = filters)
@@ -265,12 +274,12 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
         // Beside each other where both have room; on a phone the search took it all, and the deck and its Save had none (B962).
         if (maxWidth < BESIDE) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { find() }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { find(true) }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { theDeck() }
             }
         } else Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { theDeck() }
-            Column(Modifier.widthIn(min = 320.dp, max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { find() }
+            Column(Modifier.widthIn(min = 320.dp, max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { find(false) }
         }
     }
 }
