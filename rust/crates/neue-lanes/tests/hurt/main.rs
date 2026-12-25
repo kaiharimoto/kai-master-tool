@@ -41,6 +41,8 @@ const DOORS: &[&str] = &[
     "pool-sync",
     "present-codec",
     "release-track",
+    "remote-door",
+    "remote-feed",
     "remote-mail",
     "remote-messages",
     "replay-convert",
@@ -93,19 +95,6 @@ fn texts(v: &Value, at: &str, out: &mut Vec<(String, usize)>) {
     }
 }
 
-/// What the system says of this process's memory, in megabytes, where it does: `VmRSS` now, and `VmHWM` the most since
-/// [`forgotten`].
-fn held(what: &str) -> u64 {
-    let told = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let line = told.lines().find(|l| l.starts_with(what)).unwrap_or_default();
-    line.split_whitespace().nth(1).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) / 1024
-}
-
-/// The most memory held is counted from now on.
-fn forgotten() {
-    let _ = std::fs::write("/proc/self/clear_refs", "5");
-}
-
 /// Where a panic began, by the port's own calls: none when it was the lane's reader, not the port.
 fn watch() {
     panic::set_hook(Box::new(|info| {
@@ -135,12 +124,70 @@ fn watch() {
     });
 }
 
-/// `cases` bad ones asked of `lane`: what was found, each once, with how often and the first.
-fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> BTreeMap<String, (usize, String)> {
+type Found = BTreeMap<String, (usize, String)>;
+
+/// `lane` asked `input`, whose text is so long, and what is wrong with how it went put with what was `found`.
+fn ask(lane: &LaneRunner, input: &Value, size: usize, called: &str, found: &mut Found) {
+    NOW.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&called.to_string());
+    // For what no hook hears: a stack or a memory that ran out.
+    if let Ok(to) = std::env::var("NEUE_HURT_NOW") {
+        let _ = std::fs::write(to, called);
+    }
+    let op = input.get("op").map(ToString::to_string).unwrap_or_default();
+    BEGUN.store(now_ms(), Ordering::SeqCst);
+    WHERE.with(|at| *at.borrow_mut() = None);
+    let (ended, took, more) = hurt::weighed(|| panic::catch_unwind(AssertUnwindSafe(|| (lane.answer)(input))));
+    BEGUN.store(0, Ordering::SeqCst);
+    let mut find = |what: String| found.entry(what).or_insert((0, called.to_string())).0 += 1;
+    if ended.is_err()
+        && let Some(at) = WHERE.with(|at| at.borrow_mut().take())
+    {
+        find(format!("PANIC {at}"));
+    }
+    if took > LONG {
+        find(format!("SLOW {op}"));
+    }
+    if more > MOST_HELD.max(TIMES * (u64::try_from(size).unwrap_or(0) >> 20)) {
+        find(format!("MEMORY {op} {more} MB"));
+    }
+}
+
+/// Every kind of number told in the documents `lane` reads, told as something else: as far more than is there, and as `all` else.
+fn numbers(lane: &LaneRunner, all: bool) -> Found {
+    let (mut found, mut known) = (Found::new(), std::collections::BTreeSet::new());
+    for (i, input) in inputs(lane).iter().enumerate() {
+        let mut places = Vec::new();
+        texts(input, "", &mut places);
+        for (at, _) in places {
+            let text = input.pointer(&at).and_then(Value::as_str).unwrap_or_default();
+            for (kind, text) in hurt::told(text) {
+                let op = input.get("op").map(ToString::to_string).unwrap_or_default();
+                let mut input = input.clone();
+                let far = kind.ends_with(" 10000000") || kind.ends_with(" 2147483647");
+                if !(all || far) || !known.insert(format!("{op} {kind}")) {
+                    continue;
+                }
+                let called = format!("{} case {i} op {op} at {at}: {kind}", lane.name);
+                let size = text.len();
+                if let Some(place) = input.pointer_mut(&at) {
+                    *place = Value::from(text);
+                }
+                ask(lane, &input, size, &called, &mut found);
+            }
+        }
+    }
+    found
+}
+
+fn inputs(lane: &LaneRunner) -> Vec<Value> {
     let dir = committed_dir();
     let manifest = read_manifest(&dir).expect("the fixtures' list");
-    let inputs: Vec<Value> =
-        load_lane(&dir, &manifest, lane.name).expect("a lane").cases.into_iter().map(|c| c.input).collect();
+    load_lane(&dir, &manifest, lane.name).expect("a lane").cases.into_iter().map(|c| c.input).collect()
+}
+
+/// `cases` bad ones asked of `lane`: what was found, each once, with how often and the first.
+fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> Found {
+    let inputs = inputs(lane);
     let places: Vec<(usize, String, usize)> = inputs
         .iter()
         .enumerate()
@@ -150,7 +197,7 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> BTreeMap<String, (usize,
             of.into_iter().map(move |(at, long)| (i, at, long))
         })
         .collect();
-    let mut found: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    let mut found = Found::new();
     let mut dice = Dice(lane.name.bytes().fold(seed, |a, b| a.wrapping_mul(31).wrapping_add(u64::from(b))));
     let from = std::env::var("NEUE_HURT_FROM").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
     for n in 0..if places.is_empty() { 0 } else { cases } {
@@ -171,41 +218,14 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> BTreeMap<String, (usize,
             continue;
         }
         let head: String = text.chars().take(200).collect();
-        let text_len = text.len();
-        let op = input.get("op").map(ToString::to_string).unwrap_or_default();
-        let called = format!("{} seed {seed} n {n} case {} op {op} at {} :: {head:?}", lane.name, at.0, at.1);
-        NOW.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&called);
-        // For what no hook hears: a stack or a memory that ran out.
-        if let Ok(to) = std::env::var("NEUE_HURT_NOW") {
-            let _ = std::fs::write(to, n.to_string());
-        }
-        let size = u64::try_from(text_len).unwrap_or(0) / (1024 * 1024);
-        let before = held("VmRSS");
-        forgotten();
-        BEGUN.store(now_ms(), Ordering::SeqCst);
-        let begun = Instant::now();
-        WHERE.with(|at| *at.borrow_mut() = None);
-        let ended = panic::catch_unwind(AssertUnwindSafe(|| (lane.answer)(&input)));
-        let took = begun.elapsed();
-        BEGUN.store(0, Ordering::SeqCst);
-        let mut find = |what: String| found.entry(what).or_insert((0, called.clone())).0 += 1;
-        if ended.is_err()
-            && let Some(at) = WHERE.with(|at| at.borrow_mut().take())
-        {
-            find(format!("PANIC {at}"));
-        }
-        if took > LONG {
-            find(format!("SLOW {op}"));
-        }
-        let more = held("VmHWM").saturating_sub(before);
-        if more > MOST_HELD.max(TIMES * size) {
-            find(format!("MEMORY {op} {more} MB"));
-        }
+        let size = text.len();
+        let called = format!("{} seed {seed} n {n} case {} at {} :: {head:?}", lane.name, at.0, at.1);
+        ask(lane, &input, size, &called, &mut found);
     }
     found
 }
 
-fn told(found: &BTreeMap<String, (usize, String)>) -> String {
+fn told(found: &Found) -> String {
     let lines = found.iter().map(|(what, (times, first))| format!("{what}\n    {times} times, first {first}\n"));
     lines.collect::<Vec<_>>().concat()
 }
@@ -223,14 +243,18 @@ fn what_is_broken_ends_no_reader() {
     let takes = LaneRunner { name: "ydk", at_least: 1, answer: |_| Value::from(vec![1_u8; 200 << 20].len()) };
     assert!(asked(&ends, 1, 1).keys().all(|what| what.starts_with("PANIC") && what.contains("made to end")));
     assert_eq!(asked(&ends, 1, 1).len(), 1);
-    if held("VmHWM") > 0 {
+    if hurt::weighs() {
         assert!(asked(&takes, 1, 1).keys().any(|what| what.starts_with("MEMORY")));
     }
-    let mut found = BTreeMap::new();
+    let mut found = Found::new();
     for lane in LANES.iter().filter(|l| !SPARED.iter().any(|(of, _)| *of == l.name)) {
         let few = if DOORS.contains(&lane.name) { 60 } else { 8 };
         let begun = Instant::now();
         found.extend(asked(lane, hurt::seed(), hurt::cases(few)));
+        // The lane of what a model asks has a tool of its own, which says as many words as it is asked for.
+        if DOORS.contains(&lane.name) && lane.name != "ai-mcp" {
+            found.extend(numbers(lane, false));
+        }
         if std::env::var("NEUE_HURT_SAYS").is_ok() {
             println!("{:>8.1?} {}", begun.elapsed(), lane.name);
         }
@@ -246,6 +270,7 @@ fn hunt() {
     let only = std::env::var("NEUE_HURT_LANES").unwrap_or_default();
     for lane in LANES.iter().filter(|l| only.is_empty() || only.split(',').any(|o| o == l.name)) {
         print!("{}", told(&asked(lane, hurt::seed(), hurt::cases(2_000))));
+        print!("{}", told(&numbers(lane, true)));
         println!("done {}", lane.name);
     }
 }

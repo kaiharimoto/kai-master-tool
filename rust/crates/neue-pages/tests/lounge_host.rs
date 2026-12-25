@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::cell::Cell;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use neue_core::board::board_card::CardPosition;
@@ -1159,11 +1159,8 @@ fn kinds(v: &serde_json::Value, out: &mut BTreeMap<String, Vec<String>>) {
     }
 }
 
-/// Whoever has the passcode may send anything at all. Whatever two at a table and a watcher send beside their moves, the
-/// host goes on and answers within a moment.
-#[test]
-fn a_message_made_to_hurt_stops_nothing() {
-    let mut dice = Dice(hurt::seed());
+/// Every kind of message a friend's page sends, and every kind of move in it.
+fn messages() -> Vec<String> {
     let mut good = hurt::documents("lounge-wire");
     good.extend(hurt::documents("duel-wire").iter().map(|wire| format!("{{\"t\":\"table\",\"wire\":{wire}}}")));
     // Every kind of move a duel was ever written with, asked by whoever it is.
@@ -1177,6 +1174,46 @@ fn a_message_made_to_hurt_stops_nothing() {
     }
     good.retain(|text| lounge_wire::decode(text).is_some());
     assert!(good.len() > 40, "{} messages to begin with", good.len());
+    good
+}
+
+/// Whatever number a friend's page tells of itself, the host goes on within a moment and holds no more than the message warrants.
+#[test]
+fn a_number_a_friend_tells_is_not_believed() {
+    let dealt = || {
+        let mut l = Lounge::new();
+        let decks = l.table();
+        l.deals(&decks);
+        l.opens();
+        l
+    };
+    let (mut l, mut known, mut asked) = (dealt(), BTreeSet::new(), 0);
+    for (n, text) in messages().iter().enumerate() {
+        // Which move it is is not told by its numbers' names.
+        let kind = |of: &str| {
+            format!("{} {of}", text.matches("\"t\":\"").count()) + &text.chars().take(90).collect::<String>()
+        };
+        for (of, text) in hurt::told(text) {
+            let Some(wire) = lounge_wire::decode(&text).filter(|_| known.insert(kind(&of))) else { continue };
+            let who = [ASH, MIRA, KIM][n % 3];
+            let ((), took, more) = hurt::weighed(|| l.with(|host, around| host.hear(who, wire, around)));
+            assert!(took.as_secs() < 4 && more < 512, "{of}: {took:?}, {more} MB: {}", &text[..text.len().min(300)]);
+            l.heard.clear();
+            asked += 1;
+            if l.host.lounge.rooms.first().is_none_or(|room| l.host.duel(&room.id).is_none()) {
+                l = dealt();
+            }
+        }
+    }
+    assert!(asked > 300, "{asked}");
+}
+
+/// Whoever has the passcode may send anything at all. Whatever two at a table and a watcher send beside their moves, the
+/// host goes on and answers within a moment.
+#[test]
+fn a_message_made_to_hurt_stops_nothing() {
+    let mut dice = Dice(hurt::seed());
+    let good = messages();
     let mut l = Lounge::new();
     let mut decks = l.table();
     l.deals(&decks);
