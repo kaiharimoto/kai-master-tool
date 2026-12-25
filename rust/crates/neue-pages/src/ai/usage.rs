@@ -11,6 +11,9 @@ use crate::library;
 use crate::shell::{App, Held};
 use crate::work::{Came, Work};
 
+/// The provider whose new keys cost nothing.
+const FREE: &str = "gemini";
+
 /// How many days of runs are read: a week, whatever hour it is.
 const DAYS: usize = 8;
 
@@ -54,11 +57,21 @@ fn lines(traces: &[RunTrace], now: i64, connections: &[AiConnection]) -> Vec<Str
             out.push(spend::plan_words(&spend::plan(traces, now, &c.provider)));
         } else {
             let spent = spend::api(traces, now, &c.provider, model);
-            out.push(format!("{name}: {}", spend::words(&spent.week, "this week")));
+            if c.provider == FREE {
+                // A sum alone was read as a bill.
+                out.push(format!(
+                    "{name}: nothing on Google's free plan. A new key is on it until you turn billing on at Google."
+                ));
+                out.push(format!("With billing on: {}", spend::words(&spent.week, "this week")));
+            } else {
+                out.push(format!("{name}: {}", spend::words(&spent.week, "this week")));
+            }
             out.push(format!("Today: {}", spend::words(&spent.day, "in the last 24 hours")));
         }
     }
-    out.push("Spend is never refunded: Undo takes back writes, not what a run used.".to_string());
+    if connections.iter().any(|c| c.provider != FREE) {
+        out.push("Spend is never refunded: Undo takes back writes, not what a run used.".to_string());
+    }
     out
 }
 

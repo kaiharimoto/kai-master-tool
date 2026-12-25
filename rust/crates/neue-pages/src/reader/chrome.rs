@@ -119,7 +119,7 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
             }
             _ => {}
         }
-        if !suggesting && (!short || authoring) {
+        if !suggesting {
             let (words, caption) = if authoring { ("Done", "Finish editing") } else { ("Edit", "Edit the guide") };
             row.push(act(words, turns(authoring), Press::new(EDIT).caption(caption)));
         }
@@ -130,11 +130,12 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
         if !compact {
             row.push(act("Share", opens, Press::new(SHARE)));
         }
-        if !short || !authoring {
+        // On the narrowest there is room for one of the two: changing a line comes before having it all brought up to date.
+        if !short {
             row.push(act(if stale { "Update (!)" } else { "Update" }, plain, Press::new(UPDATE)));
         }
     }
-    let more = if short && authoring && stale { "More (!)" } else { "More" };
+    let more = if short && stale { "More (!)" } else { "More" };
     row.push(act(more, opens, Press::new(TOOLS)));
     let side = kit.px(if short { 4.0 } else { 12.0 });
     Node::row(kit.px(if compact { 0.0 } else { 8.0 }), Bias::CENTER, row).outside(vec![

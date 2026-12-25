@@ -300,6 +300,9 @@ impl Panel<'_> {
             _ if self.app.dropping && pictures::takes(self.app) => {
                 who.push(kit.label("Drop it: the picture goes with your next message", false));
             }
+            // Beside the groups there is room for one of the two, and what it costs is asked for sooner than which model it is, which
+            // Settings and More say as well.
+            Some(_) if self.groups() && wide < ROOMY && self.gauge().is_some() => who.extend(self.gauge()),
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);

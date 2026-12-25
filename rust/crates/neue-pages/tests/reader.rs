@@ -561,7 +561,7 @@ fn a_mark_whose_part_has_gone_waits_at_the_end_until_it_is_removed() {
 #[test]
 fn every_control_of_the_bar_is_in_a_window_360_dp_wide() {
     let reading = Reading::new(Form::Phone { tall: true }, (720, 1_280), 2.0, Some(GUIDE));
-    for name in [page::CLOSE, page::INDEX, page::UPDATE, page::TOOLS] {
+    for name in [page::CLOSE, page::INDEX, "reader:edit", page::TOOLS] {
         let r = reading.hands.page.press_at(name).unwrap_or_else(|| panic!("{name}"));
         assert!(r[0] >= 0.0 && r[2] <= 720.0, "{name}: {r:?}");
     }

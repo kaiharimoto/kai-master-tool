@@ -444,6 +444,10 @@ fn the_word_that_sends_is_whole_on_the_narrowest_phone() {
         let [left, _, right, _] = w.hands.page.press_at(name).expect("the word");
         (right - left, w.has("ai:photo"))
     };
+    // Beside the groups, what it costs has the place of the model's name once there is something to say.
+    let (mut w, _) = open((Form::Phone { tall: true }, (360, 800), 1.0));
+    show(&mut w, long(1));
+    assert!(w.says("Groups") && w.has("ai:context"), "{:?}", w.said());
     // The tablet's panel is narrower still than the phone, and one as wide as the phone has room to spare without a camera.
     for form in [Form::Phone { tall: true }, Form::Tablet] {
         let size = if form == Form::Tablet { (1280, 800) } else { (360, 800) };

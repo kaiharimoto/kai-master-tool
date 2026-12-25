@@ -493,6 +493,14 @@ fn what_the_runs_used_is_read_by_connection_each_time_it_is_opened() {
         "another model's is not this one's: {:?}",
         w.said()
     );
+    // A sum beside a free key was read as a bill.
+    day("2026-01-03", &[run("gemini", "paper-lamp-2", 1)]);
+    set(&mut w, |ai| {
+        ai.connections.truncate(1);
+        ai.connections[0].provider = "gemini".into();
+    });
+    used(&mut w, "Paper Lamp: nothing on Google's free plan.");
+    assert!(w.mentions("With billing on: ") && !w.mentions("never refunded"), "{:?}", w.said());
     set(&mut w, |ai| ai.connections.clear());
     used(&mut w, "No connection is set up.");
 }

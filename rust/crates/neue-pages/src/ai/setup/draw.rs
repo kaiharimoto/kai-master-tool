@@ -665,13 +665,9 @@ impl Sheet<'_> {
         } else {
             format!("It thinks with {through}'s {}.", model_names::label(model, p.id))
         };
-        let press = if self.app.builder.form.phone() {
-            "Open it any time from More\u{2026} at the top.".to_string()
-        } else {
-            let key = keys(DeskAction::AiPanel).filter(|_| !on_device(self.app));
-            let key = key.map(|key| format!(" or press {key}")).unwrap_or_default();
-            format!("Open it any time with its face at the top{key}.")
-        };
+        let key = keys(DeskAction::AiPanel).filter(|_| !self.app.builder.form.phone() && !on_device(self.app));
+        let key = key.map(|key| format!(" or press {key}")).unwrap_or_default();
+        let press = format!("Open it any time with its face at the top{key}.");
         let said = |label: &str, words: &str| self.column(2.0, vec![self.kit.label(label, false), self.words(words)]);
         let address = Some(w.address.text()).filter(|base| !kotlin::is_blank(base));
         vec![

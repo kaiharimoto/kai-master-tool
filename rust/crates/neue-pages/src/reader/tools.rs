@@ -86,13 +86,10 @@ impl Dialog for Tools {
         };
         let mut writing = Vec::new();
         if self.compact && self.pages {
-            if self.short && !self.authoring && !self.suggesting {
-                writing.push(act("Edit", EDIT, plain));
-            }
             if !self.authoring {
                 writing.push(act(if self.suggesting { "Stop suggesting" } else { "Suggest" }, SUGGEST, plain));
             }
-            if self.short && self.authoring {
+            if self.short {
                 writing.push(act(if self.stale { "Update (!)" } else { "Update" }, UPDATE, plain));
             }
         }
