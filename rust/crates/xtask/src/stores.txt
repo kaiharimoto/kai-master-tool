@@ -172,6 +172,7 @@ duel/lines.txt | Lines typed lately at the table | opened | neue-pages/src/pages
 duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/duel/duels.rs :: house_rulings::PATH
   core/duel/HouseRulings.kt : rulings.json
 duel/replays/*.json | Replays | opened | neue-pages/src/pages/duel/replays.rs :: DuelCodec::decode
+  neue/ai/AiDuel.kt : replays/*.json
   neue/duel/DuelReplays.kt : */*.json
   neue/ai/AiDuel.kt : replays/*.json
 duel/records/*.json | Duels finished, and who won | opened | neue-pages/src/pages/duel/records.rs :: duel_results::decode
@@ -266,6 +267,7 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
+  neue/Main.kt : @"backups"
   neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
   neue/Main.kt : @"backups"
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
