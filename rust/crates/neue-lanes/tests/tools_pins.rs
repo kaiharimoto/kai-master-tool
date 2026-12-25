@@ -135,7 +135,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
-        "877fa65d878eb7dba98298503a2333e929d3c038004061ecc9cfa468c8063ad7",
+        "4dd52680b467e7b4798fd912fc336d4046f61156b788e26b95859c888316c2c0",
     ),
     (
         "tools::learn, playbooks (save)",
