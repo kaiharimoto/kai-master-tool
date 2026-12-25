@@ -1563,6 +1563,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("duel/lounge/lounge_auth.rs", "NOT_LET_IN", "asks_again compares with it; lounge_pins holds Kotlin's number"),
     ("duel/lounge/lounge_auth.rs", "ASKED_AGAIN", "a friend's page says it; lounge_pins holds Kotlin's words"),
+    ("duel/lounge/lounge_auth.rs", "ASKS", "the door and the page's script; lounge_pins holds both to Kotlin's word"),
+    ("duel/lounge/lounge_auth.rs", "RELOAD", "the door says it; lounge_pins holds Kotlin's words"),
     ("duel/net/duel_host.rs", "MOVED_ON", "late refuses with it"),
     ("duel/net/asked.rs", "ON_ITS_WAY", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),

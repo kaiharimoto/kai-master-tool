@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use neue_core::duel::lounge::lounge_auth::{ASKED_AGAIN, NOT_LET_IN, asks_again};
+use neue_core::duel::lounge::lounge_auth::{ASKED_AGAIN, ASKS, NOT_LET_IN, RELOAD, asks_again};
 
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
@@ -89,7 +89,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (!signedIn(call)) return@get call.respond(HttpStatusCode.Unauthorized)",
             "call.response.header(HttpHeaders.CacheControl, \"private, no-cache\")",
             "get(\"/art/{size}/{name}\") { art(call) }",
-            "if (!signedIn(call) || !sameOrigin(call)) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, \"Enter the passcode first\")); return@webSocket }",
+            "if (!signedIn(call) || !sameOrigin(call)) {",
+            "if (sameOrigin(call) && LoungeAuth.ASKS !in call.request.queryParameters) send(Frame.Text(LoungeCodec.encode(LoungeWire.Rejected(LoungeAuth.RELOAD))))",
+            "close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, \"Enter the passcode first\"))",
             "if (frame !is Frame.Text) continue",
             "budget = minOf(BURST.toDouble(), budget + (now - since) * RATE / 1000.0).toInt().also { since = now }",
             "if (budget <= 0) continue",
@@ -363,7 +365,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
-            "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",
+            "if (seat == null) { d.problem = TableNet.WATCHING; return false }",
             "if (seat == null) return",
             "d.problem = \"Asked the other player to let you take it back\"",
             "if (takeBackAsked == null) return",
@@ -500,7 +502,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/Web.kt",
         &[
             "val scheme = if (window.location.protocol == \"https:\") \"wss\" else \"ws\"",
-            "ws = WebSocket(\"$scheme://${window.location.host}/ws\")",
+            "ws = WebSocket(\"$scheme://${window.location.host}/ws?${LoungeAuth.ASKS}\")",
             "ws.onclose = { event -> onClose((event as? CloseEvent)?.code?.toInt() ?: 0, \"The connection to kai's computer closed\") }",
             "if (ws.readyState == WebSocket.OPEN) ws.send(LoungeCodec.encode(w))",
             "js(\"fetch(path, body == null ? { method: method } : { method: method, headers: { 'Content-Type': 'application/json' }, body: body })\")",
@@ -543,7 +545,11 @@ fn a_page_that_is_not_let_in_asks_for_the_passcode_again() {
     assert_eq!(NOT_LET_IN, 1008);
     let (_, kotlin, _) = PINS.iter().find(|(port, _, _)| port.contains("lounge_auth")).expect("pinned");
     let kotlin = fs::read_to_string(repository().join(kotlin)).expect("Kotlin's file");
-    assert!(kotlin.contains(&format!("\"{ASKED_AGAIN}\"")), "{ASKED_AGAIN}");
+    for words in [ASKED_AGAIN, ASKS, RELOAD] {
+        assert!(kotlin.contains(&format!("\"{words}\"")), "{words}");
+    }
+    let page = include_str!("../../neue-guest/web/page.js");
+    assert!(page.contains(&format!("/ws?{ASKS}`")), "the page's script says that it asks");
     assert!(asks_again(NOT_LET_IN, 401));
     for (close, status) in [(NOT_LET_IN, 0), (NOT_LET_IN, 204), (1006, 401)] {
         assert!(!asks_again(close, status), "{close} {status}");

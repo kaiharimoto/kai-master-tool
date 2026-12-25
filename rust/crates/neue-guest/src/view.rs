@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use neue_core::duel::lounge::lounge_auth::NOT_LET_IN;
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::stored::generated::NeueTheme;
+use neue_core::ydk::deck_file;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
@@ -26,6 +27,9 @@ use crate::keys;
 /// The largest window drawn, in pixels either way: a size past it is a mistake.
 const MOST: i64 = 8_192;
 
+/// What a chosen file is given as (`FILE`, page.js): no passcode is less than one.
+const FILE: i32 = -1;
+
 /// The page in its window.
 pub struct View {
     app: App,
@@ -42,6 +46,8 @@ pub struct View {
     pixels: Vec<u8>,
     /// The pictures asked of the browser and not come yet.
     fetching: BTreeSet<i32>,
+    /// The name of the file a friend chose, until its bytes are given.
+    chosen: String,
     wants: Vec<Value>,
     /// What the field that has the keys said when the browser was last told, if one did.
     field: Option<String>,
@@ -102,6 +108,7 @@ impl View {
             wants: Vec::new(),
             field: None,
             on_field: None,
+            chosen: String::new(),
             tapped: false,
             hides: false,
             now: 0,
@@ -156,7 +163,8 @@ impl View {
             "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
             "closed" if whole(v, "code") == i64::from(NOT_LET_IN) => self.answered(Answer::NotLetIn),
             "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),
-            "file" => self.answered(Answer::File(word(v, "name").to_string(), word(v, "text").to_string())),
+            // Its bytes are given next.
+            "file" => self.chosen = word(v, "name").to_string(),
             "time" => self.answered(Answer::Time),
             "move" => self.does(Input::Moved(at.0, at.1)),
             "down" => self.does(Input::Pressed(at.0, at.1, button, is(v, "shift"))),
@@ -270,8 +278,14 @@ impl View {
         self.does(Input::Tick);
     }
 
-    /// The cards, for 0, or a card's picture as its file; no bytes, and it could not be had.
+    /// The cards, for 0, a deck's file for [`FILE`], or a card's picture as its file; no bytes, and it could not be had.
     pub fn given(&mut self, passcode: i32, bytes: Vec<u8>) {
+        if passcode == FILE {
+            // Read as the apps read a deck's file: a Windows program may have written it in UTF-16.
+            let name = std::mem::take(&mut self.chosen);
+            self.answered(Answer::File(name, deck_file::text(&bytes)));
+            return;
+        }
         if passcode == 0 {
             self.answered(Answer::Cards((!bytes.is_empty()).then_some(bytes)));
             return;
@@ -374,6 +388,7 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::{View, when};
+    use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, Welcome};
     use neue_kit::layout::Placed;
     use serde_json::{Value, json};
 
@@ -510,6 +525,32 @@ mod tests {
         for (text, scale) in [(json!(1.25), 1.25), (json!(3), 1.3), (json!(0.1), 0.8), (json!("large"), 1.0)] {
             view.told(&phone(text.clone()));
             assert!((view.app.text_scale() / usual - scale).abs() < 0.001, "{text}: {}", view.app.text_scale());
+        }
+    }
+
+    /// B873: a deck's file is read as the apps read it, whichever way a Windows program wrote its letters.
+    #[test]
+    fn a_deck_written_in_utf_16_is_read() {
+        let mut view = opened(&json!({ "kept": { "lounge.token": "made-up" } }));
+        view.told(&json!({ "is": "me", "status": 204 }));
+        view.given(0, b"[]".to_vec());
+        view.told(&json!({ "is": "opened" }));
+        let you = Welcome { you: "m1".into(), token: "made-up".into(), proto: lounge_wire::PROTO };
+        view.told(
+            &json!({ "is": "heard", "text": lounge_wire::encode(&LoungeWire::Welcome(you)).expect("a message") }),
+        );
+        view.asks();
+        let deck = "#main\n900000001\n#extra\n!side\n";
+        let wide = |of: fn(u16) -> [u8; 2]| deck.encode_utf16().flat_map(of).collect::<Vec<u8>>();
+        let marked = [vec![0xFF, 0xFE], wide(u16::to_le_bytes)].concat();
+        for (name, bytes) in [("plain", deck.as_bytes().to_vec()), ("marked", marked), ("bare", wide(u16::to_be_bytes))]
+        {
+            view.told(&json!({ "is": "file", "name": format!("{name}.ydk") }));
+            view.given(super::FILE, bytes);
+            let asks: Value = serde_json::from_str(&view.asks()).expect("asks");
+            let sent = asks.as_array().expect("a list").iter().find(|a| a["do"] == "send").expect("the deck is sent");
+            let sent = sent["text"].as_str().expect("words");
+            assert!(sent.contains("#main\\n900000001\\n#extra") && sent.contains(name), "{sent}");
         }
     }
 

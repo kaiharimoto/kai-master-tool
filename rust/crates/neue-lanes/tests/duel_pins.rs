@@ -793,7 +793,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val inStrip = duels.strip?.let { (seat, kind) -> s.placeOf(uid).let { it is Place.Pile && it.seat == seat && it.kind == kind } } == true",
             "verb == DuelVerb.TARGET || (verb == DuelVerb.DEFAULT && !mine) -> duels.verb(uid, DuelVerb.TARGET, seat = duels.bottom)",
             "DeskAction.DUEL_NEXT_PHASE -> if (s.phase == DuelPhase.END) duels.goPhase(null, end = true) else duels.goPhase(s.phase.next())",
-            "DeskAction.DUEL_LP -> if (duels.spectating) duels.problem = LiveMatch.ON_THE_TABLE else duels.lpPad = if (duels.lpPad == null) duels.bottom else null",
+            "DeskAction.DUEL_LP -> if (duels.spectating) duels.problem = LiveMatch.ON_THE_TABLE else if (duels.network.watching) duels.problem = TableNet.WATCHING else duels.lpPad = if (duels.lpPad == null) duels.bottom else null",
             "d.verbStrip && d.verbCursor != null -> d.verbStrip = false",
             "d.selection.isNotEmpty() || d.selecting -> d.clearSelection()",
             "val chainOpen = d.chainMenu?.let { i -> s0?.let { d.linkItemsFor(it, i) } }?.takeIf { it.isNotEmpty() }",

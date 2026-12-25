@@ -14,7 +14,7 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::board::board_card::CardPosition;
-use neue_core::duel::action::{Concede, DuelAction, GoFirst, Move, OpeningRoll, Place, Zone};
+use neue_core::duel::action::{Concede, DuelAction, GoFirst, Move, OpeningRoll, Place, Propose, Zone};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
@@ -1695,12 +1695,41 @@ fn a_watcher_is_offered_nothing_of_the_players() {
         w.hands.lay_out();
         assert!(!w.has("duel:verb:0") && !w.says("Point at it"), "{shape:?}: {:?}", w.said());
         assert_eq!(w.has("duel:verb:read"), shape.0.phone(), "{:?}", w.said());
+        // What one player asks the other is theirs to answer, though the table is drawn from that seat.
+        let Some(turn) = b.duels().state().map(|s| s.active) else { panic!("a duel") };
+        let ends = DuelAction::Propose(Propose { seat: 1 - turn, phase: None, end: true });
+        if turn == 0 {
+            mine(&mut b, ends);
+        } else {
+            intent(&ash, ends);
+        }
+        b.runs(&mut t);
+        w.runs(&mut t);
+        assert!(w.says("to answer: end the turn") && !w.says("Go on") && !w.says("Not yet"), "{:?}", w.said());
+        w.hands.dispatch(Input::Key("l", false, false, false));
+        w.hands.lay_out();
+        assert!(w.duels().lp_pad.is_none() && !w.has("duel:lp:close"), "{shape:?}: {:?}", w.said());
         // Over, it is the players' to end.
         w.hands.app.with(|duels: &mut Duels, _| duels.show_verbs(false));
         intent(&ash, DuelAction::Concede(Concede { seat: 0 }));
         w.runs(&mut t);
         assert!(w.says("wins the duel") && !w.says("End it in the room's page"), "{:?}", w.said());
     }
+}
+
+/// A pad left open as its player got up stood on while they watched.
+#[test]
+fn the_pad_of_the_life_points_goes_with_the_seat() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hands.dispatch(Input::Key("l", false, false, false));
+    assert!(b.duels().lp_pad.is_some());
+    let room = b.client().lounge.rooms[0].id.clone();
+    for room in [None, Some(room)] {
+        b.hands.app.with(|client: &mut Client, _| client.ask(LoungeWire::Enter(Enter { room })));
+        b.runs(&mut t);
+    }
+    assert!(b.duels().watching() && b.duels().lp_pad.is_none(), "{:?}", b.said());
 }
 
 /// B1146: whose hands a watcher sees left the log so little room on a phone that its word was not drawn.
