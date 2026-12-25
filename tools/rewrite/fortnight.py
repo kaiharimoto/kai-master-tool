@@ -2,7 +2,7 @@
 """The fortnight in which one device runs the Rust app and another the Kotlin one, over one synced folder (docs/rust/R8.md).
 
     fortnight.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
-                 [--seeds 1-10] [--rounds 20] [--pairs kk,rk,mid] [--cuts]
+                 [--seeds 1-10] [--rounds 20] [--pairs kk,rk,mid] [--cuts] [--conflicted]
 
 Two made-up devices, each a program of its own app on a folder of its own, sync in one place. In each round either edits, deletes,
 renames or restores things of every kind that travels, goes away for days or a month, has its clock wrong, is opened anew or syncs in between, all
@@ -16,7 +16,9 @@ Each pair of a seed plays the very same rounds: kk is Kotlin and Kotlin, rk has 
 half way, puts Kotlin back for a while and switches it again, undo has what the first start kept put back over what was synced since,
 and then Kotlin (Settings › Backups › Before this Neue), and rr switches both. Where one ends a round otherwise than kk, it is said; undo is not
 held to that, for an older library put back keeps a deck changed since twice. With --cuts a sync
-is ended at one of its renames now and then, and the rounds are held to the three questions alone.
+is ended at one of its renames now and then, and the rounds are held to the three questions alone. With --conflicted the folder's own
+program leaves copies of the devices' lists and of contents beside them now and then, as they were at some time, under the names such
+programs give ("name (conflicted copy).json", "name 2.json"), and never takes them away.
 tools/rewrite/fortnight.sh builds what this needs and runs it."""
 import argparse
 import copy
@@ -255,10 +257,11 @@ def rewritten(path, held, token):
 class Play:
     def __init__(self, args, seed, pair):
         self.args, self.pair, self.r, self.seed = args, pair, random.Random(seed), seed
+        self.chance = random.Random(-seed - 1)
         self.base = f"{args.folder}/fortnight/{pair}-{seed}{'-cuts' if args.cuts else ''}"
         self.now, self.tokens, self.wrong, self.log = T0, 0, [], []
         self.old, self.after, self.taken = {}, [], set()
-        self.echoes = 0
+        self.echoes, self.lists, self.conflicted = 0, [], 0
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
         self.devices = [Device(args, self.base, "Desk", "daaaaaaaaaaaa"), Device(args, self.base, "Tablet", "dbbbbbbbbbbbb")]
@@ -460,9 +463,29 @@ class Play:
             return None
         d.restamped(self.now)
         self.say(f"  {d.name} syncs {said.get('counts')} {said.get('problem') or ''}")
+        if self.args.conflicted:
+            self.leaves(d)
         if said.get("problem"):
             self.fault(f"{d.name} ({d.engine}) could not sync: {said['problem']}")
         return said.get("counts")
+
+    def leaves(self, d):
+        """The folder's program leaves a copy of a device's list, as it is or as it once was, or of a content."""
+        store = f"{d.place}/NeueMasterTool"
+        # By a chance of its own, so that the rounds are the ones without it.
+        chance = self.chance
+        with open(f"{store}/devices/{d.ident}.json", "rb") as file:
+            self.lists.append((d.ident, file.read()))
+        if chance.random() < 0.25:
+            ident, held = chance.choice(self.lists)
+            name = chance.choice(["{} (conflicted copy)", "{} 2", "{}-DESK", "{} (Desk's conflicted copy 2027-12-29)"]).format(ident)
+            with open(f"{store}/devices/{name}.json", "wb") as file:
+                file.write(held)
+            self.conflicted += 1
+            self.say(f"  the folder's program leaves devices/{name}.json")
+        if chance.random() < 0.1:
+            blob = chance.choice(sorted(n for n in os.listdir(f"{store}/blobs") if " " not in n))
+            shutil.copyfile(f"{store}/blobs/{blob}", f"{store}/blobs/{blob} 2")
 
     def again(self, d, engine):
         d.close(self.now)
@@ -728,6 +751,7 @@ def main():
     p.add_argument("--rounds", type=int, default=20)
     p.add_argument("--pairs", default="kk,rk,mid")
     p.add_argument("--cuts", action="store_true")
+    p.add_argument("--conflicted", action="store_true")
     args = p.parse_args()
     args.folder = os.path.realpath(args.folder)
     first, _, last = args.seeds.partition("-")
