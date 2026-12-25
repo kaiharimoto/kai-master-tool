@@ -455,4 +455,9 @@ to 4 with cuts lost nothing in kk, rk and mid.
 question of design): both apps' pages are the same byte for byte (10 of 10), and the walk in Chromium asks 7,000 things with no fault
 and notices all 18 it is spoilt with.
 
-Expected: r62-book's mends of B808 and of the fortnight's judge.
+**r62-book's mends.** Yes to B808, both apps (`86145a4cd` with `10412c2a9`, `42a38f801` with `354642215`), and to the fortnight's judge
+(`c9db3165f` with `23bf5211f`): it now finds the two files taken away after a cut in every seed, and seeds 40 to 43 with cuts lose nothing.
+Should: Sleep's own stamps (`SleepOps`) can still leave an entry's time where it was under a clock behind; and R8.md's row for the
+302 syncs cut off was counted by the judge before this one.
+
+Expected: nothing.
