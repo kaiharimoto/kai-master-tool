@@ -107,6 +107,16 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r76b`'s `806e93010` and `bc682ea74`** (Chessy's whole pictures let go of after a minute; the longer soak): read, the first's tests
   run, yes. A takeover played again after that has one frame 65 ms longer here, with no graphics card. The soak was not run.
 - `rust-work/r64b-studying` at `501890a52` is joined.
-- **Next**: hunt/ai's B470; r712's one hash; what the lead gives.
+- **`rust-work/r712` at `5046b7f9e`** (B24, B9, the phone's duel, the lanes): read, its tests run in both apps, yes for all of it since
+  `87a31d8b2`. A test of a damaged record of what a crew read outside waits in
+  `docs/rust/handoff/tests/crew_outside_damaged.rs`, for the end of `neue-ai/tests/crew_outside.rs`. `MainActivity` was read only.
+- **`hunt/ai`'s B470 at `39f1a1367`**, its own files as one difference from `f1592b332`: read, its tests and every lane run, yes. The rest of
+  that branch was not read here. `docs/rust/handoff/tests/cli_heard.rs` is a test of it for `neue-core/tests/`, to be put there once the
+  branch is joined: it needs `cli::answered`, which is not here yet.
+- **`rust-work/r712`'s `a89169498`** (B9, B24): read, its tests run, yes. The four commits under it (B998, B328, B213, B214) were not read here.
+- **`rust-work/r76b`'s `f5475afa4`** (B1062): read, `neue-store`'s tests run, yes. Asked for: words of its own in the waiting window, a bound
+  on the reading so that an update's start stays under 120 seconds, and plain names alone out of `sums.txt`.
+- Both tests in `docs/rust/handoff/tests/` pass on the branches they were written for, and go in once those are joined. Here they would fail.
+- **Next**: what the lead gives, perhaps the security branch's B1064.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
