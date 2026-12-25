@@ -62,8 +62,6 @@ const DEAF: &str = "To write a seminar out, download the voice model first (Sett
 struct Seen {
     page: PageId,
     deck: (Option<String>, Deck),
-    /// The deck's name.
-    name: String,
     opened: Option<CardId>,
     picked: Option<CardId>,
     groups: DeckGroups,
@@ -275,7 +273,6 @@ impl Seminars {
         let seen = Seen {
             page: app.page(),
             deck: (Some(deck.clone()), app.builder.deck.clone()),
-            name: app.builder.name.clone(),
             opened: app.desk.viewing,
             picked: picked(app),
             groups: app.builder.groups.groups.clone(),
@@ -630,12 +627,12 @@ impl Live {
             self.recorder.page(page.title());
         }
         let b = &app.builder;
-        let named = std::mem::replace(&mut self.seen.name, b.name.clone());
         if b.deck_id != self.seen.deck.0 {
             let before = std::mem::replace(&mut self.seen.deck, (b.deck_id.clone(), b.deck.clone()));
-            // The deck that stood here with no id has been saved for the first time: it is the same deck, and none was opened.
-            let same = named == b.name || before.1 == b.deck;
-            if before.0.is_some() || before.1.is_empty() || !same {
+            // The same cards with an id now, where they had none: that deck saved for the first time, and none opened. Never told by
+            // its name, which a deck never saved shares with many (B924).
+            let saved = before.0.is_none() && !before.1.is_empty() && before.1 == b.deck;
+            if !saved {
                 let at = b.deck_id.as_deref().unwrap_or_default();
                 self.recorder.add(DECK_OPENED, &format!("Opened the deck {}", b.name), &[(WHERE, at)]);
             }
