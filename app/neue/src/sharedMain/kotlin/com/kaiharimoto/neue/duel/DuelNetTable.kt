@@ -51,6 +51,8 @@ internal class DuelNet(private val d: Duels) : TableNet {
     private var hosting by mutableStateOf<DuelHosting?>(null)
     private var link by mutableStateOf<DuelLink?>(null)
     private var hostSeat: SeatSetup? = null
+    /** The table being looked for: what is found once it was left, or another is, is let go of unheard (B153). */
+    private var lookedFor: Any? = null
     private var guestToken: String? = null
     /** The duel [guestToken] sits in: a token is never a seat at another duel (1.0.85). */
     private var guestDuel by mutableStateOf<String?>(null)
@@ -125,6 +127,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         hosting = h
         d.scope.launch {
             val code = runCatching { h.open() }.getOrNull()
+            if (hosting !== h) { h.close(); return@launch }
             if (code == null) {
                 d.problem = "No local network to open a table on. Join the same Wi-Fi as the other player."
                 leave()
@@ -317,8 +320,13 @@ internal class DuelNet(private val d: Duels) : TableNet {
         peer = null
         d.bottom = 1
         netStatus = "Joining…"
+        val looks = Any()
+        lookedFor = looks
         d.scope.launch {
-            val socket = runCatching { dial(table) }.getOrElse {
+            val found = runCatching { dial(table) }
+            if (lookedFor !== looks) { found.onSuccess { runCatching { it.close() } }; return@launch }
+            lookedFor = null
+            val socket = found.getOrElse {
                 d.problem = "Could not reach the table at ${table.host}. Both of you need to be on the same network."
                 leave()
                 return@launch
@@ -438,6 +446,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         door = null
         hosting?.close()
         hosting = null
+        lookedFor = null
         if (role == NetRole.GUEST) { remote = null; remoteLines = emptyList(); d.bottom = 0 }
         role = null
         netCode = null
