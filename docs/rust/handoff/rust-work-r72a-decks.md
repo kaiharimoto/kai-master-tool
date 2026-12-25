@@ -142,5 +142,10 @@ index beside it. Three of each are kept, and each page was asked twenty or more:
 a row of it opens, is chosen too. Left out: a swipe on a hand, the camera and the share sheet (Kotlin's desktop has neither, so its page
 does not offer them in a test), and what a grid has below its sight, which Kotlin makes only as it comes into it.
 
+**The World done.** `fixtures/pages/world.json`, played by `neue-pages/tests/world_asked.rs`: the desktop with a mouse and with its keys,
+a window carried, what is typed at the Terminal and in the Editor, scripts run, the Browser's tabs and pages, Instruments and the
+Library with nothing in it. 40 were drawn and agree. Left out: Ai at work there (`fixtures/world/desk.json` has its desk), the apps it
+makes, Effects, Python, a phone's World. What a script's engine says of a mistake is each engine's own, and is not compared.
+
 **Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
 for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.
