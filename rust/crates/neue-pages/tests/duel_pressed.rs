@@ -2,7 +2,7 @@
 //! on a table with a card of every kind, in a small window and on a phone lying down. It comes to a move, a question or words;
 //! never to nothing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 
