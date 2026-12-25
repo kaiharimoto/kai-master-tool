@@ -1443,6 +1443,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-scripts",
         file: UNATTENDED,
+        from: "\\nchcp 65001 >nul\\nsetlocal",
+        to: "\\nsetlocal\\nchcp 65001 >nul",
+        what: "a script's letters said a line later",
+    },
+    Mutant {
+        lane: "operator-scripts",
+        file: UNATTENDED,
         from: "v.replace('%', \"%%\").replace('\"', \"\")",
         to: "v.replace('%', \"%%\")",
         what: "a quote in a path that ends a value",

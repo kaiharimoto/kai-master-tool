@@ -62,12 +62,18 @@ actual object DeskLaunch {
     }
 
     /**
+     * [script] by the name it has in its own folder, which it is begun in: a folder's name may hold what the shell reads as its
+     * own ("Tom & Ann"), and `cmd /c` takes the quotes off a path that does (B730). The script leaves that folder first.
+     */
+    fun windowsScript(script: File): ProcessBuilder = ProcessBuilder("cmd", "/c", ".\\" + script.name).directory(script.absoluteFile.parentFile)
+
+    /**
      * Starts [script] detached and closes this process a moment later, through the app's own close ([closeApp]) so nothing
      * waiting to be saved is lost; if that has not ended the process [CLOSE_GRACE_MS] later, it is ended.
      */
     private fun handOff(script: File, why: String): Result<Unit> = runCatching {
         val pb = when (Platform.os) {
-            DesktopOs.WINDOWS -> ProcessBuilder("cmd", "/c", script.absolutePath)
+            DesktopOs.WINDOWS -> windowsScript(script)
             else -> {
                 script.setExecutable(true)
                 ProcessBuilder("/usr/bin/nohup", "/bin/sh", script.absolutePath)
@@ -95,7 +101,7 @@ actual object DeskLaunch {
         log.parentFile?.mkdirs()
         windowsExe?.let { exe ->
             val script = File(updates(), "neue-update.cmd")
-            script.writeText(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid, quitPath(), server))
+            script.writeBytes(Unattended.cmdFile(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid, quitPath(), server)))
             return handOff(script, "the update to $version")
         }
         macBundle?.let { bundle ->
@@ -111,7 +117,7 @@ actual object DeskLaunch {
         log.parentFile?.mkdirs()
         windowsExe?.let { exe ->
             val script = File(updates(), "neue-rollback.cmd")
-            script.writeText(Unattended.windowsRollback(installer.absolutePath, kept.absolutePath, exe, version, to, log.absolutePath, pid, why, quitPath()))
+            script.writeBytes(Unattended.cmdFile(Unattended.windowsRollback(installer.absolutePath, kept.absolutePath, exe, version, to, log.absolutePath, pid, why, quitPath())))
             return handOff(script, "putting $to back")
         }
         macBundle?.let { bundle ->
@@ -126,7 +132,7 @@ actual object DeskLaunch {
 
     actual fun restart(): Result<Unit> {
         val script: File = when {
-            windowsExe != null -> File(updates(), "neue-restart.cmd").apply { writeText(Unattended.windowsRestart(windowsExe!!, pid, updateLog().absolutePath, quitPath())) }
+            windowsExe != null -> File(updates(), "neue-restart.cmd").apply { writeBytes(Unattended.cmdFile(Unattended.windowsRestart(windowsExe!!, pid, updateLog().absolutePath, quitPath()))) }
             macBundle != null || (Platform.os == DesktopOs.MAC && command?.let(MacInstall::bundleOf) != null) ->
                 File(updates(), "neue-restart.sh").apply { writeText(Unattended.shRestart(listOf("open", command!!.let(MacInstall::bundleOf)!!), pid, quitPath())) }
             Platform.os == DesktopOs.LINUX && command != null -> {
@@ -192,14 +198,13 @@ actual object DeskLaunch {
             return
         }
         val exe = windowsExe ?: error("Not an installed build")
-        val text = Unattended.windowsKeeper(exe, quitFile().absolutePath)
-        keeper.writeText(text)
-        task.writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + Unattended.windowsTask(keeper.absolutePath,
-            LocalDateTime.now().withNano(0).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME)).toByteArray(Charsets.UTF_16LE))
+        val text = Unattended.vbsFile(Unattended.windowsKeeper(exe, quitFile().absolutePath))
+        keeper.writeBytes(text)
+        task.writeBytes(Unattended.vbsFile(Unattended.windowsTask(keeper.absolutePath, LocalDateTime.now().withNano(0).format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))))
         run("schtasks", "/Create", "/TN", Unattended.TASK, "/XML", task.absolutePath, "/F")
         // At sign-in: the Startup folder runs the same check (a scheduled task at log-on needs an administrator).
         startup.parentFile?.mkdirs()
-        startup.writeText(text)
+        startup.writeBytes(text)
     }
 
     private fun macKeep(on: Boolean) {

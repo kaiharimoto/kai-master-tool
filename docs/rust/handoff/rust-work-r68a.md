@@ -408,4 +408,17 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   run before, and no tunnel is left. That the number then was another program's fits with this; it was not itself seen.
 - **Its memory** is private bytes, which say what the process holds: 21 MB at first, 126 at most (4.0 h), and down to 60 to 67 a real minute and
   more after Chessy came, as her whole pictures go. The same at each later start: 108 or 109, then 43 to 50. So what the app lets go of there is given back.
+- **The Intel Mac** passes as before: 91 MB at first, 213 at its highest, and 119 to 150 once Chessy's whole pictures are gone.
 - **The Mac with Apple's chip was not walked**: GitHub had no machine for it. Its second reading is still owed, and so is `vmmap`'s.
+
+## The scripts of an update on Windows, in a folder of any letters (B730)
+
+- **What changed in Kotlin**: `Unattended`'s four Windows scripts begin with `cd /d "%SystemRoot%"` and `chcp 65001`; `cmdFile` and `vbsFile` write them
+  (UTF-8 with Windows' line ends; UTF-16 with its mark); `findstr` reads `<"%ALIVE%"` in place of the name; `DeskLaunch.windowsScript` begins a script by
+  its name in its own folder. `windowsManual`, a person's own Update, is among them. `MacInstall` is as it was.
+- **`%SystemRoot%` and not `System32`**, where Rust's went: the shell looks where it stands before `PATH`, and the harness puts its own `msiexec` in
+  front there. Neither folder can be written to without an administrator. Rust's scripts are now the same words, and the lane holds them.
+- **To be seen on Windows**, by `build-app.yml`'s job *Windows scripts* on a `claude/**` branch. Six scenes run again in each of the two folders: the
+  update that goes in, the one put back after a build that never answers, a rollback, a restart, a person's Update and the keeper.
+  *unmended* runs the old way beside them and says what it did; it cannot fail the job.
+- **Not covered there**: a real `.msi`, `schtasks`, and an account that has such a name.

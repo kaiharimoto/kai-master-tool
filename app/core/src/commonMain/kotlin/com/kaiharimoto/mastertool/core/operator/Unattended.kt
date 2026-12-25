@@ -106,6 +106,28 @@ object Unattended {
      */
     private fun pause(seconds: Int) = "ping -n ${seconds + 1} 127.0.0.1 >nul"
 
+    /**
+     * A Windows script's first lines (B730). `chcp 65001`: the paths after it are read as the UTF-8 they are written in
+     * ([cmdFile]) and not by the computer's old code page, by which a folder with an accent or in another script is another
+     * folder. And the system's own folder to stand in, so a program these scripts name is not looked for beside them.
+     */
+    private val WINDOWS_HEAD = listOf("@echo off", "cd /d \"%SystemRoot%\"", "chcp 65001 >nul", "setlocal")
+
+    /** [script] as Windows' shell reads it: UTF-8, no mark before it, its lines ended as that shell looks for a label. */
+    fun cmdFile(script: String): ByteArray = script.replace("\r\n", "\n").replace("\n", "\r\n").encodeToByteArray()
+
+    /** [script] as Windows' script host reads any letter: UTF-16 with its mark. UTF-8 it reads by the old code page (B730). */
+    fun vbsFile(script: String): ByteArray {
+        val out = ByteArray(2 + script.length * 2)
+        out[0] = 0xFF.toByte()
+        out[1] = 0xFE.toByte()
+        script.forEachIndexed { i, c ->
+            out[2 + i * 2] = c.code.toByte()
+            out[3 + i * 2] = (c.code shr 8).toByte()
+        }
+        return out
+    }
+
     /** A value inside a `set "NAME=value"` line: `%` doubled so cmd never expands it. */
     private fun cmdValue(v: String) = v.replace("%", "%%").replace("\"", "")
 
@@ -132,8 +154,11 @@ object Unattended {
     /** Holds the keeper off, unless the person's own quit is there already. */
     private fun holdLine() = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo $HOLD)"
 
-    /** Lets the hold go: only the script's own word, never the person's quit. */
-    private fun releaseLine() = "findstr /X /C:\"$HOLD\" \"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
+    /**
+     * Lets the hold go: only the script's own word, never the person's quit. `findstr` is handed the file open (`<`), here and
+     * for `alive.json`: given its name, it finds none whose letters the computer's old code page has not (B730).
+     */
+    private fun releaseLine() = "findstr /X /C:\"$HOLD\" <\"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
 
     /**
      * Waits for [pid] to end, a second a turn, at most [WAIT_CEILING] turns; then ends it by force, says so in `%LOG%`, and
@@ -170,10 +195,9 @@ object Unattended {
         val image = exe.substringAfterLast('\\').substringAfterLast('/')
         val seconds = aliveSeconds(server)
         // Alive is the version — and, when the server must open, its stamp too (`"serverAt":` above zero).
-        val said = "findstr /C:\"\\\"$version\\\"\" \"%ALIVE%\" >nul 2>&1" + if (server) " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1" else ""
+        val said = "findstr /C:\"\\\"$version\\\"\" <\"%ALIVE%\" >nul 2>&1" + if (server) " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" <\"%ALIVE%\" >nul 2>&1" else ""
         val late = if (server) "its server did not open within $seconds s" else "it did not say it was alive within $seconds s"
-        appendLine("@echo off")
-        appendLine("setlocal")
+        WINDOWS_HEAD.forEach { appendLine(it) }
         appendLine("set \"NEW=${cmdValue(newMsi)}\"")
         appendLine("set \"KEPT=${cmdValue(keptMsi.orEmpty())}\"")
         appendLine("set \"EXE=${cmdValue(exe)}\"")
@@ -220,8 +244,7 @@ object Unattended {
      * installs [keptMsi] ([to]) and starts it.
      */
     fun windowsRollback(newMsi: String, keptMsi: String, exe: String, version: String, to: String, log: String, pid: Long, why: String, quit: String): String = buildString {
-        appendLine("@echo off")
-        appendLine("setlocal")
+        WINDOWS_HEAD.forEach { appendLine(it) }
         appendLine("set \"NEW=${cmdValue(newMsi)}\"")
         appendLine("set \"KEPT=${cmdValue(keptMsi)}\"")
         appendLine("set \"EXE=${cmdValue(exe)}\"")
@@ -244,8 +267,7 @@ object Unattended {
      * pressed Update and was left with no app. The new start waits for the lock too (`InstanceLock.WAIT_MS`).
      */
     fun windowsManual(msi: String, exe: String?, pid: Long, log: String, quit: String): String = buildString {
-        appendLine("@echo off")
-        appendLine("setlocal")
+        WINDOWS_HEAD.forEach { appendLine(it) }
         appendLine("set \"NEW=${cmdValue(msi)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
@@ -262,8 +284,7 @@ object Unattended {
 
     /** A restart on Windows: waits for [pid] (at most [WAIT_CEILING] s, said in [log]), then starts [exe]; the keeper held meanwhile. */
     fun windowsRestart(exe: String, pid: Long, log: String, quit: String): String = buildString {
-        appendLine("@echo off")
-        appendLine("setlocal")
+        WINDOWS_HEAD.forEach { appendLine(it) }
         appendLine("set \"EXE=${cmdValue(exe)}\"")
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
