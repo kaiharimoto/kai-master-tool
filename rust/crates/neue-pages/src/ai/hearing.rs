@@ -43,8 +43,61 @@ struct Speaking {
     listening: Listening,
     /// The words are sent once they are written out.
     sends: bool,
-    /// What stood in the box before them.
-    before: String,
+    /// Its words in the box.
+    words: HeardWords,
+}
+
+/// The words heard, as they stand in the box: after what stood there as the microphone opened, and after what is typed there since
+/// (`HeardWords`). Each time more is heard they are put in place of what was heard before.
+struct HeardWords {
+    /// The box as it was last left here: what is typed since makes it another.
+    left: String,
+    /// What was put in it, and where it begins.
+    put: String,
+    at: usize,
+}
+
+impl HeardWords {
+    fn over(text: &str) -> Self {
+        Self { left: text.to_string(), put: String::new(), at: 0 }
+    }
+
+    /// `words` put in the box, which says `text` with its caret at `caret`: what it says then and where its caret is. The caret of
+    /// one nobody touched goes after the words; else it stays where the person left it.
+    fn heard(&mut self, text: &str, caret: usize, words: &str) -> (String, usize) {
+        let words = kotlin::trim(words);
+        let touched = text != self.left;
+        // By where it was edited and never by looking for them: a short word heard may stand in what was typed too.
+        let stands = if self.put.is_empty() {
+            None
+        } else if text.starts_with(&self.left[..self.at + self.put.len()]) {
+            Some(self.at)
+        } else {
+            text.ends_with(&self.left[self.at..]).then(|| text.len() - (self.left.len() - self.at))
+        };
+        let (from, to, gap) = match stands {
+            Some(at) => (at, at + self.put.len(), ""),
+            None if words.is_empty() => (text.len(), text.len(), ""),
+            None => {
+                // The space somebody has just typed is theirs: the next word they type goes after it.
+                let from = if touched { text.len() } else { kotlin::trim_end(text).len() };
+                let parted = text[..from].chars().next_back().is_none_or(kotlin::is_whitespace_char);
+                (from, text.len(), if parted { "" } else { " " })
+            }
+        };
+        let now = format!("{}{gap}{words}{}", &text[..from], &text[to..]);
+        let caret = if (!touched && caret >= text.len()) || text.is_empty() {
+            now.len()
+        } else if caret <= from {
+            caret
+        } else if stands.is_some() && caret >= to {
+            caret - to + from + words.len()
+        } else {
+            from
+        };
+        (self.at, self.put, self.left) = (from + gap.len(), words.to_string(), now.clone());
+        (now, caret)
+    }
 }
 
 /// The speech model on its way.
@@ -150,6 +203,9 @@ pub(crate) fn model(app: &App) -> VoiceModel {
 
 /// The action's: the panel opened, and the microphone opened or shut (`toggleVoice`).
 pub(crate) fn speak(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.settings().ai.enabled {
         set_open(app, true);
         toggle(app);
@@ -158,6 +214,9 @@ pub(crate) fn speak(app: &mut App) {
 
 /// The action's: the panel opened, and talk mode begun or ended (`toggleTalk`).
 pub(crate) fn talk(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.settings().ai.enabled {
         set_open(app, true);
         toggle_talk(app);
@@ -179,6 +238,11 @@ impl Hearing {
         if let Some(speaking) = &self.speaking {
             speaking.listening.stop();
         }
+    }
+
+    /// The microphone let go of: nothing heard since it opened is written or sent.
+    fn lets_go(&mut self) {
+        (self.speaking, self.mouth, self.level) = (None, Mouth::Shut, 0.0);
     }
 
     /// `stopSpeaking()`: whoever speaks, the table saying its moves too, or a microphone opened next would hear it.
@@ -209,15 +273,17 @@ fn listen(app: &mut App, sends: bool) {
         return deaf(app, "A seminar is recording: the microphone is its until it stops");
     }
     if needs {
-        return ask_model(app, false);
+        // Talk mode waits for the yes: any other way out of the dialog leaves nothing on that nobody listens for (B348).
+        let talks = app.with(|h: &mut Hearing, _| std::mem::take(&mut h.talk));
+        return asks_model(app, false, talks);
     }
     app.with(|h: &mut Hearing, app| h.hush(app));
     let ask = Ask { model: wanted, hints: likely(app), command: false };
     let waker = app.waker.clone();
     match app.with(|sound: &mut Sound, _| sound.listen(Owner::Ai, ask, waker)) {
         Ok(listening) => app.with(|h: &mut Hearing, app| {
-            let before = app.with(|ai: &mut AiState, _| kotlin::trim_end(ai.draft.text()).to_string());
-            h.speaking = Some(Speaking { listening, sends, before });
+            let words = app.with(|ai: &mut AiState, _| HeardWords::over(ai.draft.text()));
+            h.speaking = Some(Speaking { listening, sends, words });
             (h.mouth, h.level) = (Mouth::Open, 0.0);
         }),
         Err(Deaf::NoMicrophone) => deaf(app, "No microphone could be found"),
@@ -280,7 +346,8 @@ pub(crate) fn mic_taken(app: &mut App) {
 pub(super) fn off(app: &mut App) {
     if app.held::<Hearing>().is_some() {
         app.with(|h: &mut Hearing, app| {
-            (h.talk, h.speaking, h.mouth, h.level) = (false, None, Mouth::Shut, 0.0);
+            h.talk = false;
+            h.lets_go();
             h.coming = h.coming.take().filter(|coming| coming.for_duel);
             // Asked again at every tick while Ai is off, so only its own reading is stopped: the table goes on saying its moves.
             if h.reading.is_some() {
@@ -292,9 +359,29 @@ pub(super) fn off(app: &mut App) {
 
 /// `askVoiceModel(forDuel)`: the model asked for, for Ai's voice or the table's commands.
 pub(crate) fn ask_model(app: &mut App, for_duel: bool) {
-    if !fetching(app) {
-        app.open_dialog(Voice { for_duel });
+    if crate::GUESTS_ALONE {
+        return;
     }
+    asks_model(app, for_duel, false);
+}
+
+fn asks_model(app: &mut App, for_duel: bool, talks: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    if !fetching(app) {
+        app.open_dialog(Voice { for_duel, talks });
+    } else if talks {
+        app.with(|h: &mut Hearing, _| h.talk = true);
+    }
+}
+
+/// The dialog's yes: the model fetched, and talk mode on again where it was talk mode that asked.
+pub(super) fn agreed(app: &mut App, for_duel: bool, talks: bool) {
+    if talks {
+        app.with(|h: &mut Hearing, _| h.talk = true);
+    }
+    fetch(app, for_duel);
 }
 
 /// `downloadVoiceModel()`: the speech model fetched. Once it is here the microphone opens, or, for the table, it is made
@@ -333,12 +420,6 @@ pub(super) fn hear(app: &mut App) -> bool {
     heard || read || came || answered
 }
 
-/// The words so far after what stood in the box.
-fn joined(before: &str, words: &str) -> String {
-    let words = kotlin::trim(words);
-    if before.is_empty() { words.to_string() } else { format!("{before} {words}") }
-}
-
 fn heard(app: &mut App) -> bool {
     let mut any = false;
     while let Some(next) = app.with(|h: &mut Hearing, _| h.speaking.as_ref().and_then(|s| s.listening.next())) {
@@ -360,7 +441,7 @@ fn heard(app: &mut App) -> bool {
                 written(app, &words);
             }
             Heard::Final(words) => {
-                let sends = written(app, &words);
+                let sends = written(app, &words) && !kotlin::is_blank(&words);
                 app.with(|ai: &mut AiState, app| {
                     if !sends || !ai.send(app) {
                         ai.writes_in_box();
@@ -379,9 +460,11 @@ fn written(app: &mut App, words: &str) -> bool {
     let time = app.time;
     app.ambient.input(time);
     app.with(|h: &mut Hearing, app| {
-        let Some(speaking) = &h.speaking else { return false };
-        let words = joined(&speaking.before, words);
-        app.with(|ai: &mut AiState, _| ai.draft = Field::new(words));
+        let Some(speaking) = &mut h.speaking else { return false };
+        app.with(|ai: &mut AiState, _| {
+            let (text, caret) = speaking.words.heard(ai.draft.text(), ai.draft.caret().at, words);
+            ai.draft = Field::at(text, caret);
+        });
         speaking.sends
     })
 }
@@ -426,6 +509,10 @@ fn came(app: &mut App) -> bool {
                 if coming.for_duel {
                     app.note("Voice is ready. Hold M, or the microphone, to speak a command");
                     app.with(|sound: &mut Sound, _| sound.prewarm(coming.model));
+                    // Talk mode, begun while it was on its way for the table, waited for it too (B348).
+                    if talking(app) {
+                        listen(app, true);
+                    }
                 } else {
                     let sends = talking(app);
                     listen(app, sends);
@@ -437,6 +524,8 @@ fn came(app: &mut App) -> bool {
 }
 
 /// Talk mode follows the answers: one that landed is read aloud (`answerAloud`), and one stopped, or that went wrong, ends it.
+/// Where a message was typed the microphone is open yet: it is let go of first, or Ai would hear itself, and what it said would be
+/// sent as the person's own words (B346).
 fn answered(app: &mut App) -> bool {
     let now = app.held::<AiState>().map(|ai| ai.ends).unwrap_or_default();
     let before = app.with(|h: &mut Hearing, _| std::mem::replace(&mut h.ends, now));
@@ -444,6 +533,7 @@ fn answered(app: &mut App) -> bool {
         return false;
     }
     if now.short != before.short {
+        app.with(|h: &mut Hearing, _| h.lets_go());
         end_talk(app);
         return true;
     }
@@ -459,12 +549,63 @@ fn answered(app: &mut App) -> bool {
     });
     let (rate, never) = (app.settings().ai.speech_rate, app.settings().ai.speak_replies == NEVER);
     let waker = app.waker.clone();
-    let reading =
-        reply.filter(|_| !never).and_then(|words| app.with(|sound: &mut Sound, _| sound.speak(&words, rate, waker)));
+    let speaks = !never && app.with(|sound: &mut Sound, _| sound.can_speak());
+    let reading = reply.filter(|_| speaks).and_then(|words| {
+        app.with(|h: &mut Hearing, _| h.lets_go());
+        app.with(|sound: &mut Sound, _| sound.speak(&words, rate, waker))
+    });
     if reading.is_some() {
         app.with(|h: &mut Hearing, _| h.reading = reading);
     } else {
         listen(app, true);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HeardWords;
+
+    /// `box` with its caret at the bar.
+    fn put(words: &mut HeardWords, now: &str, heard: &str) -> String {
+        let caret = now.find('|').expect("a caret");
+        let (text, caret) = words.heard(&now.replace('|', ""), caret, heard);
+        format!("{}|{}", &text[..caret], &text[caret..])
+    }
+
+    /// `HeardWordsTest`'s own cases.
+    #[test]
+    fn what_is_typed_while_it_listens_is_kept_and_the_caret_stays() {
+        for (stood, steps) in [
+            ("", vec![("|", " said aloud ", "said aloud|")]),
+            ("Look at this  ", vec![("Look at this  |", "and that", "Look at this and that|")]),
+            ("", vec![("typed by ha|", "said aloud", "typed by ha| said aloud")]),
+            ("", vec![("by |", "said", "by |said"), ("by hand |said", "said it", "by hand |said it")]),
+            ("kept", vec![("|", "said", "said|")]),
+            ("one two", vec![("one| two", "three", "one| two three")]),
+            (
+                "a",
+                vec![
+                    ("a|", "dr", "a dr|"),
+                    ("a dr|", "draw a", "a draw a|"),
+                    ("a draw a|", "Draw a card.", "a Draw a card.|"),
+                ],
+            ),
+            ("", vec![("|", "draw", "draw|"), ("so draw|", "draw a card", "so draw a card|")]),
+            ("", vec![("|", "draw", "draw|"), ("draw it|", "draw a card", "draw a card it|")]),
+            ("", vec![("|", "draw", "draw|"), ("other|", "draw a card", "other| draw a card")]),
+            ("kept  ", vec![("kept  |", "", "kept  |")]),
+            ("", vec![("|", "a", "a|"), ("a banana|", "a card", "a card banana|")]),
+            (
+                "I play ",
+                vec![("I play |", "I", "I play I|"), ("I play I, In short|", "I draw", "I play I draw, In short|")],
+            ),
+            ("", vec![("|", "a", "a|"), ("what a|", "a card", "what a card|")]),
+        ] {
+            let mut words = HeardWords::over(stood);
+            for (now, heard, then) in steps {
+                assert_eq!(put(&mut words, now, heard), then, "{stood:?} {now:?} {heard:?}");
+            }
+        }
+    }
 }

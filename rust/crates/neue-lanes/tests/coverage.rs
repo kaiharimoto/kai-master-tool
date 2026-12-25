@@ -576,6 +576,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("web/web_codec.rs", "web_codec"),
     ("ydk/base45.rs", "b45"),
     ("ydk/deck_exports.rs", "deck_exports"),
+    ("ydk/deck_file.rs", "deck_file"),
     ("ydk/deck_qr.rs", "deck_qr"),
     ("ydk/ydk_codec.rs", "ydk_codec"),
     ("input/mod.rs", "DeskAction"),
@@ -1515,6 +1516,14 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "ai/swarm/keep/keeper_verdict.rs",
+        "ONE_MAKER",
+        "`keeper_verdict::combine` holds a draft with it, which swarm-keep asks",
+    ),
+    ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
+    // What of the data folder Android lends to its Files app.
+    ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
@@ -1523,8 +1532,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
-    // What of the data folder Android lends to its Files app.
-    ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     // R6.7c, the numbers a round of training is asked for with.
     ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
@@ -3497,6 +3504,10 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
+    ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
+    ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
+    ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
     ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),

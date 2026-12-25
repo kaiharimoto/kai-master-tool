@@ -101,6 +101,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
     ("neue-host/src/kept.rs", 1, "between two pictures for a guide's page, no faster than the site allows"),
+    ("neue-host/src/session_end.rs", 1, "once, for Windows to answer how its session ended, or five seconds"),
     (
         "neue-net/src/browser/mod.rs",
         2,
@@ -253,7 +254,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
-    ("wake(", "neue-android/src/handed.rs", 5, "the system handed something over"),
+    (
+        "wake(",
+        "neue-android/src/handed.rs",
+        8,
+        "the system handed something over; a network only while somebody waits for one",
+    ),
     ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),

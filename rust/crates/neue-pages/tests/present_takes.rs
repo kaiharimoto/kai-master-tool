@@ -332,7 +332,7 @@ fn the_camera_and_the_microphone_are_seen_heard_and_let_go_of() {
     assert_eq!(asked(), (vec![None], vec![None]), "the system's own, asked for once");
     // The picture, mirrored or not, in its room, and a level that is one.
     assert!(t.window.says("Made-up eye\u{2026}") && t.window.says("Made-up ear\u{2026}"), "{:?}", t.window.said());
-    assert!(t.window.said().iter().any(|said| said.ends_with(" %") && said != "0 %"), "{:?}", t.window.said());
+    t.until("a level", |t| t.window.said().iter().any(|said| said.ends_with(" %") && said != "0 %"));
     let red = t.window.picture().as_chunks::<4>().0.iter().filter(|p| p[0].abs_diff(200) < 12 && p[1] < 60).count();
     assert!(red.abs_diff(560 * 315) < 3_000, "{red}");
     // Another of each: the last is let go of first.

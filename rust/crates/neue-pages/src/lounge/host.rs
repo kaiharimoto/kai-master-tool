@@ -53,6 +53,8 @@ const AWAY_MS: i64 = 3 * 60_000;
 const ENDS_MS: i64 = 10_000;
 /// The most guests whose tokens are kept, for coming back to their decks.
 const KNOWN: usize = 200;
+/// How long the order they were last here in waits to be written.
+const STALE_MS: i64 = 60_000;
 /// Where they are kept.
 const MEMBERS: &str = "members.json";
 /// Why Ai is at no table.
@@ -132,6 +134,8 @@ pub struct LoungeHost {
     /// The rooms whose table changed since everyone was told.
     dirty: BTreeSet<String>,
     known: Vec<Known>,
+    /// Since when they stand in another order, or a name in it is another, than the file has: nothing anybody waits for.
+    stale: Option<i64>,
     /// The file of them is there and is not one this version reads: it is left as it is.
     unread: bool,
     chats: HashMap<String, VecDeque<Said>>,
@@ -221,6 +225,7 @@ impl LoungeHost {
             heard: HashMap::new(),
             dirty: BTreeSet::new(),
             known,
+            stale: None,
             unread,
             chats: HashMap::new(),
             decks: HashMap::new(),
@@ -276,6 +281,9 @@ impl LoungeHost {
 
     /// `shutdown()`: everyone told, and every room's duel kept.
     pub fn close(&mut self, around: &Around<'_>) {
+        if self.stale.is_some() {
+            self.write_known();
+        }
         let rooms: Vec<String> = self.lounge.rooms.iter().map(|r| r.id.clone()).collect();
         self.close_ai(around);
         for room in rooms {
@@ -299,6 +307,9 @@ impl LoungeHost {
 
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
     pub fn tick(&mut self, around: &Around<'_>) {
+        if self.stale.is_some_and(|since| around.now.saturating_sub(since) >= STALE_MS) {
+            self.write_known();
+        }
         let was = self.lounge.clone();
         self.change(&LoungeAsk::Tick { now: around.now });
         let late = |since: &i64| around.now.saturating_sub(*since) >= AWAY_MS;
@@ -439,7 +450,13 @@ impl LoungeHost {
         let nick = self.lounge.member(&id).map(|m| m.nick.clone()).unwrap_or_default();
         self.known.retain(|k| k.id != id);
         self.known.push(Known { id: id.clone(), nick, token: hex_text(&token) });
-        self.write_known();
+        // Someone new is written down before they are told their token. That someone is back is not worth the disk each time
+        // they say hi, as often as they like.
+        if back.is_some() {
+            self.stale = self.stale.or(Some(around.now));
+        } else {
+            self.write_known();
+        }
         self.send(session, LoungeWire::Welcome(Welcome { you: id, token, proto: lounge_wire::PROTO }));
     }
 
@@ -1058,6 +1075,7 @@ impl LoungeHost {
     }
 
     fn write_known(&mut self) {
+        self.stale = None;
         if self.unread {
             return;
         }

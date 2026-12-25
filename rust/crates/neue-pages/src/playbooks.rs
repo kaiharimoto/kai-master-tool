@@ -39,6 +39,12 @@ pub(crate) fn refs(app: &App, deck: &str) -> Vec<String> {
     entries.into_iter().flat_map(|e| e.sources).map(|s| s.ref_).collect()
 }
 
+/// What it holds of matchups.
+pub(crate) fn matchups(app: &App, deck: &str) -> Vec<Play> {
+    let entries = book(app, deck).map(|book| book.entries).unwrap_or_default();
+    entries.into_iter().filter(|e| e.kind == Kind::Matchup).collect()
+}
+
 /// `words(book)`: the playbook to be read, a heading a kind.
 fn words(book: &Playbook, name: &str) -> String {
     let mut out = format!("# Playbook \u{b7} {name}\n");

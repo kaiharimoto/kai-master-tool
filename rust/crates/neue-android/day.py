@@ -1,0 +1,829 @@
+#!/usr/bin/env python3
+"""A long day on a phone: the app used by a finger for about an hour, put away and brought back twenty times, turned, and ended by
+the system twice while it is out of sight. Said at the end, and held to: what it holds in memory at rest, before and after; that it
+draws nothing with nobody there; that nothing done, typed or half written is lost; and that out of sight it wakes for nothing.
+
+    day.py --apk <apk> <out-folder> [--rounds 20]     on the emulator or phone `adb` reaches
+    day.py --here <out-folder> [--rounds 4]           on the stand-in (examples/stand_in.rs): the script tried, nothing measured
+
+Everything in it is made up: the scene the app carries, the guide of the studio's, and a model this computer serves
+(walk-model.py). Where a thing stands is read from what the app says of its page (src/named.rs), never worked out here. What was
+kept is read from the app's own files, while it is out of sight.
+
+Writes into <out-folder>: summary.md, samples.csv (a line a round), pictures, and the app's log.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIXTURES = os.path.join(HERE, "..", "..", "..", "fixtures", "ui")
+GUIDE = "ai/guides/made-up-scene.book.json"
+STORE = "neue-rs-store.db"
+DECK = "made-up-scene"
+PORT = 8092
+
+# What is held to. The first run on an emulator says what each is; none is known before it.
+GROWS_MB = 120  # at rest at the end, over what it held at rest once it was warm
+DRAWS = 0  # frames in a minute at rest
+WAKES = 120  # times a thread of the app's woke in a minute out of sight
+TICKS = 20  # hundredths of a second of the processor in a minute out of sight
+
+
+class Gone(Exception):
+    """A step that cannot go on."""
+
+
+class Phone:
+    """What the emulator and the stand-in share: a page read as names and boxes, and pressed."""
+
+    def page(self):
+        raise NotImplementedError
+
+    def named(self, name, seconds=10):
+        """The box `name`, waited for until it stands with some height."""
+        end = time.time() + seconds
+        while True:
+            at = self.page()["boxes"].get(name)
+            if at and at[3] > at[1] and at[2] > at[0]:
+                return at
+            if time.time() > end:
+                names = " ".join(sorted(self.page()["boxes"]))
+                raise Gone(f"no {name} on the page, which has: {names[:600]}")
+            self.wait(0.5)
+
+    def stands(self, name, seconds=5):
+        try:
+            return bool(self.named(name, seconds))
+        except Gone:
+            return False
+
+    def tap(self, name, then=1.2):
+        l, t, r, b = self.named(name)
+        self.press((l + r) // 2, (t + b) // 2)
+        self.wait(then)
+
+    def drawn_to(self, name, scroller):
+        """`name` drawn into view by a finger in the box `scroller`."""
+        for _ in range(12):
+            at = self.page()["boxes"].get(name)
+            if at and at[3] - at[1] >= 60:
+                return
+            l, t, r, b = self.named(scroller)
+            x = (l + r) // 2
+            self.swipe(x, t + (b - t) * 3 // 4, x, t + (b - t) // 3)
+            self.wait(0.8)
+        raise Gone(f"{name} is not reached in {scroller}")
+
+    def more(self, name):
+        """The bar's More, and its row `name`, which may stand below the screen."""
+        self.tap("action:more")
+        name = f"menu:more:{name}"
+        for _ in range(8):
+            at = self.page()["boxes"].get(name)
+            if at and at[3] - at[1] >= 80:
+                break
+            page = self.page()
+            x = page["size"][0] * 2 // 3
+            self.swipe(x, page["size"][1] * 3 // 4, x, page["size"][1] // 4)
+            self.wait(0.8)
+        self.tap(name)
+
+
+class Emulator(Phone):
+    """The app on what `adb` reaches."""
+
+    pkg = "rs.neue.preview"
+    activity = "rs.neue.preview/.StartActivity"
+    tags = ("NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueBack NeueSave NeuePanic NeueCrash "
+            "NeueAsk NeueNet NeueScan NeueScreen NeueAi").split()
+
+    def __init__(self, out, apk):
+        self.out, self.lock = out, threading.Lock()
+        self.now = {"boxes": {}, "size": (1, 1), "form": "", "addable": [], "frames": 0, "total": 0, "viewing": ""}
+        self.part, self.said, self.model = {}, [], "http://10.0.2.2:%d/v1" % PORT
+        self.shell("settings put secure show_ime_with_hard_keyboard 1; settings put global hide_error_dialogs 1")
+        self.shell("settings put system accelerometer_rotation 0; settings put system user_rotation 0")
+        self.shell("settings put system screen_off_timeout 1800000")
+        # Batteries say what an app costs only while nothing charges them.
+        self.shell("dumpsys battery unplug; dumpsys batterystats --reset")
+        put = self.adb("install", "-r", "-g", apk)
+        if "Success" not in put:
+            raise Gone(f"not installed: {put.strip()[-300:]}")
+        self.adb("logcat", "-G", "8M")
+        self.adb("logcat", "-b", "all", "-c")
+        self.log = open(os.path.join(out, "neue.txt"), "w", encoding="utf-8")
+        self.cat = subprocess.Popen(["adb", "logcat", "-v", "tag", "-s", *self.tags], stdout=subprocess.PIPE, text=True,
+                                    encoding="utf-8", errors="replace")
+        threading.Thread(target=self.hears, daemon=True).start()
+        # Refused for good: Android asks no more, and what needs the camera has to say so.
+        self.shell(f"pm revoke {self.pkg} android.permission.CAMERA")
+        self.shell(f"pm set-permission-flags {self.pkg} android.permission.CAMERA user-set user-fixed")
+
+    def adb(self, *words, text=True, seconds=120):
+        done = subprocess.run(["adb", *words], capture_output=True, timeout=seconds)
+        return (done.stdout + done.stderr).decode("utf-8", "replace") if text else done.stdout
+
+    def shell(self, words, **more):
+        return self.adb("shell", words, **more).replace("\r", "")
+
+    def hears(self):
+        for line in self.cat.stdout:
+            self.log.write(line)
+            found = re.match(r"\w/(\w+)\s*: (?:#\d+ \S+ )?(.*)", line)
+            if found:
+                with self.lock:
+                    self.heard(found[1], found[2].rstrip())
+
+    def heard(self, tag, words):
+        if tag == "NeueStart" and "android_main:" in words:
+            self.part, self.now = {}, {**self.now, "boxes": {}}
+        if tag == "NeueFrame" and " drawn: " in words:
+            self.now["frames"] += 1
+            deck = re.search(r"deck main (\d+) extra (\d+) side (\d+);", words)
+            if deck:
+                self.now["total"] = sum(map(int, deck.groups()))
+            viewing = re.search(r"viewing (\S+);", words)
+            self.now["viewing"] = viewing[1] if viewing else ""
+        elif tag == "NeueLayout":
+            ends = re.match(r"layout (\d+) ends: form (.*?) page .*?; keyboard \d+; addable=(\S*)", words)
+            part = re.match(r"layout (\d+): (.*)", words)
+            if ends:
+                boxes = {}
+                for name, at in re.findall(r"(\S+)=(-?\d+,-?\d+,-?\d+,-?\d+)(?= |$)", self.part.pop(ends[1], "")):
+                    boxes[name] = tuple(map(int, at.split(",")))
+                size = re.search(r" page (\d+)x(\d+) at", words)
+                self.now.update(boxes=boxes, form=ends[2], size=tuple(map(int, size.groups())) if size else (1, 1),
+                                addable=[int(n) for n in ends[3].split(",") if n])
+            elif part:
+                self.part[part[1]] = self.part.get(part[1], "") + " " + part[2]
+        else:
+            self.said.append((tag, words))
+
+    def page(self):
+        with self.lock:
+            return dict(self.now)
+
+    def says(self, tag, pattern, since, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            with self.lock:
+                if any(t == tag and re.search(pattern, words) for t, words in self.said[since:]):
+                    return True
+            time.sleep(0.5)
+        return False
+
+    def mark(self):
+        with self.lock:
+            return len(self.said)
+
+    def wait(self, seconds):
+        time.sleep(seconds)
+
+    def press(self, x, y):
+        self.shell(f"input tap {x} {y}")
+
+    def double(self, x, y):
+        self.shell(f"input tap {x} {y}; sleep 0.05; input tap {x} {y}")
+
+    def swipe(self, x, y, to_x, to_y, ms=350):
+        self.shell(f"input swipe {x} {y} {to_x} {to_y} {ms}")
+
+    def types(self, words):
+        self.shell("input text '%s'" % words.replace(" ", "%s"))
+
+    def enter(self):
+        self.shell("input keyevent KEYCODE_ENTER")
+
+    def erases(self, letters):
+        self.shell("input keyevent" + " KEYCODE_DEL" * letters)
+
+    def back(self):
+        self.shell("input keyevent KEYCODE_BACK")
+
+    def home(self):
+        self.shell("input keyevent KEYCODE_HOME")
+
+    def front(self):
+        self.shell(f"am start -W -n {self.activity}")
+
+    def begins(self):
+        guide = os.path.join(FIXTURES, "reader", "guide.json")
+        self.adb("push", guide, "/data/local/tmp/guide.json")
+        self.shell(f"am start -W -n {self.activity} --ez neue.seed true --es neue.ai {self.model}")
+        if not self.stands("card:main:0", 60):
+            raise Gone("the app did not open on the scene")
+        self.shell(f"run-as {self.pkg} mkdir -p files/neue-rs-preview/ai/guides")
+        self.shell(f"run-as {self.pkg} cp /data/local/tmp/guide.json files/neue-rs-preview/{GUIDE}")
+
+    def pid(self):
+        return self.shell(f"pidof {self.pkg}").strip()
+
+    def ended(self):
+        """Ended as Android ends an app out of sight for its memory. Whether it was."""
+        self.shell(f"am kill {self.pkg}")
+        time.sleep(3)
+        return not self.pid()
+
+    def turned(self, lying):
+        self.shell(f"settings put system user_rotation {1 if lying else 0}")
+
+    def file(self, path):
+        got = subprocess.run(["adb", "exec-out", f"run-as {self.pkg} cat files/neue-rs-preview/{path} 2>/dev/null"],
+                             capture_output=True, timeout=60)
+        return got.stdout or None
+
+    def files(self, folder):
+        return self.shell(f"run-as {self.pkg} ls files/neue-rs-preview/{folder} 2>/dev/null").split()
+
+    def picture(self, name):
+        with open(os.path.join(self.out, f"{name}.png"), "wb") as to:
+            to.write(self.adb("exec-out", "screencap", "-p", text=False))
+
+    def memory(self):
+        found = re.search(r"TOTAL PSS:\s+(\d+)|TOTAL\s+(\d+)", self.shell(f"dumpsys meminfo {self.pkg}"))
+        return int(found[1] or found[2]) // 1024 if found else None
+
+    def ticks(self):
+        stat = self.shell(f"run-as {self.pkg} cat /proc/{self.pid()}/stat")
+        rest = stat.rsplit(") ", 1)[-1].split()
+        return int(rest[11]) + int(rest[12]) if len(rest) > 12 and rest[11].isdigit() else None
+
+    def woken(self):
+        """How many times each thread has woken, all told: a thread that sleeps gives the processor up once each time."""
+        said = self.shell(f"run-as {self.pkg} sh -c 'cat /proc/{self.pid()}/task/*/status'")
+        threads, name = {}, ""
+        for line in said.splitlines():
+            if line.startswith("Name:"):
+                name = line.split(":", 1)[1].strip()
+            elif line.startswith("voluntary_ctxt_switches:"):
+                threads[name] = threads.get(name, 0) + int(line.split()[-1])
+        return threads
+
+    def holds(self):
+        """What of the app's keeps the phone from sleeping, or will wake it."""
+        found = []
+        locks = self.shell("dumpsys power")
+        found += [line.strip() for line in locks.splitlines() if "WAKE_LOCK" in line and "neue" in line]
+        if "isForeground=true" in self.shell(f"dumpsys activity services {self.pkg}"):
+            found.append("a service in the foreground")
+        alarms = self.shell("dumpsys alarm")
+        found += [line.strip() for line in alarms.splitlines() if re.search(r"(RTC|ELAPSED).*" + re.escape(self.pkg), line)]
+        jobs = self.shell(f"dumpsys jobscheduler {self.pkg}")
+        found += [line.strip() for line in jobs.splitlines() if re.match(r"\s*JOB #", line) and self.pkg in line]
+        return found
+
+    def ends(self):
+        with open(os.path.join(self.out, "batterystats.txt"), "w", encoding="utf-8") as to:
+            to.write(self.shell(f"dumpsys batterystats {self.pkg}"))
+        self.shell("dumpsys battery reset")
+        with open(os.path.join(self.out, "meminfo.txt"), "w", encoding="utf-8") as to:
+            to.write(self.shell(f"dumpsys meminfo {self.pkg}"))
+        crashes = self.adb("logcat", "-d", "-b", "crash")
+        with open(os.path.join(self.out, "logcat.txt"), "w", encoding="utf-8") as to:
+            to.write(self.adb("logcat", "-d"))
+        self.cat.terminate()
+        return crashes.strip()
+
+
+class StandIn(Phone):
+    """The app over a folder on this computer, drawn on the processor."""
+
+    def __init__(self, out, _):
+        self.out, self.folder, self.model = out, tempfile.mkdtemp(prefix="neue-day-"), f"http://127.0.0.1:{PORT}/v1"
+        self.size, self.app = (1080, 2201), None
+
+    def does(self, line):
+        self.app.stdin.write(line + "\n")
+        self.app.stdin.flush()
+        said = self.app.stdout.readline().rstrip("\n")
+        if said.startswith("error") or not said:
+            raise Gone(f"{line}: {said or 'the stand-in ended'}")
+        return said
+
+    def opens(self):
+        program = os.path.join(HERE, "..", "..", "target", "debug", "examples", "stand_in")
+        errors = open(os.path.join(self.out, "neue.txt"), "a", encoding="utf-8")
+        words = [program, os.path.join(self.folder, "data"), *map(str, self.size), "2.625"]
+        self.app = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
+        if self.app.stdout.readline().strip() != "ready":
+            raise Gone("the stand-in did not open")
+
+    def begins(self):
+        scene = os.path.join(self.folder, "scene")
+        shutil.copytree(os.path.join(FIXTURES, "builder"), scene, ignore=shutil.ignore_patterns("shots", "gestures"))
+        with open(os.path.join(scene, "ai"), "w", encoding="utf-8") as to:
+            to.write(self.model)
+        self.opens()
+        os.makedirs(os.path.join(self.folder, "data", "ai", "guides"), exist_ok=True)
+        shutil.copy(os.path.join(FIXTURES, "reader", "guide.json"), os.path.join(self.folder, "data", GUIDE))
+
+    def page(self):
+        said = self.does("say")
+        boxes = {n: tuple(map(int, at.split(","))) for n, at in re.findall(r"(\S+)=(-?\d+,-?\d+,-?\d+,-?\d+)(?= |$)", said)}
+        size = re.search(r"page (\d+)x(\d+);", said)
+        deck = re.search(r"main (\d+) extra (\d+) side (\d+);", said)
+        return {
+            "boxes": boxes,
+            "form": re.match(r"form (.*?);", said)[1],
+            "size": tuple(map(int, size.groups())),
+            "frames": int(re.search(r"frames (\d+);", said)[1]),
+            "total": sum(map(int, deck.groups())),
+            "viewing": re.search(r"viewing (\S+);", said)[1],
+            "addable": json.loads(re.search(r"addable=(\[.*?\]);", said)[1]),
+        }
+
+    def mark(self):
+        return 0
+
+    def wait(self, seconds):
+        self.does(f"wait {int(seconds * 1000)}")
+
+    def press(self, x, y):
+        self.does(f"at down {x} {y}")
+        self.does(f"at up {x} {y}")
+
+    def double(self, x, y):
+        self.press(x, y)
+        self.does("wait 60")
+        self.press(x, y)
+
+    def swipe(self, x, y, to_x, to_y, ms=350):
+        self.does(f"at down {x} {y}")
+        for step in range(1, 11):
+            self.does(f"at move {x + (to_x - x) * step // 10} {y + (to_y - y) * step // 10}")
+            self.does(f"wait {ms // 10}")
+        self.does(f"at up {to_x} {to_y}")
+
+    def types(self, words):
+        self.does(f"type {words}")
+
+    def enter(self):
+        self.does("key enter")
+
+    def erases(self, letters):
+        for _ in range(letters):
+            self.does("key backspace")
+
+    def back(self):
+        self.does("back")
+
+    def home(self):
+        self.does("home")
+
+    def front(self):
+        if self.app.poll() is None:
+            self.does("front")
+        else:
+            self.opens()
+
+    def pid(self):
+        return "" if self.app.poll() is not None else str(self.app.pid)
+
+    def ended(self):
+        self.app.kill()
+        self.app.wait()
+        return True
+
+    def turned(self, lying):
+        self.does("turn %d %d" % ((self.size[1], self.size[0]) if lying else self.size))
+
+    def file(self, path):
+        try:
+            with open(os.path.join(self.folder, "data", path), "rb") as of:
+                return of.read()
+        except FileNotFoundError:
+            return None
+
+    def files(self, folder):
+        try:
+            return os.listdir(os.path.join(self.folder, "data", folder))
+        except FileNotFoundError:
+            return []
+
+    def picture(self, name):
+        self.does("picture " + os.path.abspath(os.path.join(self.out, f"{name}.png")))
+
+    def memory(self):
+        with open(f"/proc/{self.app.pid}/status", encoding="utf-8") as of:
+            return int(re.search(r"VmRSS:\s+(\d+)", of.read())[1]) // 1024
+
+    def ends(self):
+        self.app.kill()
+        shutil.rmtree(self.folder)
+        return ""
+
+
+class Day:
+    """The day, what is said of it, and what must still be there."""
+
+    def __init__(self, phone, out, rounds, here):
+        self.phone, self.out, self.rounds, self.here = phone, out, rounds, here
+        self.failed, self.away, self.began = 0, 0, time.time()
+        # What the person has done, which every look at the app's files is held to.
+        self.cards, self.asked, self.said, self.event = 70, [], [], []
+        self.summary = open(os.path.join(out, "summary.md"), "w", encoding="utf-8")
+        self.samples = open(os.path.join(out, "samples.csv"), "w", encoding="utf-8")
+        self.samples.write("round,minutes,memory_mb,frames\n")
+
+    def note(self, words):
+        print(words, flush=True)
+        self.summary.write(words + "\n")
+        self.summary.flush()
+
+    def held(self, right, words):
+        if not right:
+            self.failed += 1
+        self.note(f"- ok: {words}" if right else f"- **failed: {words}**")
+
+    def step(self, name, does):
+        """One thing done; one that cannot be is said, and the day goes on from the builder."""
+        try:
+            does()
+        except (Gone, subprocess.TimeoutExpired) as why:
+            self.held(False, f"{name}: {why}")
+            if not self.phone.pid():
+                self.phone.front()
+                self.phone.wait(5)
+            self.phone.picture("failed-%d" % self.failed)
+            self.comes_home()
+
+    def comes_home(self):
+        """The builder with nothing over it, its pool no higher than half the page."""
+        for _ in range(6):
+            if self.phone.stands("shell:go:builder", 1) and self.phone.page()["boxes"].get("shell:veil") is None:
+                self.phone.tap("shell:go:builder")
+                if self.phone.stands("card:main:0", 3):
+                    if self.phone.stands("dock:HALF", 1):
+                        self.phone.tap("dock:HALF", 0.8)
+                    return
+            self.phone.back()
+            self.phone.wait(1)
+            if not self.phone.page()["boxes"]:
+                self.phone.front()
+                self.phone.wait(3)
+
+    # What the person does.
+
+    def builds(self, n):
+        """The pool drawn up and down, a card read large, and one card more or one less in the deck."""
+        phone = self.phone
+        self.comes_home()
+        l, t, r, b = phone.named("card:pool:0")
+        x, low = (l + r) // 2, phone.page()["size"][1] * 9 // 10
+        for _ in range(3):
+            phone.swipe(x, low, x, t)
+            phone.wait(0.4)
+        for _ in range(3):
+            phone.swipe(x, t, x, low)
+            phone.wait(0.4)
+        phone.wait(1)
+        phone.tap("card:pool:0", 2)
+        if phone.page()["viewing"] == "nothing":
+            raise Gone("a tap on the pool's card did not open it large")
+        phone.back()
+        phone.wait(1)
+        phone.tap("field:search")
+        phone.types("a")
+        phone.wait(1)
+        phone.erases(1)
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+        rows = phone.page()["addable"]
+        before = phone.page()["total"]
+        name = f"card:pool:{rows[0]}" if n % 2 and rows else "card:main:0"
+        l, t, r, b = phone.named(name)
+        for _ in range(3):
+            phone.double((l + r) // 2, (t + b) // 2)
+            phone.wait(2)
+            if phone.page()["viewing"] == "nothing":
+                break
+            # Two taps too far apart for one double-tap opened it: the emulator's doing.
+            phone.back()
+            phone.wait(1)
+        wanted = before + 1 if name.startswith("card:pool") else before - 1
+        self.cards = phone.page()["total"]
+        self.held(self.cards == wanted, f"round {n}: the deck held {before} cards and holds {self.cards}")
+
+    def decks(self, n):
+        """The library, a deck looked for, and drawn up and down."""
+        phone = self.phone
+        self.comes_home()
+        phone.tap("shell:go:decks")
+        phone.tap("decks:find")
+        phone.types("de")
+        phone.wait(1)
+        if not phone.stands(f"decks:row:{DECK}"):
+            raise Gone("the deck is not found by its name")
+        phone.erases(2)
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
+    def reads(self, n):
+        """The guide opened from the builder and read through."""
+        phone = self.phone
+        self.comes_home()
+        phone.tap("action:guide", 3)
+        l, t, r, b = phone.named("scroll:dialog:reader")
+        x = (l + r) // 2
+        for _ in range(8):
+            phone.swipe(x, t + (b - t) * 4 // 5, x, t + (b - t) // 5)
+            phone.wait(0.7)
+        if n == 1:
+            phone.picture("guide")
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
+    def duels(self, n):
+        """The duel in play, a move or two on, and something said at the table."""
+        phone = self.phone
+        phone.more("duel")
+        if not phone.stands("duel:table", 4):
+            phone.tap("duel:bar:new")
+            phone.tap("duel:setup:deal", 6)
+            for seat in (0, 1):
+                phone.tap(f"duel:dice:{seat}", 6)
+            if phone.stands("duel:opening:first", 3):
+                phone.tap("duel:opening:first")
+            else:
+                raise Gone("the dice were not thrown")
+        phone.tap("duel:phase:next")
+        phone.tap("duel:phase:next")
+        phone.tap("duel:bar:command")
+        phone.types(f"say day {n} at the table")
+        phone.wait(1)
+        phone.enter()
+        phone.wait(1.5)
+        self.said.append(f"day {n} at the table")
+        if phone.stands("duel:spot:shut", 1):
+            phone.tap("duel:spot:shut")
+        if n in (1, self.rounds):
+            phone.picture(f"duel-{n}")
+        phone.tap("duel:phase:end")
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
+    def asks(self, n):
+        """Ai asked, and its answer read; in every third round the app is behind another while it answers."""
+        phone = self.phone
+        phone.tap("ai:badge", 2)
+        phone.tap("ai:box")
+        words = f"How many lanterns on day {n}"
+        phone.types(words)
+        phone.wait(1)
+        phone.tap("ai:send", 2)
+        self.asked.append(words)
+        if n % 3 == 0:
+            phone.home()
+            self.away += 1
+            phone.wait(12)
+            phone.front()
+        phone.wait(8)
+        if not phone.stands("ai:answer:28", 25):
+            raise Gone("Ai's answer is not on the page")
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
+    def prepares(self, n):
+        """An event's name written on, a word a round."""
+        phone = self.phone
+        phone.tap("shell:go:prep")
+        if not self.event:
+            phone.tap("prep:new")
+        phone.tap("prep:in:name")
+        word = f"d{n}"
+        phone.types(word)
+        phone.wait(1)
+        self.event.append(word)
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
+    def reminded(self, n):
+        """The scanner, with the camera refused for good: the app says where to allow it, and goes on."""
+        phone = self.phone
+        since = phone.mark()
+        phone.more("import")
+        phone.tap("menu:import:camera", 3)
+        # The stand-in has no camera to refuse.
+        if not self.here:
+            said = phone.says("NeueAsk", "camera: The camera could not be opened", since, 15)
+            self.held(said, f"round {n}: refused the camera, the scanner says where to allow it")
+        self.comes_home()
+
+    def turns(self, n):
+        """The phone laid down and stood up again."""
+        phone = self.phone
+        phone.turned(True)
+        phone.wait(4)
+        lying = phone.page()["form"]
+        pool = next((name for name in sorted(phone.page()["boxes"]) if name.startswith("card:pool:")), "card:main:0")
+        l, t, r, b = phone.named(pool)
+        phone.swipe((l + r) // 2, b, (l + r) // 2, t)
+        phone.wait(1)
+        phone.turned(False)
+        phone.wait(4)
+        up = phone.page()
+        self.held(lying == "phone lying down" and up["form"] == "phone upright" and up["total"] == self.cards,
+                  f"round {n}: turned, it was a {lying} and is a {up['form']} again, with {up['total']} cards")
+
+    # What is looked at.
+
+    def sessions(self):
+        out = []
+        for name in self.phone.files("ai/sessions"):
+            out.append((self.phone.file(f"ai/sessions/{name}") or b"").decode("utf-8", "replace"))
+        return out
+
+    def kept(self, when):
+        """The app out of sight: all that was done is in its files."""
+        phone = self.phone
+        with tempfile.TemporaryDirectory() as folder:
+            for end in ("", "-wal"):
+                data = phone.file(STORE + end)
+                if data:
+                    with open(os.path.join(folder, STORE + end), "wb") as to:
+                        to.write(data)
+            store = sqlite3.connect(os.path.join(folder, STORE))
+            row = store.execute("SELECT main, extra, side FROM deckEntity WHERE id = ?", (DECK,)).fetchone()
+            cards = sum(len(re.findall(r"\d+", part or "")) for part in row) if row else None
+            kept = " ".join(str(value) for (value,) in store.execute("SELECT prefValue FROM preferenceEntity"))
+            store.close()
+        duel = (phone.file("duel/current.json") or b"").decode("utf-8", "replace")
+        talks = "\n".join(self.sessions())
+        lost = [f"the deck's cards ({cards} of {self.cards})"] if cards != self.cards else []
+        lost += [f"said at the table: {words}" for words in self.said if words not in duel]
+        lost += [f"asked of Ai: {words}" for words in self.asked if words not in talks]
+        lost += [f"written in the event's name: {word}" for word in self.event if word not in kept]
+        self.held(not lost, f"{when}: " + ("lost: " + "; ".join(lost) if lost else
+                  f"{cards} cards, {len(self.said)} lines of a duel, {len(self.asked)} questions and {len(self.event)} words of an event are kept"))
+
+    def rests(self, when):
+        """A minute with nobody there, after the minute the app takes to rest."""
+        phone = self.phone
+        self.comes_home()
+        phone.wait(1 if self.here else 75)
+        before = phone.page()["frames"]
+        phone.wait(1 if self.here else 60)
+        drew = phone.page()["frames"] - before
+        memory = phone.memory()
+        if not self.here:
+            self.held(drew <= DRAWS, f"{when}: at rest it drew {drew} frames in a minute")
+        self.held(memory is not None, f"{when}: it holds {memory} MB at rest")
+        return memory
+
+    def sleeps(self, n):
+        """A minute out of sight, measured."""
+        phone = self.phone
+        if self.here:
+            return
+        phone.wait(15)
+        ticks, woken = phone.ticks(), phone.woken()
+        phone.wait(60)
+        after, times = phone.ticks(), phone.woken()
+        if ticks is None or after is None or not woken or not times:
+            self.held(False, f"round {n}: what it does out of sight could not be read")
+            return
+        used = after - ticks
+        by = {name: count - woken.get(name, 0) for name, count in times.items() if count > woken.get(name, 0)}
+        most = ", ".join(f"{name} {count}" for name, count in sorted(by.items(), key=lambda it: -it[1])[:6])
+        woke = sum(by.values())
+        self.held(used <= TICKS, f"round {n}: out of sight it took {used} hundredths of a second of the processor in a minute")
+        self.held(woke <= WAKES, f"round {n}: out of sight its threads woke {woke} times in a minute ({most or 'none'})")
+        holds = phone.holds()
+        self.held(not holds, f"round {n}: " + (f"it holds the phone awake: {'; '.join(holds)[:400]}" if holds else
+                  "no lock, alarm, job or service of it holds the phone awake"))
+
+    def leaves(self, n, ends):
+        """Half a message written, and the app put away; in two rounds the system ends it there. Back, the words are too."""
+        phone = self.phone
+        half = f"Half a question of day {n}"
+        phone.tap("ai:badge", 2)
+        if ends == "new":
+            phone.tap("ai:more")
+            phone.tap("ai:directory:row:0")
+        phone.tap("ai:box")
+        phone.types(half)
+        phone.wait(1)
+        phone.home()
+        self.away += 1
+        phone.wait(4)
+        unsent = (phone.file("ai/run/unsent.json") or b"").decode("utf-8", "replace")
+        self.held(half in unsent, f"round {n}: what was half written to Ai is kept as the app is put away")
+        self.kept(f"round {n}, out of sight")
+        if n % 5 == 0:
+            self.sleeps(n)
+        if ends:
+            self.held(phone.ended(), f"round {n}: the system ended the process out of sight")
+        phone.front()
+        phone.wait(5)
+        if ends:
+            self.held(phone.stands("card:main:0", 30) and phone.page()["total"] == self.cards,
+                      f"round {n}: opened again in a new process with {phone.page()['total']} cards")
+            if not phone.stands("ai:box", 2):
+                phone.tap("ai:badge", 2)
+            if ends == "kept":
+                # Its words wait with the conversation they were written to, the newest there is.
+                phone.tap("ai:more")
+                phone.tap("ai:directory:scope:2")
+                phone.tap("ai:directory:row:0")
+                phone.tap("ai:directory:open")
+            phone.picture(f"after-its-end-{n}")
+        phone.tap("ai:send", 10)
+        self.asked.append(half)
+        if not phone.stands("ai:answer:28", 25):
+            raise Gone("what was half written was not sent, or not answered")
+        found = any(half in talk for talk in self.sessions())
+        self.held(found, f"round {n}: what was half written is sent whole" + (" by the process after" if ends else ""))
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
+    def lives(self):
+        phone = self.phone
+        phone.begins()
+        phone.wait(3)
+        self.held(phone.stands("card:main:0", 60), "opened on the made-up scene")
+        phone.picture("begins")
+        if not self.here:
+            # Kept upright until More's Rotate says otherwise twice: Landscape, then Auto, which follows the phone.
+            self.step("Rotate", lambda: (phone.more("rotate"), phone.wait(3), phone.more("rotate"), phone.wait(3)))
+        warm = None
+        # Ended early, so that the rest of the day is one process's: what it holds is read once that has done two rounds.
+        first, last = min(3, self.rounds // 2), min(5, self.rounds - 1)
+        for n in range(1, self.rounds + 1):
+            self.note(f"\n### Round {n}, at {(time.time() - self.began) / 60:.0f} minutes\n")
+            self.step("the builder", lambda n=n: self.builds(n))
+            self.step("the library", lambda n=n: self.decks(n))
+            self.step("the guide", lambda n=n: self.reads(n))
+            self.step("a duel", lambda n=n: self.duels(n))
+            self.step("Ai", lambda n=n: self.asks(n))
+            self.step("Prep", lambda n=n: self.prepares(n))
+            if n % 4 == 1:
+                self.step("the scanner", lambda n=n: self.reminded(n))
+            if n % 4 == 2:
+                self.step("the turn", lambda n=n: self.turns(n))
+            self.step("away", lambda n=n: self.leaves(n, {first: "new", last: "kept"}.get(n)))
+            page = phone.page()
+            self.samples.write(f"{n},{(time.time() - self.began) / 60:.1f},{phone.memory()},{page['frames']}\n")
+            self.samples.flush()
+            if n == min(last + 2, self.rounds):
+                warm = self.rests("once warm")
+        end = self.rests("after the day")
+        phone.picture("ends")
+        phone.home()
+        phone.wait(4)
+        self.kept("the day's end")
+        self.note(f"\n### The day\n\n- {(time.time() - self.began) / 60:.0f} minutes; put away {self.away} times")
+        self.held(self.away >= self.rounds, f"put away and brought back {self.away} times")
+        if warm and end:
+            self.held(self.here or end - warm <= GROWS_MB, f"it held {warm} MB at rest once warm, and {end} MB after the day")
+        crashes = phone.ends()
+        self.held(not crashes, "nothing crashed" if not crashes else f"the crash buffer: {crashes[:600]}")
+
+
+def main():
+    asked = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    asked.add_argument("out")
+    asked.add_argument("--apk")
+    asked.add_argument("--here", action="store_true")
+    asked.add_argument("--rounds", type=int, default=20)
+    given = asked.parse_args()
+    if given.here == bool(given.apk):
+        asked.error("one of --apk and --here")
+    os.makedirs(given.out, exist_ok=True)
+    heard = os.path.join(given.out, "model.txt")
+    seconds = "2" if given.here else "8"
+    model = subprocess.Popen([sys.executable, os.path.join(HERE, "walk-model.py"), str(PORT), seconds, heard])
+    try:
+        phone = (StandIn if given.here else Emulator)(given.out, given.apk)
+        day = Day(phone, given.out, given.rounds, given.here)
+        day.note("## A long day on a phone, in the Rust app\n")
+        day.lives()
+    finally:
+        model.kill()
+    day.note(f"\n{day.failed} failed." if day.failed else "\nAll of it held.")
+    day.summary.close()
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.path.join(given.out, "summary.md"), encoding="utf-8") as of, \
+                open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as to:
+            to.write(of.read())
+    sys.exit(1 if day.failed else 0)
+
+
+if __name__ == "__main__":
+    main()

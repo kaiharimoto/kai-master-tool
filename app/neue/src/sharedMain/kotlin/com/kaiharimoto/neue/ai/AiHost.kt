@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.code.AgentRecipe
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
@@ -131,7 +132,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private val webs get() = h.webs
     private val index get() = state.index
 
-    private class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList(), val outside: Boolean = false)
+    private data class Answer(val content: String, val summary: String, val isError: Boolean = false, val pictures: List<Part.Image> = emptyList(), val outside: Boolean = false)
 
     private fun ok(content: String, summary: String) = Answer(content, summary)
     private fun ok(content: JsonElement, summary: String) = Answer(content.toString(), summary)
@@ -209,6 +210,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } catch (t: Throwable) {
                 fail("${spec.name} failed: ${t.message ?: t::class.simpleName}")
             }
+            var waits = ""
             // A program's output is outside words whether or not it ended well.
             if (answer.outside) withContext(Dispatchers.IO) { ai.crews.reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, input))) }
             if (!answer.isError) withContext(Dispatchers.IO) {
@@ -219,10 +221,10 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                 if (spec.name in REPORTS) {
                     reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
                 }
-                if (spec.name in Taint.KNOWLEDGE_READS) reviews.launder(agent.crew, agent.task)
+                reach(spec.name, input, agent.crew)?.let { waits = reviews.launder(agent.crew, agent.task, it) }
                 if (before.isNotEmpty()) reviews.wrote(agent, spec.name, answer.summary, before, book)
             }
-            return result(call, answer)
+            return result(call, answer.copy(content = waits + answer.content))
         }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).
         // A course study's calls are not the panel's: one at work while the person duels keeps its own (B454).
@@ -298,11 +300,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         ai.activity(Part.Activity(spec.name, answer.summary, answer.isError))
         // What a call the operator made reads (inside desk_ai_tool, a helper it ran) goes to Claude, never into the panel's
         // conversation: it taints nothing there (the review of S5).
-        if ((!answer.isError || answer.outside) && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input, answer.outside) }
+        val waits = if ((!answer.isError || answer.outside) && currentCoroutineContext()[OperatorRun] == null) {
+            ai.session?.id?.let { rootRead(it, spec.name, call.input, answer.outside) }.orEmpty()
+        } else ""
         if (!answer.isError && before.isNotEmpty() && conversation != null) {
             withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before, book) }
         }
-        return result(call, answer)
+        return result(call, answer.copy(content = waits + answer.content))
     }
 
     /** Where `reader_guide` leaves what it wrote, for the review of a write on [needs]; null for a call that is not reviewed. */
@@ -313,18 +317,27 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     /**
      * The root's taint (REDTEAM X2, S5): the panel's conversation is a crew's root, a task like its agents — tainted by what it
      * read from outside, by the reports of agents it read, and by knowledge a tainted write left waiting. What it starts, the
-     * notes it sends and its word to Claude carry those sources. Kept beside its crew's (`outside.json`, under "root").
+     * notes it sends and its word to Claude carry those sources. Kept beside its crew's (`outside.json`, under "root"). What
+     * the answer is to say of a write it read that waits, or nothing.
      */
-    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject, outside: Boolean) {
-        if (!ai.crews.here) return
-        withContext(Dispatchers.IO) {
+    private suspend fun rootRead(conversation: String, tool: String, input: JsonObject, outside: Boolean): String {
+        if (!ai.crews.here) return ""
+        val reach = reach(tool, input, conversation)
+        return withContext(Dispatchers.IO) {
             val reviews = ai.crews.reviews
             if (outside || Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
             if (tool in REPORTS && ai.crews.has(conversation)) {
                 reviews.inherit(conversation, CrewEntry.ROOT, ai.crews.of(conversation).snapshot().children(CrewEntry.ROOT).map { it.id })
             }
-            if (tool in Taint.KNOWLEDGE_READS) reviews.launder(conversation, CrewEntry.ROOT)
+            reach?.let { reviews.launder(conversation, CrewEntry.ROOT, it) }.orEmpty()
         }
+    }
+
+    /** What of Ai's knowledge [tool] gave, or null: a deck not named may be the conversation's, the builder's or the one Ai plays, a swarm unit's any. */
+    private fun reach(tool: String, input: JsonObject, conversation: String): KnowledgeReach? {
+        val decks = if (conversation.startsWith(Swarms.PREFIX)) emptySet() else setOfNotNull(pinned?.deckId, state.deckId, learningDeck(null))
+        val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id
+        return KnowledgeReach.of(tool, input, decks, web)
     }
 
     private fun result(call: Part.ToolUse, a: Answer) = Part.ToolResult(call.id, call.name, a.content, a.isError, a.summary, pictures = a.pictures)

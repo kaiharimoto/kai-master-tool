@@ -322,9 +322,18 @@ fn nothing_is_told_before_the_passcode() {
         (cards.status, cards.header("Content-Encoding"), unpacked(&cards.body)),
         (200, Some("gzip"), b"[0]".to_vec())
     );
+    // Unchanged, they are not sent again; and never told of to who is not let in.
+    let tag = cards.header("ETag").expect("a tag");
+    let again = get(port, "/cards.json", &[mine[0], ("If-None-Match", tag)]);
+    assert_eq!((again.status, again.body.len()), (304, 0));
+    // A tunnel may say the tag weakly, or among others; one that only looks like it is another.
+    for (asks, status) in [(format!("W/{tag}"), 304), (format!("\"x\", W/{tag}"), 304), (format!("X/{tag}"), 200)] {
+        assert_eq!(get(port, "/cards.json", &[mine[0], ("If-None-Match", &asks)]).status, status, "{asks}");
+    }
+    assert_eq!(get(port, "/cards.json", &[("If-None-Match", tag)]).status, 401);
     // Packed once for what they are, and anew when they change.
     house.cards.store(7, Ordering::SeqCst);
-    assert_eq!(unpacked(&get(port, "/cards.json", &mine).body), b"[7]");
+    assert_eq!(unpacked(&get(port, "/cards.json", &[mine[0], ("If-None-Match", tag)]).body), b"[7]");
 }
 
 /// What a browser makes of a packed body, its header and its two sums read too.

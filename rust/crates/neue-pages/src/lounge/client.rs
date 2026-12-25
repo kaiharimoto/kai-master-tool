@@ -69,6 +69,12 @@ impl Client {
         self.room()?.leaving(self.me.as_deref()?)
     }
 
+    /// The room where this member sits in a duel, or between a match's games: a seat that waits for them.
+    pub(crate) fn dueling(&self) -> Option<String> {
+        let room = self.room().filter(|room| room.playing || room.siding())?;
+        room.seated(self.me.as_deref()?).map(|_| room.id.clone())
+    }
+
     /// Something asked of the Lounge.
     pub fn ask(&mut self, wire: LoungeWire) {
         self.asks.push(wire);

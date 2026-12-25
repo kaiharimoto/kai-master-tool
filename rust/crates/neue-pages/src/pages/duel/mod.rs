@@ -233,6 +233,7 @@ impl Duel {
     /// Something done to the table with the page's own hands, and what follows from it said and set right.
     fn on_table<R>(&mut self, app: &mut App, does: impl FnOnce(&mut Self, &mut App, &mut Duels) -> R) -> R {
         app.with(|duels: &mut Duels, app| {
+            duels.finds_the_voice(app);
             let answer = does(self, app, duels);
             self.after(app, duels);
             answer
@@ -256,9 +257,6 @@ impl Duel {
         words.extend(duels.problem.take());
         if !words.is_empty() {
             app.note(words.join(" "));
-        }
-        if let Some(what) = duels.later.take() {
-            app.missing(what);
         }
         // The box has the keys while it is open.
         if duels.spot.open.is_some() {
@@ -897,7 +895,7 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
-        let mut changed = log::follow(app, drawn, &mut self.read);
+        let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));

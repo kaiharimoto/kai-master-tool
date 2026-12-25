@@ -1,6 +1,5 @@
 //! What the World's parts are drawn from, and what several of them are made of.
 
-use neue_core::ai::avatar::expression::Expression;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_grid;
@@ -10,7 +9,7 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::World;
-use crate::ai_face;
+use crate::ai::face;
 use crate::parts;
 use crate::shell::App;
 use crate::world::Worlds;
@@ -84,13 +83,9 @@ impl View<'_> {
         self.kit.action(words, style).outside(vec![self.kit.flush_start(), Modifier::Press(press)])
     }
 
-    /// `AiMark`: Ai's face `dp` wide, still. In Chessy's time its room alone: her line there is drawn with the names (R7.8e).
+    /// `AiMark`: Ai's face `dp` wide, still, or Chessy's emoticon.
     pub(super) fn mark(&self, dp: f32) -> Node {
-        let side = self.px(dp);
-        let ai = &self.app.settings().ai;
-        let chessy = ai.persona == "chessy";
-        let face = if chessy { Node::space() } else { ai_face::mark(self.kit, dp, Expression::Idle, &ai.name) };
-        face.outside(vec![Modifier::Named("world:mark".into()), Modifier::Width(side), Modifier::Height(side)])
+        face::mark(self.kit, self.app, dp, self.app.assistant()).outside(vec![Modifier::Named("world:mark".into())])
     }
 
     /// A line to write on called `name`, `placeholder` while it says nothing.

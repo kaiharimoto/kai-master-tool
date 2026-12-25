@@ -70,6 +70,27 @@ impl Files {
         format!("{}/{rel}", self.dir)
     }
 
+    /// A file's words, none where there is no file; why it could not be read.
+    fn looked_at(&self, rel: &str) -> Result<Option<String>, String> {
+        let file = self.of(rel);
+        if !self.root.file_path(&file).is_ok_and(|path| path.exists()) {
+            return Ok(None);
+        }
+        let bytes = self.root.read(&file).map_err(|why| format!("{rel} could not be read: {why}"))?;
+        Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    /// A file written; why it could not be.
+    fn keeps(&self, rel: &str, text: &str) -> Result<(), String> {
+        if self.gone.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let file = self.of(rel);
+        let folder = file.rsplit_once('/').map_or(&*self.dir, |(folder, _)| folder);
+        let written = self.root.create_dir(folder).and_then(|()| self.root.write(&file, text.as_bytes()));
+        written.map_err(|why| format!("{rel} could not be written: {why}"))
+    }
+
     /// What the trainer wrote as it stopped, after the deck was deleted.
     fn gone_with_the_deck(&self) {
         if !self.gone.load(Ordering::SeqCst) {
@@ -81,24 +102,14 @@ impl Files {
     }
 }
 
+/// On a round's own thread, where what cannot be read or written ends the round and is said.
 impl TrainStore for Files {
     fn read(&self, rel: &str) -> Option<String> {
-        let file = self.of(rel);
-        if !self.root.file_path(&file).is_ok_and(|path| path.exists()) {
-            return None;
-        }
-        let bytes = self.root.read(&file).unwrap_or_else(|why| panic!("{rel} could not be read: {why}"));
-        Some(String::from_utf8_lossy(&bytes).into_owned())
+        self.looked_at(rel).unwrap_or_else(|why| panic!("{why}"))
     }
 
     fn write(&self, rel: &str, text: &str) {
-        if self.gone.load(Ordering::SeqCst) {
-            return;
-        }
-        let file = self.of(rel);
-        let folder = file.rsplit_once('/').map_or(&*self.dir, |(folder, _)| folder);
-        let written = self.root.create_dir(folder).and_then(|()| self.root.write(&file, text.as_bytes()));
-        written.unwrap_or_else(|why| panic!("{rel} could not be written: {why}"));
+        self.keeps(rel, text).unwrap_or_else(|why| panic!("{why}"));
     }
 
     fn delete(&self, rel: &str) {
@@ -508,15 +519,26 @@ impl Training {
 
     /// `tune(config, by, why)`: the next round's settings, inside their bounds, as `by` gave them; the batch and the minutes stay
     /// the plan's. None while a round runs, whose own the file is until it stops, or where it does not read.
-    pub(crate) fn tune(&mut self, app: &App, config: &TrainConfig, by: &str, why: &str) -> Option<TrainConfig> {
-        let (id, root) = (app.builder.deck_id.as_ref()?, app.folder.as_ref()?);
+    ///
+    /// # Errors
+    ///
+    /// Its file could not be read or written, in words.
+    pub(crate) fn tune(
+        &mut self,
+        app: &App,
+        config: &TrainConfig,
+        by: &str,
+        why: &str,
+    ) -> Result<Option<TrainConfig>, String> {
+        let Some((id, root)) = app.builder.deck_id.as_ref().zip(app.folder.as_ref()) else { return Ok(None) };
         if self.running() {
-            return None;
+            return Ok(None);
         }
         let files = Files { root: root.clone(), dir: folder(id), gone: Arc::default() };
-        let base = match files.read(STATE) {
+        let base = match files.looked_at(STATE)?.map(|text| train_loop::decode_state(&text)) {
             None => TrainState::new(id),
-            Some(text) => train_loop::decode_state(&text)?,
+            Some(Some(state)) => state,
+            Some(None) => return Ok(None),
         };
         let config = config.bounded();
         let why = if kotlin::is_blank(why) { String::new() } else { format!(" ({why})") };
@@ -525,11 +547,12 @@ impl Training {
             &format!("Set the training{why}: {}", config.json()),
             now(),
         );
-        files.write(STATE, &next.encode().ok()?);
+        let text = next.encode().map_err(|why| format!("{why:?}"))?;
+        files.keeps(STATE, &text)?;
         if self.deck_id.as_ref() == Some(id) {
             self.state = next;
         }
-        Some(config)
+        Ok(Some(config))
     }
 
     /// The round was asked to pause and has not yet.

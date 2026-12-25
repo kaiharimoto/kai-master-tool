@@ -173,19 +173,6 @@ impl Duels {
         self.net.peer = Some(name.to_string());
     }
 
-    /// `leaving`: what this player is asked, once they pressed Leave and until they answer.
-    pub fn leaving(&self) -> Option<&'static str> {
-        self.net.room.as_ref().filter(|room| room.asked)?.asks_first
-    }
-
-    /// `answerLeaving(yes)`: the table left, or stayed at.
-    pub(super) fn answers_leaving(&mut self, yes: bool) {
-        let Some(room) = self.net.room.as_mut() else { return };
-        if std::mem::take(&mut room.asked) && yes {
-            room.goes();
-        }
-    }
-
     /// The room's conversation with Ai as the Lounge has it now; none where Ai is not let in.
     pub(crate) fn room_talks(&mut self, talk: Option<Talk>) {
         if let Some(room) = self.net.room.as_mut() {
@@ -209,6 +196,19 @@ impl Duels {
         let Some(room) = self.net.room.as_mut().filter(|room| room.talk.is_some()) else { return false };
         room.asks.push(LoungeWire::AskAi(AskAi { text: kotlin::trim(text).to_string(), private }));
         true
+    }
+
+    /// `leaving`: what this player is asked, once they pressed Leave and until they answer.
+    pub fn leaving(&self) -> Option<&'static str> {
+        self.net.room.as_ref().filter(|room| room.asked)?.asks_first
+    }
+
+    /// `answerLeaving(yes)`: the table left, or stayed at.
+    pub(super) fn answers_leaving(&mut self, yes: bool) {
+        let Some(room) = self.net.room.as_mut() else { return };
+        if std::mem::take(&mut room.asked) && yes {
+            room.goes();
+        }
     }
 
     /// What the room's table sent.

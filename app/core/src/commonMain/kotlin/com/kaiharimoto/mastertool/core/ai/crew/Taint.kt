@@ -20,7 +20,8 @@ object Taint {
 
     /**
      * Reads of a deck's knowledge (the red team): while a tainted write waits for the person's Keep, a task that reads the
-     * knowledge it went into takes on its sources — so a tainted write is never laundered through a clean reader.
+     * knowledge it went into takes on its sources, whichever conversation wrote it ([KnowledgeReach]) — so a tainted write is
+     * never laundered through a clean reader.
      */
     val KNOWLEDGE_READS: Set<String> = setOf("playbook_read", "playbook_search", "memory_read", "brain_read", "brain_search", "recall", "reader_guide")
 
@@ -32,6 +33,10 @@ object Taint {
      * what it held is not known. Where a conversation began is another value ([Unwatched]), read by Claude at the desk alone.
      */
     const val UNREADABLE = "unknown: its record of outside reads could not be read"
+
+    /** The same of [conversation]'s record of writes that wait for a Keep: what waits in what was read is not known. */
+    fun unreadableWaiting(conversation: String): String =
+        "unknown: the record of what waits for a Keep in the conversation ${OneLine.of(conversation, 60)} could not be read"
 
     /**
      * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app. Fails closed

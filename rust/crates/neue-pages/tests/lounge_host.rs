@@ -660,6 +660,32 @@ fn guests_without_a_deck_make_room_and_the_list_never_grows_without_end() {
     assert!(file.contains("Keeps"));
 }
 
+/// Someone new is written down at once; that someone is back is not written each time they say so.
+#[test]
+fn saying_hi_again_and_again_does_not_write_the_list_each_time() {
+    let mut l = Lounge::new();
+    let (ash, token) = l.joins(1, "Ash");
+    l.joins(2, "Mira");
+    let file = |l: &Lounge| String::from_utf8(l.root.read("lounge/members.json").unwrap()).unwrap();
+    let new = file(&l);
+    assert!(new.contains("Ash") && new.contains("Mira"));
+    l.root.write("lounge/members.json", b"[]").unwrap();
+    for nick in ["Ash", "Ashes", "Ash", "Cinder"] {
+        assert_eq!(l.back(1, nick, Some(&token)).0, ash);
+    }
+    assert_eq!(file(&l), "[]", "nothing was written");
+    l.wait(70);
+    let kept = file(&l);
+    assert!(kept.contains("Cinder") && !kept.contains("Ash"), "{kept}");
+    assert!(kept.find("Mira") < kept.find("Cinder"), "the last here stands last");
+    // And as it closes, what waits is written.
+    l.back(2, "Moss", None);
+    l.root.write("lounge/members.json", b"[]").unwrap();
+    l.back(1, "Ember", Some(&token));
+    l.with(LoungeHost::close);
+    assert!(file(&l).contains("Ember"));
+}
+
 // ---- decks
 
 #[test]

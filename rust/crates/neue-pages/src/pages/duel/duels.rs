@@ -269,8 +269,6 @@ pub struct Duels {
     pub effects: Effects,
     /// The Shortcut window and what it asks.
     pub choice: Part,
-    /// Something asked for that is not in this version yet: the page says so.
-    pub later: Option<&'static str>,
     /// The opening's group in the log: its steps are one gesture.
     pub(super) auto_group: Option<i32>,
     /// A step of a turn's opening is being made.
@@ -315,9 +313,6 @@ impl Held for Duels {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
         duels.saves = Saves::new(app.builder.away.clone());
         duels.effects = Effects::new(app.folder.clone());
-        if let Some(ear) = super::ear::of(app) {
-            duels.voice.given(ear);
-        }
         match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
@@ -441,7 +436,6 @@ impl Duels {
             effects: Effects::default(),
             voice: Voice::default(),
             choice: Part::default(),
-            later: None,
             auto_group: None,
             auto_acting: false,
             auto_turn: None,
@@ -1129,7 +1123,7 @@ impl Duels {
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
-        went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
+        went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review() | self.hear_the_library()
     }
 
     /// When something that stands only for a moment goes next, on the wall's clock.

@@ -22,6 +22,8 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
+use crate::ends::{Carries as _, Ends};
+
 /// `DuelLink.MAX`: the longest a message may be.
 pub const MAX: usize = 8 * 1024 * 1024;
 /// How long a table is looked for.
@@ -152,6 +154,7 @@ fn write(to: &mut impl Write, message: &str) -> io::Result<()> {
 struct Closing {
     closed: Arc<AtomicBool>,
     socket: TcpStream,
+    ends: Ends,
     says: Sender<String>,
     gone: std::sync::mpsc::Receiver<()>,
 }
@@ -161,19 +164,17 @@ impl Closing {
     fn close(self) {
         self.closed.store(true, Ordering::SeqCst);
         drop(self.says);
-        let (gone, socket) = (self.gone, self.socket);
-        let spare = socket.try_clone();
-        let ends = move || {
+        let (gone, socket, ends) = (self.gone, self.socket, self.ends);
+        let spare = ends.clone();
+        let last = move || {
             if !matches!(gone.recv_timeout(LAST_WORDS), Err(RecvTimeoutError::Timeout)) {
                 // The other side reads to the end of what was sent before it hears of the end.
                 let _ = socket.shutdown(Shutdown::Write);
             }
-            let _ = socket.shutdown(Shutdown::Both);
+            ends.shut();
         };
-        if named("a link's end", ends).is_err()
-            && let Ok(socket) = spare
-        {
-            let _ = socket.shutdown(Shutdown::Both);
+        if named("a link's end", last).is_err() {
+            spare.shut();
         }
     }
 }
@@ -183,7 +184,8 @@ impl Closing {
 pub fn talk(socket: Socket, mut hears: Hears) -> Result<Says, String> {
     let socket = *socket.downcast::<TcpStream>().map_err(|_| "that is no connection".to_string())?;
     let copy = |socket: &TcpStream| socket.try_clone().map_err(|why| why.to_string());
-    let (reads, writes, fails) = (copy(&socket)?, copy(&socket)?, copy(&socket)?);
+    let (writes, ends) = (copy(&socket)?, Ends::of(copy(&socket)?, None));
+    let (reads, fails) = (ends.clone(), ends.clone());
     let closed = Arc::new(AtomicBool::new(false));
     let (says, said) = channel::<String>();
     let (wrote, gone) = channel::<()>();
@@ -209,16 +211,16 @@ pub fn talk(socket: Socket, mut hears: Hears) -> Result<Says, String> {
         for message in said {
             // A write that failed ends the link: the socket closes, so what hears it wakes and says so.
             if write(&mut to, &message).is_err() {
-                let _ = fails.shutdown(Shutdown::Both);
+                fails.shut();
                 return;
             }
         }
     };
     if let Err(why) = named("what a link says", write_all) {
-        let _ = socket.shutdown(Shutdown::Both);
+        ends.shut();
         return Err(why);
     }
-    let link = Link(std::cell::RefCell::new(Some(Closing { closed, socket, says, gone })));
+    let link = Link(std::cell::RefCell::new(Some(Closing { closed, socket, ends, says, gone })));
     Ok(Box::new(move |message| link.say(message)))
 }
 
