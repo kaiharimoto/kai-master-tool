@@ -4,12 +4,27 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.WorldHost
+import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
+import com.kaiharimoto.mastertool.core.world.desk.Desk
+import com.kaiharimoto.mastertool.core.world.desk.DeskCodec
+import com.kaiharimoto.mastertool.core.world.desk.DeskOp
+import com.kaiharimoto.mastertool.core.world.desk.DeskWindow
+import com.kaiharimoto.mastertool.core.world.desk.Frame
 import com.kaiharimoto.neue.ai.AiFiles
 import com.kaiharimoto.neue.ai.AiHost
 import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.world.library.WorldLibrary
+import java.io.File
+import java.lang.reflect.Proxy
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,14 +34,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
-import java.io.File
-import java.lang.reflect.Proxy
-import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /** What the Rust app had right and this one had not (`docs/rust/BUGS.md`), each held as it is told there. */
 class MendedAlikeTest {
@@ -87,6 +94,49 @@ class MendedAlikeTest {
         until { h.lounge.client!!.decks.map { it.name } == listOf("Lanterns") }
         main { h.lounge.closeLounge() }
         until { !h.lounge.open }
+    }
+
+    /** B141: no key of Shootout's page is heard under the dialog that writes into the guide. */
+    @Test
+    fun aPagesKeysAreNotHeardUnderItsDialog() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        main {
+            h.shootout
+            assertFalse(h.deskContext().overlayOpen)
+            h.shootout.deckReading.writeUp = emptyList()
+            assertTrue(h.deskContext().overlayOpen)
+        }
+    }
+
+    /** B125: a line at the table names a card only to eyes that see it. */
+    @Test
+    fun aLineAtTheTableNamesNoCardItsEyesDoNotSee() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val card = h.builder.index.cards.first { !it.isExtraDeck }
+        main {
+            h.duel.useIndex(h.builder.index)
+            h.duel.start(DuelHeader("eyes", 3, List(2) { SeatSetup("Seat $it", List(40) { card.id.value }) }))
+            val s = h.duel.game!!.state
+            h.duel.eyes = DuelFocus.Eyes(setOf(0), 0L, 0)
+            assertEquals(card.name, h.duel.nameShown(s, s.seats[0].hand.first()))
+            assertEquals("a face-down card", h.duel.nameShown(s, s.seats[1].hand.first()))
+        }
+    }
+
+    /** B138: a window kept with a size no window has stays where it is, and the page goes on. */
+    @Test
+    fun aWindowOfNoSizeIsNotDragged() {
+        val dir = Files.createTempDirectory("window").toFile()
+        val app = BuiltInApp.TERMINAL.id
+        File(dir, DeskCodec.FILE).writeText(DeskCodec.encode(Desk(windows = listOf(DeskWindow(app, frame = Frame(0.1, 0.1, -3.0, 0.5))))))
+        val worlds = Worlds(Files.createTempDirectory("window-worlds").toFile())
+        main {
+            worlds.desk.load(dir)
+            val kept = worlds.desk.desk
+            assertEquals(app, kept.windows.single().app)
+            worlds.desk.apply(DeskOp.Drag(app, 5.0, 5.0))
+            assertEquals(kept, worlds.desk.desk)
+        }
     }
 
     /** B656: Stop lets go of a study at once, and another can run. */

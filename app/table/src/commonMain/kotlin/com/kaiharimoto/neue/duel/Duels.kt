@@ -44,6 +44,7 @@ import com.kaiharimoto.mastertool.core.duel.net.Line
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
+import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -164,6 +165,9 @@ class Duels(val store: DuelStore) {
     var pickedShown by focusPart::pickedShown
     /** Whether the person is shown [uid]'s face now ([DuelSeats.shown]): what a verb, a menu and a carried card's words go by. */
     fun shows(uid: Int): Boolean = shown?.state?.let { DuelSeats.shown(it, uid, eyes.viewers, strip) } ?: true
+
+    /** [uid] by its name where the eyes at the table see it, and no more than what it is where they do not (B125). */
+    fun nameShown(s: DuelState, uid: Int): String? = s.cards[uid]?.let { if (shows(uid)) catalog.nameOf(it) else "a face-down card" }
     /** Whether [uid]'s default is read as it is: a card shown, or one of their own Deck ([DuelSeats.ownDeck]), whose default is by its place. */
     fun reads(uid: Int): Boolean = shows(uid) || ownDeck(uid)
     fun ownDeck(uid: Int): Boolean = shown?.state?.let { DuelSeats.ownDeck(it, uid, eyes.viewers) } == true

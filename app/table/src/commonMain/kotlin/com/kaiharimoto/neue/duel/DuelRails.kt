@@ -163,7 +163,7 @@ private fun InspectedWords(duels: Duels, game: DuelGame, uid: Int, sees: Boolean
             Label("Materials · ${inst.under.size}")
             inst.under.forEach { m ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Words(duels.catalog.nameOf(s.cards.getValue(m)), Modifier.weight(1f), maxLines = 2)
+                    Words(duels.nameShown(s, m).orEmpty(), Modifier.weight(1f), maxLines = 2)
                     VerbChip("Detach") { duels.verb(m, DuelVerb.DETACH) }
                 }
             }

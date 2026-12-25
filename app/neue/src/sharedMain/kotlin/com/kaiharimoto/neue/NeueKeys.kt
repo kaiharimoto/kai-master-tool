@@ -151,7 +151,7 @@ fun NeueHolders.deskContext() = DeskContext(
     textInputFocused = textFocus.any || builder.textInputFocused || neue.searchFocused,
     searchFocused = neue.searchFocused,
     overlayOpen = neue.overlayOpen || overlays.isOpen || builder.editingGoal != null || updates.dialogOpen ||
-        (shootoutStarted && shootout.behind != null),
+        (shootoutStarted && (shootout.behind != null || shootout.deckReading.writeUp != null)),
     onBuilder = neue.page == Page.BUILDER && present.playing == null,
     ai = neue.prefs.ai.enabled,
     onPresent = neue.page == Page.PRESENT,

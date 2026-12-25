@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.world
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.floor
 
 /**
  * Ai World (1.0.97, kai: "a free environment to build using coding tools … that the user can see and watch live"):
@@ -169,12 +170,21 @@ object WorldCanvas {
 
     /** The first slot no board covers. */
     fun free(boards: List<Board>): Pair<Double, Double> {
-        var n = 0
-        while (true) {
-            val (x, y) = slot(n)
-            if (boards.none { overlaps(it, x, y) }) return x to y
-            n++
+        // A column's first free row is found past the foot of whatever covers it, however far down that is (B138).
+        var best: Pair<Double, Int>? = null
+        for (column in 0 until COLUMNS) {
+            val x = slot(column).first
+            var row = 0.0
+            while (row < (best?.first ?: Double.MAX_VALUE)) {
+                val foot = boards.filter { overlaps(it, x, row * (HEIGHT + GAP)) }.maxOfOrNull { it.y + it.h }
+                if (foot == null) {
+                    best = row to column
+                    break
+                }
+                row = maxOf(row + 1, floor(foot / (HEIGHT + GAP)), row * (1 + 1e-12))
+            }
         }
+        return best?.let { (row, column) -> slot(column).first to row * (HEIGHT + GAP) } ?: slot(0)
     }
 
     private fun overlaps(b: Board, x: Double, y: Double): Boolean =

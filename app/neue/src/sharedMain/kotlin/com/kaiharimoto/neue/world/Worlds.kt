@@ -772,6 +772,7 @@ class Worlds(val dir: File) {
             val h = hostIn(w)
             // A study is one long sum that never looks up: once Stop is pressed it is let go of, and what it comes to is nobody's (B656).
             val sum = scope.async(Dispatchers.Default) { runCatching { Instruments.run(name, args, h) } }
+            // not ambient: looks whether Stop was pressed, only while a study runs
             while (!sum.isCompleted) {
                 if (stopAsked) {
                     line(TermLine.Kind.ERR, "Stopped.")
