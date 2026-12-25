@@ -106,6 +106,29 @@ fn one_is_made_by_itself_before_a_new_version_and_once_a_week() {
     assert_eq!(reasons(&window), ["Weekly"]);
 }
 
+/// B116: it failed without a word, and the version was marked as backed up, so it was never tried again.
+#[test]
+fn one_that_cannot_be_made_before_a_new_version_says_so_and_is_tried_again() {
+    let mut window = desk();
+    opened(&mut window, "0.4.0");
+    later(60_000);
+    // A folder with something in it stands where the backup goes, which no system lets a file replace.
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let in_the_way = "backups/2026-12-21 2256 Before 0.5.0 from 0.4.0.nmtbackup";
+    root.create_dir(in_the_way).expect("made");
+    root.write(&format!("{in_the_way}/held"), b"x").expect("written");
+    opened(&mut window, "0.5.0");
+    let said = note(&window);
+    assert!(said.starts_with("A backup could not be made: "), "{said}");
+    assert!(said.ends_with(". Neue tries again when it next opens"), "{said}");
+    assert_eq!(root.read("backups/last-version.txt").expect("there"), b"0.4.0", "this version is not marked");
+
+    root.rename(in_the_way, "backups/aside").expect("out of the way");
+    opened(&mut window, "0.5.0");
+    assert_eq!(reasons(&window), ["Before 0.5.0 (from 0.4.0)", "Before 0.4.0"]);
+    assert_eq!(root.read("backups/last-version.txt").expect("there"), b"0.5.0");
+}
+
 #[test]
 fn the_newest_ten_are_kept_and_the_setting_says_the_last() {
     let mut window = desk();

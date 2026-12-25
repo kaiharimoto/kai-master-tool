@@ -264,8 +264,10 @@ impl Work {
         let newest = files(&self.root).into_iter().next();
         let last_at = newest.map(|file| Backups::bare_entry(&self.root, file).manifest.at);
         let due = rules::due(last.as_deref(), &self.version, last_at, (self.clock)(), has_data);
-        if let Some(reason) = due {
-            let _ = self.write(&reason);
+        if let Some(Err(why)) = due.map(|reason| self.write(&reason)) {
+            // Said, and this version not marked as backed up, so the next opening tries again (B116).
+            self.say(Told::Lasting(format!("A backup could not be made: {why}. Neue tries again when it next opens")));
+            return;
         }
         let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(MARKER, self.version.as_bytes()));
     }
