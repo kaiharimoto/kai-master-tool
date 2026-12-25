@@ -194,8 +194,10 @@ fn save(app: &mut App, fields: &mut Fields) {
 }
 
 fn keep_token(app: &mut App, fields: &mut Fields) {
-    let pasted = std::mem::take(&mut fields.token);
-    fields.token_said = app.with(|center: &mut Center, _| center.set_token(&pasted)).err();
+    fields.token_said = app.with(|center: &mut Center, _| center.set_token(&fields.token)).err();
+    if fields.token_said.is_none() {
+        fields.token = String::new();
+    }
 }
 
 /// What pressing `name` does; whether it was one of these.
@@ -387,7 +389,8 @@ impl Sheet<'_> {
             self.dense(PASSCODE, &fields.passcode, empty, (160.0, 240.0), true),
             self.does(SAVE, "Save", fields.passcode.is_empty().then_some("Type a passcode first")),
         ];
-        parts.extend(fields.said.as_deref().map(quiet));
+        let unkept = center.is_some_and(Center::passcode_unkept);
+        parts.extend(fields.said.as_deref().filter(|_| !unkept).map(quiet));
         let parts = self.in_lines(parts);
         let help = format!(
             "What friends type to come in: at least {} characters, shared only with them. Only a hash of it is kept, with the \

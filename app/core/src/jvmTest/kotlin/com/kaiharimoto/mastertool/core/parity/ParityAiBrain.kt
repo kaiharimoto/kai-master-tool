@@ -83,7 +83,7 @@ internal object ParityAiBrain {
         }
         val whole = ParityAiPlaybook.book
         a.ask("the whole book", "items", "book" to ParityAiPlaybook.text(whole), "checks" to BrainChecks.write(records)) { BrainItems.of(whole, checks = records).map(::item) }
-        val by = listOf("the person, 2026-10-01", " The Person", "the persona", "YouTube: the person", "theperson", "ch. 4", "")
+        val by = listOf("the person, 2026-10-01", " The Person", "the persona", "YouTube: the person", "theperson", "ch. 4", "", "The Personal Guide", "the person's notes", "the person2", "the person_", "the person(2)")
         val sources = by.map { fox.copy(sources = listOf(Source("ch. 1"), Source(it))) } + fox.copy(sources = emptyList()) + fox.copy(sources = listOf(Source("the person")), confidence = Play.Confidence.INFERRED) + fox.copy(sources = listOf(Source("the person")), confidence = Play.Confidence.VERIFIED)
         a.ask("whose word", "sourceOf", "book" to ParityAiPlaybook.text(Playbook("d", sources))) { sources.map(BrainItems::sourceOf) }
     }

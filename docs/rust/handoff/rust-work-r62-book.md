@@ -341,3 +341,19 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 - **Brought up to date**, `known_now` reads each such document again: a setting this app has just come to know is what the newer app set, not its
   first word for it. If the person changes that very setting before the first sync after the update, the newer app's stands.
 - Not played: two real builds of two versions beside each other (`two_years.py` on `rust-work/r710a-sync`).
+
+# rust-work/r62-book: what an older app leaves out (over r710a's `Items::known`)
+
+- **No new machinery for decks and empty fields, but a rule each, held by `neue-core/tests/older_apps.rs`**: a new field of the settings or a web
+  is never an `Option`; a thing of a list has an id; a new thing of a deck has a key of its own in the payload, which Kotlin hands on
+  untouched; a new choice goes into the settings and not into `prefs/format.json`. Not held: a new key inside a deck's `siding`.
+- **Plays** (`sync/tests/stripped.rs`): two devices of this version beside one that strips. Where both have heard of a change before the older
+  app sends the document back, 300 plays, five fields it does not know: nothing wrong. Without `known`, 4 of the 5 are lost.
+  In any order at all, 300 plays: every one comes to rest. There a field is still lost where the older app strips it before the other
+  has looked (r710a's hole).
+- Reviewer C's list: played are 1, 2, 5 (one deleted, moved, or edited there), 7 (none here), 8, 9 (more than one trip through the older app) and 10.
+  3 does not arise, since no version is asked for. 4 and 14: no such field. 6: `three_versions.rs` (one within `duel`).
+  11, 12 but for decks, and 13 are not played.
+- **Found**: a setting that may be empty, cleared on one device, is not cleared on the other, in both apps (`applied` puts in what is there and
+  never takes out what is not): Material turned off, no default deck. The other's next change then brings it back.
+  `a_setting_cleared_is_cleared_there`, ignored.

@@ -12,7 +12,7 @@ use neue_core::ai::memory::persona;
 use neue_core::ai::providers::providers::{self, COMPATIBLE, ConnectKind, Os, Provider, Wire};
 use neue_core::ai::providers::saved_connections;
 use neue_core::ai::providers::setup_steps::{self, SetupStep};
-use neue_core::ai::wire::unreachable;
+use neue_core::ai::wire::unreachable::{self, NoList};
 use neue_core::ai::withheld;
 use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
@@ -97,7 +97,7 @@ pub trait Ways: Send + Sync {
     /// # Errors
     ///
     /// Why it could not be read, in the provider's words or the network's.
-    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String>;
+    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, NoList>;
     /// Whether `model` calls a tool when it is asked to: one small request with one tool.
     fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> bool;
     /// Whether `key` opens Gemini: the model videos will be watched with.
@@ -145,7 +145,7 @@ struct Key {
 enum Found {
     Program { at: Option<String>, version: Option<String> },
     SignedIn(bool),
-    Models(Result<Vec<String>, String>),
+    Models(Result<Vec<String>, NoList>),
     Tools(bool),
 }
 
@@ -451,7 +451,10 @@ fn list_models(ai: &mut AiState, app: &App) {
     let mut held = ai.secrets.as_ref().map(Secrets::values).unwrap_or_default();
     held.push(key.clone());
     check(ai, &app.waker, move |ways| {
-        Found::Models(ways.models(p, &key, base.as_deref()).map_err(|why| withheld::from(&why, &held)))
+        Found::Models(
+            ways.models(p, &key, base.as_deref())
+                .map_err(|none| NoList { message: withheld::from(&none.message, &held), ..none }),
+        )
     });
 }
 
@@ -518,7 +521,7 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
             }
             Err(why) => {
                 let where_ = " \u{2014} is the server listening on the network, and is this device on the same Wi-Fi?";
-                let said = unreachable::say(w.address.text(), Some(&why), None);
+                let said = unreachable::say(w.address.text(), Some(&why.message), None);
                 w.message = Some(format!("{said}{}", if on_device { where_ } else { "" }));
             }
         },
@@ -531,7 +534,10 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
             w.models = models;
             next(w);
         }
-        Found::Models(Err(why)) => w.message = Some(format!("That key did not work: {why}")),
+        Found::Models(Err(none)) => {
+            let base = if providers::typed_address(p) { w.address.text() } else { p.base_url.unwrap_or_default() };
+            w.message = Some(unreachable::key_tried(base, &none));
+        }
         Found::Tools(works) => {
             let model = w.model.text();
             if works {

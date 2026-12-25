@@ -32,11 +32,13 @@ choose, each device writing only its own list.
    ```
 
 2. `neue-core/src/sync/synced_prefs.rs`: the stored name in `SYNCED` when it is about the person, in `DEVICE` when it is about this machine
-   (a size, a folder, a switch that opens a door). Ai's go in `AI_SYNCED` or `AI_DEVICE`.
+   (a size, a folder, a switch that opens a door). Ai's go in `AI_SYNCED` or `AI_DEVICE`. A field of a document inside another (`DuelPrefs`,
+   which is `duel`) needs neither this step nor the next: the whole document is listed already.
 3. `neue-core/src/ai/ai_settings.rs`: a line in `DESCRIBED`, in words Ai can act on; or the name in `INTERNAL`, when Ai must not set it.
    Whatever protects the person from Ai is internal.
 4. A value with a range: `sanitise.rs`.
-5. Its row on the page: [builder](builder.md#add-a-setting). It is read by `app.settings().deck_ages` and changed by
+5. Its row on the page: [builder](builder.md#add-a-setting). A page's own switch may stand in the page's menu: Duel's are in `table_menu`,
+   `pages/duel/bar.rs`. It is read by `app.settings().deck_ages` and changed by
    `app.update_settings(|s| s.deck_ages = on)`, which saves it.
 6. `cargo test -p neue-core --test sync --test ai_tools`, then the
    [kept answers](../CLAUDE.md#the-kept-answers): `stored-docs` (some nine hundred, each a sum), `stored-schema`, `sync-items`, and for one
@@ -67,14 +69,13 @@ and a new one are the same. No earlier build opens the file again, so it is rare
 
 ## What breaks when done wrong
 
-- **A renamed or retyped field**: every person's setting is lost at the update, and their second device writes the loss back.
+Beside what [the first page](../CLAUDE.md#stored-data-outlives-every-version) says of a field renamed, a file that does not read and a bare list:
+
 - **A field an older device drops.** It reads and saves the whole document. What must survive that goes in a file of its own.
 - **A field that may be empty, in the settings or a web.** An empty one is not written there, so beside an app that does not know it, one
   somebody filled is lost. Give a new field a value that means "none" (`""`, `0`, a list of nothing) and write it always: no `Option`, no
   `never`. `neue-core/tests/fields_left_out.rs` refuses the two that would bring back what somebody cleared.
 - **A key in a synced place.** Keys go in `secrets/`, by `neue-store/src/secrets.rs`, which nothing else reads.
-- **"Cannot read" taken for "nothing there"**: the next save wipes what was only locked for a moment.
-- **A bare list turned into an object**: an older device reads nothing and writes its own over it.
 
 Its tests: `neue-core --test sync`; `neue-store --test old_shapes --test homes --test kotlin_backups --test secrets`;
 `neue-host --test faults`; `neue-pages --test sync --test keeping`; the lanes that start `sync-`, `stored-`, `backup-`.

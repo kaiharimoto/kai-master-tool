@@ -147,13 +147,13 @@ object YgoOrg {
                 if (list.isEmpty()) continue
                 var rest = list
                 var label: String? = when {
-                    pendulum && effect > 0 -> "About the Pendulum Effect's ${numeral(effect)} part:"
+                    pendulum && effect != 0 -> "About the Pendulum Effect's ${numeral(effect)} part:"
                     pendulum -> "About the Pendulum Effect:"
-                    effect > 0 -> "About the effect's ${numeral(effect)} part:"
+                    effect != 0 -> "About the effect's ${numeral(effect)} part:"
                     else -> null
                 }
                 val first = list.first()
-                if (effect > 0 && isLabel(first.str("ja"))) {
+                if (effect != 0 && isLabel(first.str("ja"))) {
                     label = first.str("en") ?: first.str("ja")
                     rest = list.drop(1)
                 }

@@ -154,6 +154,7 @@ class DuelMatches internal constructor(private val d: Duels) : LiveMatch {
         sessions = sessionIds
         d.closeReplay()
         d.strip = null
+        d.lpPad = null
         d.clearSelection()
         val match = AiMatch(
             table, players, engineList, Duels::now,

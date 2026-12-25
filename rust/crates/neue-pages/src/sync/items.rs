@@ -18,6 +18,7 @@ use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::{json_merge, sync_engine, synced_deck};
 use neue_profile::DataRoot;
+use neue_profile::names::Names;
 
 use super::art::{self, Art};
 use super::memory;
@@ -35,6 +36,14 @@ pub(super) trait Window {
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
     fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError>;
+    /// Whether files go here by the names Windows has: this system's own, but in a test.
+    fn windows(&self) -> bool {
+        cfg!(windows)
+    }
+    /// The names the disk has: as they are, but in a test.
+    fn names(&self) -> Names {
+        Names::default()
+    }
 }
 
 /// How deep two documents are compared where one is of a newer app: as deep as they go.
@@ -69,9 +78,9 @@ pub(super) fn travels(folder: &str, rel: &str) -> bool {
 }
 
 /// Where the item `path` is kept in this device's folder; none for one that is not a file here, or that this device does not
-/// take.
-fn place(path: &str) -> Option<String> {
-    paths::safe(path)?;
+/// take, by its folder or by its name: Windows has no files of some that a Mac has ([`paths::named`]).
+fn place(path: &str, windows: bool) -> Option<String> {
+    paths::safe(path).filter(|path| paths::named(path, windows))?;
     let (folder, name) = FOLDERS.iter().find(|(_, name)| path.starts_with(name))?;
     let rel = &path[name.len()..];
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
@@ -97,6 +106,7 @@ pub(super) struct Items<'a> {
     pub agrees: RefCell<Option<String>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
+    names: Names,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -116,6 +126,7 @@ impl<'a> Items<'a> {
             art: Cell::default(),
             agrees: RefCell::default(),
             stores: RefCell::default(),
+            names: window.names(),
             found: RefCell::default(),
             clock,
         })
@@ -234,7 +245,10 @@ impl<'a> Items<'a> {
     fn unshelve(&self, here: &HashMap<String, LocalItem>) -> Result<(), SyncError> {
         self.known_now(here)?;
         let waiting: Vec<(String, Shelved)> = self.shelf.borrow().items().to_vec();
-        for (path, item) in waiting.into_iter().filter(|(_, item)| item.unread && item.by != self.version) {
+        for (path, item) in waiting {
+            if !self.may_now(&path, &item)? {
+                continue;
+            }
             let bytes = self.shelf.borrow().bytes(&item)?;
             let mine = here.get(&path).filter(|mine| mine.hash != item.held);
             let mine = mine.map(|mine| (mine.bytes)()).transpose()?;
@@ -364,10 +378,27 @@ impl<'a> Items<'a> {
             self.change(path);
             return Ok(out);
         }
-        match place(path) {
+        match place(path, self.window.windows()) {
+            // One whose name differs only in capitals from a file here, on a disk that has one file for both, is kept aside: that file
+            // is neither written over nor taken away.
+            Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
         }
+    }
+
+    fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
+        self.names.other(&self.root, at, clear).map_err(|why| SyncError::Fault(why.to_string()))
+    }
+
+    /// Whether `item`, which could not be put at `path`, may be now: another version of the app may read it, and what had its name
+    /// but for capitals may be gone.
+    fn may_now(&self, path: &str, item: &Shelved) -> Result<bool, SyncError> {
+        if !item.unread || item.by != self.version {
+            return Ok(item.unread);
+        }
+        let at = place(path, self.window.windows());
+        at.map_or(Ok(false), |at| Ok(!self.other(&at, false)?))
     }
 
     /// The file at `at` written or taken away, over what the sync found there and nothing newer.
@@ -394,8 +425,10 @@ impl<'a> Items<'a> {
                 self.root.create_dir(folder).map_err(unwritten)?;
             }
             self.root.write(at, bytes).map_err(unwritten)?;
+            self.names.made(at);
         } else if there {
             self.root.remove_file(at).map_err(unwritten)?;
+            self.names.gone(at);
         }
         self.seen.borrow_mut().forget(path);
         self.change(path.split('/').next().unwrap_or(path));
@@ -479,7 +512,16 @@ impl SyncLocal for Items<'_> {
         let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
         let mut all = self.everything()?;
         *self.found.borrow_mut() = hashes(&all);
-        if self.shelf.borrow().items().iter().any(|(_, item)| item.by != self.version) {
+        let ready = self
+            .shelf
+            .borrow()
+            .items()
+            .iter()
+            .map(|(path, item)| self.may_now(path, item))
+            .collect::<Result<Vec<_>, _>>()?;
+        // Or this app was brought up to date since: what it knows now of a document it keeps is looked for (B117).
+        let newer = self.shelf.borrow().items().iter().any(|(_, item)| !item.unread && item.by != self.version);
+        if newer || ready.contains(&true) {
             self.unshelve(&all)?;
             all = self.everything()?;
             *self.found.borrow_mut() = hashes(&all);
@@ -519,7 +561,7 @@ impl SyncLocal for Items<'_> {
     }
 
     fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {
-        let at = place(path).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
+        let at = place(path, self.window.windows()).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
         self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
         self.change("guides");
         Ok(())
@@ -531,8 +573,9 @@ impl SyncLocal for Items<'_> {
         agreed: &HashOrdered<Version>,
         known: Option<&HashSet<String>>,
     ) -> Result<(), SyncError> {
-        let art =
-            art::carry(&self.root, store, agreed, known, |path| paths::guide_deck(path).and_then(|_| place(path)));
+        let art = art::carry(&self.root, store, agreed, known, |path| {
+            paths::guide_deck(path).and_then(|_| place(path, self.window.windows()))
+        });
         if art.received > 0 {
             self.change("ai");
             self.change("guides");

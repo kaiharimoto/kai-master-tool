@@ -100,12 +100,12 @@ pub trait App: Send + Sync {
     /// It was not kept.
     fn pause(&self, schedule: &str, paused: bool) -> Result<(), String>;
 
-    /// `CrewSchedules.confirmFromRemote(id, print, device)`.
+    /// `CrewSchedules.confirmFromRemote(id, print)`.
     ///
     /// # Errors
     ///
     /// It is not this desk's, or not as the phone was shown it.
-    fn confirm(&self, schedule: &str, print: &str, device: &str) -> Result<(), String>;
+    fn confirm(&self, schedule: &str, print: &str) -> Result<(), String>;
 
     /// The deck open in the builder, when it is a saved one.
     fn deck(&self) -> Option<OpenDeck>;
@@ -411,7 +411,7 @@ impl<'a> RemoteDesk<'a> {
                     Ok("Resumed.".to_string())
                 }
                 _ => {
-                    let done = app.confirm(&m.id, &m.print, &device.name);
+                    let done = app.confirm(&m.id, &m.print);
                     done.map(|()| "Confirmed to run on this desk.".to_string())
                 }
             },

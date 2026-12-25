@@ -31,6 +31,7 @@ final class Takes {
     static final int SIZE = 5;
     static final int DONE = 6;
     static final int RELEASED = 7;
+    static final int SILENCED = 8;
 
     /** What waits for the person's word on a permission. */
     private static final class Waiting {

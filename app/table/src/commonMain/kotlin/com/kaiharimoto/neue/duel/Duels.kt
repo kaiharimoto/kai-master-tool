@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -143,6 +144,26 @@ class Duels(val store: DuelStore) {
     var setupOpen by mutableStateOf(false)
     /** On a narrow window, the rail shown as a drawer: "card", "log" or null. */
     var drawer by mutableStateOf<String?>(null)
+    /** Where the table as drawn has its log, and whether the log is the tab shown where it is one. */
+    var logPlace by mutableStateOf(DuelLayout.LogPlace.RAIL)
+    var logTab by mutableStateOf(false)
+
+    /** Whether the log is on screen because it was asked for: in its drawer, or as its tab. */
+    val logOpen: Boolean get() = if (logPlace == DuelLayout.LogPlace.TAB) logTab else drawer == "log"
+
+    /** The card's words or the log brought up, wherever the table has them; beside it they are there already. */
+    fun read(log: Boolean) {
+        when (logPlace) {
+            DuelLayout.LogPlace.TAB -> logTab = log
+            DuelLayout.LogPlace.DRAWER -> drawer = if (log) "log" else "card"
+            DuelLayout.LogPlace.RAIL -> Unit
+        }
+    }
+
+    /** The bar's Log on a phone: up, or away again. */
+    fun toggleLog() {
+        if (!logOpen) read(log = true) else if (logPlace == DuelLayout.LogPlace.TAB) logTab = false else drawer = null
+    }
     /** The card whose every verb is shown, held open (a long press). */
     var verbsOpen by mutableStateOf(false)
     /** The verb strip beside the selected card (1.0.78): shown for [inspected] while true. Shown or put away, its keyboard cursor goes. */

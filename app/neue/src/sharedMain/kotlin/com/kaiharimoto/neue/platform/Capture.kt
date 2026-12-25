@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.platform
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalContext
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.record.Take
@@ -45,6 +46,8 @@ interface LiveCamera {
     fun close()
 }
 
+private val NeverSilenced: State<Boolean> = mutableStateOf(false)
+
 /**
  * A microphone opened (1.1.13): how loud it is now, for a meter, and while a take records its sound written to a
  * WAV file — none of it while [startRecording]'s `paused` says so, so the sound keeps step with the take's clock.
@@ -60,6 +63,12 @@ interface LiveMic {
      * as the camera's [LiveCamera.error]; null while it works. The take carries on without its sound, and says so.
      */
     val error: State<String?>
+
+    /**
+     * Whether the system gives this app silence in its place, because another has the microphone (a call answered while a
+     * take records, B993): the take goes on, its sound silent until then. Never on a desk, where two may listen at once.
+     */
+    val silenced: State<Boolean> get() = NeverSilenced
 
     fun startRecording(file: File, paused: () -> Boolean): Boolean
 

@@ -70,7 +70,8 @@ pub fn check(
     let missing: Vec<String> = picture_names(p).into_iter().filter(|key| !present(key)).collect();
     if !missing.is_empty() {
         let n = missing.len();
-        whole(format!("{n} picture files are missing. Check sync or import the travel copy."));
+        let files = if n == 1 { "1 picture file is".to_string() } else { format!("{n} picture files are") };
+        whole(format!("{files} missing. Check sync or import the travel copy."));
     }
     let disputed = live.map(guide_profile::disputed_notes).unwrap_or_default();
     for (i, slide) in p.slides.iter().enumerate().filter(|(_, s)| !s.hidden) {

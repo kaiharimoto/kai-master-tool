@@ -10,21 +10,24 @@ import kotlin.test.Test
 class PageFixtureTest {
     private val asked = Asked("pages")
 
-    @Test
-    fun aDeckSided() = asked.held("siding") { SidingScripts.file(it) }
+    /** The first [few] scripts on a phone. */
+    private fun phones(few: Int) = IntArray(few) { PHONES + it }
 
     @Test
-    fun anEventPreparedFor() = asked.held("prep", 43, 170, 179, 205) { PrepScripts.file(it) }
+    fun aDeckSided() = asked.held("siding", *phones(3)) { SidingScripts.file(it) }
 
     @Test
-    fun aFieldKept() = asked.held("format", 112) { FormatScripts.file(it) }
+    fun anEventPreparedFor() = asked.held("prep", 43, 170, 179, 205, *phones(3)) { PrepScripts.file(it) }
 
     @Test
-    fun aLibraryKept() = asked.held("decks") { DecksScripts.file(it) }
+    fun aFieldKept() = asked.held("format", 112, *phones(3)) { FormatScripts.file(it) }
 
     @Test
-    fun handsJudged() = asked.held("shootout", few = 0..9) { ShootoutScripts.file(it) }
+    fun aLibraryKept() = asked.held("decks", *phones(3)) { DecksScripts.file(it) }
 
     @Test
-    fun aTalkMade() = asked.held("present", 100, few = 0..9) { PresentScripts.file(it) }
+    fun handsJudged() = asked.held("shootout", 18, 30, *phones(3), few = 0..9) { ShootoutScripts.file(it) }
+
+    @Test
+    fun aTalkMade() = asked.held("present", 100, *phones(3), few = 0..9) { PresentScripts.file(it) }
 }

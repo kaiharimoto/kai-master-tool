@@ -73,7 +73,7 @@ object SleepGate {
                 val words = listOf(p.title, p.body).filter { it.isNotBlank() }
                 val lost = words.firstOrNull { w -> w !in s.title && w !in s.body }
                 if (lost != null) out += Breach("person", id, "the person's own words are not on ${s.id} byte for byte: “${lost.take(60)}”")
-                else if (s.sources.none { it.ref.trim().startsWith("the person", ignoreCase = true) }) out += Breach("person", id, "${s.id} no longer says the words are the person's")
+                else if (s.sources.none { BrainItems.saidByPerson(it.ref) }) out += Breach("person", id, "${s.id} no longer says the words are the person's")
             }
             // 6. A check stays on the entry it ran, or goes to the archive with it whole.
             val c = p.check
@@ -135,7 +135,7 @@ object SleepGate {
             if (a.forward(raw) != raw) continue
             if (SleepFind.weight(after.states[id]) <= SleepFind.weight(was)) continue
             val ran = after.checks.any { it.item == id && it !in before.checks } || aById[raw]?.check != b.entry(raw)?.check
-            if (!ran) out += Breach("runs", id, "it rose from ${was.word} to ${after.states[id]?.word} with no run behind it")
+            if (!ran) out += Breach("runs", id, "it rose from ${was.word} to ${after.states[id]?.word ?: "said"} with no run behind it")
         }
         // 12. The probes.
         if (probes.size > 0) {

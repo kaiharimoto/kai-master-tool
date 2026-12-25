@@ -137,12 +137,12 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
      * A yes to [id] from a paired phone (O.3e), already checked as its owner's signed approval: kept here like the desk's
      * own, and said in the diagnostics log as the phone's.
      */
-    suspend fun confirmFromRemote(id: String, print: String, device: String): String? = lock.withLock {
+    suspend fun confirmFromRemote(id: String, print: String): String? = lock.withLock {
         val s = read().firstOrNull { it.id == id && it.desk == desk } ?: return@withLock "That schedule is not this desk's."
         // The yes is to the schedule the phone was shown (the review of 4759b373): one changed since is not confirmed by it.
         if (Schedules.print(s) != print) return@withLock "That schedule is not as your phone showed it: it changed since, or your phone and desk are on different versions (update both). Look at it again, then confirm."
         keepYes(s)
-        DiagnosticLog.event("Schedule ${s.id} confirmed by the person, via remote: $device.")
+        DiagnosticLog.event("Schedule ${s.id} confirmed by the person, from a paired phone.")
         null
     }
 

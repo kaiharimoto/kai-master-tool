@@ -37,7 +37,7 @@ object ProfileReview {
         }
         val disputed = live?.let(GuideProfile::disputedNotes).orEmpty()
         val missing = p.pictureNames().filterNot(mediaPresent).toSet()
-        if (missing.isNotEmpty()) add(Finding(null, "${missing.size} picture files are missing. Check sync or import the travel copy."))
+        if (missing.isNotEmpty()) add(Finding(null, "${if (missing.size == 1) "1 picture file is" else "${missing.size} picture files are"} missing. Check sync or import the travel copy."))
         for ((i, slide) in p.slides.withIndex()) {
             if (slide.hidden) continue
             fun flag(text: String) { add(Finding(i, text)) }

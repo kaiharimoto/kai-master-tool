@@ -54,10 +54,10 @@ fn sorted(mut skills: Vec<Skill>) -> Vec<Skill> {
     skills
 }
 
-/// `Skills.isPath(path)`.
+/// `Skills.isPath(path)`: in a folder of its own that has a name.
 #[must_use]
 pub fn is_path(path: &str) -> bool {
-    path.starts_with("skills/") && path.ends_with("/SKILL.md")
+    path.starts_with("skills/") && path.ends_with("/SKILL.md") && path.len() > "skills//SKILL.md".len()
 }
 
 static NOT_SLUG: LazyLock<Regex> = LazyLock::new(|| Regex::new("[^a-z0-9]+", false));

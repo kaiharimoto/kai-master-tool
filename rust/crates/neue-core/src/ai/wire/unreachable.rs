@@ -97,3 +97,25 @@ pub fn say(url: &str, message: Option<&str>, kind: Option<&str>) -> String {
         format!("Could not reach {name}: {}", if raw.is_empty() { "no answer" } else { raw })
     }
 }
+
+/// `NoList`: a service that gave no list of its models.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoList {
+    /// Its answer's, none where none came.
+    pub status: Option<u16>,
+    /// What it said, or what went wrong.
+    pub message: String,
+    /// The failure's class, where no answer came.
+    pub kind: Option<String>,
+}
+
+/// `Unreachable.keyTried(url, none)`: what trying a key came to where `url` gave no list of its models. Only a key the service
+/// itself refused (401, 403, and Google's 400) did not work: any other was not tried.
+#[must_use]
+pub fn key_tried(url: &str, none: &NoList) -> String {
+    if matches!(none.status, Some(400 | 401 | 403)) {
+        format!("That key did not work: {}", none.message)
+    } else {
+        say(url, Some(&none.message), none.kind.as_deref())
+    }
+}
