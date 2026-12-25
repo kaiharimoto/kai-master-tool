@@ -18,7 +18,9 @@ use neue_core::duel::mapper::board_library::BoardLibrary;
 use neue_core::duel::mapper::mapper::{self, MapperSetup};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::state::PileKind;
+use neue_core::kotlinx::constant;
 use neue_core::model::card::CardId;
+use neue_core::stored::generated::NeueTheme;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::world::World;
 use neue_host::{Host, Pictures, builder};
@@ -169,6 +171,38 @@ fn phone(root: &DataRoot, was: Slow) -> (Duration, (f64, f64), (f64, f64)) {
     (first, spread(laid), spread(drawn))
 }
 
+/// The window as kai has it (`tools/configs/kai.json`): 2,560 by 1,380 at 1.25 and the app's own size 1.25, Dark, no foil, groups
+/// Fitted, a card chosen and Chessy docked over an empty chat. The whole of it laid out and drawn again, thirty times.
+fn kais(root: &DataRoot, jpeg: &[u8]) -> (f64, f64) {
+    const SIZE: (i32, i32) = (2560, 1380);
+    let info = ImageInfo::new(SIZE, ColorType::BGRA8888, AlphaType::Premul, None);
+    let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
+    let waiting = Rc::new(RefCell::new(Vec::new()));
+    let asked: Box<dyn Pictures> = Box::new(Waiting(Rc::clone(&waiting)));
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), Some(asked), Box::new(|_| {}));
+    host.app.update_settings(|s| {
+        (s.theme, s.scale, s.foil) = (NeueTheme::Ink, 1.25, "off".into());
+        s.group_arrangement = "FITTED".into();
+        s.ai.connections = vec![constant(r#"{"id":"desk","provider":"compatible","label":"Paper Lamp"}"#)];
+        s.ai.active = Some("desk".into());
+        (s.ai.persona, s.ai.panel_open, s.ai.intro_seen) = ("chessy".into(), true, true);
+    });
+    host.app.builder.groups_on = true;
+    host.set_window(SIZE.0 as u32, SIZE.1 as u32, 1.25);
+    let mut slow = Slow { host, surface, waiting, jpeg: jpeg.to_vec() };
+    slow.whole();
+    let card = slow.host.lay_out().expect("the builder").placed.targets("card:main:3").first().expect("a card").1;
+    let at = (f32::midpoint(card[0], card[2]), f32::midpoint(card[1], card[3]));
+    slow.host.dispatch(Input::Moved(at.0, at.1));
+    slow.host.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    slow.host.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    slow.host.dispatch(Input::Left);
+    slow.whole();
+    let took = slow.frames(30, |_, _| {});
+    picture(&mut slow.surface, "kais.png");
+    took
+}
+
 fn main() {
     let (_dir, root) = folder();
     let info = ImageInfo::new(WINDOW, ColorType::BGRA8888, AlphaType::Premul, None);
@@ -237,7 +271,9 @@ fn main() {
 
     let world = world(&mut slow);
 
+    let web = slow.jpeg.clone();
     let phone = phone(&root, slow);
+    let kais = kais(&root, &web);
 
     // The Mapper at the budget the page gives it, on the bench's first deck.
     let deck = &bench::decks()[0];
@@ -252,7 +288,7 @@ fn main() {
     println!(
         "{{\"openMs\":{},\"firstFrameMs\":{},\"firstPicturesMs\":{},\"scrollMs\":{:.1},\"scrollP95Ms\":{:.1},\
          \"searchP95Ms\":{:.1},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"dragP95Ms\":{:.1},\"duelDragP95Ms\":{:.1},\"resizeP95Ms\":{:.1},\"duelResizeP95Ms\":{:.1},\"worldScrollP95Ms\":{:.1},\
-         \"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
+         \"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"kaisMs\":{:.1},\"kaisP95Ms\":{:.1},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
         ms(opened),
         ms(first),
         ms(whole),
@@ -269,6 +305,8 @@ fn main() {
         ms(phone.0),
         phone.1.1,
         phone.2.1,
+        kais.0,
+        kais.1,
         peak()
     );
 }

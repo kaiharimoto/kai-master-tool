@@ -30,6 +30,7 @@ on:
       - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
       - 'tools/shoot.sh'
+      - 'tools/rewrite/slow.sh'
       - 'tools/lounge/**'
       - '.gitattributes'
       - '.github/workflows/rust.yml'
@@ -42,6 +43,7 @@ on:
       - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
       - 'tools/shoot.sh'
+      - 'tools/rewrite/slow.sh'
       - 'tools/lounge/**'
       - '.gitattributes'
       - '.github/workflows/rust.yml'
@@ -420,6 +422,14 @@ jobs:
         run: |
           cargo run --quiet --locked --release --package neue-pages --example builder_page -- "$RUNNER_TEMP/builder-page"
           cargo xtask builder-page --candidate "$RUNNER_TEMP/builder-page"
+
+      # One core, two gigabytes and no graphics card (docs/release/SLOW.md), and a frame of kai's own window. Here at every push,
+      # beside pages already built in release, for it is a change of a page that makes one slow.
+      - name: On a slow computer
+        if: matrix.name == 'linux'
+        run: |
+          cargo build --locked --release --package neue-host --example slow
+          ../tools/rewrite/slow.sh
 
       # Windows and the Mac: Compose draws their text with normal hinting and the system's own font engine, so the
       # reference (Linux's) is not theirs. The kit draws there too, and how near it comes is reported, not yet held.

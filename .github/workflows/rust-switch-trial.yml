@@ -13,8 +13,6 @@ on:
     paths:
       - 'rust/packaging/app/**'
       - 'tools/rewrite/switch-*'
-      - 'tools/rewrite/slow.sh'
-      - 'rust/budgets.json'
       - '.github/workflows/rust-switch-trial.yml'
   workflow_dispatch:
     inputs:
@@ -138,13 +136,6 @@ jobs:
             windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" -FFmpeg "$(cygpath -w "$ffmpeg")" ;;
           esac
           ls -l "$RUNNER_TEMP/out"
-
-      # One core, two gigabytes and no graphics card (docs/release/SLOW.md).
-      - name: On a slow computer
-        if: matrix.name == 'linux'
-        run: |
-          (cd rust && cargo build --locked --release --package neue-host --example slow)
-          tools/rewrite/slow.sh
 
       - uses: actions/upload-artifact@v4
         with:

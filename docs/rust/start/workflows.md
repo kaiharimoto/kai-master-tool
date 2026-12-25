@@ -17,7 +17,7 @@ The third column is the one to read. "Owed" has nobody yet.
 | | A minimised window draws nothing, on a real screen | **Owed.** `neue-host --test rest` holds the rule with no window. `rust-window-walk.yml` minimises the window on Linux and asks only that it comes back |
 | …, Mapper trainer | The trainer's Python, and one whole round | **`rust.yml`, `mapper-trainer`, added by the script.** `neue-prior --test whole` passes by not running where no Python is named, and no Rust workflow names one today |
 | …, Studio shots | A page moved, seen before it ships | The picture tests, which fail, and the new pictures in the commit, which are looked at |
-| | A page's cost in time and memory (`tools/budgets.json`) | `neue-host --test page_time`, `rust/budgets.json` with `slow.sh` |
+| | A page's cost in time and memory (`tools/budgets.json`) | `rust/budgets.json` with `slow.sh`, which `rust.yml` runs at every push: a slow computer, and a frame of kai's own window (`kaisMs`) |
 | …, Windows scripts | An update's scripts, run on a real Windows with no console | **`rust.yml`, `windows-scripts`, added by the script**, from `cargo xtask update-scripts`. They are the Kotlin app's, letter for letter (compared on 24 December) |
 | …, kai's configurations | The app as kai leaves it, held to a budget | **Owed**, as far as `rust-soak.yml`'s night does not do it |
 | `android-smoke.yml` | A crash only Android has | `rust-android.yml`'s walk. It runs on `claude/**` alone: work reaches `main` from there |
