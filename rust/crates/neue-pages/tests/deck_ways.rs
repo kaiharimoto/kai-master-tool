@@ -351,4 +351,27 @@ fn a_card_the_pool_does_not_know_keeps_its_place_and_says_its_number() {
     // Between the two it knows, and no press of its own: there is nothing of it to read or to take out by hand.
     let placed = |at: usize| window.hands.page.whole(&format!("card:main:{at}")).is_some();
     assert_eq!([0, 1, 2, 3].map(placed), [true, false, false, true]);
+    // Each number is written where its card would lie, in a row of four.
+    let [first, last] = [0, 3].map(|at| window.hands.rect(&format!("card:main:{at}")));
+    let step = (last[0] - first[0]) / 3.0;
+    for at in [1.0, 2.0] {
+        let [left, top, right, bottom] = first.map(|edge| edge as i32);
+        let over = (step * at) as i32;
+        assert!(window.dark([left + over, top, right + over, bottom]) > 0, "nothing at {at}");
+    }
+}
+
+/// The line round the card a finger just left is round that one, and nothing else of the page moves for it.
+#[test]
+fn the_card_a_finger_left_has_the_line_and_no_other() {
+    let mut window = Window::bare(Form::Tablet, (1280, 800), 1.0);
+    let of = |window: &Window, at: usize| {
+        let [left, top, right, bottom] = window.hands.rect(&format!("card:main:{at}")).map(|edge| edge as i32);
+        window.cut([left + 6, top - 7, right - 6, bottom + 7])
+    };
+    let before = [2, 3, 4].map(|at| of(&window, at));
+    window.hands.app.builder.ringed = Some((DeckSection::Main, 3));
+    window.hands.lay_out();
+    let after = [2, 3, 4].map(|at| of(&window, at));
+    assert_eq!([0, 1, 2].map(|at| before[at] == after[at]), [true, false, true]);
 }

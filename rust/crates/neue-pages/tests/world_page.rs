@@ -2825,3 +2825,26 @@ fn chessy_stands_in_the_world_s_lines_by_her_emoticon() {
     assert!(right - left > 20, "wider than Ai's mark: {left} to {right}");
     assert!(w.darkest_of([left, top, right, foot]) < 128);
 }
+
+/// Back and forth over its face on the desktop is petting, as in the panel; the same beside it is not.
+#[test]
+fn a_hand_on_ai_s_face_on_the_desktop_is_answered_and_one_beside_it_is_not() {
+    let pets = |beside: f32| {
+        let mut w = desk();
+        w.hands.app.update_settings(|s| s.ai.enabled = true);
+        neue_pages::ai::face::hold_still(&mut w.hands.app, false);
+        world(&mut w, |x, app| x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("a.js".into())));
+        w.settled();
+        w.hands.wait(3_000);
+        let (x, y) = w.at("world:avatar");
+        for step in 0..24 {
+            w.hands.clock += 60;
+            w.point((x + beside + if step % 2 == 0 { 9.0 } else { -9.0 }, y));
+        }
+        w.hands.wait(32);
+        neue_pages::ai::face::worn(&w.hands.app)
+    };
+    let shy = neue_core::ai::avatar::expression::Expression::Shy;
+    assert_eq!(pets(0.0), shy);
+    assert_ne!(pets(300.0), shy);
+}

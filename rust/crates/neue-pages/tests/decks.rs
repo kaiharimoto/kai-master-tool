@@ -884,6 +884,16 @@ fn many_guides_are_counted_away_from_the_window_and_once() {
     root.write("ai/guides/d4.book.json", book(12).as_bytes()).expect("written");
     opened(&mut shelf);
     assert!(shelf.says("Guide \u{b7} 9 chapters") && shelf.says("Guide \u{b7} 12 chapters"), "{:?}", shelf.said());
+    // Many written since are counted away again, and what the others have is said meanwhile.
+    for i in 0..5 {
+        root.write(&format!("ai/guides/d{i}.book.json"), book(20 + i).as_bytes()).expect("written");
+    }
+    shelf.hands.app.go(PageId::Builder, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.app.go(PageId::Decks, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.lay_out();
+    assert!(shelf.says("Guide \u{b7} 9 chapters"), "{:?}", shelf.said());
 }
 
 #[test]
