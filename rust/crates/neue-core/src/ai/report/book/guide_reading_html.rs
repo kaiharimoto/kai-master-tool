@@ -88,7 +88,7 @@ impl<'a> Reading<'a> {
 ///
 /// A block kept as it was that kotlinx cannot write.
 pub fn render(book: &GuideBook, with: &Reading) -> Result<String, Failure> {
-    reader(&book.with_ids(), with, |reader| reader.render())
+    made(&book.with_ids(), with, None)
 }
 
 /// `GuideReadingHtml.line(book, text, marks, links)`: a home's own words as the reading sets a line, names and references
@@ -99,10 +99,11 @@ pub fn render(book: &GuideBook, with: &Reading) -> Result<String, Failure> {
 /// A block kept as it was that kotlinx cannot write.
 pub fn line(book: &GuideBook, text: &str, with: &Reading) -> Result<String, Failure> {
     let bare = Reading { marks: with.marks, links: with.links, ..Reading::plain(with.notes) };
-    reader(&book.with_ids(), &bare, |reader| reader.inline(text, false))
+    made(&book.with_ids(), &bare, Some(text))
 }
 
-fn reader(book: &GuideBook, with: &Reading, made: impl FnOnce(&Reader) -> String) -> Result<String, Failure> {
+/// The whole reading, or one line of words as it sets them.
+fn made(book: &GuideBook, with: &Reading, line: Option<&str>) -> Result<String, Failure> {
     let known = Known::of(book, with.decks, None, with.marks);
     let stats = |name: &str| with.marks.stats_of(name);
     let guess: CardKind = Known::of(book, Decks::default(), None, with.marks).kind;
@@ -116,7 +117,7 @@ fn reader(book: &GuideBook, with: &Reading, made: impl FnOnce(&Reader) -> String
         room: Cell::new(IMAGE_BYTES),
         with,
     };
-    Ok(made(&reader))
+    Ok(line.map_or_else(|| reader.render(), |text| reader.inline(text, false)))
 }
 
 struct Reader<'a> {

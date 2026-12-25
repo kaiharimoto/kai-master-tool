@@ -940,6 +940,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-reading",
         file: READING,
+        from: "links: with.links, ..Reading::plain(with.notes)",
+        to: "..Reading::plain(with.notes)",
+        what: "a cover's cards that open nothing",
+    },
+    Mutant {
+        lane: "guide-reading",
+        file: READING,
         from: "unmarked.set(false);",
         to: "",
         what: "every Set given a card back",
