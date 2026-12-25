@@ -1538,6 +1538,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    (
+        "duel/lounge/lounge_auth.rs",
+        "asks_again",
+        "a friend's page asks it as its line closes; lounge_pins puts Kotlin's own cases to it",
+    ),
+    ("duel/lounge/lounge_auth.rs", "NOT_LET_IN", "asks_again compares with it; lounge_pins holds Kotlin's number"),
+    ("duel/lounge/lounge_auth.rs", "ASKED_AGAIN", "a friend's page says it; lounge_pins holds Kotlin's words"),
     ("duel/net/duel_host.rs", "MOVED_ON", "late refuses with it"),
     ("duel/net/asked.rs", "ON_ITS_WAY", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
@@ -3111,11 +3118,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "MAX_LENGTH", "eval refuses an expression past it, which ai-calc's 501 units ask"),
     ("ai/calc/calc.rs", "MAX_DEPTH", "every level of nesting is held to it, which ai-calc's 32 parentheses ask"),
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
-    (
-        "ai/chat.rs",
-        "UNSENT_PATH",
-        "Kotlin has no such file; neue-pages' ai_panel and neue-ai's private_folders keep to it",
-    ),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
     (

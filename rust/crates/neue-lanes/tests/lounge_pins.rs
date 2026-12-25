@@ -8,8 +8,19 @@
 use std::fs;
 use std::path::PathBuf;
 
+use neue_core::duel::lounge::lounge_auth::{ASKED_AGAIN, NOT_LET_IN, asks_again};
+
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
+    (
+        "neue_core::duel::lounge::lounge_auth (a passcode that was given before, asked for again)",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LoungeAuth.kt",
+        &[
+            "const val NOT_LET_IN = 1008",
+            "const val ASKED_AGAIN = \"kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.\"",
+            "fun asksAgain(close: Int, status: Int): Boolean = close == NOT_LET_IN && status == 401",
+        ],
+    ),
     (
         "neue_core::duel::lounge::rooms (what the lobby says of a seat left empty in a duel)",
         "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt",
@@ -514,4 +525,15 @@ fn the_kotlin_lines_the_lounge_is_read_from_are_still_there() {
         }
     }
     assert!(held >= 354, "pinned lines were lost: {held}");
+}
+
+/// `LoungeAuthTest`'s own cases: a browser the door does not know is asked for the passcode, and a line that dropped is tried again.
+#[test]
+fn a_page_that_is_not_let_in_asks_for_the_passcode_again() {
+    assert_eq!(NOT_LET_IN, 1008);
+    assert_eq!(ASKED_AGAIN, "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.");
+    assert!(asks_again(NOT_LET_IN, 401));
+    for (close, status) in [(NOT_LET_IN, 0), (NOT_LET_IN, 204), (1006, 401)] {
+        assert!(!asks_again(close, status), "{close} {status}");
+    }
 }
