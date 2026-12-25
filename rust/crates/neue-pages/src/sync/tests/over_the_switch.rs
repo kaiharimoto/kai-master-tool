@@ -74,6 +74,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
         version: "2.0.0".into(),
         switched: false,
         meanwhile: None.into(),
+        unmarkable: false.into(),
     };
     let kept = desk.app.borrow().settings().sync.clone();
     let folder = at.join("place");

@@ -36,9 +36,14 @@ fn mark_of(root: &DataRoot, folder: &str) -> Option<String> {
     mark.filter(|mark| !mark.is_empty())
 }
 
-fn put_mark(root: &DataRoot, folder: &str) -> Option<String> {
-    let mark = crate::library::new_id();
-    root.write(&format!("{folder}/{STORE_MARK}"), mark.as_bytes()).ok().map(|()| mark)
+/// Whether `mark` is in the folder now.
+pub(super) fn put_mark(root: &DataRoot, folder: &str, mark: &str) -> bool {
+    root.write(&format!("{folder}/{STORE_MARK}"), mark.as_bytes()).is_ok()
+}
+
+/// Whether `mark` is one of `marks`: a folder is written down by two while it is marked anew.
+fn knows(marks: &str, mark: &str) -> bool {
+    marks.split(' ').any(|known| known == mark)
 }
 
 fn is_there(root: &DataRoot, folder: &str) -> bool {
@@ -79,11 +84,13 @@ impl Stores {
     /// The marks could not be written down.
     pub fn begin(root: &DataRoot, items: &Map<String, Version>) -> Result<Self, String> {
         let mut agreed = agreed(root);
-        let lost = agreed.iter().filter(|(folder, mark)| mark_of(root, folder).as_ref() != Some(*mark));
+        let lost = agreed.iter().filter(|(at, marks)| !mark_of(root, at).is_some_and(|mark| knows(marks, &mark)));
         let mut lost: BTreeSet<String> = lost.map(|(folder, _)| folder.clone()).collect();
         let unmarked: Vec<String> = held(items).into_iter().filter(|folder| !agreed.contains_key(folder)).collect();
-        // A folder that is not there at all is lost whatever was agreed; but Kotlin's Forget everything took Ai's own away whole.
-        lost.extend(unmarked.iter().filter(|folder| !folder.starts_with("ai/") && !is_there(root, folder)).cloned());
+        // A folder that is not there at all is lost whatever was agreed; but Kotlin's Forget everything took those in Ai's away whole, and
+        // never Ai's own.
+        let forgotten = |folder: &str| folder.starts_with("ai/") && is_there(root, "ai");
+        lost.extend(unmarked.iter().filter(|folder| !forgotten(folder) && !is_there(root, folder)).cloned());
         let mut there: Vec<String> = Vec::new();
         for (folder, _) in FOLDERS.iter().filter(|(folder, _)| is_there(root, folder)) {
             there.push((*folder).to_string());
@@ -94,7 +101,10 @@ impl Stores {
             }
         }
         let marked = |folder: String| {
-            let mark = mark_of(root, &folder).or_else(|| put_mark(root, &folder));
+            let mark = mark_of(root, &folder).or_else(|| {
+                let mark = crate::library::new_id();
+                put_mark(root, &folder, &mark).then_some(mark)
+            });
             (folder, mark)
         };
         let began: BTreeMap<String, Option<String>> = there.into_iter().map(marked).collect();
@@ -119,23 +129,26 @@ impl Stores {
         !self.lost.is_empty()
     }
 
-    /// Whether every folder that holds something agreed has a mark that was.
+    /// Whether every folder that holds something agreed has a mark that was, and one alone.
     pub fn settled(root: &DataRoot, items: &Map<String, Version>) -> bool {
         let agreed = agreed(root);
-        held(items).iter().all(|folder| agreed.contains_key(folder))
+        held(items).iter().all(|folder| agreed.get(folder).is_some_and(|marks| !marks.contains(' ')))
     }
 
-    /// Marks each folder in which something was agreed anew, `next` in place of `was`, once the state is written: until then, and where a
-    /// mark cannot be written, the folder is met afresh.
+    /// Marks each folder in which something was agreed anew, `next` in place of `was`, once the state is written. Each is written down
+    /// by the mark it has and by the one it is to have, then marked, then written down by its own alone: ended anywhere in between, or
+    /// where a mark cannot be put in it, a folder is known for what it is. Taken for another, what was edited in it since would
+    /// give way to what the place has. `put` is [`put_mark`].
     ///
     /// # Errors
     ///
-    /// What was agreed could not be written down, and nothing of it holds.
+    /// What was agreed could not be written down.
     pub fn write(
         &self,
         root: &DataRoot,
         was: &Map<String, Version>,
         next: &Map<String, Version>,
+        put: impl Fn(&DataRoot, &str, &str) -> bool,
     ) -> Result<(), String> {
         let before = agreed(root);
         let old: HashMap<&str, &Version> = was.0.iter().map(|(path, v)| (path.as_str(), v)).collect();
@@ -143,25 +156,37 @@ impl Stores {
         let moved = new.iter().filter(|(path, v)| old.get(*path) != Some(*v)).map(|(path, _)| *path);
         let moved: BTreeSet<String> =
             moved.chain(old.keys().copied().filter(|path| !new.contains_key(path))).filter_map(store_of).collect();
-        let folders = held(next);
-        let mark = |folder: String| {
+        // Each as it is to be written down at last, and those to be marked, by the mark they have and the new one.
+        let (mut all, mut anew, mut made) = (BTreeMap::new(), Vec::new(), Vec::new());
+        for folder in held(next) {
+            let has = mark_of(root, &folder).filter(|_| is_there(root, &folder));
             // One that stood here as the sync began is still that one, or it is lost.
-            let same = self.began.get(&folder).is_none_or(|began| began.is_some() && *began == mark_of(root, &folder));
-            let holds = before.get(&folder).is_some_and(|mark| Some(mark) == mark_of(root, &folder).as_ref());
-            let mark = if !same || !is_there(root, &folder) {
-                None
-            } else if holds && !moved.contains(&folder) {
-                before.get(&folder).cloned()
-            } else {
-                put_mark(root, &folder)
-            };
-            // One that no folder has.
-            (folder, mark.unwrap_or_else(crate::library::new_id))
-        };
-        let all: BTreeMap<String, String> = folders.into_iter().map(mark).collect();
-        if all == before {
-            return Ok(());
+            let same = self.began.get(&folder).is_none_or(|began| *began == has);
+            match has {
+                Some(has) if same => {
+                    if moved.contains(&folder) || !before.get(&folder).is_some_and(|marks| knows(marks, &has)) {
+                        anew.push((folder.clone(), has.clone(), crate::library::new_id()));
+                    }
+                    all.insert(folder, has);
+                }
+                // Made by this sync; or one that could not be marked before. Until it has a mark it is as one from before the marks.
+                None if same && is_there(root, &folder) => made.push((folder, crate::library::new_id())),
+                // A mark no folder has.
+                _ => {
+                    all.insert(folder, crate::library::new_id());
+                }
+            }
         }
-        keep(root, all)
+        if !anew.is_empty() || !made.is_empty() {
+            let mut both = all.clone();
+            both.extend(anew.iter().map(|(folder, has, next)| (folder.clone(), format!("{has} {next}"))));
+            keep(root, both)?;
+            for (folder, next) in anew.into_iter().map(|(folder, _, next)| (folder, next)).chain(made) {
+                if put(root, &folder, &next) {
+                    all.insert(folder, next);
+                }
+            }
+        }
+        if all == before { Ok(()) } else { keep(root, all) }
     }
 }

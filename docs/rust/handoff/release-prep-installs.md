@@ -35,7 +35,11 @@ Nothing here is released, and no workflow was started.
   `sync/folders.json`), the same in both apps: `SyncStores.kt` and `sync/stores.rs`, held by `GoneStoresTest` and `tests/gone.rs`. Webs and Prep go
   with the library, whose mark held them already: a test each. What a person deletes is still deleted everywhere, Forget everything too.
   **Not told apart:** one single file gone or older, which reads as deleted or edited. A folder lost before its first marked sync is known only
-  if it is wholly missing, and not where it is Ai's (Forget everything used to take those away whole).
+  if it is wholly missing, and one inside Ai's not then either (Forget everything used to take those away whole); the whole of Ai's is.
+  **What it costs:** where an older copy of a folder is put back, a file deleted since comes back everywhere. Rather that than an edit undone.
+  Session r713's reading found that a sync ended while it wrote the marks (or one on a full disk) took an untouched folder for lost, and an edit made since
+  gave way to the place's older version. Both marks are written down now until the new one is in, for the folders and for B183's library, which had
+  the same gap. Four tests in each app failed first, or fail with the mend taken out.
 - **B643 is closed**: `c94041bb6` and `d99f557dd` are in neue-v1.3.4 and v1.5.11, and Rust has had its own since R7.10b.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back

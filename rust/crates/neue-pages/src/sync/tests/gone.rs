@@ -190,16 +190,98 @@ fn a_mark_never_travels() {
     }
 }
 
-/// Written to between any two of its writes, a sync leaves nothing that a folder that is gone would be deleted by.
+/// Every file of `pair`'s desk edited, and both synced: whether each edit is on both.
+fn edits_stay(pair: &Pair, when: &str) {
+    for at in FILES {
+        pair.desk.write(at, r#"{"made":"up","since":"here"}"#);
+    }
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        let gone: Vec<&str> =
+            FILES.into_iter().filter(|at| !device.read(at).is_some_and(|text| text.contains("since"))).collect();
+        assert!(gone.is_empty(), "{when}, {}: {gone:?}", device.name);
+    }
+}
+
+/// While a folder is marked anew it is known by both marks: ended anywhere in between, what is edited since is not given up for what the
+/// place has. The next sync leaves it one.
 #[test]
-fn a_mark_that_was_not_written_down_is_no_folders() {
+fn ended_while_the_folders_are_marked_an_edit_stays() {
+    for marked in [false, true] {
+        let pair = agreed();
+        let was = pair.desk.read("sync/folders.json").expect("agreed");
+        let mut both = sync::decode::<neue_core::kotlinx::Map<String, String>>(&was).expect("marks");
+        for (folder, mark) in &mut both.0 {
+            if marked {
+                pair.desk.write(&format!("{folder}/.agreed"), "next");
+            }
+            *mark = format!("{mark} next");
+        }
+        pair.desk.write("sync/folders.json", &sync::encode(&both).expect("written"));
+        edits_stay(&pair, if marked { "marked" } else { "not marked yet" });
+        let now = pair.desk.read("sync/folders.json").expect("agreed");
+        let now = sync::decode::<neue_core::kotlinx::Map<String, String>>(&now).expect("marks");
+        assert!(now.0.iter().all(|(_, mark)| !mark.contains(' ') && mark != "next"), "{now:?}");
+    }
+}
+
+/// A folder no mark can be put in (a full disk) keeps the one it has; one that has none is as one from before the marks.
+#[test]
+fn a_folder_that_cannot_be_marked_keeps_what_is_edited_in_it() {
+    for before in [true, false] {
+        let pair = agreed();
+        if !before {
+            forget_the_marks(&pair.desk);
+        }
+        let root = &pair.desk.root;
+        let items = memory::on_disk(root).expect("agreed").items;
+        let stores = super::super::stores::Stores::begin(root, &items).expect("begun");
+        // Each has something new, and none can be marked.
+        stores.write(root, &neue_core::kotlinx::Map(Vec::new()), &items, |_, _, _| false).expect("written");
+        edits_stay(&pair, if before { "marked before" } else { "never marked" });
+        gone(&pair.desk, "ai/playbooks");
+        pair.settle();
+        assert!(pair.phone.read("ai/playbooks/a.json").is_some(), "and it is known when it is gone");
+    }
+}
+
+/// The library's mark the same: ended before it has the new one, what was agreed holds.
+#[test]
+fn ended_before_the_library_is_marked_an_edit_stays() {
     let pair = agreed();
-    // The folder has the new mark, and what is written down the old one: ended in between.
-    pair.desk.write("ai/playbooks/.agreed", "another");
-    pair.desk.root.remove_file("ai/playbooks/a.json").expect("deleted");
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.unmarkable.set(true);
+    assert!(pair.desk.sync(&pair.place()).is_err());
+    assert_eq!(pair.desk.read("sync/library.txt").expect("marks").lines().count(), 2);
+    pair.desk.unmarkable.set(false);
+    edits_stay(&pair, "the library");
+    assert_eq!(pair.desk.read("sync/library.txt").expect("a mark").lines().count(), 1);
+    pair.desk.lose_the_library();
     pair.settle();
-    assert!(pair.phone.read("ai/playbooks/a.json").is_some(), "brought back, and not deleted");
-    pair.desk.root.remove_file("ai/playbooks/a.json").expect("deleted");
+    assert_eq!(pair.phone.decks(), ["Moss"], "and a library that is gone deletes nothing");
+}
+
+/// A library that is another by the end of a sync is not known by either mark.
+#[test]
+fn a_library_lost_before_it_is_marked_is_met_afresh() {
+    let pair = agreed();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.unmarkable.set(true);
+    assert!(pair.desk.sync(&pair.place()).is_err());
+    pair.desk.unmarkable.set(false);
+    pair.desk.lose_the_library();
     pair.settle();
-    assert_eq!(pair.phone.read("ai/playbooks/a.json"), None, "and from then on a deletion is one");
+    assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Moss".into()], vec!["Moss".into()]));
+}
+
+/// The day the marks come, with the whole of Ai's folder gone: Forget everything never took that one away.
+#[test]
+fn the_whole_of_ais_folder_gone_before_there_were_marks_deletes_nothing() {
+    let pair = agreed();
+    forget_the_marks(&pair.desk);
+    gone(&pair.desk, "ai");
+    pair.settle();
+    for at in FILES.into_iter().filter(|at| at.starts_with("ai/")) {
+        assert!(pair.phone.read(at).is_some() && pair.desk.read(at).is_some(), "{at}");
+    }
 }

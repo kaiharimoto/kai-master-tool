@@ -11,7 +11,7 @@
 use neue_core::kotlin;
 use neue_core::kotlinx::Map;
 use neue_core::sync::own_place;
-use neue_core::sync::sync::{self, SyncState, Version};
+use neue_core::sync::sync::{self, SyncError, SyncState, Version};
 use neue_profile::DataRoot;
 use neue_store::{Database, prefs};
 
@@ -63,7 +63,7 @@ pub(crate) fn on_disk(root: &DataRoot) -> Option<SyncState> {
 /// Whether what is kept was agreed with `place`, by the library marked `mark`.
 fn holds(root: &DataRoot, place: &str, mark: &str) -> bool {
     text(root, PLACE).as_deref() == Some(place)
-        && text(root, MARKED).as_deref() == Some(mark)
+        && text(root, MARKED).is_some_and(|marks| marks.lines().any(|known| known == mark))
         && aside(root).is_ok_and(|names| knows(root, &names))
 }
 
@@ -164,23 +164,35 @@ pub(crate) fn settled(root: &DataRoot) {
     }
 }
 
-/// Keeps what was agreed with `place`, for the library that is to be marked `mark`. The place goes first and comes back last:
-/// ended in between, the next sync meets it afresh, and so it does until the library has the mark. `known` is what was set aside
+/// Keeps what was agreed with `place`, for the library marked `was` that `again` is to mark `next`. `known` is what was set aside
 /// ([`aside`]) as the sync began: what was since is not of the library it was made with.
+///
+/// Where what was agreed before held, it is written down by both marks until the library has the new one: ended anywhere in between,
+/// it holds still. Met afresh, what was edited here since would give way to what the place has. Where nothing held, the place goes
+/// first and comes back last, and until then it is met afresh.
 pub(crate) fn write(
     root: &DataRoot,
     state: &SyncState,
     place: &str,
-    mark: &str,
+    (was, next): (&str, &str),
     known: &[String],
-) -> Result<(), String> {
-    let state = sync::encode(state).map_err(|why| why.what)?;
-    let kept = root
-        .create_dir("sync")
-        .and_then(|()| root.write(PLACE, b""))
-        .and_then(|()| root.write(STATE, state.as_bytes()))
-        .and_then(|()| if known.is_empty() { Ok(()) } else { root.write(ASIDE, known.join("\n").as_bytes()) })
-        .and_then(|()| root.write(MARKED, mark.as_bytes()))
-        .and_then(|()| root.write(PLACE, place.as_bytes()));
-    kept.map_err(|why| format!("What was synced could not be written down on this device: {why}"))
+    again: impl FnOnce() -> Result<bool, SyncError>,
+) -> Result<(), SyncError> {
+    let fault = |why| SyncError::Said(format!("What was synced could not be written down on this device: {why}"));
+    let state = sync::encode(state).map_err(|why| SyncError::Said(why.what))?;
+    let held = holds(root, place, was);
+    let kept =
+        root.create_dir("sync")
+            .and_then(|()| {
+                if held { root.write(MARKED, format!("{was}\n{next}").as_bytes()) } else { root.write(PLACE, b"") }
+            })
+            .and_then(|()| root.write(STATE, state.as_bytes()))
+            .and_then(|()| if known.is_empty() { Ok(()) } else { root.write(ASIDE, known.join("\n").as_bytes()) });
+    kept.map_err(fault)?;
+    if !held {
+        root.write(MARKED, next.as_bytes()).and_then(|()| root.write(PLACE, place.as_bytes())).map_err(fault)?;
+    }
+    // Another library than the sync began with is not marked, and what was agreed is not its.
+    again()?;
+    if held { root.write(MARKED, next.as_bytes()).map_err(fault) } else { Ok(()) }
 }
