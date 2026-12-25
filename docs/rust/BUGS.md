@@ -553,6 +553,7 @@ These need odd input, or are only words.
 | B823 | Rust ended what it was doing at a number past any there is, where Kotlin goes round: a zone's number, a seat, a moment of a take. A script with such a number could be read and not written. | `duel/text/words.rs`, `duel/drop.rs`, `layout/duel_layout.rs`, `layout/phone_deck.rs`, `present/record/chapters.rs`; `duel/effects/fx_codec.rs` | Mended: they go round as Kotlin's do, and such a script does not read, in Kotlin too |
 | B824 | A restore stopped half way at an entry whose name needs a folder where a file stands. | `neue-store/src/backup.rs` (`in_the_way`) | Rust only. Mended: that entry is left and named, and the rest are put back |
 | B825 | A study of hands asked for thousands of millions of copies or decks took all memory and ended the app. | `world/hand_instruments.rs` | Rust only. Mended: it says that it is too many |
+| B826 | One message to Claude's door could hold thousands of calls and counted as one knock. Each was answered in turn and only its sender waited, but each may ask the window for a picture. Only whoever holds the token could send one. | `neue-operator/src/server.rs` (`MOST_CALLS`) | Mended in Rust: fifty calls at most in one message |
 
 ## In tests, CI and tools
 

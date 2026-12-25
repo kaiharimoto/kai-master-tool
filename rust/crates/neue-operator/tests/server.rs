@@ -10,7 +10,7 @@ use neue_core::operator::operator_probe;
 use neue_core::operator::operator_tools as names;
 use neue_core::ydk::deck_exports::base64;
 use neue_operator::desk::Desk;
-use neue_operator::server::{self, MAX_BODY, MAX_SESSION, Server};
+use neue_operator::server::{self, MAX_BODY, MAX_SESSION, MOST_CALLS, Server};
 use neue_parity::hurt::{self, Dice};
 use skia_safe::{Color, Data, EncodedImageFormat, Image, surfaces};
 
@@ -530,6 +530,18 @@ fn the_probe_answers_its_own_nonce_through_the_tunnel_only() {
     assert_eq!((ok.status, ok.body), (200, operator_probe::answer("abc123")));
     assert_eq!(probe("POST", "abc123", through).status, 404);
     assert!(open.desk.logged().is_empty() && open.desk.knocks(None) == 0, "none of it is a call, or a knock refused");
+}
+
+/// A batch is one knock, so it holds no more calls than a few knocks would: one more is not begun, and none of it is.
+#[test]
+fn one_message_holds_so_many_calls_and_no_more() {
+    let open = Open::new();
+    let calls =
+        |n: usize| format!("[{}]", vec![rpc("tools/call", r#"{"name":"desk_status","arguments":{}}"#); n].join(","));
+    let made = || open.desk.logged().iter().filter(|c| c.tool == names::STATUS).count();
+    assert_eq!((open.post(&calls(MOST_CALLS), &[]).status, made()), (200, MOST_CALLS));
+    let refused = open.post(&calls(MOST_CALLS + 1), &[]);
+    assert_eq!((refused.status, made()), (413, MOST_CALLS), "{}", refused.body);
 }
 
 /// Whoever holds the token may still send anything at all, up to the largest: each is answered, however
