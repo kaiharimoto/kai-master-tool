@@ -37,7 +37,7 @@ class NoteDraftsTest {
         setContent {
             NuTheme(NuLook.LIGHT) {
                 CompositionLocalProvider(LocalNoteDrafts provides drafts, LocalTouchFirst provides true) {
-                    if (shown) Marked(flow, "a", notes.of("a"), 1f, { null }, notes) { notes = it; true }
+                    if (shown) Marked(flow, "a", notes.of("a"), 1f, { null }, notes, false) { notes = it; true }
                 }
             }
         }
@@ -83,7 +83,7 @@ class NoteDraftsTest {
             NuTheme(NuLook.LIGHT) {
                 CompositionLocalProvider(LocalNoteDrafts provides guides.getValue(guide), LocalTouchFirst provides true) {
                     key(guide) {
-                        Column { for (block in listOf("a", "b")) Marked(flow, block, notes.of(block), 1f, { null }, notes) { notes = it; true } }
+                        Column { for (block in listOf("a", "b")) Marked(flow, block, notes.of(block), 1f, { null }, notes, false) { notes = it; true } }
                     }
                 }
             }
