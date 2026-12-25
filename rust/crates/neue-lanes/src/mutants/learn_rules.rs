@@ -138,15 +138,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-rules",
         file: WIKITEXT,
-        from: "middle.chars().rev().find(|c| !ends_line(*c)).map(|c| (n, c.to_string()))",
-        to: "None",
+        from: "Some((level, title.to_string()))",
+        to: "(!title.is_empty()).then(|| (level, title.to_string()))",
         what: "a heading of nothing but space",
     },
     Mutant {
         lane: "ai-rules",
         file: WIKITEXT,
-        from: ".filter(|n| line.len() > 2 * n)",
-        to: ".filter(|n| line.len() > 2 * n + 1)",
+        from: ".find(|n| line.len() > 2 * n)",
+        to: ".find(|n| line.len() > 2 * n + 1)",
         what: "a title of one character read with its marks",
     },
     Mutant {
@@ -393,6 +393,20 @@ pub const MUTANTS: &[Mutant] = &[
         from: "effects.sort_unstable();",
         to: "effects.sort_unstable_by(|a, b| b.cmp(a));",
         what: "a card's effects from the last to the first",
+    },
+    Mutant {
+        lane: "ai-rules",
+        file: YGO_ORG,
+        from: "match (pendulum, effect != 0) {",
+        to: "match (pendulum, effect > 0) {",
+        what: "a part numbered under zero read as the whole card's",
+    },
+    Mutant {
+        lane: "ai-rules",
+        file: WIKITEXT,
+        from: "let title = middle.trim_matches(space);",
+        to: "let title = middle.trim_matches(space);\n    if title.contains('\\n') {\n        return None;\n    }",
+        what: "a heading that holds a template over two lines lost",
     },
     Mutant {
         lane: "ai-rules",

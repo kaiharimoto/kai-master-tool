@@ -173,11 +173,10 @@ fn entry(held: &mut Held<'_>, p: &Play) {
             .into_iter()
             .filter(|w| !kotlin::is_blank(w))
             .find(|w| !s.title.contains(w.as_str()) && !s.body.contains(w.as_str()));
-        let said = |r: &str| kotlin::equals_ignore_case(&take(kotlin::trim(r), 10), "the person");
         if let Some(lost) = lost {
             let words = format!("the person's own words are not on {} byte for byte: “{}”", s.id, take(lost, 60));
             held.breach("person", &id, words);
-        } else if !s.sources.iter().any(|x| said(&x.ref_)) {
+        } else if !s.sources.iter().any(|x| brain_items::said_by_person(&x.ref_)) {
             held.breach("person", &id, format!("{} no longer says the words are the person's", s.id));
         }
     }
@@ -321,7 +320,7 @@ fn runs(held: &mut Held<'_>) {
         let ran = after.checks.iter().any(|c| c.item == *id && !before.checks.contains(c))
             || stands != before.book.entry(entry).and_then(|p| p.check.as_ref());
         if !ran {
-            let to = now.map_or("null", BrainState::word);
+            let to = now.map_or("said", BrainState::word);
             held.breach("runs", id, format!("it rose from {} to {to} with no run behind it", was.word()));
         }
     }

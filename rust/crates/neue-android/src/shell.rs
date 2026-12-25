@@ -966,7 +966,7 @@ impl Shell {
     /// What a finger pressed on the companion or the window, said; a field pressed asks for the keyboard again.
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
-            say(TOUCH, &format!("pressed {name}"));
+            say_walk(TOUCH, || format!("pressed {name}"));
             if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
                 self.typing = None;
             }
@@ -1333,19 +1333,9 @@ impl Shell {
                         }
                     }
                 }
-                Found::Pool(ended) => {
+                Found::Pool(ended, fresh) => {
                     say(NET, &format!("the card pool: {}", ended.said));
-                    if ended.changed
-                        && let Some(root) = &self.root
-                    {
-                        match builder::reload_pool_in(&mut self.host.app.builder, root) {
-                            Ok(()) => {
-                                say(NET, &format!("the pool read again: {} cards", self.host.app.builder.cards.size()));
-                            }
-                            Err(why) => say(NET, &format!("the pool was not read again: {why}")),
-                        }
-                    }
-                    self.host.pool_ended(&ended);
+                    self.host.pool_ended(&ended, fresh);
                 }
             }
         }

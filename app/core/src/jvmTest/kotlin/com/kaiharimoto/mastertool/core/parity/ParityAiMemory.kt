@@ -188,8 +188,10 @@ internal object ParityAiMemory {
             "decks/a.md" to "- graveyard plan one\n- other\n- " + "pad ".repeat(150) + "graveyard far in a long entry " + "tail ".repeat(100),
             "MEMORY.md" to "- graveyard and going second\n- nothing\n",
             "webs/w.md" to "- going second only\n",
+            // Two characters long in lower case: what is found stands further on there.
+            "decks/b.md" to "- " + "\u0130".repeat(300) + " " + "pad ".repeat(60) + "\u0130lantern lantern " + "tail ".repeat(100),
         )
-        for ((q, limit) in listOf("graveyard" to 12, "going second graveyard" to 12, "graveyard" to 1, "zzz" to 5, "" to 5)) {
+        for ((q, limit) in listOf("graveyard" to 12, "going second graveyard" to 12, "graveyard" to 1, "zzz" to 5, "" to 5, "lantern" to 5, "\u0130lantern" to 5)) {
             cases += ParityCase("search \"$q\" $limit", buildJsonObject { put("op", "search"); put("query", q); put("limit", limit) }, buildJsonArray {
                 MemoryQuery.search(searchFiles, q, limit).forEach { h -> add(buildJsonObject { put("path", h.path); put("number", h.number); put("excerpt", h.excerpt); put("found", h.found) }) }
             })
@@ -237,9 +239,10 @@ internal object ParityAiMemory {
                 ChatTurn(Role.ASSISTANT, listOf(Part.Text("the graveyard plan")), 40),
                 ChatTurn(Role.USER, listOf(Part.Text("graveyard\nline two\nGOING SECOND")), 40),
                 ChatTurn(Role.USER, listOf(Part.ToolResult("t2", "card_info", "nothing", queued = listOf("queued graveyard words"))), 50),
+                ChatTurn(Role.USER, listOf(Part.Text("\u0130".repeat(200) + " " + "x".repeat(150) + " a lantern " + "y ".repeat(200))), 60),
             )),
         )
-        for ((q, limit) in listOf("graveyard going second" to 12, "graveyard" to 2, "zzz" to 12, "a" to 12, "GRAVEYARD going" to 12)) {
+        for ((q, limit) in listOf("graveyard going second" to 12, "graveyard" to 2, "zzz" to 12, "a" to 12, "GRAVEYARD going" to 12, "lantern" to 12)) {
             cases += ParityCase("recall search \"$q\" $limit", buildJsonObject {
                 put("op", "recallSearch"); put("sessions", ParityAiSession.sessionJson.encodeToString(ListSerializer(AiSession.serializer()), sessions))
                 put("query", q); put("limit", limit)

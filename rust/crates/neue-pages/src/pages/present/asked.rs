@@ -125,6 +125,11 @@ pub(super) trait Asks: Sized + 'static {
         (700.0, 0.47, false)
     }
 
+    /// Whether it stands in the place of the one it was opened from.
+    fn replaces(&self) -> bool {
+        false
+    }
+
     /// What colours are read by.
     fn theme(&self) -> Theme {
         themes::of(themes::NEUE)
@@ -186,6 +191,10 @@ impl<S: Asks> Dialog for Asked<S> {
 
     fn width(&self) -> f32 {
         self.kept.0.borrow().width()
+    }
+
+    fn replaces(&self) -> bool {
+        self.kept.0.borrow().replaces()
     }
 
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {

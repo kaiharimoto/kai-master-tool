@@ -580,7 +580,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
                 val c = check
                 DiagnosticLog.event(
                     "Claude at your desk: no knock through the tunnel for ${QUIET_MS / 60_000} min; tested it: " +
-                        (c?.let { "${it.verdict}: ${it.words.take(200)}" } ?: "no answer"),
+                        (c?.let { "${it.verdict}: ${OperatorProbe.unnamed(it.words, prefs.hostname).take(200)}" } ?: "no answer"),
                 )
                 tunnelKnock = System.currentTimeMillis()
             }

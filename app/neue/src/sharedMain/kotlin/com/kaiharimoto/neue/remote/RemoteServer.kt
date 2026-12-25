@@ -371,7 +371,7 @@ class RemoteServer(
         }
         when (outcome) {
             is RemotePairing.Outcome.Paired -> {
-                log("Remote: ${request!!.name.take(40)}: paired")
+                log("Remote: a phone was paired")
                 send(writer, buildJsonObject { put("paired", true) }.toString())
             }
             is RemotePairing.Outcome.Refused -> {

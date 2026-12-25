@@ -33,6 +33,7 @@ use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 
+use super::duel::plays_on;
 use super::learn::away;
 use super::{Answer, Desk, Group, Reply};
 use crate::effects::{self, Effects, Recipe};
@@ -873,27 +874,14 @@ fn puzzles(app: &mut App) -> Go {
     ok(format!("The person's puzzles:\n{}", rows.join("\n")), format!("{} puzzles", rows.len()))
 }
 
-/// Whether a duel is the one still in play, where Ai holds a seat: what is kept of it (a puzzle's position, a replay's review, a
-/// drill made of one) names cards the person holds or has Set. Kotlin knows of the seat once the duel's page has been drawn; here it is what the settings say, and what the duel's own
-/// record does: turned off in the middle, Ai held it all the same.
-pub(super) fn in_play(app: &App, id: &str) -> bool {
-    let live = app.held::<Duels>().and_then(|d| d.game.as_ref());
-    live.is_some_and(|g| {
-        let settings = app.settings();
-        let held = || g.entries.iter().any(|e| e.by.as_ref().is_some_and(|by| by.ai_seat.is_some()));
-        let seated = settings.ai.enabled && !g.state.solo && (settings.duel.ai_plays || held());
-        let going = g.state.conceded.is_none() && g.state.seats.iter().all(|seat| seat.lp > 0);
-        seated && going && g.header.id == id
-    })
-}
-
 fn solve_one(app: &mut App, id: &str) -> Go {
     let puzzle = app.held::<Puzzles>().and_then(|z| z.by_id(id)).cloned();
     let puzzle = puzzle.ok_or_else(|| format!("No puzzle has the id {id}: mapper_solve with no id lists them."))?;
     if let Some(why) = puzzle_solve::refusal(&puzzle) {
         return Err(why);
     }
-    if in_play(app, &puzzle.record.header.id) {
+    let live = app.held::<Duels>().and_then(|d| d.game.as_ref());
+    if plays_on(live, app, &puzzle.record.header.id) {
         return Err(
             "This puzzle is from the duel in play, where Ai holds a seat: it is solved on the Puzzles tab, not by \
                     Ai, until the duel ends."

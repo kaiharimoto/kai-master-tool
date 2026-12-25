@@ -346,6 +346,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/browser/BrowserPages.kt",
         &[
             "private val CLOCK = SimpleDateFormat(\"HH:mm\")",
+            "value = withContext(Dispatchers.IO) { world.peek(path) }",
             "is WorldAddress.Home -> if (a.q != null) \"Pages · ${a.q}\" else \"Home\"",
             "is WorldAddress.Board -> h.world.open?.board(a.id)?.title?.ifBlank { a.id } ?: \"Taken down\"",
             "is WorldAddress.Unknown -> \"No such page\"",
@@ -394,6 +395,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/browser/TabStripView.kt",
         &[
             "private val CLOCK = SimpleDateFormat(\"HH:mm\")",
+            "} else listOf(shown).filter { it.isNotEmpty() }",
             "is WorldAddress.Board -> h.world.open?.board(a.id)?.let { b ->",
             "val at = run?.t ?: b.updated.takeIf { it > 0 }",
             "listOfNotNull(b.source?.let { \"from $it\" }, at?.let { (if (run != null) \"ran \" else \"pinned \") + CLOCK.format(Date(it)) }).joinToString(\" · \").ifEmpty { \"a page of this world\" }",

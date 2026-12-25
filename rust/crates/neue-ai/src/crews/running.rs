@@ -106,6 +106,8 @@ pub trait App: Send + Sync {
     fn session(&self, conversation: &str) -> Option<AiSession>;
     /// `ai.files.saveSession(s)`: a conversation kept that is not the panel's.
     fn keep(&self, session: &AiSession);
+    /// Waits until every conversation kept so far is on the disk.
+    fn saved(&self);
     /// Whether `conversation` is the panel's, and whether it answers now.
     fn panel_is(&self, conversation: &str) -> Panel;
     /// `ai.todos`: the plan `conversation` keeps, each item with its mark.

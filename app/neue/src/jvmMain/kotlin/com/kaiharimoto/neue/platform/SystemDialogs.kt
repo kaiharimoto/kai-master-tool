@@ -7,6 +7,8 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import javax.swing.JFileChooser
+import javax.swing.JOptionPane
+import javax.swing.Timer
 
 /**
  * The system's file dialogs, every one the desk opens (kai's crash on 1.2.15, Windows: Attach a picture in Ai's chat).
@@ -32,6 +34,17 @@ internal object SystemDialogs {
         }
         val name = dialog.file ?: return@shown null
         File(dialog.directory, name)
+    }
+
+    /** Words in a window of their own, before the app has one: until they are read, or for [ms] at the most. */
+    fun say(title: String, words: String, ms: Int) {
+        runCatching {
+            EventQueue.invokeAndWait {
+                val dialog = JOptionPane(words, JOptionPane.INFORMATION_MESSAGE).createDialog(title)
+                Timer(ms) { dialog.dispose() }.apply { isRepeats = false }.start()
+                dialog.isVisible = true
+            }
+        }
     }
 
     /** Where to save [name], or null when the dialog is closed. */

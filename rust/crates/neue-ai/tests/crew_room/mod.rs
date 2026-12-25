@@ -106,6 +106,8 @@ pub struct Desk {
     pub cues: Mutex<Vec<(String, String)>>,
     pub mode: Mutex<Option<String>>,
     pub proposed: Mutex<Vec<Proposal>>,
+    /// While there is one, a conversation takes until then to be on the disk.
+    pub saves: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     crews: OnceLock<Weak<Crews>>,
 }
 
@@ -147,6 +149,12 @@ impl App for Desk {
         let mut all = held(&self.sessions);
         all.retain(|s| s.id != session.id);
         all.push(session.clone());
+    }
+
+    fn saved(&self) {
+        if let Some(until) = held(&self.saves).take() {
+            let _ = until.recv_timeout(std::time::Duration::from_secs(20));
+        }
     }
 
     fn panel_is(&self, conversation: &str) -> Panel {
@@ -300,6 +308,7 @@ impl Room {
             cues: Mutex::default(),
             mode: Mutex::default(),
             proposed: Mutex::default(),
+            saves: Mutex::default(),
             crews: OnceLock::new(),
         });
         let time = Arc::new(Time(Mutex::default(), Instant::now()));
@@ -380,6 +389,7 @@ impl Desk {
             cues: Mutex::default(),
             mode: Mutex::new(held(&other.mode).clone()),
             proposed: Mutex::default(),
+            saves: Mutex::default(),
             crews: OnceLock::new(),
         }
     }

@@ -1328,4 +1328,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if self.picture && self.slide_id.is_some() {",
         what: "a picture's colours not asked for",
     },
+    Mutant {
+        lane: "present-writer",
+        file: WRITER,
+        from: "they are neue, neue-ink, master,",
+        to: "they are master,",
+        what: "Neue's own looks left out of the list",
+    },
 ];

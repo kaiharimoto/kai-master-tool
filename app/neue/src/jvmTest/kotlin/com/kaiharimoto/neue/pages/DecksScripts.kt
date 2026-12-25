@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,16 +33,11 @@ import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.KeepUnsaved
 import com.kaiharimoto.neue.builder.Step
 import com.kaiharimoto.neue.deckGone
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.LocalOverlays
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.shell.BarSlot
-import com.kaiharimoto.neue.shell.LocalBarSlot
-import com.kaiharimoto.neue.theme.NuLook
-import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.tools.card
 import com.kaiharimoto.neue.versions.carryMeasurements
 import java.util.concurrent.atomic.AtomicLong
@@ -62,7 +56,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * out, given its covers and deleted, and after each step everything the page says, with every deck and what is chosen of them.
  */
 @OptIn(ExperimentalTestApi::class)
-internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTest, private val handed: MutableList<String>) : PageScript(h, test) {
+internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTest, private val handed: MutableList<String>) : PageScript(h, test, n) {
     private val d = Draw("DecksScript".hashCode() * 1_000_003L + n)
     private var shown by mutableStateOf(true)
 
@@ -101,17 +95,17 @@ internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
 
     private fun next(): Step {
         val others = others()
-        if (asks) return listOf("press", d.of(others.indices.filter { !off(others[it]) }))
+        if (asks) return pressing(d.of(others.indices.filter { !off(others[it]) }), d)
         val at = d.below(20)
         val rows = rows().size
         return when {
             at < 3 -> listOf("find", d.of(said))
             at < 6 -> outside()
-            at < 10 && rows > 0 -> listOf("menu", d.below(rows), d.below(8), d.below(2))
+            at < (if (phone) 14 else 10) && rows > 0 -> listOf("menu", d.below(rows), d.below(8), d.below(2))
             at < 14 && rows > 0 -> listOf("act", d.below(rows), d.of(ACTIONS), d.below(2))
             else -> {
                 val rest = others.indices.filter { k -> own(others[k]) != listOf("New deck") || d.rarely(3) }
-                listOf("press", d.of(rest))
+                pressing(d.of(rest), d)
             }
         }
     }
@@ -137,7 +131,7 @@ internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
             "press" -> others()[int(1)].let { node ->
                 val words = own(node)
                 press(node)
-                return listOf(words) + went()
+                return listOf(words) + (if (phone) menus(int(2)) else emptyList()) + went()
             }
             "find" -> write(page.first { it.field() }, step[1] as String)
             "menu" -> {
@@ -190,20 +184,18 @@ internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
         h.neue.page = Page.DECKS
         val slot = BarSlot()
         test.setContent {
-            NuTheme(NuLook.LIGHT) {
-                CompositionLocalProvider(LocalEffectsHolders provides h, LocalBarSlot provides slot, LocalOverlays provides h.overlays) {
-                    Box(Modifier.requiredSize(1920.dp, HIGH.dp)) {
-                        // What the window's bar holds of the page, before it.
-                        Column {
-                            slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
-                            // Its dialog is over it, as the window has the page.
-                            Box(Modifier.weight(1f)) { if (shown) DecksPage(h.deps, h.builder, h.neue, h.decksReload, h.ai, hidden = h.webs.library.deckIds, onDuplicated = { from, to -> h.ai.carryLearning(from, to); h.carryMeasurements(from, to) }) }
-                        }
-                        // The window's own two questions over it (`NeueApp`).
-                        KeepUnsaved(h.builder)
-                        h.neue.confirmDelete?.let { (id, name) -> DeckDeletion(name, { h.neue.confirmDelete = null }) { runBlocking { h.deps.deckRepository.delete(id); h.deckGone(id) } } }
-                        OverlayLayer(h.overlays)
+            Held(slot) {
+                Box(Modifier.requiredSize(wide.dp, HIGH.dp)) {
+                    // What the window's bar holds of the page, before it.
+                    Column {
+                        slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
+                        // Its dialog is over it, as the window has the page.
+                        Box(Modifier.weight(1f)) { if (shown) DecksPage(h.deps, h.builder, h.neue, h.decksReload, h.ai, hidden = h.webs.library.deckIds, onDuplicated = { from, to -> h.ai.carryLearning(from, to); h.carryMeasurements(from, to) }) }
                     }
+                    // The window's own two questions over it (`NeueApp`).
+                    KeepUnsaved(h.builder)
+                    h.neue.confirmDelete?.let { (id, name) -> DeckDeletion(name, { h.neue.confirmDelete = null }) { runBlocking { h.deps.deckRepository.delete(id); h.deckGone(id) } } }
+                    OverlayLayer(h.overlays)
                 }
             }
         }
@@ -218,12 +210,12 @@ internal class DecksScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
             lines += BuilderScripts.json(listOf(step, answer, said, changed(was, now))).toString()
             was = now
         }
-        return "{\"script\":$n,\"on\":$on,\"web\":${DecksScripts.web(n)},\"file\":${DecksScripts.file(n)},\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
+        return "{\"script\":$n${if (phone) ",\"phone\":true" else ""},\"on\":$on,\"web\":${DecksScripts.web(n)},\"file\":${DecksScripts.file(n)},\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
     }
 
     private companion object {
         const val STEPS = 40
-        val COUNTS = Regex("\\d+ · \\d+ · \\d+")
+        val COUNTS = Regex("\\d+ · \\d+ · \\d+( · .+)?")
         val ACTIONS = listOf("Open", "Duplicate", "Export", "Make default", "Versions", "Delete")
     }
 }
@@ -276,7 +268,7 @@ internal object DecksScripts {
             }
             BuilderScripts.waited { h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
             lateinit var out: String
-            runDesktopComposeUiTest(width = 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = DecksScript(n, h, this, handed).played() }
+            runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = DecksScript(n, h, this, handed).played() }
             return out
         } finally {
             scope.cancel()

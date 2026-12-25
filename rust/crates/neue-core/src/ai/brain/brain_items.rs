@@ -215,13 +215,23 @@ fn state_of(p: &Play, id: &str, known: &Known<'_>) -> (BrainState, String) {
     (BrainState::Said, said.to_string())
 }
 
+/// `BrainItems.saidByPerson(ref)`: whether a source says the person said it: "the person, 2026-11-01", never "The Personal
+/// Guide".
+#[must_use]
+pub fn said_by_person(reference: &str) -> bool {
+    let r = crate::ai::units(kotlin::trim(reference));
+    let n = evidence::PERSON.len();
+    r.len() >= n
+        && kotlin::equals_ignore_case(&crate::ai::text_of(&r[..n]), evidence::PERSON)
+        && !r.get(n).is_some_and(|c| kotlin::is_letter_or_digit(*c))
+}
+
 /// `BrainItems.sourceOf(p)`: whose word an entry is.
 #[must_use]
 pub fn source_of(p: &Play) -> &'static str {
-    let theirs = |r: &str| kotlin::equals_ignore_case(&take(kotlin::trim(r), 10), "the person");
     if p.confidence == Confidence::Inferred || p.unchecked() {
         AI
-    } else if p.sources.iter().any(|s| theirs(&s.ref_)) {
+    } else if p.sources.iter().any(|s| said_by_person(&s.ref_)) {
         PERSON
     } else if p.sources.is_empty() {
         AI

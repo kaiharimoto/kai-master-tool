@@ -67,6 +67,10 @@ internal object ParityBackup {
         "operator/x", "crashes/x", "updates/x", "lab/x", "guide-art/x", "manifest.json", "prefs/neue.ui.json",
         "unknown/x.json", "duel/.hidden", "duel/a\\b", "duel/a:b", "duel/a\u0001b", "duel//x", "duel/./x", "/duel/x",
         "duel/x/", "", "duel/" + "x".repeat(1020), "duel/" + "x".repeat(1019), "duel/\u00e9t\u00e9.json",
+        // Names Windows has no files of, and some that only look so.
+        "world/w1/files/con.js", "world/w1/files/CON", "world/w1/files/lpt1/x.js", "ai/nul.a.md", "ai/com0.md", "ai/com10.md", "ai/console.md",
+        "ai/what?.md", "ai/a*b.md", "ai/a|b.md", "ai/a<b>.md", "ai/a\"b.md", "ai/a.", "ai/a /b.md", "ai/a b.md", "ai/con .md",
+        "ai/COM¹.md", "ai/lpt³", "ai/com⁴.md", "ai/conin$", "ai/CONOUT$.md", "ai/conin.md",
     )
 
     private val manifests = listOf(
@@ -90,6 +94,7 @@ internal object ParityBackup {
                     buildJsonObject {
                         put("safe", InboundPath.safe(name)?.let { JsonPrimitive(it) } ?: JsonNull)
                         put("restorable", InboundPath.restorable(name)?.let { JsonPrimitive(it) } ?: JsonNull)
+                        put("named", InboundPath.named(name, windows = true))
                         put("route", route(name))
                     },
                 ))

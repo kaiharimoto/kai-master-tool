@@ -120,10 +120,12 @@ class SitePublisher(private val h: NeueHolders) {
         save(if (repo == state.repo) state.copy(branch = b) else SiteState(repo = repo, branch = b))
     }
 
-    fun setToken(token: String) {
+    /** The token kept with the app's secrets, none taken away. Whether it was: why not is said, and the one before it works still (B1012). */
+    fun setToken(token: String): Boolean {
         val t = token.trim()
-        if (t.isEmpty()) SecretStore.remove(SitePublish.TOKEN) else SecretStore.put(SitePublish.TOKEN, t)
-        hasToken = t.isNotEmpty()
+        val why = if (t.isEmpty()) SecretStore.drop(SitePublish.TOKEN) else SecretStore.keep(SitePublish.TOKEN, t)
+        if (why == null) hasToken = t.isNotEmpty() else h.neue.note = Note(why, lastsMs = 10_000)
+        return why == null
     }
 
     /**

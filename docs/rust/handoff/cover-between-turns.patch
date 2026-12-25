@@ -1,0 +1,507 @@
+Applies to f7391ae1c once tools/rewrite/after-the-switch.sh --do-it has been run on it: git apply docs/rust/handoff/cover-between-turns.patch
+No. 112 of docs/IMPROVEMENTS.md, built whole. The answers it moves are left out, since they are written by command (docs/rust/start/CLAUDE.md, The kept answers):
+the lanes ai-catalogue, ai-settings, stored-docs, stored-schema and sync-items; the tests duel_shots (three new pictures) and tools. The pictures need 0c1c1d8d1 too.
+
+diff --git a/fixtures/ui/duel/shots.json b/fixtures/ui/duel/shots.json
+index abb4e10c2..282206ff9 100644
+--- a/fixtures/ui/duel/shots.json
++++ b/fixtures/ui/duel/shots.json
+@@ -118,5 +118,8 @@
+   {"name": "ai-seat-phone", "args": ["--page=duel", "--duel=two", "--duel-ai=model", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+   {"name": "ai-foot", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--ai-off=false"]},
+   {"name": "ai-foot-dark", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--ai-off=false", "--theme=ink"]},
+-  {"name": "ai-foot-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-drawer=log", "--ai-off=false", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
++  {"name": "ai-foot-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-drawer=log", "--ai-off=false", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
++  {"name": "cover", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-know=seat", "--duel-cover=true"]},
++  {"name": "cover-ink", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-know=seat", "--duel-cover=true", "--theme=ink"]},
++  {"name": "cover-phone", "args": ["--page=duel", "--duel=two", "--duel-play=true", "--duel-know=seat", "--duel-cover=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]}
+ ]
+diff --git a/rust/crates/neue-core/src/ai/ai_tools.rs b/rust/crates/neue-core/src/ai/ai_tools.rs
+index 60b0efe5f..8c9de2df3 100644
+--- a/rust/crates/neue-core/src/ai/ai_tools.rs
++++ b/rust/crates/neue-core/src/ai/ai_tools.rs
+@@ -1496,6 +1496,11 @@ fn duel_setup() -> ToolSpec {
+             b.string("deck_id", "The bottom seat's deck; omit for the builder's", false);
+             b.string("opponent_deck_id", "The other seat's deck; omit for the same deck", false);
+             b.boolean("solo", "One player's table, to test a hand", false);
++            b.boolean(
++                "hot_seat",
++                "Two people at this one computer, in turns: each sees their own seat's cards alone, and a cover lies over the table as it turns",
++                false,
++            );
+         }),
+         ToolGroup::App,
+     );
+diff --git a/rust/crates/neue-core/src/stored/generated.rs b/rust/crates/neue-core/src/stored/generated.rs
+index 628386d25..c5e973dc7 100644
+--- a/rust/crates/neue-core/src/stored/generated.rs
++++ b/rust/crates/neue-core/src/stored/generated.rs
+@@ -677,6 +677,10 @@ kotlinx_class! {
+         "aiPlayer" => pub ai_player: String = String::from("model"),
+         /// `autoEffects`.
+         "autoEffects" => pub auto_effects: bool = false,
++        /// Whether a table shown through one seat's eyes is covered as it is turned, until the other person takes the cover off.
++        "turnCover" => pub turn_cover: bool = true,
++        /// Whether ending the turn turns such a table to the other seat.
++        "turnTable" => pub turn_table: bool = false,
+     }
+ }
+ 
+diff --git a/rust/crates/neue-pages/src/pages/duel/around.rs b/rust/crates/neue-pages/src/pages/duel/around.rs
+index fdf884de5..6b02a766d 100644
+--- a/rust/crates/neue-pages/src/pages/duel/around.rs
++++ b/rust/crates/neue-pages/src/pages/duel/around.rs
+@@ -17,7 +17,7 @@ use neue_kit::tokens::tokens;
+ 
+ use super::bar::{NEW, REPLAYS};
+ use super::chrome::{action, glyph, key_of, over};
+-use super::duels::Drawer;
++use super::duels::{Drawer, Duels};
+ use super::table::{Layers, View, line_of};
+ use super::{log, online, rails};
+ use crate::parts;
+@@ -58,6 +58,27 @@ pub(super) fn empty(kit: &Kit) -> Node {
+     )
+ }
+ 
++/// What takes the cover off.
++pub(super) const COVER: &str = "duel:cover";
++
++/// The table between two people at one screen: whose look it is, over everything of the duel, and nothing of it said.
++pub(super) fn cover(kit: &Kit, duels: &Duels, size: (i32, i32)) -> Node {
++    let next = usize::try_from(duels.bottom).ok().and_then(|at| duels.shown()?.header.seats.get(at));
++    let who = next.map_or_else(String::new, |seat| seat.name.clone());
++    let does = if kit.touch { "Tap" } else { "Press Enter, or click," };
++    let said = parts::empty(
++        kit,
++        &format!("{who}\u{2019}s turn to look."),
++        &format!("{does} when you are the only one here."),
++        None,
++    );
++    Node::stack((Bias::CENTER, Bias::CENTER), vec![said]).outside(vec![
++        Modifier::Width(size.0),
++        Modifier::Height(size.1),
++        Modifier::Press(Press::labelled(COVER, "Show the table")),
++    ])
++}
++
+ /// Everything round the table, over it, in the order it stands: each with its corner in pixels of the table's own room.
+ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) -> Vec<((i32, i32), Node)> {
+     let (kit, l) = (v.kit, v.layout());
+diff --git a/rust/crates/neue-pages/src/pages/duel/bar.rs b/rust/crates/neue-pages/src/pages/duel/bar.rs
+index ee4854064..e2d7cf189 100644
+--- a/rust/crates/neue-pages/src/pages/duel/bar.rs
++++ b/rust/crates/neue-pages/src/pages/duel/bar.rs
+@@ -290,6 +290,12 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
+         rows.push(set("eyes", label, |d| {
+             d.knowledge = if d.knowledge == KNOW_ALL { KNOW_SEAT } else { KNOW_ALL }.to_string();
+         }));
++        if !all {
++            let label = if prefs.turn_cover { "Turn the table without a cover" } else { "Cover the table as it turns" };
++            rows.push(set("cover", label, |d| d.turn_cover = !d.turn_cover));
++            let label = if prefs.turn_table { "Turn the table by hand" } else { "Turn the table when the turn ends" };
++            rows.push(set("turns", label, |d| d.turn_table = !d.turn_table));
++        }
+     }
+     if !s.solo {
+         let label = if prefs.facing { "Their cards face you" } else { "Their cards face them" };
+diff --git a/rust/crates/neue-pages/src/pages/duel/duels.rs b/rust/crates/neue-pages/src/pages/duel/duels.rs
+index b55c84c64..22ca508d7 100644
+--- a/rust/crates/neue-pages/src/pages/duel/duels.rs
++++ b/rust/crates/neue-pages/src/pages/duel/duels.rs
+@@ -223,6 +223,8 @@ pub struct Duels {
+     pub chat: String,
+     /// The rail shown as a drawer.
+     pub drawer: Option<Drawer>,
++    /// The table was turned to the other person, who has not yet said that they are the one looking: nothing of it is shown.
++    pub covered: bool,
+     /// The verbs beside the card read are shown.
+     verb_strip: bool,
+     /// The verb the arrows have in them, once Enter gave them the keys.
+@@ -414,6 +416,7 @@ impl Duels {
+             lp_typed: String::new(),
+             chat: String::new(),
+             drawer: None,
++            covered: false,
+             verb_strip: false,
+             verb_cursor: None,
+             focus: None,
+@@ -571,6 +574,7 @@ impl Duels {
+         self.origin = None;
+         self.dealt();
+         self.bottom = 0;
++        self.covered = false;
+         self.close_spotlight();
+         self.close_choice();
+         self.choice.resolve_strip = false;
+@@ -737,6 +741,11 @@ impl Duels {
+         if actions.iter().any(|a| matches!(a, DuelAction::EndTurn | DuelAction::GoFirst(_))) {
+             self.begin_turn(app);
+         }
++        let ended = actions.iter().any(|a| matches!(a, DuelAction::EndTurn));
++        let next = self.game.as_ref().map(|g| g.state.active);
++        if ended && app.settings().duel.turn_table && self.takes_turns(app) && next == Some(1 - self.bottom) {
++            self.swap(app);
++        }
+         true
+     }
+ 
+@@ -1083,6 +1092,32 @@ impl Duels {
+         self.close_spotlight();
+         self.bottom = 1 - self.bottom;
+         self.strip = None;
++        self.cover(app);
++    }
++
++    /// Whether one screen shows this table through one seat's eyes at a time, for two people who take turns at it.
++    pub fn takes_turns(&self, app: &App) -> bool {
++        let alone =
++            !self.between_two() && !self.spectating() && self.replay.is_none() && self.ai_engaged(app).is_none();
++        let duel = &app.settings().duel;
++        alone && duel.knowledge == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
++    }
++
++    /// The table just turned covered until its next player takes the cover off, and what the last one had open put away.
++    fn cover(&mut self, app: &App) {
++        if !app.settings().duel.turn_cover || !self.takes_turns(app) {
++            return;
++        }
++        self.covered = true;
++        self.drawer = None;
++        self.hovered = None;
++        self.inspected = None;
++        self.picked = None;
++        self.lp_pad = None;
++        self.chain_menu = None;
++        self.log_pick = Vec::new();
++        self.clear_selection();
++        self.show_verbs(false);
+     }
+ 
+     /// `openPile(seat, kind)`: a pile laid open, or shut when it was.
+diff --git a/rust/crates/neue-pages/src/pages/duel/mod.rs b/rust/crates/neue-pages/src/pages/duel/mod.rs
+index c28a5b683..364a49b6b 100644
+--- a/rust/crates/neue-pages/src/pages/duel/mod.rs
++++ b/rust/crates/neue-pages/src/pages/duel/mod.rs
+@@ -737,6 +737,11 @@ impl Duel {
+     }
+ }
+ 
++/// Whether the table waits for its next player to take the cover off.
++fn covered(app: &App) -> bool {
++    app.held::<Duels>().is_some_and(|d| d.covered)
++}
++
+ /// The replay's timeline when a point of the window is on it: left, top, right and bottom, in pixels.
+ fn over_timeline(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<[f32; 4]> {
+     let [left, top, right, bottom] = drawn.placed.whole(replay_bar::TIMELINE)?;
+@@ -765,6 +770,9 @@ impl Page for Duel {
+ 
+     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
+         let duels = app.held::<Duels>();
++        if let Some(duels) = duels.filter(|d| d.covered) {
++            return around::cover(kit, duels, (room.width, room.height));
++        }
+         let mut rows = Vec::new();
+         let mut used = 0;
+         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
+@@ -789,7 +797,10 @@ impl Page for Duel {
+ 
+     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
+         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
+-        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), narrow));
++        // Under the cover nothing is done to the table, and nothing says it could be.
++        let bare = covered(app);
++        let items =
++            Box::new(move |_: f32| if bare { Node::space() } else { bar::bar(kit, app, app.held::<Duels>(), narrow) });
+         Bar::Own { edge: None, items, switches: false }
+     }
+ 
+@@ -810,6 +821,12 @@ impl Page for Duel {
+     }
+ 
+     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
++        if covered(app) {
++            if name == around::COVER {
++                app.with(|duels: &mut Duels, _| duels.covered = false);
++            }
++            return Outcome::done();
++        }
+         if asks::chose(app, name) {
+             return Outcome::done();
+         }
+@@ -832,6 +849,16 @@ impl Page for Duel {
+             return Outcome::default();
+         }
+         self.ahead = app.held::<Duels>().map(|d| time - d.now());
++        if covered(app) {
++            // Nothing under the cover hears a hand. Where the pointer is, it is once the cover is off.
++            self.writing = None;
++            match input {
++                Input::Moved(x, y) => self.at = Some((x, y)),
++                Input::Left => self.at = None,
++                _ => {}
++            }
++            return Outcome::default();
++        }
+         let down =
+             matches!(input, Input::Pressed(..)) || matches!(input, Input::Finger(f) if f.phase == FingerPhase::Down);
+         // A press anywhere else lets the field go, and goes on to do what it does.
+@@ -895,6 +922,9 @@ impl Page for Duel {
+         if !self.on || app.held::<Duels>().is_none() {
+             return false;
+         }
++        if covered(app) {
++            return app.desk.caption.take().is_some();
++        }
+         let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
+         self.on_table(app, |_, app, duels| duels.effects.look(app));
+         changed |= self.on_table(app, |page, app, duels| {
+@@ -944,7 +974,7 @@ impl Page for Duel {
+     }
+ 
+     fn stands(&self, app: &App) -> Option<String> {
+-        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys() && d.drawer.is_none())?;
++        let d = app.held::<Duels>().filter(|d| self.on && !d.covered && d.by_keys() && d.drawer.is_none())?;
+         if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
+             return Some(format!("{}{at}", chrome::VERB));
+         }
+@@ -995,6 +1025,9 @@ impl Page for Duel {
+     }
+ 
+     fn hold(&mut self, app: &mut App, what: Hold<'_>, down: bool) -> Option<Outcome> {
++        if covered(app) {
++            return Some(Outcome::done());
++        }
+         let voice = matches!(what, Hold::Key(DeskAction::DuelVoice) | Hold::Press(bar::SPEAK));
+         if !voice || app.held::<Duels>().is_none() {
+             return None;
+@@ -1022,6 +1055,12 @@ impl Page for Duel {
+         if !self.on {
+             return Outcome::default();
+         }
++        if covered(app) {
++            if action == DeskAction::DuelFocusAct {
++                app.with(|duels: &mut Duels, _| duels.covered = false);
++            }
++            return Outcome { handled: true, ..Outcome::done() };
++        }
+         match action {
+             DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
+             DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
+diff --git a/rust/crates/neue-pages/src/tools/duel.rs b/rust/crates/neue-pages/src/tools/duel.rs
+index de9fc47ee..d8b7de696 100644
+--- a/rust/crates/neue-pages/src/tools/duel.rs
++++ b/rust/crates/neue-pages/src/tools/duel.rs
+@@ -730,6 +730,17 @@ fn deal(app: &mut App, i: &Object, ai: &str) -> Said {
+     }
+     let solo = tool_spec::bool(i, "solo") == Some(true);
+     let theirs = if solo { None } else { Some(deck(app, string(i, "opponent_deck_id").or(mine.0.as_deref()))?) };
++    let hot_seat = tool_spec::bool(i, "hot_seat") == Some(true);
++    if hot_seat && solo {
++        return fail("solo is one player's table; hot_seat is for two people. Give one of them.");
++    }
++    if hot_seat {
++        // Towards more cover alone: what shows a hand is the person's own switch.
++        app.update_settings(|s| {
++            s.duel.knowledge = "seat".into();
++            (s.duel.turn_cover, s.duel.turn_table) = (true, true);
++        });
++    }
+     let prefs = &app.settings().duel;
+     let rolls = !solo && prefs.opening_roll;
+     let mut names = setup::seat_names(app);
+diff --git a/rust/crates/neue-pages/tests/common/duel.rs b/rust/crates/neue-pages/tests/common/duel.rs
+index 4e9b71351..0e2a3349d 100644
+--- a/rust/crates/neue-pages/tests/common/duel.rs
++++ b/rust/crates/neue-pages/tests/common/duel.rs
+@@ -250,6 +250,9 @@ impl Shot {
+         settle(framed);
+         framed.app.with(|d: &mut Duels, app| {
+             self.on_table(app, d);
++            if self.flag("duel-cover") {
++                d.swap(app);
++            }
+             self.by_keys(app, d);
+             self.typed_in(app, d);
+             if let Some(question) = self.arg("duel-shortcut") {
+diff --git a/rust/crates/neue-pages/tests/duel_eyes.rs b/rust/crates/neue-pages/tests/duel_eyes.rs
+index 732a3a39e..8b110da67 100644
+--- a/rust/crates/neue-pages/tests/duel_eyes.rs
++++ b/rust/crates/neue-pages/tests/duel_eyes.rs
+@@ -131,6 +131,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
+     in_the_spotlight(&mut t, theirs);
+     // From the other chair it is the near seat that is hidden, in the log's old lines too.
+     t.duels(|d, app| d.swap(app));
++    t.key("enter");
+     t.window.hands.app.notes = neue_pages::shell::Notes::default();
+     t.duels(|d, _| {
+         d.clear_selection();
+@@ -530,6 +531,7 @@ fn across((form, size, density): (Form, (i32, i32), f32), at_once: bool) -> Tabl
+         shortcut::dealt(app, d, false);
+         shortcut::resolves(d, at_once);
+         d.swap(app);
++        d.covered = false;
+     });
+     assert_eq!(t.bottom(), 1);
+     t
+@@ -676,6 +678,7 @@ fn a_card_not_seen_is_drawn_as_its_back_among_the_candidates() {
+             }
+             t.duels(|d, app| {
+                 d.swap(app);
++                d.covered = false;
+                 // Theirs, laid by hand from where nobody saw it.
+                 let theirs = |c: &&i32| d.state().and_then(|s| s.card(**c)).is_some_and(|i| i.code == code);
+                 let s = d.state().expect("a duel").clone();
+diff --git a/rust/crates/neue-pages/tests/duel_hot_seat.rs b/rust/crates/neue-pages/tests/duel_hot_seat.rs
+index 889a83501..a1ca77269 100644
+--- a/rust/crates/neue-pages/tests/duel_hot_seat.rs
++++ b/rust/crates/neue-pages/tests/duel_hot_seat.rs
+@@ -331,6 +331,16 @@ fn played(seed: u64, screen: Screen, moves: usize, apart: bool) -> usize {
+         done(&mut b, &does);
+         assert_eq!(a.bottom(), b.bottom(), "after {does:?}");
+         rests(&mut a, &so_far);
++        if a.duel().covered {
++            // Between the two nothing of either seat's shows, whichever of them is about to look.
++            assert!(b.duel().covered);
++            one(&a, &b, &so_far);
++            held += 1;
++            for t in [&mut a, &mut b] {
++                t.key("enter");
++                assert!(!t.duel().covered);
++            }
++        }
+         if a.window.hands.shell.page() != neue_pages::shell::PageId::Duel || seen(&a) || seen(&b) {
+             break;
+         }
+@@ -376,6 +386,100 @@ fn the_window_is_one_for_an_hour() {
+     }
+ }
+ 
++// ---- the cover between the two ----------------------------------------------------------------------------------------
++
++/// Neither hand, no Set card and no line of the log, whatever is pressed, until the next player says it is them.
++#[test]
++fn a_cover_lies_over_the_table_until_its_next_player_takes_it_off() {
++    for screen in SCREENS {
++        let mut t = dealt(screen, "Trap Card", 0);
++        let (ours, theirs) = (t.hand(0), t.hand(1));
++        t.window.point(t.card(ours[0]));
++        t.key("tab");
++        assert!(t.duel().covered && t.bottom() == 1);
++        assert!(t.window.says("Sam\u{2019}s turn to look."), "{:?}", t.window.said());
++        let bare = |t: &Table| {
++            let said = t.everything();
++            let named = |uid: &i32| said.iter().any(|words| words.contains(&t.name(*uid)));
++            !ours.iter().chain(&theirs).any(|uid| t.has_card(*uid) || named(uid))
++        };
++        assert!(bare(&t));
++        let before = t.entries();
++        for key in KEYS.iter().filter(|key| !["enter", "f1"].contains(key)) {
++            t.key(key);
++            assert!(
++                t.duel().covered && t.bottom() == 1 && bare(&t),
++                "{key} took the cover off, or told of what is under"
++            );
++        }
++        assert_eq!(t.entries(), before, "nothing was played under it");
++        if screen.0.touch() {
++            t.tap("duel:cover")
++        } else {
++            t.window.click("duel:cover")
++        }
++        t.still();
++        let seat = (t.duel().covered, t.bottom(), t.has_card(theirs[0]));
++        assert_eq!(seat, (false, 1, true), "{screen:?}: {:?}", t.window.said());
++        t.key("tab");
++        t.key("enter");
++        assert!(!t.duel().covered && t.bottom() == 0);
++    }
++}
++
++/// With both hands open, or one player's table, there is nobody to hide a card from; and the switch turns it off.
++#[test]
++fn no_cover_where_there_is_nothing_to_hide() {
++    let mut t = dealt(SCREENS[0], "Trap Card", 0);
++    t.window.hands.app.update_settings(|s| s.duel.knowledge = "all".into());
++    t.key("tab");
++    assert!(!t.duel().covered && t.bottom() == 1);
++    t.window.hands.app.update_settings(|s| {
++        s.duel.knowledge = "seat".into();
++        s.duel.turn_cover = false;
++    });
++    t.key("tab");
++    assert!(!t.duel().covered && t.bottom() == 0);
++}
++
++/// Ending the turn turns the table where that was asked for, and there alone.
++#[test]
++fn the_table_turns_itself_as_the_turn_ends_where_it_is_asked_to() {
++    let mut t = dealt(SCREENS[0], "Trap Card", 0);
++    t.played("end");
++    assert!(!t.duel().covered && t.bottom() == 0);
++    let mut t = dealt(SCREENS[0], "Trap Card", 0);
++    t.window.hands.app.update_settings(|s| s.duel.turn_table = true);
++    t.played("end");
++    assert!(
++        t.duel().covered && t.bottom() == 1,
++        "{} {} {:?} {}",
++        t.state().active,
++        t.bottom(),
++        t.duel().covered,
++        t.note()
++    );
++    t.key("enter");
++    t.played("end");
++    assert!(t.duel().covered && t.bottom() == 0 && t.window.says("Robin\u{2019}s turn to look."));
++}
++
++/// Asked for a table for two people, Ai deals one with the cover on; it has no word that takes it off.
++#[test]
++fn ai_deals_a_table_for_two_people_covered_as_it_turns() {
++    let mut t = dealt(SCREENS[0], "Trap Card", 0);
++    t.window.hands.app.update_settings(|s| {
++        s.duel.knowledge = "all".into();
++        s.duel.turn_cover = false;
++    });
++    let (said, _, wrong) = asks(&mut t, "duel_setup", r#"{"hot_seat":true,"solo":true}"#);
++    assert!(wrong && said.contains("Give one of them"), "{said}");
++    let (said, _, wrong) = asks(&mut t, "duel_setup", r#"{"hot_seat":true}"#);
++    assert!(!wrong, "{said}");
++    let duel = t.window.hands.app.settings().duel.clone();
++    assert_eq!((duel.knowledge.as_str(), duel.turn_cover, duel.turn_table), ("seat", true, true));
++}
++
+ // ---- Ai's seat ------------------------------------------------------------------------------------------------------
+ 
+ /// A tool of Ai's called, and what it was answered.
+@@ -624,10 +728,12 @@ fn ais_seat_and_the_persons_for_an_hour() {
+ fn the_box_shuts_as_the_table_is_turned() {
+     let mut t = dealt(SCREENS[0], "Effect Monster", 0);
+     t.duels(|d: &mut Duels, app| d.swap(app));
++    t.key("enter");
+     let name = t.name(t.hand(1)[0]);
+     t.duels(|d, _| d.open_spotlight("my hand", Mode::Typing));
+     t.key("enter");
+     assert!(t.everything().iter().any(|w| w.contains("Your hand") && w.contains(&name)));
+     t.duels(|d: &mut Duels, app| d.swap(app));
++    t.key("enter");
+     assert!(!t.everything().iter().any(|w| w.contains(&name)));
+ }
+diff --git a/rust/crates/neue-pages/tests/duel_solve.rs b/rust/crates/neue-pages/tests/duel_solve.rs
+index 88295a3d9..a73c655ea 100644
+--- a/rust/crates/neue-pages/tests/duel_solve.rs
++++ b/rust/crates/neue-pages/tests/duel_solve.rs
+@@ -139,10 +139,12 @@ fn it_says_why_a_turn_cannot_be_solved() {
+     let mut t = desk(7);
+     t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+     t.duels(|d, app| d.swap(app));
++    t.key("enter");
+     t.key("alt s");
+     assert!(t.window.says("It is Robin's turn, and its hand is its own."), "{:?}", t.window.said());
+     t.key("escape");
+     t.duels(|d, app| d.swap(app));
++    t.key("enter");
+     solved(&mut t);
+     assert!(t.duel().solver.found.is_some());
+ }

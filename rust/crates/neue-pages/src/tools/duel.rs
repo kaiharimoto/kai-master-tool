@@ -133,7 +133,7 @@ impl Group for DuelTools {
             "duel_ruling" => duels(app, |d, app| ruling(d, app, i)).into(),
             "duel_watch" => duels(app, |d, app| watch(d, app, i)).into(),
             "duel_records" => records(app, i, &ai).into(),
-            "duel_review" => review_told(app, i).into(),
+            "duel_review" => duels(app, |d, app| review(d, app, i)).into(),
             "duel_search" => search(app, i),
             "duel_ladder" => ladder::stands(app),
             "value_propose" => ladder::propose(app, i).into(),
@@ -1025,23 +1025,6 @@ fn watch(d: &mut Duels, app: &App, i: &Object) -> Said {
     }
 }
 
-/// A review names what the person played, cards Set face-down too: none of the duel Ai still sits at.
-fn review_told(app: &mut App, i: &Object) -> Said {
-    let duel = trimmed(i, "replay").and_then(|id| {
-        duels(app, |d, _| {
-            d.load_reviews();
-            d.review_of(id).map(|b| b.duel.clone())
-        })
-    });
-    if duel.is_some_and(|duel| super::mapper::in_play(app, &duel)) {
-        return fail(
-            "This review is of the duel in play, where Ai holds a seat: it is the person's to read, not Ai's, until the \
-             duel ends.",
-        );
-    }
-    duels(app, |d, app| review(d, app, i))
-}
-
 fn review(d: &mut Duels, app: &App, i: &Object) -> Said {
     d.load_reviews();
     d.load_replays();
@@ -1057,8 +1040,30 @@ fn review(d: &mut Duels, app: &App, i: &Object) -> Said {
     let Some(b) = d.review_of(id) else {
         return fail(format!("No review of '{id}' is kept. duel_review with no replay lists the reviewed ones."));
     };
+    // What the person did in a duel Ai still plays, their Set cards by name too, is theirs until it ends.
+    // Asked of the review itself first: it outlives a replay that was deleted; one from before it named its duel, of the replay.
+    let of = d.library.replays.iter().find(|r| r.id == id).map(|r| r.duel.as_str());
+    if [Some(b.duel.as_str()), of].into_iter().flatten().any(|of| plays_on(d.game.as_ref(), app, of)) {
+        return fail(
+            "This replay is of the duel in play, where Ai holds a seat: its review is the person's to read, not Ai's, until \
+             the duel ends.",
+        );
+    }
     let all = tool_spec::bool(i, "all") == Some(true);
     Ok(Answer::ok(review_words::replay(b, &name(id), all), format!("Read the review of {}", name(id))))
+}
+
+/// `aiPlaysOn(duel)`: whether `duel` is the duel in play, `live`, still going, with Ai at one of its seats: what is kept of it
+/// could name the person's hidden cards. Kotlin knows of the seat once the duel's page has been drawn too; here it is what the
+/// settings say, and what the duel's own record does: turned off in the middle, Ai held it all the same.
+pub(super) fn plays_on(live: Option<&DuelGame>, app: &App, duel: &str) -> bool {
+    live.is_some_and(|g| {
+        let settings = app.settings();
+        let held = || g.entries.iter().any(|e| e.by.as_ref().is_some_and(|by| by.ai_seat.is_some()));
+        let seated = settings.ai.enabled && !g.state.solo && (settings.duel.ai_plays || held());
+        let going = g.state.conceded.is_none() && g.state.seats.iter().all(|seat| seat.lp > 0);
+        seated && going && g.header.id == duel
+    })
 }
 
 fn records(app: &App, i: &Object, ai: &str) -> Said {

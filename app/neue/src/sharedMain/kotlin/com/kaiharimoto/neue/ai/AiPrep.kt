@@ -1,10 +1,12 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.duel.coach.MisplayDrills
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.Backtest
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.neue.prep.ledgerWords
+import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.kaiharimoto.mastertool.core.prep.PracticePlan
@@ -124,7 +126,17 @@ internal class AiPrep(private val h: NeueHolders) {
             if (plans.isNotEmpty()) appendLine("Drills: ${plans.size} plans drilled, ${plans.count { it.value.box >= Drill.TOP_BOX }} known.")
             if (mistakes.isNotEmpty()) appendLine("Drills from mistakes: ${mistakes.size} drilled, ${mistakes.count { it.value.box >= Drill.TOP_BOX }} known.")
         }
-        return ok(text.trim(), "Read the Prep page")
+        return ok(nobodys(text.trim(), doc.games), "Read the Prep page")
+    }
+
+    /** [text] with no number in a name anybody gave: an event's, a web's, a deck's or an opponent's proves none (B436). */
+    private suspend fun nobodys(text: String, games: List<TestGame>): String {
+        val decks = webs.library.deckIds + prep.doc.events.mapNotNull { it.deckId }
+        return Evidence.unproved(
+            text,
+            prep.doc.events.map { it.name } + webs.library.webs.map { it.name } + decks.mapNotNull { deck(it)?.entry?.name } +
+                games.flatMap { listOf(it.opponentName, it.opponent) },
+        )
     }
 
     private suspend fun setEvent(i: JsonObject): MetaAnswer {
@@ -208,7 +220,7 @@ internal class AiPrep(private val h: NeueHolders) {
         if (games.isEmpty()) return ok("No games logged${id?.let { " with deck $it" } ?: ""} yet.", "Matchup table: empty")
         val rows = TestStats.matrix(games)
         val risk = TestStats.timeRisk(rows).toSet()
-        fun r(x: TestStats.Rate) = if (x.games == 0) "--" else "${(x.pct * 100).toInt()}% (${x.wins}/${x.games})"
+        fun r(x: TestStats.Rate) = if (x.games == 0) "--" else "${(x.pct * 100).roundToInt()}% (${x.wins}/${x.games})"
         val text = buildString {
             appendLine("| Against | First | Second | Game 1 | Games 2–3 | All | Minutes |")
             appendLine("|---|---:|---:|---:|---:|---:|---:|")
@@ -218,7 +230,7 @@ internal class AiPrep(private val h: NeueHolders) {
             if (risk.isNotEmpty()) appendLine("\nTime risk: three games of these run past ${Policy.ROUND_MINUTES} minutes; an unfinished match is a loss for both.")
             appendLine("\n" + ledgerWords(read, prep.doc.sources))
         }
-        return ok(text.trim(), "Read the matchup table")
+        return ok(nobodys(text.trim(), games), "Read the matchup table")
     }
 
     private suspend fun expected(eventId: String?): MetaAnswer {
@@ -236,7 +248,7 @@ internal class AiPrep(private val h: NeueHolders) {
         val total = reading.interval?.point ?: TestStats.expected(rows, shares)
         val text = buildString {
             appendLine(
-                "Expected match win at ${e.name}: ${(total * 1000).toInt() / 10.0}%" +
+                "Expected match win at ${e.name}: ${(total * 1000).roundToInt() / 10.0}%" +
                     (reading.interval?.let { " (95% range ${EventOdds.pct(it.low)}–${EventOdds.pct(it.high)})" } ?: "") +
                     ", from ${reading.games} games. Say the range with the number: a handful of games is not a rate.",
             )
@@ -250,7 +262,7 @@ internal class AiPrep(private val h: NeueHolders) {
                 val name = (row?.name ?: deck(id)?.entry?.name ?: id) + if (id == e.deckId) " (the mirror)" else ""
                 val one = TestStats.expected(rows, mapOf(id to 1))
                 val call = reading.calls[id]?.let { " · win the roll: ${EventOdds.callWords(it)}" }.orEmpty()
-                appendLine("- $name: $share% · ${row?.all?.games ?: 0} games · ${(one * 1000).toInt() / 10.0}%$call")
+                appendLine("- $name: $share% · ${row?.all?.games ?: 0} games · ${(one * 1000).roundToInt() / 10.0}%$call")
             }
             if (e.deckId != null && e.deckId in shares) {
                 appendLine("Your own deck's share is the mirror: played at the games logged against it, else 50%.")
@@ -263,7 +275,7 @@ internal class AiPrep(private val h: NeueHolders) {
                     "top cuts, which over-represent strong decks — say so, or ask the person what the event's field looks like.",
             )
         }
-        return ok(text, "Expected match win ${(total * 100).toInt()}%")
+        return ok(nobodys(text, read.games), "Expected match win ${(total * 100).roundToInt()}%")
     }
 
     private suspend fun drill(i: JsonObject): MetaAnswer {
@@ -300,12 +312,12 @@ internal class AiPrep(private val h: NeueHolders) {
                 fun names(list: List<CardId>) = SidingMath.counted(list).joinToString(", ") { (id, n) -> "$n× ${state.index.byId(id)?.name ?: id.value}" }.ifEmpty { "nothing" }
                 ok(
                     buildString {
-                        appendLine(if (score.perfect) "Exactly the plan." else "${(score.fraction * 100).toInt()}% right: ${score.outRight} out and ${score.inRight} in right; ${score.outMissed} out missed, ${score.outWrong} out wrong, ${score.inMissed} in missed, ${score.inWrong} in wrong.")
+                        appendLine(if (score.perfect) "Exactly the plan." else "${(score.fraction * 100).roundToInt()}% right: ${score.outRight} out and ${score.inRight} in right; ${score.outMissed} out missed, ${score.outWrong} out wrong, ${score.inMissed} in missed, ${score.inWrong} in wrong.")
                         appendLine("The plan against ${m.name}, ${t.title.lowercase()}: out ${names(p.out)}; in ${names(p.into)}.")
                         if (p.note.isNotBlank()) appendLine("Why: ${p.note}")
                         if (SidingMath.stale(deck, p).isNotEmpty()) append("The plan names cards the deck no longer holds: fix it on Siding.")
                     }.trim(),
-                    if (score.perfect) "Drill: perfect" else "Drill: ${(score.fraction * 100).toInt()}%",
+                    if (score.perfect) "Drill: perfect" else "Drill: ${(score.fraction * 100).roundToInt()}%",
                 )
             }
         }
@@ -318,7 +330,8 @@ internal class AiPrep(private val h: NeueHolders) {
         h.duel.loadReplays()
         val books = reviews.readAll()
         val kept = h.duel.replays.associateBy { it.id }
-        val items = MisplayDrills.items(books.values.filter { b -> !h.playsNow(b.duel) && kept[b.replay]?.let { b.fits(it.steps, it.print) } == true })
+        // Never one of the duel in play, while Ai holds a seat in it (B437).
+        val items = MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps, it.print) } == true && !h.replayInPlay(b.replay) })
         if (items.isEmpty()) return fail("No mistakes to drill yet: the person reviews a kept replay (Review in its bar), and its mistakes and blunders become drills.")
         fun name(id: String) = kept[id]?.name ?: "a replay"
         return when (ToolArgs.string(i, "action")) {

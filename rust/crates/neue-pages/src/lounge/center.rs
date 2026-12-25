@@ -38,6 +38,8 @@ use crate::shell::{App, Held, Waker};
 use crate::tools::Host;
 use crate::work::{Came, Work};
 
+/// `UNKEPT`: how the problem begins when a passcode could not be kept.
+const UNKEPT_PASSCODE: &str = "The passcode could not be kept";
 /// `PASSCODE`: what the passcode's hash is kept as among the app's keys.
 pub const PASSCODE: &str = "lounge:passcode";
 /// `TUNNEL`: and the tunnel's token.
@@ -380,6 +382,11 @@ impl Center {
         Ok(())
     }
 
+    /// The last passcode could not be kept, and the problem says so (`passcodeUnkept`).
+    pub(crate) fn passcode_unkept(&self) -> bool {
+        self.problem.as_deref().is_some_and(|why| why.starts_with(UNKEPT_PASSCODE))
+    }
+
     /// `setTunnelToken(token)`: whatever was pasted, the token alone is kept; nothing pasted changes nothing.
     ///
     /// # Errors
@@ -559,7 +566,7 @@ impl Center {
 
     /// What was told since, answered. Whether anything is another thing to look at.
     fn hear(&mut self, app: &mut App) -> bool {
-        let mut heard = self.hear_the_work();
+        let mut heard = self.hear_the_work(app);
         let begun = (self.clock)();
         for k in 1..=AT_ONCE {
             let Ok((number, told)) = self.told.try_recv() else { break };
@@ -596,15 +603,23 @@ impl Center {
         self.settle(app) || heard
     }
 
-    fn hear_the_work(&mut self) -> bool {
+    fn hear_the_work(&mut self, app: &mut App) -> bool {
         let mut heard = false;
         if let Some(came) = self.hashing.as_ref().and_then(Work::next) {
             heard = true;
             self.hashing = None;
             match came {
-                Came::Found(Ok(())) => self.has_passcode = true,
+                Came::Found(Ok(())) => {
+                    self.has_passcode = true;
+                    if self.passcode_unkept() {
+                        self.problem = None;
+                    }
+                }
                 Came::Found(Err(why)) | Came::Died(why) => {
-                    self.problem = Some(format!("The passcode could not be kept: {why}"));
+                    // The setup has gone on by now, so it is said in a note too; the passcode before it, if any, works still.
+                    let words = format!("{UNKEPT_PASSCODE}: {why}");
+                    app.note(words.clone());
+                    self.problem = Some(words);
                 }
                 Came::Over => {}
             }

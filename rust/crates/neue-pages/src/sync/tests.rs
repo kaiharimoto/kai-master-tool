@@ -19,6 +19,7 @@ use neue_core::sync::http::Http;
 use neue_core::sync::sync::{self, BLOBS, SyncError, SyncReport, SyncState, SyncStore, Version};
 use neue_core::sync::synced_deck::SyncedDeck;
 use neue_profile::DataRoot;
+use neue_profile::names::Names;
 use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 use neue_store::{decks, prefs};
@@ -52,6 +53,10 @@ struct Device {
     version: String,
     /// Whether it is the app itself, after the switch.
     switched: bool,
+    /// Whether it names files as Windows does.
+    windows: bool,
+    /// Whether its disk is taken for one that does not tell capitals apart.
+    folds: bool,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
     /// Its library cannot be marked, or the app is ended before it is.
@@ -61,6 +66,12 @@ struct Device {
 }
 
 impl Window for Device {
+    fn windows(&self) -> bool {
+        self.windows
+    }
+    fn names(&self) -> Names {
+        Names::new(self.folds)
+    }
     fn here(&self) -> Result<Here, SyncError> {
         let here = window::here(&mut self.app.borrow_mut());
         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
@@ -111,9 +122,11 @@ impl Device {
             app,
             version: "1".into(),
             switched: false,
+            folds: false,
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
+            windows: false,
         }
     }
 
@@ -962,6 +975,123 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
         assert!(
             !device.dir.path().join("outside.txt").exists() && !device.dir.path().join("data/outside.txt").exists()
         );
+    }
+}
+
+/// Written on a Mac, such a file stopped every sync on the PC: kept aside there, it is no deletion, and the rest goes on (B572).
+#[test]
+fn a_file_windows_has_no_name_for_stops_nothing_there_and_is_not_deleted_on_the_mac() {
+    let odd = ["world/w/files/con.js", "ai/what?.md", "world/w/files/lpt1/x.js", "world/w/files/a."];
+    let mut pair = Pair::new();
+    pair.desk.windows = true;
+    let items: Vec<(&str, &str)> =
+        odd.iter().map(|path| (*path, "made up")).chain([("ai/MEMORY.md", "- kept")]).collect();
+    newer(&pair, &items);
+    for _ in 0..3 {
+        pair.sync(&pair.desk);
+        if !cfg!(windows) {
+            pair.sync(&pair.phone);
+        }
+    }
+    let hash = neue_core::sync::sha256::hex(b"made up");
+    for path in odd {
+        assert!(pair.desk.read(path).is_none(), "{path}");
+        if !cfg!(windows) {
+            assert_eq!(pair.phone.read(path).as_deref(), Some("made up"), "{path}");
+        }
+        let said = said(&pair, path);
+        assert!(said.len() > 1 && said.values().all(|held| held.as_deref() == Some(&hash)), "{path}: {said:?}");
+    }
+    assert_eq!(pair.desk.read("ai/MEMORY.md").as_deref(), Some("- kept"));
+    assert!(pair.sync(&pair.desk).nothing());
+}
+
+/// The files of the world `w` on `device`, by the names its disk has.
+fn world(device: &Device) -> BTreeMap<String, String> {
+    let files = device.root.files("world/w/files").expect("listed");
+    files.iter().map(|at| (at["world/w/files/".len()..].to_string(), device.read(at).expect("read"))).collect()
+}
+
+fn as_told(all: &[(&str, &str)]) -> BTreeMap<String, String> {
+    all.iter().map(|(name, text)| ((*name).to_string(), (*text).to_string())).collect()
+}
+
+/// A PC has one file for `Readme.md` and `README.md`: one renamed so elsewhere stopped every sync there. On a disk that has both, the
+/// rename goes through at once (B1064).
+#[test]
+fn a_file_renamed_in_its_capitals_alone_is_on_both_devices() {
+    let ways = [
+        ("Readme.md", "README.md"),
+        ("README.md", "readme.md"),
+        ("Notes/a.md", "notes/a.md"),
+        ("notes/deep/a.md", "Notes/deep/a.md"),
+    ];
+    // Each of: whether the desk's disk has one file for both, whether the desk syncs first, whether it renames.
+    for way in 0..8 {
+        let [folds, desk_first, renamed_here] = [way & 4 == 0, way & 2 == 0, way & 1 == 0];
+        // A disk that has one file for both has one, whatever it is taken for.
+        if cfg!(any(windows, target_os = "macos")) {
+            continue;
+        }
+        for (was, now) in ways {
+            let what = format!("{was} to {now}, folds {folds}, desk first {desk_first}, renamed here {renamed_here}");
+            let mut pair = Pair::new();
+            pair.desk.folds = folds;
+            let both = |pair: &Pair| {
+                let order = if desk_first { [&pair.desk, &pair.phone] } else { [&pair.phone, &pair.desk] };
+                order.map(|device| pair.sync(device).nothing()) == [true, true]
+            };
+            pair.phone.write(&format!("world/w/files/{was}"), "made up");
+            (0..3).for_each(|_| _ = both(&pair));
+            assert_eq!(world(&pair.desk), as_told(&[(was, "made up")]), "{what}");
+            let device = if renamed_here { &pair.desk } else { &pair.phone };
+            let first = |name: &str| format!("world/w/files/{}", name.split('/').next().expect("a name"));
+            device.root.rename(&first(was), &first(now)).expect("renamed");
+            (0..if folds { 3 } else { 2 }).for_each(|_| _ = both(&pair));
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(world(device), as_told(&[(now, "made up")]), "{} {what}", device.name);
+            }
+            assert!(both(&pair), "{what}");
+        }
+    }
+}
+
+/// Of two such files a PC holds one: the other stays where it is, whichever came first, and the rest goes on (B1064).
+#[test]
+fn two_files_that_differ_in_capitals_alone_stay_where_both_are() {
+    if cfg!(any(windows, target_os = "macos")) {
+        return;
+    }
+    for way in 0..4 {
+        let (folds, together) = (way & 2 == 0, way & 1 == 0);
+        for (one, other) in [("Notes.md", "notes.md"), ("Notes/a.md", "notes/b.md")] {
+            let what = format!("{one} and {other}, folds {folds}, together {together}");
+            let mut pair = Pair::new();
+            pair.desk.folds = folds;
+            let both =
+                |pair: &Pair| [&pair.phone, &pair.desk].map(|device| pair.sync(device).nothing()) == [true, true];
+            let at = |name: &str| format!("world/w/files/{name}");
+            pair.phone.write(&at(one), "one");
+            if !together {
+                both(&pair);
+            }
+            pair.phone.write(&at(other), "other");
+            pair.phone.write(&at("z.md"), "after them");
+            (0..4).for_each(|_| _ = both(&pair));
+            let all = [(one, "one"), ("z.md", "after them"), (other, "other")];
+            assert_eq!(world(&pair.phone), as_told(&all), "{what}");
+            assert_eq!(world(&pair.desk), as_told(if folds { &all[..2] } else { &all }), "{what}");
+            assert!(both(&pair), "{what}");
+            // The one it holds goes on being itself, and once that is gone the other comes.
+            pair.phone.write(&at(one), "one, edited");
+            both(&pair);
+            assert_eq!(pair.desk.read(&at(one)).as_deref(), Some("one, edited"), "{what}");
+            pair.phone.root.remove_file(&at(one)).expect("gone");
+            (0..3).for_each(|_| _ = both(&pair));
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(world(device), as_told(&all[1..]), "{} {what}", device.name);
+            }
+        }
     }
 }
 
