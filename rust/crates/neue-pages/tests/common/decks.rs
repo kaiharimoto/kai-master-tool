@@ -244,8 +244,8 @@ impl Shot {
             // As [`setup`]: New duel at a table of two devices.
             "host" if self.page == "duel" => dialog(&[[644, 248, 1276, 880]], -24),
             "join" if self.page == "duel" => dialog(&[[644, 300, 1276, 830]], -24),
-            "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], 0),
-            "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], -1),
+            "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], -1),
+            "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], 0),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Present's own dialogs stand in its page's column as well.
