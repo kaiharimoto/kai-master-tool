@@ -59,6 +59,7 @@ import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
 import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
+import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueRoot
@@ -175,7 +176,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     internal val neue: NeueHolders? get() = holders
 
     private var pendingImport: CompletableDeferred<ImportedFile?>? = null
-    private var pendingExport: CompletableDeferred<Boolean>? = null
+    private var pendingExport: CompletableDeferred<Exported>? = null
     private var pendingExportContent: String? = null
     private val keptExport by lazy { KeptExport(File(cacheDir, "asked-export.txt")) }
     private var pendingPick: CompletableDeferred<PickedFile?>? = null
@@ -260,17 +261,21 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 // The activity that asked may be gone, and this one made for the answer: what it was to write was kept (B521).
                 val kept = keptExport.take()
                 val content = here ?: kept
-                val written = uri != null && content != null && runCatching {
-                    // "wt": some places keep the end of a longer old file unless they are asked to cut it (B509).
-                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(content.toByteArray()) }
-                }.isSuccess
+                val ended = when {
+                    uri == null -> Exported.PutAway
+                    content == null -> Exported.Failed("the deck was lost while the file was chosen. Export it again")
+                    else -> runCatching {
+                        // "wt": some places keep the end of a longer old file unless they are asked to cut it (B509).
+                        checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(content.toByteArray()) }
+                    }.fold({ Exported.Written }) { Exported.Failed(it.message) }
+                }
                 // The file is there by now, and empty. Where nobody waits for the answer, nobody else would say so.
-                if (deferred == null && uri != null && !written) {
+                if (deferred == null && ended is Exported.Failed) {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(this@MainActivity, "The file is empty: the export was cut short. Export the deck again.", Toast.LENGTH_LONG).show()
                     }
                 }
-                deferred?.complete(written)
+                deferred?.complete(ended)
             }
         }
 
@@ -509,7 +514,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         // An ask still open ends with this activity (2026-12, the review): its answer can never come, and its waiter — now on
         // the app's scope — would wait for ever, keeping this activity.
         pendingImport?.complete(null)
-        pendingExport?.complete(false)
+        pendingExport?.complete(Exported.PutAway)
         pendingExportContent = null
         pendingPick?.complete(null)
         pendingTree?.complete(null)
@@ -618,10 +623,10 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         return deferred.await()
     }
 
-    override suspend fun exportDeck(suggestedName: String, content: String): Boolean {
-        pendingExport?.complete(false)
+    override suspend fun exportDeck(suggestedName: String, content: String): Exported {
+        pendingExport?.complete(Exported.PutAway)
 
-        val deferred = CompletableDeferred<Boolean>()
+        val deferred = CompletableDeferred<Exported>()
         pendingExport = deferred
         pendingExportContent = content
         withContext(Dispatchers.IO) { keptExport.keep(content) }

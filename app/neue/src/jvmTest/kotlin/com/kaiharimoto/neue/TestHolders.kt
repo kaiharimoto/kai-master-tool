@@ -41,6 +41,7 @@ import com.kaiharimoto.mastertool.core.update.Release
 import com.kaiharimoto.mastertool.core.update.UpdateChecker
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
+import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
@@ -129,6 +130,8 @@ internal object TestHolders {
         cards: List<Card>? = null,
         clock: () -> Long = System::currentTimeMillis,
         picked: ImportedFile? = null,
+        /** How an export ends. */
+        exported: Exported = Exported.PutAway,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
         stored: Map<String, String> = emptyMap(),
@@ -173,7 +176,7 @@ internal object TestHolders {
             preferencesRepository = preferences,
             fileAccess = object : DeckFileAccess {
                 override suspend fun importDeck(): ImportedFile? = picked
-                override suspend fun exportDeck(suggestedName: String, content: String) = false
+                override suspend fun exportDeck(suggestedName: String, content: String) = exported
                 override suspend fun shareDeck(suggestedName: String, content: String) = Unit
             },
             updateChecker = UpdateChecker(GitHubReleaseApi(offline), "test"),
