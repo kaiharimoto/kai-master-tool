@@ -1,7 +1,7 @@
 //! Which crews may be cleared (B814): each thing that keeps one, by itself, and the line kept of one.
 
 use neue_core::ai::crew::crew_clearing::{
-    self as crew_clearing, Around, Campaign, EndedCrew, Logged, Looks, Stays, Writes,
+    self as crew_clearing, Around, Campaigned, EndedCrew, Logged, Looks, Stays, Unit, Writes,
 };
 use neue_core::ai::crew::crew_fold::{self, TaskState};
 use neue_core::ai::crew::crew_log;
@@ -47,7 +47,7 @@ fn log(text: &str) -> Logged {
 }
 
 fn free() -> Around {
-    Around { campaign: Campaign::None, ..Around::default() }
+    Around { unit: Unit::None, ..Around::default() }
 }
 
 fn one(text: &str, around: &Around) -> Result<EndedCrew, Stays> {
@@ -165,33 +165,116 @@ fn a_crew_stays_while_anything_its_conversation_wrote_waits() {
 }
 
 #[test]
-fn an_open_crew_and_a_campaigns_stay() {
+fn an_open_crew_stays() {
     assert_eq!(one(&whole(), &Around { open: true, ..free() }), Err(Stays::Open));
-    let of = |campaign| Around { campaign, ..free() };
-    assert_eq!(one(&whole(), &of(Campaign::Going)), Err(Stays::Campaign));
-    assert_eq!(Around::default().campaign, Campaign::Going, "what nobody asked is no end");
-    // A unit's log never says that its run is over: that its campaign ended is its end, and a task of it still has its own.
-    let unit = profile() + &task("a1", "done");
-    assert_eq!(
-        (one(&unit, &of(Campaign::None)), one(&unit, &of(Campaign::Ended)).is_ok()),
-        (Err(Stays::NotOver), true)
-    );
-    let cut = profile() + &task("a1", "stopped");
-    assert_eq!(one(&cut, &of(Campaign::Ended)), Err(Stays::NotOver));
-    let campaign = |id: &str, state: &str| {
-        let line = |n, kind| format!("{{\"n\":{n},\"at\":{n},\"kind\":\"{kind}\"}}\n");
-        (id.to_string(), Some(line(1, "resumed") + &line(2, state) + "{\"n\":3,\"a"))
+}
+
+#[test]
+fn a_units_crew_ends_with_its_unit() {
+    let of = |unit| Around { unit, ..free() };
+    assert_eq!(one(&whole(), &of(Unit::Stays(Stays::Campaign))), Err(Stays::Campaign));
+    assert_eq!(Around::default().unit, Unit::Stays(Stays::Campaign), "what nobody asked is no end");
+    // Its log never says that its run is over. A task cut off could be taken up again only while the unit is not over.
+    for state in ["done", "stopped"] {
+        let unit = profile() + &task("a1", state);
+        assert_eq!((one(&unit, &of(Unit::None)), one(&unit, &of(Unit::Ended)).is_ok()), (Err(Stays::NotOver), true));
+    }
+    let begun = profile() + &entry(2, "a1", "spawned", r#","role":"scout""#) + &entry(3, "a1", "started", "");
+    assert_eq!(one(&begun, &of(Unit::Ended)), Err(Stays::NotOver));
+}
+
+/// A campaign's log: a unit `u1` that ran in two crews, and ended.
+const LOG: [&str; 5] = [
+    r#"{"n":1,"at":100,"kind":"unit-queued","unit":"u1","draft":"d1"}"#,
+    r#"{"n":2,"at":200,"kind":"unit-began","unit":"u1","crew":"swarm-c-u1-1"}"#,
+    r#"{"n":3,"at":300,"kind":"requeued","unit":"u1"}"#,
+    r#"{"n":4,"at":400,"kind":"unit-began","unit":"u1","crew":"swarm-c-u1-2"}"#,
+    r#"{"n":5,"at":500,"kind":"unit-ended","unit":"u1","drafts":["d1"]}"#,
+];
+
+fn draft(state: &str) -> String {
+    format!(r#"{{"id":"d1","unit":"u1","resource":"playbook:d","at":150,"state":"{state}"}}"#)
+}
+
+fn campaign(log: &[&str], state: &str) -> Campaigned {
+    let log = log.join("\n") + "\n";
+    Campaigned { log: Some(log), drafts: vec![("d1".into(), Some(draft(state)))], journal: Some(String::new()) }
+}
+
+/// How the second crew's unit stands of it, its draft last written at `changed`.
+fn stands(of: &Campaigned, changed: i64, now: i64) -> Unit {
+    let units = crew_clearing::units(of);
+    let crew = units.get("swarm-c-u1-2");
+    let read = |id: &String| {
+        of.drafts.iter().find(|(name, _)| name == id).and_then(|(_, text)| Some((text.clone()?, changed)))
     };
-    let is = |folder: &str, all: &[_]| crew_clearing::campaign_of("swarm-", folder, all);
-    assert_eq!(is("s-1", &[]), Campaign::None);
-    assert_eq!(is("swarm-a-u1-5", &[campaign("a", "stopped"), campaign("b", "resumed")]), Campaign::Ended);
-    for state in ["resumed", "paused"] {
-        assert_eq!(is("swarm-a-u1-5", &[campaign("a", state)]), Campaign::Going);
+    let drafts: Vec<_> = crew.iter().flat_map(|crew| &crew.drafts).map(read).collect();
+    crew_clearing::unit(crew, &drafts, now)
+}
+
+#[test]
+fn a_unit_has_ended_once_its_campaigns_log_says_so_and_nothing_it_drafted_waits() {
+    let later = 600 + crew_clearing::AFTER_MS;
+    for state in ["kept", "undone", "refused"] {
+        let of = campaign(&LOG, state);
+        assert_eq!(stands(&of, 600, later), Unit::Ended, "{state}");
+        assert_eq!(stands(&of, 600, later - 1), Unit::Stays(Stays::Recent), "thirty days from the last of it");
+        assert_eq!(stands(&of, 600, 500), Unit::Stays(Stays::Future));
+        // The crew it was cut off in ends with it.
+        assert_eq!(crew_clearing::units(&of).len(), 2);
     }
-    // Its campaign is not there, does not read, or may be another of nearly the same name.
-    for all in [vec![], vec![("a".into(), None)], vec![campaign("a", "stopped"), campaign("a-u1", "resumed")]] {
-        assert_eq!(is("swarm-a-u1-5", &all), Campaign::Going);
+    for state in ["open", "waiting", "awaiting-keeper", "held", "of a newer app"] {
+        assert_eq!(stands(&campaign(&LOG, state), 600, later), Unit::Stays(Stays::Waiting), "{state}");
     }
+    // It has not ended, or is queued again; and a campaign the person stopped has ended every unit of it.
+    let stays = Unit::Stays(Stays::Campaign);
+    assert_eq!(stands(&campaign(&LOG[..4], "kept"), 600, later), stays);
+    let again = [&LOG[..], &[r#"{"n":6,"at":600,"kind":"requeued","unit":"u1"}"#]].concat();
+    assert_eq!(stands(&campaign(&again, "kept"), 600, later), stays);
+    let stopped = [&LOG[..4], &[r#"{"n":5,"at":500,"kind":"stopped"}"#]].concat();
+    assert_eq!(stands(&campaign(&stopped, "kept"), 600, later), Unit::Ended);
+    let after =
+        [&LOG[..4], &[r#"{"n":5,"at":500,"kind":"stopped"}"#, r#"{"n":6,"at":510,"kind":"requeued","unit":"u1"}"#]];
+    assert_eq!(stands(&campaign(&after.concat(), "kept"), 600, later), Unit::Ended, "queued again as it stopped");
+    assert_eq!(stands(&campaign(&after.concat(), "open"), 600, later), Unit::Stays(Stays::Waiting));
+    let paused = [&LOG[..4], &[r#"{"n":5,"at":500,"kind":"paused"}"#]].concat();
+    assert_eq!(stands(&campaign(&paused, "kept"), 600, later), stays);
+    assert_eq!(crew_clearing::unit(None, &[], later), stays, "no campaign tells of it");
+}
+
+#[test]
+fn a_campaigns_records_that_do_not_read_keep_its_crews() {
+    let later = 600 + crew_clearing::AFTER_MS;
+    let whole = campaign(&LOG, "kept");
+    let waits = Unit::Stays(Stays::Waiting);
+    assert_eq!(stands(&Campaigned { log: None, ..whole.clone() }, 600, later), Unit::Stays(Stays::Campaign));
+    let cut = whole.log.as_ref().map(|log| log[..log.len() - 1].to_string());
+    assert_eq!(stands(&Campaigned { log: cut, ..whole.clone() }, 600, later), Unit::Stays(Stays::Unread));
+    assert_eq!(stands(&Campaigned { journal: None, ..whole.clone() }, 600, later), waits);
+    // A draft of any unit's that does not read, one that is gone, and one there is no word of.
+    let other = ("d2".to_string(), None);
+    assert_eq!(
+        stands(&Campaigned { drafts: [&whole.drafts[..], &[other]].concat(), ..whole.clone() }, 600, later),
+        waits
+    );
+    assert_eq!(stands(&Campaigned { drafts: Vec::new(), ..whole.clone() }, 600, later), waits);
+    let bare = [
+        r#"{"n":1,"at":1,"kind":"unit-queued","unit":"u1"}"#,
+        LOG[3],
+        r#"{"n":5,"at":500,"kind":"unit-ended","unit":"u1"}"#,
+    ];
+    assert_eq!(stands(&Campaigned { drafts: Vec::new(), ..campaign(&bare, "kept") }, 600, later), waits);
+    // Another of the unit's drafts, of which the log says nothing.
+    let more = ("d3".to_string(), Some(draft("held").replace("d1", "d3")));
+    assert_eq!(
+        stands(&Campaigned { drafts: [&whole.drafts[..], &[more]].concat(), ..whole.clone() }, 600, later),
+        waits
+    );
+    // What was decided of it since, as the journal has it.
+    let decided = "{\"n\":1,\"at\":900,\"campaign\":\"c\",\"draft\":\"d1\",\"outcome\":\"KEPT\"}\n";
+    let decided = Campaigned { journal: Some(decided.into()), ..whole };
+    assert_eq!(stands(&decided, 600, later), Unit::Stays(Stays::Recent));
+    assert_eq!(stands(&decided, 600, later + 300), Unit::Ended);
 }
 
 #[test]

@@ -218,7 +218,12 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
   `Runs::launch` begins it, in the switched app alone. Tests: `neue-core/tests/crew_clearing.rs` (each thing that keeps a crew),
   `neue-ai/tests/crew_clearing.rs` (two hundred crews byte for byte, the app ended at every step), one in the sync's tests and one of *desk_runs*.
 - **Smaller choices.** When a write was decided is not in its record, so the record's own time on the disk is taken: every Keep and Undo writes it.
-  A task that stopped and could still be taken up again keeps its crew for good, and so does a campaign that is only paused, or whose file is gone.
+  A task that stopped and could still be taken up again keeps its crew for good.
+- **Heavy Swarm, by the unit** (critic A and hunt/ai). A unit's crew never says that its run is over, and what it wrote is a draft in its campaign's
+  folder. So its campaign's log says when it ended (or that the campaign was stopped), and every draft of its must be kept, undone or refused, thirty
+  days ago or more by the draft's file and the journal. An open, waiting or held draft, one that is gone, and any record of the campaign that does not
+  read keep it. A campaign that runs for months has its ended units cleared all the same. A unit started by hand has no line in a log, and stays.
+- **One conversation is judged whole.**
   The last crew of a conversation goes only with all before it, or an earlier one would be taken for it. One log that does not read keeps the
   whole conversation.
 - **A clock that jumped clears nothing**: a look may clear only when the last was one to fourteen days before.

@@ -4,7 +4,7 @@
 mod desk;
 
 use desk::{FakeDesk, SECRET, ask, now, tools};
-use neue_core::ai::crew::crew_clearing::{self, Around, Campaign, Logged, Looks};
+use neue_core::ai::crew::crew_clearing::{self, Around, Logged, Looks, Unit};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_log::{self, OperatorCall};
@@ -269,7 +269,7 @@ fn a_crew_that_was_cleared_is_listed_as_it_was() {
     let before = said(r#"{"kind":"crew"}"#);
     let mut lines = String::new();
     for (of, log) in &logs {
-        let around = Around { campaign: Campaign::None, ..Around::default() };
+        let around = Around { unit: Unit::None, ..Around::default() };
         if let Ok(crew) = &crew_clearing::judge(of, std::slice::from_ref(log), &around, now())[0].1 {
             lines += &(crew_clearing::line_of(crew).expect("a line") + "\n");
             std::fs::remove_file(desk.path(&format!("ai/crews/{of}/{}.jsonl", log.run))).expect("cleared");

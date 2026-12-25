@@ -8,7 +8,7 @@
 //! The lines are in `ai/crewhistory/ended-<whose>-<month>.jsonl`, which sync as every file of history does. **Each device writes only
 //! its own files**, and only at their end, so there is nothing to merge: what is known is all of them, each crew once by its id.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::crew_ends;
 use super::crew_fold::{self, CrewSnapshot, TaskState, TaskView};
@@ -17,6 +17,8 @@ use super::{crew_history, crew_review};
 
 use crate::ai::chat::Usage;
 use crate::ai::memory::ai_memory::safe_id;
+use crate::ai::swarm::keep::draft::{self, Draft};
+use crate::ai::swarm::keep::keep_journal;
 use crate::ai::swarm::{campaign, campaign_log};
 use crate::ai::web::one_line;
 use crate::json::{self, Element};
@@ -106,7 +108,7 @@ pub enum Stays {
     Recent,
     /// Something its conversation wrote waits for the person, or that cannot be told.
     Waiting,
-    /// It is a campaign's that is not finished.
+    /// It is of a unit of Heavy Swarm's that has not ended, or of which no campaign tells.
     Campaign,
     /// An earlier crew of its conversation stays, which would be taken for its last.
     Earlier,
@@ -119,20 +121,26 @@ pub struct Around {
     pub open: bool,
     /// The record of what they wrote.
     pub writes: Writes,
-    /// The campaign they are of ([`campaign_of`]).
-    pub campaign: Campaign,
+    /// The unit of Heavy Swarm's they are of.
+    pub unit: Unit,
 }
 
-/// How a conversation's crews stand to Heavy Swarm.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Campaign {
-    /// They are of a campaign that may go on, or whose log does not say.
-    #[default]
-    Going,
-    /// They are of one the person has ended.
-    Ended,
+/// How a conversation's crews stand to Heavy Swarm, whose units write drafts in their campaign's folder and nothing in `wrote.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unit {
     /// They are of none.
     None,
+    /// They are of a unit that ended long ago, and nothing it drafted waits.
+    Ended,
+    /// They are of one that keeps them.
+    Stays(Stays),
+}
+
+impl Default for Unit {
+    /// What nobody asked is no end.
+    fn default() -> Self {
+        Self::Stays(Stays::Campaign)
+    }
 }
 
 /// `wrote.json`, as it is on the disk.
@@ -167,7 +175,7 @@ pub fn judge(folder: &str, crews: &[Logged], around: &Around, now: i64) -> Vec<(
     crews.sort_by(|a, b| a.began.cmp(&b.began).then_with(|| a.run.cmp(&b.run)));
     let mut out: Vec<(String, Result<EndedCrew, Stays>)> = Vec::new();
     for crew in &crews {
-        let one = whole.and_then(|()| ended(folder, crew, around.campaign, now));
+        let one = whole.and_then(|()| ended(folder, crew, around.unit, now));
         out.push((crew.run.clone(), one));
     }
     // One that does not read may name any task, whose transcript is then not known to be the others'.
@@ -190,8 +198,8 @@ fn conversation(around: &Around, now: i64) -> Result<(), Stays> {
     if around.open {
         return Err(Stays::Open);
     }
-    if around.campaign == Campaign::Going {
-        return Err(Stays::Campaign);
+    if let Unit::Stays(why) = around.unit {
+        return Err(why);
     }
     match &around.writes {
         Writes::None => Ok(()),
@@ -300,17 +308,20 @@ fn entries(text: &str) -> Result<Vec<CrewEntry>, Stays> {
 }
 
 /// The line of one crew, once its own log tells that it ended thirty days ago and that nothing takes it up again.
-fn ended(folder: &str, crew: &Logged, campaign: Campaign, now: i64) -> Result<EndedCrew, Stays> {
+fn ended(folder: &str, crew: &Logged, unit: Unit, now: i64) -> Result<EndedCrew, Stays> {
     let all = entries(crew.text.as_deref().ok_or(Stays::Unread)?)?;
     let last = all.iter().map(|e| e.at).max().ok_or(Stays::NotOver)?;
     if crew.began <= 0 || all.iter().any(|e| e.at <= 0) {
         return Err(Stays::Unread);
     }
     let s = crew_fold::fold(&all, true);
-    // The panel's own scouts have no profile, and their crew no other end than each of theirs. Nor has a unit's of a campaign: it has
-    // no root to answer, and its log never says that its run is over.
-    let over = s.over || !s.tasks.is_empty() && (s.profile.is_none() || campaign == Campaign::Ended);
-    let waits = |t: &TaskView| !t.state.ended() || t.state == TaskState::Stopped && t.resumable || t.ended_at.is_none();
+    // The panel's own scouts have no profile, and their crew no other end than each of theirs. Nor has a unit's of Heavy Swarm: it has
+    // no root to answer, its log never says that its run is over, and its campaign's says that the unit is.
+    let unit = unit == Unit::Ended;
+    let over = s.over || !s.tasks.is_empty() && (s.profile.is_none() || unit);
+    // A task that was stopped could be taken up again, but for one of a unit that has ended since.
+    let stopped = |t: &TaskView| t.state == TaskState::Stopped && t.resumable && !unit;
+    let waits = |t: &TaskView| !t.state.ended() || stopped(t) || t.ended_at.is_none();
     if !over || s.asking.is_some() || s.tasks.iter().any(waits) {
         return Err(Stays::NotOver);
     }
@@ -432,20 +443,94 @@ pub fn folder_of(conversation: &str) -> String {
     safe_id(conversation)
 }
 
-/// The campaign a conversation's `folder` is of: ended where every campaign its name may be of is
-/// stopped, as its log says, for its own file is never written again (hunt/ai). `campaigns` are their folders, each with its log's
-/// words.
+/// A campaign's own records, as they are on the disk.
+#[derive(Debug, Clone, Default)]
+pub struct Campaigned {
+    /// Its log; none where there is none, or it does not read.
+    pub log: Option<String>,
+    /// Its drafts, each by its file's name without its ending, with its words; none for one that does not read.
+    pub drafts: Vec<(String, Option<String>)>,
+    /// Its journal; none when it is there and does not read.
+    pub journal: Option<String>,
+}
+
+/// A unit whose crew a conversation is, as its campaign's records tell it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitCrew {
+    /// Its drafts, by their files' names.
+    pub drafts: Vec<String>,
+    /// Why it stays whatever its drafts say.
+    pub stays: Option<Stays>,
+    /// When its campaign last said anything of it, or anything of its was decided.
+    pub last: i64,
+}
+
+/// The units a campaign's log names, each by the folder of every crew it ran in: a unit that was queued again has several, and all of
+/// them wait for its end.
 #[must_use]
-pub fn campaign_of(prefix: &str, folder: &str, campaigns: &[(String, Option<String>)]) -> Campaign {
-    if !folder.starts_with(prefix) {
-        return Campaign::None;
+pub fn units(of: &Campaigned) -> HashMap<String, UnitCrew> {
+    let Some(log) = &of.log else { return HashMap::new() };
+    let entries = campaign_log::read(Some(log));
+    let view = campaign_log::fold(&entries, &|_| String::new());
+    // A campaign that was stopped is so for good: a unit it cut off is queued again after that, and never begins.
+    let stopped = view.state == campaign::STOPPED;
+    let over: HashSet<&str> = view.ended().map(|u| u.unit.as_str()).collect();
+    let journal = keep_journal::read(of.journal.as_deref());
+    let read: Vec<(&String, Option<Draft>)> =
+        of.drafts.iter().map(|(name, text)| (name, draft::read(text.as_deref()))).collect();
+    // One that does not read may be any unit's, and wait.
+    let unread = of.journal.is_none() || read.iter().any(|(_, draft)| draft.is_none());
+    let mut out: HashMap<String, UnitCrew> = HashMap::new();
+    for unit in entries.iter().filter(|e| !e.crew.is_empty()).map(|e| e.unit.as_str()).collect::<HashSet<_>>() {
+        let own = || entries.iter().filter(|e| e.unit == unit);
+        let named =
+            own().flat_map(|e| e.drafts.iter().chain([&e.draft])).filter(|id| !id.is_empty()).map(|id| safe_id(id));
+        let theirs =
+            read.iter().filter(|(_, d)| d.as_ref().is_some_and(|d| d.unit == unit)).map(|(name, _)| (*name).clone());
+        let mut drafts: Vec<String> = named.chain(theirs).collect();
+        drafts.sort_unstable();
+        drafts.dedup();
+        let decided = journal.iter().filter(|e| e.unit == unit || drafts.contains(&safe_id(&e.draft))).map(|e| e.at);
+        let stays = if !log.ends_with('\n') {
+            Some(Stays::Unread)
+        } else if !stopped && !over.contains(unit) {
+            Some(Stays::Campaign)
+        } else {
+            unread.then_some(Stays::Waiting)
+        };
+        let last = own().map(|e| e.at).chain(decided).max().unwrap_or(i64::MAX);
+        let crew = UnitCrew { drafts, stays, last };
+        for e in own().filter(|e| !e.crew.is_empty()) {
+            let twice = out.insert(safe_id(&e.crew), crew.clone()).is_some_and(|was| was != crew);
+            if twice {
+                out.insert(safe_id(&e.crew), UnitCrew { stays: Some(Stays::Campaign), ..crew.clone() });
+            }
+        }
     }
-    let mut its =
-        campaigns.iter().filter(|(id, _)| folder.starts_with(&format!("{prefix}{}-", safe_id(id)))).peekable();
-    let ended = |log: &Option<String>| {
-        campaign_log::fold(&campaign_log::read(log.as_deref()), &|_| String::new()).state == campaign::STOPPED
-    };
-    if its.peek().is_some() && its.all(|(_, log)| ended(log)) { Campaign::Ended } else { Campaign::Going }
+    out
+}
+
+/// How the unit `crew` stands at `now`, with each of its drafts as it is on the disk now, and when that was last written: a decision
+/// writes the draft it is about. None of a draft is one that is not there, or does not read.
+#[must_use]
+pub fn unit(crew: Option<&UnitCrew>, drafts: &[Option<(String, i64)>], now: i64) -> Unit {
+    let Some(crew) = crew else { return Unit::Stays(Stays::Campaign) };
+    if let Some(why) = crew.stays {
+        return Unit::Stays(why);
+    }
+    // Every unit has a draft from the start: one that is nowhere is no word that nothing waits.
+    if drafts.is_empty() {
+        return Unit::Stays(Stays::Waiting);
+    }
+    let mut last = crew.last;
+    for one in drafts {
+        let read = one.as_ref().and_then(|(text, changed)| Some((draft::read(Some(text))?, *changed)));
+        match read {
+            Some((d, changed)) if draft::SETTLED.contains(&d.state.as_str()) => last = last.max(changed).max(d.at),
+            _ => return Unit::Stays(Stays::Waiting),
+        }
+    }
+    old(last, now).map_or_else(Unit::Stays, |()| Unit::Ended)
 }
 
 const BEGINS: &str = "ended-";

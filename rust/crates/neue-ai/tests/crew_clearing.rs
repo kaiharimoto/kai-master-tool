@@ -170,7 +170,7 @@ fn two_hundred(desk: &Desk) -> BTreeSet<String> {
             go.insert(format!("{id}/log-{began}"));
         }
     }
-    let moss = "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n";
+    let moss = "{\"n\":1,\"at\":1,\"kind\":\"unit-ended\",\"unit\":\"another\",\"crew\":\"swarm-moss-another\"}\n";
     for (path, text) in [
         ("ai/swarm/moss/log.jsonl", moss),
         ("ai/MEMORY.md", "- One.\n"),
@@ -341,6 +341,8 @@ struct Ends {
     files: AiFiles,
     left: AtomicUsize,
     torn: bool,
+    /// A line is said to be written and is not, as a disk that lies has it.
+    lies: bool,
     /// What was changed, in order.
     did: Mutex<Vec<String>>,
 }
@@ -376,7 +378,7 @@ impl Files for Ends {
             }
             return Err(why);
         }
-        self.files.append_line(path, line)
+        if self.lies { Ok(()) } else { self.files.append_line(path, line) }
     }
 
     fn size(&self, path: &str) -> Option<u64> {
@@ -415,6 +417,7 @@ fn ended_at_any_step_a_crew_is_whole_or_has_its_line_and_the_next_day_clears_the
                 files: AiFiles::new(desk.room.root.clone()),
                 left: AtomicUsize::new(at),
                 torn,
+                lies: false,
                 did: Mutex::default(),
             });
             let traces = || Traces::new(desk.room.root.clone(), desk.room.time.clone());
@@ -456,6 +459,26 @@ fn ended_at_any_step_a_crew_is_whole_or_has_its_line_and_the_next_day_clears_the
         }
         assert!(at > 10, "{at}");
     }
+}
+
+#[test]
+fn a_line_said_to_be_written_that_is_not_there_clears_nothing() {
+    let desk = Desk::new();
+    desk.crew("s-1", OLD, &["a1"], true);
+    let before = all(&desk.folder());
+    let files = Arc::new(Ends {
+        files: AiFiles::new(desk.room.root.clone()),
+        left: AtomicUsize::new(usize::MAX),
+        torn: false,
+        lies: true,
+        did: Mutex::default(),
+    });
+    let traces = Traces::new(desk.room.root.clone(), desk.room.time.clone());
+    let crews = Crews::new(desk.room.desk.clone(), files, traces, "1");
+    let done = crews.clear_old(None, &Stop::new()).expect("a look");
+    assert!(done.crews == 0 && done.broke.is_some(), "{done:?}");
+    let after = all(&desk.folder());
+    assert!(before.iter().all(|(path, was)| is_own(path) || after.get(path) == Some(was)));
 }
 
 #[test]

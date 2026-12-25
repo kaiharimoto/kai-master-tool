@@ -1119,8 +1119,32 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     *held(&bed.room.time.0) = Some(now);
     let looks = Looks { since: 1, looked: now - DAY_MS, whose: "abc".into(), told: true };
     bed.files().write(LOOKS, Some(&looks.words())).expect("kept");
+    // The unit that was at work when its campaign was stopped left its draft open, as one that waits: its crew stays with it.
+    let waits = |of: &str| ![draft::KEPT, draft::UNDONE, draft::REFUSED].contains(&of);
+    let mut stays: Vec<String> = Vec::new();
+    for id in [&c.id, &other.id] {
+        let open: Vec<String> = bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)).map(|d| d.unit).collect();
+        let crews = bed.swarms.log(id).into_iter().filter(|e| !e.crew.is_empty() && open.contains(&e.unit));
+        stays.extend(crews.map(|e| e.crew));
+    }
     let done = bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
-    assert!(!ran.is_empty() && done.crews == ran.len() && logs().is_empty(), "{done:?}: {ran:?}, {:?}", logs());
+    let left = logs();
+    assert!(!stays.is_empty() && left.iter().all(|log| stays.iter().any(|crew| log.starts_with(crew))), "{left:?}");
+    assert_eq!(
+        (done.crews, done.stay.get(&Stays::Waiting).copied()),
+        (ran.len() - left.len(), Some(left.len())),
+        "{done:?}"
+    );
+    assert!(done.crews > 0, "{ran:?}");
+    // Refused by the person, it waits no more; and thirty days after that its crew goes too.
+    for id in [&c.id, &other.id] {
+        for d in bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)) {
+            bed.put(&Draft { state: REFUSED.into(), ..d });
+        }
+    }
+    *held(&bed.room.time.0) = Some(now + DAY_MS);
+    bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
+    assert!(logs().is_empty(), "{:?}", logs());
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
@@ -1974,37 +1998,4 @@ impl neue_ai::crews::reviews::Follows for Nobody {
     }
 
     fn undone(&self, _: &neue_core::ai::crew::crew_review::CrewWrite) {}
-}
-
-/// B814: a unit's crew stays while its campaign may go on, and is cleared once the person has ended it: `Swarms::stop` says so in the
-/// campaign's log, and its own file never does.
-#[test]
-fn the_crews_of_a_campaign_are_cleared_once_it_is_stopped() {
-    let bed = bed();
-    let c = bed.campaign("deck-old");
-    let now = 1_800_000_000_000;
-    let began = now - 60 * DAY_MS;
-    let entry = |n: i64, kind: &str, rest: &str| {
-        format!("{{\"seq\":{n},\"at\":{},\"from\":\"a1\",\"kind\":\"{kind}\"{rest}}}\n", began + n)
-    };
-    let log = entry(0, "profile", r#","text":"{\"id\":\"study\"}""#)
-        + &entry(1, "spawned", r#","text":"Read","role":"scout""#)
-        + &entry(2, "ended", r#","state":"done""#);
-    let path = format!("crews/swarm-{}-u-1-{began}/log-{began}.jsonl", c.id);
-    bed.files().write(&path, Some(&log)).expect("kept");
-    let looks = Looks { since: 1, looked: now - DAY_MS, whose: "abc".into(), told: true };
-    bed.files().write(LOOKS, Some(&looks.words())).expect("kept");
-    let clear = |day: i64| {
-        *held(&bed.room.time.0) = Some(now + day * DAY_MS);
-        bed.room.crews.clear_old(None, &Stop::new()).expect("a look")
-    };
-    let kept = clear(0);
-    assert_eq!((kept.crews, kept.stay.get(&Stays::Campaign)), (0, Some(&1)));
-    bed.log(&c.id, &line(2, 2, kinds::PAUSED));
-    assert_eq!(clear(1).crews, 0, "a pause is no end");
-    bed.swarms.stop(&c.id).expect("stopped");
-    let state = campaign::read(bed.files().read(&swarm_paths::campaign(&c.id)).as_deref()).expect("a campaign").state;
-    assert_ne!(state, STOPPED, "its file says nothing of it");
-    assert_eq!(clear(2).crews, 1);
-    assert!(bed.files().read(&path).is_none());
 }

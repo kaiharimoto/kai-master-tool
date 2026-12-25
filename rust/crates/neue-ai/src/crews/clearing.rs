@@ -8,13 +8,15 @@
 //! - A history goes here too once any device's line says that its crew was cleared, so that none comes back from a device that still had
 //!   it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
-use neue_core::ai::crew::crew_clearing::{self as core, Around, EndedCrew, LOOKS, Logged, Looks, Stays, Writes};
+use neue_core::ai::crew::crew_clearing::{
+    self as core, Around, EndedCrew, LOOKS, Logged, Looks, Stays, Unit, UnitCrew, Writes,
+};
 use neue_core::ai::crew::{crew_history, crew_log, crew_review};
 use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::swarm::swarm_paths;
@@ -121,12 +123,7 @@ impl Crews {
             Ok(lines) => lines,
             Err(why) => return Cleared { broke: Some(why), ..done },
         };
-        let campaigns: Vec<(String, Option<String>)> = files
-            .list(swarm_paths::ROOT)
-            .into_iter()
-            .filter(|id| files.is_folder(&format!("{}/{id}", swarm_paths::ROOT)))
-            .map(|id| (id.clone(), files.read(&swarm_paths::log(&id))))
-            .collect();
+        let units = units(files);
         let mut folders = files.list(crew_log::FOLDER);
         folders.sort_unstable();
         for folder in folders {
@@ -136,7 +133,7 @@ impl Crews {
             // What is still to be written of a crew that was let go of is on the disk before its log is read.
             self.settle();
             let is_open = || held(&self.0.open).keys().any(|conversation| safe_id(conversation) == folder);
-            let (_, judged) = judged(files, &folder, is_open(), &campaigns, now);
+            let (_, judged) = judged(files, &folder, is_open(), &units, now);
             if judged.iter().all(|(_, one)| one.is_err()) {
                 judged.iter().filter_map(|(_, one)| one.as_ref().err()).for_each(|why| done.stays(*why));
                 continue;
@@ -144,7 +141,7 @@ impl Crews {
             // Read again and held until its files are gone: a crew is opened under this, and read from its latest log.
             let open = held(&self.0.open);
             let is_open = open.keys().any(|conversation| safe_id(conversation) == folder);
-            let (logs, judged) = self::judged(files, &folder, is_open, &campaigns, now);
+            let (logs, judged) = self::judged(files, &folder, is_open, &units, now);
             let mut stays: BTreeSet<String> = BTreeSet::new();
             for (run, _) in judged.iter().filter(|(_, one)| one.is_err()) {
                 let log = logs.iter().find(|log| log.run == *run).and_then(|log| log.text.as_deref());
@@ -185,17 +182,50 @@ impl Crews {
     }
 }
 
+/// Each unit of Heavy Swarm's by the folder of a crew it ran in, with its campaign.
+type Units = HashMap<String, (String, UnitCrew)>;
+
+/// Every campaign's units: their logs, journals and drafts are read once a look.
+fn units(files: &dyn Files) -> Units {
+    let mut out = Units::new();
+    for id in files.list(swarm_paths::ROOT) {
+        let folder = swarm_paths::drafts(&id);
+        let draft = |name: String| {
+            let name = name.strip_suffix(".json")?.to_string();
+            let text = files.read(&swarm_paths::draft(&id, &name));
+            Some((name, text))
+        };
+        let of = core::Campaigned {
+            log: files.read(&swarm_paths::log(&id)),
+            drafts: files.list(&folder).into_iter().filter_map(draft).collect(),
+            journal: kept(files, &swarm_paths::journal(&id)).ok().map(Option::unwrap_or_default),
+        };
+        for (folder, mut crew) in core::units(&of) {
+            // Of two campaigns that both name it, nobody knows whose it is.
+            if out.contains_key(&folder) {
+                crew.stays = Some(Stays::Campaign);
+            }
+            out.insert(folder, (id.clone(), crew));
+        }
+    }
+    out
+}
+
+/// How a unit stands, its drafts read again.
+fn unit(files: &dyn Files, of: Option<&(String, UnitCrew)>, now: i64) -> Unit {
+    let Some((campaign, crew)) = of else { return core::unit(None, &[], now) };
+    let draft = |id: &String| {
+        let path = swarm_paths::draft(campaign, id);
+        Some((files.read(&path)?, files.changed(&path)?))
+    };
+    core::unit(Some(crew), &crew.drafts.iter().map(draft).collect::<Vec<_>>(), now)
+}
+
 /// A log's name, and what is judged of its crew.
 type Judged = (String, Result<EndedCrew, Stays>);
 
 /// The logs in a conversation's `folder`, and the judgment of each.
-fn judged(
-    files: &dyn Files,
-    folder: &str,
-    open: bool,
-    campaigns: &[(String, Option<String>)],
-    now: i64,
-) -> (Vec<Logged>, Vec<Judged>) {
+fn judged(files: &dyn Files, folder: &str, open: bool, units: &Units, now: i64) -> (Vec<Logged>, Vec<Judged>) {
     let at = format!("{}/{folder}", crew_log::FOLDER);
     let names = files.list(&at);
     let log = |name: &String| {
@@ -211,7 +241,8 @@ fn judged(
         None if there || files.size(&record).is_some() => Writes::Unread,
         None => Writes::None,
     };
-    let around = Around { open, writes, campaign: core::campaign_of(PREFIX, folder, campaigns) };
+    let unit = if folder.starts_with(PREFIX) { unit(files, units.get(folder), now) } else { Unit::None };
+    let around = Around { open, writes, unit };
     let judged = core::judge(folder, &logs, &around, now);
     (logs, judged)
 }
