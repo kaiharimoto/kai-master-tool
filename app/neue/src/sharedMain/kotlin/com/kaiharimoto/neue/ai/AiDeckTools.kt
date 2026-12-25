@@ -21,7 +21,6 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.neue.prep.ledgerWords
@@ -309,7 +308,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         val read = h.ledger(id, web, doc.copy(sources = counted))
         val by = MatchupLedger.byVersion(read.games.filter { it.round == null }).associateBy { it.print }
         fun name(c: CardId) = index.byId(c)?.name ?: "#${c.value}"
-        fun day(at: Long) = IsoDate.of(Math.floorDiv(at, 86_400_000L))
+        fun day(at: Long) = h.deps.day(at)
         fun label(v: DeckVersion) = DeckVersions.nameOf(v.print, versions) + (if (v.print == now) " (now)" else "") + ", saved ${day(v.at)}" + (v.label.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "")
         fun rates(print: String?): String = by[print]?.let { b ->
             "${MatchupLedger.rateWords(b.all)}; going first ${MatchupLedger.rateWords(b.first)}, second ${MatchupLedger.rateWords(b.second)}"
