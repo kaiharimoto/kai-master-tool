@@ -559,6 +559,12 @@ impl Duels {
         self.replay.as_ref().map(Replay::game).or(played)
     }
 
+    /// What the deck `seat` sat down with is called, where it has a name.
+    pub(super) fn deck_at(&self, seat: i32) -> Option<String> {
+        let name = &self.shown()?.header.seats.get(usize::try_from(seat).ok()?)?.deck_name;
+        (!kotlin::is_blank(name)).then(|| name.clone())
+    }
+
     /// The game of the table shown where it is no replay: a match being watched, else the duel in play.
     pub(super) fn in_play(&self) -> Option<&DuelGame> {
         self.matches.live().or(self.game.as_ref())
