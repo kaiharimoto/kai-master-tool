@@ -456,7 +456,7 @@ private fun OfflineSettings(state: DeckBuilderState, neue: NeueState, host: Sett
         SettingRow(
             "High-resolution art",
             (if (prefs.hdArt && neue.waitingForWifi) "Waiting for Wi-Fi. " else "") +
-                "${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
+                "${art.describe(prefs.hdArt)}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
             onToggle = { neue.update { it.copy(hdArt = !it.hdArt) } },
         ) {
             FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1020,7 +1020,7 @@ private fun BackupsSection(b: BackupCenter) {
             title = "Restore a backup",
             onDismiss = { choosing = false },
             width = 560.dp,
-            description = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first.",
+            description = b.restores,
             footer = {
                 Action("Cancel", { choosing = false })
                 Action("From a file", { choosing = false; b.restoreFromFile() }, opens = true)

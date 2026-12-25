@@ -2,6 +2,7 @@
 //! stands and its latest line, the questions that wait, and what the agents wrote, each with Keep and Undo. Words, never colour.
 
 use neue_core::ai::crew::crew_budget::ASK_AT;
+use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
@@ -19,6 +20,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::{Crews, does};
 use crate::ai::{AiState, feedback};
+use crate::library::medium_date;
 use crate::shell::App;
 
 /// What everything of the block's to press begins with.
@@ -37,6 +39,9 @@ const OF: &str = "@";
 const UNDO: &str = "ai:crew:undo:";
 const TAP: &str = "ai:crew:good:";
 const NOT: &str = "ai:crew:bad:";
+
+/// How many of the swarms that were cleared are told of, the last ones.
+const CLEARED: usize = 5;
 
 /// `"%,d".format(n)`.
 fn grouped(n: i64) -> String {
@@ -248,13 +253,23 @@ impl<'a> Block<'a> {
         Node::column(0, Bias::START, vec![words, ways]).with(Modifier::FillMaxWidth)
     }
 
-    /// `CrewElsewhere`: its finished crews from another device, as history: nothing of them is resumed, reviewed or read by Ai.
+    /// Its crews that were cleared, a line each, and `CrewElsewhere`: its finished crews from another device, as history: nothing of them is resumed, reviewed or read by Ai.
     pub(in crate::ai) fn elsewhere(&self) -> Node {
-        let all = &self.crews.read.elsewhere;
-        if all.is_empty() {
+        let (all, cleared) = (&self.crews.read.elsewhere, &self.crews.read.cleared);
+        let mut parts = Vec::new();
+        if !cleared.is_empty() {
+            parts.push(self.kit.label("Earlier swarms \u{b7} cleared after 30 days", false));
+        }
+        for crew in &cleared[cleared.len().saturating_sub(CLEARED)..] {
+            let words = crew_clearing::words(crew, &medium_date(self.app, crew.ended));
+            parts.push(self.kit.words(&words, false, false));
+        }
+        if !all.is_empty() {
+            parts.push(self.kit.label("Agents on another device \u{b7} history, read-only", false));
+        }
+        if parts.is_empty() {
             return Node::space();
         }
-        let mut parts = vec![self.kit.label("Agents on another device \u{b7} history, read-only", false)];
         for t in all.iter().flat_map(|history: &CrewHistory| &history.tasks) {
             let mut words = format!("{} \u{b7} {} \u{b7} {}", t.id, t.role, t.state);
             if !kotlin::is_blank(&t.why) {

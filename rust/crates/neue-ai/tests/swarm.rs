@@ -24,6 +24,7 @@ use neue_ai::swarm::{Checked, Home, Local, Swarms, files};
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{Part, ToolResult};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
 use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
@@ -1052,7 +1053,7 @@ fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
 /// everything within a second with nothing written after.
 #[test]
 fn a_campaign_works_and_stop_ends_it_within_a_second() {
-    let bed = bed();
+    let mut bed = bed();
     bed.inside();
     let deck = "deck-whole";
     bed.brains.book(deck, Vec::new());
@@ -1108,6 +1109,52 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     // What was at work is queued again with its draft, for a later Go on.
     let view = bed.swarms.view(&other.id);
     assert!(view.queued().count() >= 1, "{:?}", view.units);
+
+    // Forty days on, the units that really ran are cleared, each with the line kept of it (B814).
+    bed.again();
+    let logs = || -> Vec<String> {
+        let folders = bed.files().list("crews").into_iter().filter(|name| name.starts_with("swarm-"));
+        let logs = folders.flat_map(|folder| {
+            let names = bed.files().list(&format!("crews/{folder}")).into_iter();
+            names
+                .filter(|name| name.starts_with("log-"))
+                .map(move |name| format!("{folder}/{name}"))
+                .collect::<Vec<_>>()
+        });
+        logs.collect()
+    };
+    let ran = logs();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a day").as_millis();
+    let now = i64::try_from(now).expect("a day") + 40 * DAY_MS;
+    *held(&bed.room.time.0) = Some(now);
+    let looks = Looks { since: 1, looked: now - DAY_MS, whose: "abc".into(), told: true };
+    bed.files().write(LOOKS, Some(&looks.words())).expect("kept");
+    // The unit that was at work when its campaign was stopped left its draft open, as one that waits: its crew stays with it.
+    let waits = |of: &str| ![draft::KEPT, draft::UNDONE, draft::REFUSED].contains(&of);
+    let mut stays: Vec<String> = Vec::new();
+    for id in [&c.id, &other.id] {
+        let open: Vec<String> = bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)).map(|d| d.unit).collect();
+        let crews = bed.swarms.log(id).into_iter().filter(|e| !e.crew.is_empty() && open.contains(&e.unit));
+        stays.extend(crews.map(|e| e.crew));
+    }
+    let done = bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
+    let left = logs();
+    assert!(!stays.is_empty() && left.iter().all(|log| stays.iter().any(|crew| log.starts_with(crew))), "{left:?}");
+    assert_eq!(
+        (done.crews, done.stay.get(&Stays::Waiting).copied()),
+        (ran.len() - left.len(), Some(left.len())),
+        "{done:?}"
+    );
+    assert!(done.crews > 0, "{ran:?}");
+    // Refused by the person, it waits no more; and thirty days after that its crew goes too.
+    for id in [&c.id, &other.id] {
+        for d in bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)) {
+            bed.put(&Draft { state: REFUSED.into(), ..d });
+        }
+    }
+    *held(&bed.room.time.0) = Some(now + DAY_MS);
+    bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
+    assert!(logs().is_empty(), "{:?}", logs());
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and

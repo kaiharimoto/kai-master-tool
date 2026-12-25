@@ -85,7 +85,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
     }
 
     /** The schedules as they are written back changed: refused when the file is there and cannot be read ([AiFiles.readToChange]). */
-    private suspend fun toChange(): List<Schedule> = withContext(Dispatchers.IO) { Schedules.read(ai.files.readToChange(Schedules.PATH)) }
+    private suspend fun toChange(): List<Schedule> = withContext(Dispatchers.IO) { ai.files.readToChange(Schedules.PATH, Schedules::readOrNull) }
 
     private suspend fun write(next: List<Schedule>) {
         withContext(Dispatchers.IO) { ai.files.write(Schedules.PATH, Schedules.write(next)) }
@@ -179,7 +179,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
-                DiagnosticLog.event("Schedule ${s.id} could not start: ${e.message}")
+                DiagnosticLog.event("Schedule ${s.id} could not start: ${Background.kind(e)}")
             }
         }
     }

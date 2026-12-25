@@ -447,6 +447,9 @@ class Swarms(private val h: NeueHolders) {
         JournalOutcome.WAITING -> DraftState.WAITING
     }
 
+    /** Whether [campaign] waits for the person's review ([ForReview]). A unit started by hand is of no campaign. */
+    internal fun reviewing(campaign: String): Boolean = !campaign.startsWith(HAND) && ForReview.full(ForReview.held(draftsOf(campaign)))
+
     private suspend fun judgeNow(d: Draft): String {
         if (!on()) return "Heavy Swarm is off: the draft waits."
         // Files are read off the frame thread (the X.4 review); only the stores' writes come back to it.

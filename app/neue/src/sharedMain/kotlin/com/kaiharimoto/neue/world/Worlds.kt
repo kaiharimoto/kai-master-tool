@@ -43,6 +43,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.nio.file.Files
 
 /**
  * 1.0.97's six panes, by name. The desktop (1.1.x, `docs/world/DESKTOP.md` §3) has apps in windows instead; these are
@@ -485,18 +486,20 @@ class Worlds(val dir: File) {
         desk.avatar.skip()
     }
 
-    /** The person's rename, from Files: the file written under [to] and the old one deleted. */
+    /** The person's rename, from Files: the file itself moved, whatever is in it (B634: it was read and written again as text). */
     suspend fun rename(path: String, to: String): Result<String> = runCatching {
         val w = open ?: error("No world is open.")
         val from = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world")
         val dest = WorldPaths.safe(to) ?: error("“$to” is not a path inside the world: relative, plain letters, no ..")
         require(dest !in files) { "There is a $dest already." }
-        val text = readRaw(from) ?: error("There is no $from.")
+        require(mountOf(from) == null && mountOf(dest) == null) { "The app's own files keep their names." }
         withContext(Dispatchers.IO) {
+            val source = File(filesDir(w), from)
             val f = File(filesDir(w), dest)
+            require(source.isFile) { "There is no $from." }
+            require(!f.exists()) { "There is a $dest already." }
             f.parentFile?.mkdirs()
-            f.writeText(text)
-            File(filesDir(w), from).delete()
+            Files.move(source.toPath(), f.toPath())
         }
         refreshFiles()
         if (editorPath == from) {

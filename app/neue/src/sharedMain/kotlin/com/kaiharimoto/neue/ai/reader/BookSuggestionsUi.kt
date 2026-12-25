@@ -461,7 +461,7 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
             }
         } else {
             asking?.let { kind ->
-                Ask(if (kind == BookSuggestions.DELETE) "Why strike it out" else "Your comment", onKeep = { text -> s.add(kind, target, text); asking = null }, onCancel = { asking = null })
+                Ask(if (kind == BookSuggestions.DELETE) "Why strike it out" else "Your comment", empty = kind == BookSuggestions.DELETE, onKeep = { text -> s.add(kind, target, text); asking = null }, onCancel = { asking = null })
             }
             Box(Modifier.height(24.dp)) {
                 if ((hot || touch) && asking == null) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -57,6 +57,7 @@ impl Hands {
 
     pub fn lay_out(&mut self) {
         let (width, height) = self.size;
+        self.shell.prepare(&mut self.app, self.size);
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
         for _ in 0..SETTLES {
             let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };

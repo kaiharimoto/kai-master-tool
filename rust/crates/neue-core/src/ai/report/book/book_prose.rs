@@ -64,6 +64,9 @@ pub fn check(before: &Chapter, after: &Chapter) -> Result<Vec<String>, Failure> 
         )]);
     }
     let mut out: Vec<String> = Vec::new();
+    if !kotlin::is_blank(&after.title) {
+        out.extend(prose("the chapter's title", &before.title, &after.title));
+    }
     out.extend(prose("the chapter's summary", &before.summary, &after.summary));
     for (si, (a, b)) in was.iter().zip(now).enumerate() {
         let place = format!("section {} (\"{}\")", si + 1, take(&a.title, 50));
@@ -108,6 +111,10 @@ pub fn paragraphs(c: &Chapter) -> Result<Vec<String>, Failure> {
 #[must_use]
 pub fn kept(before: &Chapter, after: &Chapter) -> Chapter {
     let mut next = before.clone();
+    // A title is prose too; one left out is no title taken away.
+    if !kotlin::is_blank(&after.title) {
+        next.title.clone_from(&after.title);
+    }
     next.summary.clone_from(&after.summary);
     next.sections = after
         .sections

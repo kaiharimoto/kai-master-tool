@@ -10,6 +10,8 @@ use neue_core::present::present_model::Presentation;
 use neue_core::sync::sha256;
 use neue_profile::DataRoot;
 
+use crate::pages::duel::store::is_file_of_nothing;
+
 /// The page's folder in the app's.
 const FOLDER: &str = "present";
 /// Its pictures'.
@@ -87,6 +89,14 @@ impl Files {
         root.file_path(file).is_ok_and(|path| path.exists())
     }
 
+    /// Whether there is nothing in `file` that a write could take: `FileToChange` has it for none.
+    fn nothing(root: &DataRoot, file: &str) -> bool {
+        root.read(file)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .is_some_and(|text| is_file_of_nothing(&text))
+    }
+
     fn parse(root: &DataRoot, id: &str) -> Option<Presentation> {
         let bytes = root.read(&format!("{FOLDER}/{id}.json")).ok()?;
         present_codec::decode(Some(&String::from_utf8(bytes).ok()?)).filter(|p| p.id == id)
@@ -128,7 +138,8 @@ impl Files {
             return Err("Invalid presentation identifier.".to_string());
         }
         let file = format!("{FOLDER}/{}.json", p.id);
-        if before.is_none() && Self::there(root, &file) && Self::parse(root, &p.id).is_none() {
+        let unread = || Self::parse(root, &p.id).is_none() && !Self::nothing(root, &file);
+        if before.is_none() && Self::there(root, &file) && unread() {
             return Err(format!("{file} is there and cannot be read by this version."));
         }
         let text = present_codec::encode(p).map_err(|why| why.to_string())?;
@@ -274,6 +285,17 @@ mod tests {
         assert_eq!(read.unread, ["later.json", "other.json"]);
         assert!(files.write(&named("later", "Mine", 1), 1).expect_err("refused").contains("cannot be read"));
         assert_eq!(root.read("present/later.json").expect("read"), b"[1]");
+    }
+
+    #[test]
+    fn a_file_of_nothing_is_none_and_is_written() {
+        let (_dir, root, files) = folder();
+        root.create_dir(FOLDER).expect("made");
+        for (id, nothing) in [("a", ""), ("b", " \n"), ("c", "\0\0\0")] {
+            root.write(&format!("{FOLDER}/{id}.json"), nothing.as_bytes()).expect("written");
+            files.write(&named(id, "Mine", 1), 1).expect("written");
+        }
+        assert_eq!(files.read_all().library.len(), 3);
     }
 
     #[test]

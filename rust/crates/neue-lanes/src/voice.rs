@@ -1,10 +1,10 @@
 //! R7.12's `voice`, in the shapes `ParityVoice.kt` wrote Kotlin's answers.
 
+use crate::sums::hex_text;
 use neue_core::ai::voice::speech_gate::{self, SpeechGate, State};
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::ai::voice::{command_clip, command_tuning, pcm, spoken};
 use neue_core::kotlin;
-use neue_core::sync::sha256::hex_text;
 use neue_parity::double_bits;
 use serde_json::{Value, json};
 

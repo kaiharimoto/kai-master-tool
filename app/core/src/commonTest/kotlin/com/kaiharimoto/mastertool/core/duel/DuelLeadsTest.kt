@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.duel
 
 import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.bare
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.catalog
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.header
@@ -50,6 +51,23 @@ class DuelLeadsTest {
         // Its own seat's cards are its own to show.
         val own = ok(s, DuelAction.Draw(1, 1), by = 1)
         assertNull(DuelReach.check(own, 1, listOf(DuelAction.Reveal(1, listOf(uid(1, 0))))))
+    }
+
+    /** A monster dragged from the hand says no kind of summon: a combo keeps it as the turn's count takes it, its Normal Summon. */
+    @Test
+    fun aMonsterDraggedFromTheHandIsRecordedAsTheTurnCountsIt() {
+        val s = ok(ok(bare(), DuelAction.Draw(0, 3)), DuelAction.Phase(DuelPhase.MAIN1))
+        val at = Place.Zone(0, ZoneKind.MONSTER, 2)
+        val drop = DuelDrop.intent(s, ash, DropSpot.Zone(at), catalog).actions.single()
+        assertNull((drop as DuelAction.Move).how, "the drag says no kind")
+        fun recorded(a: DuelAction) = ComboRecorder.steps(s, listOf(DuelEntry(0, seat = 0, action = a)), catalog, seat = 0)
+        val summon = listOf("summon Ash Blossom & Joyous Spring from hand to m3")
+        for (how in listOf(null, "normal", "tribute")) assertEquals(summon, recorded(DuelAction.Move(ash, at, CardPosition.FACE_UP_ATK, how)), "$how")
+        assertEquals("normal", (ComboRunner.plan(s, 0, summon, catalog).steps.single().second.single() as DuelAction.Move).how)
+        // One said to be a Special Summon, or that came from elsewhere, is one.
+        assertEquals(listOf("ss Ash Blossom & Joyous Spring from hand to m3"), recorded(DuelAction.Move(ash, at, CardPosition.FACE_UP_ATK, "special")))
+        val pal = uid(0, 4)
+        assertEquals(listOf("ss Pendulum Pal from deck to m3"), recorded(DuelAction.Move(pal, at, CardPosition.FACE_UP_ATK)))
     }
 
     @Test

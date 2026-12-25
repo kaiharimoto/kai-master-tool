@@ -160,9 +160,44 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "Some(was) if playbook_ids::same(a, was) != playbook_ids::same(b, was) => {",
-        to: "Some(was) if playbook_ids::same(a, was) && playbook_ids::same(b, was) => {",
+        from: "if was.is_none() || same(a) == same(b) { None }",
+        to: "if was.is_none() || same(a) != same(b) { None }",
         what: "an undo on one device lost to what it undid",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "worded.filter(moved)",
+        to: "worded",
+        what: "a field an older app dropped taken for a change",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "if theirs == base {\n        Some(false)",
+        to: "if theirs == base {\n        None",
+        what: "what this device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "} else if mine == base {\n        Some(true)",
+        to: "} else if mine == base {\n        None",
+        what: "what the other device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "Some(one) if !swept(one) =>",
+        to: "Some(one) =>",
+        what: "a check swept away by an old build taken for an edit",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "if one == Some(true) =>",
+        to: "if one.is_some() && o.entry.is_empty() =>",
+        what: "a proof checked on the other device alone passed over",
     },
     Mutant {
         lane: "sync-merges",
@@ -342,8 +377,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "Some(other) if *other != e => pick(e, other, base_by.get(e.id.as_str()).copied()),",
-        to: "Some(other) if *other != e => (*other).clone(),",
+        from: "        _ => pick(e, other, base),",
+        to: "        _ => other.clone(),",
         what: "their copy of an entry always over ours",
     },
     Mutant {

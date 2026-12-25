@@ -159,7 +159,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-reach",
         file: LOCK,
-        from: "on.and_then(boolean) != Some(false)",
+        from: "on.filter(bare).and_then(boolean) != Some(false)",
         to: "on.and_then(boolean) == Some(true)",
         what: "the switch reset taken for turning it off",
     },
@@ -269,6 +269,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a conversation's name cut at its first slash",
     },
     Mutant {
+        lane: "operator-reach",
+        file: LOCK,
+        from: "on.filter(bare)",
+        to: "on",
+        what: "the word false in quotes taken for turning it off",
+    },
+    Mutant {
         lane: "operator-inbox",
         file: INBOX,
         from: "now.wrapping_sub(m.at) < SAME_MS",
@@ -279,8 +286,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "operator-inbox",
         file: INBOX,
         from: "m.words == words)",
-        to: "m.words == take(words, WORDS))",
-        what: "a long message said again known by what was kept of it",
+        to: "m.words == words && words.len() < WORDS)",
+        what: "a long message said again kept twice",
     },
     Mutant {
         lane: "operator-inbox",
@@ -1682,7 +1689,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-updates",
         file: CHECKER,
-        from: "release.pre_release && !AppVersion::parse(current)?.is_pre_release()",
+        from: "release.pre_release && !AppVersion::parse(current).is_pre_release()",
         to: "release.pre_release",
         what: "a test build never offered the next one",
     },

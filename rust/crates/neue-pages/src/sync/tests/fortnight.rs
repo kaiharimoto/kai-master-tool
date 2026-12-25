@@ -1,0 +1,205 @@
+//! One device of the fortnight in which it is switched to this app and the other is not (`docs/rust/R8.md`): this app on a made-up
+//! folder the Kotlin app may have written, told what to do a line at a time by `tools/rewrite/fortnight.py` and answering a line each,
+//! which begins `@@`. Its twin is Kotlin's `FortnightDevice`. Without `NEUE_FORTNIGHT` there is nothing to do.
+
+use std::io::BufRead as _;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use neue_core::stored::documents;
+use neue_core::sync::sync::SyncLocal as _;
+use neue_core::sync::synced_prefs;
+use serde_json::{Map, Value, json};
+
+use super::*;
+use crate::prep::Prep;
+
+/// The device: its window's half of a sync by one clock, which moves only as it is told.
+struct Switched {
+    root: DataRoot,
+    app: RefCell<App>,
+    name: String,
+    place: PathBuf,
+    now: Rc<Cell<i64>>,
+    _held: neue_profile::lock::Hold,
+}
+
+impl Window for Switched {
+    fn here(&self) -> Result<Here, SyncError> {
+        window::here(&mut self.app.borrow_mut())
+    }
+    fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
+        window::put(&mut self.app.borrow_mut(), came, was, self.now.get())
+    }
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+        window::copy(&self.app.borrow(), &deck, from, self.now.get())
+    }
+    fn mark(&self) -> Result<String, SyncError> {
+        window::mark(&self.app.borrow())
+    }
+    fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError> {
+        window::mark_again(&self.app.borrow(), was, next)
+    }
+}
+
+impl Switched {
+    /// The start of the app itself on the folder: its data kept or put back, and Kotlin's agreement taken over.
+    fn open(folder: &Path, said: &Value, now: &Rc<Cell<i64>>) -> Self {
+        let root = DataRoot::open_taken_at(folder).expect("a folder of its own");
+        neue_store::start::opens(&root).expect("a library that opens");
+        let held = root.hold(Duration::from_secs(5)).expect("a lock").expect("nobody else has it");
+        let asked = neue_store::start::is_asked(&root);
+        let began = neue_store::start::begin(&root, "2.0.0").expect("a start");
+        assert_eq!(asked, matches!(began, neue_store::start::Began::PutBack(_)), "{began:?}");
+        let mut app = app(&root);
+        // As the app loads its builder (`neue-host`'s `builder`).
+        let classic = prefs::classic_ui(app.library.as_ref().expect("a library")).expect("read").value;
+        (app.builder.format, app.builder.prefs.search_effects) = (classic.format, classic.search_effects);
+        super::super::take_over(&root, app.library.as_ref().expect("a library")).expect("taken over");
+        root.create_dir("backups").and_then(|()| root.write("backups/last-version.txt", b"2.0.0")).expect("written");
+        let device = Switched {
+            root,
+            app: RefCell::new(app),
+            name: word(said, "name"),
+            place: PathBuf::from(word(said, "place")),
+            now: Rc::clone(now),
+            _held: held,
+        };
+        device.settings(|settings| {
+            settings.sync.service = "folder".into();
+            settings.sync.folder = Some(word(said, "place"));
+            settings.sync.device_name = word(said, "name");
+            settings.sync.auto = false;
+        });
+        device
+    }
+
+    fn clock(&self) -> seen::Clock {
+        let now = Rc::clone(&self.now);
+        Rc::new(move || now.get())
+    }
+
+    fn settings(&self, change: impl FnOnce(&mut neue_core::stored::generated::NeuePreferences)) {
+        let mut app = self.app.borrow_mut();
+        app.update_settings(change);
+        prefs::save_neue_ui(app.library.as_ref().expect("a library"), app.settings()).expect("kept");
+    }
+
+    fn sync(&self) -> Value {
+        let clock = self.clock();
+        let who = Who { switched: true, name: &self.name, root: &self.root, version: "2.0.0", clock };
+        let at = format!("folder:{}", self.place.display());
+        match run_once(&FolderPlace::new(&self.place), &at, &who, self, None).0 {
+            Ok(r) => json!({"problem": null, "counts": [r.sent, r.received, r.merged, r.conflicts, r.copies]}),
+            Err(why) => json!({"problem": why.to_string()}),
+        }
+    }
+
+    fn holds(&self) -> Value {
+        let items = Items::new(self, &self.root, "2.0.0", self.clock()).expect("read");
+        let mut out = Map::new();
+        for (path, item) in items.snapshot().expect("read") {
+            let whole = ["decks/", "webs/", "prefs/"].iter().any(|top| path.starts_with(top));
+            let said = if whole {
+                String::from_utf8((item.bytes)().expect("there")).expect("words")
+            } else {
+                format!("#{}", item.hash)
+            };
+            out.insert(path, Value::String(said));
+        }
+        Value::Object(out)
+    }
+
+    fn does(&self, said: &Value) -> Value {
+        let mut app = self.app.borrow_mut();
+        let library = || app.library.as_ref().expect("a library");
+        match word(said, "do").as_str() {
+            "deck" => {
+                let was = decks::by_id(library(), &word(said, "id")).expect("read");
+                let cards = said["cards"].as_array().expect("cards").iter();
+                let cards =
+                    cards.map(|card| CardId(i32::try_from(card.as_i64().expect("one")).expect("a card"))).collect();
+                let (extended, notes) = was.map(|was| (was.extended, was.entry.notes)).unwrap_or_default();
+                let deck = Deck { main: cards, ..Deck::default() };
+                let (id, name) = (word(said, "id"), word(said, "name"));
+                decks::save(library(), &id, &name, &deck, extended.as_ref(), &notes, self.now.get()).expect("saved");
+            }
+            "dropdeck" => decks::delete(library(), &word(said, "id")).expect("deleted"),
+            "web" => {
+                let web = window::web_of(word(said, "text").as_bytes()).expect("a web");
+                app.with(|webs: &mut Webs, app| webs.adopt(app, web));
+            }
+            "dropweb" => app.with(|webs: &mut Webs, app| webs.forget(app, &word(said, "id"))),
+            "settings" => {
+                drop(app);
+                let next =
+                    synced_prefs::apply(self.app.borrow().settings(), word(said, "text").as_bytes()).expect("read");
+                self.settings(|settings| *settings = next);
+            }
+            "format" => {
+                drop(app);
+                let was = Window::here(self).expect("read").format;
+                let was = neue_core::sync::sha256::hex(was.as_bytes());
+                self.put(Came::Format(word(said, "text").into_bytes()), Some(&was)).expect("put");
+            }
+            "prep" => {
+                let doc = documents::prep(Some(&word(said, "text")));
+                assert!(doc.readable);
+                app.with(|prep: &mut Prep, app| prep.commit(app, doc.value, false));
+            }
+            "sync" => {
+                drop(app);
+                return self.sync();
+            }
+            "holds" => {
+                drop(app);
+                return self.holds();
+            }
+            "reads" => {
+                let folder = PathBuf::from(self.root.describe());
+                let read = neue_store::files::read_all(&folder, &["secrets", "cli-run", "browser", "backups", "sync"]);
+                let unread = read.kinds.iter().filter(|(_, tally)| tally.unread > 0);
+                return unread
+                    .map(|(kind, _)| ((*kind).to_string(), json!("does not read")))
+                    .collect::<Map<_, _>>()
+                    .into();
+            }
+            "askback" => {
+                let kept = neue_store::start::kept(&self.root);
+                neue_store::start::ask_back(&self.root, kept.last().expect("a kept copy")).expect("asked");
+            }
+            "close" => {}
+            what => panic!("no such thing to do: {what}"),
+        }
+        json!({})
+    }
+}
+
+fn word(said: &Value, key: &str) -> String {
+    said[key].as_str().expect(key).to_string()
+}
+
+#[test]
+fn a_device_does_as_it_is_told() {
+    let Some(folder) = std::env::var_os("NEUE_FORTNIGHT").filter(|at| !at.is_empty()).map(PathBuf::from) else {
+        return;
+    };
+    let now = Rc::new(Cell::new(0));
+    let mut device: Option<Switched> = None;
+    println!("@@{{}}");
+    for line in std::io::stdin().lock().lines() {
+        let said: Value = serde_json::from_str(&line.expect("a line")).expect("what to do");
+        now.set(said["now"].as_i64().expect("a time"));
+        let answer = match &device {
+            None => {
+                device = Some(Switched::open(&folder, &said, &now));
+                json!({})
+            }
+            Some(device) => device.does(&said),
+        };
+        println!("@@{answer}");
+        if said["do"] == "close" {
+            return;
+        }
+    }
+}

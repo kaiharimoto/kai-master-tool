@@ -107,6 +107,26 @@ class AdvancedFilterTest {
     }
 
     @Test
+    fun aCardThatCannotBeSpecialSummonedDoesNotSpecialSummon() {
+        val tribute = card(24, "Harrow Colossus", "Effect Monster", "effect", "Cannot be Special Summoned. Destroy 1 card.", atk = 2800, level = 8)
+        assertFalse(EffectKind.SPECIAL_SUMMON in EffectKinds.of(tribute))
+        val summons = tribute.copy(description = "Cannot be Special Summoned. You can Special Summon 1 monster from your hand.")
+        assertTrue(EffectKind.SPECIAL_SUMMON in EffectKinds.of(summons), "what it does besides is still read")
+    }
+
+    /** B18: a monster's type and a Spell's property are one field of the pool, and a card's own tag asks for the right one. */
+    @Test
+    fun aMonstersTypeIsNoSpellsProperty() {
+        val spell = card(25, "Pail of Thrift", "Spell Card", "spell", "Draw 1 card.", race = "Normal")
+        val monster = card(26, "Bramble Knight", "Effect Monster", "effect", "", race = "Warrior", atk = 1000, level = 4)
+        assertFalse(CardFilter(races = setOf("Normal", "Warrior")).matches(spell))
+        assertTrue(CardFilter(races = setOf("Normal", "Warrior")).matches(monster))
+        assertEquals(CardFilter(properties = setOf("Normal")), CardFilter.ofType(spell))
+        assertEquals(CardFilter(races = setOf("Warrior")), CardFilter.ofType(monster))
+        for (card in listOf(spell, monster)) assertTrue(CardFilter.ofType(card).matches(card), card.name)
+    }
+
+    @Test
     fun effectsAreAllOfAndFacetsAreOneOf() {
         assertEquals(setOf("Lady Labrynth of the Silver Castle"), names(CardFilter(effects = setOf(EffectKind.DRAW, EffectKind.SET))))
         assertEquals(

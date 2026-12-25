@@ -403,7 +403,8 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
     let mine = deck(app, own)?;
     let (read, sources) = prep(app, |p, app| (p.read_ledger(app, own, Some(&web)), p.doc().sources.clone()));
     let name = mine.as_ref().map(|d| d.entry.name.as_str());
-    let reading = event_odds::read(&read.games, &web.entries, &e, own, name, DRAWS);
+    let called = |id: &str| deck(app, Some(id)).ok().flatten().map(|d| d.entry.name);
+    let reading = event_odds::read(&read.games, &web.entries, &e, own, name, DRAWS).named(called);
     let chance = |of: &[(String, i32)]| test_stats::expected(&reading.rows, of, Prior::default(), None, false);
     let total = reading.interval.map_or_else(|| chance(&shares), |i| i.point);
     let range = reading.interval.map(|i| format!(" (95% range {}\u{2013}{})", pct(i.low), pct(i.high)));

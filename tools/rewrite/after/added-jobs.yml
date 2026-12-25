@@ -1,0 +1,97 @@
+# Two jobs of `build-app.yml`'s that guard the Rust app too, as `tools/rewrite/after-the-switch.sh` puts them at the end of
+# `rust.yml`. Until then the Kotlin app's own run stands for them.
+jobs:
+  # What an update runs on somebody's computer, run on a real Windows with no console: a script that is only read passes and still
+  # waits no time (`timeout` needs a console, which cost the update of 1.2.19).
+  windows-scripts:
+    name: Windows scripts
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install the pinned toolchain
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      - name: Write them as this build does
+        shell: bash
+        working-directory: rust
+        run: cargo xtask update-scripts "$(cygpath -w "$RUNNER_TEMP/scripts")"
+
+      - name: Run them as the app does
+        shell: pwsh
+        run: |
+          javac -d "$env:RUNNER_TEMP/harness" tools/harness/WinScripts.java
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process javaw -ArgumentList '-cp', "$env:RUNNER_TEMP/harness", 'WinScripts', "$env:RUNNER_TEMP/scripts/windows-scripts", "$env:RUNNER_TEMP/work", "$env:RUNNER_TEMP/results.md" -Wait -PassThru
+          if (Test-Path "$env:RUNNER_TEMP/results.md") {
+            Get-Content "$env:RUNNER_TEMP/results.md" | Add-Content $env:GITHUB_STEP_SUMMARY
+            Get-Content "$env:RUNNER_TEMP/results.md"
+          } else {
+            Write-Host "::error::the harness wrote no results (exit $($p.ExitCode))"
+          }
+          exit $p.ExitCode
+
+      - name: Upload what the scripts did
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-scripts-run
+          path: ${{ runner.temp }}/work
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The Mapper's training is a Python program the app carries. Without this job its one whole test passes by not being run.
+  mapper-trainer:
+    name: Mapper trainer (CPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: .github/workflows/rust.yml
+
+      - name: torch for the CPU, numpy, onnx and onnxruntime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy onnx onnxruntime
+
+      - name: The trainer's tests and self-test
+        working-directory: tools/mapper-train
+        shell: bash
+        run: |
+          python -m unittest discover -s tests
+          python -m mapper_train.selftest | tee selftest.log
+          tail -n 1 selftest.log | grep -qx PASS
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: One round from the app's side
+        working-directory: rust
+        shell: bash
+        run: |
+          export NEUE_TRAINER_PYTHON="$(which python)"
+          cargo test --locked --release -p neue-prior --test whole -- --nocapture 2>&1 | tee "$RUNNER_TEMP/round.txt"
+          # It ran, and did not pass by being passed over.
+          grep -q '^test result: ok. [1-9]' "$RUNNER_TEMP/round.txt"
+          grep -qE 'asked [1-9][0-9]* times' "$RUNNER_TEMP/round.txt"

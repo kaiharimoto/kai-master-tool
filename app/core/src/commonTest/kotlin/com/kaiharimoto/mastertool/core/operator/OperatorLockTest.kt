@@ -84,6 +84,7 @@ class OperatorLockTest {
         fun patch(text: String) = Json.parseToJsonElement(text).jsonObject
         assertFalse(OperatorLock.prefsChange(patch("""{"operator":{"on":false}}""")))
         assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"on":true}}""")))
+        assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"on":"false"}}""")), "a word in quotes turns nothing off")
         assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"on":false},"ai":{"factCheck":false}}""")))
         assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"on":false,"door":true}}""")))
         assertTrue(OperatorLock.prefsChange(patch("""{"operator":{"keepRunning":true}}""")), "Keep Neue running is a change: the lock holds it")

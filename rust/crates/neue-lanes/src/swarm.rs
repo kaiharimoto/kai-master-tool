@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::sums::hex_text;
 use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::playbook::playbook::Playbook;
@@ -31,7 +32,6 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Set, Typed};
 use neue_core::stored::generated::AiConnection;
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Value, json};
 
 use crate::course::{field, flag, int, list, long, maybe, text, word, words};

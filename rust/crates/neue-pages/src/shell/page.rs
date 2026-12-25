@@ -327,7 +327,17 @@ pub trait Page {
         Outcome::default()
     }
 
-    /// After the page is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
+    /// Before the page is laid out: what it takes over from what the app holds, where that asks nothing of where things stand.
+    /// [`Page::settle`] asks it again.
+    fn prepare(&mut self, _app: &mut App) {}
+
+    /// After the page is laid out again: what is under the pointer at `_at`, which did not move, though what was there may have.
+    /// Whether that changes what is drawn.
+    fn rests(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _at: (f32, f32)) -> bool {
+        false
+    }
+
+    /// The page after it is laid out again, whatever is under the pointer. Whether that changes what is drawn.
     fn settle(&mut self, _app: &mut App, _drawn: &Drawn<'_>) -> bool {
         false
     }

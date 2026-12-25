@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -25,6 +26,18 @@ import kotlinx.serialization.json.Json
  * learning with the other's). Memory files are lists of entries, reports a list of filings: both merge naturally.
  */
 object SyncMerges {
+    /**
+     * Whose copy of one entry stands, by the version both started from ([base]): true for [theirs], false for [mine], null where
+     * both changed it or there is no such version. Only then does a time decide: an entry one device alone changed is that
+     * device's, whatever either clock said, or an entry written by a clock that ran ahead could never be edited again (B808).
+     */
+    internal fun <T : Any> takesTheirs(base: T?, mine: T, theirs: T): Boolean? = when (base) {
+        null -> null
+        theirs -> false
+        mine -> true
+        else -> null
+    }
+
     /** Unlike a settings merge, competing edits to a guide field keep the original files for recovery. */
     internal fun guide(rule: ConflictRule, base: ByteArray?, mine: ByteArray, theirs: ByteArray, mineNewer: Boolean) =
         GuideMerge.merge(rule, base, mine, theirs, mineNewer)
@@ -112,6 +125,16 @@ object SyncMerges {
     }
 
     /**
+     * A deck's judged hands three ways, hand by hand (B681; it was newest-file-wins, so of two devices that judged hands of one
+     * deck one lost its own). Null when a side is not a log.
+     */
+    fun shootout(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
+        val m = ShootoutCodec.decode(mine.decodeToString()) ?: return null
+        val t = ShootoutCodec.decode(theirs.decodeToString()) ?: return null
+        return ShootoutCodec.encode(m.joined(base?.let { ShootoutCodec.decode(it.decodeToString()) }, t)).encodeToByteArray()
+    }
+
+    /**
      * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
      * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
      */
@@ -123,9 +146,17 @@ object SyncMerges {
     fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray =
         Feedback.write(Feedback.merge(Feedback.read(mine.decodeToString()), Feedback.read(theirs.decodeToString()))).encodeToByteArray()
 
-    fun predictions(mine: ByteArray, theirs: ByteArray): ByteArray {
-        val all = (Predictions.read(mine.decodeToString()) + Predictions.read(theirs.decodeToString()))
-            .groupBy { it.id }.values.map { copies -> copies.firstOrNull { !it.open } ?: copies.first() }
+    fun predictions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray {
+        val b = base?.let { Predictions.read(it.decodeToString()) }.orEmpty().associateBy { it.id }
+        val m = Predictions.read(mine.decodeToString())
+        val t = Predictions.read(theirs.decodeToString())
+        val all = (m + t).groupBy { it.id }.values
+            .map { copies ->
+                val first = copies.firstOrNull { !it.open } ?: copies.first()
+                // Both settled, or both open: the one that was changed since [base].
+                val two = copies.takeIf { it.size == 2 && it[0].open == it[1].open && m.any { p -> p.id == first.id } && t.any { p -> p.id == first.id } }
+                if (two != null && takesTheirs(b[first.id], two[0], two[1]) == true) two[1] else first
+            }
             .sortedBy { it.at }
         return Predictions.write(all).encodeToByteArray()
     }
@@ -133,8 +164,8 @@ object SyncMerges {
     /**
      * A deck's playbook three ways, entry by entry (Phase W, W.1a; it was newest-file-wins, so a study on one device and a
      * note on another lost one side's entries). An entry either side added stays; one either side removed since [base] goes;
-     * one both changed goes to the newer `updatedAt` (a check set or removed stamps it, so a refutation beats the proof it
-     * refuted), a tie to the side whose check proves what it holds, then to the larger encoding — so every device lands on
+     * one only one side changed is that side's, and one both changed goes to the newer `updatedAt` (a check set or removed
+     * stamps it, so a refutation beats the proof it refuted), a tie to the side whose check proves what it holds, then to the larger encoding — so every device lands on
      * the same result. Two different entries under one id both stay ([PlaybookTwins]). Ids are never reused: `next` is the
      * largest. Null when a side cannot be read: never merged into.
      */
@@ -166,7 +197,14 @@ object SyncMerges {
         for (e in m.entries) {
             if (e.id in gone || e.id in forwards) continue
             val other = theirsById[e.id]
-            out += if (other == null || other == e) e else pick(e, other, baseById[e.id])
+            out += if (other == null || other == e) e else {
+                val was = baseById[e.id]
+                val stands = takesTheirs(was, e, other)?.let { if (it) other else e }
+                // No time moved is no edit: an older app that writes the file drops every field it does not know from every
+                // entry, and one of 1.2.5–1.2.7 swept checks away. Then the fuller copy is [pick]'s.
+                val swept = stands != null && was != null && stands.updatedAt == was.updatedAt
+                if (stands == null || swept) pick(e, other, was) else stands
+            }
         }
         t.entries.filter { it.id !in mineById && it.id !in gone && it.id !in forwards }.forEach { out += it }
         for (e in followed.sortedBy { it.updatedAt }) {
@@ -191,7 +229,7 @@ object SyncMerges {
 
     /**
      * Ai's standing schedules (O.2c), schedule by schedule against the version both started from. One deleted on either side
-     * is gone. Within one: the later run wins its time and conversation (only its own desk runs it); a pause changed on
+     * is gone. What one side alone changed of one is that side's. Within one: the later run wins its time and conversation (only its own desk runs it); a pause changed on
      * either side wins, and when both set it with no base, paused wins; anything else ties to the larger encoding, so
      * every device lands on the same file. A side that cannot be read is never merged into.
      */
@@ -216,7 +254,8 @@ object SyncMerges {
     private fun oneSchedule(base: Schedule?, a: Schedule, b: Schedule): Schedule {
         val ea = scheduleJson.encodeToString(Schedule.serializer(), a.copy(lastRun = 0, lastConversation = "", paused = false))
         val eb = scheduleJson.encodeToString(Schedule.serializer(), b.copy(lastRun = 0, lastConversation = "", paused = false))
-        val body = if (ea >= eb) a else b
+        fun Schedule.words() = copy(lastRun = 0, lastConversation = "", paused = false)
+        val body = if (!(takesTheirs(base?.words(), a.words(), b.words()) ?: (ea < eb))) a else b
         // One side's alone moved: that is the run, even back from a clock that stood ahead (B418).
         val ran = when {
             base != null && a.lastRun == base.lastRun -> b
@@ -236,7 +275,9 @@ object SyncMerges {
 
     private fun pick(a: Play, b: Play, was: Play?): Play {
         // Only one of them changed its words since: that is the change, whatever the stamps say (an undo puts the old one back).
-        val one = if (was != null && PlaybookIds.same(a, was) != PlaybookIds.same(b, was)) (if (PlaybookIds.same(a, was)) b else a) else newer(a, b)
+        // One whose time did not move was swept by an older app, and is no change.
+        val worded = if (was != null && PlaybookIds.same(a, was) != PlaybookIds.same(b, was)) (if (PlaybookIds.same(a, was)) b else a) else null
+        val one = worded?.takeIf { it.updatedAt != was?.updatedAt } ?: newer(a, b)
         if (was == null && !PlaybookIds.same(a, b)) return one
         // Both sides' sources, but for one a side took away: a source added here outlives new words there.
         fun ref(s: Source) = s.ref.trim().lowercase()
@@ -261,7 +302,7 @@ object SyncMerges {
 
     /**
      * A deck's evidence ledger three ways, by entry (W.1a): either side's proofs of an entry kept together (one copy of each
-     * by tool, input and time), its status and note from the side checked last; an entry either side dropped since [base]
+     * by tool, input and time), its status and note from the side checked last, where both changed it, and one side's whole where it alone did; an entry either side dropped since [base]
      * goes. It stays a bare array, as every build reads it. Null when a side cannot be read.
      */
     fun ledger(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
@@ -272,17 +313,20 @@ object SyncMerges {
         }
         val m = parse(mine) ?: return null
         val t = parse(theirs) ?: return null
-        val baseEntries = base?.let { parse(it) }?.map { it.entry }?.toHashSet().orEmpty()
+        val baseBy = base?.let { parse(it) }.orEmpty().associateBy { it.entry }
         val mineBy = m.associateBy { it.entry }
         val theirsBy = t.associateBy { it.entry }
-        val gone = baseEntries.filter { it !in mineBy || it !in theirsBy }.toHashSet()
+        val gone = baseBy.keys.filter { it !in mineBy || it !in theirsBy }.toHashSet()
         val out = ArrayList<Proven>()
         for (e in m) {
             if (e.entry in gone) continue
             val o = theirsBy[e.entry]
             out += if (o == null || o == e) e else {
-                val newer = if (o.checkedAt > e.checkedAt) o else e
-                newer.copy(proofs = (e.proofs + o.proofs).distinctBy { Triple(it.tool, it.input, it.at) })
+                val stands = takesTheirs(baseBy[e.entry], e, o)
+                if (stands != null) (if (stands) o else e) else {
+                    val newer = if (o.checkedAt > e.checkedAt) o else e
+                    newer.copy(proofs = (e.proofs + o.proofs).distinctBy { Triple(it.tool, it.input, it.at) })
+                }
             }
         }
         t.filter { it.entry !in mineBy && it.entry !in gone }.forEach { out += it }

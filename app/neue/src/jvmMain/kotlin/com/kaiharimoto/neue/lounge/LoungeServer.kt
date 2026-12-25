@@ -43,8 +43,11 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -86,6 +89,8 @@ class LoungeServer(
      * the port [DoorThrottle.PATH]'s sockets are relayed to, or null.
      */
     private val remote: () -> Int? = { null },
+    /** The most that waits to be sent to one page, in characters. */
+    private val behind: Long = BEHIND,
 ) {
     private var server: EmbeddedServer<*, *>? = null
     private val random = SecureRandom()
@@ -110,9 +115,13 @@ class LoungeServer(
 
     val running: Boolean get() = server != null
 
+    /** Nobody comes in any more and nothing more is heard, though who is here may still be told goodbye. */
+    @Volatile private var shut = false
+
     /** Opens the door on [port]; on every address of this computer too when [lan], else only to the tunnel. */
     fun start(port: Int, lan: Boolean) {
         stop()
+        shut = false
         server = embeddedServer(CIO, port = port, host = if (lan) "0.0.0.0" else "127.0.0.1") {
             install(WebSockets) {
                 maxFrameSize = LoungeCodec.MAX_IN.toLong()
@@ -132,16 +141,25 @@ class LoungeServer(
                 }
                 get("/art/{size}/{name}") { art(call) }
                 webSocket("/ws") {
+                    if (shut) { close(CloseReason(CloseReason.Codes.GOING_AWAY, "The Lounge is closed")); return@webSocket }
                     if (!signedIn(call) || !sameOrigin(call)) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enter the passcode first")); return@webSocket }
-                    val out = Channel<String>(Channel.BUFFERED)
+                    // Nothing that waits is dropped, or their table would miss a move without a word. A page too far behind is let
+                    // go of instead, and comes back by itself with the whole table.
+                    val out = Channel<String>(Channel.UNLIMITED)
+                    val owed = AtomicLong()
+                    val line = this
                     val session = withContext(Dispatchers.Main) {
-                        host.open(out = { w -> out.trySend(LoungeCodec.encode(w)) }, close = { out.close() })
-                    }
+                        if (shut) null else host.open(out = { w ->
+                            val text = LoungeCodec.encode(w)
+                            if (owed.addAndGet(text.length.toLong()) > behind) line.cancel() else out.trySend(text)
+                        }, close = { out.close() })
+                    } ?: return@webSocket
                     val writer = launch {
                         for (text in out) {
                             // The passcode was changed meanwhile: the browser is let go of, and asks for the new one.
                             if (!signedIn(call)) break
                             send(Frame.Text(text))
+                            owed.addAndGet(-text.length.toLong())
                         }
                         close()
                     }
@@ -157,10 +175,10 @@ class LoungeServer(
                             budget--
                             if (!signedIn(call)) break
                             val w = LoungeCodec.decode(frame.readText()) ?: continue
-                            withContext(Dispatchers.Main) { session.hear(w) }
+                            withContext(Dispatchers.Main) { if (!shut) session.hear(w) }
                         }
                     } finally {
-                        withContext(Dispatchers.Main) { session.gone() }
+                        withContext(NonCancellable + Dispatchers.Main) { session.gone() }
                         out.close()
                         writer.cancel()
                     }
@@ -210,7 +228,12 @@ class LoungeServer(
         }.start(wait = false)
     }
 
+    /** The door shut: at once, and waiting for nothing. [stop] ends what is left. */
+    fun shut() { shut = true }
+
+    /** Shut, and ended: who was told goodbye has two seconds at most to go, and this waits for them. Never on the window's thread. */
     fun stop() {
+        shut()
         server?.stop(500, 2000)
         server = null
         synchronized(sessions) { sessions.clear() }
@@ -401,6 +424,8 @@ class LoungeServer(
         private const val ENTER_MOST = 1024
         /** Messages a socket may send at once, and a second after that. */
         private const val BURST = 40
+        /** What a page may be behind: a long duel's whole table many times over. */
+        private const val BEHIND = 24L * 1024 * 1024
         private const val RATE = 15
         /** Address checks one address may ask a minute. */
         private const val PINGS = 20
