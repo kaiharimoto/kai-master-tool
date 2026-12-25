@@ -10,6 +10,7 @@ mod memory;
 mod queue;
 mod seen;
 mod shelf;
+mod stores;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -25,6 +26,7 @@ use art::Art;
 use copies::Copies;
 pub(crate) use items::ASIDE;
 use items::{Changed, Items, Window};
+use stores::Stores;
 
 /// The library's mark taken off: what was agreed is no longer of it, and every place is met afresh, where nothing is deleted.
 ///
@@ -107,21 +109,32 @@ fn met(
     items: &Items<'_>,
 ) -> Result<SyncReport, SyncError> {
     let mark = window.mark()?;
+    let set_aside = memory::aside(who.root).map_err(SyncError::Said)?;
     let mut state = memory::read(who.root, at, &mark, who.switched);
     let agreed = state.items.clone();
     if memory::resume(who.root, &mut state, at, &mark) {
         items.agrees.replace(Some(mark.clone()));
     }
+    let stores = Stores::begin(who.root, &state.items).map_err(SyncError::Said)?;
+    let afresh = stores.forget_lost(&mut state);
+    items.stores.replace(Some(stores));
     let clock = || (who.clock)();
     let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
     let (next, report) = engine.run(&state, known)?;
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
-    // The time alone is no reason to write it all again.
-    if next.items != agreed || state.last_sync == 0 {
+    // The time alone is no reason to write it all again; one that ended before all of it was written is.
+    let finished = memory::finished(who.root);
+    if next.items != agreed || state.last_sync == 0 || afresh || !Stores::settled(who.root, &agreed) || !finished {
         let again = crate::library::new_id();
-        memory::write(who.root, &next, at, &again).map_err(SyncError::Said)?;
-        window.mark_again(&mark, &again)?;
+        let marks = (mark.as_str(), again.as_str());
+        memory::write(who.root, &next, at, marks, &set_aside, || window.mark_again(&mark, &again))?;
+        let stores = items.stores.borrow();
+        stores
+            .as_ref()
+            .map_or(Ok(()), |stores| stores.write(who.root, &agreed, &next.items, !finished, stores::put_mark))
+            .map_err(SyncError::Said)?;
+        memory::finish(who.root, &again)?;
     }
     memory::settled(who.root);
     Ok(report)

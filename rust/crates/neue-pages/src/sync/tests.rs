@@ -3,6 +3,7 @@
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
 mod fortnight;
+mod gone;
 mod over_the_switch;
 
 use std::cell::{Cell, RefCell};
@@ -52,6 +53,8 @@ struct Device {
     switched: bool,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
+    /// Its library cannot be marked, or the app is ended before it is.
+    unmarkable: std::cell::Cell<bool>,
 }
 
 impl Window for Device {
@@ -72,6 +75,9 @@ impl Window for Device {
         window::mark(&self.app.borrow())
     }
     fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError> {
+        if self.unmarkable.get() {
+            return Err(SyncError::said("ended here"));
+        }
         window::mark_again(&self.app.borrow(), was, next)
     }
 }
@@ -94,7 +100,16 @@ impl Device {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let app = RefCell::new(app(&root));
-        Device { name, dir, root, app, version: "1".into(), switched: false, meanwhile: RefCell::default() }
+        Device {
+            name,
+            dir,
+            root,
+            app,
+            version: "1".into(),
+            switched: false,
+            meanwhile: RefCell::default(),
+            unmarkable: std::cell::Cell::new(false),
+        }
     }
 
     /// Closed and opened again, as it is on the disk.
@@ -1198,7 +1213,7 @@ fn what_was_agreed_is_one_places_and_one_librarys() {
     let fresh = memory::read(root, "folder:/a", "m1", false);
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
-    memory::write(root, &state, "folder:/a", "m1").expect("written");
+    memory::write(root, &state, "folder:/a", ("m0", "m1"), &[], || Ok(true)).expect("written");
     assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
         let other = memory::read(root, place, mark, false);

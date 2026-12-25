@@ -42,7 +42,12 @@ import java.io.File
  * Card art downloaded from YGOPRODeck and the card pool are not items: every device fetches its own.
  * What comes in is applied where it lives and the screens that show it are told ([changed]).
  */
-class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, private val taken: (String, Version) -> Unit = { _, _ -> }) : SyncLocal {
+class NeueSyncLocal internal constructor(
+    private val h: NeueHolders,
+    private val seen: SeenTimes,
+    private val stores: SyncStores? = null,
+    private val taken: (String, Version) -> Unit = { _, _ -> },
+) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
     private val art = File(Platform.dataDir, "custom-art")
@@ -123,6 +128,7 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, pri
             files(shootout, "${ShootoutPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             files(versions, "${DeckVersions.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             files(effects, "${FxPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            if (stores?.stand() == false) throw SyncException("A folder on this device changed while it was read. Sync again.")
         }
         return out
     }

@@ -61,7 +61,8 @@ import java.io.File
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
-    private val memory = SyncMemory(dir) { DamagedDatabase.names() + UnreadDocuments.names() }
+    private val stores = SyncStores(Platform.dataDir, dir)
+    private val memory = SyncMemory(dir, SyncMark(h.deps.preferencesRepository), stores) { DamagedDatabase.names() + UnreadDocuments.names() }
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
     private val queue = SyncQueue()
     private var checks = SyncChecks()
@@ -260,7 +261,7 @@ class SyncCenter(private val h: NeueHolders) {
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val files = NeueSyncLocal(h, seen) { path, version -> memory.took(where, path, version) }
+            val files = NeueSyncLocal(h, seen, stores, memory::took)
             local = files
             files.ready()
             val state = memory.read(where, ::newDevice)
@@ -269,7 +270,7 @@ class SyncCenter(private val h: NeueHolders) {
             val (next, report) = SyncEngine(lists, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
             if (where != place(prefs)) return
             // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
-            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.holds(where)) memory.write(next, where)
+            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.settled(where)) memory.write(next, where)
             seen.save()
             val others = if (store is GoogleDriveStore) store.stamps(Sync.DEVICES)
                 .filterKeys { it.endsWith(".json") && it != "${state.device}.json" } else null

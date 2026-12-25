@@ -46,8 +46,14 @@ const REPLACED: &str = "backups/replaced";
 /// was agreed with: beside an older one, every deck that lacks would be taken for deleted here, and deleted on every other device. So
 /// it goes back whole with its library or is taken out, and until the last of it is there the place is met afresh, which
 /// deletes nothing.
-const AGREED: [&str; 5] =
-    ["sync/taken.jsonl", "sync/state.json", "sync/aside.txt", "sync/library.txt", "sync/place.txt"];
+const AGREED: [&str; 6] = [
+    "sync/taken.jsonl",
+    "sync/state.json",
+    "sync/aside.txt",
+    "sync/folders.json",
+    "sync/library.txt",
+    "sync/place.txt",
+];
 
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
 /// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago

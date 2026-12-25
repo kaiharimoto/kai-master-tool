@@ -26,6 +26,21 @@ Nothing here is released, and no workflow was started.
   once until its file changes, and more than four away from the window.
 - **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it is 84 (CI, `bb350779e`). Android unpacks them as it installs, so a start should cost
   the same. That is not measured.
+- **B183, both apps.** Kotlin deleted every deck on the other device when its own database was gone (`SyncAfterDamageTest`, four tests that failed
+  first, `e5e9b25fd`). It marks the library now as Rust does, by the same row and file. Rust went by an agreement whose library was lost before
+  its first start, and by one whose webs Kotlin had set aside: both mended. `stores.sh --sync` holds, Kotlin to Rust to Kotlin.
+- **B834, both apps: the same for the files.** With one of 14 kinds of folder gone (Ai's memory, notes of decks, playbooks, evidence, guides,
+  conversations, own pictures, presentations, replays, combos, worlds, Shootout, deck versions, effects), or made again empty, the next sync deleted
+  its files on the other device; with an older copy put back it undid what was written there since. Each folder has a mark now (`.agreed`, and
+  `sync/folders.json`), the same in both apps: `SyncStores.kt` and `sync/stores.rs`, held by `GoneStoresTest` and `tests/gone.rs`. Webs and Prep go
+  with the library, whose mark held them already: a test each. What a person deletes is still deleted everywhere, Forget everything too.
+  **Not told apart:** one single file gone or older, which reads as deleted or edited. A folder lost before its first marked sync is known only
+  if it is wholly missing, and one inside Ai's not then either (Forget everything used to take those away whole); the whole of Ai's is.
+  **What it costs:** where an older copy of a folder is put back, a file deleted since comes back everywhere. Rather that than an edit undone.
+  Session r713's reading found that a sync ended while it wrote the marks (or one on a full disk) took an untouched folder for lost, and an edit made since
+  gave way to the place's older version. Both marks are written down now until the new one is in, for the folders and for B183's library, which had
+  the same gap. Four tests in each app failed first, or fail with the mend taken out.
+- **B643 is closed**: `c94041bb6` and `d99f557dd` are in neue-v1.3.4 and v1.5.11, and Rust has had its own since R7.10b.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
   and finds the folder as it was. A screen reader is told its three lines at a desk; on Android it is not, yet. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a
