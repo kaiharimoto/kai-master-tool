@@ -462,4 +462,11 @@ Should: Sleep's own stamps (`SleepOps`) can still leave an entry's time where it
 
 Yes to r62-book's B809 (`8b0c7f3c5`, Rust) and to hunt/ai's `d00987fb4` (both apps, for after the release).
 
-Expected: nothing.
+**B900 and B143 in Rust** (r710a, `3d9aa7c55`, `0a2199826`): the design is right. 24,000 tangles of three devices, with games, a file that is
+one thing, wrong clocks and syncs cut off midway, lose nothing (`docs/improve/critic-sync-tangle.rs`; it runs as
+`neue-core/tests/critic_apart.rs`, `COUNT=`, `CUTS=1`, `SKEW=1`, `NOTOOK=1`). One must: *Forget everything* leaves the copies in `sync/kept`.
+Kotlin's half needs what a cut sync took to be remembered (`took`, B551): without it 3 plays of 12,000 lost a line.
+
+Yes to r67c's B6, B7, B8 and B660 (`c9833dfe7`, `ccd84f89d`) and to hunt/ai's B466 (`5f5b731bb`), both apps.
+
+Expected: r710a's cure and its Kotlin half; r64b-studying's B140, B142, B681, B127, B128.
