@@ -1150,3 +1150,5 @@ decisions are at the top of each section, each with its date (UTC).
   they are read (B573) are in it, if their reader says yes: they could write a new app's settings over the person's.
 - **Kotlin's tests stand aside once the switch is made** (25 December, 15:55 UTC). `build-app` holds the kept answers to Kotlin, so the first feature after the
   switch would turn a Kotlin release made in need red. Where `fixtures/SWITCHED` is there those tests say so and pass. The change is in before the switch.
+- **A base for reading goes up before its last tests have run** (25 December, 16:15 UTC), with `[skip ci]`, so that B573 and the joined sync are read where they
+  stand. Its own runs are started once the recordings are in, and nothing of it goes to `main` before they are green.
