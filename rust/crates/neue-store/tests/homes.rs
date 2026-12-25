@@ -446,6 +446,11 @@ fn the_disk_is_full() {
 fn on_a_disk_too_full_for_sqlite() {
     let folder = PathBuf::from(std::env::var("NEUE_FULL_HOME").expect("run by a test"));
     let library = fs::metadata(folder.join(check::DATABASE)).expect("there").len();
+    // The library is asked after before the copy is made. What it finds is left to that, which knows the size.
+    let root = DataRoot::open_taken_at(&folder).expect("a folder taken over");
+    start::opens(&root).expect("the first start says it");
+    let why = neue_store::open(&root).expect_err("no room").to_string();
+    assert!(why.contains("too little free space") && !why.contains("I/O"), "{why}");
     let made = adopt::keep(&folder, "1.3.1", NOW).expect_err("no room");
     assert!(matches!(made, Stops::NoRoom(bytes) if bytes >= 2 * library), "{made:?}");
     let back = adopt::put_back(&folder, "backups/before-1.3.0", NOW).expect_err("no room");
@@ -475,15 +480,15 @@ fn a_disk_too_full_for_sqlite_says_the_room_that_is_needed() {
         .expect("run");
     let said = String::from_utf8_lossy(&run.stdout);
     assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
-    // SQLite's own beside the kept copy, nothing but zeros, go at the next reading.
+    // SQLite's own beside a library, nothing but zeros, go at the next reading.
     let left = everything(dir.path());
     let more: Vec<_> = left.iter().filter(|(path, _)| !before.contains_key(*path)).collect();
     assert!(before.iter().all(|(path, bytes)| left.get(path) == Some(bytes)), "nothing was changed");
-    let beside = |path: &Path| path.to_string_lossy().contains(&format!("before-1.3.0/{}-", check::DATABASE));
-    assert!(
-        more.iter().all(|(path, bytes)| beside(path) && bytes.iter().all(|byte| *byte == 0)),
-        "nothing half made is left"
-    );
+    let beside = |path: &Path| ["-wal", "-shm"].iter().any(|own| path.ends_with(format!("{}{own}", check::DATABASE)));
+    let names: Vec<_> = more.iter().map(|(path, _)| path).collect();
+    assert!(more.iter().all(|(path, bytes)| beside(path) && bytes.iter().all(|byte| *byte == 0)), "left: {names:?}");
+    // With room again it is kept as ever.
+    adopt::keep(dir.path(), "1.3.1", NOW).expect("there is room");
 }
 
 /// Not a test of its own: a process the next one starts with a made-up home of the person's, and so with the Kotlin app's folder
