@@ -225,6 +225,8 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         lab: here.lab.clone(),
         renderer: here.renderer.clone(),
         rest_give_back: here.rest_give_back,
+        // Two gigabytes are asked about on each device: a file from another neither begins the download here nor stops it.
+        hd_art: here.hd_art,
         ai,
         ..restored
     }
@@ -892,6 +894,15 @@ mod tests {
         assert_eq!(Room::of(usize::MAX).left, Room::WHOLE);
         // Ordinary contents, packed as small as they go, have room to spare.
         assert!(read(&bytes).is_ok());
+    }
+
+    /// Two gigabytes agreed to on one device are not agreed to on another, and none under way is stopped by a file.
+    #[test]
+    fn the_card_pictures_are_asked_about_on_each_device() {
+        let settings = |on: bool| NeuePreferences { hd_art: on, ..kotlinx::constant("{}") };
+        for (here, there) in [(true, true), (true, false), (false, true), (false, false)] {
+            assert_eq!(kept_on_this_device(settings(there), &settings(here)).hd_art, here);
+        }
     }
 
     #[test]

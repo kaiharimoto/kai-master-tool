@@ -504,6 +504,8 @@ fn a_card_drawn_from_its_original_asks_for_no_small_picture() {
     loaded.app.builder.deck.main[0] = id;
     let dir = tempfile::tempdir().expect("a folder");
     loaded.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+    // Somebody past the setup's step about the originals, before which none is fetched.
+    loaded.app.update_settings(|s| s.start.seen = "9.0.0".into());
     let (wanted, given) = (Rc::new(RefCell::new(Vec::new())), Rc::new(RefCell::new(None)));
     let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted), Rc::clone(&given)));
     let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, Some(pictures), Box::new(|_| {}));
