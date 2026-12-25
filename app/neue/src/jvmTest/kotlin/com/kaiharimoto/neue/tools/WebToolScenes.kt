@@ -126,7 +126,31 @@ object WebToolScenes {
             ),
     )
 
+    private val golems = Kept("deck-golems", "Golems", Deck(codes(5, 5), emptyList(), emptyList()), null, BEGAN + 4 * DAY)
+
+    /** An opponent named, whose plan is kept by its deck: that plan is the one written, never a second beside it (B23). */
+    private val byName = Scene(
+        "plans by an opponent's name", decks + golems, "deck-lanterns",
+        webs.copy(webs = listOf(webs.webs[0].let { it.copy(entries = it.entries + WebEntry("deck-golems")) })), session = chat(),
+        calls = listOf(
+            call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to " embers of the FIELD", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
+            call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "golems", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
+            call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "Lanterns", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
+            call("get_siding", "deck_id" to "deck-lanterns"),
+        ),
+    )
+
+    /** The same where the decks are in no web together: the matchup's own link says which deck is meant. */
+    private val inNoWeb = Scene(
+        "plans against a linked deck in no web", decks, "deck-lanterns", session = chat(),
+        calls = listOf(
+            call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "deck-field", "turn" to "first", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
+            call("set_siding_plan", "deck_id" to "deck-lanterns", "against" to "tide", "turn" to "second", "out" to listOf("Ash of Lanterns"), "in" to listOf("Tidecaller Nix")),
+            call("get_siding", "deck_id" to "deck-lanterns"),
+        ),
+    )
+
     private val odd = Scene("words that are none", decks, "deck-lanterns", webs, settings = ai { it.copy(alwaysAllow = true) }, session = chat(), calls = misshapen("get_web", "get_siding", "create_web", "add_deck_to_web", "set_web_entry", "set_web_notes", "remove_from_web", "delete_web", "set_siding_plan"))
 
-    val scenes = listOf(odd, reading, nothing, building, planning)
+    val scenes = listOf(odd, reading, nothing, building, planning, byName, inNoWeb)
 }

@@ -212,9 +212,13 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
         val against = ToolArgs.string(i, "against")!!
         val turn = if (ToolArgs.string(i, "turn") == "second") Turn.SECOND else Turn.FIRST
         val web = webs.webOf(deckId)
-        val opponent = web?.takeIf { it.has(against) }?.let { against }
-        val opponentName = opponent?.let { stored(it)?.entry?.name } ?: against
         val siding = webs.sidingOf(s, state)
+        // A deck by its id, or by its name in the web, or as a plan is linked to it: a second plan would stand unused beside the first (B23).
+        val named = { name: String? -> name?.trim().equals(against.trim(), ignoreCase = true) }
+        val opponent = web?.takeIf { it.has(against) }?.let { against }
+            ?: web?.entries?.filter { it.deckId != deckId && named(stored(it.deckId)?.entry?.name) }?.singleOrNull()?.deckId
+            ?: siding.matchups.lastOrNull { it.deckId == against || it.deckId != null && named(it.name) }?.deckId
+        val opponentName = opponent?.let { id -> stored(id)?.entry?.name ?: siding.matchups.firstOrNull { it.deckId == id }?.name } ?: against
         val existing = siding.against(opponent, opponentName)
         val notes = mutableListOf<String>()
         var plan = SidePlan(note = ToolArgs.string(i, "why") ?: existing?.plan(turn)?.note.orEmpty())

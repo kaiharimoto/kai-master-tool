@@ -101,6 +101,17 @@ class DeckSidingTest {
         assertNull(siding.against("deck-other", "Yubel"))
     }
 
+    /** B23: a deck may hold a plan by an opponent's deck and another by its name. The later one with anything in it is used. */
+    @Test
+    fun ofTwoPlansForOneOpponentTheLaterIsUsedAndBothAreKept() {
+        val named = Matchup("m-2", "yubel ", second = SidePlan(listOf(ash)))
+        val both = DeckSiding(listOf(yubel, named))
+        assertEquals(named, both.against("deck-yubel", "Yubel"))
+        assertEquals(yubel, DeckSiding(listOf(named, yubel)).against("deck-yubel", "Yubel"))
+        assertEquals(yubel, both.put(Matchup("m-2", "Yubel")).against("deck-yubel", "Yubel"), "one with nothing in it takes no plan's place")
+        assertEquals(both, SidingCodec.read(SidingCodec.write(null, both)))
+    }
+
     @Test
     fun remappingFollowsTheNewIdsAndForgetsUnknownOnes() {
         val extended = SidingCodec.write(null, DeckSiding(listOf(yubel, yubel.copy(id = "m-3", deckId = "gone"))))
