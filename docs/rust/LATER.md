@@ -67,9 +67,12 @@ Proposed: yes, on unless turned off, and the setup says nothing of it. The card 
 
 ## Mended together after the switch: how the app's own players are cued and play
 
-B13, B57's "who chooses", B58's unknown places, B97, B174 and B230 to B233 each make a player of ours play another way, or the
-referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each one's
-mend. What judges them is an evening of whole duels, which both apps play alike:
+B13, B57's "who chooses", B58's unknown places, B97, B174, B230 to B233 and B1069 each make a player of ours play another way, or
+the referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each
+one's mend. **The order:** B1069 first, since two fifths of the duels hold it; then B232 and B230 to B233 with the rest of these;
+then B1068's count beside a match's result; and only then the ladder played anew and version 1 of the search asked again. Until then no
+one should conclude anything fine from a ladder rating, a match of Ai against Ai or a simulated series: B1069's row says which rest
+on such games. What judges them is an evening of whole duels, which both apps play alike:
 
 ```bash
 cd app && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/k.txt ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*DuelEveningTest'
@@ -78,7 +81,8 @@ diff <(sort -n /tmp/k.txt) <(sort -n /tmp/r.txt)
 ```
 
 Take `k.txt` away first: Kotlin adds to it. The gate holds Rust's to `fixtures/duel-evening/prints.txt`, Kotlin's thousand by their
-prints, so once Kotlin is gone it is the judge alone. A line is a duel: its number, its players (S the search, G the greedy one, W one
+prints, so once Kotlin is gone it is the judge alone. It holds each log to the game's rules too, and lets by B232 and B1069 (`known` in
+`xtask/src/duel.rs`), whose words come out of there with their mends. A line is a duel: its number, its players (S the search, G the greedy one, W one
 that makes any move it is offered), how it ended, the print of its log, and after the last bar what it was refused. Before the mends some
 sixth of the duels between S and G say "did not resolve its link"; after them none should. Read the lines first, then `duel-gate --write`
 keeps the new prints. `--logs <folder>` keeps the logs. Two of the duels are the lane `duel-evening`, asked at every commit.

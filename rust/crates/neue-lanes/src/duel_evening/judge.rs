@@ -68,6 +68,9 @@ struct Judge<'a> {
     faults: Vec<String>,
 }
 
+/// Two monsters of equal ATK fought and the attacker alone was destroyed (B1069).
+pub const TARGET_STANDS: &str = "destroyed its attacker and left its target standing";
+
 /// What a fault begins with when the move was typed at the table and not made by the engine, which would have refused it.
 pub const BY_HAND: &str = "typed, ";
 
@@ -371,6 +374,25 @@ impl Judge<'_> {
         self.owed = Some(owed);
     }
 
+    /// Nothing of a battle that began to be settled is left when the next move of the turn is made: what it asks for and never
+    /// came, but of a card that has left its place meanwhile. An attack nobody settled at all is not asked.
+    fn undone(&mut self, k: usize, s: &DuelState) {
+        let owed = self.owed.take().unwrap_or_default();
+        let still = |a: &DuelAction| match a {
+            DuelAction::Move(m) => matches!(s.place_of(m.uid), Some(Place::Zone(_))),
+            DuelAction::Lp(l) => l.delta != 0,
+            _ => true,
+        };
+        let left: Vec<DuelAction> = owed.into_iter().filter(still).collect();
+        if let Some(attack) = self.attack.take().filter(|_| !left.is_empty() && s.seats.iter().all(|x| x.lp > 0)) {
+            let name = self.name(s, attack.attacker);
+            let target = matches!(&left[..], [DuelAction::Move(m)] if Some(m.uid) == attack.target);
+            let alone = target && !matches!(s.place_of(attack.attacker), Some(Place::Zone(_)));
+            let words = if alone { TARGET_STANDS.to_string() } else { format!("is left with {left:?} to do") };
+            self.fault(k, s, &format!("{name}'s battle {words}"));
+        }
+    }
+
     fn drew(&mut self, k: usize, s: &DuelState, d: &action::Draw, tag: Option<&FxTag>) {
         if tag.is_some_and(|t| t.part == FxTag::RESOLVE) {
             match self.chain.last_mut() {
@@ -394,6 +416,9 @@ impl Judge<'_> {
             || matches!(&e.action, DuelAction::Move(m) if m.how.as_ref().is_some_and(|h| *h == "send"));
         if tag.is_none() && by_battle && s.phase == DuelPhase::Battle {
             self.settled(k, s, &e.action);
+        }
+        if matches!(e.action, DuelAction::Attack(_) | DuelAction::Phase(_) | DuelAction::EndTurn) {
+            self.undone(k, s);
         }
         match &e.action {
             DuelAction::Move(m) => self.moved(k, s, start, e, m),
