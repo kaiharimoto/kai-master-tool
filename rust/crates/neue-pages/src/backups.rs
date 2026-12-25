@@ -705,12 +705,12 @@ impl Dialog for Restoring {
         "Restore a backup".into()
     }
 
-    fn describes(&self, _app: &App) -> Option<String> {
-        Some(
-            "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how \
-             things are now is backed up first."
-                .into(),
-        )
+    fn describes(&self, app: &App) -> Option<String> {
+        let does = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, \
+                    and how things are now is backed up first.";
+        // What is put back counts as changed now, so it goes to the other devices over what they have.
+        let too = " Sync is on: your other devices get what is put back too, as your newest changes.";
+        Some(does.to_string() + if app.settings().sync.service == "off" { "" } else { too })
     }
 
     fn width(&self) -> f32 {

@@ -1019,7 +1019,7 @@ private fun BackupsSection(b: BackupCenter) {
             title = "Restore a backup",
             onDismiss = { choosing = false },
             width = 560.dp,
-            description = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first.",
+            description = b.restores,
             footer = {
                 Action("Cancel", { choosing = false })
                 Action("From a file", { choosing = false; b.restoreFromFile() }, opens = true)

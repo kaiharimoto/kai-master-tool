@@ -74,7 +74,7 @@ class DeskWindows(private val world: Worlds) : WorldWindows {
  * One app's live window (§8.5): its manifest and code, the state, the screen its `view` last drew, and what went wrong.
  * Read and changed on the main thread only; the app's calls run on [WorldApps]' own threads and come back here.
  */
-class AppHost internal constructor(val slug: String) {
+class AppHost internal constructor(val slug: String, internal val opening: Int = 0) {
     var manifest by mutableStateOf<AppManifest?>(null)
         internal set
 
@@ -160,6 +160,14 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
 
     private var folder: File? = null
 
+    /**
+     * How many times a world was opened, or read again, here: what began before the last of them is another world's (B841).
+     * Its answer is let go of, never written into the world open now, which may have an app of the same name.
+     */
+    private var opening = 0
+
+    private fun gone(h: AppHost) = h.opening != opening
+
     fun manifest(slug: String): AppManifest? = list.firstOrNull { it.slug == slug }
 
     internal fun store(): AppStore? = folder?.let(::AppStore)
@@ -167,8 +175,11 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     /** The apps of the world in [dir] (its `apps/`): read off the frame thread; every window of the world before closed. */
     internal fun load(dir: File?) {
         flushAll()
+        hosts.values.forEach { runner.stop(it.slug) }
         hosts.clear()
         folder = dir
+        opening++
+        cached = null
         list = emptyList()
         unopened = emptySet()
         if (dir == null) return
@@ -198,7 +209,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
 
     /** [slug]'s live window, started the first time it is asked for. */
     fun host(slug: String): AppHost {
-        val h = hosts.getOrPut(slug) { AppHost(slug) }
+        val h = hosts.getOrPut(slug) { AppHost(slug, opening) }
         if (!h.started) {
             h.started = true
             scope.launch { start(h) }
@@ -221,8 +232,9 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     private suspend fun snapshot(): WorldHost {
         val now = System.currentTimeMillis()
         cached?.let { (at, host) -> if (now - at < SNAPSHOT_MS) return host }
+        val at = opening
         val read = world.hostForApps()
-        cached = now to read
+        if (at == opening) cached = now to read
         return read
     }
 
@@ -231,6 +243,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     private suspend fun start(h: AppHost) {
         val store = store() ?: run { h.missing = true; return }
         val read = withContext(Dispatchers.IO) { Triple(store.manifest(h.slug), store.appCode(h.slug), store.readState(h.slug)) }
+        if (gone(h)) return
         val (m, code, state) = read
         if (m == null || code == null) {
             h.missing = true
@@ -252,7 +265,9 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
 
     private suspend fun init(h: AppHost): Boolean {
         val code = h.code ?: return false
-        return when (val r = withContext(pool) { runner.init(code, snapshot()) }) {
+        val r = withContext(pool) { runner.init(code, snapshot()) }
+        if (gone(h)) return false
+        return when (r) {
             is AppCall.Ok -> {
                 h.state = r.value
                 true
@@ -267,7 +282,9 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     /** The screen for the state as it stands; a view that throws keeps the last good screen at 45 %. */
     private suspend fun render(h: AppHost): Boolean {
         val code = h.code ?: return false
-        return when (val r = withContext(pool) { runner.view(code, h.state, snapshot()) }) {
+        val r = withContext(pool) { runner.view(code, h.state, snapshot()) }
+        if (gone(h)) return false
+        return when (r) {
             is AppCall.Ok -> {
                 h.tree = r.value
                 h.stale = false
@@ -334,7 +351,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
         h.pumping = true
         scope.launch {
             try {
-                while (true) {
+                while (!gone(h)) {
                     val e = h.events.take() ?: break
                     handle(h, e)
                 }
@@ -358,6 +375,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
             busy.cancel()
             h.busy = false
         }
+        if (gone(h)) return
         when (r) {
             is AppCall.Ok -> {
                 val problem = AppCodec.stateProblem(r.value)
@@ -386,6 +404,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     }
 
     private suspend fun write(h: AppHost) {
+        if (gone(h)) return
         val store = store() ?: return
         val json = h.state
         withContext(Dispatchers.IO) { runCatching { store.writeState(h.slug, json) } }
@@ -405,6 +424,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     private suspend fun reloadCode(h: AppHost, from: Int) {
         val store = store() ?: return
         val (m, code) = withContext(Dispatchers.IO) { store.manifest(h.slug) to store.appCode(h.slug) }
+        if (gone(h)) return
         if (m == null || code == null) {
             h.missing = true
             return
@@ -413,7 +433,9 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
         h.code = code
         h.failure = null
         h.offerFresh = false
-        when (val r = withContext(pool) { runner.migrate(code, h.state, from, snapshot()) }) {
+        val r = withContext(pool) { runner.migrate(code, h.state, from, snapshot()) }
+        if (gone(h)) return
+        when (r) {
             is AppCall.Ok -> h.state = r.value
             is AppCall.Failed -> {
                 threw(h, r)
@@ -428,9 +450,11 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     fun startFresh(slug: String) {
         val h = hosts[slug] ?: return
         scope.launch {
+            if (gone(h)) return@launch
             val store = store() ?: return@launch
             h.save?.cancel()
             withContext(Dispatchers.IO) { store.startFresh(slug) }
+            if (gone(h)) return@launch
             h.failure = null
             h.offerFresh = false
             h.stale = false

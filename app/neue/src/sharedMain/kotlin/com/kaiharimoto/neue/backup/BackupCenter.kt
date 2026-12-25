@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -123,6 +124,13 @@ class BackupCenter(private val h: NeueHolders) {
             withContext(Dispatchers.Main) { deliverFile(file.name, "application/zip", file.readBytes())?.let { h.neue.note = Note(it) } }
         }
     }
+
+    /**
+     * What a restore does, said before one. What it puts back counts as changed now, so with sync on it goes to the other
+     * devices over what they have, which a backup made here does not hold (B184).
+     */
+    val restores: String
+        get() = RESTORES + if (h.neue.prefs.sync.service == SyncPrefs.OFF) "" else RESTORES_AND_SYNCS
 
     /** A backup file the person picks, restored. */
     fun restoreFromFile() {
@@ -374,6 +382,8 @@ class BackupCenter(private val h: NeueHolders) {
         /** A manifest is a few lines. */
         private const val MANIFEST_MOST = 1024 * 1024
         private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
+        private const val RESTORES = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first."
+        private const val RESTORES_AND_SYNCS = " Sync is on: your other devices get what is put back too, as your newest changes."
         private const val NEUE = "prefs/neue.ui.json"
         private const val LAYOUT = "prefs/deckbuilder.ui.json"
         private const val WEBS = "prefs/neue.webs.json"
