@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskMenuBar
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import java.awt.desktop.QuitResponse
 
 /**
@@ -51,11 +52,9 @@ object MacChrome {
      * on, whatever became of that. "Called off" would stop the logout and the shutdown with it (B1115).
      */
     internal fun quits(response: QuitResponse, quit: () -> Unit) {
-        try {
-            quit()
-        } finally {
-            response.performQuit()
-        }
+        // Said here: answering ends the process, and nobody after this would hear what was thrown.
+        runCatching(quit).onFailure { DiagnosticLog.event("asked to quit: what is owed could not be kept: ${DiagnosticLog.fault(it)}") }
+        response.performQuit()
     }
 }
 
