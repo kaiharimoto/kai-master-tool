@@ -72,6 +72,7 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
 - **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
   writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
   `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
+  A test begins `use neue_pages_common as common;`: that folder is built once, as a crate, and a new file in it is a `pub mod` of its `mod.rs`.
 - **On Android** `rust/crates/neue-android/README.md` builds the APK and `walk.sh` walks it on an emulator.
 
 ## The kept answers

@@ -36,6 +36,8 @@ from tree import *
 
 if not Path("fixtures/whole/ladder/games.jsonl.gz").is_file():
     stop("fixtures/whole/ is not there: Kotlin's last run writes it (tools/rewrite/whole-games.sh). Commit it first")
+if not Path("fixtures/whole/mapper/cases.jsonl.gz").is_file():
+    stop("fixtures/whole/mapper/ is not there: write fixtures/whole/ again (tools/rewrite/whole-games.sh)")
 
 # ---- who writes the kept answers ----------------------------------------------------------------------------------------
 
@@ -89,7 +91,7 @@ edit(f"{crates}/xtask/tests/workflow.rs", ('"fixtures/**", "app/**",', '"fixture
 JOBS = Path("tools/rewrite/after/added-jobs.yml").read_text().split("\njobs:\n")[1]
 TEMPLATE = Path("tools/rewrite/after/pull_request_template.md").read_text()
 
-for name in ("kotlin", "exchange", "mapper", "specimen"):
+for name in ("kotlin", "exchange", "specimen"):
     job(name)
 for name in (
     "Download what Kotlin answered", "Parity with Kotlin on random inputs", "The stored documents' types are Kotlin's",
@@ -117,6 +119,22 @@ edit(RUST,
      ("Parity with Kotlin at this commit", "Every lane, and the comparison itself"),
      ('cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"\n\n      # What a release', 'cargo xtask parity\n\n      # What a release'),
      ('-- parity --fresh "$RUNNER_TEMP/reference/parity"', "-- parity"))
+# The Mapper's whole maps are the ones that are kept: its job stays, with no Kotlin in it.
+cut(RUST, "  # The Mapper at the app's own budgets (R4.5)", "      - name: Install the pinned toolchain\n", """  # The Mapper at the app's own budgets: each bench deck's 500 hands at 20,000 moves a map, a stress run and three puzzles, as
+  # Kotlin last mapped them (fixtures/whole/mapper/). Some ten minutes, so it is a job of its own beside the others.
+  mapper:
+    name: The Mapper at its own budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The maps that are kept
+        run: |
+          mkdir -p "$RUNNER_TEMP/mapper"
+          for file in cases.jsonl kotlin.txt; do gzip -dc "fixtures/whole/mapper/$file.gz" > "$RUNNER_TEMP/mapper/$file"; done
+
+""")
 cut(RUST, "name: Rust rewrite\n", "# The two path lists are one list", """name: Checks
 
 # The app, checked: no release, no tag and no commit is made here.
@@ -126,6 +144,7 @@ cut(RUST, "name: Rust rewrite\n", "# The two path lists are one list", """name: 
 #             dependency gate, and the pictures of the kit and the builder.
 #   mutants   Every wrong version of the code a lane lists, built and held to failing that lane.
 #   windows-scripts  What an update runs, run on a real Windows.
+#   mapper    The Mapper at the budgets the app gives it, against the maps that are kept.
 #   mapper-trainer   The Mapper's Python, and one round of training from the app's side.
 #   lounge    The Lounge's page built for a browser, and two friends playing through it.
 

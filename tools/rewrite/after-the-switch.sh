@@ -185,18 +185,28 @@ edit(f"{APK}/build.gradle.kts",
 
 gone(*[f"{flows}/{name}.yml" for name in (
     "release-neue", "release", "build-app", "android-smoke", "class-archive", "memory-soak", "shots",
-    "android-release-rehearsal", "android-key-rehearsal")])
+    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
      "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh")
+# The first pages somebody reads.
+text = Path("README.md").read_text()
+at, to = text.index("# How it is built\n"), text.index("## License\n")
+text = text[:at] + Path("tools/rewrite/after/README-built.md").read_text() + "\n" + text[to:]
+Path("README.md").write_text(text.replace("actions/workflows/build-app.yml", "actions/workflows/rust.yml"))
+Path("CONTRIBUTING.md").write_text(Path("tools/rewrite/after/CONTRIBUTING.md").read_text())
+edit(f"{APK}/keystore/README.md", ("| File | `androidApp/keystore/kai-master-tool.jks`", "| File | `kai-master-tool.jks`, beside this page"),
+     ("and `EXPECTED_SHA256` in\n`.github/workflows/release.yml`:", "and the digest\n`.github/workflows/rust-release.yml` asks of the APK:"),
+     ("password is in `app/gradle.properties`", "password is in `../signing.properties`"), ("the password in `app/gradle.properties`", "the password in `../signing.properties`"))
+
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
          "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
-         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1"}
+         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
-    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "slow.sh") else "walk" if name in WALKS else None
+    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "slow.sh") else "walk" if name in WALKS else None
     if to:
         move(file, f"tools/{to}/{name}")
         PATHS.append((file, f"tools/{to}/{name}"))
@@ -206,6 +216,47 @@ gone(f"{crates}/neue-net/tests/remote_kotlin.rs")
 PATHS.append(("tools/rewrite/window-walk.*", "tools/walk/window-walk.*"))
 PATHS.append(("tools/rewrite/update-walk*", "tools/walk/update-walk*"))
 PATHS.append(("tools/rewrite/switch-*", "tools/release/switch-*"))
+
+# What walked both apps walks the one there is.
+walk = "tools/walk/operator-walk.sh"
+cut(walk, 'if [ -n "$kotlin" ]; then\n', "xvfb-run -a -s")
+edit(walk, ("kotlin=1\n", ""), ("        --rust-only) kotlin= ;;\n", ""),
+     ("# Claude at your desk, walked in the two apps as they really run, and their answers laid side by side (operator-walk.py)",
+      "# Claude at your desk, walked in the app as it really runs (operator-walk.py)"),
+     ("no Android SDK, and leads nowhere out of this machine but for what Gradle and Cargo fetch.", "and leads nowhere out of this machine but for what Cargo fetches."),
+     ("operator-walk.sh               both apps: a minute and a half, once they are built (Kotlin's the first time: seven)\n", "operator-walk.sh               under a minute, once it is built\n"),
+     ("#   tools/rewrite/operator-walk.sh --rust-only   the Rust app alone\n", ""), ("and every answer of Rust's", "and every answer"))
+windows = f"{flows}/rust-window-walk.yml"
+job("kotlin", windows)
+edit(windows, ("      - 'tools/rewrite/kotlin-window.py'\n", ""),
+     ("""# Its last job opens the Kotlin app, for as long as there is one, again and again: a window always comes, and where it should
+# (tools/rewrite/kotlin-window.py). It is built here as its installer has it, and nothing of it leaves this workflow but pictures.
+""", ""))
+# The Kotlin app's last release is asked of GitHub, as the trial of the switch does, and the scripts of the core.
+letters = f"{flows}/windows-letters.yml"
+cut(letters, "    name: The Kotlin app's newest installer and its scripts\n", "      - uses: actions/upload-artifact@v4\n        with:\n          name: letters-kotlin\n", """    name: The Kotlin app's last installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The Kotlin app is every version under 2.
+      - name: The release the scripts are tried on
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          last=$(gh release list --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^neue-v1\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1)
+          mkdir out
+          gh release download "$last" --pattern '*.msi' --dir out
+""")
+edit(letters,
+     ('            cargo xtask exchange --write "$RUNNER_TEMP/exchange")\n', '            cargo xtask exchange --write "$RUNNER_TEMP/exchange"\n            cargo xtask update-scripts "$RUNNER_TEMP/scripts")\n'),
+     ('          cp "$RUNNER_TEMP/exchange/rust-wrote.db" "$RUNNER_TEMP/out/"\n', '          cp "$RUNNER_TEMP/exchange/rust-wrote.db" "$RUNNER_TEMP/out/"\n          cp -R "$RUNNER_TEMP/scripts/windows-scripts" "$RUNNER_TEMP/out/scripts"\n'),
+     ('$given.Scripts = "$made\\letters-kotlin\\scripts"', '$given.Scripts = "$made\\letters-app\\scripts"'))
+guide = "tools/harness/guide.cjs"
+edit(guide, ("process.env.GUIDE_PAGES || path.join(root, 'app/neue/build/guide-browser')", "process.env.GUIDE_PAGES"),
+     ("// Run :neue:jvmTest --tests '*GuideBrowserTest' --rerun from app/ first, or name a folder of the same pages with GUIDE_PAGES,\n// as tools/guide/walk.sh does with the Rust app's.\n",
+      "// GUIDE_PAGES names the folder of the pages, as tools/guide/walk.sh does.\n"))
 
 # What a power cut leaves was tried on a folder Kotlin wrote too, and Kotlin read the disks after.
 cuts = f"{flows}/rust-power-cut.yml"
@@ -258,7 +309,7 @@ for file in git("ls-files", "rust", "tools", ".github", "docs/fonts", "docs/rele
         continue
     new = text
     for old, to in PATHS:
-        new = new.replace(old, to)
+        new = new.replace(old, to).replace(old.replace("/", "\\"), to.replace("/", "\\"))
     if new != text:
         Path(file).write_text(new)
 # Whatever still names a path in there, and was not known to do it in words or in a made-up one, reads a file that is gone.
@@ -269,6 +320,32 @@ read = [line for line in named if line.split(":")[0] not in WORDS]
 if read:
     stop("these read files of the Kotlin app; say above what each is to hold instead\n  " + "\n  ".join(read))
 git("add", "-A")
+# The same of what builds, walks and releases, in either system's way of writing a path: a line that runs, and names the Kotlin app or a
+# file that went with it, breaks the day a release is wanted and no sooner. Words about it may stay.
+went = {line.split("\t")[1] for line in git("diff", "--cached", "--name-status", "--no-renames", "HEAD").splitlines() if line.startswith("D")}
+went = {file for file in went if not file.startswith("app/")}
+kotlins = re.compile(r"(?<![\w-])app[/\\](core|neue|table|ui|builder|studio|guest|androidApp|gradle|local\.properties)\b|gradlew|tools[/\\]re" + r"write|"
+                     r"\bcd app\b|working-directory: app$|\$root/app\"")
+# They make what the app carries, by hand and seldom, and write where Kotlin had it (docs/rust/start/switch.md).
+BY_HAND = ("tools/avatar/", "tools/chessy/", "tools/foil/", "tools/sounds/")
+# And words: what two folders of pictures were made with, a made-up run of a workflow, and where the mark was first drawn.
+SAID = ("tools/compare.py", "tools/harness/test_state.py", "tools/neue/mark.py")
+left = []
+for file in git("ls-files", ".github", "tools", "rust/packaging", APK).splitlines():
+    if file.endswith(".md") or file.startswith(BY_HAND + SAID):
+        continue
+    try:
+        text = Path(file).read_text()
+    except UnicodeDecodeError:
+        continue
+    for n, line in enumerate(text.splitlines(), 1):
+        if re.match(r"\s*(#|//|/?\*|::|<!--)", line):
+            continue
+        said = line.replace("\\", "/")
+        if kotlins.search(line) or any(gone_file in said for gone_file in went):
+            left.append(f"{file}:{n}: {line.strip()[:150]}")
+if left:
+    stop("these run what is gone; say above what each is to run instead\n  " + "\n  ".join(left))
 print("after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.")
 P
 (cd rust && cargo fmt --all)
