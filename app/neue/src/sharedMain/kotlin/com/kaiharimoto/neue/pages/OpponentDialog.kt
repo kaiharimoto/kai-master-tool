@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Card
@@ -37,6 +38,7 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.RequestFocusOnce
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.present.SEARCH_DEBOUNCE_MS
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +94,15 @@ internal fun OpponentDialog(start: Matchup?, state: DeckBuilderState, onDismiss:
         else -> OpponentGuess.suggest(guess, index, limit = 12).take(SidingCodec.COVERS).map { it.id }
     }
     val taken = taken(now = false)
-    val width = if (LocalTouchFirst.current) 64.dp else 56.dp
+    val touch = LocalTouchFirst.current
+    val width = if (touch) 64.dp else 56.dp
+    // The name is what is asked for: a keyboard types it at once and Enter adds them (B706). A finger is not handed a
+    // keyboard over the cards it came for.
+    val naming = remember { FocusRequester() }
+    if (!touch && start == null) RequestFocusOnce(naming)
+    fun save() {
+        if (name.isNotBlank()) onSave(name.trim(), taken(now = true))
+    }
     NuDialog(
         title = if (start == null) "New opponent" else "Edit opponent",
         onDismiss = onDismiss,
@@ -102,7 +112,7 @@ internal fun OpponentDialog(start: Matchup?, state: DeckBuilderState, onDismiss:
             Action("Cancel", onDismiss)
             Action(
                 if (start == null) "Add the opponent" else "Save",
-                { onSave(name.trim(), taken(now = true)) },
+                ::save,
                 primary = true,
                 enabled = name.isNotBlank(),
                 reason = "Name the deck first",
@@ -111,7 +121,7 @@ internal fun OpponentDialog(start: Matchup?, state: DeckBuilderState, onDismiss:
     ) {
         // Board `04-dialog`: a form, each part a Label with what it holds under it, a line apart.
         Form {
-            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Name", placeholder = "Snake-Eye, Yubel, Ryzeal…")
+            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Name", focusRequester = naming, onSubmit = ::save, placeholder = "Snake-Eye, Yubel, Ryzeal…")
             if (suggested.isNotEmpty()) {
                 Labelled("Suggested for “${suggestion.name}”") { CardChoices(suggested, covers, full, width) { covers = it } }
             } else if (name.isNotBlank() && suggestion.name == guess) {

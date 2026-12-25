@@ -50,6 +50,11 @@ class CrewCarryOnTest {
         }
         // A part with a dash of its own is still its whole self.
         assertEquals(listOf("Siding - going second"), CrewCarryOn.open(listOf("Siding - going second"), listOf("[x] Siding")))
+        // Where one part begins as another does, an item is the one's it says the most of, and no other's.
+        val two = listOf("Siding", "Siding - going second", "Siding (side in)")
+        assertEquals(listOf("Siding", "Siding (side in)"), CrewCarryOn.open(two, listOf("[x] Siding - going second")))
+        assertEquals(listOf("Siding", "Siding (side in)"), CrewCarryOn.open(two, listOf("[x] Siding - going second (three swapped)")))
+        assertEquals(listOf("Siding - going second", "Siding (side in)"), CrewCarryOn.open(two, listOf("[x] Siding - done")))
         // A part numbered by whoever wrote it, and one that is no word at all.
         assertEquals(emptyList(), CrewCarryOn.open(listOf("2. Siding", "???"), listOf("[x] Siding", "[x] ???")))
         assertTrue("in its own words" in assertIs<CrewCarryOn.Next.Cue>(next()).words)

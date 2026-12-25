@@ -217,9 +217,10 @@ class DeckQrParts {
  * is swept across them with nothing to press.
  */
 object DeckQrGrid {
-    /** The columns for [count] square codes in [width] by [height], [gap] apart, each with [label] under it. */
-    fun columns(count: Int, width: Float, height: Float, gap: Float = 0f, label: Float = 0f): Int =
-        (1..count.coerceAtLeast(1)).maxBy { cols -> side(count, cols, width, height, gap, label) }
+    /** The columns for [count] square codes in [width] by [height], [gap] apart, each with [label] under it: no more
+     * than leave each code [least] across, which a camera needs, unless one does not (B73). */
+    fun columns(count: Int, width: Float, height: Float, gap: Float = 0f, label: Float = 0f, least: Float = 0f): Int =
+        (1..count.coerceAtLeast(1)).filter { cols -> cols == 1 || (width - gap * (cols - 1)) / cols >= least }.maxBy { cols -> side(count, cols, width, height, gap, label) }
 
     /** The side of each code at [cols] columns. */
     fun side(count: Int, cols: Int, width: Float, height: Float, gap: Float = 0f, label: Float = 0f): Float {

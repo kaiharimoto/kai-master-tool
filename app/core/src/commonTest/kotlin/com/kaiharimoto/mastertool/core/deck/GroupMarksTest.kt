@@ -77,4 +77,15 @@ class GroupMarksTest {
         assertTrue(marks.values.all { it.length in 1..2 })
         assertTrue(marks.values.all { mark -> mark.all { it.isLetterOrDigit() } })
     }
+
+    /** B45: a sign of two halves is never cut in two. */
+    @Test
+    fun aGroupNamedWithAnEmojiHasAllOfIt() {
+        val fire = "\uD83D\uDD25"
+        assertEquals("${fire}S", GroupMarks.mark("${fire}Starters"))
+        assertEquals("${fire}S", GroupMarks.mark("$fire Starters"))
+        assertEquals(fire, GroupMarks.mark(fire))
+        assertEquals("S$fire", GroupMarks.mark("Starters $fire"))
+        assertEquals(listOf(fire, "${fire}2", "${fire}3"), GroupMarks.marksFor(listOf("a" to fire, "b" to fire, "c" to fire)).values.toList())
+    }
 }

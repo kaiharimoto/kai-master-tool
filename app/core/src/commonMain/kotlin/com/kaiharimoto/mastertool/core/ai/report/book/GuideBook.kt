@@ -164,6 +164,7 @@ data class GuideBook(
          * The ids of the chapters that are views (2026-12): the Heavy Swarm's front page and progress chapter are written whole by the app from the campaign's state — ratings, "Not ready" — and are
          * never a kept chapter, so they never travel in an export (kai: "kept chapters only: no drafts, no progress chapter"). The ids
          * themselves and never the `swarm-` they begin with: the person's own "Swarm of Herons" begins so too (B419).
+         * A new view's id stands here in a build before any build writes it, or an older one would export it.
          */
         val VIEWS: Set<String> = setOf("swarm-regional", "swarm-progress")
 

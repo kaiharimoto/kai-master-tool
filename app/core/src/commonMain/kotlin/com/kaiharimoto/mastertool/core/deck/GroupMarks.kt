@@ -61,7 +61,7 @@ object GroupMarks {
             letters.drop(2).forEach { yield("$initial${it.uppercaseChar()}") }
         }
 
-        val initial = base.first()
+        val initial = signs(base, 1)
         // Base 36 so the counter is always one character: G1 … G9, GA, GB.
         yieldAll(generateSequence(index + 1) { it + 1 }.map { "$initial${it.toString(36).uppercase().last()}" })
     }
@@ -77,10 +77,18 @@ object GroupMarks {
 
         return when {
             words.isEmpty() -> "G"
-            words.size >= 2 -> "${words[0].first()}${words[1].first()}".uppercase()
-            words[0].length == 1 -> words[0].uppercase()
-            else -> words[0].take(2).uppercase()
+            words.size >= 2 -> (signs(words[0], 1) + signs(words[1], 1)).uppercase()
+            else -> signs(words[0], 2).uppercase()
         }
+    }
+
+    /** The first [n] signs of [text], an emoji's two halves one sign (B45). */
+    private fun signs(text: String, n: Int): String {
+        var end = 0
+        repeat(n) {
+            if (end < text.length) end += if (text[end].isHighSurrogate() && text.getOrNull(end + 1)?.isLowSurrogate() == true) 2 else 1
+        }
+        return text.take(end)
     }
 
     private val SEPARATORS = charArrayOf(' ', '-', '_', '/', '&', '+', '.', ',')

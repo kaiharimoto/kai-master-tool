@@ -86,6 +86,7 @@ internal object ParityAiWords {
         "main\nMade-up\nZzz qqq\nPrime\nup\nade\n",
         "Side\n3 Made-up Fusion Gamma\nMain\n3 Made-up Fusion Gamma\n(40)\n3 Made-up Beta\nmainly\nsideboard: 1 Made-up Beta\n",
         "Extra Pond x2\nSide Deck: 2 Made-up Beta\nMade-up Iota\nSideways Heron\n!side\nMainsail\n#EXTRA\nMade-up Alpha\nMain: Made-up Beta x2\nextra deck for later\nSide 15 cards: x3\n1 Made-up Beta\nSide\ud835\udd18\nExtra (3) monsters x2:\nMade-up Beta\nMain Made-up Beta\nSide Deck\nSide Deck x2",
+        "## Extra Deck\nExtra Pond\n**Side Deck** (15)\nMade-up Beta\n__Main__\nMade-up Beta\n== Side ==\nMade-up Iota\n**Extra:** 2 Made-up Beta\n# a comment\n* Side Deck: **\n#side\nMade-up Alpha\n====\n**Made-up Beta**",
         "spells (10)\n2 Made-up Beta\ntraps:\n\u2022 Upward Kappa\nMain (\u0664\u0660)\n1 Made-up Iota\n",
     )
 

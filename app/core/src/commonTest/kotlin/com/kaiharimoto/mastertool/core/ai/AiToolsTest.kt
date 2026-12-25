@@ -272,11 +272,12 @@ class AiToolsTest {
             read("Mainsail Kite\nMain Street Lamp\nExtraordinary Moth\nSide Deck\nSideways Heron x2\nSide Gate"),
         )
         // The ways a heading is written.
-        for (head in listOf("Side", "side:", "Side Deck", "Side Deck (15)", "Side (15 cards):", "SIDE DECK - 15", "Side Deck: 15", "Sideboard", "Sidedeck x15", "Side deck for game 2", "!side")) {
+        for (head in listOf("Side", "side:", "Side Deck", "Side Deck (15)", "Side (15 cards):", "SIDE DECK - 15", "Side Deck: 15", "Sideboard", "Sidedeck x15", "Side deck for game 2", "!side", "## Side Deck", "**Side Deck**", "__Side__ (15)", "== Side Deck ==", "**Side:**")) {
             assertEquals(listOf(listOf("Quiet Reed"), emptyList(), listOf("Quiet Reed"), emptyList<String>()), read("Quiet Reed\n$head\nQuiet Reed"), head)
         }
         // A card on the heading's own line is read too, and what is neither is said.
         assertEquals(listOf(emptyList(), emptyList(), listOf("Quiet Reed", "Quiet Reed", "Side Gate"), emptyList<String>()), read("Side: 2 Quiet Reed\nSide Gate"))
+        assertEquals(listOf("Quiet Reed"), read("**Side Deck:** 1 Quiet Reed")[2])
         assertEquals(1, CardWords.deckList("Extra Nothing Such\nQuiet Reed", pool).second.size)
     }
 

@@ -31,12 +31,25 @@ object DeckDependents {
     /** What each of [gone] was used by, those used by nothing left out. */
     fun of(gone: List<Card>, combos: List<Combo>, plays: List<Play>, starters: List<StarterTable.Row>): List<Of> = gone.map { card ->
         val name = card.name.trim().lowercase()
-        val usedBy = combos.filter { c -> c.needs.any { it.trim().lowercase() == name } || c.steps.any { s -> s.lowercase().contains(name) } }.map { it.name }
+        val usedBy = combos.filter { c -> c.needs.any { it.trim().lowercase() == name } || c.steps.any { s -> says(s.lowercase(), name) } }.map { it.name }
         val inPlays = plays.filter { p -> p.allCards.any { it.lowercase() == name } }.map { it.title }
         val passcodes = (card.alternateIds + card.id).map { it.value }.toSet()
         val boards = starters.filter { r -> r.cards.any { it in passcodes } }.flatMap { it.ends }.distinct().size
         Of(card, usedBy, inPlays, boards)
     }.filter { it.any }
+
+    /** Whether [name] stands in [step] as a run of whole words: "reed" is not in "agreed" (B20). */
+    private fun says(step: String, name: String): Boolean {
+        if (name.isEmpty()) return false
+        var at = step.indexOf(name)
+        while (at >= 0) {
+            val before = step.getOrNull(at - 1)
+            val after = step.getOrNull(at + name.length)
+            if (before?.isLetterOrDigit() != true && after?.isLetterOrDigit() != true) return true
+            at = step.indexOf(name, at + 1)
+        }
+        return false
+    }
 
     /** "− Engraver: used by 3 combos, 5 mapped boards, 2 playbook lines". */
     fun words(d: Of): String {

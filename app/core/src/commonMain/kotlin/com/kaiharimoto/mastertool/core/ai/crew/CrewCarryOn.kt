@@ -80,8 +80,13 @@ object CrewCarryOn {
 
     /** The profile's parts not marked done in [plan], then the plan's own open items, each once. */
     fun open(parts: List<String>, plan: List<String>): List<String> {
-        val done = plan.filter { done(it) }.map { key(body(it)) }
-        val partsOpen = parts.map { it.trim() }.filter { it.isNotEmpty() }.filter { p -> key(p).let { k -> done.none { d -> d == k || TAILS.any { d.startsWith(k + it) } } } }
+        val own = parts.map { it.trim() }.filter { it.isNotEmpty() }
+        val keys = own.map(::key)
+        // An item is one part's: the one it says the most of, so "Siding - going second" is not "Siding" where both are parts.
+        val done = plan.filter { done(it) }.mapNotNull { item ->
+            key(body(item)).let { d -> keys.filter { k -> d == k || TAILS.any { d.startsWith(k + it) } }.maxByOrNull { it.length } }
+        }.toSet()
+        val partsOpen = own.filter { key(it) !in done }
         val planOpen = plan.filter { !done(it) }.map { body(it) }.filter { it.isNotEmpty() }
         return (partsOpen + planOpen).distinctBy { it.lowercase() }
     }

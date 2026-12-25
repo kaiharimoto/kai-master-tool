@@ -59,6 +59,8 @@ object CardWords {
     private val decks = setOf("deck", "decks", "decklist", "board")
     private val counted = setOf("card", "cards", "monster", "monsters", "spell", "spells", "trap", "traps", "x")
 
+    private val MARKS = charArrayOf('#', '*', '_', '=', ' ')
+
     private fun wordsOf(text: String): List<String> =
         text.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
 
@@ -72,17 +74,14 @@ object CardWords {
      * begins with the word is a card: it was dropped, and what stood under it went to that section (B410).
      */
     private fun heading(line: String): Pair<DeckSection, String>? {
-        when (line.lowercase()) {
-            "#main" -> return DeckSection.MAIN to ""
-            "#extra" -> return DeckSection.EXTRA to ""
-            "!side" -> return DeckSection.SIDE to ""
-        }
-        val head = line.substringBefore(':').lowercase()
+        if (line.lowercase() == "!side") return DeckSection.SIDE to ""
+        // As a deck file marks it ("#main"), or as markdown does ("## Side Deck", "**Side Deck**").
+        val head = line.trimStart(*MARKS).substringBefore(':').lowercase()
         val (word, section) = listOf("main" to DeckSection.MAIN, "extra" to DeckSection.EXTRA, "side" to DeckSection.SIDE)
             .firstOrNull { (w, _) -> head.startsWith(w) } ?: return null
         val said = wordsOf(head.drop(word.length))
         if (said.firstOrNull() !in decks && !onlyCounts(said)) return null
-        val rest = line.substringAfter(':', "").trim()
+        val rest = line.substringAfter(':', "").trim(*MARKS)
         return section to if (onlyCounts(wordsOf(rest.lowercase()))) "" else rest
     }
 
