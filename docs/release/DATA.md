@@ -40,6 +40,13 @@ The kept copy holds the database and every file, each read back after it is writ
 | Recorded takes, a seminar's sound, `updates/` | Too large to have twice. **The app that takes over must not write over them** |
 | `logs/`, `cli-run/`, the locks, `operator/alive.json`, `quit` and `update.log` | Of this moment. An `alive.json` put back would speak for an app that is not running |
 | `backups/` | They are the other copies |
+| `lounge/members.json`, and `lounge/.members.json.tmp` where one was cut off | What lets a guest in again: as with keys, in one place only |
+| `recovered/cut-off/` | Copied there out of the folder itself (below) |
+
+**What the Kotlin app was cut off in the saving of.** On Windows it deleted a file before it gave the new one its name, so the newest a person
+wrote can lie in `.x.json.tmp` with no `x.json` beside it. The first start copies each of these to `recovered/cut-off/` under its own path, once
+the kept copy is whole. Nothing is deleted or put in its place, since a file can be gone because the person deleted it. The first start's note says how
+many there are and where. One that could not be copied is counted in the note, and is in the kept copy.
 
 A link in the folder is passed by, and the note at the first start says how many there are. A file that cannot be read stops the first start,
 and is named. A file that may only be read is copied, and its copy may be written.
