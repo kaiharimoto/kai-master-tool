@@ -83,7 +83,7 @@ pub fn begin(
         tunnel,
         applied: None,
         began: Instant::now(),
-        system: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
+        system: format!("{} ({})", std::env::consts::OS, crate::memory::system()),
     })
 }
 

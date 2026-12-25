@@ -121,10 +121,8 @@ class LoungeBrowserHarness {
                 return CueResult(tokens = 10)
             }
         }
-        override fun spent(tokens: Long) = Unit
         override fun release(player: MatchPlayer) = Unit
         override fun talker(roomName: String, seatName: String?, strength: String): LoungeTalker = object : LoungeTalker {
-            override val spentInAsk: Long get() = 0L
             override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
                 val asked = cue.lineSequence().first().substringAfter(" asks: ")
                 val eyes = if (seatName == null) "the table as everyone sees it" else "$seatName's seat"

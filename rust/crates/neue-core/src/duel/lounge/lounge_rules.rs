@@ -5,7 +5,7 @@
 
 use super::lounge_decks::single_spaced;
 use super::lounge_match::{self, BEST_OF, MatchScore};
-use super::rooms::{FAST, Lounge, MAX, Member, Room, STRONG, Seat};
+use super::rooms::{FAST, Lounge, MAX, Member, Room, SEEN, STRONG, Seat};
 use crate::kotlin;
 
 /// `HOLD_MS`: how long a dropped player's seat waits for them in a duel.
@@ -65,25 +65,77 @@ pub struct SeatAi {
 #[derive(Debug, Clone, PartialEq)]
 #[allow(missing_docs)]
 pub enum LoungeAsk {
-    Join { id: String, nick: String, host: bool },
-    Drop { id: String, now: i64 },
-    Leave { id: String },
-    Create { by: String, room_id: String, name: String },
-    Enter { by: String, room: Option<String> },
-    Sit { by: String, seat: i32, now: i64 },
-    Stand { by: String },
-    Ready { by: String, deck: String, deck_name: String },
-    AskSwap { by: String },
-    AnswerSwap { by: String, yes: bool },
+    Join {
+        id: String,
+        nick: String,
+        host: bool,
+    },
+    Drop {
+        id: String,
+        now: i64,
+    },
+    Leave {
+        id: String,
+    },
+    Create {
+        by: String,
+        room_id: String,
+        name: String,
+    },
+    Enter {
+        by: String,
+        room: Option<String>,
+    },
+    /// Down at a seat of the room they are in, or, from the lobby, of `room`: in and at the seat at once, no hand shown between.
+    Sit {
+        by: String,
+        seat: i32,
+        now: i64,
+        room: Option<String>,
+    },
+    Stand {
+        by: String,
+    },
+    Ready {
+        by: String,
+        deck: String,
+        deck_name: String,
+    },
+    AskSwap {
+        by: String,
+    },
+    AnswerSwap {
+        by: String,
+        yes: bool,
+    },
     SeatAi(SeatAi),
     SetRoom(SetRoom),
-    Match { room: String, score: Option<MatchScore> },
-    Sided { by: String, first: Option<bool> },
-    AiSided { room: String },
-    Close { by: String, room: String },
-    Kick { by: String, who: String },
-    Playing { room: String, on: bool },
-    Tick { now: i64 },
+    Match {
+        room: String,
+        score: Option<MatchScore>,
+    },
+    Sided {
+        by: String,
+        first: Option<bool>,
+    },
+    AiSided {
+        room: String,
+    },
+    Close {
+        by: String,
+        room: String,
+    },
+    Kick {
+        by: String,
+        who: String,
+    },
+    Playing {
+        room: String,
+        on: bool,
+    },
+    Tick {
+        now: i64,
+    },
 }
 
 type Answer = Result<Lounge, String>;
@@ -115,7 +167,20 @@ pub fn apply(l: &Lounge, ask: &LoungeAsk) -> Answer {
             r.score = None;
         }
     }
+    after.rooms.iter_mut().for_each(|r| watches(&after.members, r));
     Ok(after)
+}
+
+/// Whoever is in the room of a duel and at no seat of it sees it as a watcher does: where that is both hands, it is kept.
+fn watches(members: &[Member], r: &mut Room) {
+    if !r.playing || r.public_only {
+        return;
+    }
+    for m in members.iter().filter(|m| m.online && m.room.as_ref() == Some(&r.id)) {
+        if r.seated(&m.id).is_none() && !r.barred(&m.id) {
+            r.watched.push(m.id.clone());
+        }
+    }
 }
 
 /// The lounge with one room changed, if there is such a room.
@@ -154,7 +219,11 @@ fn step(l: &Lounge, ask: &LoungeAsk) -> Answer {
         LoungeAsk::Leave { id } => Ok(without(l, id)),
         LoungeAsk::Create { by, room_id, name } => create(l, by, room_id, name),
         LoungeAsk::Enter { by, room } => enter(l, by, room.as_deref()),
-        LoungeAsk::Sit { by, seat, now } => sit(l, by, usize::try_from(*seat).ok(), *now),
+        LoungeAsk::Sit { by, seat, now, room } => {
+            let there = l.member(by).ok_or(JOIN_FIRST)?.room == *room;
+            let went = if room.is_none() || there { l } else { &enter(l, by, room.as_deref())? };
+            sit(went, by, usize::try_from(*seat).ok(), *now)
+        }
         LoungeAsk::Stand { by } => stand(l, by),
         LoungeAsk::Ready { by, deck, deck_name } => ready(l, by, deck, deck_name),
         LoungeAsk::AskSwap { by } => ask_swap(l, by),
@@ -171,13 +240,22 @@ fn step(l: &Lounge, ask: &LoungeAsk) -> Answer {
                 r.score = r.score.as_ref().map(|m| lounge_match::sided(m, i, Some(true)));
             }
         }),
-        LoungeAsk::Tick { now } => {
-            let mut next = l.clone();
-            let seats = next.rooms.iter_mut().flat_map(|r| &mut r.seats);
-            seats.filter(|s| s.held_until.is_some_and(|until| until <= *now)).for_each(|s| *s = Seat::default());
-            Ok(next)
+        LoungeAsk::Tick { now } => Ok(tick(l, *now)),
+    }
+}
+
+/// `tick(l, now)`: the seats whose hold ran out let go. In a duel whose watchers see both hands, whoever sat there is in the
+/// lobby when they come back, not in the room: nothing was shown to them, so the seat is theirs to take again while it is empty.
+fn tick(l: &Lounge, now: i64) -> Lounge {
+    let mut next = l.clone();
+    for room in &mut next.rooms {
+        let sees = room.playing && !room.public_only;
+        for seat in room.seats.iter_mut().filter(|s| s.held_until.is_some_and(|until| until <= now)) {
+            let gone = std::mem::take(seat).member.filter(|_| sees);
+            next.members.iter_mut().filter(|m| Some(&m.id) == gone.as_ref()).for_each(|m| m.room = None);
         }
     }
+    next
 }
 
 fn playing(l: &Lounge, room: &str, on: bool) -> Answer {
@@ -188,6 +266,8 @@ fn playing(l: &Lounge, room: &str, on: bool) -> Answer {
         }
         r.playing = on;
         r.swap_ask = None;
+        // Another duel, or none: whoever watched the last one sits down as anyone does.
+        r.watched.clear();
         if !on {
             r.seats.iter_mut().for_each(|s| s.ready = false);
         }
@@ -297,6 +377,9 @@ fn sit(l: &Lounge, by: &str, seat: Option<usize>, now: i64) -> Answer {
     // Changing seats mid-duel is a swap (both agree), never a walk across the table.
     if other.is_some() && r.playing {
         return no("Ask the other player to swap seats");
+    }
+    if r.barred(by) {
+        return no(SEEN);
     }
     in_room(l, &r.id, |r| {
         if let Some(s) = other.and_then(|i| r.seats.get_mut(i)) {

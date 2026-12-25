@@ -1,0 +1,173 @@
+/* A night in minutes: preloaded into a program, every clock it reads runs WALK_CLOCK_FASTER times as fast and every wait it asks for is
+   as much shorter. Linux and glibc alone, for `operator-night.py`; nothing of the app is built with it.
+
+   Where the clocks begin is in the environment (this computer's own two clocks, and the hour it is to be), so that a program started
+   later, or by the first one, goes on in the same night. The processor's own time, and what a server or a disk takes, are as ever:
+   an answer that took a millisecond has taken so many. */
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <linux/futex.h>
+#include <poll.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <sys/epoll.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef __int128 wide;
+#define NANOS 1000000000LL
+#define REAL(name) ((__typeof__(&name))dlsym(RTLD_NEXT, #name))
+#define NEXT(name) \
+    static __typeof__(&name) real; \
+    if (!real) real = REAL(name)
+
+static long long faster = 1, wall, steady, begins;
+
+static long long nanos(const struct timespec *t) { return t->tv_sec * NANOS + t->tv_nsec; }
+static struct timespec spec(long long n) { return (struct timespec){n / NANOS, n % NANOS}; }
+static long long said(const char *name) { const char *v = getenv(name); return v ? atoll(v) : 0; }
+
+__attribute__((constructor)) static void starts(void) {
+    faster = said("WALK_CLOCK_FASTER");
+    if (faster < 1) faster = 1;
+    wall = said("WALK_CLOCK_WALL");
+    steady = said("WALK_CLOCK_STEADY");
+    begins = said("WALK_CLOCK_BEGINS");
+}
+
+static int of_day(clockid_t c) { return c == CLOCK_REALTIME || c == CLOCK_REALTIME_COARSE; }
+static int of_wait(clockid_t c) { return c == CLOCK_MONOTONIC || c == CLOCK_MONOTONIC_RAW || c == CLOCK_MONOTONIC_COARSE || c == CLOCK_BOOTTIME; }
+
+/* A moment of the night as this computer's own clock has it: rounded up, so that nobody who waited wakes before it. */
+static struct timespec moment(clockid_t c, const struct timespec *t) {
+    long long from = of_day(c) ? begins : steady, own = of_day(c) ? wall : steady, past = nanos(t) - from;
+    return spec(own + (past > 0 ? (past + faster - 1) / faster : past));
+}
+static struct timespec shorter(const struct timespec *t) { return spec((nanos(t) + faster - 1) / faster); }
+static int shorter_ms(int ms) { return ms <= 0 ? ms : (int)((ms + faster - 1) / faster); }
+
+int clock_gettime(clockid_t c, struct timespec *t) {
+    NEXT(clock_gettime);
+    int came = real(c, t);
+    if (came || !(of_day(c) || of_wait(c))) return came;
+    long long own = of_day(c) ? wall : steady, from = of_day(c) ? begins : steady;
+    *t = spec((long long)(from + (wide)(nanos(t) - own) * faster));
+    return 0;
+}
+
+int gettimeofday(struct timeval *t, void *zone) {
+    struct timespec now;
+    (void)zone;
+    clock_gettime(CLOCK_REALTIME, &now);
+    t->tv_sec = now.tv_sec;
+    t->tv_usec = now.tv_nsec / 1000;
+    return 0;
+}
+
+time_t time(time_t *t) {
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    if (t) *t = now.tv_sec;
+    return now.tv_sec;
+}
+
+int nanosleep(const struct timespec *t, struct timespec *left) {
+    NEXT(nanosleep);
+    struct timespec own = shorter(t);
+    int came = real(&own, left);
+    if (came && left) *left = spec(nanos(left) * faster);
+    return came;
+}
+
+int clock_nanosleep(clockid_t c, int flags, const struct timespec *t, struct timespec *left) {
+    NEXT(clock_nanosleep);
+    struct timespec own = flags & TIMER_ABSTIME ? moment(c, t) : shorter(t);
+    int came = real(c, flags, &own, left);
+    if (came == EINTR && left && !(flags & TIMER_ABSTIME)) *left = spec(nanos(left) * faster);
+    return came;
+}
+
+int poll(struct pollfd *of, nfds_t n, int ms) {
+    NEXT(poll);
+    return real(of, n, shorter_ms(ms));
+}
+
+int ppoll(struct pollfd *of, nfds_t n, const struct timespec *t, const sigset_t *mask) {
+    NEXT(ppoll);
+    struct timespec own;
+    if (t) own = shorter(t);
+    return real(of, n, t ? &own : 0, mask);
+}
+
+int epoll_wait(int e, struct epoll_event *of, int n, int ms) {
+    NEXT(epoll_wait);
+    return real(e, of, n, shorter_ms(ms));
+}
+
+int epoll_pwait(int e, struct epoll_event *of, int n, int ms, const sigset_t *mask) {
+    NEXT(epoll_pwait);
+    return real(e, of, n, shorter_ms(ms), mask);
+}
+
+int select(int n, fd_set *r, fd_set *w, fd_set *x, struct timeval *t) {
+    NEXT(select);
+    struct timeval own;
+    if (t) {
+        long long us = (t->tv_sec * 1000000LL + t->tv_usec + faster - 1) / faster;
+        own = (struct timeval){us / 1000000, us % 1000000};
+    }
+    return real(n, r, w, x, t ? &own : 0);
+}
+
+int pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *m, clockid_t c, const struct timespec *t) {
+    NEXT(pthread_cond_clockwait);
+    struct timespec own = moment(c, t);
+    return real(cond, m, c, &own);
+}
+
+int pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *m, const struct timespec *t) {
+    /* Nothing here says which clock a condition was made with, so the nearer of the two is the one it was. */
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    clockid_t c = llabs(t->tv_sec - now.tv_sec) < 400LL * 86400 ? CLOCK_MONOTONIC : CLOCK_REALTIME;
+    return pthread_cond_clockwait(cond, m, c, t);
+}
+
+int setsockopt(int s, int level, int name, const void *value, socklen_t long_) {
+    NEXT(setsockopt);
+    if (level == SOL_SOCKET && (name == SO_RCVTIMEO || name == SO_SNDTIMEO) && long_ == sizeof(struct timeval)) {
+        const struct timeval *t = value;
+        long long us = t->tv_sec * 1000000LL + t->tv_usec;
+        us = us ? (us + faster - 1) / faster : 0;
+        struct timeval own = {us / 1000000, us % 1000000};
+        return real(s, level, name, &own, sizeof own);
+    }
+    return real(s, level, name, value, long_);
+}
+
+/* The standard library's waits: a moment of the steady clock, but for FUTEX_WAIT, whose time is how long. */
+long syscall(long number, ...) {
+    static long (*real)(long, ...);
+    if (!real) real = (long (*)(long, ...))dlsym(RTLD_NEXT, "syscall");
+    va_list more;
+    va_start(more, number);
+    long a[6];
+    for (int i = 0; i < 6; i++) a[i] = va_arg(more, long);
+    va_end(more);
+    if (number == SYS_clock_gettime) return clock_gettime((clockid_t)a[0], (struct timespec *)a[1]);
+    if (number == SYS_futex && a[3]) {
+        int does = (int)a[1] & FUTEX_CMD_MASK;
+        struct timespec own;
+        if (does == FUTEX_WAIT) own = shorter((struct timespec *)a[3]);
+        else if (does == FUTEX_WAIT_BITSET) own = moment((int)a[1] & FUTEX_CLOCK_REALTIME ? CLOCK_REALTIME : CLOCK_MONOTONIC, (struct timespec *)a[3]);
+        else return real(number, a[0], a[1], a[2], a[3], a[4], a[5]);
+        return real(number, a[0], a[1], a[2], &own, a[4], a[5]);
+    }
+    return real(number, a[0], a[1], a[2], a[3], a[4], a[5]);
+}

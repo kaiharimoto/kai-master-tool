@@ -160,3 +160,11 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   Kotlin's record (`fixtures/scores`) is played through what the app runs. The page keeps the runs, and why a set cannot be
   asked is `eval::refusal` in the core. The decklists' pictures are `neue-pages/src/ai/eval_pictures.rs` alone, in the system's
   own faces as Kotlin draws them. Nothing in the app begins the advisor's trial, as nothing in Kotlin's does.
+
+# The day after the switch
+
+- **`docs/rust/start/`**: the first page that replaces `CLAUDE.md`, a page for each area, `switch.md` (what goes and what stays, a
+  proposal: nothing is deleted) and `proof.md` (three small things added by the pages alone, and where they left one guessing).
+- **`cargo xtask parity --write --lane a,b`** (`neue-parity/src/rewrite.rs`) writes a lane's answers from the Rust code and says each kind
+  of change once. It refuses while Kotlin's exporter is in the tree.
+- **Open**: nothing writes `fixtures/ui/` or `fixtures/tools/` without Kotlin. `switch.md` says what each takes.

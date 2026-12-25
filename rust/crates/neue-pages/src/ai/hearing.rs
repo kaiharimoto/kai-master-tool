@@ -203,6 +203,9 @@ pub(crate) fn model(app: &App) -> VoiceModel {
 
 /// The action's: the panel opened, and the microphone opened or shut (`toggleVoice`).
 pub(crate) fn speak(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.settings().ai.enabled {
         set_open(app, true);
         toggle(app);
@@ -211,6 +214,9 @@ pub(crate) fn speak(app: &mut App) {
 
 /// The action's: the panel opened, and talk mode begun or ended (`toggleTalk`).
 pub(crate) fn talk(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.settings().ai.enabled {
         set_open(app, true);
         toggle_talk(app);
@@ -353,10 +359,16 @@ pub(super) fn off(app: &mut App) {
 
 /// `askVoiceModel(forDuel)`: the model asked for, for Ai's voice or the table's commands.
 pub(crate) fn ask_model(app: &mut App, for_duel: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     asks_model(app, for_duel, false);
 }
 
 fn asks_model(app: &mut App, for_duel: bool, talks: bool) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if !fetching(app) {
         app.open_dialog(Voice { for_duel, talks });
     } else if talks {

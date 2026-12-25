@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use neue_core::ai::avatar::avatar_rig::AvatarRig;
 use neue_core::ai::avatar::expression::Expression;
@@ -17,12 +18,12 @@ use neue_kit::text;
 use neue_kit::tokens::TypeRole;
 use skia_safe::font_style::Slant;
 use skia_safe::textlayout::{ParagraphBuilder, ParagraphStyle, TextAlign, TextHeightBehavior};
-use skia_safe::{Canvas, ClipOp, Color, FontStyle, PictureRecorder, Point};
+use skia_safe::{Canvas, ClipOp, Color, FontStyle, Picture, PictureRecorder, Point};
 
 use super::figure;
 use super::gifts::{PINK, Printed, heart, pink};
 use super::pen::{filled, line, sized};
-use super::pictures::Assets;
+use super::pictures::{self, Assets};
 use crate::shell::App;
 use crate::{ai_face, card_back, foil};
 
@@ -65,7 +66,7 @@ const MOST: usize = 160;
 
 impl Prints {
     /// `item`'s pictures, made now if they were not.
-    pub fn of(&self, kit: &Kit, app: &App, item: &GiftItem, all: Option<&Assets>) -> Faces {
+    pub fn of(&self, kit: &Kit, app: &App, item: &GiftItem, all: Option<&Rc<Assets>>) -> Faces {
         let art = item.kind != GiftKind::Card || app.faces.has(item.passcode) || app.faces.has_whole(item.passcode);
         let key: Key = (
             item.id.clone(),
@@ -93,10 +94,10 @@ fn recorded(kit: &Kit, (wide, high): (f32, f32), draws: impl FnOnce(&Canvas, (f3
     let size = (kit.px(wide) as f32, kit.px(high) as f32);
     let mut recorder = PictureRecorder::new();
     draws(recorder.begin_recording(sized(0.0, 0.0, size.0, size.1), false), size);
-    recorder.finish_recording_as_picture(None).map(|picture| Printed { picture, size })
+    recorder.finish_recording_as_picture(None).map(|picture| Printed { picture, size, photograph: None })
 }
 
-fn print(kit: &Kit, app: &App, item: &GiftItem, all: Option<&Assets>) -> Faces {
+fn print(kit: &Kit, app: &App, item: &GiftItem, all: Option<&Rc<Assets>>) -> Faces {
     match item.kind {
         GiftKind::Card => {
             let card = app.builder.cards.by_id(CardId(item.passcode));
@@ -118,15 +119,53 @@ fn print(kit: &Kit, app: &App, item: &GiftItem, all: Option<&Assets>) -> Faces {
             });
             Faces { front, back }
         }
-        GiftKind::Photo => Faces {
-            front: recorded(kit, (252.0, 300.0), |canvas, size| photograph(canvas, kit, size, all)),
-            back: None,
-        },
+        GiftKind::Photo => {
+            let front = recorded(kit, PHOTOGRAPH, |canvas, size| photograph(canvas, kit, size, all.map(Rc::as_ref)));
+            let again =
+                all.map(|all| Rc::new(Photograph { kit: kit.clone(), all: all.clone(), made: RefCell::default() }));
+            Faces { front: front.map(|front| Printed { photograph: again, ..front }), back: None }
+        }
         GiftKind::Note => Faces {
             front: recorded(kit, (212.0, 300.0), |canvas, size| cover(canvas, kit, size)),
             back: recorded(kit, (212.0, 300.0), |canvas, size| inside(canvas, kit, size, &item.words)),
         },
         GiftKind::Heart | GiftKind::Cupcake => Faces::default(),
+    }
+}
+
+/// The photograph's size, in dp.
+const PHOTOGRAPH: (f32, f32) = (252.0, 300.0);
+
+/// The photograph as it is laid small: she is drawn in it from pictures made for that, or her lines break up. Drawn by a graphics
+/// card, as Kotlin's is, the picture recorded once is sampled anew wherever it is laid.
+pub(super) struct Photograph {
+    kit: Kit,
+    all: Rc<Assets>,
+    /// By how small, in eighths of a halving.
+    made: RefCell<HashMap<i32, Picture>>,
+}
+
+impl Photograph {
+    /// How many sizes are kept: it turns, and is a little smaller for it.
+    const MOST: usize = 12;
+
+    /// It recorded to be laid `scale` times its size.
+    pub fn laid(&self, scale: f32) -> Option<Picture> {
+        // Seen from its edge there is nothing of it.
+        let step = (scale.clamp(1.0 / 64.0, 1.0).log2() * pictures::STEPS).round() as i32;
+        if let Some(made) = self.made.borrow().get(&step) {
+            return Some(made.clone());
+        }
+        let small = (step as f32 / pictures::STEPS).exp2();
+        let made = self.all.put_down_at(small, || {
+            recorded(&self.kit, PHOTOGRAPH, |canvas, size| photograph(canvas, &self.kit, size, Some(&self.all)))
+        })?;
+        let mut kept = self.made.borrow_mut();
+        if kept.len() >= Self::MOST {
+            kept.clear();
+        }
+        kept.insert(step, made.picture.clone());
+        Some(made.picture)
     }
 }
 
@@ -252,4 +291,54 @@ fn inside(canvas: &Canvas, kit: &Kit, (w, h): (f32, f32), words: &str) {
     let top = (h - tall[0] - gap - tall[1]) / 2.0;
     write(canvas, kit, words, hers, wide, |_| (pad, top));
     write(canvas, kit, name, signed, wide, |_| (pad, top + tall[0] + gap));
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_kit::fonts::Fonts;
+    use neue_kit::tokens::{Look, tokens};
+    use skia_safe::{Matrix, surfaces};
+
+    use super::*;
+
+    /// `picture` put down `scale` times its size, in pixels.
+    fn put(picture: &Picture, scale: f32) -> (i32, i32, Vec<[f64; 3]>) {
+        let (w, h) = ((PHOTOGRAPH.0 * scale) as i32, (PHOTOGRAPH.1 * scale) as i32);
+        let mut surface = surfaces::raster_n32_premul((w, h)).expect("a surface");
+        surface.canvas().clear(Color::WHITE).draw_picture(picture, Some(&Matrix::scale((scale, scale))), None);
+        let pixels = surface.peek_pixels().expect("its pixels");
+        let at = |x, y| {
+            let c = pixels.get_color((x, y));
+            [c.r(), c.g(), c.b()].map(f64::from)
+        };
+        (w, h, (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| at(x, y)).collect())
+    }
+
+    #[test]
+    fn she_is_whole_in_a_photograph_laid_small() {
+        let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
+        let all = Rc::new(Assets::read().expect("her pictures"));
+        let photo = Photograph { kit, all, made: RefCell::default() };
+        let large = photo.laid(1.0).expect("a picture");
+        let (wide, _, points) = put(&large, 1.0);
+        // As large as in the drawer, about: a quarter.
+        let far = |picture: &Picture| {
+            let (w, h, small) = put(picture, 0.25);
+            let off = |x: i32, y: i32| {
+                let own = small[(y * w + x) as usize];
+                (0..3).any(|c| {
+                    let from = (0..16).map(|i| points[((y * 4 + i / 4) * wide + x * 4 + i % 4) as usize][c]);
+                    (from.sum::<f64>() / 16.0 - own[c]).abs() > 48.0
+                })
+            };
+            (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|(x, y)| off(*x, *y)).count()
+        };
+        let (small, rough) = (far(&photo.laid(0.25).expect("a picture")), far(&large));
+        assert!(small * 3 < rough, "{small} pixels are far off, and {rough} of the one drawn to be large");
+        // One a size, and no more of them than are kept.
+        for step in 0..200 {
+            photo.laid(step as f32 / 200.0).expect("a picture");
+            assert!(photo.made.borrow().len() <= Photograph::MOST);
+        }
+    }
 }

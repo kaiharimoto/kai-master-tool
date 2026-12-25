@@ -844,10 +844,12 @@ fn an_answer_owed_to_one_phone_holds_up_no_other() {
     let at = remote_mail::path(&own, 1);
     mail.folder.put(&at, &theirs.get(&at).expect("written"));
     *held(&mail.folder.3) = remote_mail::replies(&print(&mail));
-    let mut desk = Mailed::default();
+    let feed = "remote/feed.json".to_string();
+    let mut desk = Mailed { shown: vec![(feed.clone(), "{}".into())], ..Mailed::default() };
     assert!(mail.take(&mut desk, now()).is_err());
     assert_eq!(desk.applied.len(), 2);
     assert!(mail.folder.get(&remote_mail::replies(&own)).is_some(), "the other's is written");
+    assert!(mail.folder.get(&feed).is_some(), "and so is what both are shown");
     held(&mail.folder.3).clear();
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 2));
     assert_eq!(answers(&mail), [(1, true, "Started.".into())]);

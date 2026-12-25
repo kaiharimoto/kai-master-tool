@@ -37,6 +37,8 @@ pub enum PictureEvent {
     Arrived(i32, Image),
     /// A card's picture could not be had: the network, the server, or a file that does not decode.
     Failed(i32),
+    /// Nobody answered: there is no network, or not this far.
+    Missed(i32),
 }
 
 /// The pictures' threads and what they are to fetch.
@@ -148,7 +150,11 @@ fn fetch(shared: &Shared, passcode: i32, url: &str) -> PictureEvent {
         return PictureEvent::Arrived(passcode, image);
     }
     pace(shared);
-    let Ok(bytes) = neue_net::get(url) else { return PictureEvent::Failed(passcode) };
+    let bytes = match neue_net::get(url) {
+        Ok(bytes) => bytes,
+        Err(why) if why.on_the_way() => return PictureEvent::Missed(passcode),
+        Err(_) => return PictureEvent::Failed(passcode),
+    };
     // Only a picture is kept: an answer that does not decode is a failure, never a file read again next time.
     let Ok(image) = faces::decode(passcode, &bytes) else { return PictureEvent::Failed(passcode) };
     if let (Some(root), Some(kept)) = (&shared.root, &kept)

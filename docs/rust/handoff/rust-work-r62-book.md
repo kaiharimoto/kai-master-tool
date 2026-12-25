@@ -1,3 +1,25 @@
+# rust-work/r62-book: the data's move in a power cut (R8)
+
+- **What it is.** `tools/rewrite/power-cut.sh` (its reader of traces is `power_cut.py`), `neue-store/tests/power_cut.rs` (the steps, and what each disk must
+  come to) and Kotlin's `PowerCutTest`. The counts are in `docs/rust/R8.md`, "A power cut, and a full disk".
+- **How it is held to the truth.** The trace is played into a disk in memory, and what that ends with must be the real folder, byte for byte. With
+  the mends taken out it finds 3,515 lost disks; with them none.
+- **Mended**: `adopt::settled` (many files at once, every folder on the way), `names_settled` in `neue-profile` behind every write, name and
+  removal, `put_in_place` waits for the bytes it names, and a kept copy with no sums is not taken for a whole one.
+- **`rust-power-cut.yml` runs it, by hand only.** It has not run yet: the lead turns it on.
+
+For `BUGS.md`:
+
+| | What | Where | State |
+| --- | --- | --- | --- |
+| B800 | A cut in the seconds after the first start could leave the kept copy with its name and not its files, and no later start made another | `adopt.rs` | Mended |
+| B801 | The name of the kept copy, and of what a way back set aside, was not waited for | `adopt.rs` | Mended |
+| B802 | A picture, a seminar's sound or a course's pictures gathered in parts got their name before their bytes were on the disk; and no folder was waited for after a write | `neue-profile/src/lib.rs`, `put_in_place` | Mended |
+| B803 | On the way back, what was agreed with sync since could stand beside the older library, or a removed journal be played into it, on a disk that keeps names in no order | `adopt.rs` | Mended |
+| B804 | A kept copy whose `sums.txt` was gone was taken for whole by a later start, and never goes back | `adopt.rs`, `move_attacks.rs` | Mended |
+| B805 | On a Mac, SQLite's own waiting stops at the drive's memory. `fullfsync` is on now; read, not tried | `neue-store/src/lib.rs` | Mended |
+| B806 | The Mac update script gave the new app its name with nothing waited for, and between its two `mv`s there is no app under that name | `mac_install.rs`, `MacInstall.kt` | Mended in Rust (`sync` before and after, held by `neue-operator/tests/mac_script.rs`; the lane takes our lines out, `as_kotlin_writes`). The moment between the `mv`s stays, both apps beside it. Open in Kotlin, by the lead's word |
+
 # rust-work/r62-book: Ai in the Lounge's rooms (L5)
 
 - **Where it lives.** `neue-pages/src/lounge/speaker.rs`: the sessions (a seat's, the room's conversation, one player's own), each

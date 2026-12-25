@@ -125,8 +125,4 @@ private fun IssueRows(state: DeckBuilderState, neue: NeueState, rows: List<DeckI
 }
 
 /** Deletes a group, frees its cards, and offers the way back. */
-fun deleteGroup(state: DeckBuilderState, id: String) {
-    val name = state.groups.byId(id)?.name
-    state.updateGroups { it.remove(id) }
-    state.showToast("Deleted ${name?.ifBlank { null } ?: "the group"}. Its cards stay in the deck", undo = state::undo)
-}
+fun deleteGroup(state: DeckBuilderState, id: String) = state.deleteGroup(id)

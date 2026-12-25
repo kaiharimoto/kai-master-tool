@@ -15,7 +15,7 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "46ff98ddf7db0407c06c51368552aa8739d936a76b35787f08f43edbc168a75d"),
+    ("tools (policy, mod)", "AiHost.kt", "40c994ffc01f65e04b8f48bfd4cce48193ec940fc00ea21b88ac1a515eb54363"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
@@ -47,7 +47,7 @@ const PINS: &[(&str, &str, &str)] = &[
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
-    ("ai::playbook_series", "PlaybookSeries.kt", "44302f3f5470e309a1c4d8b898c3f9776d8fe5566356991dbaa9011105f7b2bc"),
+    ("ai::playbook_series", "PlaybookSeries.kt", "a7ee504ee536cb98d12b2431aff34b2292eba3fe8cf4ebd57bc6947598ba53c9"),
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
@@ -79,7 +79,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory (how full it is)",
         "AiContext.kt",
-        "ef82e661babc68690a8e594384524f6b93e39628f16a9af27434d39120ce4c1e",
+        "e36e540c4d3d27b04201d3d8c864187706d5ceb9a8c0b3ba68a5a93b60352ac2",
     ),
     (
         "tools::numbers, tools::rulings, tools::outside",
@@ -97,7 +97,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::shootout, shootout::asks",
         "AiShootout.kt",
-        "deed696afe9da8d6111d322524e0b681529213454fd4c0668320759e4f89e06c",
+        "fcb9cae2f73ad506557cc6eab3f87ba1b468469a571b267def3377b5fecc8d75",
     ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),

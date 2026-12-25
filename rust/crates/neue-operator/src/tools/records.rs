@@ -18,7 +18,7 @@ use neue_core::operator::run_hours::{self, RunHours};
 use neue_core::operator::{decision_log, operator_tools as names};
 use neue_core::update::app_version::AppVersion;
 
-use super::runs::CrewRun;
+use super::runs::{CrewLog, CrewRun};
 use super::{Answer, DAY_MS, Tools, safe_id, said, trimmed};
 use crate::center::{ALIVE, BEFORE, REFUSED};
 use crate::decisions;
@@ -111,10 +111,12 @@ impl Tools {
             last: r.file.changed,
             snapshot: r.snapshot,
         };
+        // The digest tells of those that began in its hours or were over in them.
+        let counts = |log: &CrewLog| (from..=now).contains(&log.started) || log.file.changed >= from;
         let digest = DigestInput {
             from,
             to: now,
-            crews: self.crews(&files, None).into_iter().map(crew).collect(),
+            crews: self.crews(&files, None, counts).into_iter().map(crew).collect(),
             calls: calls.collect(),
             inbox: self.desk.inbox().map(|inbox| inbox.everything(now)).unwrap_or_default(),
             decisions: decisions::read(&files, decision_log::KINDS),

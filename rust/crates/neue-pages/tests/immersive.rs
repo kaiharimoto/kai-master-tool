@@ -98,7 +98,7 @@ fn the_window_is_the_page_and_comes_back_as_it_was() {
 
 #[test]
 fn a_page_scrolled_and_chosen_from_keeps_its_place_through_it() {
-    let mut window = Window::over(Form::Desk, (1920, 600), 1.0, PageId::Settings);
+    let mut window = Window::over(Form::Desk, (1920, 420), 1.0, PageId::Settings);
     window.click("settings:family:3");
     window.click("settings:family:5");
     window.click("settings:topic:17");
@@ -371,7 +371,7 @@ fn a_phone_folds_its_tabs_and_its_bar() {
 
 #[test]
 fn the_wheel_moves_nothing_that_stands_under_an_open_menu() {
-    let mut window = Window::over(Form::Desk, (1920, 600), 1.0, PageId::Settings);
+    let mut window = Window::over(Form::Desk, (1920, 420), 1.0, PageId::Settings);
     window.click("settings:family:3");
     window.click("settings:family:5");
     window.click("settings:topic:17");

@@ -4,6 +4,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -69,6 +70,20 @@ class OperatorInboxTest {
         val waiting = async { box.wait(0, 60_000) }
         box.post(OperatorInbox.CRASH, "unclean on 1.2.12", listOf("crash:1"))
         assertEquals("unclean on 1.2.12", waiting.await().single().words)
+    }
+
+    @Test
+    fun onlyWhatWasLetGoIsSaidToBe() = runTest {
+        var now = 0L
+        val box = OperatorInbox({ now })
+        assertFalse(box.missed(0))
+        // Ai's message first, then the app's own: none is gone, though the app's first is not number one.
+        box.holdTurn("c1", 7, emptyList())
+        box.post(OperatorInbox.CREW_ENDED, "crew c1 finished", listOf("crew:c1"))
+        assertFalse(box.missed(0))
+        repeat(OperatorInbox.KEEP) { now += OperatorInbox.HOUR_MS; box.post(OperatorInbox.NOTICE, "n$it") }
+        assertTrue(box.missed(0) && box.missed(1))
+        assertFalse(box.missed(2))
     }
 
     @Test

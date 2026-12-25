@@ -56,9 +56,7 @@ const MOMENT: Duration = Duration::from_millis(20);
 
 /// What the preview says of itself before Kotlin's own instructions, which are written for a server that does all of it.
 pub const PREVIEW: &str = "This is the Rust preview of Neue Master Tool, a separate app with a data folder of its own, not the \
-                           one kai uses every day. Of the tools that operate it has desk_action, desk_ai_tool, desk_set_prefs, \
-                           desk_note and desk_crew's keep and undo; crews, Heavy Swarm, the lab, updating and restarting are \
-                           not in it yet, so what is said of those below is not true of this server.\n\n";
+                           one kai uses every day.\n\n";
 
 struct Counts {
     here: DoorThrottle,

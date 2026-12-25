@@ -119,6 +119,9 @@ struct Panel<'a> {
 
 /// The panel, `width` × `height` pixels.
 pub fn draw(kit: &Kit, app: &App, (width, height): (i32, i32), place: Place) -> Node {
+    if crate::GUESTS_ALONE {
+        return Node::space();
+    }
     let kit = &kit.clone().for_words();
     let empty = AiState::default();
     let ai = app.held::<AiState>().unwrap_or(&empty);

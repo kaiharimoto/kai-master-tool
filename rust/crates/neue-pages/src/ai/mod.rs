@@ -51,10 +51,12 @@ pub mod swarm;
 mod talk;
 mod trust;
 pub mod tune;
+mod unsent;
 pub(crate) mod usage;
 pub mod video_key;
 pub(crate) mod voice;
 
 pub use state::{AiState, Standing};
 pub(crate) use state::{Cued, Guide};
+pub(crate) use talk::WORDS;
 pub use talk::{SCROLL, marked};

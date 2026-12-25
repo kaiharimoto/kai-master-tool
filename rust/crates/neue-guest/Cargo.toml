@@ -21,6 +21,7 @@ skia-safe = { workspace = true }
 unsafe_code = "deny"
 missing_docs = "warn"
 unused_must_use = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(guests_alone)'] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

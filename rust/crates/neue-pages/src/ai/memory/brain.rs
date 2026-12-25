@@ -170,16 +170,8 @@ impl Brain {
         let narrow = (width as f32) < NARROW * kit.density;
         let over = || {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
-            match &self.sleep {
-                Some(sleep) => parts.extend(sleep.draw(kit, app, writing, narrow)),
-                None => {
-                    parts.push(kit.words(
-                        "Sleep, which tidies what it knows, is not in this version yet.",
-                        false,
-                        true,
-                    ));
-                }
-            }
+            // Every window with a deck to know of has Sleep: one with no folder reads nothing here.
+            parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing, narrow)));
             parts.extend(self.added.iter().map(|words| kit.words(words, false, false)));
             parts.extend(self.supported.iter().map(|of| supported::row(kit, of)));
             parts

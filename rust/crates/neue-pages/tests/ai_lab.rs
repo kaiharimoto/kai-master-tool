@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::path::Path;
+
 use common::ai::{Made, called, open};
 use common::studies;
 use common::window::Window;
@@ -511,7 +513,7 @@ fn the_books_that_open_are_the_pair_asked_about() {
     assert!(w.says("Pair 2"));
     w.click("ai:lab:read");
     let shown = pages(&mut w);
-    assert!(shown.len() == 1 && shown[0].ends_with("lab/pick/paper-1/index.html"), "{shown:?}");
+    assert!(shown.len() == 1 && Path::new(&shown[0]).ends_with("lab/pick/paper-1/index.html"), "{shown:?}");
     // Not now asks of the same pair again, whose books still come.
     w.click("ai:lab:read");
     w.click("ai:lab:later");

@@ -74,6 +74,9 @@ pub(crate) fn node(kit: &Kit, app: &App, (from, cards, what): (&str, &[i32], &st
 
 /// A press called `name`, when it is one of these. Whether it was.
 pub(crate) fn chose(app: &mut App, name: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let Some(rest) = name.strip_prefix(WRITE) else { return false };
     let mut parts = rest.splitn(3, ':');
     let (Some(from), Some(cards), Some(what)) = (parts.next(), parts.next(), parts.next()) else { return true };
@@ -92,6 +95,9 @@ pub(crate) fn write(app: &mut App, cards: &[i32], (from, what): (&str, &str), de
 /// `go(offer, from)`: the person's Write on an offer that was shown. Whether it began: not with Ai off, with nothing to write,
 /// while Ai answers, or with no connection yet, which the panel is opened for.
 pub(crate) fn go(app: &mut App, offer: &FxOffer, from: &str) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if let Some(why) = blocked(app, offer) {
         app.note(why);
         return false;

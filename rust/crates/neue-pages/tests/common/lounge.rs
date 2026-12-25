@@ -131,7 +131,7 @@ impl Friend {
     }
 
     pub fn says(&self, wire: &LoungeWire) {
-        self.house.heard(self.id, lounge_wire::encode(wire).unwrap());
+        self.house.heard(self.id, &lounge_wire::encode(wire).unwrap());
     }
 
     /// Everything told since, and whether it was let go of.

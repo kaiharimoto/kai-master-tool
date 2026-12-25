@@ -341,6 +341,59 @@ impl Device {
     }
 }
 
+/// `NeueEffects`' `active`: a phone nobody looks at asks nothing of the place, and asks at once when somebody is back; what was
+/// saved a moment before it was put away still goes. A desk hears of the phone whatever window is before it.
+#[test]
+fn a_phone_nobody_looks_at_asks_nothing_and_a_desk_goes_on() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    phone.app().android = true;
+    for device in [&mut desk, &mut phone] {
+        device.folder(folder.path());
+        later(2_000);
+        sync::follow(device.app());
+        device.rest();
+        sync::looked_at(device.app(), false);
+    }
+    assert!(sync::wait(phone.app()).is_none(), "nothing to wake for");
+    assert!(sync::wait(desk.app()).is_some());
+    phone.window.keep("d1", "Lantern Parade", &[1], None);
+    sync::follow(phone.app());
+    later(2_000);
+    sync::follow(phone.app());
+    phone.rest();
+    later(200_000);
+    sync::follow(desk.app());
+    desk.rest();
+    assert_eq!(desk.names(), ["Lantern Parade"], "saved, sent, and heard of");
+    desk.window.keep("d2", "Second", &[2], None);
+    sync::follow(desk.app());
+    later(2_000);
+    sync::follow(desk.app());
+    desk.rest();
+    later(900_000);
+    sync::follow(phone.app());
+    assert!(!sync::running(phone.app()), "a quarter of an hour in a pocket");
+    sync::looked_at(phone.app(), true);
+    phone.rest();
+    assert_eq!(phone.names(), ["Lantern Parade", "Second"], "looked at again");
+    // What came in owes a send of its own. That gone, only the next look is left to wake for.
+    later(2_000);
+    sync::follow(phone.app());
+    phone.rest();
+    let next = sync::wait(phone.app()).expect("it looks again by itself");
+    assert!(next > Duration::from_secs(100) && next <= Duration::from_mins(3), "{next:?}");
+    desk.window.keep("d3", "Third", &[2], None);
+    sync::follow(desk.app());
+    later(2_000);
+    sync::follow(desk.app());
+    desk.rest();
+    later(180_000);
+    sync::follow(phone.app());
+    phone.rest();
+    assert_eq!(phone.names(), ["Lantern Parade", "Second", "Third"], "with nobody asking");
+}
+
 #[test]
 fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -1059,7 +1112,11 @@ fn desk_reads(device: &mut Device, kept: &[String]) {
     device.window.settled();
     assert!(device.window.says("1 / 3") && !device.window.says("Source copied."));
     assert!(device.window.why_not("recovered:back").is_some() && device.window.why_not("recovered:next").is_none());
+    let first = "ab\u{1F0A1}".repeat(750);
+    let picked = device.window.drags(&first).expect("or picked out by dragging");
+    assert!(first.starts_with(&picked) && picked.len() > 200, "as much as was in reach: {}", picked.len());
     device.window.click("recovered:next");
+    assert_eq!(device.window.copies(), None, "another page's words were never picked out");
     device.window.click("recovered:copy-page");
     device.window.settled();
     assert!(device.window.says("2 / 3") && device.window.says("Page copied."));
@@ -1552,14 +1609,17 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
 }
 
 #[test]
-fn google_drive_says_that_it_comes_and_is_signed_in_to_where_it_is_here() {
+fn google_drive_says_that_this_build_has_none_and_is_signed_in_to_where_it_is_here() {
     let made = Made::default();
     let mut desk = Device::new("Desk", &made);
     desk.settings();
-    assert_eq!(desk.window.why_not("settings:sync:place:3").as_deref(), Some("Not in this version yet"));
+    assert_eq!(
+        desk.window.why_not("settings:sync:place:3").as_deref(),
+        Some("This build cannot sign in to Google Drive. A folder or WebDAV syncs.")
+    );
     desk.app().update_settings(|settings| settings.sync.service = "gdrive".into());
     desk.window.settled();
-    assert!(desk.window.says("It comes with the finished app. A folder or WebDAV syncs now."));
+    assert!(desk.window.says("This build cannot sign in to Google Drive. A folder or WebDAV syncs."));
     assert!(!desk.window.has("settings:sync:in"));
     desk.app().update_settings(|settings| settings.sync.service = "off".into());
 
