@@ -488,10 +488,23 @@ fn completed(path: &str, came: &[u8], from: Ancestors<'_>) -> Result<Option<Vec<
     Ok(Some(text.into_bytes()))
 }
 
+/// `sent` with those of `ours` that may be empty and that its sender never knew.
+fn with_unknown(mut sent: Object, ours: &Object) -> Object {
+    for (key, beside) in synced_prefs::MAY_BE_EMPTY {
+        if sent.get(key).is_none()
+            && sent.get(beside).is_none()
+            && let Some(mine) = ours.get(key)
+        {
+            sent.put(*key, mine.clone());
+        }
+    }
+    sent
+}
+
 /// `sent` with what its sender does not know as `ours` has it. A setting that may be empty is looked at first, while it can still be
 /// told from one cleared.
 fn known_of(path: &str, whole: &Object, ours: &Object, sent: Object) -> Object {
-    let sent = if path == SETTINGS { synced_prefs::with_unknown(sent, ours) } else { sent };
+    let sent = if path == SETTINGS { with_unknown(sent, ours) } else { sent };
     filled(whole, ours, sent)
 }
 
