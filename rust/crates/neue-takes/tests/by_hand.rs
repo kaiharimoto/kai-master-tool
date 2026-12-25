@@ -42,7 +42,7 @@ fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
     // The program takes a second or two to begin on a Mac that has not run it before: a take begins with the camera on show.
     let asked = Instant::now();
     while camera.picture().is_none() {
-        assert!(asked.elapsed() < Duration::from_secs(60), "no picture came: {:?}", camera.error());
+        assert!(asked.elapsed() < Duration::from_mins(1), "no picture came: {:?}", camera.error());
         std::thread::sleep(Duration::from_millis(5));
     }
     let file = dir.path().join("camera.frames");
