@@ -755,6 +755,25 @@ fn the_app_closed_after_an_answer_has_kept_it() {
     }
 }
 
+/// A conversation long in the writing is on the disk once the app has closed: its process ends right after.
+#[test]
+fn the_app_closed_waits_for_a_slow_save() {
+    let models = Models::serve(evening());
+    let folder = DataRoot::scratch().expect("a folder");
+    let mut app = App::opens(folder.root(), &models.at);
+    app.says("How many lanterns?");
+    let mut long = app.answered();
+    app.until("it is kept", |app| app.kept().contains(&long).then_some(()));
+    long.turns.push(ChatTurn::assistant(&"lantern ".repeat(4_000_000), 1));
+    let talks = app.runs.window().talks.clone();
+    talks.save(&long);
+    assert!(!talks.settle_within(Duration::ZERO), "it takes its time");
+    app.closes();
+    assert!(talks.settle_within(Duration::ZERO), "nothing is on its way any more");
+    let kept = folder.root().read(&format!("ai/sessions/{}.json", long.id)).expect("read");
+    assert!(kept.len() > 32_000_000, "{}", kept.len());
+}
+
 /// The app closed while Ai answers: the question stands, what waited behind it is in the box again, and neither is told twice.
 #[test]
 fn the_app_closed_in_an_answer_keeps_what_waited() {
