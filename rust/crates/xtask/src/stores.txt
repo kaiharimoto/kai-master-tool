@@ -287,7 +287,7 @@ lounge/members.json, decks/ | Who has played at the Lounge, and the decks they l
   neue/lounge/LoungeSpending.kt : ai-spend.json
   core/operator/OperatorFiles.kt : members.json
 recovered/*.ydkx | A deck nobody had saved, as the app closed or started again | opened | neue-host/src/guard.rs :: RECOVERED
-  neue/perf/MemoryGuardRunner.kt : @"recovered"
+  neue/perf/MemoryGuardRunner.kt : *.ydkx @"recovered"
 
 banlists/*.json | Banlists by date, and where cards were printed | opened | neue-pages/src/banlists.rs :: "banlists"
   core/cards/RegionCheck.kt : regions.json
