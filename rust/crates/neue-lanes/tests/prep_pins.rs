@@ -588,7 +588,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "field",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/field/FieldCache.kt",
         &[
-            "withContext(Dispatchers.IO) { File(dir, FieldArchive.FOLDER).list()?.filter { !it.startsWith(\".\") }?.sorted().orEmpty() }",
+            "suspend fun archived(): List<String> = withContext(Dispatchers.IO) { File(dir, FieldArchive.FOLDER).list()?.filter { !it.startsWith(\".\") }.orEmpty().sorted() }",
             "archive(read?.let { FieldArchive.whole(s, it) } ?: s)",
             "YgoProDeckDecks(HttpClientFactory.create(), userAgent = \"NeueMasterTool/${Platform.version}\", clock = System::currentTimeMillis)",
             "problem = if (read.problems.isNotEmpty()) \"YGOPRODeck could not be read: ${read.problems.first()}\" else \"No ${format.name} results at tier $tier+ in the last $days days.\"",
