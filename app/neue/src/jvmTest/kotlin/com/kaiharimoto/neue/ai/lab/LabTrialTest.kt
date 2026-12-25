@@ -36,9 +36,13 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.operator.Operated
 import com.kaiharimoto.neue.operator.OperatorLab
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -53,6 +57,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -204,6 +209,66 @@ class LabTrialTest {
         assertNull(labs.operatorVerdict(plan.id, second.pair, 2, "right", "tie", ""))
         assertNull(labs.operatorNext(plan.id))
         assertTrue(labs.reading(plan.id)!!.judges.any { it.judge == LabJudge.OPERATOR })
+    }
+
+    /** A model asked, which lets go of a stopped run only when it is told to. */
+    private class Holding : ModelBackend {
+        override val runsOwnLoop = false
+        val asked = AtomicInteger()
+        val letGo = CompletableDeferred<Unit>()
+        override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+            asked.incrementAndGet()
+            withContext(NonCancellable) { letGo.await() }
+        }
+    }
+
+    /** B1142: a trial started again right after Stop began a second run in the folder the stopped one was still writing. */
+    @Test
+    fun aStoppedTrialIsNotStartedAgainBeforeItsRunIsWritten() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+        seeded(h, deckId)
+        val model = Holding()
+        val labs = Labs(h, Files.createTempDirectory("lab").toFile(), make = { _, _ -> model }, close = {})
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""").getOrThrow()
+        withContext(Dispatchers.Main) { labs.make(TrialPlan("st-1", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A")) }.getOrThrow()
+        assertNull(withContext(Dispatchers.Main) { labs.start("st-1") })
+        withTimeout(60_000) { while (model.asked.get() == 0) delay(10) }
+        val again = withContext(Dispatchers.Main) {
+            labs.stop()
+            labs.start("st-1")
+        }
+        delay(300)
+        assertEquals(1, model.asked.get(), "one run at a time")
+        assertTrue("still being written" in again.orEmpty(), again)
+        assertTrue(labs.busyRunning)
+        model.letGo.complete(Unit)
+        withTimeout(60_000) { while (labs.busyRunning) delay(10) }
+        val (run, measures) = labs.runs("st-1").single()
+        assertEquals(RunRecord.STOPPED, run.end)
+        assertNotNull(measures, "written whole by the time another may start")
+        assertNull(withContext(Dispatchers.Main) { labs.start("st-1") })
+        withTimeout(60_000) { while (labs.busyRunning) delay(10) }
+    }
+
+    /** Two starts at once, while the first still asks what else is at work: one of them begins. */
+    @Test
+    fun oneOfTwoStartsAtOnceBegins() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) {
+            h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, heavySwarm = true), lab = it.lab.copy(allowed = true)) }
+            h.swarm
+        }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""").getOrThrow()
+        withContext(Dispatchers.Main) { labs.make(TrialPlan("st-2", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A")) }.getOrThrow()
+        val said = withContext(Dispatchers.Main) { listOf(async { labs.start("st-2") }, async { labs.start("st-2") }).awaitAll() }
+        assertEquals(1, said.count { it == null }, said.toString())
+        withTimeout(60_000) { while (labs.busyRunning) delay(50) }
+        assertEquals(2, labs.runs("st-2").size)
     }
 
     @Test

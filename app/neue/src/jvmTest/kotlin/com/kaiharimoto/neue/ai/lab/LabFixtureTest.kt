@@ -137,8 +137,6 @@ class LabFixtureTest {
                         }
                         at = -1
                         settle { !labs.busyRunning }
-                        // One stopped is still writing what it has.
-                        settle { step["does"] == null || labs.runs(step.str("start")).all { it.second != null } }
                     }
                     note(step.keys.first(), "said" to (said?.let(::text) ?: JsonNull), "last" to text(labs.said))
                 }
