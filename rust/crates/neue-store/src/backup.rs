@@ -7,7 +7,7 @@
 //! the line that pauses it already in it, and first of its files, so that a restore cut off anywhere never leaves one that runs.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::ai::course::course;
@@ -49,8 +49,10 @@ impl Backup {
 /// Why a file is not a backup the preview can read.
 #[derive(Debug)]
 pub enum ReadError {
-    /// Not a zip, or a zip that does not read.
+    /// What is in it does not read: it is damaged.
     Zip(String),
+    /// It holds far more than a file of its size should (`BackupRoom.TOO_MUCH`).
+    TooMuch,
     /// A zip with no manifest that reads: "That file is not a Neue Master Tool backup".
     NotABackup,
 }
@@ -76,8 +78,6 @@ impl Room {
     const WHOLE: u64 = 8 * 1024 * 1024 * 1024;
     /// `ENTRIES`: the most entries one may have.
     const ENTRIES: usize = 500_000;
-    /// `TOO_MUCH`.
-    const TOO_MUCH: &str = "it holds far more than a file of its size should";
 
     fn of(size: usize) -> Self {
         let left = (size as u64).saturating_mul(Self::GROWS).saturating_add(Self::SPARE).min(Self::WHOLE);
@@ -91,22 +91,41 @@ impl Room {
 
     /// `take(bytes)`: an entry of `bytes` taken in, or that it does not fit.
     fn take(&mut self, bytes: usize) -> Result<(), ReadError> {
-        let too_much = || ReadError::Zip(Self::TOO_MUCH.to_string());
-        self.entries = self.entries.checked_sub(1).ok_or_else(too_much)?;
+        self.entries = self.entries.checked_sub(1).ok_or(ReadError::TooMuch)?;
         if bytes as u64 > self.next() {
-            return Err(too_much());
+            return Err(ReadError::TooMuch);
         }
         self.left -= bytes as u64;
         Ok(())
     }
 }
 
-/// `BackupCenter.unzip` and its manifest: a key given twice keeps its first place and its last bytes. A file whose
-/// contents are out of all proportion to it is refused as they are read.
+/// The entries of a backup as they are met: a key given twice keeps its first place and its last bytes.
+#[derive(Default)]
+struct Entries {
+    all: Vec<(String, Vec<u8>)>,
+    places: HashMap<String, usize>,
+}
+
+impl Entries {
+    fn met(&mut self, name: String, data: Vec<u8>) {
+        if let Some(place) = self.places.get(&name) {
+            self.all[*place].1 = data;
+        } else {
+            self.places.insert(name.clone(), self.all.len());
+            self.all.push((name, data));
+        }
+    }
+}
+
+/// `BackupCenter.unzip` and its manifest. A file whose contents are out of all proportion to it is refused as they are read.
+///
+/// The zip's own list of its entries is what is read by; where it does not read, as in a file cut short at its end, the entries
+/// themselves are walked from the first, each held to what is said of it as ever ([`walked`]).
 ///
 /// # Errors
 ///
-/// Not a zip, an entry that does not read, contents out of proportion, or no manifest that reads.
+/// An entry that does not read, contents out of proportion, or no manifest that reads.
 pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
     read_within(bytes, Room::of(bytes.len()))
 }
@@ -114,25 +133,22 @@ pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
 /// [`read`], with `room` for all that is in it together.
 fn read_within(bytes: &[u8], mut room: Room) -> Result<Backup, ReadError> {
     let zip_error = |e: zip::result::ZipError| ReadError::Zip(e.to_string());
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_error)?;
-    let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut places: HashMap<String, usize> = HashMap::new();
-    for i in 0..archive.len() {
-        let file = archive.by_index(i).map_err(zip_error)?;
-        let (folder, name) = (file.is_dir(), file.name().map_err(zip_error)?.into_owned());
-        let mut data = Vec::new();
-        file.take(room.next() + 1).read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
-        room.take(data.len())?;
-        if folder {
-            continue;
+    let mut entries = Entries::default();
+    if let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(bytes)) {
+        for i in 0..archive.len() {
+            let file = archive.by_index(i).map_err(zip_error)?;
+            let (folder, name) = (file.is_dir(), file.name().map_err(zip_error)?.into_owned());
+            let mut data = Vec::new();
+            file.take(room.next() + 1).read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
+            room.take(data.len())?;
+            if !folder {
+                entries.met(name, data);
+            }
         }
-        if let Some(place) = places.get(&name) {
-            entries[*place].1 = data;
-        } else {
-            places.insert(name.clone(), entries.len());
-            entries.push((name, data));
-        }
+    } else {
+        walked(bytes, &mut room, &mut |name, data| entries.met(name, data))?;
     }
+    let entries = entries.all;
     let manifest = entries
         .iter()
         .find(|(n, _)| n == backup::MANIFEST)
@@ -142,17 +158,110 @@ fn read_within(bytes: &[u8], mut room: Room) -> Result<Backup, ReadError> {
     Ok(Backup { manifest, entries })
 }
 
+/// Every entry of a zip handed to `met` from the first on, by what stands before and after each and not by the list at the end, as
+/// Kotlin's `ZipInputStream` reads one: until something else than an entry stands there. A folder is passed over.
+///
+/// # Errors
+///
+/// An entry that is cut off, is packed in a way no backup is, or is not of the length and sum that are said of it; or contents
+/// out of proportion.
+fn walked(bytes: &[u8], room: &mut Room, met: &mut dyn FnMut(String, Vec<u8>)) -> Result<(), ReadError> {
+    let damaged = |what: &str| ReadError::Zip(what.to_string());
+    let cut = || damaged("an entry is cut off");
+    let number = |at: usize| -> Option<u32> {
+        bytes.get(at..at + 4).and_then(|four| four.try_into().ok()).map(u32::from_le_bytes)
+    };
+    let short = |at: usize| -> Option<usize> {
+        bytes.get(at..at + 2).and_then(|two| two.try_into().ok()).map(u16::from_le_bytes).map(usize::from)
+    };
+    let mut at = 0;
+    while number(at) == Some(ENTRY) && bytes.len() >= at + HEAD {
+        let field = |by: usize| short(at + by).ok_or_else(cut);
+        let whole = |by: usize| number(at + by).ok_or_else(cut);
+        let (flags, method) = (field(6)?, field(8)?);
+        let mut said = [whole(14)?, whole(18)?, whole(22)?];
+        let name_ends = at + HEAD + field(26)?;
+        let name = std::str::from_utf8(bytes.get(at + HEAD..name_ends).ok_or_else(cut)?);
+        let name = name.map_err(|_| damaged("an entry's name does not read"))?.to_string();
+        let start = name_ends + field(28)?;
+        let rest = bytes.get(start..).ok_or_else(cut)?;
+        let after = flags & SAID_AFTER != 0;
+        if flags & LOCKED != 0 || method != STORED && method != DEFLATED || method == STORED && after {
+            return Err(damaged("an entry is packed in a way no backup is"));
+        }
+        let mut data = Vec::new();
+        let packed = if method == STORED {
+            let kept = rest.get(..said[1] as usize).ok_or_else(cut)?;
+            kept.take(room.next() + 1).read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
+            kept.len()
+        } else {
+            let mut unpacked = flate2::bufread::DeflateDecoder::new(rest);
+            let read = unpacked.by_ref().take(room.next() + 1).read_to_end(&mut data);
+            read.map_err(|e| ReadError::Zip(e.to_string()))?;
+            usize::try_from(unpacked.total_in()).map_err(|_| cut())?
+        };
+        room.take(data.len())?;
+        at = start + packed;
+        if after {
+            // Its own mark may stand before the three, or not.
+            at += if number(at) == Some(AFTER) { 4 } else { 0 };
+            for (i, one) in said.iter_mut().enumerate() {
+                *one = number(at + 4 * i).ok_or_else(cut)?;
+            }
+            at += 12;
+        }
+        let mut sum = flate2::Crc::new();
+        sum.update(&data);
+        let is = [Some(sum.sum()), u32::try_from(packed).ok(), u32::try_from(data.len()).ok()];
+        if is != said.map(Some) {
+            return Err(damaged("an entry is not what is said of it"));
+        }
+        if !name.ends_with('/') {
+            met(name, data);
+        }
+    }
+    Ok(())
+}
+
+/// What an entry of a zip begins with, how long what is said before its name is, and what may stand before what is said after it.
+const ENTRY: u32 = 0x0403_4b50;
+const HEAD: usize = 30;
+const AFTER: u32 = 0x0807_4b50;
+/// An entry's flags: it asks for a password; its length and sum are said after it, as Kotlin's `ZipOutputStream` does.
+const LOCKED: usize = 1;
+const SAID_AFTER: usize = 1 << 3;
+/// The two ways an entry of a backup is packed.
+const STORED: usize = 0;
+const DEFLATED: usize = 8;
+
 /// `MANIFEST_MOST`: a manifest is a few lines.
 const MANIFEST_MOST: u64 = 1024 * 1024;
 
 /// The manifest of the backup in `file`, found by the zip's own list of its entries, so nothing else of it is read
-/// (`BackupCenter.readManifest`); none for a file that is not one.
+/// (`BackupCenter.readManifest`), and by walking them where that does not read; none for a file that is not one.
 #[must_use]
-pub fn manifest_in(file: impl std::io::Read + std::io::Seek) -> Option<BackupManifest> {
-    let mut archive = zip::ZipArchive::new(file).ok()?;
-    let mut text = String::new();
-    archive.by_name(backup::MANIFEST).ok()?.take(MANIFEST_MOST).read_to_string(&mut text).ok()?;
-    backup::manifest(&text)
+pub fn manifest_in(mut file: impl std::io::Read + std::io::Seek) -> Option<BackupManifest> {
+    if let Ok(mut archive) = zip::ZipArchive::new(&mut file) {
+        let mut text = String::new();
+        archive.by_name(backup::MANIFEST).ok()?.take(MANIFEST_MOST).read_to_string(&mut text).ok()?;
+        return backup::manifest(&text);
+    }
+    file.rewind().ok()?;
+    let mut bytes = Vec::new();
+    // Not all of a file that is no zip at all.
+    file.by_ref().take(4).read_to_end(&mut bytes).ok()?;
+    if bytes != ENTRY.to_le_bytes() {
+        return None;
+    }
+    file.read_to_end(&mut bytes).ok()?;
+    let mut found = None;
+    walked(&bytes, &mut Room::of(bytes.len()), &mut |name, data| {
+        if name == backup::MANIFEST {
+            found = Some(data);
+        }
+    })
+    .ok()?;
+    backup::manifest(text(&found?)?)
 }
 
 /// What a restore put back, and what it left, by name.
@@ -166,13 +275,43 @@ pub struct Restored {
     pub settings: Vec<String>,
     /// What was left, each with why.
     pub left: Vec<(String, String)>,
+    /// Whether it stopped before its end, there being no room on the disk for more.
+    pub full: bool,
 }
 
 impl Restored {
-    /// How many decks of the backup were left.
+    /// How many decks of the backup were left since they, or the ones here, do not read.
     #[must_use]
     pub fn decks_left(&self) -> usize {
-        self.left.iter().filter(|(name, _)| paths::route(name) == paths::Route::Deck).count()
+        self.left.iter().filter(|(name, why)| paths::route(name) == paths::Route::Deck && why != UNWRITTEN).count()
+    }
+
+    /// The files left since this system has none of their names.
+    #[must_use]
+    pub fn unnamed(&self) -> Vec<&str> {
+        self.left.iter().filter(|(_, why)| why == UNNAMED).map(|(name, _)| name.as_str()).collect()
+    }
+
+    /// The files left since the disk has one file for each and another here.
+    #[must_use]
+    pub fn folded(&self) -> Vec<&str> {
+        self.left.iter().filter(|(_, why)| why == FOLDED).map(|(name, _)| name.as_str()).collect()
+    }
+
+    /// What could not be written: what else is here in its place, or what the system said.
+    #[must_use]
+    pub fn unwritten(&self) -> Vec<&str> {
+        let not = |why: &str| why == UNWRITTEN || why == TAKEN;
+        self.left.iter().filter(|(_, why)| not(why)).map(|(name, _)| name.as_str()).collect()
+    }
+
+    /// `name` could not be written: it is left out and the rest comes back, but with no room for it there is none for the rest either.
+    fn refused(&mut self, name: &str, full: bool) {
+        if full {
+            self.full = true;
+        } else {
+            self.left.push((name.to_string(), UNWRITTEN.to_string()));
+        }
     }
 }
 
@@ -181,8 +320,20 @@ impl Restored {
 pub enum RestoreError {
     /// SQLite failed.
     Sqlite(rusqlite::Error),
-    /// The wall refused a file.
-    Wall(Refusal),
+}
+
+impl RestoreError {
+    /// Whether the disk had no room.
+    #[must_use]
+    pub fn is_full(&self) -> bool {
+        let Self::Sqlite(why) = self;
+        no_room(why)
+    }
+}
+
+/// Whether SQLite says the disk has no room.
+fn no_room(why: &rusqlite::Error) -> bool {
+    why.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull)
 }
 
 impl From<rusqlite::Error> for RestoreError {
@@ -314,26 +465,15 @@ fn in_the_way(root: &DataRoot, name: &str, windows: bool, names: &Names) -> Opti
     }
     let is = |path: &str, dir: bool| root.file_path(path).is_ok_and(|at| if dir { at.is_dir() } else { at.is_file() });
     let taken = is(name, true) || name.match_indices('/').any(|(at, _)| is(&name[..at], false));
-    taken.then_some("something else of its name is here")
-}
-
-/// Why one was that is here and could not be replaced: another program has it open, and it is as it was (B1085).
-pub const HELD: &str = "the file here could not be replaced";
-
-/// `put`, and whether it is there now: one that is held is left out and said, and the rest comes back.
-fn put_or_leave(root: &DataRoot, name: &str, data: &[u8], done: &mut Restored) -> Result<bool, RestoreError> {
-    match put(root, name, data) {
-        Ok(()) => Ok(true),
-        Err(Refusal::Held { .. }) => {
-            done.left.push((name.to_string(), HELD.to_string()));
-            Ok(false)
-        }
-        Err(why) => Err(RestoreError::Wall(why)),
-    }
+    taken.then_some(TAKEN)
 }
 
 /// Why a file was left out ([`Restored::left`]) that this system has none of the name of.
 pub const UNNAMED: &str = "this system has no files of its name";
+/// Why one was that something else stands in the place of.
+const TAKEN: &str = "something else of its name is here";
+/// Why one was that the system did not write.
+const UNWRITTEN: &str = "it could not be written";
 
 /// Why one was that would have been written over another, whose name this disk takes for its own.
 pub const FOLDED: &str = "a file here differs from it only in capitals";
@@ -344,70 +484,84 @@ pub const FOLDED: &str = "a file here differs from it only in capitals";
 ///
 /// # Errors
 ///
-/// SQLite fails, or the wall refuses a file (which [`paths::safe`] passed).
+/// SQLite fails as a settings document is saved.
 pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Result<Restored, RestoreError> {
-    let mut done = restore_work(connection, root, backup, now)?;
-    restore_settings(connection, backup, &mut done)?;
+    let mut done = restore_work(connection, root, backup, now);
+    if !done.full {
+        restore_settings(connection, backup, &mut done)?;
+    }
     Ok(done)
 }
 
-/// The first half of [`restore`]: the decks and the files, which nothing but the library and the folder holds.
-///
-/// # Errors
-///
-/// SQLite fails, or the wall refuses a file (which [`paths::safe`] passed).
-pub fn restore_work(
-    connection: &Connection,
-    root: &DataRoot,
-    backup: &Backup,
-    now: i64,
-) -> Result<Restored, RestoreError> {
-    work_on(connection, root, backup, now, cfg!(windows), &Names::default())
+/// The first half of [`restore`]: the decks and the files, which nothing but the library and the folder holds. What cannot be
+/// written is left and said; where the disk is full it stops there ([`Restored::full`]).
+#[must_use]
+pub fn restore_work(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Restored {
+    let puts: Puts<'_> = &mut |name, data| put(root, name, data);
+    work_on(connection, root, backup, now, System { windows: cfg!(windows), names: &Names::default(), puts })
 }
 
-/// [`restore_work`] by the names Windows has files of, or not.
-fn work_on(
-    connection: &Connection,
-    root: &DataRoot,
-    backup: &Backup,
-    now: i64,
+/// What writes a file of a restore: a test's disk is full when it says so.
+type Puts<'a> = &'a mut dyn FnMut(&str, &[u8]) -> Result<(), Refusal>;
+
+/// What a restore goes by of the system it is on, which a test makes up: whether files are named by Windows' rules, the names
+/// the disk has, and what writes one.
+struct System<'a> {
     windows: bool,
-    names: &Names,
-) -> Result<Restored, RestoreError> {
+    names: &'a Names,
+    puts: Puts<'a>,
+}
+
+/// [`restore_work`] on `system`.
+fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, mut system: System<'_>) -> Restored {
     let mut done = Restored::default();
-    put_logs(root, backup, now, windows, names, &mut done)?;
+    let unpaused = put_logs(root, backup, now, &mut system, &mut done);
     for (name, data) in backup.entries() {
+        if done.full {
+            break;
+        }
         let route = paths::route(name);
         let file = matches!(route, paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign);
-        if let Some(why) = file.then(|| in_the_way(root, name, windows, names)).flatten() {
+        if let Some(why) = file.then(|| in_the_way(root, name, system.windows, system.names)).flatten() {
             done.left.push((name.to_string(), why.to_string()));
             continue;
         }
         match route {
-            paths::Route::Deck => match text(data).and_then(backup::deck) {
-                Some(deck) if save_deck(connection, &deck, now)? => done.decks += 1,
-                Some(_) => {
+            paths::Route::Deck => match text(data).and_then(backup::deck).map(|deck| save_deck(connection, &deck, now))
+            {
+                Some(Ok(true)) => done.decks += 1,
+                Some(Ok(false)) => {
                     done.left
                         .push((name.to_string(), "its groups, or those of the deck here, do not read".to_string()));
                 }
+                Some(Err(why)) => done.refused(name, no_room(&why)),
                 None => done.left.push((name.to_string(), "not a deck".to_string())),
             },
-            paths::Route::Ai | paths::Route::File => {
-                let there = put_or_leave(root, name, &as_put_back(name, data), &mut done)?;
-                names.made(name);
-                done.files += usize::from(there);
-            }
             // Its log went first.
             paths::Route::AiCampaign if log_of(name).is_some() => {}
-            paths::Route::AiCampaign => {
-                let there = put_or_leave(root, name, data, &mut done)?;
-                names.made(name);
-                done.files += usize::from(there);
+            paths::Route::AiCampaign if campaign_of(name).is_some_and(|id| unpaused.contains(id)) => {
+                done.refused(name, false);
+            }
+            paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign => {
+                let data =
+                    if route == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) };
+                match (system.puts)(name, &data) {
+                    Ok(()) => {
+                        system.names.made(name);
+                        done.files += 1;
+                    }
+                    Err(why) => done.refused(name, why.is_full()),
+                }
             }
             paths::Route::None => {}
         }
     }
-    Ok(done)
+    done
+}
+
+/// The campaign's folder the entry `name` of a backup is in.
+fn campaign_of(name: &str) -> Option<&str> {
+    name.strip_prefix("ai/")?.strip_prefix(swarm_paths::ROOT)?.strip_prefix('/')?.split('/').next()
 }
 
 /// The campaign whose log the entry `name` of a backup is.
@@ -416,15 +570,16 @@ fn log_of(name: &str) -> Option<&str> {
 }
 
 /// The logs of a backup's Heavy Swarm campaigns put back, each waiting, paused, for the person's Go on
-/// (`SwarmFiles.pauseRestored`). One that came without its log, and has none here, is given one that says no more than that.
-fn put_logs(
+/// (`SwarmFiles.paused`). One that came without its log, and has none here, is given one that says no more than that. Those whose
+/// log was not put back are told: nothing else of them may be either, for one with no pause in its log runs, and spends.
+fn put_logs<'a>(
     root: &DataRoot,
-    backup: &Backup,
+    backup: &'a Backup,
     now: i64,
-    windows: bool,
-    names: &Names,
+    system: &mut System<'_>,
     done: &mut Restored,
-) -> Result<(), RestoreError> {
+) -> HashSet<&'a str> {
+    let mut unpaused = HashSet::new();
     let campaigns = |name: &str| paths::route(name) == paths::Route::AiCampaign;
     for (name, data) in backup.entries().filter(|(name, _)| campaigns(name)) {
         let own = log_of(name).is_some();
@@ -432,36 +587,45 @@ fn put_logs(
         if !own && !name.ends_with("/campaign.json") {
             continue;
         }
-        let Some(id) = name.split('/').nth(2) else { continue };
+        let Some(id) = campaign_of(name) else { continue };
         let log = format!("ai/{}/{id}/log.jsonl", swarm_paths::ROOT);
         if !own && (backup.get(&log).is_some() || root.read(&log).is_ok()) {
             continue;
         }
         // It is said where the rest are put back.
-        if in_the_way(root, &log, windows, names).is_some() {
+        if in_the_way(root, &log, system.windows, system.names).is_some() {
+            unpaused.insert(id);
             continue;
         }
+        if done.full {
+            break;
+        }
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
-        match campaign_log::paused(&was, now, campaign_log::RESTORED) {
-            Ok(text) => {
-                let there = put_or_leave(root, &log, text.as_bytes(), done)?;
-                names.made(&log);
-                done.files += usize::from(own && there);
+        let text = campaign_log::paused(&was, now, campaign_log::RESTORED).map_err(|_| false);
+        // Whether for want of room, where it was not.
+        let written = text.and_then(|text| (system.puts)(&log, text.as_bytes()).map_err(|why| why.is_full()));
+        match written {
+            Ok(()) => {
+                system.names.made(&log);
+                done.files += usize::from(own);
             }
-            Err(why) => done.left.push((name.to_string(), format!("its campaign could not be paused: {}", why.what))),
+            Err(full) => {
+                unpaused.insert(id);
+                done.refused(&log, full);
+            }
         }
     }
-    Ok(())
+    unpaused
 }
 
 /// Whether it was saved: not over a deck here whose groups do not read, which would be lost, nor where its own cannot be kept.
-fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<bool, RestoreError> {
+fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<bool, rusqlite::Error> {
     let ids = |v: &[i32]| v.iter().copied().map(CardId).collect::<Vec<_>>();
     let cards = Deck { main: ids(&deck.main), extra: ids(&deck.extra), side: ids(&deck.side) };
     match decks::save(connection, &deck.id, &deck.name, &cards, deck.extended.as_ref(), &deck.notes, now) {
         Ok(_) => Ok(true),
         Err(decks::SaveError::Payload(_) | decks::SaveError::Unreadable) => Ok(false),
-        Err(decks::SaveError::Sqlite(e)) => Err(RestoreError::Sqlite(e)),
+        Err(decks::SaveError::Sqlite(e)) => Err(e),
     }
 }
 
@@ -545,6 +709,29 @@ pub enum WriteError {
     Encoding(Failure),
     /// The zip did not write.
     Zip(String),
+}
+
+impl std::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sqlite(why) => write!(f, "{why}"),
+            Self::Wall(why) => write!(f, "{why}"),
+            Self::Encoding(why) => write!(f, "{}", why.what),
+            Self::Zip(why) => write!(f, "{why}"),
+        }
+    }
+}
+
+impl WriteError {
+    /// Whether the disk had no room.
+    #[must_use]
+    pub fn is_full(&self) -> bool {
+        match self {
+            Self::Sqlite(why) => no_room(why),
+            Self::Wall(why) => why.is_full(),
+            Self::Encoding(_) | Self::Zip(_) => false,
+        }
+    }
 }
 
 impl From<rusqlite::Error> for WriteError {
@@ -880,7 +1067,8 @@ mod tests {
             }
             let dir = tempfile::tempdir().expect("a temporary folder");
             let (connection, root) = store(dir.path());
-            let done = work_on(&connection, &root, &backup, 900, windows, &Names::default()).expect("restored");
+            let puts: Puts<'_> = &mut |name, data| put(&root, name, data);
+            let done = work_on(&connection, &root, &backup, 900, System { windows, names: &Names::default(), puts });
             assert_eq!(root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             assert_eq!(left, if windows { odd.map(|name| (name, UNNAMED)).to_vec() } else { Vec::new() });
@@ -905,7 +1093,9 @@ mod tests {
             let dir = tempfile::tempdir().expect("a temporary folder");
             let (connection, root) = store(dir.path());
             put(&root, &format!("{at}/Here.md"), b"written since").expect("written");
-            let done = work_on(&connection, &root, &backup, 900, false, &Names::new(folds)).expect("restored");
+            let puts: Puts<'_> = &mut |name, data| put(&root, name, data);
+            let done =
+                work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::new(folds), puts });
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             let second = [("world/w1/files/notes.md", FOLDED), ("world/w1/files/here.md", FOLDED)];
             assert_eq!(left, if folds { second.to_vec() } else { Vec::new() });
@@ -918,21 +1108,91 @@ mod tests {
         }
     }
 
-    /// B1085: a file here that cannot be replaced stopped the restore: nothing after it came back, nor the settings.
+    /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.
     #[test]
-    fn a_file_that_is_held_is_left_out_and_said() {
+    fn a_full_disk_stops_a_restore_and_its_campaigns_wait_already() {
         let dir = tempfile::tempdir().expect("a temporary folder");
-        let (_connection, root) = store(dir.path());
-        // What no system puts a file over.
-        root.create_dir("ai/a.md/in it").expect("made");
-        let mut done = Restored::default();
-        assert!(!put_or_leave(&root, "ai/a.md", b"from the backup", &mut done).expect("it goes on"));
-        assert_eq!(done.left, [("ai/a.md".to_string(), HELD.to_string())]);
-        assert!(put_or_leave(&root, "ai/b.md", b"from the backup", &mut done).expect("written"));
-        assert_eq!((root.read("ai/b.md").expect("read"), done.left.len()), (b"from the backup".to_vec(), 1));
+        let (connection, root) = store(dir.path());
+        let begun = campaign_log::line(&campaign_log::entry(1, 5, campaign_log::kinds::RESUMED, "")).expect("a line");
+        let entries: [(&str, &[u8]); 6] = [
+            ("decks/d1.json", br#"{"id":"d1","name":"Before it"}"#),
+            ("ai/decks/d1.md", b"what Ai kept"),
+            ("decks/d2.json", br#"{"id":"d2","name":"After it"}"#),
+            ("ai/swarm/c1/campaign.json", b"{}"),
+            ("ai/swarm/c1/log.jsonl", begun.as_bytes()),
+            ("manifest.json", br#"{"format":1}"#),
+        ];
+        let backup = read(&zipped(&entries)).expect("one");
+        let number = if cfg!(windows) { 112 } else { 28 };
+        let full = std::io::Error::from_raw_os_error(number).to_string();
+        let mut tried = Vec::new();
+        let puts: Puts<'_> = &mut |name, data| {
+            tried.push(name.to_string());
+            let refused = || Refusal::Io { path: name.to_string(), error: full.clone() };
+            if name == "ai/decks/d1.md" { Err(refused()) } else { put(&root, name, data) }
+        };
+        let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
+        // With no room for one there is none for the next: nothing after it is tried (B1001).
+        assert_eq!(tried, ["ai/swarm/c1/log.jsonl", "ai/decks/d1.md"]);
+        assert_eq!((done.full, done.decks, done.left.len()), (true, 1, 0));
+        assert!(decks::by_id(&connection, "d2").expect("asked").is_none());
+        assert!(root.read("ai/swarm/c1/campaign.json").is_err(), "nothing after it was put back");
+        let log = root.read("ai/swarm/c1/log.jsonl").expect("its log is down");
+        let all = campaign_log::read(Some(&String::from_utf8_lossy(&log)));
+        assert_eq!(campaign_log::fold(&all, &|_| String::new()).state, campaign::PAUSED);
     }
 
-    /// The whole of it, as Windows refuses a file another program has open.
+    /// B1004: an entry read by itself is held to its length and its sum, and what is no entry ends them.
+    #[test]
+    fn entries_walked_are_the_same_and_held_to_what_is_said_of_them() {
+        let names: [(&str, &[u8]); 3] = [
+            ("ai/MEMORY.md", b"kept kept kept kept"),
+            ("ai/empty.md", b""),
+            ("manifest.json", br#"{"format":1,"decks":2}"#),
+        ];
+        // As Kotlin writes one, what is said of an entry after it; and with nothing packed.
+        let mut after = zip::ZipWriter::new_stream(Vec::new());
+        let mut stored = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        stored.add_directory("ai/", plain).expect("a folder");
+        for (name, data) in names {
+            after.start_file(name, zip::write::SimpleFileOptions::default()).expect("an entry");
+            after.write_all(data).expect("its bytes");
+            stored.start_file(name, plain).expect("an entry");
+            stored.write_all(data).expect("its bytes");
+        }
+        let after = after.finish().expect("a zip").into_inner();
+        assert_eq!(after[6] & 8, 8, "said after it");
+        for whole in [zipped(&names), after, stored.finish().expect("a zip").into_inner()] {
+            let by_list = read(&whole).expect("a backup");
+            let list = whole.windows(4).position(|at| at == b"PK\x01\x02").expect("its list");
+            for cut in [&whole[..list], &whole[..list + 20], &whole[..whole.len() - 1]] {
+                let walked = read(cut).expect("the same without its list");
+                assert!(walked.entries().eq(by_list.entries()), "in the same order");
+                assert_eq!(manifest_in(Cursor::new(cut)).as_ref(), Some(&by_list.manifest));
+            }
+            // Cut in an entry, or a byte of one changed: refused whole, never the entries before it.
+            for at in [list - 1, list - 20, 50] {
+                let refused = read(&whole[..at]);
+                // Cut in what is said before an entry it ends there, as Kotlin has it, and has no manifest.
+                assert!(matches!(refused, Err(ReadError::Zip(_))) || at == 50 && refused.is_err(), "cut at {at}");
+                assert_eq!(manifest_in(Cursor::new(&whole[..at])), None);
+            }
+            let first = whole.windows(4).position(|at| at == b"kept").unwrap_or(30 + names[0].0.len() + 2);
+            let mut hurt = whole[..list].to_vec();
+            hurt[first] ^= 0x10;
+            assert!(matches!(read(&hurt), Err(ReadError::Zip(_))));
+            // One that asks for a password.
+            let mut locked = whole[..list].to_vec();
+            locked[6] |= 1;
+            assert!(matches!(read(&locked), Err(ReadError::Zip(_))));
+            // Out of proportion, as by the list.
+            let room = Room { left: 30, entry: 10, entries: 9 };
+            assert!(matches!(read_within(&whole[..list], room), Err(ReadError::TooMuch)));
+        }
+    }
+
+    /// As Windows refuses a file another program has open: it stays, and the rest comes back (B1085).
     #[cfg(windows)]
     #[test]
     fn a_file_another_program_has_open_stays_and_the_rest_comes_back() {
@@ -950,31 +1210,47 @@ mod tests {
         ];
         let done = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 900).expect("restored");
         drop(held);
-        assert_eq!(done.left, [("world/w1/files/a.js".to_string(), HELD.to_string())]);
+        assert_eq!(done.unwritten(), ["world/w1/files/a.js"]);
         assert_eq!(root.read("world/w1/files/a.js").expect("read"), b"here");
         assert_eq!(root.read("world/w1/files/b.js").expect("read"), b"from the backup");
     }
 
-    /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.
+    /// A campaign with no log runs, and spends: one whose log could not be put back is left out whole.
     #[test]
-    fn a_campaign_waits_already_when_the_restore_stops_at_its_first_file() {
+    fn a_campaign_whose_log_is_not_put_back_is_left_out_whole() {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let (connection, root) = store(dir.path());
-        let begun = campaign_log::line(&campaign_log::entry(1, 5, campaign_log::kinds::RESUMED, "")).expect("a line");
-        // No system takes a name this long, so the disk refuses the first file that is put back.
-        let first = format!("ai/decks/{}.md", "d".repeat(300));
-        let entries: [(&str, &[u8]); 4] = [
-            (&first, b"what Ai kept"),
+        root.create_dir("ai/swarm/c3/log.jsonl").expect("in the way");
+        let entries: [(&str, &[u8]); 9] = [
             ("ai/swarm/c1/campaign.json", b"{}"),
-            ("ai/swarm/c1/log.jsonl", begun.as_bytes()),
+            ("ai/swarm/c1/journal.jsonl", b"{}"),
+            ("ai/swarm/c1/log.jsonl", b""),
+            ("ai/swarm/c2/campaign.json", b"{}"),
+            ("ai/swarm/c3/campaign.json", b"{}"),
+            ("ai/swarm/c3/log.jsonl", b""),
+            ("ai/swarm/c4/campaign.json", b"{}"),
+            ("ai/swarm/gates-d1/gates.jsonl", b"{}"),
             ("manifest.json", br#"{"format":1}"#),
         ];
-        let stopped = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 900);
-        assert!(matches!(stopped, Err(RestoreError::Wall(_))), "the restore stops there");
-        assert!(root.read("ai/swarm/c1/campaign.json").is_err(), "nothing after it was put back");
-        let log = root.read("ai/swarm/c1/log.jsonl").expect("its log is down");
-        let all = campaign_log::read(Some(&String::from_utf8_lossy(&log)));
-        assert_eq!(campaign_log::fold(&all, &|_| String::new()).state, campaign::PAUSED);
+        let backup = read(&zipped(&entries)).expect("one");
+        let puts: Puts<'_> = &mut |name, data| {
+            let refused = Refusal::Io { path: name.to_string(), error: "Access is denied. (os error 5)".into() };
+            if ["ai/swarm/c1/log.jsonl", "ai/swarm/c4/log.jsonl"].contains(&name) {
+                Err(refused)
+            } else {
+                put(&root, name, data)
+            }
+        };
+        let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
+        assert_eq!(
+            under(&dir.path().join("data/ai")),
+            ["swarm/c2/campaign.json", "swarm/c2/log.jsonl", "swarm/gates-d1/gates.jsonl"]
+        );
+        let mut left = done.unwritten();
+        left.sort_unstable();
+        let all = ["c1/campaign.json", "c1/journal.jsonl", "c1/log.jsonl", "c3/campaign.json", "c3/log.jsonl"];
+        let all = all.into_iter().chain(["c4/campaign.json", "c4/log.jsonl"]).map(|name| format!("ai/swarm/{name}"));
+        assert_eq!(left, all.collect::<Vec<_>>());
     }
 
     /// Every file under `dir`, by its path from there.
@@ -1040,7 +1316,7 @@ mod tests {
 
     #[test]
     fn a_zip_without_a_manifest_is_not_a_backup() {
-        assert!(matches!(read(b"not a zip"), Err(ReadError::Zip(_))));
+        assert!(matches!(read(b"not a zip"), Err(ReadError::NotABackup)));
         assert!(matches!(read(&zipped(&[("decks/d1.json", b"{}")])), Err(ReadError::NotABackup)));
         assert!(matches!(read(&zipped(&[("manifest.json", b"[]")])), Err(ReadError::NotABackup)));
     }
@@ -1053,8 +1329,7 @@ mod tests {
         let all = 2 * nothing.len() as u64 + manifest.len() as u64;
         let room = Room { left: all, entry: nothing.len() as u64, entries: 3 };
         assert_eq!(read_within(&bytes, room).expect("it fits to the byte").entries().count(), 3);
-        let refused =
-            |room: Room| matches!(read_within(&bytes, room), Err(ReadError::Zip(why)) if why == Room::TOO_MUCH);
+        let refused = |room: Room| matches!(read_within(&bytes, room), Err(ReadError::TooMuch));
         for left in [0, 100, nothing.len() as u64, all - 1] {
             assert!(refused(Room { left, ..room }), "{left}");
         }

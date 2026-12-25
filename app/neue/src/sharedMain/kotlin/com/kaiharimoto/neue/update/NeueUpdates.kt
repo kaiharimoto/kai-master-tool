@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.update
 
 import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -59,6 +60,19 @@ class NeueUpdates(
         private set
     /** A line for a toast, consumed once shown. */
     var message by mutableStateOf<String?>(null)
+
+    /**
+     * Everything unsaved kept, set where the system ends the app for the new version without a word: Android does it from a
+     * prompt that stands over the app, which is then never told that it is out of sight.
+     */
+    var beforeInstaller: () -> Unit = {}
+
+    /** [installer] handed on by [hand] once what is unsaved is on its way to the disk; what the person is to be told, if anything. */
+    internal fun handOn(installer: File, hand: (File) -> String? = ::handOffInstaller): String? {
+        // One that fails is no reason to keep somebody from the new version.
+        runCatching { beforeInstaller() }.onFailure { DiagnosticLog.event("before the installer: not everything was kept (${it::class.simpleName})") }
+        return hand(installer)
+    }
 
     /** Asks GitHub now and waits for the answer (Claude at your desk's `desk_update`); the title bar learns it too. */
     suspend fun checkNow(): NeueUpdateStatus {
@@ -155,7 +169,7 @@ class NeueUpdates(
                 return@launch
             }
             downloading = false
-            runCatching { handOffInstaller(file)?.let { message = it } }.onFailure { message = "Could not start the installer: ${it.message}" }
+            runCatching { handOn(file)?.let { message = it } }.onFailure { message = "Could not start the installer: ${it.message}" }
         }
     }
 

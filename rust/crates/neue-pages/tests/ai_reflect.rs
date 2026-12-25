@@ -2,7 +2,7 @@
 //! the connection it was held on; said in a note, whose Undo takes back what it wrote and nothing anyone else did.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

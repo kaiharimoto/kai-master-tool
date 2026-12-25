@@ -110,8 +110,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "present/record/DeskMedia.kt",
         &[
             "videoQuality = 3.0",
-            "val slot = (atMs * FPS + 500) / 1000",
-            "if (slot <= last) return",
+            "val slot = CameraFrames.place(atMs, last, FPS) ?: return",
             "if (failures > 30) {",
             r#""WINDOWS" -> "dshow""#,
             r#""MAC" -> "avfoundation""#,

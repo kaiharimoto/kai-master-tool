@@ -3,7 +3,7 @@
 //! Linux only: the keys are said as a desk's. `NEUE_ASKED_WRITE=1` writes it again; a line that moved is to be read against Kotlin before it is kept.
 #![cfg(target_os = "linux")]
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

@@ -76,6 +76,12 @@ use winit::keyboard::ModifiersState;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
+/// Built with `--workspace` a release takes in what the tests ask of the data folder's rules, and would open nobody's data.
+const _: () = assert!(
+    !neue_profile::FOR_TESTS || cfg!(debug_assertions),
+    "a release of the app is built by itself: cargo build --release -p neue-app"
+);
+
 use crate::beside::Slides;
 use crate::report::{Ended, Report};
 use crate::shown::Shown;
@@ -829,6 +835,7 @@ fn hosted(
     // What came between the look at the start ([`refused`]) and now, or a library that could not be brought up to date.
     if let Some(why) = unkept(neue_core::edition::SWITCHED, &loaded) {
         system::say(TITLE, &why);
+        crashes::was_told();
         return Err(why);
     }
     // A scene is drawn from its own files: the network is not asked.
@@ -860,6 +867,7 @@ fn hosted(
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
+    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
@@ -1062,6 +1070,8 @@ struct Preview {
     app: Option<App>,
     /// Where the app's builder comes from, until it is read.
     source: Option<builder::Source>,
+    /// The file it was opened with, until it is taken in.
+    handed: Option<std::path::PathBuf>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
     /// What this start did with the Kotlin app's data, said once the window is open.
@@ -1079,7 +1089,12 @@ impl Preview {
     fn begin(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(source) = self.source.take() {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
-                Ok(app) => self.app = Some(app),
+                Ok(mut app) => {
+                    if let Some(file) = self.handed.take() {
+                        app.dropped(&file);
+                    }
+                    self.app = Some(app);
+                }
                 Err(why) => {
                     eprintln!("{TITLE}: {why}");
                     crashes::event(&why);
@@ -1170,13 +1185,7 @@ fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
     if !switched {
         return None;
     }
-    let why = match neue_store::start::opens(root).err()? {
-        why if neue_store::start::busy(&why) => {
-            "Another program has it open. Close that program, then open Neue again.".to_string()
-        }
-        why => format!("It says: {why}."),
-    };
-    Some(format!("Your library could not be opened, and nothing was changed. {why}"))
+    neue_store::start::opens(root).err().map(|why| neue_store::start::not_opened(&why))
 }
 
 /// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
@@ -1191,6 +1200,31 @@ fn stopped(why: &str) -> std::process::ExitCode {
     std::process::ExitCode::FAILURE
 }
 
+/// [`stopped`] over the folder `root`, which is there: once the person has read why, that is a quit as any other, or what keeps Neue
+/// running would bring the same words back for as long as nothing changed (`DeskLaunch.quitting`).
+fn stopped_over(root: Option<&neue_profile::DataRoot>, why: &str) -> std::process::ExitCode {
+    let code = stopped(why);
+    // A folder that is away is not made again for it.
+    if let Some(root) = root.filter(|root| neue_core::edition::SWITCHED && neue_store::start::is_there(root).is_ok()) {
+        crashes::quit(root);
+    }
+    code
+}
+
+/// Why the first start's copy could not be made, as the person is told it. A damaged library is named, with the way on: nothing sets it
+/// aside before this app has opened the folder once, so every start would end here.
+fn unkept_copy(root: Option<&neue_profile::DataRoot>, why: &Stops) -> String {
+    match (why, root.and_then(|root| root.file_path(neue_store::check::DATABASE).ok())) {
+        (Stops::Damaged(_), Some(library)) => format!(
+            "Your library could not be read, and nothing was changed. It is this file: {}\n\nOpen Neue once more first. If this comes back, \
+             move the file somewhere else, with any beside it whose name begins the same. Do not delete it. Neue then opens with an \
+             empty library, and Settings \u{203a} Backups brings your newest backup back.",
+            library.display()
+        ),
+        _ => why.to_string(),
+    }
+}
+
 /// What is asked of the system before anything else: more files at once, and which program this is, while it is still the file it was
 /// started from.
 fn as_it_starts() {
@@ -1199,7 +1233,8 @@ fn as_it_starts() {
 }
 
 fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // A file's name may hold what is no letter at all, and `args` would end the program over it.
+    let args: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
     // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
     if let [flag, folder] = args.as_slice()
@@ -1214,15 +1249,11 @@ fn main() -> std::process::ExitCode {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
     as_it_starts();
-    let source = match args.as_slice() {
-        [] => builder::Source::Own,
-        [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
-        _ => {
-            eprintln!(
-                "usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
-            );
-            return std::process::ExitCode::FAILURE;
-        }
+    let Some((source, handed)) = asked(std::env::args_os().skip(1)) else {
+        eprintln!(
+            "usage: neue-preview [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+        );
+        return std::process::ExitCode::FAILURE;
     };
     // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
     let before = match &source {
@@ -1239,14 +1270,14 @@ fn main() -> std::process::ExitCode {
         return stopped(&why.to_string());
     }
     if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
-        return stopped(&why);
+        return stopped_over(before.as_ref(), &why);
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
     if matches!(held, Some(Ok(None))) {
         eprintln!("{TITLE}: already open");
-        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
+        system::say(TITLE, &still_open(handed.as_deref()));
         return std::process::ExitCode::SUCCESS;
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
@@ -1261,7 +1292,7 @@ fn main() -> std::process::ExitCode {
         Ok(began) => began,
         // The person closed its window: they know.
         Err(Stops::Asked) => return std::process::ExitCode::SUCCESS,
-        Err(why) => return stopped(&why.to_string()),
+        Err(why) => return stopped_over(before.as_ref(), &unkept_copy(before.as_ref(), &why)),
     };
     let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
@@ -1289,6 +1320,7 @@ fn main() -> std::process::ExitCode {
         desk: None,
         app: None,
         source: Some(source),
+        handed,
         proxy: event_loop.create_proxy(),
         #[cfg(target_os = "macos")]
         bar: None,
@@ -1311,6 +1343,30 @@ fn main() -> std::process::ExitCode {
     }
 }
 
+/// What the program is started on, by the words after its name: the person's own folder, and with it the file that "Open with" hands over
+/// (B574); or a scene's folder. None for words that ask for nothing.
+fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::Source, Option<std::path::PathBuf>)> {
+    let words: Vec<_> = words.collect();
+    match words.as_slice() {
+        [] => Some((builder::Source::Own, None)),
+        [flag, folder] if flag == "--scene" => {
+            Some((builder::Source::Scene(folder.to_string_lossy().into_owned()), None))
+        }
+        // Of several files, the first: one deck is open at a time.
+        [file, ..] if words.iter().all(|word| !word.to_string_lossy().starts_with("--")) => {
+            Some((builder::Source::Own, Some(file.into())))
+        }
+        _ => None,
+    }
+}
+
+/// What a start says that finds the app open: where its window is, and what to do with the file it was handed.
+fn still_open(handed: Option<&std::path::Path>) -> String {
+    let open = "Neue is already open. Look for its window on the taskbar or in the dock.";
+    let name = handed.and_then(std::path::Path::file_name).map(|name| name.to_string_lossy());
+    name.map_or_else(|| open.to_string(), |name| format!("{open} Drop {name} on it to open it there."))
+}
+
 /// The windows' own loop, which a process makes once; none where the system has no windows.
 fn event_loop() -> Option<EventLoop<AppEvent>> {
     let mut building = EventLoop::<AppEvent>::with_user_event();
@@ -1326,7 +1382,10 @@ fn event_loop() -> Option<EventLoop<AppEvent>> {
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
 fn starts_again() {
     let me = launch::program().ok_or_else(|| std::io::Error::other("its own program is not known"));
-    let started = me.and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
+    // Not the file it was opened with: that deck is taken in already.
+    let words = std::env::args_os().skip(1).collect::<Vec<_>>();
+    let words = if words.first().is_some_and(|flag| flag == "--scene") { words } else { Vec::new() };
+    let started = me.and_then(|me| std::process::Command::new(me).args(words).spawn());
     if let Err(why) = started {
         crashes::event(&format!("the restart failed: {why}"));
     }
@@ -1382,6 +1441,27 @@ mod tests {
         include_str!("main.rs").split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default()
     }
 
+    /// B574: "Open with" on a deck's file ended the program with words for a terminal that nobody had open.
+    #[test]
+    fn a_file_it_is_opened_with_is_taken_in_and_said_where_it_is_open_already() {
+        let words = |words: &[&str]| super::asked(words.iter().map(std::ffi::OsString::from));
+        let deck = "C:\\Users\\Zo\u{eb} M\u{fc}ller\\My deck.ydk";
+        assert!(matches!(words(&[deck]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == deck));
+        assert!(matches!(words(&[]), Some((builder::Source::Own, None))));
+        assert!(matches!(words(&["--scene", "x"]), Some((builder::Source::Scene(of), None)) if of == "x"));
+        assert!(
+            matches!(words(&["a.ydk", "b.ydk"]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == "a.ydk")
+        );
+        for none in [&["--scene"][..], &["--unknown"], &["a.ydk", "--unknown"]] {
+            assert!(words(none).is_none(), "{none:?}");
+        }
+        let said = super::still_open(Some(std::path::Path::new("decks/\u{65e5}\u{672c}.ydk")));
+        assert!(said.ends_with("Drop \u{65e5}\u{672c}.ydk on it to open it there."), "{said}");
+        assert!(!super::still_open(None).contains("Drop"));
+        // And the app takes it in as one that is let fall on its window.
+        assert_eq!(own().matches("app.dropped(&file);").count(), 1);
+    }
+
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
@@ -1422,7 +1502,7 @@ mod tests {
     #[test]
     fn a_library_that_will_not_open_stops_the_app_and_not_the_preview() {
         for (what, says) in
-            [("busy", "Another program has it open."), ("newer", "written by a newer app"), ("no file", "It says: ")]
+            [("busy", "Another program has it open."), ("newer", "saved by a newer version"), ("no file", "It says: ")]
         {
             let dir = tempfile::tempdir().expect("a folder");
             let folder = dir.path().join("data");
@@ -1495,6 +1575,24 @@ mod tests {
         assert!(before.contains("if !(again || self.stopped || self.failed) {") && after.contains("app.closing();"));
         assert!(own().contains("self.stopped = true;\n            event_loop.exit();"));
         assert_eq!(own().matches("crashes::quitting()").count(), 1);
+    }
+
+    /// B1087. It is told once: what keeps Neue running would bring the same words back for ever.
+    #[test]
+    fn a_start_that_was_refused_is_a_quit_and_a_damaged_library_is_named_with_the_way_on() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path().join("data");
+        std::fs::create_dir(&folder).expect("made");
+        let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
+        let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
+        assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
+        assert!(said.contains("Do not delete it") && said.contains("Settings \u{203a} Backups"), "{said}");
+        let open = super::unkept_copy(Some(&root), &super::Stops::Open);
+        assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
+        // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
+        assert_eq!(own().matches("return stopped_over(before.as_ref(), ").count(), 2);
+        assert_eq!(own().matches("system::say(TITLE, &why);\n        crashes::was_told();").count(), 1);
+        assert!(own().contains("neue_store::start::is_there(root).is_ok()) {\n        crashes::quit(root);"));
     }
 
     #[test]
