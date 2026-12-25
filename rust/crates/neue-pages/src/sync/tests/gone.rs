@@ -75,6 +75,54 @@ fn a_store_that_is_gone_here_is_not_deleted_there() {
     assert!(deleted.is_empty(), "{deleted:?}");
 }
 
+/// B1100. They counted as none, and a store that was gone at that same start, made anew and empty by the app, passed for one emptied by
+/// hand.
+#[test]
+fn marks_that_do_not_read_delete_nothing_there() {
+    let damaged = ["", "{\"ai\":\"", "\0\0\0", "[]"];
+    let mut deleted = Vec::new();
+    for (i, at) in FILES.into_iter().enumerate() {
+        for made_again in [false, true] {
+            let pair = agreed();
+            pair.desk.write("sync/folders.json", damaged[i % damaged.len()]);
+            gone(&pair.desk, store_of(at));
+            if made_again {
+                pair.desk.root.create_dir(store_of(at)).expect("made");
+            }
+            pair.settle();
+            if FILES.into_iter().any(|at| pair.phone.read(at).is_none() || pair.desk.read(at).is_none()) {
+                deleted.push((at, made_again));
+            }
+            // They are written down again, and what is deleted by hand from then on is deleted.
+            pair.desk.root.remove_file(at).expect("deleted");
+            pair.settle();
+            assert_eq!((pair.desk.read(at), pair.phone.read(at)), (None, None), "{at}");
+        }
+    }
+    assert!(deleted.is_empty(), "{deleted:?}");
+}
+
+/// Held for a moment, the sync does not begin, and what the person emptied meanwhile is told on once they read again.
+#[test]
+fn marks_that_are_held_stop_the_sync_and_an_emptied_folder_is_still_told_on() {
+    let pair = agreed();
+    let was = pair.desk.read("sync/folders.json").expect("agreed");
+    // What cannot be read is a folder here: a test holds no file as another program does.
+    pair.desk.root.remove_file("sync/folders.json").expect("away");
+    pair.desk.root.create_dir("sync/folders.json").expect("in its place");
+    pair.desk.root.remove_file("ai/playbooks/a.json").expect("emptied");
+    let Err(SyncError::Said(why)) = pair.desk.sync(&pair.place()) else { panic!("it does not begin") };
+    assert_eq!(why, super::super::stores::HELD);
+    pair.sync(&pair.phone);
+    assert!(pair.phone.read("ai/playbooks/a.json").is_some());
+    gone(&pair.desk, "sync/folders.json");
+    pair.desk.write("sync/folders.json", &was);
+    pair.settle();
+    for at in FILES {
+        assert_eq!(pair.phone.read(at).is_some(), at != "ai/playbooks/a.json", "{at}");
+    }
+}
+
 #[test]
 fn an_older_copy_of_a_store_undoes_nothing_there() {
     let mut undone = Vec::new();
