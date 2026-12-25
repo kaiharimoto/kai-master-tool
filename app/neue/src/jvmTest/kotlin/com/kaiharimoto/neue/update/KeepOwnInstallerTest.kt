@@ -104,6 +104,10 @@ class KeepOwnInstallerTest {
         val updates = updates(sum).apply { beforeInstaller = { order += "kept" } }
         assertEquals("said", updates.handOn(File(folder, "a.apk")) { order += it.name; "said" })
         assertEquals(listOf("kept", "a.apk"), order)
+        // What cannot be kept keeps nobody from the new version.
+        updates.beforeInstaller = { error("no room") }
+        assertEquals("said", updates.handOn(File(folder, "b.apk")) { order += it.name; "said" })
+        assertEquals("b.apk", order.last())
     }
 
     /** B1011: a download with no network said the host's name and the system's word for it. */
