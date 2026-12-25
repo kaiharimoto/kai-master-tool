@@ -128,7 +128,8 @@ as Kotlin's does; that is a fault of both, left as it is.
 ## The night's soak (24 December)
 
 - `tools/soak/` and `.github/workflows/rust-soak.yml`; what it does and holds is in `docs/PERFORMANCE.md` §4. `neue-host`'s example `night`
-  fills the folder. Windows' hands (`hands.py`) are **not tried**: nothing here runs Windows.
+  fills the folder. Windows' hands (`hands.py`) ran half an hour in CI (run 51736625901) and passed: 147 to 152 MB, no frames in 4
+  minutes at rest, one crew with 12 tasks done. A whole night is still to be run.
 - What to look at first if Windows fails: whether the app came in front (`night.json`, `seen` names the pages it showed), then
   `stdout.txt` and `logs/`.
 
@@ -218,6 +219,8 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **How it is held**: `neue-core/tests/sync_apart.rs` and Kotlin's `SyncApartTest` (plays from a seed, with undo and syncs cut off), the
   six sync lanes, and `tools/rewrite/two-years.sh`: a made-up year on two or three devices, their folders late and out of order.
   It plays r62-book's own devices (`FortnightDevice` and its twin).
+- **Where it stands** (`60963a44b`): six lanes, 0 differing, and 115 of 115 wrong ports caught in four of them. The year was played
+  whole at `4594a38e3`, before the last mend (a device that went back settles on what it went back from): play it again after the join.
 - **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
   come back.
 
