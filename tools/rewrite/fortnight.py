@@ -14,7 +14,7 @@ from a seed. Then both sync twice, and what they hold is read:
 
 Each pair of a seed plays the very same rounds: kk is Kotlin and Kotlin, rk has the first device switched to Rust, mid switches it
 half way, puts Kotlin back for a while and switches it again, undo has what the first start kept put back over what was synced since,
-and then Kotlin (Settings › Backups › Before this Neue), and rr switches both. Where one ends a round otherwise than kk, it is said; undo is not
+and then Kotlin (Settings › Backups › Before this Neue), with one more in every list before the first sync, and rr switches both. Where one ends a round otherwise than kk, it is said; undo is not
 held to that, for an older library put back keeps a deck changed since twice. With --cuts a sync
 is ended at one of its renames now and then, and the rounds are held to the three questions alone. With --mended the pairs named
 may lose no game that was logged, and none is held to kk's ends, which two apps of before lose games in. With --conflicted the folder's own
@@ -449,14 +449,36 @@ class Play:
             d.do(self.now, "settings", text=json.dumps(doc))
             self.say(f"  {d.name} settings {key}")
         else:
-            doc = json.loads(d.holds(self.now)["prefs/prep.json"])
-            games = doc.setdefault("games", [])
-            if games:
-                games.append(dict(games[0], id=token, note=f"Made up {token}"))
-            d.do(self.now, "prep", text=json.dumps(doc))
-            if games:
-                d.wrote.append((GAMES, token))
-            self.say(f"  {d.name} logs a game {token}")
+            self.game(d, token)
+
+    def game(self, d, token):
+        doc = json.loads(d.holds(self.now)["prefs/prep.json"])
+        games = doc.setdefault("games", [])
+        if games:
+            games.append(dict(games[0], id=token, note=f"Made up {token}"))
+        d.do(self.now, "prep", text=json.dumps(doc))
+        if games:
+            d.wrote.append((GAMES, token))
+        self.say(f"  {d.name} logs a game {token}")
+
+    def after_the_way_back(self, d):
+        """One more in every list before the first sync after a way back: what was there since the kept copy is in the store alone,
+        and is not to be taken for what the person took out."""
+        self.now += MINUTE
+        self.game(d, "back-game")
+        for n in NOTES:
+            held = d.read(n.path)
+            if held is not None:
+                d.write(n.path, held.rstrip(b"\n") + b"\n- [2027-12-29] Made up back-entry.\n", self.now)
+        for e in ENTRIES:
+            held = d.read(e.path)
+            if held is None:
+                continue
+            doc = e.load(held)
+            all_ = e.of(doc)
+            if all_:
+                all_.append(e.worded(e.named(all_[0], "back-entry", self.now), "Made up back-entry", self.now))
+                d.write(e.path, e.save(doc), self.now)
 
     # ---- syncs
 
@@ -551,6 +573,8 @@ class Play:
                         desk.do(self.now, "askback")
                         self.again(desk, "rust")
                     self.again(desk, turns[n])
+                    if self.pair == "undo" and turns[n] == "kotlin":
+                        self.after_the_way_back(desk)
                     if self.pair == "rr":
                         self.again(tablet, "rust")
                 if at == things:
@@ -681,7 +705,8 @@ class Play:
                 there, was = kind.entries(now.get(path)), kind.entries(base.get(path))
                 for side, other in ((a, b), (b, a)):
                     mine = kind.entries(side.get(path))
-                    lost = [i for i in mine if i not in there and i not in self.taken and (i not in was or i in kind.entries(other.get(path)))]
+                    lost = [i for i in mine if i not in there and i not in self.taken
+                            and (self.pair == "undo" or i not in was or i in kind.entries(other.get(path)))]
                     if lost and now.get(path) is not None:
                         self.fault(f"gone from {path}: {lost[:3]}")
             return

@@ -229,3 +229,21 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
 - **A clock that jumped clears nothing**: a look may clear only when the last was one to fourteen days before.
 - **A phone** keeps no logs: its histories go by sync. A history that comes back from a device that had not heard goes at the next look.
 - *desk_digest* reaches back seven days at most, so nothing it tells of can have been cleared.
+- **Left alone, on the safe side** (hunt/ai): a unit started by hand stays for good, since no campaign tells of it, and so does one a Stop cut off
+  with its draft still open.
+
+# rust-work/r62-book: a way back and the first sync after it
+
+- **Lost by the engine of `f369eedd5`, in both apps.** A device put back by *Before this Neue*, where one more thing is written in a list before
+  its first sync, takes its own newer list in the store for where it stood (`GuideHistory.resume`). What the put-back file lacks then goes out as
+  taken out: games, Ai's memory, chapters of a guide. Seeds 950, 951 and 960 of the pair undo, each 1 wrong; with that step off, each 0.
+  `a972fd842` (the joined work) still does it: 7 of 10 seeds of undo (912, 950, 951, 960, 985, 990, 991; not 980 to 982). The other four pairs: 100 meetings each, 0 wrong.
+- `tools/rewrite/fortnight.py` now writes in every list between the way back and the first sync, so every seed of undo asks for it.
+
+# rust-work/r62-book: the open rows of BUGS.md against the code (begun, for the lead's next base)
+
+- 257 open rows are nobody's. 89 of them have a mend in some branch's commits, so those are read on the next base.
+- Of the other 168, 54 cite code that has not changed since the row was written; Rust's half of "Open in both" is still to be looked at.
+- Read so far, in Kotlin as it stands here. Mended without the row saying so: B1 (settings, webs and Prep: `data/Unread.kt`, `PreferencesRepository`'s
+  `held`; B102's kind of file is apart) and B659, which is B627 written twice (`cb12d7ae9`). B655 and B628 are one fault too.
+  Still open as told: B9, B109, B112, B113, B141, B214, B221, B682, B683.

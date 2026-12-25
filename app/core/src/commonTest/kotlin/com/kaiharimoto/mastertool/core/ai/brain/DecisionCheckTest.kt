@@ -76,6 +76,13 @@ class DecisionCheckTest {
         val words = DecisionCheck.run(entry.copy(choice = "play around the hand trap"), "d1", three, catalog, 1, { _, _ -> judged(0.0) })
         assertEquals(BrainState.UNCHECKABLE, words.state)
         assertTrue("typed move" in words.why, words.why)
+        // Stopped before every moment was looked at, it says nothing of a choice it has not read (B103).
+        for (after in 0..2) {
+            var asked = 0
+            val stopped = DecisionCheck.run(entry.copy(choice = "play around the hand trap"), "d1", three, catalog, 1, { _, _ -> judged(0.0) }, { asked++ >= after })
+            assertEquals(BrainState.UNCHECKABLE, stopped.state)
+            assertEquals("0 of 3 moments could be judged", stopped.why)
+        }
     }
 
     @Test
