@@ -433,4 +433,6 @@ outside): yes. **r76b `79179df5c`** (a card's art alone fills the window): yes.
 **hunt/ai `d07e2210b`** (B456 to B460, B462, B811, B812): yes, but for one must in `55ef23651`. After the app closes under a swarm that does not
 go on by itself, the person's *Go on* is refused: the run is ended as it is opened.
 
+**r72a-decks `f0dbb8874`** (B770): yes. `PageFixtureTest` (`c7227a3e2`) stands on a machine three times too busy.
+
 Expected: hunt/ai's line for *Go on*.
