@@ -828,6 +828,19 @@
   {
    "remove": 1,
    "from": "MAIN"
+  },
+  {
+   "new": true
+  },
+  {
+   "called": "Lanterns"
+  },
+  {
+   "add": 2,
+   "to": "MAIN"
+  },
+  {
+   "load": true
   }
  ]
 }

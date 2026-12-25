@@ -340,5 +340,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - `TurnSearch.bare` / `Settings::bare` is a review's alone: with it on for a player, its ways change, and so does the player.
   - `Cholesky::of` reads the lower triangle only, and so does the last jitter (`largest_row`).
   - B924 was why `SeminarFixtureTest` in Kotlin could fail when other test classes ran before it. Its scene saves the new deck now.
-  - `fixtures/ui/shootout` is still drawn from before B130 and B131: nothing compares it by the pixel.
   - Shootout's own window tests take some seven minutes together; name the one you want.
+- **Nine more mended in both** (B121, B123, B124, B132, B137, B139, B148, B149, B150); B176 is a slice of its own. What to know:
+  - `GuideMerge` puts the newer side first, whichever device it runs on; what follows it may no longer ask which is `mine`.
+  - The log's list begins at its end by its own first state (`LazyListState`); in Rust `Kept::duel` says whose lines were laid out.
+  - Pages are held to the studio by `webs_shots` (four and a half minutes); a change to a page here wants `page_shots.py` first.

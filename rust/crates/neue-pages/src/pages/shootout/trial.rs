@@ -15,6 +15,7 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
+use super::setup::READ;
 use super::{PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::builder::Form;
 use crate::shell::{App, Room, SWIPE};
@@ -99,7 +100,7 @@ impl Sheet<'_> {
             let row = vec![ask, this("← This one", 'l'), this("This one →", 'r')];
             below.push(self.row(12.0, row).with(Modifier::FillMaxWidth));
         }
-        if !self.phone {
+        if !self.phone && self.kit.has_keys() {
             below.push(self.keys_line(!dealt.rates(), alone));
         }
         self.filled(above, below, room, |size| {
@@ -271,7 +272,7 @@ impl Sheet<'_> {
         self.flow_middle((6.0, 6.0), row)
     }
 
-    /// `KeysLine`: the trial's keys, read from the table; on a tablet, which shows no keys, what they do alone.
+    /// `KeysLine`: the trial's keys, read from the table, where there are keys (B123).
     fn keys_line(&self, compares: bool, alone: bool) -> Node {
         let key = |action| chord(action).unwrap_or_default();
         let mut row = Vec::new();
@@ -320,10 +321,9 @@ impl Sheet<'_> {
         }
         // The words are Kotlin's; the card they name is one everybody plays.
         let hint = "A few words, if you like: “they had Imperm for my only starter”";
-        // As wide as the page: `fillMaxWidth().widthIn(max = 760.dp)` holds it to nothing.
-        below.push(self.field(WHY, hint));
+        below.push(self.field(WHY, hint).outside(vec![Modifier::WidthIn(0, self.px(READ))]));
         let mut does = vec![self.act("Skip", PLAIN, SKIP), self.act("Done", PRIMARY, DONE)];
-        if !self.phone {
+        if !self.phone && self.kit.has_keys() {
             does.extend(self.key(DeskAction::ShootoutStart));
             does.push(self.kit.label("done", true));
             does.extend(self.cap("Esc"));
