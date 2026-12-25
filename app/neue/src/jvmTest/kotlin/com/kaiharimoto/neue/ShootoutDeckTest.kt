@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.io.File
@@ -234,7 +235,8 @@ class ShootoutDeckTest {
         s.chooseDeck("b")
         until("it") { !s.loading && s.readDeck == "b" }
         go.complete(Unit)
-        until("the exam's end") { !s.teach.examRunning }
+        // At every moment of it: the page would be read again as the exam ends, and hide it.
+        withTimeout(30_000) { while (s.teach.examRunning) { assertEquals("b", s.readDeck); yield() } }
         assertEquals("b", s.readDeck)
         assertTrue(s.log!!.trials.isEmpty())
     }
