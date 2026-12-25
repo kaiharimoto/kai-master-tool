@@ -3,10 +3,12 @@
 
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
-use neue_core::duel::effects::card_script::{FxTag, Opt};
+use neue_core::duel::effects::card_script::{FxTag, Kind, Opt};
+use neue_core::duel::effects::fx_ref;
 use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
 use neue_core::duel::replay::replays;
 use neue_core::duel::search::ladder::bench;
+use neue_core::duel::state::SEAT_UIDS;
 use neue_lanes::duel_evening::judge::judged;
 
 fn int(n: usize) -> i32 {
@@ -73,6 +75,8 @@ fn a_log_that_breaks_a_rule_is_known_by_itself() {
     says("its text says", &log.twice(log.at(|e| draws(e) && part(e, FxTag::RESOLVE))));
     let damage = log.at(|e| matches!(e.action, DuelAction::Lp(_)) && e.fx.is_none());
     says("'s attack comes to", &log.twice(damage));
+    // What the same battle asks for, and one step of it never made.
+    says("'s battle is left with", &log.found(|e| drop(e.remove(destroyed(&log)))));
     says("attacks twice", &log.twice(log.at(|e| matches!(e.action, DuelAction::Attack(_)))));
     let battle = |e: &DuelEntry| matches!(&e.action, DuelAction::Phase(p) if p.phase == DuelPhase::Battle);
     says("Battle after Battle", &log.twice(log.at(battle)));
@@ -93,6 +97,46 @@ fn a_log_that_breaks_a_rule_is_known_by_itself() {
     let played = log.at(|e| part(e, FxTag::ACTIVATE));
     let end = entries[log.at(|e| e.action == DuelAction::EndTurn)].clone();
     says("on the other's turn", &log.found(|e| e.insert(played, end)));
+}
+
+/// A step of a battle that asks for two: a monster destroyed, beside the damage.
+fn destroyed(log: &Log) -> usize {
+    let e = &log.record.entries;
+    let by_hand = |k: usize| e[k].fx.is_none() && e[k].by.is_some();
+    let sent = |k: usize| how(&e[k], "send") && by_hand(k);
+    let hurt = |k: usize| matches!(e[k].action, DuelAction::Lp(_)) && by_hand(k);
+    (1..e.len() - 1).find(|k| sent(*k) && (hurt(k - 1) || hurt(k + 1))).expect("a battle of two steps")
+}
+
+/// A Normal Trap has Spell Speed 2, and none answers a Counter Trap with it.
+#[test]
+fn a_trap_in_answer_to_a_counter_trap_is_known() {
+    let mut log = log();
+    let kit = bench::kit();
+    let of = |name: &str| fx_ref::cards().iter().find(|c| c.name == name).expect("a card").id.0;
+    let used = log.at(|e| matches!(e.action, DuelAction::ChainAdd(_)) && part(e, FxTag::ACTIVATE));
+    let first = log.record.entries[used].clone();
+    let one = first.fx.as_ref().expect("tagged").uid;
+    let two = if one == 1 { 2 } else { 1 };
+    let mut link = |uid: i32, code: i32| {
+        let seat = usize::from(uid > SEAT_UIDS);
+        let at = usize::try_from((uid - 1) % SEAT_UIDS).expect("a place");
+        log.record.header.seats[seat].main[at] = code;
+        let script = kit.book.script(code).expect("a script");
+        let effect = script.effects.iter().find(|e| e.kind == Kind::Activation).expect("an activation").id.clone();
+        let mut e = first.clone();
+        e.action = DuelAction::ChainAdd(action::ChainAdd { uid: Some(uid), ..chain(&first) });
+        e.fx = e.fx.map(|t| FxTag { uid, effect: effect.clone(), ..t });
+        e
+    };
+    let (counter, trap) = (link(one, of("Example Denial")), link(two, of("Example Snare")));
+    let found = log.found(|e| drop(e.splice(used..=used, [counter, trap])));
+    says("Spell Speed 2, in answer to a faster link", &found);
+}
+
+fn chain(e: &DuelEntry) -> action::ChainAdd {
+    let DuelAction::ChainAdd(c) = &e.action else { panic!("a link") };
+    c.clone()
 }
 
 /// An effect that is once a turn, its activation and its resolution there a second time.
