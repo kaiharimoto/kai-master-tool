@@ -312,7 +312,7 @@ installer's prompt stands over the app, which is paused and never stopped, so no
   as the conversation is next sent. Nothing says that no answer will come: the question stands alone, and is sent again by the person.
 - *The library:* a journal SQLite left is taken over with it (`adopt.rs`).
 - *The deck:* **a fault, mended in both.** Auto save writes 1.5 seconds after an edit. With Auto save off nothing was written, and the last edits were gone, where Home would
-  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The 1.5.13 that is out has the fault.
+  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The releases before 1.5.13 have the fault.
 
 Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
 lines of which held words `asks.rs` no longer has.
