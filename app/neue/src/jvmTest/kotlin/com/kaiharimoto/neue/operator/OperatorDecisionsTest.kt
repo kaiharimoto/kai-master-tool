@@ -209,6 +209,7 @@ class OperatorDecisionsTest {
         assertEquals("{\"changes\":[{", store.readText(), "left as it is")
         val off = call(OperatorTools.SET_PREFS, """{"patch":{"operator":{"on":false}}}""")
         assertFalse(off.error, off.text)
+        assertEquals("{\"changes\":[{", store.readText(), "and not written over with that change alone (B1102)")
         assertTrue(store.delete())
         val applied = call(OperatorTools.SET_PREFS, """{"patch":{"duel":{"facing":true}}}""")
         assertFalse(applied.error, applied.text)
