@@ -55,7 +55,7 @@ fn travels(folder: &str, rel: &str) -> bool {
     match folder {
         "ai" => !paths::ai_private(rel) && !rel.starts_with("courses/"),
         "present" => paths::take_syncs(rel),
-        "duel" => rel.rsplit('/').next() != Some("current.json"),
+        "duel" => !matches!(rel.rsplit('/').next(), Some("current.json" | "logged.txt")),
         "world" => paths::world_syncs(rel),
         "deckversions" => rel.ends_with(".json"),
         "effects" => paths::fx_syncs(rel),

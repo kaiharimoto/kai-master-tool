@@ -54,7 +54,7 @@ impl Shootouts {
     }
 
     fn edit(&mut self, app: &mut App, change: impl FnOnce(&mut ShootoutPriors)) {
-        let Some((deck, opponent)) = self.target(app) else { return };
+        let Some((deck, opponent)) = self.target() else { return };
         let mut next = self.priors.clone().unwrap_or_default();
         change(&mut next);
         next.by = BY_PERSON.to_string();
@@ -69,7 +69,7 @@ impl Shootouts {
 
     /// The reading put away: every role starts level again.
     pub fn clear_reading(&mut self, app: &mut App) {
-        let Some((deck, opponent)) = self.target(app) else { return };
+        let Some((deck, opponent)) = self.target() else { return };
         if let Some(root) = &app.folder {
             let _ = root.remove_file(&shootout_paths::priors(&deck, opponent.as_deref()));
         }
@@ -77,8 +77,8 @@ impl Shootouts {
     }
 
     /// Why the results cannot go into the guide now.
-    pub fn write_up_problem(&self, app: &App) -> Option<&'static str> {
-        if self.target(app).is_none() {
+    pub fn write_up_problem(&self) -> Option<&'static str> {
+        if self.target().is_none() {
             Some("Choose a saved deck: the guide is the deck's.")
         } else if self.results.is_none() {
             Some("Read the results first.")
@@ -90,7 +90,7 @@ impl Shootouts {
     /// The lines the results would write, to keep or leave; none, and why, where nothing is called.
     pub fn write_up(&self, app: &mut App) -> Option<Vec<WriteUpEntry>> {
         let (results, stand) = (self.results.as_ref()?, self.stand.as_ref()?);
-        let (deck, opponent) = self.target(app)?;
+        let (deck, opponent) = self.target()?;
         let cards = &app.builder.cards;
         let name = |id: i32| {
             let card = cards.by_id(neue_core::model::card::CardId(id));
@@ -115,7 +115,7 @@ impl Shootouts {
     /// `chosen` written into the deck's guide in the place of the lines this target wrote before, each with its proof in the
     /// ledger beside it; the note that says so puts both back as they were.
     pub fn keep_write_up(&self, app: &mut App, chosen: &[WriteUpEntry]) {
-        let (Some((deck, _)), Some(root)) = (self.target(app), app.folder.clone()) else { return };
+        let (Some((deck, _)), Some(root)) = (self.target(), app.folder.clone()) else { return };
         if chosen.is_empty() {
             return;
         }

@@ -128,6 +128,8 @@ internal object TestHolders {
         /** The pool, when it is another than the seeded one (the tools' fixture: made-up cards alone). */
         cards: List<Card>? = null,
         clock: () -> Long = System::currentTimeMillis,
+        /** How far ahead of UTC the person is, in milliseconds. */
+        offset: Long = 0,
         picked: ImportedFile? = null,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
@@ -187,6 +189,7 @@ internal object TestHolders {
             },
             newDeckId = { UUID.randomUUID().toString() },
             now = clock,
+            offsetAt = { offset },
             // Ai's own web tools too: a scripted search answered offline, never the live web (StudyCrewProofTest, 48009823802).
             webClient = webClient ?: { offline },
         )

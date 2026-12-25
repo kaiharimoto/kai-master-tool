@@ -52,8 +52,8 @@ The separate **Your desk** remote still requires a paired phone and a running de
   differently → a conflict, by the item's rule: **decks** keep both (the newer wins, the other becomes
   "Name (from Phone)"), **settings and Prep** merge key by key (`JsonMerge`), **Ai's memory** (its `.md` files but
   `SOUL.md` and skills) merges entry by entry against the version both started from, and **a deck's session reports** are
-  both devices' filings (1.0.98, `SyncMerges`: learning on one device never erases another's), **files** go to the newer, and the
-  other version, where it is words, is put in `<data>/sync/kept` on the device that settles it, with a note. A list of things
+  both devices' filings (1.0.98, `SyncMerges`: learning on one device never erases another's), **a deck's judged hands**
+  (`shootout/`) join hand by hand, one erased staying erased (B681), **files** go to the newer, and the other version, where it is words, is put in `<data>/sync/kept` on the device that settles it, with a note. A list of things
   with ids in a JSON document (Prep's games and events, the lists of cards) merges one by one. An edit always beats a deletion. A
   device meeting a store for the first time takes what is there.
 - **Every version says what it was made from** (B900, `GuideHistory`): the last edit it holds of each device, and up to 16

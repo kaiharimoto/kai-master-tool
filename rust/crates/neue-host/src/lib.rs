@@ -1528,6 +1528,9 @@ impl Host {
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();
+        if open && self.app.turn_day() {
+            self.invalidate();
+        }
         if open && self.app.follow_rules() {
             self.invalidate();
         }

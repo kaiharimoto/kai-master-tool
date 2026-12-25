@@ -21,6 +21,7 @@ use crate::backup::paths::guide_deck;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map};
 use crate::kotlinx_class;
+use crate::shootout::store::shootout_paths;
 
 /// `Sync.json`.
 pub(crate) const JSON: Config =
@@ -336,6 +337,8 @@ pub enum ConflictRule {
     Feedback,
     /// `SUGGESTIONS`: a guide's Editor Suggestions.
     Suggestions,
+    /// `SHOOTOUT`: a deck's judged hands.
+    Shootout,
     /// `GUIDE_BOOK`.
     GuideBook,
     /// `GUIDE_NOTES`: the reader's marks in a guide.
@@ -380,6 +383,10 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::GuideNotes
     } else if within("ai/guides/", ".suggestions.json") {
         ConflictRule::Suggestions
+    } else if path.strip_prefix(shootout_paths::FOLDER).is_some_and(|p| p.starts_with('/'))
+        && shootout_paths::is_log(path)
+    {
+        ConflictRule::Shootout
     } else if within("ai/brain/", "/items.json") {
         ConflictRule::BrainMarks
     } else if within("ai/brain/", "/archive.json") {

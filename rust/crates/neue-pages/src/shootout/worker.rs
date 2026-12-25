@@ -102,6 +102,8 @@ pub(super) struct Table<'b, 'c> {
     pub pinned: Option<Stratum>,
     root: DataRoot,
     path: String,
+    /// The hands as they were last read or written here: what a sync has put in the file since is told by them (B681).
+    written: ShootoutLog,
 }
 
 impl<'b, 'c> Table<'b, 'c> {
@@ -144,14 +146,51 @@ impl<'b, 'c> Table<'b, 'c> {
         fitted.err().map(|thrown| thrown.message).or_else(|| self.save())
     }
 
-    /// The log written whole: why it could not be, in words.
-    pub fn save(&self) -> Option<String> {
-        let text = match shootout_log::encode(self.kept()) {
+    /// The log written whole, with what a sync has put in the file since it was last read or written, which is then held here
+    /// too (B681): why it could not be, in words.
+    pub fn save(&mut self) -> Option<String> {
+        let ours = self.kept().clone();
+        let there = match self.there() {
+            Ok(there) => there.filter(|there| !same(there, &self.written)),
+            Err(why) => return Some(why),
+        };
+        // A hand that is not in the file may have been erased there, or the file be an older one: it is kept.
+        let all = there.map_or_else(|| ours.clone(), |there| ours.joined(Some(&self.written), &there, false));
+        let text = match shootout_log::encode(&all) {
             Ok(text) => text,
             Err(why) => return Some(format!("{why:?}")),
         };
-        write(&self.root, &self.path, &text)
+        if let Some(why) = write(&self.root, &self.path, &text) {
+            return Some(why);
+        }
+        self.written = all.clone();
+        if same(&all, &ours) {
+            return None;
+        }
+        let taken = match (&mut self.run, &mut self.versus) {
+            (Some(run), _) => run.rewrite(|_| all),
+            (None, Some(versus)) => versus.rewrite(|_| all),
+            (None, None) => {
+                self.log = all;
+                Ok(())
+            }
+        };
+        taken.err().map(|thrown| thrown.message)
     }
+
+    /// What the file holds now; none where there is none, or no hands to be read in it.
+    fn there(&self) -> Result<Option<ShootoutLog>, String> {
+        if self.root.file_path(&self.path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
+            return Ok(None);
+        }
+        let bytes = self.root.read(&self.path).map_err(|why| why.to_string())?;
+        Ok(shootout_log::decode(Some(&String::from_utf8_lossy(&bytes))))
+    }
+}
+
+/// Whether two logs hold the same hands, notes and trust.
+fn same(a: &ShootoutLog, b: &ShootoutLog) -> bool {
+    (&a.trials, &a.notes, a.trust) == (&b.trials, &b.notes, b.trust)
 }
 
 /// The seed a run read only for its numbers is made with (`ShootoutRun`'s own).
@@ -187,7 +226,8 @@ impl Line {
                     Ok(bench) => bench,
                     Err(why) => return Some(format!("{why:?}")),
                 };
-                let mut table = Table { bench: &bench, run: None, versus: None, log, pinned, root, path };
+                let written = log.clone();
+                let mut table = Table { bench: &bench, run: None, versus: None, log, pinned, root, path, written };
                 while let Ok(job) = asked.recv() {
                     let done = job(&mut table);
                     let _ = tell.send(done);

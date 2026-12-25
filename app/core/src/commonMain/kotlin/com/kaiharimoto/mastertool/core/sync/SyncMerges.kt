@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -120,6 +121,16 @@ object SyncMerges {
     fun reports(mine: ByteArray, theirs: ByteArray): ByteArray {
         val all = (ReportLog.read(mine.decodeToString()) + ReportLog.read(theirs.decodeToString())).distinctBy { it.at to it.startedAt }
         return ReportLog.write(all).encodeToByteArray()
+    }
+
+    /**
+     * A deck's judged hands three ways, hand by hand (B681; it was newest-file-wins, so of two devices that judged hands of one
+     * deck one lost its own). Null when a side is not a log.
+     */
+    fun shootout(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? {
+        val m = ShootoutCodec.decode(mine.decodeToString()) ?: return null
+        val t = ShootoutCodec.decode(theirs.decodeToString()) ?: return null
+        return ShootoutCodec.encode(m.joined(base?.let { ShootoutCodec.decode(it.decodeToString()) }, t)).encodeToByteArray()
     }
 
     /**

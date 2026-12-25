@@ -231,7 +231,7 @@ class SyncEngine(
                             agreed[step.path] = send(step.path, result.bytes, clock())
                             merged++
                         }
-                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS -> {
+                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS, ConflictRule.SHOOTOUT -> {
                             val base = if (step.apart) beginning(step.path, rule, step.remote) else began(step.base?.content)
                             // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
                             val turned = step.apart && !step.localWins
@@ -309,6 +309,7 @@ class SyncEngine(
         ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(base, mine, theirs)
         ConflictRule.FEEDBACK -> SyncMerges.feedback(mine, theirs)
         ConflictRule.SUGGESTIONS -> SyncMerges.suggestions(base, mine, theirs)
+        ConflictRule.SHOOTOUT -> SyncMerges.shootout(base, mine, theirs)
         else -> merge(base, mine, theirs, mineNewer)
     }
 

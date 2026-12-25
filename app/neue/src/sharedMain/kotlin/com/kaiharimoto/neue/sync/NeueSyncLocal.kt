@@ -393,7 +393,7 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, pri
                 "present/" -> rel.isNotEmpty() && TakePaths.syncs(rel)
                 "world/" -> rel.isNotEmpty() && worldSyncs(rel)
                 "${FxPaths.FOLDER}/" -> rel.isNotEmpty() && FxPaths.syncs(rel)
-                "duel/" -> rel.isNotEmpty() && rel.substringAfterLast('/') != Duels.CURRENT
+                "duel/" -> rel.isNotEmpty() && rel.substringAfterLast('/') !in listOf(Duels.CURRENT, Duels.LOGGED)
                 else -> false
             }
         }

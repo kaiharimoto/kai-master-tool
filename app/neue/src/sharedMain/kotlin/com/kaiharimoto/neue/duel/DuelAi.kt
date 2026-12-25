@@ -128,8 +128,9 @@ internal fun logFinishedDuel(h: NeueHolders) {
         source = if (aiSat) TestGame.SOURCE_AI else TestGame.SOURCE_SELF,
     )?.copy(opening = DuelResults.openingHand(g, me).takeIf { it.isNotEmpty() }) ?: return
     // The same end looked at again; or one the person took out of Prep themselves.
-    if (kept?.result == game.result || (kept == null && duels.loggedDuel == id)) return
+    if (kept == null && duels.loggedDuel == id) return
     duels.loggedDuel = id
+    if (kept?.result == game.result) return
     h.prep.log(game)
     val word = when (game.result) {
         TestGame.WIN -> "win"
