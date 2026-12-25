@@ -223,6 +223,7 @@ impl Talker {
     ///
     /// No thread could be begun.
     pub fn begin(&self, begin: Begin) -> Result<Talk, String> {
+        self.talks.wakes(begin.wake.clone());
         let shared = Arc::new(Shared {
             talks: self.talks.clone(),
             traces: self.traces.clone(),

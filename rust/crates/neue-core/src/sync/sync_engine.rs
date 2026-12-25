@@ -748,7 +748,7 @@ pub fn joined(
     let out = match rule {
         ConflictRule::Entries => Some(sync_merges::entries(b, &m, &t, mine_newer)),
         ConflictRule::Reports => Some(sync_merges::reports(&m, &t)?),
-        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)),
+        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)?),
         ConflictRule::Playbook => sync_merges::playbook(b, &m, &t),
         ConflictRule::Ledger => sync_merges::ledger(b, &m, &t),
         ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,

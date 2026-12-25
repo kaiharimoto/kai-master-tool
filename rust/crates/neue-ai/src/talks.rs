@@ -64,6 +64,21 @@ struct Kept {
     pictures: Mutex<Vec<(String, String)>>,
     /// Each file as it was last read or written: which it was, and what the history says of it.
     listed: Mutex<Vec<(String, Stamp, Option<Summary>)>>,
+    unkept: Mutex<Unkept>,
+}
+
+/// A conversation whose last save failed, told of once until one of its saves is kept again.
+#[derive(Default)]
+struct Unkept {
+    of: Option<String>,
+    why: Option<String>,
+    wake: Option<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl std::fmt::Debug for Unkept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Unkept").field("why", &self.why).finish_non_exhaustive()
+    }
 }
 
 /// A file's length and when it was written.
@@ -87,7 +102,19 @@ impl Talks {
             over: Condvar::new(),
             pictures: Mutex::default(),
             listed: Mutex::default(),
+            unkept: Mutex::default(),
         }))
+    }
+
+    /// Who is to look ([`Talks::unkept`]) when a save fails, for it is made on a thread of its own.
+    pub fn wakes(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        held(&self.0.unkept).wake = Some(wake);
+    }
+
+    /// Why a conversation could not be saved, said once: what is on the disk is as it was.
+    #[must_use]
+    pub fn unkept(&self) -> Option<String> {
+        held(&self.0.unkept).why.take()
     }
 
     /// `save(s)`: kept, behind whatever is being kept now.
@@ -225,12 +252,36 @@ impl Kept {
     }
 
     fn write(&self, session: &AiSession) {
-        let Ok(text) = kotlinx::encode(session, &SESSION_JSON) else { return };
+        let Ok(text) = kotlinx::encode(session, &SESSION_JSON) else {
+            return self.failed(&session.id, "it holds a number that no file can hold".to_string());
+        };
         let name = name(&session.id);
         let written =
             self.root.create_dir(FOLDER).and_then(|()| self.root.write(&format!("{FOLDER}/{name}"), text.as_bytes()));
+        match &written {
+            Ok(()) => {
+                let mut unkept = held(&self.unkept);
+                if unkept.of.as_ref() == Some(&session.id) {
+                    (unkept.of, unkept.why) = (None, None);
+                }
+            }
+            Err(why) => self.failed(&session.id, why.to_string()),
+        }
         if let Ok(stamp) = written.and_then(|()| self.root.stamp(&format!("{FOLDER}/{name}"))) {
             self.list(&name, stamp, Some(Summary::of(session)));
+        }
+    }
+
+    fn failed(&self, id: &str, why: String) {
+        let mut unkept = held(&self.unkept);
+        if unkept.of.as_deref() == Some(id) {
+            return;
+        }
+        (unkept.of, unkept.why) = (Some(id.to_string()), Some(why));
+        let wake = unkept.wake.clone();
+        drop(unkept);
+        if let Some(wake) = wake {
+            wake();
         }
     }
 
@@ -307,7 +358,7 @@ fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{DataRoot, READY, Talks, base64, held};
+    use super::{AiSession, DataRoot, READY, SESSION_JSON, Talks, base64, held, kotlinx};
 
     #[test]
     fn so_many_pictures_are_kept_ready_and_no_more() {
@@ -327,6 +378,30 @@ mod tests {
             (READY, shown[4].as_str()),
             "the one used longest ago goes first"
         );
+    }
+
+    /// B1097: a conversation that cannot be written stays on the disk as it was, and that is said once.
+    #[test]
+    fn a_save_that_fails_is_said_and_writes_nothing() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let talks = Talks::new(folder.root().clone());
+        let said = |number: &str| {
+            let text = format!(
+                r#"{{"id":"t","title":"A talk","createdAt":1,"updatedAt":2,"turns":[{{"role":"ASSISTANT","parts":[{{"type":"tool_use","id":"c","name":"calculate","input":{{"n":{number}}}}}]}}]}}"#
+            );
+            let session: AiSession = kotlinx::decode(&text, &SESSION_JSON).expect("a conversation");
+            talks.save(&session);
+            talks.settle();
+            folder.root().read("ai/sessions/t.json").expect("a file")
+        };
+        let kept = said("7");
+        assert_eq!(talks.unkept(), None);
+        assert_eq!(said("1e400"), kept);
+        assert!(talks.unkept().is_some());
+        assert_eq!((said("1e400"), talks.unkept()), (kept.clone(), None), "said once");
+        assert_ne!(said("8"), kept);
+        said("1e400");
+        assert!(talks.unkept().is_some());
     }
 
     #[test]

@@ -1045,6 +1045,10 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
+            if let Some(why) = ai.run.as_mut().and_then(|run| run.unkept()) {
+                heard = true;
+                app.note(format!("This conversation could not be saved, and is on the disk as it was before: {why}"));
+            }
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);
             }
