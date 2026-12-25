@@ -192,7 +192,7 @@ impl Duel {
         let duels = app.held::<Duels>();
         let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| {
             // A friend's page has a way out of its own, so there the row stands only while something waits.
-            online::bar(kit, d, app.guest.then_some(room.width))
+            online::bar(kit, d, room.width, app.guest)
         });
         let used = net.as_ref().map_or(0, |net| measure(net, Constraints::up_to(room.width, INFINITY)).bounds.height);
         let size = (room.width, (room.height - used).max(0));
@@ -785,6 +785,7 @@ impl Page for Duel {
         let mut used = 0;
         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
             let around = replay_bar::Around {
+                width: room.width,
                 phone: app.builder.form.phone(),
                 noting: self.noted(),
                 unsolved: duels.and_then(|d| d.solve_refusal(app)),

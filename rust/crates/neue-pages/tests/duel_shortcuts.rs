@@ -3,7 +3,7 @@
 //! answers. Nothing is on the log until the last answer; one choice back is one press; and what is read from the folder of
 //! scripts is read a little at a time, and left alone where it cannot be.
 
-mod common;
+use neue_pages_common as common;
 
 use std::rc::Rc;
 

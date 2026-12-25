@@ -1,7 +1,7 @@
 //! The Library as a window works it: its shelves, a document of any length opened and walked, everything searched; and what it
 //! never does, which is to read what it does not list, for a person or for a script.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

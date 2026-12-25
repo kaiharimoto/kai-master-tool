@@ -21,6 +21,7 @@
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
 pub mod awake;
+pub mod background;
 pub mod builder;
 pub mod companion;
 mod compose;
@@ -1557,6 +1558,9 @@ impl Host {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && background::HERE.follow(&mut self.app) {
+            self.invalidate();
         }
         if open && sync::follow(&mut self.app) {
             self.follow();

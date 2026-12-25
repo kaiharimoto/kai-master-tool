@@ -1,7 +1,7 @@
 //! What two devices say to each other, word by word: one app, and a link in the test's own hands at its other end, so each
 //! message is seen as it is sent and each moment is the test's. Two whole apps over a real socket are `duel_net.rs`'s.
 
-mod common;
+use neue_pages_common as common;
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -685,7 +685,7 @@ fn a_guest_brings_its_deck_its_name_and_what_waits_for_it() {
         (hello.name.as_str(), hello.secret, hello.token, hello.windows.as_str()),
         ("Player 1", 9, None, "summons")
     );
-    assert_eq!((hello.proto, hello.deck_name.as_str()), (duel_wire::PROTO, "deck (the builder)"));
+    assert_eq!((hello.proto, hello.deck_name.as_str()), (duel_wire::PROTO, "deck"));
     // A host with no name is the host.
     say(&mut t, &welcome("  "));
     assert_eq!(t.duel().net.peer.as_deref(), Some("Host"));

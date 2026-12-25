@@ -388,7 +388,7 @@ internal object ParityDuelTable {
             (0..1).flatMap { seat -> listOf(0, 1, 2, s.seats[seat].hand.size).distinct().map { DropSpot.Hand(seat, it) } }
         val held = listOf(DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 3)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 0)), DropSpot.Zone(T.zone(0, ZoneKind.SPELL, 3)), DropSpot.Pile(0, PileKind.DECK), DropSpot.Pile(0, PileKind.BANISHED), DropSpot.Pile(0, PileKind.GY))
         return plain.map { "${dropWord(it)} false false -" } + held.map { "${dropWord(it)} true false -" } + "pile/0/DECK/- false true -" + "pile/0/DECK/- true true -" + "chain false false 0" + "chain false false 1" +
-            listOf(DropSpot.Chain, DropSpot.Zone(T.zone(0, ZoneKind.SPELL, 0)), DropSpot.Zone(T.zone(1, ZoneKind.SPELL, 2)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 0)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 3)), DropSpot.Pile(0, PileKind.EXTRA)).map { "${dropWord(it)} false false - unseen" }
+            listOf(DropSpot.Chain, DropSpot.Zone(T.zone(0, ZoneKind.SPELL, 0)), DropSpot.Zone(T.zone(1, ZoneKind.SPELL, 2)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 0)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 3)), DropSpot.Pile(0, PileKind.EXTRA), DropSpot.Pile(0, PileKind.DECK), DropSpot.Hand(0, 0)).map { "${dropWord(it)} false false - unseen" }
     }
 
     private fun dropped(cards: List<Int>, lines: List<String>) = Ask("drop", 0, cards.map { JsonPrimitive(it) }, buildJsonObject { put("over", T.words(lines)) }) { s, line ->

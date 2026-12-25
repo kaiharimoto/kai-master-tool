@@ -1,7 +1,7 @@
 //! Settings' Remote, on a desk with a door and on a phone with one to call (`RemoteRows`), each a stand-in that keeps what it
 //! was asked. Every name, address and code is made up.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -238,7 +238,10 @@ fn a_phone_is_unpaired_and_the_way_through_the_door_is_the_persons() {
     assert!(says(&window, "Not revoke aa.") && says(&window, "First"), "one not let go of is still there");
     door.fails.store(false, Ordering::SeqCst);
 
-    assert!(says(&window, "set the Lounge's address first (Settings \u{203a} Lounge)."));
+    assert!(says(
+        &window,
+        "set the Lounge's address first (Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting)."
+    ));
     window.hands.app.update_settings(|s| s.lounge.address = "made-up.example".into());
     assert_eq!(held(&door.now).as_ref().expect("told").address, "made-up.example");
     runs(&mut window);
