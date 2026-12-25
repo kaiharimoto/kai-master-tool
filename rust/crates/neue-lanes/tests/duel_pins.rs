@@ -1107,7 +1107,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "var me by remember { mutableStateOf(seatNames(h)[0]) }",
             "var them by remember { mutableStateOf(seatNames(h)[1]) }",
             "val solo = theirs === nobody || theirs.id == \"-\"",
-            "description = \"Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing.\",",
+            "description = \"Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing. The one on the table now goes to Replays.\",",
             "Action(\"Close\", { duels.setupOpen = false })",
             "Action(\"Cancel\", { duels.setupOpen = false })",
             "Action(\"Shuffle and draw\", {",

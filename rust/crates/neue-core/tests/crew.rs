@@ -3,11 +3,13 @@
 
 use neue_core::ai::chat::Usage;
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_budget::CrewBudget;
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_engine::{CrewEngine, Effect, End, Gate, Made, Outcome, Spawn};
 use neue_core::ai::crew::crew_fold::TaskState;
-use neue_core::ai::crew::crew_log::{ROOT, STARTED};
+use neue_core::ai::crew::crew_log::{ASKED, BUDGET, ROOT, STARTED};
 use neue_core::ai::crew::crew_rules::CrewBounds;
+use neue_core::ai::crew::run_profile::{DOLLARS, RunBudget};
 use neue_core::ai::crew::{claim_scope, scope_targets};
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::ai::{ai_tools, crew_tools};
@@ -155,4 +157,26 @@ fn a_part_is_done_only_by_its_own_item() {
         assert!(!open("Siding", item), "{item}");
     }
     assert!(open("Siding - going second", "[x] Siding"));
+}
+
+/// An answer given once the run is over says nothing in its log (B93).
+#[test]
+fn an_answer_after_the_run_is_over_is_not_written_down() {
+    for yes in [true, false] {
+        let budget = RunBudget { kind: DOLLARS.to_string(), dollars: 1.0, ..RunBudget::default() };
+        let budget = Some(CrewBudget { budget, started: 0, plan_at_start: None });
+        let mut e = CrewEngine::new(Made { budget, ..Made::new("c1") }, 0).expect("a crew");
+        e.root_spent(&Usage { cost_usd: Some(0.85), ..Usage::default() }, 10);
+        let said = |e: &CrewEngine| {
+            let told = e.entries().iter().filter(|x| x.kind == BUDGET);
+            told.map(|x| x.state.clone().unwrap_or_default()).collect::<Vec<_>>()
+        };
+        while said(&e).is_empty() {
+            assert!(e.pump(20).is_some(), "it asks at four fifths");
+        }
+        e.close();
+        e.answer(yes, 30);
+        while e.pump(40).is_some() {}
+        assert_eq!(said(&e), [ASKED]);
+    }
 }

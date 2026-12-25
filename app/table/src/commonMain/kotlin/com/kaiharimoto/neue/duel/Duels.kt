@@ -475,6 +475,7 @@ class Duels(val store: DuelStore) {
 
     /** A new duel. [byAi]: dealt by Ai's own answer, which goes on. */
     fun start(header: DuelHeader, byAi: Boolean = false) {
+        replayer.keepLeft()
         aiWatch.otherDuel(byAi)
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
         match.close()

@@ -54,6 +54,9 @@ import java.io.File
  * Every request to the web goes one at a time, names the app in its User-Agent, and keeps
  * what it read for a week in `<data>/ai/cache`, as Yugipedia's API etiquette asks.
  */
+/** The most cards `hand_odds` counts a deck of. */
+private const val DECK_MOST = 1_000
+
 internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
     // The app's dependencies' client (a test's is offline): never one made here, or a test's scripted search reaches the web.
     private val http by lazy { h.deps.webClient?.invoke() ?: HttpClientFactory.create() }
@@ -137,6 +140,8 @@ internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
         }
         ToolArgs.int(i, "deck_size")?.let { size ->
             if (size < main.size) return fail("deck_size $size is below the deck's ${main.size}: cut cards with without instead.")
+            // A huge one took all the memory there is (B663).
+            if (size > DECK_MOST) return fail("deck_size goes to 1,000 cards.")
             if (size > main.size) {
                 changed += "${size - main.size} blank${if (size - main.size == 1) "" else "s"} to $size cards"
                 main = main + List(size - main.size) { CardId(GoldfishKit.BLANK) }

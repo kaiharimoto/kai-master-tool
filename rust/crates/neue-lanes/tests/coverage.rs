@@ -2553,6 +2553,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/campaign_log.rs", "REVIEW_WAITS", "for_review::turn answers with it"),
     ("ai/swarm/campaign_log.rs", "REVIEW_OVER", "for_review::turn answers with it"),
     ("ai/swarm/failover.rs", "MOST", "for_review::full counts to it"),
+    ("ai/crew/claim_board.rs", "file", "valid, parse and needed all go through it"),
+    ("ai/crew/claim_board.rs", "covers", "blocker and write_refusal both ask it"),
+    ("ai/swarm/swarm_feed.rs", "awaits", "encode puts what waits for the person first by it"),
+    ("ai/tool_spec.rs", "NAME_MOST", "problem refuses a longer name by it"),
+    ("ai/tool_spec.rs", "NAMES", "problem holds each of them to a length"),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
     (
         "backup/paths.rs",

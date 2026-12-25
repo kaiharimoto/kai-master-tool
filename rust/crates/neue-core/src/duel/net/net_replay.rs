@@ -37,6 +37,13 @@ pub fn keep_refusal(networked: bool, live: Option<&DuelState>) -> Option<&'stati
     (networked && live.is_some_and(|s| duel_results::ending(s).is_none())).then_some(REFUSED)
 }
 
+/// `keepsLeft(game, from)`: whether a duel left as another takes the table is kept as a replay: it was played, from entry
+/// `from` on, and it is not two people's still going, whose hidden cards the host's record holds.
+#[must_use]
+pub fn keeps_left(game: &DuelGame, from: usize) -> bool {
+    game.begun(from) && keep_refusal(networked(game), Some(&game.state)).is_none()
+}
+
 /// `reviewRefusal(networked, live, record)`: why a replay may not be reviewed now, or none.
 #[must_use]
 pub fn review_refusal(networked: bool, live: Option<&DuelGame>, record: &DuelHeader) -> Option<&'static str> {

@@ -196,8 +196,8 @@ object SyncMerges {
     /**
      * A deck's playbook three ways, entry by entry (Phase W, W.1a; it was newest-file-wins, so a study on one device and a
      * note on another lost one side's entries). An entry either side added stays; one either side removed since [base] goes;
-     * one only one side changed is that side's, and one both changed goes to the newer `updatedAt` (a check set or removed stamps it, so a refutation beats the proof it
-     * refuted), a tie to the side whose check proves what it holds, then to the larger encoding — so every device lands on
+     * one only one side changed is that side's, and one both changed goes to the newer `updatedAt` (a check set or removed
+     * stamps it, so a refutation beats the proof it refuted), a tie to the side whose check proves what it holds, then to the larger encoding — so every device lands on
      * the same result. Two different entries under one id both stay ([PlaybookTwins]). Ids are never reused: `next` is the
      * largest. Null when a side cannot be read: never merged into.
      */
@@ -287,14 +287,19 @@ object SyncMerges {
         val eb = scheduleJson.encodeToString(Schedule.serializer(), b.copy(lastRun = 0, lastConversation = "", paused = false))
         fun Schedule.words() = copy(lastRun = 0, lastConversation = "", paused = false)
         val body = if (!(takesTheirs(base?.words(), a.words(), b.words()) ?: (ea < eb))) a else b
-        val ran = if (a.lastRun >= b.lastRun) a else b
+        // One side's alone moved: that is the run, even back from a clock that stood ahead (B418).
+        val ran = when {
+            base != null && a.lastRun == base.lastRun -> b
+            base != null && b.lastRun == base.lastRun -> a
+            else -> if (a.lastRun >= b.lastRun) a else b
+        }
         val paused = when {
             base == null -> a.paused || b.paused
             a.paused != base.paused -> a.paused
             b.paused != base.paused -> b.paused
             else -> base.paused
         }
-        return body.copy(lastRun = ran.lastRun, lastConversation = ran.lastConversation, paused = paused)
+        return body.copy(createdAt = minOf(a.createdAt, b.createdAt), lastRun = ran.lastRun, lastConversation = ran.lastConversation, paused = paused)
     }
 
     private val scheduleJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }

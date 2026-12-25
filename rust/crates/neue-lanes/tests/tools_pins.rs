@@ -84,7 +84,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::numbers, tools::rulings, tools::outside",
         "AiHarness.kt",
-        "05b6c4366a9fd50cb54b0776acdf38f5e437048b7669350d144d5abdce37f5a4",
+        "e2e3baa458a96ba3f9dd0e826c140bade3e78112362efbec884414bcce8f8024",
     ),
     (
         "tools::banlist, tools::decks (list_on)",

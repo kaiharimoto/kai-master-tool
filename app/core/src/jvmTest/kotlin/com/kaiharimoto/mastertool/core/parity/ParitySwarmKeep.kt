@@ -500,6 +500,11 @@ internal object ParitySwarmKeep {
             listOf(Block.Text("7 of them"), Block.Text("None.")), listOf(Block.Text("7 % of them"), Block.Text("None.")), listOf(Block.Text("A % sign")), listOf(Block.Text("None at all.")), listOf(Block.Table(listOf("A", "Source"), listOf(listOf("1", " "), listOf("1", "a series")))),
         )
         for (bs in stray.map { listOf(it) } + pairs) GuideBook.Chapter("x", "X", "", listOf(GuideBook.Section("s", "S", bs))).let { ch -> c.ask("sourced", { put("book", chapter(ch)) }, list(ProgressChapter.everyNumberHasASource(ch), RegionalView.everyNumberHasItsSource(ch))) }
+        // Of a long journal what a phone is sent: every third held, a draft decided again each `again` entries (B819).
+        for (n in listOf(0, 1, 59, 60, 61, 90, 200)) for (again in listOf(7, 70, 1_000)) {
+            val all = (1..n).map { i -> JournalEntry(i, 5, "c1", "d${i % again}", deck = "d", outcome = if (i % 3 == 0) JournalOutcome.HELD else JournalOutcome.KEPT) }
+            c.ask("shown", { put("n", n); put("again", again) }, element(SwarmFeed.shown(all, KeepJournal.standing(all), setOf(6, 9, n)).map { it.n }))
+        }
         c.ask("values", {}, list(listOf(DecidedBy.DESK, DecidedBy.OPERATOR), listOf(KeeperCalibration.OWN_PLAY, KeeperCalibration.OWN_WORDS, KeeperCalibration.FIELD), listOf(KeeperCalibration.MIN_SAMPLED, KeeperCalibration.LAST, KeeperCalibration.REVERSALS, KeeperCalibration.RESUME_RUN), listOf(ProgressChapter.ID, ProgressChapter.SOURCE, RegionalView.ID, RegionalView.SOURCE), listOf(SwarmBook.UNREADABLE, SwarmBook.NEWER)))
         return ParityLane("swarm-journal", "com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal, KeeperCalibration, and RegionalView, ProgressChapter, SwarmBook, SwarmFeed.row", c.all)
     }
