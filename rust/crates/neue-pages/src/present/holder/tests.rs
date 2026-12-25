@@ -72,6 +72,45 @@ fn closing_loses_nothing_not_even_what_is_on_its_way() {
 }
 
 #[test]
+fn one_put_away_is_written_at_once() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    present.create(talk("p"));
+    present.rename("Put away");
+    present.close();
+    assert_eq!(settle(&mut present), Vec::<String>::new());
+    assert_eq!(on_disk(&root, "p").expect("written").name, "Put away");
+}
+
+#[test]
+fn a_new_one_and_a_copy_come_first_and_a_name_of_blanks_is_no_name() {
+    let mut present = Presentations::new(Files::default(), Waker::default());
+    present.create(talk("p"));
+    present.create(talk("q"));
+    let copy = present.duplicate(&talk("p"));
+    let listed: Vec<_> = present.library.iter().map(|p| (p.id.as_str(), p.name.as_str())).collect();
+    let name = "A made-up talk";
+    assert_eq!(listed, [(copy.id.as_str(), "A made-up talk (copy)"), ("q", name), ("p", name)]);
+    for blank in ["", "  ", "\u{a0}"] {
+        present.rename(blank);
+    }
+    assert_eq!((present.open().expect("open").name.as_str(), present.steps().0), (name, None));
+}
+
+#[test]
+fn a_look_chosen_ends_the_run_of_typing_before_it() {
+    let mut present = Presentations::new(Files::default(), Waker::default());
+    present.create(talk("p"));
+    let look = present.open().expect("open").theme.clone();
+    present.rename("First");
+    // The look it has already: no step of its own.
+    present.apply_theme(&look);
+    present.rename("Second");
+    assert!(present.undo());
+    assert_eq!(present.open().expect("open").name, "First");
+}
+
+#[test]
 fn a_write_that_fails_is_said_and_made_good_by_the_next() {
     let (_dir, root) = folder();
     root.create_dir("present").expect("made");

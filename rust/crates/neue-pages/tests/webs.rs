@@ -2,7 +2,7 @@
 //! action, menu row, key and gesture they have does what Kotlin's does (`FormatPage.kt`, `Matchups.kt`, `Webs.kt`,
 //! `WebSwitch.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::{Window, field};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
@@ -17,6 +17,7 @@ use neue_pages::library;
 use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
 use neue_pages::webs::{self, View, Webs};
+use neue_store::decks;
 
 const NAMES: [&str; 5] = [
     "Lantern Parade",
@@ -226,6 +227,21 @@ fn a_deck_is_marked_as_the_person_s_from_its_tile_and_from_its_menu() {
 }
 
 #[test]
+fn an_edit_of_a_web_is_dated_for_the_other_devices() {
+    let mut window = format();
+    let id = window.web().id;
+    window.hands.app.with(|webs: &mut Webs, app| {
+        let mut old = webs.selected().cloned().expect("a web");
+        old.updated_at_epoch_ms = 5;
+        webs.adopt(app, old);
+    });
+    assert_eq!((window.web().id, window.web().updated_at_epoch_ms), (id, 5));
+    let second = window.ids()[1].clone();
+    window.click(&format!("format:mine:{second}"));
+    assert!(window.web().updated_at_epoch_ms > 1_700_000_000_000);
+}
+
+#[test]
 fn a_share_is_chosen_from_the_menu_where_the_tile_s_stood() {
     let mut window = format();
     window.right_click(&tile(&window, 4));
@@ -257,12 +273,19 @@ fn a_share_is_chosen_from_the_menu_where_the_tile_s_stood() {
 fn a_deck_is_copied_out_and_removing_one_asks_first() {
     let mut window = format();
     let (id, before) = (window.ids()[1].clone(), window.kept().len());
+    // What is written on it goes along.
+    let mut noted = window.deck(&id);
+    noted.entry.notes = "Mulligan nothing.".into();
+    decks::put(window.hands.app.library.as_ref().expect("a library"), &noted).expect("kept");
+    webs::reread(&mut window.hands.app);
+    window.settled();
     window.right_click(&tile(&window, 1));
     choose(&mut window, "tile", "copy");
     says(&window, "\u{201c}Marsh Choir\u{201d} copied to your library");
     let copies: Vec<_> = window.kept().into_iter().filter(|d| d.entry.name == NAMES[1]).collect();
     assert_eq!((window.kept().len(), copies.len()), (before + 1, 2));
     assert_eq!(copies[0].entry.deck, copies[1].entry.deck);
+    assert!(copies.iter().all(|d| d.entry.notes == "Mulligan nothing."));
     assert_eq!(window.names(), NAMES, "the web keeps its own");
     window.right_click(&tile(&window, 1));
     choose(&mut window, "tile", "remove");
@@ -507,6 +530,26 @@ fn the_web_s_menu_on_the_builder_opens_any_deck_its_matchups_and_its_page() {
     window.click("action:web");
     choose(&mut window, "web", "format");
     assert_eq!(window.hands.shell.page(), PageId::Format);
+}
+
+#[test]
+fn the_web_s_steps_fold_the_bar_s_actions_away_before_the_deck_s_name() {
+    let mut names = Vec::new();
+    for width in (1240..=1920).step_by(40) {
+        let mut window = Window::over(Form::Desk, (width, 1080), 1.0, PageId::Format);
+        window.click(&tile(&window, 0));
+        window.settled();
+        let presses = window.hands.page.presses();
+        let [left, _, right, _] =
+            presses.iter().find(|(press, _)| press.name == "action:deck-name").expect("its name").1;
+        names.push(right - left);
+        assert_eq!(window.has("action:more"), width < 1640, "{width}");
+    }
+    let whole = names.last().copied().expect("a width");
+    assert!(
+        whole > 100.0 && names.iter().all(|name| (name - whole).abs() < 0.5),
+        "its name is whole at every width: {names:?}"
+    );
 }
 
 #[test]

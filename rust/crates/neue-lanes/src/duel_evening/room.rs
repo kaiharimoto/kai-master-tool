@@ -8,8 +8,8 @@ use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
 use neue_core::duel::net::duel_mirror;
 use neue_core::duel::net::duel_wire::Intent;
 use neue_core::duel::provenance::Provenance;
-use neue_core::duel::state::{DuelState, PileKind};
-use neue_core::duel::verbs::DuelCatalog;
+use neue_core::duel::state::{CardInst, DuelState, PileKind};
+use neue_core::duel::verbs::{DuelCatalog, name_of};
 use neue_core::duel::view::{DuelSight, DuelView};
 
 use super::{Dice, Heard, hear, int, told};
@@ -27,6 +27,8 @@ struct Room<'a> {
     plain: DuelGame,
     screens: Vec<Screen>,
     catalog: &'a dyn DuelCatalog,
+    /// Every card's name at this table.
+    names: Vec<String>,
     dice: Dice,
     heard: Heard,
     backs: usize,
@@ -95,6 +97,11 @@ fn hand(seat: i32, a: &DuelAction) -> i32 {
     }
 }
 
+/// Whether a line says a name, and not one that only begins with it.
+fn says(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(i, _)| !text[i + name.len()..].starts_with(char::is_alphabetic))
+}
+
 fn kind(a: &DuelAction) -> String {
     format!("{a:?}").split('(').next().unwrap_or_default().to_string()
 }
@@ -150,9 +157,6 @@ impl Room<'_> {
         self.plainly(Some(seat), a);
         self.sync();
         if told(&self.table.game.state) != told(&self.plain.state) {
-            if std::env::var("NEUE_EVENING_LOGS").is_ok() {
-                eprintln!("{a:?}\nroom {}\nplain {}", told(&self.table.game.state), told(&self.plain.state));
-            }
             hear(&self.heard, format!("room: {} came to another table", kind(a)));
         }
         if !DuelGame::is_talk(a) && self.dice.below(12) == 0 {
@@ -205,6 +209,9 @@ impl Room<'_> {
         if usize::try_from(u.cursor) != Ok(game.cursor) || u.lines.len() != game.cursor - from {
             hear(&self.heard, format!("room: {viewer:?} was sent too few lines"));
         }
+        for (k, line) in (from..).zip(&u.lines) {
+            self.told(viewer, k, &line.text);
+        }
         let screen = &mut self.screens[i];
         screen.lines.truncate(from);
         screen.lines.extend(u.lines.into_iter().map(|l| l.text));
@@ -215,6 +222,24 @@ impl Room<'_> {
             let whole = self.table.update(viewer, 0, self.catalog).expect("a table that stands");
             if whole.lines.into_iter().map(|l| l.text).collect::<Vec<String>>() != self.screens[i].lines {
                 hear(&self.heard, format!("room: {viewer:?} joined again and reads another log"));
+            }
+        }
+    }
+
+    /// A line names no card that lies hidden from who reads it, before the move and after, unless a copy lies open to them or
+    /// the move shows it to them.
+    fn told(&self, viewer: Viewer, k: usize, text: &str) {
+        let Some(eyes) = viewer.sight() else { return };
+        for name in self.names.iter().filter(|name| says(text, name)) {
+            let game = &self.table.game;
+            let tables = [k, k + 1].map(|n| game.state_at(n).expect("a table that stands"));
+            let of_name = |c: &CardInst| name_of(self.catalog, c) == *name;
+            let open = |s: &DuelState| s.cards.values().any(|c| of_name(c) && DuelSight::sees(s, c.uid, Some(eyes)));
+            // A card shown is named to those it is shown to, for that moment.
+            let shown = matches!(&game.entries[k].action, DuelAction::Reveal(r) if r.to.is_none_or(|to| to == eyes)
+                && r.uids.iter().filter_map(|u| tables[0].card(*u)).any(|c| of_name(c)));
+            if !shown && !tables.iter().any(|s| open(s)) {
+                hear(&self.heard, format!("room: {viewer:?} was told of {name}: {text}"));
             }
         }
     }
@@ -256,8 +281,20 @@ pub fn again(record: &DuelRecord, catalog: &dyn DuelCatalog, n: u64, heard: &Hea
             Screen { viewer, lines: u.lines.into_iter().map(|l| l.text).collect(), game: dealt.clone() }
         })
         .collect();
-    let mut room =
-        Room { table, plain: dealt.clone(), screens, catalog, dice: Dice(n), heard: heard.clone(), backs: 0, joins: 0 };
+    let mut names: Vec<String> = dealt.state.cards.values().map(|c| name_of(catalog, c)).collect();
+    names.sort_unstable();
+    names.dedup();
+    let mut room = Room {
+        table,
+        plain: dealt.clone(),
+        screens,
+        catalog,
+        names,
+        dice: Dice(n),
+        heard: heard.clone(),
+        backs: 0,
+        joins: 0,
+    };
     for e in record.entries.iter().skip(dealt.cursor) {
         room.step(e.seat, &e.action);
     }

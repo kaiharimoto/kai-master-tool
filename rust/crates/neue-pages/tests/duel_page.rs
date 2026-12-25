@@ -1,7 +1,7 @@
 //! The duel page round its table: setting a duel up, the roll for who goes first, what is kept in the folder, life points, the
 //! log, the chain, house rulings, the menus, conceding, and that nothing asks for a frame while nothing moves.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
@@ -729,6 +729,28 @@ fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
     assert_eq!((t.state().turn, t.state().active), (2, 1));
 }
 
+/// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033).
+#[test]
+fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
+    let mut t = Table::phone();
+    let uid = t.held(0, true, 0);
+    let code = t.state().card(uid).expect("a card").code;
+    let mut cards = t.window.hands.app.builder.cards.cards().to_vec();
+    let card = cards.iter_mut().find(|c| c.id.0 == code).expect("in the pool");
+    card.description = "One more sentence of a long card. ".repeat(40) + "The end.";
+    t.window.hands.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    t.tap_at(t.card(uid));
+    t.tap("duel:verb:read");
+    let (at, most) = t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls");
+    assert!(at == 0 && most > 0);
+    let r = t.window.hands.rect("scroll:duel:card");
+    let x = f32::midpoint(r[0], r[2]);
+    for _ in 0..8 {
+        t.slide((x, r[3] - 40.0), (x, r[1] + 40.0));
+    }
+    assert_eq!(t.window.hands.page.scroll("scroll:duel:card"), Some((most, most)));
+}
+
 #[test]
 fn a_phones_log_and_card_are_drawers_that_shut() {
     let mut t = Table::phone();
@@ -749,6 +771,7 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
     t.tap("duel:verb:read");
     assert_eq!(t.duel().drawer, Some(Drawer::Card));
     assert!(t.window.says(&t.name(uid)));
+    assert!(!t.duel().verbs_shown(), "nothing is left open behind it for the next tap to press");
     // The rest behind it is its way out, and presses nothing there.
     let had = t.log();
     t.tap_at((20.0, 900.0));
