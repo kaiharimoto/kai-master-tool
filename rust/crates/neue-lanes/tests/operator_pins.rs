@@ -108,7 +108,7 @@ const PINS: &[(&str, &[&str])] = &[
         &[
             r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
             "SightTree.lines(clean(root, desk.secrets()), ",
-            "CrewLog.read(scrub(f.readText()))",
+            "CrewLog.read(scrub(it.readText()))",
             "Json.parseToJsonElement(scrub(f.readText())).jsonObject",
             "private const val TAIL_START = 16 * 1024",
             "[refused: keys or logins]",
@@ -328,6 +328,7 @@ const TESTS: &[(&str, &[&str])] = &[
             "fiveWrongTokensLockAnAddressAndOnlyThatOne",
             "getIs405AndDeleteIs200",
             "initializeListsTheToolsWithTheirHints",
+            "theLastEndsAreReadFromTheLogsLastWritten",
             "everyToolAnswers",
             "aLongAnswerPagesAndContinues",
             "theScreenshotIsAnImage",
