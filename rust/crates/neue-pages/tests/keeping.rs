@@ -678,9 +678,20 @@ fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
     assert_eq!(window.hands.shell.wakes(&window.hands.app, clock), None);
 }
 
+/// The markdown a release's page is written in is never seen: its words are, their headings in the medium weight (B1086).
+#[test]
+fn the_notes_are_words_under_their_headings() {
+    let mut window = desk();
+    let notes = "## Fixes\n\n**Decks**\n\n- *Undo* brings `it` back.\n- **Two**: more.";
+    updates::offer(&mut window.hands.app, newer("0.5.0", notes));
+    window.settled();
+    let said = "Fixes\n\nDecks\n\n\u{2013} Undo brings it back.\n\u{2013} Two: more.";
+    assert!(window.says(said), "{:?}", window.said());
+}
+
 #[test]
 fn long_notes_scroll_above_a_footer_that_stays() {
-    let notes = (1..=60).map(|n| format!("Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
+    let notes = (1..=60).map(|n| format!("- Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
     for (form, size) in [(Form::Desk, (900, 420)), (PHONE, (360, 420))] {
         let mut window = sized(form, size, 1.0);
         updates::offer(&mut window.hands.app, newer("0.5.0", &notes));
