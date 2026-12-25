@@ -51,8 +51,10 @@ press() {
   echo "  no \"$1\" on the screen: $(screen | grep -oE '(text|content-desc)="[^"]+"' | tr '\n' ' ' | cut -c1-600)"
   return 1
 }
+# A door by its whole name: Android leaves out of it what the app's own id says.
+whole() { tr -d '\r' | sed "s#$id/\.#$id/$id.#"; }
 # Who opens a deck's file another app hands over: one app, or Android's own question.
-opens() { adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://made.up/deck.ydk -t text/plain | tr -d '\r' | tail -1; }
+opens() { adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://made.up/deck.ydk -t text/plain | whole | tail -1; }
 allowed() { adb shell dumpsys package "$id" | tr -d '\r' | grep -E "^ *android\.permission\.$1: granted=true" > /dev/null; }
 lent() { adb shell dumpsys activity permissions 2> /dev/null | tr -d '\r' | grep -A6 "$id" | grep -E 'persistable=0x[13]|persisted=0x[13]|persistedModeFlags=0x[13]|tree' ; }
 pinned() { adb shell dumpsys shortcut 2> /dev/null | tr -d '\r' | grep -E "ShortcutInfo \{id=duel-companion" | head -1; }
@@ -139,6 +141,9 @@ for _ in 1 2 3; do press "Later" 1 > /dev/null || break; done
 for right in CAMERA RECORD_AUDIO POST_NOTIFICATIONS; do
   if allowed "$right"; then say "$right is allowed still"; else fail "$right was allowed, and is not"; fi
 done
+
+doors=$(adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://made.up/deck.ydk -t text/plain | whole | grep -oE "$id/[A-Za-z0-9._]+" | sort -u)
+if [ "$doors" = "$door" ]; then say "One door of the app's opens a deck's file: \`$doors\`"; else fail "a deck's file is opened by $(echo "$doors" | grep -c .) doors of the app's, not by its one: \`$(echo "$doors" | tr '\n' ' ')\`"; fi
 
 now=$(opens)
 if [ "$always" = no ]; then skip "\"Always\" for a deck's file, which was not set; asked now, Android says \`$now\`"
