@@ -60,12 +60,12 @@ internal class SyncMemory(
     private suspend fun marked(): Boolean {
         val own = library.mark()
         if (own == "") return false
-        return !markFile.exists() || own != null && markFile.readTextOrNull() == own
+        return !markFile.exists() || own != null && own in markFile.readTextOrNull().orEmpty().lines()
     }
 
-    /** Whether it [holds] and has its mark: nothing is to be written while nothing changed. */
+    /** Whether it [holds] and has its mark, and one alone: nothing is to be written while nothing changed. */
     suspend fun settled(where: String): Boolean =
-        markFile.exists() && holds(where) && stores?.settled(onDisk?.items.orEmpty()) != false
+        markFile.readTextOrNull()?.lines()?.size == 1 && holds(where) && stores?.settled(onDisk?.items.orEmpty()) != false
 
     /** What was agreed with [where]; a device moved to another store has agreed nothing with it yet, and keeps its name. */
     suspend fun read(where: String, newDevice: () -> String): SyncState {
@@ -80,17 +80,22 @@ internal class SyncMemory(
         return if (stores == null) state else state.copy(items = stores.begin(state.items))
     }
 
+    /**
+     * Keeps what was agreed with [where]. Where what was agreed before held, it is written down by the library's mark and by the one it
+     * is to have, until it has it: ended anywhere in between, it holds still. Met afresh, what was edited here since would give way to
+     * what the place has. Where nothing held, the place goes first and comes back last, and until then it is met afresh.
+     */
     suspend fun write(state: SyncState, where: String) {
         val files = AiFiles(dir)
         val next = newMark()
-        // The place goes first and comes back last: cut short in between, the next sync meets it afresh.
-        files.write(placeFile.name, "")
+        val held = markFile.exists() && holds(where) && library.mark() == was
+        if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
         files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
         if (known.isNotEmpty()) files.write(asideFile.name, known.joinToString("\n"))
-        files.write(markFile.name, next)
+        if (!held) files.write(markFile.name, next)
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
-        files.write(placeFile.name, where)
+        if (held) files.write(markFile.name, next) else files.write(placeFile.name, where)
         stores?.write(onDisk?.items.orEmpty(), state.items)
         onDisk = state
     }

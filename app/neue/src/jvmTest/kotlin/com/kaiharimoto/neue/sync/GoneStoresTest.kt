@@ -17,11 +17,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -70,8 +72,13 @@ class GoneStoresTest {
 
     private class Library : SyncMemory.Library {
         var mark: String? = null
+        /** It cannot be marked, or the app is ended before it is. */
+        var ends = false
         override suspend fun mark() = mark
-        override suspend fun mark(next: String) { mark = next }
+        override suspend fun mark(next: String) {
+            check(!ends) { "ended here" }
+            mark = next
+        }
     }
 
     private inner class Two(val h: NeueHolders, val library: SyncMemory.Library = Library()) {
@@ -238,6 +245,82 @@ class GoneStoresTest {
         assertNull(pair.there.text(PLAYBOOK), "and from then on a deletion is one")
     }
 
+    /** Every file edited here, and both synced: each edit is on both. */
+    private suspend fun editsStay(pair: Two, whenever: String) {
+        STORES.keys.forEach { write(it, HERE) }
+        pair.settle()
+        val gone = STORES.keys.filter { path -> listOf(read(path), pair.there.text(path)).any { HERE !in it.orEmpty().lines() } }
+        assertEquals(emptyList(), gone, whenever)
+    }
+
+    /** Known by both marks: ended anywhere in between, no edit since is given up for what the place has. The next sync leaves it one. */
+    @Test
+    fun endedWhileTheFoldersAreMarkedAnEditStays() = runBlocking {
+        val h = opened()
+        for (marked in listOf(false, true)) {
+            val pair = agreed(h)
+            val marks = File(pair.dir, "folders.json")
+            val was = Json.decodeFromString<Map<String, String>>(marks.readText())
+            if (marked) was.keys.forEach { File(File(Platform.dataDir, it), Sync.STORE_MARK).writeText("next") }
+            marks.writeText(Json.encodeToString(was.mapValues { "${it.value} next" }))
+            editsStay(pair, "marked $marked")
+            val now = Json.decodeFromString<Map<String, String>>(marks.readText())
+            assertTrue(now.values.none { ' ' in it || it == "next" }, "$now")
+        }
+    }
+
+    /** As on a full disk. One that has a mark keeps it; one that has none is as one from before the marks. */
+    @Test
+    fun aFolderThatCannotBeMarkedKeepsWhatIsEditedInIt() = runBlocking {
+        val h = opened()
+        for (before in listOf(true, false)) {
+            val pair = agreed(h)
+            if (!before) forgetTheMarks(pair)
+            // Where a mark is written before it is put in place: nothing can be.
+            val inTheWay = STORES.values.map { File(File(Platform.dataDir, it), ".${Sync.STORE_MARK}.tmp") }.onEach { assertTrue(it.mkdir()) }
+            STORES.keys.forEach { pair.there.put(it, SINCE) }
+            pair.settle()
+            inTheWay.forEach { assertTrue(it.delete()) }
+            editsStay(pair, "marked before: $before")
+            folder(PLAYBOOK).deleteRecursively()
+            pair.settle()
+            assertNotNull(pair.there.text(PLAYBOOK), "and it is known when it is gone")
+        }
+    }
+
+    @Test
+    fun endedBeforeTheLibraryIsMarkedAnEditStaysAndALostLibraryDeletesNothing() = runBlocking {
+        val h = opened()
+        for (lost in listOf(false, true)) {
+            val pair = agreed(h)
+            val library = pair.library as Library
+            write("ai/decks/b.md", "- made here")
+            library.ends = true
+            assertFailsWith<IllegalStateException> { pair.here() }
+            assertEquals(2, File(pair.dir, "library.txt").readLines().size)
+            library.ends = false
+            if (lost) {
+                library.mark = null
+                file(PLAYBOOK).delete()
+                pair.settle()
+                assertEquals(MADE, pair.there.text(PLAYBOOK), "met afresh")
+            } else {
+                editsStay(pair, "the library")
+                assertEquals(1, File(pair.dir, "library.txt").readLines().size)
+            }
+        }
+    }
+
+    /** The day the marks come: Forget everything never took Ai's own folder away. */
+    @Test
+    fun theWholeOfAisFolderGoneBeforeThereWereMarksDeletesNothing() = runBlocking {
+        val pair = agreed(opened())
+        forgetTheMarks(pair)
+        assertTrue(folder("ai/MEMORY.md").deleteRecursively())
+        pair.settle()
+        for (path in STORES.keys.filter { it.startsWith("ai/") }) assertEquals(MADE to MADE, read(path) to pair.there.text(path), path)
+    }
+
     /** The webs and Prep lie in the library, whose mark goes with it. */
     @Test
     fun websAndPrepThatWentWithTheLibraryAreNotDeletedThere() = runBlocking {
@@ -267,6 +350,7 @@ class GoneStoresTest {
     private companion object {
         const val MADE = """{"made":"up"}"""
         const val SINCE = """{"made":"up","since":"there"}"""
+        const val HERE = """{"made":"up","since":"here"}"""
         const val PLAYBOOK = "ai/playbooks/a.json"
 
         /** One file of each kind that lies in a folder of the data folder, by the folder its whole store lies in. */

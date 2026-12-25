@@ -35,10 +35,14 @@ internal class SyncStores(private val data: File, private val dir: File) {
     private fun markOf(folder: String): String? =
         runCatching { File(File(data, folder), Sync.STORE_MARK).readText() }.getOrNull()?.takeIf { it.isNotEmpty() }
 
-    private fun putMark(folder: String): String? {
-        val mark = UUID.randomUUID().toString()
-        return runCatching { AiFiles(File(data, folder)).write(Sync.STORE_MARK, mark) }.map { mark }.getOrNull()
-    }
+    /** Whether [mark] is in the folder now. */
+    private fun putMark(folder: String, mark: String): Boolean =
+        runCatching { AiFiles(File(data, folder)).write(Sync.STORE_MARK, mark) }.isSuccess
+
+    private fun newMark() = UUID.randomUUID().toString()
+
+    /** Whether [mark] is one of [marks]: a folder is written down by two while it is marked anew. */
+    private fun knows(marks: String?, mark: String?) = marks != null && mark != null && mark in marks.split(' ')
 
     private fun isThere(folder: String) = File(data, folder).isDirectory
 
@@ -54,16 +58,17 @@ internal class SyncStores(private val data: File, private val dir: File) {
      */
     fun begin(items: Map<String, Version>): Map<String, Version> {
         val agreed = agreed()
-        val gone = agreed.filter { (folder, mark) -> markOf(folder) != mark }.keys.toMutableSet()
+        val gone = agreed.filter { (folder, marks) -> !knows(marks, markOf(folder)) }.keys.toMutableSet()
         val unmarked = held(items).filter { it !in agreed }
-        // A folder that is not there at all is lost whatever was agreed; but Forget everything took Ai's own away whole.
-        gone += unmarked.filter { !it.startsWith("ai/") && !isThere(it) }
+        // A folder that is not there at all is lost whatever was agreed; but Forget everything took those in Ai's away whole, and never
+        // Ai's own.
+        gone += unmarked.filter { !isThere(it) && !(it.startsWith("ai/") && isThere("ai")) }
         val there = ROOTS.values.filter(::isThere).flatMap { root ->
             val inside = if (root !in SEVERAL) emptyList() else File(data, root).listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
                 .map { it.name }.filter { NeueSyncLocal.known("${prefixOf(root)}$it/x.json") }
             listOf(root) + inside.map { "$root/$it" }
         }
-        began = there.associateWith { markOf(it) ?: putMark(it) }
+        began = there.associateWith { folder -> markOf(folder) ?: newMark().takeIf { putMark(folder, it) } }
         lost = gone
         val first = unmarked.mapNotNull { folder -> began[folder]?.let { folder to it } }
         if (first.isNotEmpty()) keep(agreed + first)
@@ -76,28 +81,46 @@ internal class SyncStores(private val data: File, private val dir: File) {
      */
     fun stand(): Boolean = began.all { (folder, mark) -> isThere(folder) && markOf(folder) == mark }
 
-    /** Whether nothing was lost, and every folder that holds something of [items] has a mark that was agreed. */
-    fun settled(items: Map<String, Version>): Boolean = lost.isEmpty() && agreed().keys.containsAll(held(items))
+    /** Whether nothing was lost, and every folder that holds something of [items] has a mark that was agreed, and one alone. */
+    fun settled(items: Map<String, Version>): Boolean {
+        val agreed = agreed()
+        return lost.isEmpty() && held(items).all { agreed[it]?.contains(' ') == false }
+    }
 
     /**
-     * Marks each folder in which something was agreed anew, [next] in place of [was], once the state is written: until then, and where
-     * a mark cannot be written, the folder is met afresh.
+     * Marks each folder in which something was agreed anew, [next] in place of [was], once the state is written. Each is written down by
+     * the mark it has and by the one it is to have, then marked, then written down by its own alone: ended anywhere in between, or where a
+     * mark cannot be put in it, a folder is known for what it is. Taken for another, what was edited in it since would give way to what
+     * the place has.
      */
     fun write(was: Map<String, Version>, next: Map<String, Version>) {
         val before = agreed()
         val moved = (was.keys + next.keys).filter { was[it] != next[it] }.mapNotNullTo(mutableSetOf(), ::storeOf)
-        val all = held(next).associateWith { folder ->
+        // Each as it is to be written down at last, and those to be marked, by the mark they have.
+        val all = mutableMapOf<String, String>()
+        val anew = mutableMapOf<String, String?>()
+        for (folder in held(next)) {
+            val there = isThere(folder)
+            val has = if (there) markOf(folder) else null
             // One that stood here as the sync began is still that one, or it is lost.
-            val same = folder !in began || began[folder].let { it != null && it == markOf(folder) }
-            val mark = when {
-                !same || !isThere(folder) -> null
-                folder !in moved && before[folder].let { it != null && it == markOf(folder) } -> before[folder]
-                else -> putMark(folder)
+            val same = folder !in began || began[folder] == has
+            when {
+                // A mark no folder has.
+                !there || !same -> all[folder] = newMark()
+                // Made by this sync; or one that could not be marked before. Until it has a mark it is as one from before the marks.
+                has == null -> anew[folder] = null
+                else -> {
+                    all[folder] = has
+                    if (folder in moved || !knows(before[folder], has)) anew[folder] = has
+                }
             }
-            // One that no folder has.
-            mark ?: UUID.randomUUID().toString()
         }
-        if (all != before) keep(all)
+        if (anew.isNotEmpty()) {
+            val marks = anew.mapValues { newMark() }
+            keep(all + anew.mapNotNull { (folder, has) -> has?.let { folder to "$it ${marks[folder]}" } })
+            for ((folder, mark) in marks) if (putMark(folder, mark)) all[folder] = mark
+        }
+        if (all != agreed()) keep(all)
         lost = emptySet()
     }
 
