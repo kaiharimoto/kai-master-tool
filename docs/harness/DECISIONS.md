@@ -1156,3 +1156,21 @@ decisions are at the top of each section, each with its date (UTC).
   throws the folder and the sign-in away, and a wrong folder chosen afterwards says nothing; "By itself" off stops every sync nobody pressed for.
 - **A desktop whose library is damaged shows no window** (B1087, r76b): its mend goes into the sync release only if it is read by 17:00 UTC, since a mistake there is an
   app that never opens.
+- **B1087 is in the sync release** (25 December, 16:20 UTC): hunt/platform read it, and its two changes before it was pushed. Settings changed before they are read
+  (B573) are in too, after the lead's mend of a change made twice was read by r62-book.
+- **A mistake no lane can catch any more is taken out of the list and held by a plain test** (25 December, 16:45 UTC). The budget's question that a crew's own clock
+  asked is taken off the screen as the crew ends; an answer after that says nothing since B93, so no kept answer tells the two apart.
+- **The operator's night is not held to a wider number on the arm64 Macs** (25 December, 16:45 UTC). r68a counted what is in use on Linux: 44 MB, level, at the end,
+  with no cache that grows. What `ps` counts beyond it is let go of and not handed back. The next night prints the Mac's own count, and the bound may then be put on
+  what is in use.
+- **B1081 went into the sync release after 17:00 UTC** (25 December). Where Windows would not let a file be replaced, an older one could go out over the newer: a loss,
+  and of the kind the release is for. The engine is untouched; the file waits for the next sync. Found by rel-security, read by r62-book, tried with a file held.
+- **The sync release was tried beside 1.3.6, over it and under it before it goes** (25 December, r76b): 202 decks and 2,800 files, a second device a release behind,
+  1.3.6 put back, a third device joining. Nothing was lost. Linux alone, with a folder; not Windows, a Mac, a phone, Drive or WebDAV.
+- **The operator's walk on the arm64 Macs never got a machine** (run 51814147697) and is asked again with the next base; Windows' night was whole for the first time.
+- **On an upright phone where a Shootout hand would lose a row, the reasons and the note fold behind one word** (B1054, both apps). Nothing changes where all fits.
+- **Kotlin's own update where a folder's name has accents (B730) waits for the release after this one**, and for its scripts to be green on Windows with such names.
+- **The next base is built from commits with a reader's yes alone** (25 December, 18:15 UTC). What is still being read waits, also where a later commit of the same
+  session is in: r76b's words for a damaged library go in only with the commit that keeps a full disk from being called one.
+- **The small faults nobody had taken are mended before the switch where a person meets them** (25 December), in both apps. What is taste, kai's to choose, or changes
+  what the search plays waits as before.
