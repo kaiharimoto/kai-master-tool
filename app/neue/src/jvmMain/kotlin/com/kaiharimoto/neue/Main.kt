@@ -254,19 +254,29 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         size = DpSize(first.width.dp, first.height.dp),
         position = WindowPosition(Alignment.Center),
     )
-    // The stored bounds arrive a moment after the window opens (the database is
-    // read off the UI thread), so they are applied once when they do.
+    // The window is made once its stored bounds are read (off the UI thread, a moment), and with them: set on a window that is
+    // on screen already, what the system says late of its first place takes theirs again. It opens without them if they never come.
+    var opens by remember { mutableStateOf(false) }
+    var host by remember { mutableStateOf<java.awt.Window?>(null) }
     LaunchedEffect(windowState) {
-        // Until then nothing is kept of where it stands: kept over settings not read yet, it would write the usual ones over all of them (B573).
-        snapshotFlow { h.neue.ready }.first { it }
+        withTimeoutOrNull(3_000) { snapshotFlow { h.neue.ready }.first { it } }
         val saved = h.neue.prefs.window
         if (saved != null) {
             // On a screen that is gone it would open where nobody can reach it (B107): the middle of the first one then.
             if (WindowPlace.reachable(saved, screensNow())) windowState.position = WindowPosition(saved.x.dp, saved.y.dp)
             windowState.size = DpSize(saved.width.dp, saved.height.dp)
         }
-        // Never over all of the screen before this: a window let go of there goes back to where it was, and not to where it was left.
         if (saved?.maximised ?: first.maximised) windowState.placement = WindowPlacement.Maximized
+        opens = true
+        if (Platform.os == DesktopOs.LINUX && windowState.placement == WindowPlacement.Floating) {
+            // X11 tells how thick a window's frame is only once it has one: made by a guess, the window lost the difference at every start.
+            val asked = windowState.size
+            snapshotFlow { host }.first { it != null }
+            delay(400)
+            if (windowState.placement == WindowPlacement.Floating) windowState.size = asked
+        }
+        // Where it stands is kept only over settings that are read: before, it would write the usual ones over all of them (B573).
+        snapshotFlow { h.neue.ready }.first { it }
         snapshotFlow { Triple(windowState.position, windowState.size, windowState.placement) }
             .collectLatest { (position, size, placement) ->
                 delay(600)
@@ -327,7 +337,6 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // maximised before was left stuck full screen with the bars back. Floating
     // clears both; Maximized is re-applied a frame later.
     val borderless = Platform.os == DesktopOs.WINDOWS
-    var host by remember { mutableStateOf<java.awt.Window?>(null) }
     h.neue.preview?.let { PhonePreview(h, it, host) }
     // The windows on screen, the newest last: one, but for the moment of a handover.
     var shown by remember { mutableStateOf(listOf(Shown(0, null))) }
@@ -463,7 +472,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         }
     }
     // not ambient: composes a window for each one shown, not a loop in time; the effects inside are read on their own
-    for (me in shown) key(me.id) {
+    if (opens) for (me in shown) key(me.id) {
         val full = me.full
         val shownState = if (full == null) {
             windowState
