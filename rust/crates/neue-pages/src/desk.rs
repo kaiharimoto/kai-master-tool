@@ -405,7 +405,8 @@ impl Desk {
                 self.pointer = None;
                 let caption = self.caption.take().is_some();
                 let pointed = state.pointed.take().is_some();
-                Outcome { redraw: state.hovered.take().is_some() || caption || pointed, ..Outcome::default() }
+                let redraw = state.hovered.take().is_some() || pointed;
+                Outcome { redraw, repaint: caption, ..Outcome::default() }
             }
             Input::Lost => {
                 self.press = None;
@@ -538,9 +539,8 @@ impl Desk {
             state.pointed = pointed;
             outcome.redraw = true;
         }
-        if self.refresh_caption(state, view) {
-            outcome.redraw = true;
-        }
+        // Painted over the page, it lays none of it out.
+        outcome.repaint |= self.refresh_caption(state, view);
         outcome
     }
 

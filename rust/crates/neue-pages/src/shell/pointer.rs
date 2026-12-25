@@ -282,6 +282,7 @@ impl Shell {
             outcome.with(Outcome { redraw: further, ..Outcome::taken() });
             return outcome;
         }
+        // The caption is painted over the page and lays none of it out.
         outcome.repaint |= self.point(app, drawn);
         outcome.redraw |= point_dialog(app, drawn, Some(at), time);
         outcome.redraw |= hands::pointed(app, drawn.placed.pressed(at.0, at.1).map(|(press, _)| press.name.as_str()));
