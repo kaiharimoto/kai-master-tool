@@ -33,7 +33,7 @@ to the repository, and it does not begin. A version tried so is not spent. Only 
 
 Once it is in `.github/workflows/` on `main`, which GitHub asks of a workflow started by hand. The version has to be above both tracks' newest. The
 five files are the run's artifacts for thirty days, the APK among them signed as the app is: it goes over an installed Neue, so nobody should install it from
-there.
+there but kai, on the days [the switch's week](../rust/R8.md#kais-week) names.
 
 ## What stands before it
 
