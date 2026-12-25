@@ -448,6 +448,8 @@ impl App {
     }
 
     fn press(&mut self, name: &str) {
+        // What a test did behind the window's back is drawn first, or a button that is there now would be pressed as it was.
+        self.host.invalidate();
         let r = self.until(name, |app| app.host.lay_out()?.placed.press_at(name));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));
