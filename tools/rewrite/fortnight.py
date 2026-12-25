@@ -258,6 +258,7 @@ class Play:
         self.base = f"{args.folder}/fortnight/{pair}-{seed}{'-cuts' if args.cuts else ''}"
         self.now, self.tokens, self.wrong, self.log = T0, 0, [], []
         self.old, self.after, self.taken = {}, [], set()
+        self.echoes = 0
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
         self.devices = [Device(args, self.base, "Desk", "daaaaaaaaaaaa"), Device(args, self.base, "Tablet", "dbbbbbbbbbbbb")]
@@ -578,12 +579,23 @@ class Play:
                 self.now += MINUTE
                 self.sync(d)
         one, other = (d.holds(self.now) for d in self.devices)
-        differ = [p for p in sorted(set(one) | set(other)) if one.get(p) != other.get(p)]
+        apart = [p for p in set(one) | set(other) if one.get(p) != other.get(p)]
+        echo = False
+        if apart and all(p.startswith("prefs/") and p in one and p in other and json.loads(one[p]) == json.loads(other[p]) for p in apart):
+            # The same settings in another order. A Kotlin app keeps its own order and sends it back, so two of them never end (BUGS.md,
+            # B807); with one Rust app there, which takes the order that came, it ends.
+            self.echoes += 1
+            echo = all(d.engine == "kotlin" for d in self.devices)
+            self.say("  the same settings in another order")
+            for d in order:
+                self.sync(d)
+            one, other = (d.holds(self.now) for d in self.devices)
+        differ = [p for p in sorted(set(one) | set(other)) if one.get(p) != other.get(p) and not (echo and p in apart)]
         if differ:
             self.fault(f"not the same on both: {differ[:4]}")
         for d in order:
             counts = self.sync(d)
-            if counts and sum(counts[:4]):
+            if counts and sum(counts[:4]) > (len(apart) if echo else 0):
                 self.fault(f"{d.name} ({d.engine}) has more to say: {counts}")
         if base is not None:
             self.judged(base, before[0], before[1], one, strict)
@@ -737,7 +749,7 @@ def main():
             count = totals.setdefault(pair, [0, 0])
             count[0] += max(0, len(play.after) - 1)
             count[1] += len(play.wrong)
-            print(f"seed {seed} {pair}: {max(0, len(play.after) - 1)} rounds, {len(play.wrong)} wrong", flush=True)
+            print(f"seed {seed} {pair}: {max(0, len(play.after) - 1)} rounds, {len(play.wrong)} wrong" + (f", settings sent again {play.echoes} times" if play.echoes else ""), flush=True)
             for what in play.wrong[:8]:
                 print("   ", what[:400], flush=True)
             if pair != "kk":

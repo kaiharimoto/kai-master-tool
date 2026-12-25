@@ -1,3 +1,15 @@
+# rust-work/r62-book: one device switched and the other not (R8)
+
+- **What it is.** `tools/rewrite/fortnight.sh` (`fortnight.py`, `rename_cut.c`), Kotlin's `FortnightDevice` and `neue-pages/src/sync/tests/fortnight.rs`.
+  What is asked of every round is at the top of `fortnight.py`.
+- **Under way**: the long run. Its counts go in `docs/rust/R8.md` when it ends.
+
+For `BUGS.md`:
+
+| | What | Where | State |
+| --- | --- | --- | --- |
+| B807 | Two Kotlin apps that hold the same settings in another order (the same art choices made in another order on each) send them back and forth at every sync, without end. Nothing is lost. With a Rust app on either side it ends after one pass | `SyncedPrefs.kt`: `bytes` puts only the top keys in order, and what arrives equal is not taken in place of what is there | Open, Kotlin's: the lead is to be asked |
+
 # rust-work/r62-book: the data's move in a power cut (R8)
 
 - **What it is.** `tools/rewrite/power-cut.sh` (its reader of traces is `power_cut.py`), `neue-store/tests/power_cut.rs` (the steps, and what each disk must
