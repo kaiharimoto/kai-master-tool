@@ -249,7 +249,8 @@ def night(app, hours, faster):
     app.opened("drew its window", lambda: "first frame drawn" in app.log() and app.library.is_file())
     time.sleep(3)
     app.closes()
-    app.extra = {"factCheck": False, "heavySwarm": True, "active": "c", "connections": [
+    # Nothing outside is reached, or every draft would wait for the person: there is one maker's advisor.
+    app.extra = {"factCheck": False, "heavySwarm": True, "tiers": {"outward": "off"}, "active": "c", "connections": [
         {"id": "c", "provider": "custom", "label": "Paper Lamp", "model": "lamp", "baseUrl": app.model.at}]}
     app.lays()
     lays_campaign(app)
