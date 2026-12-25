@@ -15,7 +15,6 @@ import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
-import com.kaiharimoto.mastertool.core.ai.predict.Predictions
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
