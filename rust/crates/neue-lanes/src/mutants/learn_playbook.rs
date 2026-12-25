@@ -267,9 +267,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-playbook",
         file: SEARCH,
-        from: "their_names: at.theirs.iter().map(|c| norm(c)).collect()",
-        to: "their_names: at.theirs.iter().map(|c| key(c)).collect()",
+        from: "their_names: at.theirs.iter().map(|c| norm(c)).filter(|n| !n.is_empty()).collect()",
+        to: "their_names: at.theirs.iter().map(|c| key(c)).filter(|n| !n.is_empty()).collect()",
         what: "the other seat's deck read by the cards' ids",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: SEARCH,
+        from: ".map(|c| norm(c)).filter(|n| !n.is_empty()).collect()",
+        to: ".map(|c| norm(c)).collect()",
+        what: "a card of marks alone in every deck's name",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: EDITS,
+        from: "        old.id,\n        take(&kept.title, 80),",
+        to: "        id,\n        take(&kept.title, 80),",
+        what: "an entry's id said as it was typed",
     },
     Mutant {
         lane: "ai-playbook",

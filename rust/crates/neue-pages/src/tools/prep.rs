@@ -4,7 +4,7 @@
 use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_validator;
-use neue_core::duel::coach::misplay_drills;
+use neue_core::duel::coach::misplay_drills::{self, Item};
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
@@ -22,8 +22,10 @@ use neue_core::stored::generated::{PrepEvent, TestGame};
 use neue_store::decks::StoredDeck;
 
 use super::decks::{follow, stored};
+use super::duel::plays_on;
 use super::{Answer, Desk, Group, Reply, must};
 use crate::library::now;
+use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
 use crate::rules;
 use crate::shell::{App, PageId};
@@ -62,15 +64,20 @@ impl Group for PrepTools {
     }
 }
 
-/// `x.toInt()` of a share or a score.
+/// `x.roundToInt()`: a rate as it is said, never cut (0.29 of a hundred is 28.999…).
+fn rounded(x: f64) -> i32 {
+    i32::try_from(kotlin::round_to_long(x)).unwrap_or(i32::MAX)
+}
+
+/// `x.toInt()` of a count of minutes.
 #[allow(clippy::cast_possible_truncation)] // Between nothing and a thousand.
 fn whole(x: f64) -> i32 {
     x as i32
 }
 
-/// `(x * 1000).toInt() / 10.0`, as Kotlin writes it.
+/// `(x * 1000).roundToInt() / 10.0`, as Kotlin writes it.
 fn tenth(x: f64) -> String {
-    kotlin::double_to_string(f64::from(whole(x * 1000.0)) / 10.0)
+    kotlin::double_to_string(f64::from(rounded(x * 1000.0)) / 10.0)
 }
 
 fn prep<R>(app: &mut App, read: impl FnOnce(&mut Prep, &mut App) -> R) -> R {
@@ -364,7 +371,7 @@ fn matrix(app: &mut App, deck_id: Option<&str>) -> Answer {
     let rows = test_stats::matrix(&games, None);
     let risk = test_stats::time_risk(&rows, policy::ROUND_MINUTES);
     let r = |x: Rate| {
-        if x.games == 0 { "--".to_string() } else { format!("{}% ({}/{})", whole(x.pct() * 100.0), x.wins, x.games) }
+        if x.games == 0 { "--".to_string() } else { format!("{}% ({}/{})", rounded(x.pct() * 100.0), x.wins, x.games) }
     };
     let mut out = String::from(
         "| Against | First | Second | Game 1 | Games 2\u{2013}3 | All | Minutes |\n|---|---:|---:|---:|---:|---:|---:|\n",
@@ -458,7 +465,7 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
         Few games are pulled toward 50%: log more against the big shares to firm these up.\n\
         The rate is only as good as the web's shares: if they were taken from ygopro_field_snapshot they are shares of \
         top cuts, which over-represent strong decks \u{2014} say so, or ask the person what the event's field looks like.";
-    Ok(Answer::ok(out, format!("Expected match win {}%", whole(total * 100.0))))
+    Ok(Answer::ok(out, format!("Expected match win {}%", rounded(total * 100.0))))
 }
 
 /// A plan that may be drilled.
@@ -536,7 +543,7 @@ fn plan(app: &mut App, i: &Object) -> Said {
     };
     let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
     let score = drill::score(&codes(&p.plan.out), &codes(&p.plan.into), &ids("out"), &ids("in"));
-    let right = whole(score.fraction() * 100.0);
+    let right = rounded(score.fraction() * 100.0);
     let mut out = if score.perfect() {
         "Exactly the plan.\n".to_string()
     } else {
@@ -569,7 +576,11 @@ fn mistake(app: &mut App, i: &Object) -> Answer {
         p.look_again();
         p.mistakes(app)
     });
-    let items = &mistakes.items;
+    // Never one of the duel in play, while Ai holds a seat in it.
+    let items: Vec<&Item> = app.with(|d: &mut Duels, app| {
+        let open = |item: &&Item| !mistakes.duel(&item.replay).is_some_and(|duel| plays_on(d.game.as_ref(), app, duel));
+        mistakes.items.iter().filter(open).collect()
+    });
     if items.is_empty() {
         return Answer::fail(
             "No mistakes to drill yet: the person reviews a kept replay (Review in its bar), and its mistakes and blunders \

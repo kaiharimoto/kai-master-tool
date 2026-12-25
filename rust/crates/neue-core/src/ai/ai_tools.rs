@@ -1509,7 +1509,14 @@ fn duel_combo() -> ToolSpec {
         &["Duel (07): a deck's combos — lines kept with the deck, each what it needs in hand and its steps as duel_act ops (names, never #uids, so ", "they play against any shuffle). list {deck_id}; get {combo_id}; save {name, needs, steps, notes, deck_id} (a new one, or combo_id to ", "replace); record {name, from_entry, to_entry} turns a span of the duel's log into one; run {combo_id, pace_ms} plays it on the table ", "for the seat whose deck it is, checked first, stopping before anything moves if a step cannot be done."].concat(),
         schema(|b| {
             b.enumeration("action", "What to do", &["list", "get", "save", "record", "run"], true);
-            b.string("deck_id", "The deck; omit for the bottom seat's in the duel, else the builder's", false);
+            b.string("deck_id", "The deck; omit for your seat's in the duel, else the builder's", false);
+            b.integer(
+                "seat",
+                "record, run: the seat whose line it is; omit for yours (the other seat only with full knowledge)",
+                false,
+                Some(0),
+                Some(1),
+            );
             b.string("combo_id", "A combo's id", false);
             b.string("name", "Its name", false);
             b.strings("needs", "Cards it needs in hand to start", false, None);

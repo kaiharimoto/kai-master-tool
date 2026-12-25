@@ -25,6 +25,7 @@ use neue_core::duel::mapper::{mapper, mapper_files};
 use neue_core::duel::search::search_player::Strength;
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::search_words;
+use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::kotlinx_class;
 use neue_core::model::card::CardId;
@@ -33,7 +34,7 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
-use crate::library::{fixed, now};
+use crate::library::now;
 use crate::pages::duel::reviews::prior_of;
 use crate::work::Asked;
 
@@ -356,7 +357,8 @@ fn line(p: &Play, r: &Reach, found: Option<&Found>, on: (&str, &str), pool: &Car
             out.said.push(format!("{}: {words}{also}", p.id));
             let claimed = line_reach::claim(p);
             let Some(state) = reached(r, claimed, conditional, found.is_some()) else { return };
-            let claims = claimed.map(|c| format!("claims {} %; ", fixed((c * 100.0).trunc(), 0))).unwrap_or_default();
+            let claims =
+                claimed.map(|c| format!("claims {} %; ", kotlin::round_to_long(c * 100.0))).unwrap_or_default();
             let kept = record(p, "line", print, state, format!("{claims}{words}{also}"));
             let seed = Some(seed(print, &kept.item));
             let decided = Some(r.decided());

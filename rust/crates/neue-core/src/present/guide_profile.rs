@@ -50,6 +50,17 @@ fn clean(words: &str, book: Option<&GuideBook>) -> String {
     kotlin::trim(&words.replace("**", "")).to_string()
 }
 
+/// Whether `upto` ends in a word whose stop ends no sentence ("e.g."), and not in one that only ends like it.
+fn shortened(upto: &str) -> bool {
+    let all = crate::ai::units(upto);
+    ["e.g", "i.e", "vs"].iter().any(|word| {
+        all.len().checked_sub(word.len()).is_some_and(|at| {
+            kotlin::equals_ignore_case(&crate::ai::text_of(&all[at..]), word)
+                && !(at > 0 && kotlin::is_letter_or_digit(all[at - 1]))
+        })
+    })
+}
+
 /// `line(quote, limit)`: the whole of it, else its first sentence when that is one, else nothing: never a cut one.
 fn line(quote: &str, limit: usize) -> String {
     if kotlin::length(quote) <= limit {
@@ -58,7 +69,7 @@ fn line(quote: &str, limit: usize) -> String {
     let upto = |n: usize| quote.chars().take(n).collect::<String>();
     let ends = STOP.find_all(quote).into_iter().find(|found| {
         let (at, _) = found.units(quote);
-        (18..limit).contains(&at) && !upto(found.start).ends_with("e.g")
+        (18..limit).contains(&at) && !shortened(&upto(found.start))
     });
     ends.map_or(String::new(), |found| upto(found.end))
 }

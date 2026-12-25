@@ -6,7 +6,7 @@
 use super::draft::{Draft, DraftKind, DraftOp, EDIT, item, play};
 use super::injection_signs::{self, URL};
 use super::{keep_apply, seminar_cite};
-use crate::ai::brain::brain_items::{BrainState, PERSON, source_of};
+use crate::ai::brain::brain_items::{BrainState, PERSON, said_by_person, source_of};
 use crate::ai::brain::sleep::sleep::{BrainView, Probes, rev};
 use crate::ai::brain::sleep::sleep_gate::{self, Reads};
 use crate::ai::evidence::evidence::{self, Source, Verdict};
@@ -15,7 +15,6 @@ use crate::ai::playbook::playbook_edits;
 use crate::ai::providers::providers::{self, Wire};
 use crate::ai::seminar::seminar::Seminar;
 use crate::ai::take;
-use crate::kotlin;
 
 /// `KeepGates.G1`: a number without a proof.
 pub const G1: &str = "G1 Numbers";
@@ -249,8 +248,7 @@ fn persons(c: &Context<'_>, op: &DraftOp, p: &Play) -> Option<String> {
 /// `KeepGates.personRef(ref)`: whether a source says the person said it.
 #[must_use]
 pub fn person_ref(reference: &str) -> bool {
-    let start: String = kotlin::trim(reference).chars().take(evidence::PERSON.len()).collect();
-    kotlin::equals_ignore_case(&start, evidence::PERSON)
+    said_by_person(reference)
 }
 
 fn set_diff(draft: &Draft, c: &Context<'_>) -> Vec<Refusal> {

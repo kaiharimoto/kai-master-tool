@@ -1036,8 +1036,29 @@ fn review(d: &mut Duels, app: &App, i: &Object) -> Said {
     let Some(b) = d.review_of(id) else {
         return fail(format!("No review of '{id}' is kept. duel_review with no replay lists the reviewed ones."));
     };
+    // What the person did in a duel Ai still plays, their Set cards by name too, is theirs until it ends.
+    let of = d.library.replays.iter().find(|r| r.id == id).map(|r| r.duel.as_str());
+    if of.is_some_and(|of| plays_on(d.game.as_ref(), app, of)) {
+        return fail(
+            "This replay is of the duel in play, where Ai holds a seat: its review is the person's to read, not Ai's, until \
+             the duel ends.",
+        );
+    }
     let all = tool_spec::bool(i, "all") == Some(true);
     Ok(Answer::ok(review_words::replay(b, &name(id), all), format!("Read the review of {}", name(id))))
+}
+
+/// `aiPlaysOn(duel)`: whether `duel` is the duel in play, `live`, still going, with Ai at one of its seats: what is kept of it
+/// could name the person's hidden cards. Kotlin knows of the seat once the duel's page has been drawn too; here it is what the
+/// settings say, and what the duel's own record does: turned off in the middle, Ai held it all the same.
+pub(super) fn plays_on(live: Option<&DuelGame>, app: &App, duel: &str) -> bool {
+    live.is_some_and(|g| {
+        let settings = app.settings();
+        let held = || g.entries.iter().any(|e| e.by.as_ref().is_some_and(|by| by.ai_seat.is_some()));
+        let seated = settings.ai.enabled && !g.state.solo && (settings.duel.ai_plays || held());
+        let going = g.state.conceded.is_none() && g.state.seats.iter().all(|seat| seat.lp > 0);
+        seated && going && g.header.id == duel
+    })
 }
 
 fn records(app: &App, i: &Object, ai: &str) -> Said {

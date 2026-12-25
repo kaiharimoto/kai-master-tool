@@ -53,6 +53,8 @@ pub struct ReplayInfo {
     pub decks: String,
     /// It was played on from another replay.
     pub parent: Option<String>,
+    /// The duel it is of, by its id.
+    pub duel: String,
 }
 
 /// `Replay`: a replay open on the table, where it stands, and whether it is playing.
@@ -258,6 +260,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         steps: r.entries.len(),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
+        duel: r.header.id.clone(),
     }
 }
 

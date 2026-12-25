@@ -355,9 +355,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "profile-guide",
         file: GUIDE,
-        from: "&& !upto(found.start).ends_with(\"e.g\")",
+        from: "&& !shortened(&upto(found.start))",
         to: "",
         what: "a sentence cut at e.g.",
+    },
+    Mutant {
+        lane: "profile-guide",
+        file: GUIDE,
+        from: "[\"e.g\", \"i.e\", \"vs\"]",
+        to: "[\"e.g\", \"i.e\"]",
+        what: "a sentence cut at vs.",
+    },
+    Mutant {
+        lane: "profile-guide",
+        file: GUIDE,
+        from: "                && !(at > 0 && kotlin::is_letter_or_digit(all[at - 1]))\n",
+        to: "",
+        what: "a word that only ends like vs. taken for it",
     },
     Mutant {
         lane: "profile-guide",
@@ -499,5 +513,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: "let ids = distinct(reading_order(deck, zone));",
         to: "let ids = distinct(pile.iter().copied());",
         what: "a talk that goes through its cards in another order than its spread",
+    },
+    Mutant {
+        lane: "profile-review",
+        file: REVIEW,
+        from: "if n == 1 {",
+        to: "if n == 0 {",
+        what: "one picture said as many",
     },
 ];

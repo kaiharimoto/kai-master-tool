@@ -73,7 +73,7 @@ fn blank(text: &str) -> bool {
 /// `o[key]?.jsonPrimitive?.content`, null's `null` too.
 fn primitive<'a>(o: &'a Object, key: &str) -> Result<Option<&'a str>, Failure> {
     match o.get(key) {
-        None => Ok(None),
+        None | Some(Element::Null) => Ok(None),
         Some(e) => e.content().map(Some).ok_or_else(|| Failure::new(format!("{key:?} is no primitive"))),
     }
 }

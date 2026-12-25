@@ -134,9 +134,16 @@ pub struct Mistakes {
     pub items: Vec<Item>,
     /// The replays' names, by their ids.
     names: Vec<(String, String)>,
+    /// The duel each replay is of, by the replay's id.
+    duels: Vec<(String, String)>,
 }
 
 impl Mistakes {
+    /// The duel a replay is of.
+    pub fn duel(&self, replay: &str) -> Option<&str> {
+        self.duels.iter().find(|(id, _)| id == replay).map(|(_, duel)| duel.as_str())
+    }
+
     /// What a replay is called.
     pub fn name(&self, replay: &str) -> &str {
         self.names.iter().find(|(id, _)| id == replay).map_or("a replay", |(_, name)| name)
@@ -471,6 +478,7 @@ impl Prep {
     /// The drills a review of the person's own duels found (`rememberMistakes`).
     pub fn mistakes(&self, app: &App) -> Rc<Mistakes> {
         self.mistakes.of(self.files, || {
+            let mut duels = Vec::new();
             let kept: Vec<(String, String, i32)> = files(app, "duel/replays")
                 .into_iter()
                 .filter_map(|(id, text)| {
@@ -478,6 +486,7 @@ impl Prep {
                     let blank = neue_core::kotlin::is_blank(&replay.name);
                     // Every step, the deal's own included, as a review counts them.
                     let steps = replay.entries.len();
+                    duels.push((id.clone(), replay.header.id.clone()));
                     let name = if blank { "Untitled duel".to_string() } else { replay.name };
                     Some((id, name, i32::try_from(steps).unwrap_or(i32::MAX)))
                 })
@@ -490,6 +499,7 @@ impl Prep {
             Mistakes {
                 items: misplay_drills::items(&books, "person"),
                 names: kept.into_iter().map(|(id, name, _)| (id, name)).collect(),
+                duels,
             }
         })
     }

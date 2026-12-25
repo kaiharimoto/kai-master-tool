@@ -472,6 +472,17 @@ fn web_held(input: &Value) -> Value {
     json!(out)
 }
 
+/// What is carried into a conversation begun again, what was never heard, and what is marked as taken.
+fn carry(input: &Value) -> Value {
+    let history: Vec<ChatTurn> = steps(input, "history").iter().map(|w| turn(w)).collect();
+    let mut said = vec![cli::carried(&history, text(input, "message"), count(text(input, "cap")))];
+    said.extend(cli::unheard(&history).iter().map(|t| t.text()));
+    let mut marked = history.clone();
+    cli::taken(&mut marked);
+    said.push(marked.iter().map(|t| if t.taken { 't' } else { '-' }).collect());
+    json!(said)
+}
+
 /// `ai-cli`.
 pub fn ai_cli(input: &Value) -> Value {
     let own = || CliWeb { search: text(input, "search") == "true", fetch: text(input, "fetch") == "true" };
@@ -567,15 +578,7 @@ pub fn ai_cli(input: &Value) -> Value {
             out.extend([claude::TOOL_WAIT_MS.to_string(), cli::CAP.to_string(), cli::summarise(None)]);
             json!(out)
         }
-        "carry" => {
-            let history: Vec<ChatTurn> = steps(input, "history").iter().map(|w| turn(w)).collect();
-            let mut said = vec![cli::carried(&history, text(input, "message"), count(text(input, "cap")))];
-            said.extend(cli::unheard(&history).iter().map(|t| t.text()));
-            let mut marked = history.clone();
-            cli::taken(&mut marked);
-            said.push(marked.iter().map(|t| if t.taken { 't' } else { '-' }).collect());
-            json!(said)
-        }
+        "carry" => carry(input),
         op => panic!("no such question {op}"),
     }
 }

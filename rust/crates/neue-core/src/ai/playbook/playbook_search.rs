@@ -259,7 +259,8 @@ pub fn relevant(book: &Playbook, at: &Position, budget: i32, by: Option<&ByState
         mine: at.mine.iter().map(|c| key(c)).chain(hand.iter().cloned()).collect(),
         hand,
         theirs: at.theirs.iter().map(|c| key(c)).collect(),
-        their_names: at.theirs.iter().map(|c| norm(c)).collect(),
+        // A name of marks alone reads as nothing, which every deck's name holds: it names no deck.
+        their_names: at.theirs.iter().map(|c| norm(c)).filter(|n| !n.is_empty()).collect(),
         first: at.first,
         against: at.against.as_deref().filter(|a| !kotlin::is_blank(a)),
     };

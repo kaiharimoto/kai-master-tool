@@ -374,6 +374,14 @@ pub fn library_of(content: &str) -> String {
     LIBRARY.find(content).map(|m| m.group(1).to_string()).unwrap_or_default()
 }
 
+/// `Evidence.workedOut(content)`: what `prep_state` worked out. What stands above its countdown (the event's name and notes,
+/// the field's name) and the opponents' names of the rounds were written by somebody, Ai too, and prove nothing.
+#[must_use]
+pub fn worked_out(content: &str) -> String {
+    let below = content.rsplit_once("\nCountdown:\n").map_or("", |(_, below)| below);
+    kotlin::lines(below).into_iter().filter(|l| !l.starts_with("At the event: ")).collect::<Vec<_>>().join("\n")
+}
+
 /// `Evidence.sources(turns)`: every tool answer and every word of the person's in `turns`, newest first.
 #[must_use]
 pub fn sources(turns: &[ChatTurn]) -> Vec<Source> {
@@ -409,6 +417,8 @@ pub fn sources(turns: &[ChatTurn]) -> Vec<Source> {
                     // A passage under review proves nothing, nor the private style: neither is a source.
                 } else if name == "reader_guide" {
                     out.push(Source::new(name, &input, &book_style::without_preference(content)));
+                } else if name == "prep_state" {
+                    out.push(Source::new(name, &input, &worked_out(content)));
                 } else {
                     out.push(Source::new(name, &input, content));
                 }
