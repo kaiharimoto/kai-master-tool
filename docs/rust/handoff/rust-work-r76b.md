@@ -662,4 +662,11 @@ updated and a third joining empty. The first sync after the update was done 5.2 
   Rust app was done after 3.2 seconds, and the second time over it put its kept copy in a folder of its own (`before-1.3.7-2`).
 - **Found and mended**: a deck in a web lost its name in the builder's bar. Rust did not take the web's switcher (208 dp) off the room its actions
   are chosen by, so it kept every action and the name got 6 pixels in every window up to 1,480 wide. It folds them into More now, as Kotlin does.
-- *Not tried*: the way back from Settings › Backups, Windows, the Mac, the installers, Google Drive, WebDAV, and Ai at work.
+- **The way back from inside the app**, all of it by hand in the window: a day on the Rust app (a deck made, one deleted, one changed, a guide
+  gone, notes added, the look changed), Settings › Backups › Before this Neue › Put back, the app closed and opened. Every deck, setting and file
+  was as 1.3.7 left it, what was made since stayed, and what was replaced lay in `backups/replaced`, the day's library whole. 1.3.7 opened on it
+  with nothing changed, and the Rust app once more too.
+- **Asked for, and 1.3.7 opened before the Rust app was**: nothing goes back, as meant, and nobody had said so. The dialog and the row say now that
+  this Neue is to be opened once more first. The next kept copy then holds the day on the Rust app, and it is the one Settings offers; the first
+  stays in the folder.
+- *Not tried*: Windows, the Mac, the installers, Google Drive, WebDAV, and Ai at work.
