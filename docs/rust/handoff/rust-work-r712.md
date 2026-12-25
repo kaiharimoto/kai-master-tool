@@ -276,3 +276,47 @@ the calls it makes. What only a device says: that the Files app shows it, opens 
 - **On the phone the take was whole**: the walk read *finished* where the file leaves out what is as usual, and a video's name with a
   space in it. Both were put right in `fae51c124`, and the run at `2f3e2c70f` passed there.
 - Not tried on Android: the next walk on the tablet says whether it holds.
+
+# The Lounge's page over its limit (the same branch, by the lead's order of 24 December)
+
+`a7d8cf092` stood on `5c349adf5` and is joined; `fd630d6eb` stands on `b44d8b3ed`, where the page was over again. Sent, in bytes:
+8,636,275 on the first and 4,256,516 mended; 8,518,629 on the second and 4,332,135 mended. The limit is as it was.
+- **What let it in, each alone enough**: Ai at the table minded at every input (`at_table::mind`); a right-click on Ai's face
+  (`hands::menu` to `open_brain`, whose dialogs open all the others); *Write its effect* on a card at the table
+  (`effects::asks::chose`). Each leads to `tools::Host`, and that to the World, the Mapper, Shootout and Present.
+- **The test**: `neue-lanes/tests/guest_law.rs` reads the source. What the window calls at every input, its own methods gone through
+  too, and every call that `shell/` and `pages/duel/` make by a path of Ai's or a workshop's, begins with the guard or is named there
+  with what shuts it. It does not see a method of another's, nor a type made by its name: the size in CI still says that.
+- **What no way of writing hides**: `cargo xtask guest` builds the page for a Linux desk with the constant true (`--cfg guests_alone`,
+  in `target/guest`, 2.5 GB), counts what the linker kept by part of the app, and on a fault has the linker name the road
+  (`--why-live`). Eight minutes the first time, two and a half after a change; `tools/rewrite/gate.sh` runs it. CI does not yet.
+  A part may leave 40,000 bytes behind; a new part a friend does come to is added to `FRIENDS` there.
+- **Not done: the modules left out whole by a feature.** The shell, the table and the holders name their types, so each such place
+  would need a `cfg` or an empty stand-in, and both builds would have to be kept compiling. It would say no more than the linker does.
+- A friend is not shown *Write its effect*: what draws it is read in `App::follow_rules`, which is shut to them.
+- `tools/lounge/walk-rust.sh` passed here on the smaller page. `LOUNGE-PAGE.md` is the lead's, and does not name these parts yet.
+
+# The Lounge's page on a friend's phone (the same branch, by the lead's order of 24 December)
+
+B860 to B866 in `BUGS.md`. The worst was ours alone: on a phone the passcode could not be typed. A phone opens its keyboard only as a
+field takes the keys in a tap, and ours had them since the page opened. A tap on a field now asks again (`View::told`), at the end
+of the touch, which is what Safari takes for a tap.
+- **The walk**: `tools/lounge/walk-phones.sh`, an iPhone 15 in WebKit and a Pixel 7 in Chromium against the host's own seat, by touch
+  alone. `walk-rust.sh` and `walk.js` (Kotlin's) take `ENGINE=firefox` or `webkit`. **Here all of it ran in Chromium alone**: the
+  other two are not on this machine, and Playwright's Firefox plays no phone.
+- **What the page runs in**: Chrome and Edge 95, Firefox 100, Safari 15.2, by the WebAssembly it uses (exceptions of the older kind).
+  Kotlin's asks for 119, 120 and 18.2. It uses no WebGL. What cannot run it is told so by a script in words the oldest reads.
+- **Measured**: 22.5 s from nothing at 1.6 Mbit/s, with how much has come said meanwhile; the table drawn anew in 40 to 90 ms on a
+  phone's screen with the processor held to a quarter. A page put away 60 s came back to its seat, one put away 200 s was told that
+  the seat is free, both on the host's own clock (its timers stopped by hand, as headless Chromium freezes no page that is seen).
+- **Not known until a real phone is held**: that the keyboard does open, the notch and the bar at the bottom, a chat app's own
+  browser, and what a system does to a socket while the page is away.
+- **The second round** (B881 to B885). At 1.5 Mbit/s and 300 ms the first visit takes 27.5 s, with its share said from the first second;
+  the second 1.3 s and 1.2 KB, the cards now among what is not sent again. 28 MB of memory at the passcode, 72 with 14,000 made-up
+  cards. Too little of it is said at the start; later the page says that it stopped and that the seat is kept.
+- **A page and a door of two versions**: both apps speak protocol 2, so a page left open over the switch goes on. Another number is
+  refused in words, and *Join again* then reloads. A page is always asked for anew, so its files are never two versions' but in the
+  moment of an update, which ends in "could not start" and a reload. Kotlin's page at Rust's door was not tried.
+- **A phone that slept** may not know its connection is gone: a page whose clock leapt more than 90 seconds joins again by itself.
+- **What reviewer C found in it**: a friend whose line went for two seconds was told of three minutes. It is said now by the wall's
+  clock alone, of a duel's seat, in a room that is still there. The tries are counted by that clock too, not by their pauses.

@@ -18,7 +18,7 @@ use neue_core::shootout::teach::teach_steps::{self, TeachAction, TeachProgress};
 use neue_core::shootout::teach::trust::{self, TrustState};
 
 use super::{Shootouts, View, judging};
-use crate::shell::App;
+use crate::shell::{App, UNREACHED};
 
 /// `ShootoutTeach.Mode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -231,6 +231,9 @@ fn problem(app: &App, what: &str) -> Option<String> {
     if !ai.enabled {
         return Some("Ai is off.".to_string());
     }
+    if let Some(why) = app.unreached() {
+        return Some(why);
+    }
     let Some(connection) = ai.connection() else {
         return Some(format!("Connect Ai first: Ai {what} on a connection of yours."));
     };
@@ -263,8 +266,7 @@ impl Shootouts {
         match action {
             TeachAction::Calibration => self.begin(app, Mode::Calibration),
             TeachAction::Exam => self.sit_exam(app, None),
-            TeachAction::Apprentice if app.models.is_none() => app.missing("An apprentice session with Ai"),
-            TeachAction::Supervised if app.models.is_none() => app.missing("A supervised session with Ai"),
+            TeachAction::Apprentice | TeachAction::Supervised if app.models.is_none() => app.note(UNREACHED),
             TeachAction::Apprentice => self.begin(app, Mode::Apprentice),
             TeachAction::Supervised => self.begin(app, Mode::Supervised),
             TeachAction::Trust => self.read_trust(),

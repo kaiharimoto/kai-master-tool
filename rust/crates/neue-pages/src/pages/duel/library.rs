@@ -41,9 +41,7 @@ pub(super) fn open(app: &mut App, duels: &mut Duels) {
     if app.top_dialog().is_some_and(titled) {
         return;
     }
-    duels.load_replays();
-    duels.load_results();
-    duels.load_reviews();
+    duels.open_library(&app.waker);
     app.open_dialog(Library::default());
 }
 
@@ -271,7 +269,9 @@ impl Dialog for Library {
             parts.extend([misplay_chart(kit, &months), Node::space()]);
         }
         let library = &duels.library;
-        if library.replays.is_empty() {
+        if library.is_reading() && library.replays.is_empty() {
+            parts.push(kit.words("Reading the replays kept\u{2026}", false, true));
+        } else if library.replays.is_empty() {
             parts.push(kit.words("No replays yet. Keep a duel above and it is here to watch.", false, true));
         }
         let rows = library.replays.iter().map(|r| row(kit, app, duels, r)).collect();

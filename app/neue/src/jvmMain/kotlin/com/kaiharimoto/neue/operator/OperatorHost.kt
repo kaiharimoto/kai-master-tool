@@ -291,7 +291,11 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private fun ai(): File = File(desk.data, "ai")
 
-    private class CrewRun(val conversation: String, val file: File, val started: Long, val snapshot: CrewSnapshot)
+    /** A crew's run by its log. What is in the log is read only when it is told: a campaign leaves one a unit, thousands in a month. */
+    private class CrewRun(val conversation: String, val file: File, val started: Long, val live: Boolean, read: (File) -> CrewSnapshot) {
+        val snapshot by lazy { read(file) }
+        val changed = file.lastModified()
+    }
 
     /** Read with the keys out: what is shown of a crew's words is cut short in many places, and half a key is one no more. */
     private fun crewRuns(conversation: String? = null): List<CrewRun> {
@@ -302,9 +306,9 @@ class OperatorHost(private val desk: OperatorDesk) {
             val logs = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".jsonl") && it.name.startsWith("log") }
             val newest = logs.maxOfOrNull { stampOf(it) }
             logs.map { f ->
-                val entries = runCatching { CrewLog.read(scrub(f.readText())) }.getOrDefault(emptyList())
                 // Only the newest run of a crew the app runs now is live; an older file's unended task stopped with its launch.
-                CrewRun(dir.name, f, stampOf(f), CrewFold.fold(entries, live = dir.name in live && stampOf(f) == newest))
+                val now = dir.name in live && stampOf(f) == newest
+                CrewRun(dir.name, f, stampOf(f), now) { CrewFold.fold(runCatching { CrewLog.read(scrub(it.readText())) }.getOrDefault(emptyList()), live = now) }
             }
         }.sortedByDescending { it.started }
     }
@@ -451,7 +455,7 @@ class OperatorHost(private val desk: OperatorDesk) {
             .filter { it.minute in from..now }.sumOf { it.count }
         val input0 = DigestInput(
             from, now,
-            crews = crewRuns().map { r -> DigestCrew(r.conversation, r.started, r.file.lastModified(), r.snapshot) },
+            crews = crewRuns().filter { it.started in from..now || it.changed >= from }.map { r -> DigestCrew(r.conversation, r.started, r.changed, r.snapshot) },
             calls = calls,
             inbox = desk.inbox?.everything().orEmpty(),
             decisions = OperatorDecisions.read(desk.data),
@@ -513,7 +517,7 @@ class OperatorHost(private val desk: OperatorDesk) {
         }
         if (brief && (kind == null || kind == "crew")) {
             // brief with no id: the crews that are working, a block each; then the last five ends.
-            val live = crewRuns().distinctBy { it.conversation }.filter { r -> r.snapshot.tasks.any { !it.state.ended } }
+            val live = crewRuns().filter { it.live }.distinctBy { it.conversation }.filter { r -> r.snapshot.tasks.any { !it.state.ended } }
             out.append(if (live.isEmpty()) "No crew is working.\n" else live.joinToString("\n") { RunsBrief.crew(it.conversation, it.snapshot, System.currentTimeMillis()) } + "\n")
             out.append("Ends lately:\n").append(lastEnds(5))
             return out.toString()
@@ -551,9 +555,22 @@ class OperatorHost(private val desk: OperatorDesk) {
         return out.toString()
     }
 
-    /** The last [n] tasks to end anywhere, with their reasons: desk_status's and desk_runs' "what went wrong". */
+    /**
+     * The last [n] tasks to end anywhere, with their reasons: desk_status's and desk_runs' "what went wrong". An end is in its log
+     * by the time the log was last written, so once [n] are later than that of the next log, no more are read.
+     */
     fun lastEnds(n: Int): String {
-        val ends = crewRuns().flatMap { r -> r.snapshot.tasks.filter { it.state.ended }.map { r to it } }
+        val latest = ArrayList<Long>()
+        val read = crewRuns().withIndex().sortedByDescending { it.value.changed }.takeWhile { (_, r) ->
+            (latest.size < n || latest.last() <= r.changed).also { reads ->
+                if (reads) {
+                    latest += r.snapshot.tasks.filter { it.state.ended }.map { it.endedAt ?: 0 }
+                    latest.sortDescending()
+                    while (latest.size > n) latest.removeAt(latest.lastIndex)
+                }
+            }
+        }
+        val ends = read.sortedBy { it.index }.flatMap { (_, r) -> r.snapshot.tasks.filter { it.state.ended }.map { r to it } }
             .sortedByDescending { it.second.endedAt ?: 0 }.take(n)
         if (ends.isEmpty()) return "  none\n"
         return ends.joinToString("") { (r, t) ->

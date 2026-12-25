@@ -3,10 +3,10 @@
 //! system's own faces, the trace in its fixed-width one. **Nothing here may name the kit, the pages or a look**, which a
 //! test below reads this file for: it takes a trace and a canvas, and says what was pressed.
 //!
-//! Where it is not Kotlin's: the trace cannot be picked out by dragging over it; Copy takes all of it.
+//! The trace is picked out by dragging over it, and what is picked out is copied by its keys. Copy takes all of it.
 
 use skia_safe::textlayout::{FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextStyle};
-use skia_safe::{Canvas, Color, FontMgr, Rect};
+use skia_safe::{Canvas, Color, FontMgr, Paint, Rect};
 
 /// How large its window opens, in dp (`Main.kt`).
 pub const SIZE: (f64, f64) = (900.0, 640.0);
@@ -21,6 +21,8 @@ const ROOM: f32 = 12.0;
 const VERB: f32 = 10.0;
 /// What a notch of the wheel moves the trace by, in dp.
 const NOTCH: f32 = 64.0;
+/// Behind what is picked out.
+const PICKED: Color = Color::from_rgb(0xCC, 0xCC, 0xCC);
 
 /// The system's faces, the first there is: each family Windows, a Mac or Linux has.
 const SANS: [&str; 6] = ["Segoe UI", "Helvetica Neue", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Arial"];
@@ -54,6 +56,11 @@ pub struct CrashScreen {
     verbs: Vec<(Verb, Rect)>,
     /// The verb the button went down on.
     pressed: Option<Verb>,
+    /// The trace as last drawn, where its top left corner was, and the room it is seen in.
+    drawn: Option<(Paragraph, (f32, f32), Rect)>,
+    /// What of the trace is picked out, from where the drag began to where it has come, in UTF-16 units; and whether it goes on.
+    picked: (usize, usize),
+    picking: bool,
 }
 
 impl CrashScreen {
@@ -61,19 +68,42 @@ impl CrashScreen {
     pub fn new(name: &'static str, trace: String) -> Self {
         let mut fonts = FontCollection::new();
         fonts.set_default_font_manager(FontMgr::new(), None);
-        CrashScreen { name, fonts, trace, down: 0.0, furthest: 0.0, verbs: Vec::new(), pressed: None }
+        CrashScreen {
+            name,
+            fonts,
+            trace,
+            down: 0.0,
+            furthest: 0.0,
+            verbs: Vec::new(),
+            pressed: None,
+            drawn: None,
+            picked: (0, 0),
+            picking: false,
+        }
     }
 
     /// `words` at `size` pixels, `width` wide.
     fn set(&self, words: &str, families: &[&str], size: f32, width: f32) -> Paragraph {
+        self.set_picked([words, "", ""], families, size, width)
+    }
+
+    /// The same of words the middle of which is picked out.
+    fn set_picked(&self, parts: [&str; 3], families: &[&str], size: f32, width: f32) -> Paragraph {
         let mut style = TextStyle::new();
         style.set_color(Color::BLACK).set_font_size(size).set_font_families(families);
         let mut lines = ParagraphStyle::new();
         // No face has a glyph for the tab a trace's lines begin with.
         lines.set_replace_tab_characters(true);
         let mut builder = ParagraphBuilder::new(&lines, self.fonts.clone());
-        builder.push_style(&style);
-        builder.add_text(words);
+        let mut picked = style.clone();
+        let mut behind = Paint::default();
+        behind.set_color(PICKED);
+        picked.set_background_paint(&behind);
+        for (words, style) in parts.into_iter().zip([&style, &picked, &style]).filter(|(words, _)| !words.is_empty()) {
+            builder.push_style(style);
+            builder.add_text(words);
+            builder.pop();
+        }
         let mut set = builder.build();
         set.layout(width);
         set
@@ -104,13 +134,15 @@ impl CrashScreen {
         }
         self.verbs = verbs;
         let within = Rect::new(left, top + dp(ROOM), left + width, (foot - dp(GAP) - dp(ROOM)).max(top + dp(ROOM)));
-        let trace = self.set(&self.trace, &MONO, dp(12.0), width);
+        let trace = self.set_picked(self.parts(), &MONO, dp(12.0), width);
         self.furthest = (trace.height() - within.height()).max(0.0);
         self.down = self.down.min(self.furthest);
         canvas.save();
         canvas.clip_rect(within, None, None);
-        trace.paint(canvas, (left, within.top - self.down));
+        let corner = (left, within.top - self.down);
+        trace.paint(canvas, corner);
         canvas.restore();
+        self.drawn = Some((trace, corner, within));
     }
 
     /// The wheel turned `notches` down the page at `density`. Whether the trace moved.
@@ -125,13 +157,68 @@ impl CrashScreen {
         self.verbs.iter().find(|(_, place)| over(place)).map(|(verb, _)| *verb)
     }
 
-    /// The button went down at a place.
-    pub fn down(&mut self, x: f32, y: f32) {
+    /// What is picked out, the first of it first.
+    fn range(&self) -> (usize, usize) {
+        let (from, to) = self.picked;
+        (from.min(to), from.max(to))
+    }
+
+    /// The trace before what is picked out, that, and what is after it.
+    fn parts(&self) -> [&str; 3] {
+        let (from, to) = self.range();
+        // The byte the UTF-16 unit `at` begins at, a place inside a character its end.
+        let byte = |at: usize| {
+            let mut units = 0;
+            let found = self.trace.char_indices().find(|(_, c)| {
+                let here = units >= at;
+                units += c.len_utf16();
+                here
+            });
+            found.map_or(self.trace.len(), |(byte, _)| byte)
+        };
+        let (from, to) = (byte(from), byte(to));
+        [&self.trace[..from], &self.trace[from..to], &self.trace[to..]]
+    }
+
+    /// The place in the trace nearest to a place of the window, as last drawn.
+    fn spot(&self, x: f32, y: f32) -> Option<usize> {
+        let (trace, (left, top), _) = self.drawn.as_ref()?;
+        usize::try_from(trace.get_glyph_position_at_coordinate((x - left, y - top)).position).ok()
+    }
+
+    /// The button went down at a place: on the trace it begins to pick out, and anywhere else but on a verb it lets go of what was.
+    /// Whether that changes what is drawn.
+    pub fn down(&mut self, x: f32, y: f32) -> bool {
         self.pressed = self.at(x, y);
+        if self.pressed.is_some() {
+            return false;
+        }
+        let (from, to) = self.range();
+        let inside = |within: &Rect| x >= within.left && x < within.right && y >= within.top && y < within.bottom;
+        let on = self.drawn.as_ref().is_some_and(|(_, _, within)| inside(within));
+        let spot = self.spot(x, y).filter(|_| on);
+        self.picking = spot.is_some();
+        self.picked = spot.map_or((0, 0), |at| (at, at));
+        from < to
+    }
+
+    /// The pointer moved to a place: what is picked out goes as far while the button is down, no further than what is in sight.
+    /// Whether that changes what is drawn.
+    pub fn moved(&mut self, x: f32, y: f32) -> bool {
+        let Some((_, _, within)) = self.drawn.as_ref().filter(|_| self.picking) else { return false };
+        let y = y.max(within.top).min(within.bottom - 1.0);
+        let Some(to) = self.spot(x, y) else { return false };
+        std::mem::replace(&mut self.picked.1, to) != to
+    }
+
+    /// What is picked out of the trace; none where nothing is.
+    pub fn words(&self) -> Option<String> {
+        Some(self.parts()[1].to_string()).filter(|words| !words.is_empty())
     }
 
     /// The button came up at a place: the verb it went down on, when it comes up on the same.
     pub fn up(&mut self, x: f32, y: f32) -> Option<Verb> {
+        self.picking = false;
         self.pressed.take().filter(|verb| self.at(x, y) == Some(*verb))
     }
 }
@@ -193,6 +280,48 @@ mod tests {
             let between = (places[0].1.right + 4.0, places[0].1.center_y());
             screen.down(between.0, between.1);
             assert_eq!(screen.up(between.0, between.1), None);
+        }
+    }
+
+    /// What a drag picks out of the trace is what its keys copy, forwards or back, and after the wheel; a press beside it lets go.
+    #[test]
+    fn a_drag_over_the_trace_picks_out_its_words() {
+        for density in [1.0, 2.0] {
+            let long: String = (0..200).map(|n| format!("line {n} \u{1f3ee} of it\n")).collect::<Vec<_>>().concat();
+            let mut screen = CrashScreen::new("Neue", long.clone());
+            let size = (SIZE.0 * density as i32, SIZE.1 * density as i32);
+            let pixels = |screen: &mut CrashScreen| {
+                let mut surface = drawn(screen, size, density);
+                surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+            };
+            let plain = pixels(&mut screen);
+            // This system may have no face to set a trace in: then there is nothing to pick out.
+            if screen.furthest <= 0.0 {
+                return;
+            }
+            let within = screen.drawn.as_ref().expect("drawn").2;
+            let (first, last) = ((within.left + 1.0, within.top + 3.0), (within.right - 1.0, within.bottom + 900.0));
+            assert!(!screen.moved(last.0, last.1) && screen.words().is_none(), "no button is down");
+            assert!(!screen.down(first.0, first.1), "a press alone picks out nothing");
+            assert!(screen.words().is_none() && screen.moved(last.0, last.1) && !screen.moved(last.0, last.1));
+            assert_eq!(screen.up(last.0, last.1), None);
+            let words = screen.words().expect("picked out");
+            assert!(long.starts_with(&words) && words.starts_with("line 0 \u{1f3ee} of it\nline 1 "), "{words:?}");
+            assert!(words.len() < long.len() / 2, "no further than what is in sight");
+            assert!(!screen.moved(first.0, first.1), "it is let go of");
+            assert!(pixels(&mut screen) != plain, "it is seen to be");
+            // The other way, further down the trace.
+            assert!(screen.wheel(1.0e6, density));
+            drawn(&mut screen, size, density);
+            assert!(screen.down(last.0, within.bottom - 1.0) && screen.moved(first.0, within.top - 40.0));
+            let end = screen.words().expect("picked out");
+            assert!(long.ends_with(&end) || long.trim_ascii_end().ends_with(&end), "{end:?}");
+            screen.up(first.0, first.1);
+            // A verb leaves it as it is, and a press anywhere else lets it go.
+            let copy = screen.verbs[0].1;
+            assert!(!screen.down(copy.center_x(), copy.center_y()) && screen.words().is_some());
+            assert_eq!(screen.up(copy.center_x(), copy.center_y()), Some(Verb::Copy));
+            assert!(screen.down(2.0, 2.0) && screen.words().is_none());
         }
     }
 

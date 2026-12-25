@@ -9,33 +9,11 @@ use neue_core::kotlin::trim;
 
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
-    ("neue-pages/src/ai/hands.rs", "\\u{201c}{}\\u{201d}"),
-    ("neue-pages/src/ai/memory/brain.rs", "Sleep, which tidies what it knows, is not in this version yet"),
-    ("neue-pages/src/ai/state.rs", "Answering is not in this version yet"),
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
-    ("neue-pages/src/pages/duel/bar.rs", "what"),
-    ("neue-pages/src/pages/duel/mod.rs", "what"),
-    ("neue-pages/src/pages/duel/setup.rs", "\\u{201c}{}\\u{201d}"),
-    ("neue-pages/src/pages/settings/rows.rs", ""),
-    ("neue-pages/src/pages/settings/rows.rs", "Drawing"),
-    ("neue-pages/src/pages/settings/rows.rs", "Memory at rest"),
-    ("neue-pages/src/pages/settings/rows.rs", "Not in this version yet"),
     ("neue-pages/src/pages/settings/rows.rs", "Not in this version yet"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "label, &about(label, &name)"),
-    ("neue-pages/src/pages/world/mod.rs", "crate::pages::duel::ai_name(app).to_string().as_str()"),
-    ("neue-pages/src/reader/pass.rs", "A writing pass"),
-    ("neue-pages/src/reader/tools.rs", "what"),
     ("neue-pages/src/shell/app.rs", "what"),
     ("neue-pages/src/shell/app.rs", "{what} is not in this version yet"),
-    ("neue-pages/src/shell/keys.rs", "\\u{201c}{does}\\u{201d}"),
-    ("neue-pages/src/shootout/ablation.rs", "Judging your Shootout hands again"),
-    ("neue-pages/src/shootout/asks.rs", "&what"),
-    ("neue-pages/src/shootout/asks.rs", "name"),
-    ("neue-pages/src/shootout/teach.rs", "A supervised session with Ai"),
-    ("neue-pages/src/shootout/teach.rs", "An apprentice session with Ai"),
-    ("neue-pages/src/start.rs", "Not in this version yet"),
-    ("neue-pages/src/study/tools.rs", "{name} is not in this version of the app yet"),
-    ("neue-pages/src/tools/mod.rs", "{name} is not in this version of the app yet"),
 ];
 
 const CRATES: [&str; 6] = ["neue-ai", "neue-android", "neue-app", "neue-host", "neue-pages", "neue-runs"];
@@ -59,7 +37,9 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 
 /// `text` without its comments and without the tests at its end, each run of blanks one.
 fn code(text: &str) -> String {
-    let own = text.split("#[cfg(test)]\nmod ").next().unwrap_or(text);
+    // A module of tests in a file of its own ends nothing.
+    let tests = |at: &usize| text[*at..].lines().nth(1).is_some_and(|line| line.ends_with('{'));
+    let own = text.match_indices("#[cfg(test)]\nmod ").map(|(at, _)| at).find(tests).map_or(text, |at| &text[..at]);
     let lines = own.lines().map(trim).filter(|line| !line.starts_with("//"));
     lines.collect::<Vec<_>>().join(" ")
 }

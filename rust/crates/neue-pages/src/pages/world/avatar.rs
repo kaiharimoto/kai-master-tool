@@ -1,8 +1,9 @@
 //! Ai on the desktop (`DeskAvatar.kt`, `docs/world/DESKTOP.md` §5): where it stands, the plate that says what it is doing, and
 //! the ring that breathes while it waits on the person. **The one thing on the desktop that moves by itself**: its place is
 //! [`crate::world::desk::Avatar`]'s, whose loop runs only while a hop, a follow or a dwell is unsettled; the ring breathes only
-//! while somebody is there. Its face is drawn with the names (R7.8e): until then its room is kept.
+//! while somebody is there. Its face is one of [`crate::ai::face`]'s, wearing what its work is.
 
+use neue_core::ai::avatar::expression::Expression;
 use neue_core::world::desk::avatar_status::{self, AvatarStatus, CAPTION_DESK, CAPTION_PHONE, Plate, Standing};
 use neue_core::world::desk::world_icons;
 use neue_kit::grounds::Ground;
@@ -13,6 +14,8 @@ use skia_safe::textlayout::TextAlign;
 
 use super::view::View;
 use super::{AVATAR, icons, marks};
+use crate::ai::face;
+use crate::shell::App;
 use crate::world::Worlds;
 use crate::world::desk::{PHONE_SIZE, SIZE};
 
@@ -29,6 +32,11 @@ pub(super) fn status(worlds: &Worlds) -> Option<AvatarStatus> {
     let doing = a.doing.as_ref().map(|d| (d, a.doing_since));
     let outcome = a.outcome.as_ref().map(|o| (o, a.outcome_at));
     avatar_status::resolve(doing, outcome, &worlds.talk.now, worlds.now())
+}
+
+/// The face its work gives it on the desktop, while it is at any.
+pub(crate) fn wears(app: &App) -> Option<Expression> {
+    status(app.held::<Worlds>()?).map(|status| status.kind.expression())
 }
 
 /// How the plate stands beside it.
@@ -87,14 +95,12 @@ impl View<'_> {
         let squash = if pose.squash > 0.0 { (std::f32::consts::PI * pose.squash).sin() } else { 0.0 };
         let turned = Turned { degrees: pose.lean, scale: 1.0 - 0.04 * squash, about: (0.5, 0.92) };
         at.push(corner(wide));
-        parts.push(Node::space().outside(vec![
+        parts.push(face::in_the_world(self.kit, self.app, wide).outside(vec![
             Modifier::Width(self.px(wide)),
             Modifier::Height(self.px(wide)),
             Modifier::Turned(turned),
             Modifier::Alpha(pose.alpha),
-            Modifier::Press(
-                Press::labelled(AVATAR, crate::pages::duel::ai_name(self.app)).caption("Thoughts").handed(),
-            ),
+            Modifier::Press(Press::new(AVATAR).caption("Thoughts").handed()),
         ]));
         let plate = plate(self.worlds, status.as_ref(), on);
         if let Some(said) = status.filter(|_| plate != Plate::None)

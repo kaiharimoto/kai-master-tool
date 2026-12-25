@@ -29,9 +29,10 @@ pub const NEEDS_CHOICE: &str = "choice";
 pub const NEEDS_CHANCE: &str = "chance";
 
 /// `INTENTS`: the drop intents, by the kind of place then what a drop does there.
-pub const INTENTS: [&str; 18] = [
+pub const INTENTS: [&str; 19] = [
     "zone.place",
     "zone.set",
+    "zone.set-trap",
     "zone.move",
     "zone.attack",
     "zone.attach",
@@ -107,6 +108,7 @@ pub const ROWS: &[Row] = &[
     // drops: where a carried card is let go.
     drop("Drop on an empty Monster Zone", "h1 to m3", "zone.place"),
     drop("Alt-drop on an empty zone: set", "e h1 m3", "zone.set"),
+    drop("Drop a Trap from the hand on the Spell & Trap row: set", "e h3 s3", "zone.set-trap"),
     drop("Drop a card on the field into another zone", "m m1 m4", "zone.move"),
     drop("Battle Phase: drop on their monster", "m1 attacks om1", "zone.attack"),
     drop("Drop on a monster: attach", "attach h1 to m1", "zone.attach"),

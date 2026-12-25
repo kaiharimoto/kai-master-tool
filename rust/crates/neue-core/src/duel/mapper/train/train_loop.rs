@@ -511,10 +511,6 @@ impl TrainLoop<'_> {
     }
 
     /// `round(stop)`: one round from wherever the last stopped, through the gate.
-    ///
-    /// # Panics
-    ///
-    /// A record of a held-out hand was made, where Kotlin's `check` throws: none is ever written.
     #[must_use]
     pub fn round(&self, stop: &Stop) -> Outcome {
         let Some(ladder) = self.ladder() else { return unreadable(LADDER) };
@@ -579,7 +575,11 @@ impl TrainLoop<'_> {
             return Some(self.paused(st, "Stopped while mapping: the round's hands are mapped again on Resume."));
         };
         let leaks = held.leaks(&lines);
-        assert!(leaks.is_empty(), "a record of a held-out hand: {}", leaks.len());
+        if !leaks.is_empty() {
+            // Where Kotlin's `check` throws, in the words its page says then: nothing is kept of it.
+            let words = format!("The round failed: a record of a held-out hand: {}", leaks.len());
+            return Some(Outcome::new(Kind::Failed, words));
+        }
         let round = st.round;
         if lines.is_empty() {
             let words = format!("No map of round {round} was complete within its budget: nothing to train on.");

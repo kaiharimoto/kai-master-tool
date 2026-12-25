@@ -147,9 +147,13 @@ internal fun SidingEditor(
     var library by remember { mutableStateOf<List<StoredDeck>>(emptyList()) }
     LaunchedEffect(me.entry.id, reload, webs.revision) { library = webs.libraryDecks() }
     fun linked(m: Matchup?): StoredDeck? = m?.deckId?.let { id -> decks.firstOrNull { it.entry.id == id } ?: library.firstOrNull { it.entry.id == id } }
-    var selected by remember(me.entry.id) {
+    var chosen by remember(me.entry.id) {
         mutableStateOf(webs.sidingAgainst?.takeIf { a -> a == COVERAGE || opponents.any { it.entry.id == a } || loose.any { "m:${it.id}" == a } } ?: opponents.firstOrNull()?.entry?.id ?: loose.firstOrNull()?.let { "m:${it.id}" })
     }
+    // What was chosen may be gone: a matchup Ai or another device took away left the page on nobody, and a card sided there
+    // made a plan against a deck with no name (B770).
+    val selected = chosen?.takeIf { a -> a == COVERAGE || opponents.any { it.entry.id == a } || siding.byId(a.removePrefix("m:")) != null }
+        ?: opponents.firstOrNull()?.entry?.id ?: siding.matchups.firstOrNull()?.let { "m:${it.id}" }
     val opponent = opponents.firstOrNull { it.entry.id == selected }
     val matchup: Matchup? = opponent?.let { siding.against(it.entry.id, it.entry.name) } ?: siding.byId(selected?.removePrefix("m:"))
     val name = opponent?.entry?.name ?: matchup?.name ?: ""
@@ -233,12 +237,12 @@ internal fun SidingEditor(
     fun remove(m: Matchup) {
         val at = siding.matchups.indexOfFirst { it.id == m.id }
         save(siding.remove(m.id))
-        selected = opponents.firstOrNull()?.entry?.id ?: siding.matchups.firstOrNull()?.let { "m:${it.id}" }
+        chosen = opponents.firstOrNull()?.entry?.id ?: siding.matchups.firstOrNull()?.let { "m:${it.id}" }
         neue.note = com.kaiharimoto.neue.Note("Removed “${m.name}”", action = "Undo") {
             // This one alone, where it stood: another device's plans may have come since (B333).
             val now = siding.matchups
             if (at >= 0 && now.none { it.id == m.id }) save(siding.copy(matchups = now.toMutableList().apply { add(at.coerceAtMost(now.size), m) }))
-            selected = "m:${m.id}"
+            chosen = "m:${m.id}"
         }
     }
     /** The library's decks to link a matchup made here to (1.0.49: a button, no longer inside a ⋯ menu). */
@@ -275,7 +279,7 @@ internal fun SidingEditor(
                 webs.newOpponent = null
                 val made = Matchup("m-${Random.nextLong().toULong().toString(36)}", n, covers = covers)
                 save(siding.put(made))
-                selected = "m:${made.id}"
+                chosen = "m:${made.id}"
                 creating = false
             }
         }
@@ -327,11 +331,11 @@ internal fun SidingEditor(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         opponents.forEach { o ->
                             val m = siding.against(o.entry.id, o.entry.name)
-                            Tag(o.entry.name, selected == o.entry.id, { selected = o.entry.id }, count = marks(m), caption = "Side")
+                            Tag(o.entry.name, selected == o.entry.id, { chosen = o.entry.id }, count = marks(m), caption = "Side")
                         }
-                        loose.forEach { m -> Tag(m.name, selected == "m:${m.id}", { selected = "m:${m.id}" }, count = marks(m), caption = "Side") }
+                        loose.forEach { m -> Tag(m.name, selected == "m:${m.id}", { chosen = "m:${m.id}" }, count = marks(m), caption = "Side") }
                         Tag("+ Opponent", false, { creating = true }, caption = "New")
-                        Tag("Coverage", selected == COVERAGE, { selected = COVERAGE }, count = coverage.deadCopies.takeIf { it > 0 }?.let { "$it dead" }, caption = "Open")
+                        Tag("Coverage", selected == COVERAGE, { chosen = COVERAGE }, count = coverage.deadCopies.takeIf { it > 0 }?.let { "$it dead" }, caption = "Open")
                     }
                 }
                 val own = matchup?.takeIf { opponent == null }
@@ -366,15 +370,15 @@ internal fun SidingEditor(
             // The Side Deck across the field (Phase G, G.6), in the matchup's place; on a phone under the matchups' tags.
             val coveragePanel: @Composable (Modifier) -> Unit = { modifier ->
                 val write: (String) -> Unit = { n ->
-                    selected = opponents.firstOrNull { it.entry.name == n }?.entry?.id ?: loose.firstOrNull { it.name == n }?.let { "m:${it.id}" } ?: selected
+                    chosen = opponents.firstOrNull { it.entry.name == n }?.entry?.id ?: loose.firstOrNull { it.name == n }?.let { "m:${it.id}" } ?: selected
                 }
                 if (narrow) {
                     CoveragePanel(
                         coverage, state, phone = true, onWrite = write, modifier = modifier, choose = holders?.let { { choosing = true } },
                         above = {
                             FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                opponents.forEach { o -> Tag(o.entry.name, false, { selected = o.entry.id }, count = marks(siding.against(o.entry.id, o.entry.name)), caption = "Side") }
-                                loose.forEach { m -> Tag(m.name, false, { selected = "m:${m.id}" }, count = marks(m), caption = "Side") }
+                                opponents.forEach { o -> Tag(o.entry.name, false, { chosen = o.entry.id }, count = marks(siding.against(o.entry.id, o.entry.name)), caption = "Side") }
+                                loose.forEach { m -> Tag(m.name, false, { chosen = "m:${m.id}" }, count = marks(m), caption = "Side") }
                                 Tag("Coverage", true, {}, caption = "Open")
                             }
                         },
@@ -441,7 +445,7 @@ internal fun SidingEditor(
                 body(Modifier.fillMaxSize())
             } else {
                 Row(Modifier.fillMaxSize()) {
-                    MatchupList(opponents, loose, siding, selected, web != null, { selected = it }, { creating = true }, Modifier.width(224.dp).fillMaxHeight(), coverage.deadCopies)
+                    MatchupList(opponents, loose, siding, selected, web != null, { chosen = it }, { creating = true }, Modifier.width(224.dp).fillMaxHeight(), coverage.deadCopies)
                     body(Modifier.weight(1f).fillMaxHeight())
                     if (wide && showTheirs && selected != COVERAGE) {
                         Space(width = NuGrid.pane)

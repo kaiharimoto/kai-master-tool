@@ -510,9 +510,10 @@ class Swarms(private val h: NeueHolders) {
             if (keeperCandidates(d.campaign).none { it.connection !in tried }) return waits(d, DraftState.AWAITING_KEEPER, "every advisor failed just now: tried again later")
         }
         val verdicts = runs.map { it.verdict }
-        val (outcome, why) = KeeperVerdict.combine(verdicts)
+        val (outcome, why) = KeeperVerdict.combine(verdicts, d.outsideSourced)
         val decided = base.copy(
-            by = DecidedBy(keepers = verdicts.map { it.keeper }), reasons = verdicts.flatMap { it.reasons }.take(8).let { if (why.isNotBlank()) it + why else it },
+            by = DecidedBy(keepers = verdicts.map { it.keeper }), // Why it waits comes before what its advisor thought of it: the progress chapter tells the first.
+            reasons = verdicts.flatMap { it.reasons }.take(8).let { if (why == KeeperVerdict.ONE_MAKER) listOf(why) + it else if (why.isNotBlank()) it + why else it },
             relied = verdicts.flatMap { it.relied }.distinct(), sure = verdicts.minOfOrNull { it.sure } ?: 0, sameModel = chosen.sameModel,
         )
         return when (outcome) {
