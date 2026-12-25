@@ -688,7 +688,6 @@ impl Shell {
         self.within_reach(app, drawn);
         // The words by the pointer are drawn over the page as it is painted, and move nothing of it.
         self.rest(app, drawn);
-
         let dressed = crate::own_art::dress(app);
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
         let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
