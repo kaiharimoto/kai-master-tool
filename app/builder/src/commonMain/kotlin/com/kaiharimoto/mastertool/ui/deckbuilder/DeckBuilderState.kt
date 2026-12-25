@@ -1372,9 +1372,7 @@ class DeckBuilderState(
                 web(file.content)
                 return@launch
             }
-            val parsed = YdkCodec.parse(file.content)
-            parsed.document.deck.tooMany()?.let { return@launch showToast(it) }
-            adopt(parsed, file.name.substringBeforeLast('.').ifBlank { "Imported Deck" })
+            adopt(YdkCodec.parse(file.content), file.name.substringBeforeLast('.').ifBlank { "Imported Deck" })
         }
     }
 
@@ -1396,7 +1394,6 @@ class DeckBuilderState(
         scope.launch {
             val text = read() ?: return@launch
             val found = DeckCodes.read(text, zlib)
-            found?.parsed?.document?.deck?.tooMany()?.let { return@launch showToast(it) }
             if (found == null) {
                 showToast("That code holds no deck.")
             } else {

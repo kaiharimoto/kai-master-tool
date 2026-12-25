@@ -101,6 +101,10 @@ pub fn lounge(results: &[DuelResult]) -> Vec<Pairing> {
 }
 
 /// `aiVsAi(results)`: Ai's matches against itself by the two players, the most played first.
+///
+/// # Panics
+///
+/// Where a record names a winner that is no seat of its two, as Kotlin throws.
 #[must_use]
 pub fn ai_vs_ai(results: &[DuelResult]) -> Vec<MatchScore> {
     let side = |s: &ResultSeat| (s.engine().to_string(), s.deck_name.clone());
@@ -116,8 +120,7 @@ pub fn ai_vs_ai(results: &[DuelResult]) -> Vec<MatchScore> {
             let mirror = pair[0] == pair[1];
             let by = |who: &(String, String)| {
                 let won = |r: &&&DuelResult| {
-                    let seat = r.winner.and_then(|w| r.seats.get(usize::try_from(w).ok()?));
-                    seat.is_some_and(|s| side(s) == *who)
+                    r.winner.is_some_and(|w| side(&r.seats[usize::try_from(w).expect("a seat")]) == *who)
                 };
                 count(rs.iter().filter(won).count())
             };

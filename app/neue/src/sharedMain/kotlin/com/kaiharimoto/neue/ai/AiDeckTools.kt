@@ -833,7 +833,6 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             Triple(d, null, name)
         }
         if (deck.totalCards == 0) return fail("No deck in that text." + if (notes.isNotEmpty()) " " + notes.take(5).joinToString(" ") else "")
-        deck.tooMany()?.let { return fail(it) }
         if (!keepOpenDeck()) return fail(NOT_KEPT)
         val deckName = title ?: "Imported deck"
         state.adoptDeck(deck, deckName, extended)

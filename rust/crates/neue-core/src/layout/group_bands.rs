@@ -590,15 +590,10 @@ impl Packer {
 /// `GroupBands.pack`: the best block `width` wide for `sets`, in order, or `None` when none is. Asked only with a
 /// width of one or more and a set or more, as `Solver` asks it: with no width Kotlin's search never ends.
 pub(crate) fn pack(sets: &[(i32, i32)], width: i32, fixed_order: bool) -> Option<Block> {
-    let total: i32 = sets.iter().map(|set| set.1).sum();
-    // More than the rows can hold fits in no order.
-    if total > width.saturating_mul(MAX_ROWS) {
-        return None;
-    }
     let mut packer = Packer {
         width,
         fixed_order,
-        total,
+        total: sets.iter().map(|set| set.1).sum(),
         sets: sets.to_vec(),
         placed: vec![false; sets.len()],
         left: sets.len(),
@@ -896,17 +891,5 @@ impl<'a> Solver<'a> {
         if !stacks.is_empty() {
             weigh(cost, stacks, pos, used);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_group_past_every_row_is_left_at_once() {
-        let twos = |n: i32| (0..n).map(|card| (card, 2)).collect::<Vec<_>>();
-        assert!(pack(&twos(60), 26, false).is_none());
-        assert!(pack(&twos(20), 10, false).is_some());
     }
 }

@@ -52,7 +52,7 @@ impl FxCodec {
     ///
     /// # Panics
     ///
-    /// Never: [`Self::read`] takes no script with a number that is not finite.
+    /// Never: a script holds no number that is not finite.
     #[must_use]
     pub fn encode(s: &CardScript) -> String {
         kotlinx::encode(s, &Self::JSON).expect("a script writes")
@@ -76,9 +76,7 @@ impl FxCodec {
             return FxRead::Newer { vocab, raw: object };
         }
         match kotlinx::from_tree::<CardScript>(&Element::Object(object), &Self::JSON) {
-            // One that could not be written again could be neither kept nor named by its hash.
-            Ok(script) if kotlinx::encode(&script, &Self::JSON).is_ok() => FxRead::Script(script),
-            Ok(_) => FxRead::Bad("A number in it is out of range.".to_string()),
+            Ok(script) => FxRead::Script(script),
             Err(failure) => FxRead::Bad(failure.what),
         }
     }

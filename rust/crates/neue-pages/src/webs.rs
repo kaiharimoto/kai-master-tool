@@ -478,9 +478,6 @@ impl Webs {
     /// The library cannot be written.
     pub fn open(&mut self, app: &mut App, text: &str) -> Kept<Option<(String, usize)>> {
         let Some(file) = web_codec::read(text) else { return Ok(None) };
-        if let Some(why) = file.decks.iter().find_map(|d| d.document.deck.too_many()) {
-            return Err(why);
-        }
         let made: Vec<String> = file.decks.iter().map(|_| new_id()).collect();
         let ids: Vec<(&str, &str)> = file.decks.iter().zip(&made).map(|(d, to)| (d.id.as_str(), to.as_str())).collect();
         let library = app.library.as_ref().ok_or(NO_LIBRARY)?;

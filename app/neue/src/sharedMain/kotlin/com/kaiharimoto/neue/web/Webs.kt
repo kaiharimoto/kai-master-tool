@@ -294,7 +294,7 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
      */
     fun open(text: String, then: (DeckWeb?) -> Unit = {}) {
         val file = WebCodec.read(text)
-        if (file == null || file.decks.any { it.document.deck.tooMany() != null }) {
+        if (file == null) {
             then(null)
             return
         }

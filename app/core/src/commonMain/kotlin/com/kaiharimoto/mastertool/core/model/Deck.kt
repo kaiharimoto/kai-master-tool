@@ -46,14 +46,8 @@ data class Deck(
 
     val isEmpty: Boolean get() = totalCards == 0
 
-    /** Why this is not opened as a deck, when it holds more than [MOST]; null for one that is. */
-    fun tooMany(): String? = if (totalCards > MOST) "That holds $totalCards cards, far more than a deck can. It was not opened." else null
-
     companion object {
         val EMPTY = Deck()
-
-        /** The most cards of anything opened as a deck, many times the most a deck may have. */
-        const val MOST = 1_000
 
         /** Maximum copies of any single card allowed by the base game rules. */
         const val MAX_COPIES = 3
