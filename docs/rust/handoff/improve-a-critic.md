@@ -460,4 +460,6 @@ and notices all 18 it is spoilt with.
 Should: Sleep's own stamps (`SleepOps`) can still leave an entry's time where it was under a clock behind; and R8.md's row for the
 302 syncs cut off was counted by the judge before this one.
 
+Yes to r62-book's B809 (`8b0c7f3c5`, Rust) and to hunt/ai's `d00987fb4` (both apps, for after the release).
+
 Expected: nothing.
