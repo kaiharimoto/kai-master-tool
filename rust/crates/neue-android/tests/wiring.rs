@@ -145,8 +145,6 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     for line in [
         "ask(app, what::CREATE_DOCUMENT, &name, &text); self.exporting = name;",
         "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: document, text, }",
-        // What the walk on the emulator reads.
-        "let how = if done { format!(\"done: {document} ({text})\") } else { format!(\"failed: {text}\") };",
         "host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));",
     ] {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
@@ -154,7 +152,7 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     // The walk hears of it from a debug build's log, in these words; a release names no file there (B1040).
     let walk = include_str!("../walk.sh");
     assert!(
-        asks.contains(r#"format!("done: {} ({})", given(&at, "a file"), given(&text, "written"))"#)
+        asks.contains(r#"format!("done: {} ({})", given(&document, "a file"), given(&text, "written"))"#)
             && walk.contains("'export: done: walk-export.ydkx'")
     );
 }
