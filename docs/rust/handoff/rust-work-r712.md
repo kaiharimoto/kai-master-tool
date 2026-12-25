@@ -363,3 +363,6 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   held and gone as the closing begins. A new way of closing the app calls `SecondStart.stop()` first, or an update's new build may leave.
   Windows may show the window without giving it the keys: not tried there, nor on a Mac.
 - B407, B410 and B419 were mended on `rust-work/r78a` already (8326122e6, 789d03a7f), and nothing was done to them here. B9 is r68a's (81abaa9b7).
+- **The studio's pictures of the duel** were drawn again where the mends changed them (twelve, with the phone's opening beside them). A
+  change to what the duel's page shows wants `duel_shots` run, and `tools/rust/page_shots.py duel --only …` where it differs. The `menu`
+  shot's picture is the file it names `menu-mouse0.png`.
