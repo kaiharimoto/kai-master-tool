@@ -17,6 +17,7 @@ use crate::duel::mapper::map_search;
 use crate::duel::rules::{self, Outcome};
 use crate::duel::state::{DuelState, ZoneKind};
 use crate::duel::text::notation;
+use crate::duel::view::DuelView;
 use crate::duel::word::Word;
 
 use super::carry::Carry;
@@ -140,6 +141,15 @@ impl SearchPlayer {
         Self { lines: true, ..self }
     }
 
+    /// The attack just made met a monster still face-down: at a person's table it is theirs to turn up, and the battle is
+    /// fought at the next cue (B1035).
+    fn waits_to_see(&self, v: &DuelView) -> bool {
+        let made = self.last.as_ref().and_then(|d| d.choice.as_ref()).map(|c| &c.root);
+        let Some(target) = v.attacks.last().and_then(|a| a.target) else { return false };
+        let met = v.seats.iter().flat_map(|s| s.monsters.iter()).chain(v.emz.iter()).flatten();
+        matches!(made, Some(Root::Attack { .. })) && met.into_iter().any(|c| c.reference == target && !c.pos.face_up())
+    }
+
     #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the view, the decision, its choice.
     /// One decision made through `door`; false when nothing was made. Only the cue's first may fall back on ending
     /// the turn.
@@ -240,6 +250,7 @@ impl DoorPlayer for SearchPlayer {
                         || !v.chain.is_empty()
                         || v.active != door.seat()
                         || v.phase == DuelPhase::End
+                        || self.waits_to_see(&v)
                     {
                         break;
                     }

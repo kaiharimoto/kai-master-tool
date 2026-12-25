@@ -3,6 +3,8 @@
 //!
 //! Parity lanes: `match-series`, `match-table`.
 
+use crate::board::board_card::CardPosition;
+use crate::duel::action::{self, DuelAction};
 use crate::duel::ai::brief;
 use crate::duel::battle::DuelBattle;
 use crate::duel::effects::fx_engine::FxMove;
@@ -65,6 +67,13 @@ impl SeatDoor for MatchDoor<'_> {
     }
 
     fn settle(&mut self) -> bool {
+        // The rules turn an attacked monster up, and neither seat's move: the table does it.
+        if let Some(uid) = DuelBattle::unturned(&self.table.game, self.seat) {
+            let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
+            if !matches!(self.table.table(Some(1 - self.seat), &[up], None), Ok(true)) {
+                return false;
+            }
+        }
         let game = &self.table.game;
         let Some(o) = DuelBattle::owed(game, &*self.table.catalog).filter(|o| o.attack.seat == self.seat) else {
             return false;
