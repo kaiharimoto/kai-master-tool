@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 07:15 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 08:00 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
@@ -16,8 +16,10 @@ Written 2026-12-23, last on 25 December at 07:15 UTC. The brief is `docs/harness
   can take a seat until the duel is over; a room that shows only what is face-up is as before.
 
 - **r64b-studying** to `38fece448`: yes. **release-prep/installs** to `081c20d7c`, with B183 in both apps: yes (Android by reading).
-- **r67b-apps** to `f05246975`, B10, B11, B135 and B136 in both apps: yes, by reading.
-- **r72a-decks** `16f691d32`: yes. Its builder still mends three small card pictures without a mark, and the ring below.
+- **r67b-apps** to `6482253da`, B10, B11, B135 and B136 in both apps: yes, by reading.
+- **r72a-decks** to `3b85d4195` (Siding, Prep, Format, B89): yes. Its builder still mends three small card pictures without a mark.
+- **r62-book** `536570ef9` (B6, B7, B8, B103, B104, B106, B654): yes; its B135 and B136 are r67b's too, so one pair is to be dropped.
+- **hunt/pages** `1149910cd` and `0ade6c7ea` (B601, B602, B15): yes; r72a's builder fixtures are to be written again after the join.
 - **bb350779e fails a test alone**: `lounge_guest` `a_friend_comes_in_...`: M on a friend's page speaks of a microphone since the duel's came in.
 - **The ring round the card a finger left** was a square of 11 pixels at its corner (`builder.rs` `ringed`). Mended here in one line, with a test that sees it;
   r72a's builder mends it too, so one of the two is to be left out.
