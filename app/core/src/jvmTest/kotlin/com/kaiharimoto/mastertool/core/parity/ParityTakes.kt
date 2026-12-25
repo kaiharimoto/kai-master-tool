@@ -56,8 +56,8 @@ internal object ParityTakes {
     // ---- take-log -----------------------------------------------------------------------------------------------------
 
     private val constants = listOf(
-        TakeEvent.GO, TakeEvent.OVERVIEW, TakeEvent.OVERVIEW_OFF, TakeEvent.BLANK, TakeEvent.LASER, TakeEvent.LASER_OFF, TakeEvent.INK_START, TakeEvent.INK, TakeEvent.INK_CLEAR, TakeEvent.MARK,
-        Take.FILE, Take.PRESENTATION, Take.CAMERA, Take.CAMERA_FRAMES, Take.AUDIO, TakeLog.LASER_MS.toString(), Chapters.MIN_MS.toString(), Chapters.MIN_COUNT.toString(), TakePaths.FOLDER,
+        TakeEvent.GO, TakeEvent.OVERVIEW, TakeEvent.OVERVIEW_OFF, TakeEvent.BLANK, TakeEvent.LASER, TakeEvent.LASER_OFF, TakeEvent.INK_START, TakeEvent.INK, TakeEvent.INK_CLEAR, TakeEvent.MARK, TakeEvent.MIC_OFF, TakeEvent.MIC_ON, TakeEvent.LEFT,
+        Take.FILE, Take.PRESENTATION, Take.CAMERA, Take.CAMERA_FRAMES, Take.AUDIO, TakeLog.LASER_MS.toString(), Chapters.MIN_MS.toString(), Chapters.MIN_COUNT.toString(), TakePaths.FOLDER, TakeNames.TAKEN,
     )
 
     private fun line(e: TakeEvent): String = "${e.at} ${e.kind} ${e.slide}:${e.step} ${e.x},${e.y} '${e.text}'"
@@ -158,6 +158,22 @@ internal object ParityTakes {
                 add(ParityCase("$name, at $fps a second", ask("frames") { put("take", TakeCodec.encode(t)) }, strings(walked.map { "${it.n} ${it.atMs} ${it.sinceMove} ${it.sinceOverview} ${line(it.state)}" })))
             }
         }
+        // Another app has the microphone (B993): written as it changes, and said of the take. `+` it takes it, `-` it is let go of.
+        val looks = listOf(
+            "never" to "", "never, and said so" to "0- 5-", "once" to "12000+ 40000-", "twice said" to "12000+ 13000+ 40000- 41000-", "to the end" to "90000+", "from the start" to "0+ 1500-",
+            "within a second" to "12000+ 12400-", "for no time" to "12000+ 12000-", "two" to "1000+ 2000- 61000+ 62000-", "three, the last to the end" to "1000+ 2000- 3000+ 4000- 5000+", "past an hour" to "3599000+ 3661000-", "and left" to "12000+ 40000- 99000!", "only left" to "99000!", "past the end" to "200000+",
+        )
+        for ((name, said) in looks) {
+            val log = TakeLog()
+            for (one in said.split(" ").filter { it.isNotEmpty() }) one.dropLast(1).toLong().let { at -> if (one.last() == '!') log.left(at) else log.silenced(at, one.last() == '+') }
+            add(ParityCase("no sound, $name", ask("silent") { put("said", said) }, buildJsonObject {
+                put("events", strings(log.events.map(::line)))
+                put("read", buildJsonArray { for (ms in listOf(100_000L, 4_000_000L, 0L)) add(strings(TakeTimeline.silences(log.events, ms).map { "${it.first}-${it.second}" } + TakeNames.told(log.events, ms))) })
+            }))
+        }
+        // As a file may hold them: in no order, let go of and never taken.
+        val stray = listOf(TakeEvent(5000, "MIC_ON"), TakeEvent(9000, "MIC_OFF"), TakeEvent(7000, "MIC_ON"), TakeEvent(8000, "MIC_OFF"), TakeEvent(8500, "MIC_OFF"), TakeEvent(9000, "MIC_ON"))
+        add(ParityCase("no sound, in no order", ask("stray") { put("take", TakeCodec.encode(take(stray, 10_000))) }, strings(TakeTimeline.silences(stray, 10_000).map { "${it.first}-${it.second}" } + TakeNames.told(stray, 10_000))))
         // Events out of order, unknown, and at one moment.
         val odd = listOf(TakeEvent(50, "GO", 2, 1), TakeEvent(10, "GO", 1), TakeEvent(10, "INK", x = 1f, y = 1f), TakeEvent(10, "INK", x = 2f, y = 1f), TakeEvent(20, "LATER", 9), TakeEvent(20, "OVERVIEW_OFF"), TakeEvent(30, "OVERVIEW"), TakeEvent(40, "OVERVIEW"), TakeEvent(45, "BLANK", text = " "), TakeEvent(-5, "GO", 3), TakeEvent(50, "GO", 2, 1), TakeEvent(60, "GO", 2), TakeEvent(61, "INK_CLEAR"))
         for (from in listOf(Cursor(0), Cursor(3, 1))) add(ParityCase("events in no order, from ${from.slide}:${from.step}", ask("odd") { put("take", TakeCodec.encode(take(odd, 100))); put("slide", from.slide); put("step", from.step) }, buildJsonObject {

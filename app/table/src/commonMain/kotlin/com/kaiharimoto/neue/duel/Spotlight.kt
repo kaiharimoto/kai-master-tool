@@ -281,6 +281,8 @@ private fun Body(h: TableHost, st: Spotlight.State, view: Spotlight.View, chosen
             st.mode == Mode.ANSWER && st.answer != null -> Answer(st.answer.orEmpty())
             view.answer != null -> Answer(view.answer.orEmpty())
             st.text.isBlank() -> {
+                // What went wrong with no line to say it of: no microphone, or words nothing was heard in.
+                st.problem?.let { Words(it, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), medium = true, maxLines = 3) }
                 if (view.recent.isNotEmpty()) {
                     Section("Recent")
                     view.recent.forEach { line ->
@@ -299,7 +301,7 @@ private fun Body(h: TableHost, st: Spotlight.State, view: Spotlight.View, chosen
                     Section("Try")
                     view.tries.forEachIndexed { i, row -> ResultRow(h, row, i == chosen, game) { spotChoose(h, i, make = true) } }
                 }
-                if (view.recent.isEmpty() && view.tries.isEmpty()) Words("Type a move, a question, or hold M and say it.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), quiet = true)
+                if (st.problem == null && view.recent.isEmpty() && view.tries.isEmpty()) Words("Type a move, a question, or hold M and say it.", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), quiet = true)
             }
             else -> {
                 val problem = st.problem ?: view.problem

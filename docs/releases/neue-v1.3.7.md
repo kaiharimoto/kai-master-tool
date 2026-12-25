@@ -1,58 +1,60 @@
-**Turn sync off on every device, update them all, and then turn it on again.** Let one device finish syncing before you open the next. With a synced folder, wait too until its own program says that it is up to date on both.
+If Neue is on more than one of your devices, do this before you update.
+
+First stop them syncing by themselves. On every device open Settings, type "sync" under Find a setting, press Sync, and beside By itself press Off. If Status says Syncing…, wait until it stops. On a computer, Settings is at the end of the list that opens when you press the page's name, top left; on a phone it is at the bottom of the screen. Don't press Sync now until every device is updated, and don't press the Off beside Sync: that one makes Neue forget your folder or your sign-in. If that Off is already the dark one, you don't use sync, so just update.
+
+Then update every device. After that, turn By itself On again, one device at a time. A device has finished when Status says "Synced at" and the time. If they share a folder, then before you turn each one on, the first too, wait until the program that keeps it (iCloud Drive, Dropbox, OneDrive, Google Drive or Syncthing) says it is up to date, on that device and on the one before.
+
+A device you can't get to now can stay switched off. Before you next switch it on, make sure it can't reach the internet, and keep it so until its By itself is off. Then update it.
 
 ## Your work is kept
 
-- When two devices change different things in your webs, Prep, settings or what Ai has noted, both changes are kept. A deck changed on both is kept twice. Before, one of the two could be lost with nothing said. Where both change the very same thing, one stands. Of a presentation, a replay or a World's file the newer does; the other is put aside, and a note says so.
+- When two devices change different things in your webs, Prep, settings or what Ai has noted, both changes are kept. A deck changed on both is kept twice. Where both change the very same thing, one stands. Of a presentation, a replay or a World's file the newer stands, the other is put aside, and a note says so.
 - Practice games, events, lists of cards and Shootout hands from two devices are joined.
-- A device whose library or folders were lost, or put back from an older copy, no longer deletes your work on the others.
-- What can still be lost: files that went missing one by one while their folder stayed, and what was lost before your first sync with this release, since both are read as deleted by you; a deck's older version, when a device's clock is a day or more wrong; and something you take out, sync, and put back just as it was, when another device changes the same notes before both have synced.
-- When the disk refuses your settings, webs, Prep or a deck that Auto save keeps, Neue says so and tries again until it is written. Before, nothing tried again.
-- A file this version can't read is left as it is, and the app says so. Before, the next save could write over it.
-- A backup Neue makes by itself that fails is said to have failed, and is tried again when Neue next opens.
-- A duel you have played goes to Replays when another takes its place on the table.
-- A deck you named is kept before it has a card, and a changed presentation is kept when a save fails.
-- A picture, PDF or video saved without its ending no longer replaces a file of the same name.
+- A device that lost its library, or was put back to an older copy, no longer deletes your work on the others.
+- When the disk refuses your settings, webs, Prep or a deck that Auto save keeps, Neue says so and tries again until it is written.
+- A file this version can't read is left as it is, and the app says so.
+- A backup Neue makes by itself that fails is tried again when Neue next opens. Restoring a backup removes none to make room, not even the one you restore.
+- A World's file renamed by its capitals alone is no longer deleted by a PC, and a file whose name Windows can't hold no longer stops the sync.
+- When a newer file comes and this device can't put it in its place, because another program has it open, say, it waits for the next sync. Before, the older one could go out over it.
+- What you change in the first moment after Neue opens, before it has read your settings, no longer replaces all of them.
+- A duel you have played goes to Replays when another takes its place.
+- A deck you named is kept before it has a card, a presentation when a save fails, and a note half written in a guide when you leave it, as long as Neue stays open.
+
+## What sync can still lose
+
+Files that went missing one by one while their folder stayed, and what was lost before your first sync with this release, since both are read as deleted by you; a change made on a device whose clock was set back by a day or more; and something you take out, sync, and put back just as it was, when another device changes the same notes before both have synced.
 
 ## New
 
-- **Card pictures wait for your yes.** On a new device, Neue asks before it fetches the 2 GB of full-size card pictures. A device that already fetches them goes on.
+- **Card pictures wait for your yes.** A new device asks before it fetches the 2 GB of full-size card pictures. One that already fetches them goes on.
 - **Heavy Swarm waits for you.** Once twenty drafts of a campaign wait for you, it starts nothing new until you have reviewed some.
-
-## It no longer closes
-
-- A guide whose diagram has cards that find each other in a ring opens. So does Present's card picker when the deck holds one card in two artworks.
 
 ## Decks, Prep and Shootout
 
-- After you drag a card within the deck, *Delete* takes out that card, not the one that moved into its place. On a touch screen, a tap between two cards no longer counts toward taking one out.
+- After you drag a card within the deck, *Delete* takes out that card, not the one that moved into its place.
 - The day turns at your own midnight. Prep's countdown, and what is legal today, could be a day out.
-- Prep's *Decklist* says when the deck is not legal on the event's day. Choosing a field that has its own copy of your deck says so.
-- Shootout reads your deck again when its cards change, and its keys for why a hand went as it did work.
+- Prep's *Decklist* says when the deck is not legal on the event's day.
 - More of the controls that had no room in a small window, or with large letters, can be reached.
 
 ## The duel table
 
 - *Record this turn* keeps what you did, so the combo plays again.
-- Ai no longer names a hidden card of its own, in its words or in a question to you, unless a copy of it lies open on the table.
-- At a table of two devices, a guest sees their own replay when they open one. A friend who comes back to a game that has ended is told that it is over.
+- Ai no longer names a hidden card of its own, unless a copy of it lies open on the table.
+- A friend who comes back to a two-device game that has ended is told so.
 
-## Ai, guides and the World
+## Ai and guides
 
-- A line of the playbook counts as checked only when each of its steps was made. One checked before keeps its check until it is run again. A ruling that has a position can be checked too.
-- A guide's chapter never takes the place of another with the same title.
-- A course study presses less in your browser, and says which chapters it leaves out. It never goes on over Codex.
-- Stop ends an instrument that is running in a World.
-- What you are typing stays when Chessy's takeover begins.
-
-## The Lounge
-
-- A friend on a slow line misses no move, and one who comes back doesn't download the cards again.
-- A friend who was away too long is told that their seat is free, and that they may sit down again.
-- A damaged passcode lets nobody in.
+- A line of the playbook counts as checked only when each of its steps was made.
+- Setting Ai up with a Google key picks a model that can write, and a refused key is answered in plain words.
+- What Ai changed in a guide stands under its deck's name, never "Deleted deck".
+- *Highlight* and *Note* come out over the paragraph itself.
+- A guide with a ring of cards in its diagram no longer closes the app, nor does Present's card picker when a card is there in two artworks.
 
 ## The app itself
 
-- Neue opens where you can reach it when the screen it was left on is gone.
-- The log holds none of the words you typed.
+- Opening Neue when it is already open brings its window to the front.
+- When the file with your decks and settings can't be opened, a window now says so and what to do. Before, Neue just closed.
+- In the Lounge, a friend on a slow line misses no move, and one who comes back doesn't download the cards again.
+- The log holds none of the words you typed, and names no phone and no deck.
 
 Many smaller faults are mended too. Stored settings, the database and deck files keep their format.

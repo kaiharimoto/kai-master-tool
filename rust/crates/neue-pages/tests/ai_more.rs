@@ -1,7 +1,7 @@
 //! What is behind More, the context, the quick settings and the words of Ai's panel, in every state each has: what they say,
 //! what they offer, and why what cannot be pressed cannot.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, ai, called, draft, found, keep, kept, long, open, results, send, show, window};
 use common::window::Window;
@@ -10,6 +10,7 @@ use neue_core::ai::chat::{
     MODE_WRITE, Usage,
 };
 use neue_core::ai::trace::run_trace::{self, RunTrace, ToolCall};
+use neue_kit::kit::Role;
 use neue_kit::press::Press;
 use neue_pages::ai::run::{Problem, Told, Work};
 use neue_pages::ai::{AiState, Standing, hands};
@@ -779,6 +780,22 @@ fn a_guide_is_read_as_it_is_written_and_it_is_the_one_the_conversation_is_about(
     w.hands.app.builder.deck_id = None;
     w.click("ai:read");
     assert!(!w.has(CLOSE) && w.says("Save the deck first to open its guide"));
+}
+
+/// On a phone the three ways to make room go on to a second line, and none is cut (B336).
+#[test]
+fn a_phone_says_each_way_to_make_room_whole() {
+    for wide in [360, 411] {
+        let (mut w, _) = open((Form::Phone { tall: true }, (wide, 2_400), 1.0));
+        show(&mut w, long(4));
+        hands::open_context(&mut w.hands.app);
+        w.settled();
+        for words in ["Compact now", "Clear old tool results", "Start fresh with a summary"] {
+            let read = w.hands.page.readings();
+            let at = read.iter().find(|r| r.value == words).unwrap_or_else(|| panic!("{words}: {:?}", w.said())).exact;
+            assert!(at[2] - at[0] + 1.0 >= w.hands.kit.width_of(words, Role::Text) as f32, "{wide}: {words} {at:?}");
+        }
+    }
 }
 
 #[test]

@@ -68,4 +68,17 @@ object Unreachable {
             else -> "Could not reach $name: ${raw.ifEmpty { "no answer" }}"
         }
     }
+
+    /** The answers that refuse a key: 401 and 403, and Google's 400. */
+    private val REFUSED = setOf(400, 401, 403)
+
+    /**
+     * What trying a key came to where [url] gave no list of its models (B1013): only a key the service itself refused did not
+     * work. A service that is down, and one that was never reached, say so, for the key was not tried.
+     */
+    fun keyTried(url: String, none: NoList): String =
+        if (none.status in REFUSED) "That key did not work: ${none.message}" else say(url, none.message, none.kind)
 }
+
+/** A service that gave no list of its models: [status] its answer's, null where none came; [kind] the failure's class then. */
+class NoList(val status: Int?, override val message: String, val kind: String? = null) : IllegalStateException(message)

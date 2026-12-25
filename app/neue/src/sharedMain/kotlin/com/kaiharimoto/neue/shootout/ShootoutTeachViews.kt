@@ -375,7 +375,7 @@ internal fun ExamView(h: NeueHolders) {
         }
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val done = e?.finished == true
-            Action("Back", { s.view = Shootouts.View.SETUP })
+            Action("Back", s::toSetup)
             Action("Trust panel", t::openTrust, opens = true, enabled = done, reason = if (!done) "${h.ai.name} is sitting its exam" else null)
             Action(
                 "Begin an apprentice session",

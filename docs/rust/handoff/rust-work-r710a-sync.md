@@ -222,8 +222,21 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **Joined** at `9e48e2717`, with the yes of reviewer B, critic A and r62-book, and with rel-installs' `98c45d895` on this branch. The year on
   it (rr, kk, rk, rkr): 178 rounds, nothing lost. 191 of 191 wrong ports caught in four lanes.
 - **B902**: a list is noted in `sync/lists.txt` before it goes up, and let go once the state is saved; only such a list is gone on from.
-- **B901**, after the join: `GuideHistory.of` tells each ancestor before what it was made of, and `beginning` joins two shared ancestors by
-  the next older one. 48 of 3,000 plays before, 4 after. To be read by reviewer B and critic A; the year is not played on it.
+- **B901** is for after the switch (its row says what was tried, twice, and why both were taken out). The engine here is that of
+  `bef986f82`. `one_put_back_on_purpose_stands` guards what goes right today; the ignored tests are what has to go right with it.
+- **B904**: a guide's mark taken out can come back, seen once.
 - **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
   come back.
 
+
+## A setting only the newest app knows, beside an app that strips it (25 December, on r62-book's B117 at `e0036d047`)
+
+- **Played** (`neue-pages/src/sync/tests/three_versions.rs`): two of this app and a made-up one that drops four fields and sends the
+  rest back, as Kotlin 1.3.7 does, in all six orders. Before: a field within a setting, a Prep's and a web's went back to their
+  defaults on both, with nobody editing anything. A setting of the first level stayed, and went out with no later edit.
+- **Now** (`Items::known`, `filled`, `window::made_alone`): a field this app writes for what came, and that is not in what came, is one
+  its sender does not know, so this device's own stands and goes out again with its next edit. What a person takes out of a list or a
+  map is in neither, and goes. Nothing goes to and fro.
+- **What a new field needs**: a value always, in a web (an empty one is not written there). Decks are not covered.
+- **The hole left**, held by a test: changed on one device and stripped before another looked, that other's next edit says its older
+  word for it. The stripped version names what it was made of (`bases`): reading the field from there would mend it, in the engine.

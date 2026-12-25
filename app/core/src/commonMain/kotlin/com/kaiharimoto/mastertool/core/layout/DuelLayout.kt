@@ -96,6 +96,27 @@ data class DuelLayout(
         return spots.entries.firstOrNull { it.value.inflated(gap / 2f).contains(x, y) }?.key
     }
 
+    /** Where the log is read: beside the table, as a tab of the card's rail, or in a drawer over the table. */
+    enum class LogPlace { RAIL, TAB, DRAWER }
+
+    val logPlace: LogPlace get() = when {
+        drawers -> LogPlace.DRAWER
+        logInInspector -> LogPlace.TAB
+        else -> LogPlace.RAIL
+    }
+
+    /**
+     * Something [wide] stood over the middle of the table, by its left edge and its width: between the rails, whose words
+     * would else be drawn through its own (a phone lying down), and narrower where the room between them is.
+     */
+    fun overTable(wide: Float, edge: Float = 4f): Pair<Float, Float> {
+        val from = (inspector?.right ?: 0f) + edge
+        val to = (log?.left ?: width) - edge
+        val w = minOf(wide, to - from)
+        val middle = spots[DuelSpot.Chain]?.centerX ?: ((from + to) / 2f)
+        return (middle - w / 2f).coerceIn(from, maxOf(from, to - w)) to w
+    }
+
     /** The seat drawn at the bottom, full size, and the one across from it. */
     val near: Int get() = bottom
     val far: Int get() = 1 - bottom
@@ -148,6 +169,8 @@ object DuelLayouter {
     const val CAP_TABLET = 112f
     const val CAP_PHONE = 96f
     const val INSPECTOR_MIN = 260f
+    /** The least of a column that is made for a question beside a phone's table. */
+    const val COLUMN_MIN = 200f
     const val INSPECTOR_MAX = 380f
     const val LOG_MIN = 260f
     const val LOG_MAX = 360f
@@ -181,6 +204,8 @@ object DuelLayouter {
         form: FormFactor = FormFactor.DESK,
         bottom: Int = 0,
         wantRails: Boolean = true,
+        /** A window lying down has the inspector's column at the cost of smaller cards, where its rails do not fit (B998). */
+        column: Boolean = false,
     ): DuelLayout {
         val margin = if (form == FormFactor.PHONE) 8f else 12f
         val cap = capFor(form)
@@ -231,6 +256,11 @@ object DuelLayouter {
                 }
                 grid(c) + INSPECTOR_MIN + margin <= room -> {
                     inspectorW = INSPECTOR_MIN + minOf(room - grid(c) - INSPECTOR_MIN - margin, INSPECTOR_MAX - INSPECTOR_MIN)
+                    logInInspector = true
+                }
+                column && width > height -> {
+                    // What the smallest cards leave of it, on the smallest phones.
+                    inspectorW = (room - margin - grid(MIN_CARD)).coerceIn(COLUMN_MIN, INSPECTOR_MIN)
                     logInInspector = true
                 }
                 else -> drawers = true

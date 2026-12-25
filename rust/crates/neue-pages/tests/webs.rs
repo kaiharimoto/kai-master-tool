@@ -2,7 +2,7 @@
 //! action, menu row, key and gesture they have does what Kotlin's does (`FormatPage.kt`, `Matchups.kt`, `Webs.kt`,
 //! `WebSwitch.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::{Window, field};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
@@ -530,6 +530,26 @@ fn the_web_s_menu_on_the_builder_opens_any_deck_its_matchups_and_its_page() {
     window.click("action:web");
     choose(&mut window, "web", "format");
     assert_eq!(window.hands.shell.page(), PageId::Format);
+}
+
+#[test]
+fn the_web_s_steps_fold_the_bar_s_actions_away_before_the_deck_s_name() {
+    let mut names = Vec::new();
+    for width in (1240..=1920).step_by(40) {
+        let mut window = Window::over(Form::Desk, (width, 1080), 1.0, PageId::Format);
+        window.click(&tile(&window, 0));
+        window.settled();
+        let presses = window.hands.page.presses();
+        let [left, _, right, _] =
+            presses.iter().find(|(press, _)| press.name == "action:deck-name").expect("its name").1;
+        names.push(right - left);
+        assert_eq!(window.has("action:more"), width < 1640, "{width}");
+    }
+    let whole = names.last().copied().expect("a width");
+    assert!(
+        whole > 100.0 && names.iter().all(|name| (name - whole).abs() < 0.5),
+        "its name is whole at every width: {names:?}"
+    );
 }
 
 #[test]

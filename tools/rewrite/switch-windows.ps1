@@ -133,8 +133,9 @@ function Run-Script($name, $new, $kept, $version, $from) {
   $text = Get-Content -Raw "$Scripts\$name"
   $text = $text.Replace('@DIR@\alive.json', "$data\operator\alive.json").Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
   $text = $text.Replace('@IMAGE@', 'NeueMasterTool').Replace('9.9.9', $version).Replace('9.9.8', $from)
-  Set-Content -NoNewline -Encoding ascii "$work\$name" $text
-  $run = Start-Process cmd -ArgumentList '/c', "$work\$name" -WindowStyle Hidden -PassThru
+  # As the app writes it, whose folders may have any letter in them: UTF-8, no mark before it. And begun by its name in its own folder.
+  [IO.File]::WriteAllText("$work\$name", $text)
+  $run = Start-Process cmd -ArgumentList '/d', '/c', ".\$name" -WorkingDirectory "$work" -WindowStyle Hidden -PassThru
   if (-not $run.WaitForExit(420000)) { Fail "$name did not end in seven minutes" }
 }
 function Version-Of($msi) {
@@ -151,8 +152,8 @@ $old = Version-Of $Kotlin; $new = Version-Of $Rust
 python $reads lay $data $Database $old
 if ($LASTEXITCODE -ne 0) { Fail 'the made-up library could not be laid in its place' }
 New-Item -ItemType Directory -Force "$data\duel\replays", "$data\ai\guides" | Out-Null
-'{"made":"up"}' | Set-Content "$data\duel\replays\made-up.json"
-'{"made":"up"}' | Set-Content "$data\ai\guides\made-up.book.json"
+'{"name":"Made up"}' | Set-Content "$data\duel\replays\made-up.json"
+'{"title":"Made up"}' | Set-Content "$data\ai\guides\made-up.book.json"
 'made up' | Set-Content "$data\backups\made-up.zip"
 $before = @(Sums) -join "`n"
 
@@ -161,16 +162,17 @@ if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended" }
 Check $old $true 'Kotlin installed'
 
 # What docs/rust/R8.md has kai do before day 1, word for word: the program taken out of its installer without installing it, the
-# folder copied, and both checks on the copy. The made-up files are no real ones, so the first check may name them as lost.
+# folder copied, and both checks on the copy: nothing of it lost, and all of it as it was after the move and the way back.
 $out = "$work\taken-out"; $copy = "$work\neue-copy"
 $run = Start-Process msiexec -ArgumentList '/a', "`"$Rust`"", '/qb', "TARGETDIR=`"$out`"" -Wait -PassThru
 if ($run.ExitCode -ne 0) { Fail "the program could not be taken out of its installer: $($run.ExitCode)" }
 $taken = @(Get-ChildItem $out -Recurse -Filter NeueMasterTool.exe)
 if ($taken.Count -ne 1) { Fail "$($taken.Count) programs in what was taken out of the installer" }
 robocopy $data $copy /E /XD card-art card-art-hd voice browser secrets cli-run | Out-Null
-$first = & $taken[0].FullName --copy-check $copy | Out-String
+$first = & $taken[0].FullName --copy-check $copy 2>&1 | Out-String
 if ($first -notmatch 'copy-check: database: version 4') { Write-Host $first; Fail 'the copy was not checked' }
-$second = & $taken[0].FullName --move-check $copy | Out-String
+if ($first -notmatch 'copy-check: nothing lost') { Write-Host $first; Fail 'the check says that something of the copy is lost' }
+$second = & $taken[0].FullName --move-check $copy 2>&1 | Out-String
 if ($second -notmatch 'each of them is as it was') { Write-Host $second; Fail 'the move was not tried on the copy' }
 Check $old $true 'Both checks from the program taken out of the installer, nothing installed'
 

@@ -46,6 +46,7 @@ import com.kaiharimoto.mastertool.core.duel.text.PileWords
 import com.kaiharimoto.mastertool.core.duel.text.PositionGlyphs
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutAnswers
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutAsk
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import kotlinx.serialization.json.JsonArray
@@ -885,6 +886,8 @@ internal object ParityDuelText {
             put("recent", JsonArray(listOf(0, 1, 3, 99).map { T.words(Spotlight.recent(history, it)) })); put("recent of three", T.words(Spotlight.recent(kept)))
             put("words", T.words(listOf(Spotlight.DO, Spotlight.ASK))); put("sizes", T.ints(listOf(Spotlight.MOST, Spotlight.HISTORY)))
             put("fresh", JsonArray(listOf("", "s h1", " ").map { state(Spotlight.State(it)) }))
+            put("reopened", JsonArray(starts.map { s -> JsonArray(Spotlight.Mode.entries.map { state(Spotlight.reopened(s, it)) }) }))
+            put("a hand's words", T.words(listOf(true, false).flatMap { listOf(HandWords.read(it), HandWords.roll(it, null), HandWords.roll(it, "Shift R")) } + listOf(0, 1, 2, 21).map(HandWords::steps)))
         })
     }
 

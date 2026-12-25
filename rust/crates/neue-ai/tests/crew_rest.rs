@@ -184,6 +184,29 @@ fn a_crew_that_is_over_is_never_taken_up() {
     assert_eq!(room.crews.profile_of("s"), None);
 }
 
+/// The root's last words are on the disk before the log says that the run is over.
+#[test]
+fn a_run_is_not_over_before_its_roots_words_are_kept() {
+    let room = Room::new();
+    room.crews.begin("s", &preset(run_profile::LOOK_ONLY)).expect("begun");
+    spawned(&room, "s", r#"{"role":"scout","brief":"look"}"#);
+    until("ended", || room.crews.of("s").snapshot().tasks[0].state == TaskState::Done);
+    room.crews.settle();
+    let (kept, until_kept) = std::sync::mpsc::channel();
+    *held(&room.desk.saves) = Some(until_kept);
+    room.crews.root_done("s", Some(DONE));
+    let over = || {
+        let logs = std::fs::read_dir(room.path("s")).expect("its folder").flatten();
+        let logs = logs.filter(|f| f.file_name().to_string_lossy().starts_with("log-"));
+        logs.map(|f| std::fs::read_to_string(f.path()).expect("read")).any(|log| log.contains(r#""state":"over""#))
+    };
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(room.crews.of("s").is_over() && !over(), "an app ended now is to ask for them again");
+    kept.send(()).expect("held up");
+    room.crews.settle();
+    assert!(over());
+}
+
 /// Begun again, a conversation's crew keeps what the last one wrote, but for what rests on something from outside; and the last
 /// one's late words never stand in the new one's place.
 #[test]

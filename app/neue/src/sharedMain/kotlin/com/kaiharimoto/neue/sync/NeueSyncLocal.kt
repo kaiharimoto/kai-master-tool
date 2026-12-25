@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
@@ -21,6 +22,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
@@ -28,6 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * This device's side of a sync (1.0.68): everything that is the person's, as items —
@@ -47,6 +52,8 @@ class NeueSyncLocal internal constructor(
     private val seen: SeenTimes,
     private val stores: SyncStores? = null,
     private val memory: SyncMemory? = null,
+    private val windows: Boolean = Platform.os == DesktopOs.WINDOWS,
+    private val names: FolderNames = FolderNames(),
 ) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
@@ -254,6 +261,11 @@ class NeueSyncLocal internal constructor(
         requireNotNull(InboundPath.safe(path)) { "A path this device does not take: $path" }
         require(InboundPath.guideDeck(path) == null) { "Use the checked guide writer for $path" }
         if (!takes(path, bytes)) return false
+        // What is not here by this very name is not deleted, nor written over (B1064).
+        if (isFile(path) && other(path, clear = bytes != null)) {
+            if (bytes == null) seen.forget(path)
+            return bytes == null
+        }
         when {
             path.startsWith(SyncedDeck.FOLDER) -> {
                 val id = SyncedDeck.idOf(path) ?: return false
@@ -292,7 +304,8 @@ class NeueSyncLocal internal constructor(
             }
             else -> {
                 val target = file(path) ?: return false
-                if (!withContext(Dispatchers.IO) { replaced(path) { write(target, bytes) } }) return false
+                var written = false
+                if (!withContext(Dispatchers.IO) { replaced(path) { written = write(target, bytes) } } || !written) return false
                 seen.forget(path)
                 changed += when (val folder = path.substringBefore('/')) {
                     DeckVersions.FOLDER -> "versions"
@@ -310,14 +323,34 @@ class NeueSyncLocal internal constructor(
         }
         // Taken once it is on the disk, as a file is.
         if (path.startsWith("prefs/") || path.startsWith(WEBS)) h.kept()
+        if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         return true
     }
+
+    private fun isFile(path: String) = !path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !path.startsWith("prefs/")
+
+    /** The folder the item [path] is kept in here, and its name from there. */
+    private fun place(path: String): Pair<File, String> {
+        val rel = path.substringAfter('/')
+        return when (path.substringBefore('/') + "/") {
+            "ai/" -> ai to rel
+            "art/" -> art to rel
+            else -> Platform.dataDir to path
+        }
+    }
+
+    private fun other(path: String, clear: Boolean = false): Boolean = place(path).let { (root, rel) -> names.other(root, rel, clear) }
 
     /** Whether deck [id] is open with edits not yet saved. */
     private fun editing(id: String) = id == h.builder.deckId && h.builder.dirty
 
     override fun takes(path: String, bytes: ByteArray?): Boolean {
         if (!known(path)) return false
+        // One of a name this system has no files of stays where it is, and is no deletion here (B572). Decks and webs are no files.
+        if (isFile(path) && !InboundPath.named(path, windows)) return false
+        // Nor one whose name differs only in capitals from a file here, on a disk that has one file for both (B1064). One that was
+        // here itself was given its new name here, and is gone by the old one.
+        if (isFile(path) && !seen.knows(path) && other(path)) return false
         if (bytes == null) return true
         return when {
             // Offered again once the edits are saved, when both versions are kept, or let go.
@@ -354,19 +387,33 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
-    private suspend fun write(target: File, bytes: ByteArray?) = withContext(Dispatchers.IO) {
+    /**
+     * [target] written with [bytes], or deleted. False where it could not be: another program holds it, a folder with files in it has
+     * its name, or a file that of its folder (B1081). It is as it was then, and offered again; taken for written, what is here would
+     * go out over it, or its absence as a deletion.
+     */
+    private suspend fun write(target: File, bytes: ByteArray?): Boolean = withContext(Dispatchers.IO) {
         // Belt and braces: whatever the path said, the file stays inside the data folder.
         require(target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) { "A path that leaves the data folder: $target" }
-        if (bytes == null) {
-            target.delete()
-            return@withContext
+        if (bytes == null) return@withContext target.delete() || !target.isFile
+        val folder = target.parentFile
+        folder.mkdirs()
+        if (!folder.isDirectory) return@withContext false
+        // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted. One that holds a
+        // file, or a link that may lead out of the data folder, is not touched at all.
+        if (target.isDirectory) {
+            if (target.walkTopDown().any { !it.isDirectory || Files.isSymbolicLink(it.toPath()) }) return@withContext false
+            target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
+            if (target.exists()) return@withContext false
         }
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, ".${target.name}.tmp")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            temp.renameTo(target)
+        val temp = File(folder, ".${target.name}.tmp")
+        try {
+            temp.writeBytes(bytes)
+            runCatching { Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING) }
+                .recoverCatching { Files.move(temp.toPath(), target.toPath(), REPLACE_EXISTING) }
+                .isSuccess
+        } finally {
+            temp.delete()
         }
     }
 
@@ -489,6 +536,10 @@ class SeenTimes(private val file: File, private val clock: () -> Long) {
         map[path] = Seen(Sha256.hex(bytes), clock())
         dirty = true
     }
+
+    /** Whether [path] was here when this device last looked, by that very name. */
+    @Synchronized
+    fun knows(path: String): Boolean = path in map
 
     @Synchronized
     fun forget(path: String) {

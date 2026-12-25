@@ -181,7 +181,7 @@ internal fun SidingBoard(
                     Row(horizontalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
                         Column(verticalArrangement = Arrangement.spacedBy(SECTION_GAP)) {
                             Column {
-                                Header("Main Deck", "$press to side out, $when_", deck.main.size, heading, controls.takeIf { !narrow })
+                                Header("Main Deck", "$press to side out, $when_", deck.main.size, heading, trailing = controls.takeIf { !narrow })
                                 MainGrid(deck.main, layout, groups, card, gap, pieceGap, tab, outs, state)
                             }
                             if (extraShown) {
@@ -192,7 +192,9 @@ internal fun SidingBoard(
                             }
                         }
                         Column {
-                            Header("Side Deck", "$press to bring in", deck.side.size, Modifier.height(HEADER))
+                            // A column of cards may be narrower than its heading, which then lost its count (B958).
+                            val short = sideWide < SIDE_HEADING * LocalDensity.current.fontScale
+                            Header(if (short) "Side" else "Side Deck", "$press to bring in", deck.side.size, Modifier.height(HEADER), gap = if (short) gap else 10.dp)
                             if (deck.side.isEmpty()) {
                                 Words("Empty", quiet = true)
                             } else {
@@ -238,6 +240,9 @@ internal fun SidingBoard(
 }
 
 private val HEADER = 28.dp
+
+/** What "Side Deck" and a count of two figures take, at the letters' own size. */
+private val SIDE_HEADING = 84.dp
 private val SECTION_GAP = 16.dp
 private const val MAX_CARD = 150f
 
@@ -358,8 +363,8 @@ private fun SideColumns(
 }
 
 @Composable
-private fun Header(title: String, hint: String, count: Int, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Header(title: String, hint: String, count: Int, modifier: Modifier = Modifier, gap: Dp = 10.dp, trailing: (@Composable () -> Unit)? = null) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
         Label(title)
         Label(count.toString(), quiet = true)
         // The hint gives way to the switches when the row is short (a phone).

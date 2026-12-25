@@ -136,12 +136,12 @@ fn lines_of(rated: &[Marked], drawn: Vec<Marked>, across: usize) -> Vec<Line> {
 }
 
 /// `1st`, `2nd`, `3rd`, `4th`.
-/// How wide a card is, dp, in `rows` that fill `room`.
-fn large(rows: &[Line], roles: bool, room: Room, gap: f32) -> f32 {
+/// How wide a card is, dp, in `rows` that fill `room`, words of Label being `scale` times their size.
+fn large(rows: &[Line], roles: bool, room: Room, gap: f32, scale: f32) -> f32 {
     let across = rows.iter().map(|r| r.rated.len() + r.drawn.len()).max().unwrap_or(0).max(1) as f32;
     let apart = rows.iter().any(|r| !r.rated.is_empty() && !r.drawn.is_empty());
-    let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL } else { 0.0 };
-    let role = if roles { ROLE_LINE } else { 0.0 };
+    let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL * scale } else { 0.0 };
+    let role = if roles { ROLE_LINE * scale } else { 0.0 };
     let by_width = (room.0 - if apart { gap * 3.0 } else { 0.0 } - gap * (across - 1.0)) / across;
     let by_height = ((room.1 - labels - gap * (rows.len() as f32 - 1.0)) / rows.len() as f32 - role) * CARD_RATIO;
     by_width.min(by_height)
@@ -281,7 +281,7 @@ impl Sheet<'_> {
     fn loses_a_row(&self, hand: &Hand, roles: bool, (_, height): Room) -> bool {
         let (rated, drawn) = Self::marked(hand);
         let rows = lines(rated, drawn, self.phone);
-        self.phone && large(&rows, roles, (f32::INFINITY, height), self.between()) < LEAST
+        self.phone && large(&rows, roles, (f32::INFINITY, height), self.between(), self.kit.text_scale) < LEAST
     }
 
     /// Whether a rating's hands lose a row in `room` dp ([`Self::rated`]).
@@ -297,11 +297,11 @@ impl Sheet<'_> {
     pub fn hand(&self, hand: &Hand, how: How, room: Room, gap: f32) -> Node {
         let (rated, drawn) = Self::marked(hand);
         let mut rows = lines(rated.clone(), drawn.clone(), self.phone);
-        let mut width = large(&rows, how.roles, room, gap);
+        let mut width = large(&rows, how.roles, room, gap, self.kit.text_scale);
         if self.phone && width < LEAST {
             for across in 1..=rated.len() + drawn.len() {
                 let other = lines_of(&rated, drawn.clone(), across);
-                let wide = large(&other, how.roles, room, gap);
+                let wide = large(&other, how.roles, room, gap, self.kit.text_scale);
                 if wide > width {
                     (rows, width) = (other, wide);
                 }
@@ -328,7 +328,7 @@ impl Sheet<'_> {
                 let mut apart = Vec::new();
                 if row.labelled {
                     let words = self.kit.label(if self.phone { short } else { long }, true);
-                    apart.push(words.with(Modifier::Height(self.px(DRAWN_LABEL - 2.0))));
+                    apart.push(words.with(Modifier::Height(self.px(DRAWN_LABEL * self.kit.text_scale - 2.0))));
                 }
                 apart.push(Node::row(between, Bias::START, cards(&row.drawn)));
                 parts.push(Node::column(self.px(2.0), Bias::START, apart));
@@ -343,7 +343,8 @@ impl Sheet<'_> {
         let face = self.hand_face(id, width, mark, how, place);
         let Some(role) = self.s.role_of(id).filter(|_| how.roles) else { return face };
         let role = self.kit.nu_text(role, Role::Label, self.kit.colors.quiet, Some(1), TextAlign::Center);
-        let role = role.outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(ROLE_LINE - 2.0))]);
+        let role = role
+            .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(ROLE_LINE * self.kit.text_scale - 2.0))]);
         Node::column(self.px(2.0), Bias::START, vec![face, role]).with(Modifier::Width(self.px(width)))
     }
 

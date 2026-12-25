@@ -51,6 +51,13 @@ class Linux:
         except (OSError, IndexError):
             return False
 
+    def program(self, pid):
+        """What runs under a number, which the system gives to another once it is free; nothing where it is not told."""
+        try:
+            return os.readlink(f"/proc/{pid}/exe")
+        except OSError:
+            return ""
+
     def kills(self, pid):
         try:
             os.kill(pid, signal.SIGKILL)
@@ -87,6 +94,10 @@ class Linux:
         status = Path(f"/proc/{pid}/status").read_text()
         of = {name: int(re.search(rf"^{name}:\s+(\d+)", status, re.M)[1]) for name in ("RssAnon", "Threads")}
         return of["RssAnon"] / 1024, of["Threads"], len(os.listdir(f"/proc/{pid}/fd"))
+
+    def inside(self, pid):
+        """What of that memory is in use and what is let go of but not handed back, in the system's own words, where it has any."""
+        return []
 
     def clears(self, app):
         pass
@@ -175,6 +186,13 @@ class Windows(Desk):
 
         return bool(self.process(pid, ended))
 
+    def program(self, pid):
+        def named(kernel, handle):
+            name, size = ctypes.create_unicode_buffer(32768), ctypes.c_ulong(32768)
+            return name.value if kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size)) else ""
+
+        return self.process(pid, named) or ""
+
     def kills(self, pid):
         run("taskkill", "/F", "/PID", str(pid), fails=True)
 
@@ -240,6 +258,9 @@ class Windows(Desk):
         own, threads, handles = map(int, run("powershell", "-NoProfile", "-Command", asked).stdout.split())
         return own / 1048576, threads, handles
 
+    def inside(self, pid):
+        return []
+
     def clears(self, app):
         run("schtasks", "/Delete", "/TN", TASK, "/F", fails=True)
         self.at_sign_in().unlink(missing_ok=True)
@@ -267,6 +288,9 @@ class Mac(Desk):
     def alive(self, pid):
         state = run("ps", "-o", "stat=", "-p", str(pid), fails=True).stdout.strip()
         return bool(state) and not state.startswith("Z")
+
+    def program(self, pid):
+        return run("ps", "-o", "comm=", "-p", str(pid), fails=True).stdout.strip()
 
     # A logout's word, which is not the person's quit.
     closed_for_good = False
@@ -303,6 +327,19 @@ class Mac(Desk):
         resident = int(run("ps", "-o", "rss=", "-p", str(pid)).stdout)
         threads = len(run("ps", "-M", "-p", str(pid)).stdout.splitlines()) - 1
         return resident / 1024, threads, len(run("lsof", "-p", str(pid), fails=True).stdout.splitlines()) - 1
+
+    def inside(self, pid):
+        # What is let go of may stay counted by `ps` until another program needs it.
+        try:
+            came = subprocess.run(["sudo", "-n", "vmmap", "-summary", str(pid)], capture_output=True, text=True, errors="replace", timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as why:
+            return [f"NOT KNOWN: {why}"]
+        lines = came.stdout.splitlines()
+        told = [line for line in lines if line.startswith("Physical footprint")]
+        zones = next((n for n, line in enumerate(lines) if "MALLOC ZONE" in line), None)
+        if zones is not None:
+            told += [line for line in lines[max(0, zones - 2):] if line.strip()]
+        return told or [f"NOT KNOWN: vmmap ended {came.returncode}: {(came.stderr or came.stdout).strip()[-300:]}"]
 
     def clears(self, app):
         run("launchctl", "bootout", self.agent(), fails=True)

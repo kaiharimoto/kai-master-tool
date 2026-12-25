@@ -20,12 +20,27 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.builder.BuilderPage
+import com.kaiharimoto.neue.duel.ReplayBar
+import com.kaiharimoto.neue.duel.ReviewView
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.pages.PageHeader
+import com.kaiharimoto.neue.pages.BoardGroups
+import com.kaiharimoto.mastertool.core.layout.GroupArrangement
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.DeckGroup
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.height
+import com.kaiharimoto.mastertool.core.siding.Turn
+import com.kaiharimoto.mastertool.core.siding.SidePlan
+import com.kaiharimoto.neue.shootout.HandCard
+import com.kaiharimoto.neue.pages.TagWords
+import com.kaiharimoto.neue.pages.SidingBoard
 import com.kaiharimoto.neue.shell.BarSlot
 import com.kaiharimoto.neue.shell.LocalBarSlot
 import com.kaiharimoto.neue.shell.TitleBar
@@ -127,5 +142,52 @@ class NarrowWindowTest {
             }
         })
         whole("Picture", "Speak", "Talk", "Queue", "Stop")
+    }
+
+    /** Close was the last of a row that held too much: nothing else closes a replay (B237). */
+    @Test
+    fun everyControlOfAReplaysBarIsInReach() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        runOnIdle { h.duel.openGame("A hand kept to look at", DuelGame.start(DuelHeader(seed = 5))) }
+        val review = ReviewView(emptyMap(), here = null, progress = null, reviewed = true, stale = false, start = {}, stop = {}, better = {})
+        setContent(window { ReplayBar(h.duel, h.duel.replay!!, solve = {}, review = review) })
+        whole("Pause".takeIf { h.duel.replay!!.playing > 0 } ?: "Play", "4×", "Note", "Cut step", "Play from here", "Review again", "Solve", "Keep", "Close")
+    }
+
+    @Test
+    fun aDecksLastTagIsWhole() = runComposeUiTest {
+        val tags = listOf("Made-up archetype", "Made-up others", "Fusion", "Xyz", "Monster-heavy")
+        // The tags' column of a row, in a window of any width.
+        setContent(window { Box(Modifier.width(((wide.intValue - 400) / 2).dp)) { TagWords(tags, null) {} } })
+        whole(*tags.toTypedArray())
+    }
+
+    @Test
+    fun theSideDeckSaysHowManyItHasBesideTheBoard() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        val deck = Deck(main = List(40) { CardId(14558127) }, extra = List(15) { CardId(86066372) }, side = List(14) { CardId(12580477) } + CardId(86066372))
+        waitUntil(timeoutMillis = 5_000) { h.builder.index.byId(CardId(86066372)) != null }
+        val tall = mutableIntStateOf(560)
+        // With the groups' switches, as on the page: they take all that the Main Deck's heading has.
+        val groups = BoardGroups(DeckGroups(listOf(DeckGroup("g", "Starters", 0, 0)), mapOf(CardId(14558127) to "g")), false, GroupArrangement.FITTED, {}, {})
+        setContent(window { Box(Modifier.height(tall.intValue.dp)) { SidingBoard(deck, SidePlan(), Turn.FIRST, h.builder, true, {}, fit = true, grouping = groups) {} } })
+        for (size in listOf(1f, 1.3f)) for (high in listOf(220, 260, 300, 560)) for (dp in 580..1_300 step 24) {
+            runOnIdle { letters.floatValue = size; tall.intValue = high; wide.intValue = dp }
+            waitForIdle()
+            val counts = onAllNodesWithText("15").fetchSemanticsNodes().map { it.size.width * 2 }
+            assertTrue(counts.size == 2 && counts.all { it >= 11 * size }, "$dp by $high dp, letters $size: $counts")
+        }
+    }
+
+    @Test
+    fun aCardsGroupIsAsTallAsItsLetters() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        setContent(window { HandCard(h, 14558127, 88.dp, role = "Openers") })
+        for (size in listOf(1f, 1.3f)) {
+            runOnIdle { letters.floatValue = size }
+            waitForIdle()
+            val tall = onNodeWithText("Openers").getUnclippedBoundsInRoot().height.value
+            assertTrue(tall >= 13.5f * size, "letters $size: $tall")
+        }
     }
 }

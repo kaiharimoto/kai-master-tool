@@ -91,6 +91,11 @@ pub enum BackendEvent {
     },
     /// Words the person queued, taken in by a backend that runs its own loop.
     Delivered(ChatTurn),
+    /// An app with a loop of its own has begun on what it was sent so far, the queued words too, but for this many of the last
+    /// it was handed: it is never sent again.
+    Taken(usize),
+    /// What a run that then failed had used, where it says: spent all the same.
+    Spent(Usage),
     /// It could not answer.
     Failed {
         /// Why.
@@ -164,6 +169,8 @@ pub enum AgentEvent {
     Appended(ChatTurn),
     /// The round is asked again after a stumble.
     Retrying,
+    /// What the person said so far has been taken up, but for this many of their last messages.
+    Taken(usize),
     /// A tool is being run.
     ToolRunning(ToolUse),
     /// A tool has run, and this is what it said.
@@ -342,6 +349,12 @@ impl AgentLoop {
                         failed = Some((message, auth, retryable));
                         ControlFlow::Continue(())
                     }
+                    BackendEvent::Taken(left) => emit(AgentEvent::Taken(left)),
+                    BackendEvent::Spent(used) => {
+                        usage = usage.plus(&used);
+                        let measured = !own_loop;
+                        emit(AgentEvent::Round { usage: used, measured, served: String::new() })
+                    }
                     BackendEvent::Delivered(turn) => {
                         history.push(turn.clone());
                         emit(AgentEvent::Appended(turn))
@@ -361,7 +374,8 @@ impl AgentLoop {
                     }
                 }
                 // A busy or broken moment on the provider's side: try again, but never after words went out.
-                if *retryable && !said && attempt < self.retry_delays.len() {
+                // An app with a loop of its own has run its tools already: asked again, it would run them again.
+                if *retryable && !said && !own_loop && attempt < self.retry_delays.len() {
                     emit(AgentEvent::Retrying)?;
                     emit(AgentEvent::Status("The provider stumbled; trying again\u{2026}".to_string()))?;
                     (self.sleep)(self.retry_delays[attempt]);
@@ -404,6 +418,15 @@ impl AgentLoop {
             // Cut off, at the model's length limit or by the connection: said, so a cut answer never passes for a whole one.
             if stop == StopReason::MaxTokens && !own_loop {
                 emit(AgentEvent::Notice(if calls.is_empty() { CUT_ANSWER } else { CUT_CALLS }.to_string()))?;
+            }
+            // An app with a loop of its own came to the turns it was given: out of steps, as this loop's own end is.
+            if own_loop && stop == StopReason::MaxTokens {
+                let rounds = request.max_turns.map_or_else(|| self.max_steps.to_string(), |n| n.to_string());
+                emit(AgentEvent::Notice(format!(
+                    "Stopped after {rounds} rounds of tools. Say \u{201c}go on\u{201d} to continue."
+                )))?;
+                emit(AgentEvent::Done { stop, usage, out_of_steps: true, served })?;
+                return ControlFlow::Continue(());
             }
             if own_loop || stop != StopReason::ToolUse || calls.is_empty() {
                 emit(AgentEvent::Done { stop, usage, out_of_steps: false, served })?;

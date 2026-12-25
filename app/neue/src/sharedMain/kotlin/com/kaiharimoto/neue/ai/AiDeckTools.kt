@@ -146,7 +146,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         "run_action" -> runAction(ToolArgs.string(i, "action")!!)
         "set_setting" -> setSetting(ToolArgs.string(i, "key")!!, ToolArgs.element(i, "value") ?: JsonNull)
         "context_status" -> ok(ai.contextReport(), "Checked how full its memory is")
-        "compact" -> {
+        "compact" -> ai.compactRefusal()?.let(::fail) ?: run {
             ai.compactNow(ToolArgs.string(i, "focus"))
             ok("The start of this conversation will be summarised as soon as this answer is done.", "Asked to summarise the start of the conversation")
         }
@@ -198,9 +198,11 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         // Checked as the builder checks: the day and list chosen, or Genesys (the 1.1.2 design review, finding 1).
         val rules = state.rulesInForce
         val v = if (open) state.validation else rules.validate(deck, index::byId, state.today)
-        put("legal_${state.format.name}", v.isLegal)
+        // With no pool every card would be one nobody knows, and a good deck told as forty problems (B1014).
+        val waits = state.unjudged(deck)
+        if (waits != null) put("not_checked_yet", waits) else put("legal_${state.format.name}", v.isLegal)
         if (!rules.isDefault) put("checked_against", rules.words())
-        if (v.issues.isNotEmpty()) put("issues", buildJsonArray { v.issues.forEach { add(JsonPrimitive(it.message)) } })
+        if (waits == null && v.issues.isNotEmpty()) put("issues", buildJsonArray { v.issues.forEach { add(JsonPrimitive(it.message)) } })
         put("main", counted(deck.main))
         put("extra", counted(deck.extra))
         put("side", counted(deck.side))
@@ -232,6 +234,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
 
     private suspend fun validate(id: String?, format: String?, asOf: String?): MetaAnswer {
         val (name, deck) = deckOf(id) ?: return fail("No deck $id.")
+        state.unjudged(deck)?.let { return fail("“$name” is not checked yet: $it. Try again once the cards are here.") }
         val f = format?.let { w -> Format.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } } ?: state.format
         val day = asOf?.trim()?.ifEmpty { null }
         if (day == null && format == null && (id == null || id == state.deckId)) {

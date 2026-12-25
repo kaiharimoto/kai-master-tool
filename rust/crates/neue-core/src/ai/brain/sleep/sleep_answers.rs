@@ -298,14 +298,13 @@ pub fn calls(questions: usize) -> i32 {
 #[must_use]
 pub fn words(r: &Reading) -> String {
     let (after, before) = (one(r.after), one(r.before));
-    let missed = r.not_answered;
+    let late = match r.not_answered {
+        0 => String::new(),
+        1 => " 1 ask was not answered and counts neither way.".to_string(),
+        n => format!(" {n} asks were not answered and count neither way."),
+    };
     match r.verdict.as_str() {
         PASSED | WORSE => {
-            let late = if missed > 0 {
-                format!(" {missed} asks were not answered and count neither way.")
-            } else {
-                String::new()
-            };
             if r.verdict == PASSED {
                 format!(
                     "Answers no worse: {after} of {} after against {before} before; the drop's 90 % bound {} points, \
@@ -322,10 +321,9 @@ pub fn words(r: &Reading) -> String {
             }
         }
         UNDERPOWERED => {
-            let late = if missed > 0 { format!(", {missed} asks not answered") } else { String::new() };
             format!(
-                "Underpowered: {} questions answered on both sides{late} — too few to say \"no worse\". Ai's merges and \
-                 distils wait for your review.",
+                "Underpowered: {} questions answered on both sides — too few to say \"no worse\". Ai's merges and \
+                 distils wait for your review.{late}",
                 r.pairs
             )
         }

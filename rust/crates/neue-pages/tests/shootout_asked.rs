@@ -4,7 +4,7 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::fs;
@@ -12,8 +12,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
-use neue_core::input::desk_shortcuts::DeskAction;
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, named_keys, number, place};
+use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::model::deck::DeckSection;
 use neue_pages::library;
 use neue_pages::shell::PageId;
@@ -324,6 +324,15 @@ impl Plays for Played<'_> {
             self.does(one[0].as_str().expect("a key"));
         }
         answer.clone()
+    }
+}
+
+/// The scripts are read on a Mac as anywhere: every key the app names there is known by its name.
+#[test]
+fn a_mac_s_keys_are_read_by_their_names() {
+    for row in desk_shortcuts::ALL {
+        let written = |mac| format!("Press {} here", desk_shortcuts::kbd(&row.chord, mac));
+        assert_eq!(named_keys(&written(true)), written(false));
     }
 }
 

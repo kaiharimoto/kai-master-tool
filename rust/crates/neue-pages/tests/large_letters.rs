@@ -1,17 +1,17 @@
 //! The largest letters the system has, on the smallest phone and a tablet held upright: no word that names a place or an
 //! action is cut where it stands in a place that cannot grow (B529, B530, B532, B533, B535, B539).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
-use neue_core::input::{desk_touch, duel_input, mapper_input, present_input, shootout_input};
+use neue_core::input::{desk_touch, desk_words, duel_input, mapper_input, present_input, shootout_input};
 use neue_core::kotlinx;
 use neue_core::stored::generated::{PrepDoc, TestGame};
-use neue_kit::kit::Role;
-use neue_kit::layout::{Property, Reading};
+use neue_kit::kit::{Kit, Role};
+use neue_kit::layout::{Constraints, INFINITY, Property, Reading, measure};
 use neue_pages::builder::Form;
-use neue_pages::shell::{Drawn, PageId};
+use neue_pages::shell::{Drawn, Note, PageId};
 use neue_pages::webs::Webs;
 
 /// Android's largest, and two on the way to it.
@@ -24,6 +24,11 @@ fn over((form, size, density): (Form, (i32, i32), f32), letters: f32, page: Page
     window.hands.app.font_scale = letters;
     window.go(page);
     window
+}
+
+/// The kit the page is drawn with: the window's own has its letters at their ordinary size.
+fn drawn(window: &Window) -> Kit {
+    window.hands.kit.clone().with_text(window.hands.app.text_scale())
 }
 
 /// Whether the words of `read`, in `role` whose lines are `line` sp, have the width they ask for at the size they are set.
@@ -203,23 +208,42 @@ fn the_help_says_every_gesture_and_what_it_does_whole() {
                 left.push((does, Role::Text, 20.0));
                 left.push((gesture, Role::Label, 16.0));
             }
+            for heading in ["Present: making and showing slides", "Gameplay Mapper: the board library"] {
+                left.push((heading, Role::Label, 16.0));
+            }
             // On a phone upright the pool's drag is said another way.
             left.retain(|(words, ..)| !words.starts_with("Drag it across onto the deck"));
             let (_, most) = window.hands.page.scroll("scroll:dialog:help").expect("its scroll");
-            for down in (0..=most + 300).step_by(300) {
-                window.hands.app.scrolls.insert("scroll:dialog:help".to_string(), down.min(most) as f32);
+            // Each of them where it stands in the whole help: a phone lying down shows less at once than the longest is tall.
+            let mut stand: Vec<Reading> = Vec::new();
+            for down in (0..=most + 300).step_by(300).map(|down| down.min(most) as f32) {
+                window.hands.app.scrolls.insert("scroll:dialog:help".to_string(), down);
                 window.hands.lay_out();
-                let kit = &window.hands.kit;
-                let readings = window.hands.page.readings();
-                // Whole: as many lines, as wide as they are, as the words ask for.
-                left.retain(|(words, role, line)| {
-                    let sp = kit.sp(*role);
-                    !readings.iter().filter(|r| r.property == Property::Text && r.value == *words).any(|r| {
-                        let lines = ((r.exact[3] - r.exact[1]) / (line * sp)).round();
-                        (r.exact[2] - r.exact[0] + 1.0) * lines >= kit.width_of(words, *role) as f32
-                    })
-                });
+                for mut read in window.hands.page.readings() {
+                    if read.property != Property::Text || read.exact[3] <= read.exact[1] {
+                        continue;
+                    }
+                    (read.exact[1], read.exact[3]) = (read.exact[1] + down, read.exact[3] + down);
+                    let same = |r: &&mut Reading| {
+                        let (r, read) = (r.exact, read.exact);
+                        (r[0] - read[0]).abs() < 1.0 && r[1] <= read[3] && read[1] <= r[3]
+                    };
+                    match stand.iter_mut().filter(|r| r.value == read.value).find(same) {
+                        Some(r) => {
+                            (r.exact[1], r.exact[3]) = (r.exact[1].min(read.exact[1]), r.exact[3].max(read.exact[3]));
+                        }
+                        None => stand.push(read),
+                    }
+                }
             }
+            // Whole: as many lines, as wide as they are, as the words ask for.
+            let kit = drawn(&window);
+            left.retain(|(words, role, line)| {
+                !stand.iter().filter(|r| r.value == *words).any(|r| {
+                    let lines = ((r.exact[3] - r.exact[1]) / (line * kit.sp(*role))).round();
+                    (r.exact[2] - r.exact[0] + 1.0) * lines >= kit.width_of(words, *role) as f32
+                })
+            });
             assert!(left.is_empty(), "x{letters}, {:?}: {} cut, {:?}", place.1, left.len(), &left[..left.len().min(6)]);
         }
     }
@@ -262,6 +286,35 @@ fn a_card_chosen_for_the_field_is_named_whole() {
         assert!(!named.is_empty(), "x{letters}: {:?}", window.said());
         for name in &named {
             assert!(whole(&window, name, Role::Text, 20.0), "x{letters}: {} {:?}", name.value, name.exact);
+        }
+    }
+}
+
+/// A note read "Tap reads a car\u{2026}" beside All gestures, and one says why something was not done as well.
+#[test]
+fn a_note_is_read_to_its_end() {
+    let kept = "Your settings and your decks could not be kept: the disk is full. They will be tried again.";
+    let small = (Form::Phone { tall: true }, (640, 1422), 2.0);
+    let tablet = (Form::Tablet, (2_048, 1_280), 2.0);
+    for letters in LETTERS.into_iter().chain([2.6]) {
+        for place in [small, UPRIGHT, LYING, tablet] {
+            for (words, action) in
+                [(desk_words::TOUCH_INTRO, Some("All gestures")), (kept, None), ("Imported 60 cards", Some("Undo"))]
+            {
+                let mut window = over(place, letters, PageId::Builder);
+                let note = Note::new(words);
+                window.hands.app.notes.say(action.iter().fold(note, |note, action| note.with(action, |_| {})));
+                window.settled();
+                let read = said(&window, words).pop().expect("the note");
+                let (wide, tall) = (read.exact[2] - read.exact[0], read.exact[3] - read.exact[1]);
+                let asked = drawn(&window).words(words, false, false);
+                let asked = measure(&asked, Constraints::up_to(wide.ceil() as i32, INFINITY)).bounds;
+                assert!(tall + 1.0 >= asked.height as f32, "x{letters} {place:?}: {tall} of {}", asked.height);
+                let Some(action) = action else { continue };
+                let pressed = said(&window, action).into_iter().max_by(|a, b| a.exact[1].total_cmp(&b.exact[1]));
+                let pressed = pressed.expect("its action");
+                assert!(whole(&window, &pressed, Role::TextMedium, 20.0), "x{letters} {place:?}: {:?}", pressed.exact);
+            }
         }
     }
 }

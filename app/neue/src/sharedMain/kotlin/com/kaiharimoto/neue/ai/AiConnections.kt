@@ -139,9 +139,9 @@ fun AiState.secret(connection: AiConnection): String? = SecretStore.get(secretKe
 
 fun AiState.secretKey(id: String) = "connection:$id"
 
-/** A connection saved and made the one in use, its key (if any) in the secret store. */
-fun AiState.connect(connection: AiConnection, key: String?) {
-    if (!key.isNullOrBlank()) SecretStore.put(secretKey(connection.id), key.trim())
+/** A connection saved and made the one in use, its key (if any) in the secret store; or, with nothing changed, why the key could not be kept. */
+fun AiState.connect(connection: AiConnection, key: String?): String? {
+    if (!key.isNullOrBlank()) SecretStore.keep(secretKey(connection.id), key.trim())?.let { return it }
     h.neue.update { p ->
         val others = p.ai.connections.filterNot { it.id == connection.id }
         p.copy(ai = p.ai.copy(connections = others + connection, active = connection.id))
@@ -149,6 +149,7 @@ fun AiState.connect(connection: AiConnection, key: String?) {
     backend = null
     wizardOpen = false
     if (session?.connection != connection.id) newChat()
+    return null
 }
 
 fun AiState.forget(connectionId: String) {

@@ -5,6 +5,7 @@ set -euo pipefail
 half=$1 commit=$2 plays=${4:-200}
 mkdir -p "$(dirname "$3")"
 out=$(realpath "$3")
+rm -f "$out"
 here=$(cd "$(dirname "$0")" && pwd)
 repository=$(git -C "$here" rev-parse --show-toplevel)
 tree=$(mktemp -d)
@@ -17,7 +18,8 @@ case $half in
     # An app from before B900 puts nothing aside.
     grep -q "fun keepAside" "$tree/at/app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/Sync.kt" || sed -i '/\/\/ since B900$/d' "$to"
     cd "$tree/at/app"
-    env -u ANDROID_HOME -u ANDROID_SDK_ROOT OUT="$out" PLAYS="$plays" ./gradlew -q :core:jvmTest --tests '*SyncClocksPlay'
+    # Not from the cache, which does not know how many plays were asked, nor where they are written.
+    env -u ANDROID_HOME -u ANDROID_SDK_ROOT OUT="$out" PLAYS="$plays" ./gradlew -q --no-build-cache :core:jvmTest --tests '*SyncClocksPlay'
     ;;
   rust)
     cp "$here/sync_clocks.rs" "$tree/at/rust/crates/neue-core/tests/"
@@ -26,3 +28,4 @@ case $half in
     ;;
   *) echo "$half is neither kotlin nor rust"; exit 2 ;;
 esac
+[ -s "$out" ] || { echo "nothing was played"; exit 1; }

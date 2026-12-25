@@ -1,7 +1,7 @@
 //! The World's page pressed as a window presses it: the desktop's windows, icons and taskbar, the launcher, the Editor and the
 //! Terminal, the keys, and a phone's dock. What a picture cannot say: what a press, a key and a moment do.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};

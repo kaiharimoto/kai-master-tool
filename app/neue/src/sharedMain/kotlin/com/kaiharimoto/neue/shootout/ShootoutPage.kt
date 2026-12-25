@@ -37,6 +37,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -159,7 +160,7 @@ internal fun KeyCap(text: String) {
 @Composable
 private fun HeaderActions(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
-    val chosen = s.deckId ?: h.builder.deckId
+    val chosen = s.deckNamed
     if (s.decks.isNotEmpty()) {
         Choice.menu(chosen, s.decks.map { it.id }, { id -> s.decks.firstOrNull { it.id == id }?.name ?: "Choose a deck" }, { id ->
             s.chooseDeck(if (id == h.builder.deckId) null else id)
@@ -663,7 +664,8 @@ private const val TOP_WORDS = "Off the top · drawn by effects, then the turn's 
 private const val TOP_SHORT = "Off the top"
 
 /** The drawn cards' label's height. */
-private val DRAWN_LABEL = 18.dp
+@Composable
+private fun drawnLabel(): Dp = 18.dp * LocalDensity.current.fontScale
 
 /**
  * How a hand's cards stand in rows. On the desk, one row: the rated cards, a space, the drawn ones. On a phone, up to
@@ -698,13 +700,13 @@ private fun handRows(rated: List<Pair<Int, String?>>, drawn: List<Pair<Int, Stri
 /** Cards to a row on a phone without draws: up to three in one row, else two rows of up to four. */
 private fun phoneAcross(n: Int): Int = if (n <= 3) n.coerceAtLeast(1) else minOf(4, (n + 1) / 2)
 
-/** How wide a card is in [rows] that fill [width] × [height]. */
-private fun cardWidth(rows: List<HandRow>, width: Dp, height: Dp, gap: Dp, roles: Boolean): Dp {
+/** How wide a card is in [rows] that fill [width] × [height]; its group's line is [chip] high, the drawn cards' words [label]. */
+private fun cardWidth(rows: List<HandRow>, width: Dp, height: Dp, gap: Dp, chip: Dp, label: Dp): Dp {
     val across = rows.maxOf { it.rated.size + it.drawn.size }.coerceAtLeast(1)
     val sep = if (rows.any { it.rated.isNotEmpty() && it.drawn.isNotEmpty() }) separator(gap) else 0.dp
-    val labels = if (rows.any { it.labelled }) DRAWN_LABEL else 0.dp
+    val labels = if (rows.any { it.labelled }) label else 0.dp
     val byWidth = (width - sep - gap * (across - 1)) / across
-    val byHeight = ((height - labels - gap * (rows.size - 1)) / rows.size - if (roles) ROLE_CHIP else 0.dp) * CARD_RATIO
+    val byHeight = ((height - labels - gap * (rows.size - 1)) / rows.size - chip) * CARD_RATIO
     return min(byWidth, byHeight)
 }
 
@@ -712,9 +714,10 @@ private fun cardWidth(rows: List<HandRow>, width: Dp, height: Dp, gap: Dp, roles
 private val LEAST_CARD = 24.dp
 
 /** Whether [height] is too low for the rows a phone's hand stands in, its cards as small as they are ever drawn (B1054). */
+@Composable
 private fun losesARow(hand: TrialDraws.Shown, height: Dp, gap: Dp, roles: Boolean): Boolean {
     val (rated, drawn) = marked(hand)
-    return cardWidth(handRows(rated, drawn, phone = true), Dp.Infinity, height, gap, roles) < LEAST_CARD
+    return cardWidth(handRows(rated, drawn, phone = true), Dp.Infinity, height, gap, if (roles) roleChip() else 0.dp, drawnLabel()) < LEAST_CARD
 }
 
 /** A hand's cards, each with its mark: those rated, and those drawn apart from them. */
@@ -745,11 +748,11 @@ internal fun Hand(
     val roleOf: ((Int) -> String?)? = if (roles) h.shootout::roleOf else null
     val (rated, extra) = marked(hand)
     // Where a phone has no room for its rows it stands in as many as leave the cards the largest, and never loses one (B1054).
+    val (chip, words) = (if (roles) roleChip() else 0.dp) to drawnLabel()
+    val wide = { rows: List<HandRow> -> cardWidth(rows, width, height, gap, chip, words) }
     var rows = handRows(rated, extra, phone)
-    if (phone && cardWidth(rows, width, height, gap, roles) < LEAST_CARD) {
-        rows = (listOf(rows) + (1..rated.size + extra.size).map { handRows(rated, extra, it) }).maxBy { cardWidth(it, width, height, gap, roles) }
-    }
-    val cardW = cardWidth(rows, width, height, gap, roles).coerceAtLeast(LEAST_CARD)
+    if (phone && wide(rows) < LEAST_CARD) rows = (listOf(rows) + (1..rated.size + extra.size).map { handRows(rated, extra, it) }).maxBy(wide)
+    val cardW = wide(rows).coerceAtLeast(LEAST_CARD)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
         rows.forEachIndexed { r, row ->
             key(r) {
@@ -761,7 +764,7 @@ internal fun Hand(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             if (row.labelled) {
                                 val words = if (hand.shifted) (if (phone) TOP_SHORT else TOP_WORDS) else if (phone) DRAWN_SHORT else DRAWN_WORDS
-                                Label(words, Modifier.height(DRAWN_LABEL - 2.dp), quiet = true)
+                                Label(words, Modifier.height(drawnLabel() - 2.dp), quiet = true)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 row.drawn.forEachIndexed { i, (id, mark) -> key("d", i, id) { HandCard(h, id, cardW, mark, roleOf?.invoke(id), decided = id == deciding, onMark = onMark) } }
@@ -790,12 +793,13 @@ internal fun HandCard(
     }
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         HandCardFace(h, id, width, mark, decided, onMark)
-        Label(role, Modifier.fillMaxWidth().height(ROLE_CHIP - 2.dp), quiet = true, align = TextAlign.Center)
+        Label(role, Modifier.fillMaxWidth().height(roleChip() - 2.dp), quiet = true, align = TextAlign.Center)
     }
 }
 
-/** A group chip's room under a card. */
-private val ROLE_CHIP = 16.dp
+/** A group chip's room under a card: a Label's line, as large as the letters are (B958). */
+@Composable
+private fun roleChip(): Dp = 16.dp * LocalDensity.current.fontScale
 
 @Composable
 private fun HandCardFace(h: NeueHolders, id: Int, width: Dp, mark: String?, decided: Boolean = false, onMark: ((Int) -> Unit)? = null) {
@@ -1017,7 +1021,7 @@ internal fun dismissShootout(h: NeueHolders): Boolean {
         s.asking != null -> s.closeWhy(false)
         s.reading != null -> s.reading = null
         s.running -> s.stop()
-        s.view == Shootouts.View.RESULTS || s.view == Shootouts.View.EXAM -> s.view = Shootouts.View.SETUP
+        s.view == Shootouts.View.RESULTS || s.view == Shootouts.View.EXAM -> s.toSetup()
         else -> return false
     }
     return true

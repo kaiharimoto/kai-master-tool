@@ -145,6 +145,12 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** The deck the bench, the kept hands and the results are of, chosen or the builder's when it was read (B127); null with none. */
     val readDeck: String? get() = log?.deck
 
+    /** The next hands are chosen: nothing on the page is of hands already dealt. */
+    val onSetup: Boolean get() = view == View.SETUP || view == View.VERSUS && versus.phase == ShootoutVersus.Phase.SETUP
+
+    /** The deck the page's button names: the one its hands and results are of, till the page is back on its setup (B1080). */
+    val deckNamed: String? get() = readDeck.takeUnless { onSetup } ?: deckId ?: h.builder.deckId
+
     /** The opponent chosen; null is the deck alone. */
     var opponentId by mutableStateOf<String?>(null)
         private set
@@ -1005,8 +1011,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         thinking = true
         scope.launch {
             try {
-                results = withContext(Dispatchers.Default) { (r ?: ShootoutRun(b, l, pinned)).results(codeClasses) }
-                readDeck?.let { d -> results?.let { rates[ratesKey(d, opponentId)] = it.winRates } }
+                val made = withContext(Dispatchers.Default) { (r ?: ShootoutRun(b, l, pinned)).results(codeClasses) }
+                rates[ratesKey(l.deck, l.opponent)] = made.winRates
+                // The page may have gone on to another deck while they were read.
+                if (log?.deck == l.deck && log?.opponent == l.opponent) results = made
             } catch (e: Exception) {
                 h.neue.note = Note("The results could not be read: ${e.message ?: e::class.simpleName}")
             } finally {
@@ -1017,7 +1025,21 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
 
     /** The results, or back from them: to the session under way, else to the start. */
     fun toggleResults() {
-        if (view == View.RESULTS) view = View.SETUP else showResults()
+        if (view == View.RESULTS) toSetup() else showResults()
+    }
+
+    /** Back to the setup. */
+    fun toSetup() {
+        view = View.SETUP
+        followAgain()
+    }
+
+    /**
+     * Nothing is read under a session's feet, nor under the results it left: a deck opened in the builder meanwhile is asked
+     * for on the way back to a setup, or the page would name it and deal the other one's hands (B1080). An exam goes on.
+     */
+    internal fun followAgain() {
+        if (!teach.examRunning) follow()
     }
 
     // ---- adjusting and erasing kept trials (2026-10, kai) -------------------------------------------------------------

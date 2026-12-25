@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# What Android itself keeps of the Kotlin app when the Rust one goes over it (docs/rust/R8.md), on an emulator:
+#   switch-android-keeps.sh <the Kotlin .apk> <the Rust .apk under its id> <a report to write> <a folder for pictures>
+# Set up in the Kotlin app as a person does: "Always" for a deck's file, the Duel Companion's shortcut on the home screen, a folder
+# lent to sync, the camera, the microphone and notifications allowed. Then the Rust app goes over it while it is on the screen, and
+# each is asked for again. What could not be set up is said as not tried, and is no yes.
+#
+# It removes Neue and every deck in it first, so it runs only on an emulator made to be thrown away: NEUE_THROWAWAY=1, and the
+# device says that it is one.
+set -uo pipefail
+[ "${NEUE_THROWAWAY:-}" = 1 ] || { echo "NEUE_THROWAWAY=1 says this device may be changed"; exit 2; }
+kotlin=$1 rust=$2 report=$3 pictures=$4
+id=com.kaiharimoto.mastertool
+door=$id/$id.MainActivity
+companion=$id.action.DUEL_COMPANION
+failed=0
+mkdir -p "$pictures"
+
+say() { echo "$*"; echo "- $*" >> "$report"; }
+fail() { say "**FAILED: $***"; failed=1; }
+skip() { say "Not tried: $*"; }
+shot() { adb exec-out screencap -p > "$pictures/$1.png" 2> /dev/null; }
+alive() { [ -n "$(adb shell pidof "$id" 2> /dev/null | tr -d '\r')" ]; }
+front() { adb shell dumpsys activity activities 2> /dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -1; }
+# The screen's own words and where they stand, a node a line.
+screen() {
+  adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/neue-ui.xml 2> /dev/null | tr -d '\r' | sed 's/<node/\n<node/g'
+}
+# The middle of the first node whose words are one of <words|words>, whatever its letters' case, or that and the dots of what opens
+# more: `x y`.
+where() {
+  screen | grep -iE "(text|content-desc)=\"($1)(…|\.\.\.)?\"" | head -1 |
+    sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+    awk '{ if ($4 > $2) printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
+}
+# press <words|words> [<how many times to look, a page further down each after the third>]
+press() {
+  local at i
+  for i in $(seq "${2:-6}"); do
+    at=$(where "$1")
+    if [ -n "$at" ]; then
+      # shellcheck disable=SC2086 # Two numbers.
+      adb shell input tap $at
+      sleep 3
+      return 0
+    fi
+    [ "$i" -gt 3 ] && adb shell input swipe 540 1600 540 800 400
+    sleep 2
+  done
+  echo "  no \"$1\" on the screen: $(screen | grep -oE '(text|content-desc)="[^"]+"' | tr '\n' ' ' | cut -c1-600)"
+  return 1
+}
+# A door by its whole name: Android leaves out of it what the app's own id says.
+whole() { tr -d '\r' | sed "s#$id/\.#$id/$id.#"; }
+# Who opens a deck's file another app hands over: one app, or Android's own question.
+opens() { adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://made.up/deck.ydk -t text/plain | whole | tail -1; }
+allowed() { adb shell dumpsys package "$id" | tr -d '\r' | grep -E "^ *android\.permission\.$1: granted=true" > /dev/null; }
+lent() { adb shell dumpsys activity permissions 2> /dev/null | tr -d '\r' | grep -A6 "$id" | grep -E 'persistable=0x[13]|persisted=0x[13]|persistedModeFlags=0x[13]|tree' ; }
+pinned() { adb shell dumpsys shortcut 2> /dev/null | tr -d '\r' | grep -E "ShortcutInfo \{id=duel-companion" | head -1; }
+
+adb wait-for-device
+[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] ||
+  { echo "This is no emulator: nothing was done to it."; exit 2; }
+echo "### What Android keeps of the Kotlin app" >> "$report"
+adb uninstall "$id" > /dev/null 2>&1 || true
+adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed"; exit 1; }
+
+# As it was before the switch.
+for right in CAMERA RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant "$id" "android.permission.$right"; done
+adb shell am start -W -n "$door" > /dev/null
+sleep 25
+# The first start's own questions, each put off.
+for _ in 1 2 3; do press "Later" 1 > /dev/null || break; done
+shot 1-kotlin
+
+always=no
+adb shell am start -a android.intent.action.VIEW -d content://made.up/deck.ydk -t text/plain > /dev/null 2>&1
+sleep 5
+shot 2-which-app
+if press "Neue Master Tool|Open with Neue Master Tool" 3 > /dev/null; then press "Always" 3 > /dev/null; fi
+[ "$(opens)" = "$door" ] && always=yes
+echo "  a deck's file is opened by $(opens)"
+
+adb shell am start -W -n "$door" -a "$companion" > /dev/null
+sleep 5
+shot 3-companion
+pin=no
+if press "More" 4 && press "Add shortcut" 6; then
+  sleep 2
+  shot 4-pin
+  press "Add to home screen|Add automatically|Add" 4
+  sleep 3
+  [ -n "$(pinned)" ] && pin=yes
+fi
+
+folder=no
+adb shell mkdir -p /sdcard/Documents/Neue
+adb shell am force-stop "$id"
+adb shell am start -W -n "$door" > /dev/null
+sleep 8
+if press "Settings" 4 && press "Sync" 8 && press "Folder" 8 && press "Choose folder" 6; then
+  sleep 3
+  press "Documents" 3
+  press "Neue" 3
+  shot 5-folder
+  press "Use this folder" 3 && press "Allow" 3
+  [ -n "$(lent)" ] && folder=yes
+fi
+shot 6-before
+echo "  set up: always $always, shortcut $pin, folder $folder"
+
+# The Rust app over it, while the old one stands on the screen.
+adb shell am start -W -n "$door" > /dev/null
+sleep 4
+alive || fail "the Kotlin app is not running: what follows proves nothing of an update under it"
+adb logcat -c
+adb install -r "$rust" > /dev/null || { fail "Android refused the Rust app over the Kotlin one"; exit 1; }
+sleep 5
+shot 7-updated-under-it
+say "The app updated while it was on the screen: Android ended it, and shows \`$(front | sed 's/.* u0 //; s/ .*//')\`"
+recent=$(adb shell dumpsys activity recents | tr -d '\r' | grep -E 'Recent #|baseIntent|realActivity' | grep "$id" | head -2 | tr -s ' ' | tr '\n' ' ')
+if [ -n "$recent" ]; then
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  adb shell input keyevent KEYCODE_APP_SWITCH
+  sleep 4
+  shot 8-recents
+  adb shell input tap 540 1100
+  sleep 12
+  shot 9-from-recents
+  if front | grep -q "$id"; then say "From the recent apps, where the old one stood, the new one opens"; else fail "pressed in the recent apps it does not open: \`$(front | cut -c1-200)\`"; fi
+else
+  say "The recent apps no longer have it"
+  adb shell am start -W -n "$door" > /dev/null
+  sleep 12
+fi
+alive || fail "the Rust app did not stay open: $(adb logcat -d -b crash | head -20)"
+for _ in 1 2 3; do press "Later" 1 > /dev/null || break; done
+
+for right in CAMERA RECORD_AUDIO POST_NOTIFICATIONS; do
+  if allowed "$right"; then say "$right is allowed still"; else fail "$right was allowed, and is not"; fi
+done
+
+doors=$(adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://made.up/deck.ydk -t text/plain | whole | grep -oE "$id/[A-Za-z0-9._]+" | sort -u)
+if [ "$doors" = "$door" ]; then say "One door of the app's opens a deck's file: \`$doors\`"; else fail "a deck's file is opened by $(echo "$doors" | grep -c .) doors of the app's, not by its one: \`$(echo "$doors" | tr '\n' ' ')\`"; fi
+
+now=$(opens)
+if [ "$always" = no ]; then skip "\"Always\" for a deck's file, which was not set; asked now, Android says \`$now\`"
+elif [ "$now" = "$door" ]; then say "\"Always\" for a deck's file stands: \`$now\`"
+else fail "\"Always\" for a deck's file is forgotten: Android says \`$now\`"; fi
+
+if [ "$pin" = no ]; then skip "the shortcut on the home screen, which the launcher was not brought to put there"
+elif [ -n "$(pinned)" ]; then say "The companion's shortcut is on the home screen still"
+else fail "the companion's shortcut is gone from the home screen"; fi
+# As the shortcut asks it, whether or not one could be put there.
+adb logcat -c
+adb shell am start -W -n "$door" -a "$companion" > /dev/null
+sleep 6
+shot 10-by-its-shortcut
+if adb logcat -d -s NeueAsk | grep -q "the companion's shortcut opened"; then say "What the old shortcut asks opens the companion"; else fail "what the old shortcut asks does not open the companion"; fi
+
+if [ "$folder" = no ]; then skip "the folder lent to sync, which was not chosen"
+elif [ -n "$(lent)" ]; then say "The folder lent to sync is lent still"
+else fail "the folder lent to sync is lent no more"; fi
+
+# The old app over the new one, as a person opens an APK: what Android tells them.
+adb root > /dev/null; adb wait-for-device; sleep 2
+adb push "$kotlin" /sdcard/Download/old.apk > /dev/null
+adb shell am start --grant-read-uri-permission -a android.intent.action.VIEW \
+  -d content://com.android.externalstorage.documents/document/primary%3ADownload%2Fold.apk -t application/vnd.android.package-archive > /dev/null 2>&1
+sleep 5
+press "Update|Install|Update anyway" 4 > /dev/null
+sleep 8
+shot 11-the-old-one-again
+said=$(screen | grep -oE 'text="[^"]+"' | sed 's/^text="//; s/"$//' | paste -sd'|' | cut -c1-300)
+if adb shell dumpsys package "$id" | tr -d '\r' | grep -E "versionName=$(basename "$rust" | sed -n 's/.*-\([0-9.]*\)\.apk/\1/p')" > /dev/null; then
+  say "The old APK opened from the Files app: the new app stays, and the screen says: ${said:-nothing}"
+else
+  fail "the old APK went over the new one"
+fi
+exit $failed

@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -114,6 +115,8 @@ class Presentations(
     val dir: File,
     private val onSaved: () -> Unit = {},
     private val onFailure: (String) -> Unit = {},
+    /** Where the folder is read. */
+    private val reading: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val scope = Background.scope("Present", Dispatchers.Main)
     private val io = Mutex()
@@ -305,17 +308,24 @@ class Presentations(
 
     fun load() {
         scope.launch {
-            library = mine(readNow())
+            readNow()?.let { library = it }
             loaded = true
         }
     }
 
-    /** The folder read, less whatever was deleted while it was being read, which the reading may have seen (B649). */
-    private suspend fun readNow(): List<Presentation> {
-        synchronized(deleted) { busy++ }
+    /** The folder read, with what became of it while it was being read, which the reading may not have seen (B649): [mine]. None where one begun later is here already. */
+    private suspend fun readNow(): List<Presentation>? {
+        val number = synchronized(deleted) {
+            busy++
+            ++readings
+        }
         try {
-            val all = withContext(Dispatchers.Default) { readAll() }
-            return synchronized(deleted) { all.filterNot { it.id in deleted } }
+            val all = withContext(reading) { readAll() }
+            return synchronized(deleted) {
+                if (number < taken) return null
+                taken = number
+                mine(all.filterNot { it.id in deleted }, number)
+            }
         } finally {
             settled()
         }
@@ -325,28 +335,48 @@ class Presentations(
     private val deleted = HashSet<String>()
     private var busy = 0
 
-    private fun settled() = synchronized(deleted) { if (--busy == 0) deleted.clear() }
+    /** The readings begun, each by its number, and the last of them that was taken. */
+    private var readings = 0L
+    private var taken = 0L
 
-    /** [read] with what this editor has not written yet in place of what the files say. */
-    private fun mine(read: List<Presentation>): List<Presentation> {
-        val own = listOfNotNull(pending) + owed.values.map { it.first }
+    /** Those written meanwhile, as they were written, by id, each with the last reading that may not have seen it. */
+    private val since = HashMap<String, Pair<Long, Presentation>>()
+
+    private fun settled() = synchronized(deleted) {
+        if (--busy == 0) {
+            deleted.clear()
+            since.clear()
+        }
+    }
+
+    /**
+     * [read] with what this editor has not written yet in place of what the files say, and what it wrote while they were read: an
+     * older copy left in the list would be opened from there, and its next edit written over the newer.
+     */
+    private fun mine(read: List<Presentation>, number: Long): List<Presentation> {
+        val unwritten = listOfNotNull(pending) + owed.values.map { it.first }
+        val just = since.values.filter { it.first >= number }.map { it.second }.filter { w -> unwritten.none { it.id == w.id } && read.none { it.id == w.id && it.updatedAt > w.updatedAt } }
+        val own = unwritten + just
         return own + read.filterNot { r -> own.any { it.id == r.id } }
     }
+
+    /** [p] is in its file, whose reading may have begun before. */
+    private fun isWritten(p: Presentation) = synchronized(deleted) { if (busy > 0) since[p.id] = readings to p }
 
     /** The library read, if it has not been yet: Ai can ask before the page was ever opened. */
     suspend fun ensureLoaded() {
         if (loaded) return
-        library = mine(readNow())
+        readNow()?.let { library = it }
         loaded = true
     }
 
     /** Read the folder again: after a sync or a restore brought presentations in. */
     fun reload() {
         scope.launch {
-            val all = readNow()
+            val all = readNow() ?: return@launch
             // The JSON and its media can arrive on different syncs. Negative cache entries expire here.
             retryPictures()
-            library = mine(all)
+            library = all
             val o = open
             if (o != null) {
                 val fresh = all.firstOrNull { it.id == o.id }
@@ -436,7 +466,8 @@ class Presentations(
 
     private fun put(next: Presentation) {
         // A Camera element (an older build's paste, Ai's add_element) becomes the slide's own camera.
-        val stamped = SlideCamera.fold(next).copy(updatedAt = System.currentTimeMillis())
+        // Later than what it is made of, though that came from a device whose clock is ahead: the newer of the two is the one kept.
+        val stamped = SlideCamera.fold(next).copy(updatedAt = maxOf(System.currentTimeMillis(), (open?.updatedAt ?: 0L) + 1))
         open = stamped
         library = listOf(stamped) + library.filterNot { it.id == stamped.id }
         if (slideId != null && stamped.slide(slideId) == null) slideId = stamped.slides.firstOrNull()?.id
@@ -527,6 +558,7 @@ class Presentations(
     private fun saved(p: Presentation, n: Long) {
         if (pending === p && pendingSeq == n) {
             pending = null
+            isWritten(p)
             unsaid()
             onSaved()
         }
@@ -547,6 +579,7 @@ class Presentations(
                 continue
             }
             owed.remove(id)
+            isWritten(last.first)
             unsaid()
             onSaved()
         }
@@ -612,6 +645,7 @@ class Presentations(
         if (open?.id == p.id) open = null
         synchronized(deleted) {
             deleted += p.id
+            since.remove(p.id)
             busy++
         }
         scope.launch {
