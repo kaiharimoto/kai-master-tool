@@ -640,6 +640,11 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// The newest dialog of type `T`, while one is open.
+    pub(crate) fn dialog_of<T: Dialog>(&mut self) -> Option<&mut T> {
+        self.dialogs.iter_mut().rev().find_map(|dialog| (dialog.as_mut() as &mut dyn Any).downcast_mut())
+    }
+
     /// The dialog on top, where it is a `D`, with the app beside it.
     pub(crate) fn with_top<D: Dialog>(&mut self, does: impl FnOnce(&mut D, &mut App)) {
         let Some(mut top) = self.dialogs.pop_if(|top| (&**top as &dyn Any).is::<D>()) else { return };
