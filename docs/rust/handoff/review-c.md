@@ -91,6 +91,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B400's last piece**, `4cc8ee17f` and `1906802ee`: read, not run, yes.
 - **Built here in Kotlin: B682 to B684**, each with a test that failed first; Rust had them right. B121, B123, B124 and B132 were built here
   by mistake and taken out again: `rust-work/r64b-studying` has them, and reviewer A reads that branch.
-- **Next**: a critic for B682 to B684; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
+- **`rust-work/r68a`'s `81abaa9b7` and `5fe86c2da`** (B172, B649, B661, B655, B628, B9): read, their tests run in both apps, yes. Asked for after
+  it: deleting the presentation that could not be saved leaves `saveProblem` standing, and a sync stops at it until another save.
+- B682 to B684 were read by the lead and are joined.
+- **Next**: what the lead gives; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
