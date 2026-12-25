@@ -5,7 +5,7 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
@@ -654,6 +654,31 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
     t.tap_at((20.0, 900.0));
     assert_eq!(t.duel().drawer, None);
     assert_eq!(t.log(), had);
+}
+
+/// What the table waits on lies under an open drawer, whose Close is always there to press, and is there again after it.
+#[test]
+fn a_drawer_stands_over_what_the_table_waits_on() {
+    for over in [false, true] {
+        let mut t = Table::phone();
+        let asked = if over {
+            DuelAction::Concede(Concede { seat: 1 })
+        } else {
+            DuelAction::Propose(Propose { seat: 1, phase: Some(DuelPhase::Battle), end: false })
+        };
+        t.duels(|d, app| assert!(d.act(app, &[asked], Some(1)), "{:?}", d.problem));
+        let words = if over { "Sam conceded: Robin wins the duel." } else { "Go on" };
+        assert!(t.window.says(words), "{:?}", t.window.said());
+        for drawer in [Drawer::Card, Drawer::Log] {
+            t.duels(|d, _| d.drawer = Some(drawer));
+            let at = t.window.at("duel:drawer:close");
+            let press = t.window.hands.page.pressed(at.0, at.1).map(|(p, _)| p.name.clone());
+            assert_eq!(press.as_deref(), Some("duel:drawer:close"), "{words}, {drawer:?}");
+            t.tap("duel:drawer:close");
+            assert_eq!(t.duel().drawer, None, "{words}, {drawer:?}");
+            assert!(t.window.says(words));
+        }
+    }
 }
 
 #[test]

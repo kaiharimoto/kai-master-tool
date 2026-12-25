@@ -889,3 +889,33 @@ pub fn beside(l: &Table, anchor: &Slot, width: f32, height: f32, in_hand: bool, 
     let top = y.clamp(0.0, (l.height - height).max(0.0));
     Slot { left, top, width, height }
 }
+
+/// The least a card's menu is tall, whatever stands round the card: two lines for a finger.
+const MENU_LEAST: f32 = 96.0;
+
+/// `menu(width, height, card, wide, tall, inHand, unit)`: where the menu of a card stands, never over the card itself, or a
+/// double-tap's second tap would press a line of it: right of `card` where there is room, else left; over a card in the hand,
+/// or one with no room at either side, or under it where there is more. It is no taller than its room there, and scrolls. The
+/// table and the menu are each as wide and as tall as they are told, and `unit` is one dp in what they are measured in.
+#[must_use]
+pub fn menu(table: (f32, f32), card: &Slot, (wide, tall): (f32, f32), in_hand: bool, unit: f32) -> Slot {
+    let (width, height) = table;
+    let (gap, edge) = (6.0 * unit, 4.0 * unit);
+    let (right, left) = (card.right() + gap, card.left - gap - wide);
+    let fits = right + wide <= width - edge;
+    if !in_hand && (fits || left >= 0.0) {
+        let h = tall.min((height - 2.0 * edge).max(0.0));
+        let top = card.top.clamp(0.0, (height - h).max(0.0));
+        return Slot { left: if fits { right } else { left }, top, width: wide, height: h };
+    }
+    let (above, below) = (card.top - gap - edge, height - card.bottom() - gap - edge);
+    let over = tall <= above || (tall > below && above >= below);
+    let h = tall.min((if over { above } else { below }).max(MENU_LEAST * unit));
+    let top = if over { card.top - gap - h } else { card.bottom() + gap };
+    Slot {
+        left: (card.center_x() - wide / 2.0).clamp(0.0, (width - wide).max(0.0)),
+        top: top.clamp(0.0, (height - h).max(0.0)),
+        width: wide,
+        height: h,
+    }
+}

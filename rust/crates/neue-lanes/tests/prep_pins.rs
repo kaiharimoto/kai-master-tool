@@ -466,7 +466,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val name: (String) -> String,",
             "val show: (MisplayDrills.Item) -> Unit,",
-            "MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps) } == true })",
+            "MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps, it.print) } == true })",
             "return MistakeSource(items, { id -> replays.firstOrNull { it.id == id }?.name ?: \"a replay\" }) { item ->",
             "h.duel.openReplay(item.replay, item.at)",
             "h.neue.go(Page.DUEL)",

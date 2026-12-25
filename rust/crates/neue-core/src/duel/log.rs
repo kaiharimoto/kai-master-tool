@@ -14,6 +14,7 @@ use std::rc::Rc;
 use crate::json::{Element, Object};
 use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
+use crate::sync::sha256;
 
 use super::Thrown;
 use super::action::{self, DuelAction};
@@ -250,6 +251,14 @@ impl DuelCodec {
     /// A number in it that is not finite, which kotlinx refuses to write.
     pub fn encode(record: &DuelRecord) -> Result<String, Failure> {
         kotlinx::encode(record, &Self::JSON)
+    }
+
+    /// `print(record)`: a short print of a duel's steps, the same for the same steps on every device: another when one was cut,
+    /// moved or put in.
+    #[must_use]
+    pub fn print(record: &DuelRecord) -> String {
+        let steps = kotlinx::encode(&record.entries, &Self::JSON);
+        steps.map(|steps| sha256::hex_text(&steps).chars().take(16).collect()).unwrap_or_default()
     }
 
     /// `decode(text)`: none when the text is not a duel at all.

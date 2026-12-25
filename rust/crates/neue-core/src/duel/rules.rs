@@ -147,9 +147,11 @@ fn applied(s: &Rc<DuelState>, a: &DuelAction, by: Option<i32>) -> Applied {
             let Some(top) = s.chain.last() else { return refused("There is no chain to resolve") };
             let chain: Vec<ChainLink> = s.chain[..s.chain.len() - 1].to_vec();
             let empty = chain.is_empty();
+            // Its arrows are the ones left when the chain's cards went back unseen into the hand: never the old list, whose arrow
+            // would point at one of them again.
             let mut next = if empty { rehidden(s) } else { (**s).clone() };
             next.arrows =
-                Rc::new(s.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());
+                Rc::new(next.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());
             next.locks = if empty {
                 Rc::new(s.locks.iter().filter(|l| l.until != UNTIL_CHAIN).cloned().collect())
             } else {
@@ -167,8 +169,9 @@ fn applied(s: &Rc<DuelState>, a: &DuelAction, by: Option<i32>) -> Applied {
             let links: Vec<i32> = s.chain.iter().filter_map(|l| l.uid).collect();
             let mut next = rehidden(s);
             next.chain = Rc::default();
-            next.arrows =
-                Rc::new(s.arrows.iter().filter(|ar| !ar.from.is_some_and(|f| links.contains(&f))).cloned().collect());
+            next.arrows = Rc::new(
+                next.arrows.iter().filter(|ar| !ar.from.is_some_and(|f| links.contains(&f))).cloned().collect(),
+            );
             next.locks = Rc::new(s.locks.iter().filter(|l| l.until != UNTIL_CHAIN).cloned().collect());
             next.resolved = Rc::default();
             ok(next)?
