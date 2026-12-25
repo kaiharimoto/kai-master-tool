@@ -19,7 +19,7 @@ class BuilderFixtureTest {
     fun aCardCarriedAndLetGo() = held("drops", 105, 671) { BuilderScripts.file(it, ::BuilderDrops) }
 
     @Test
-    fun whatAPressAMenuAndAKeyDo() = held("hands", 150) { BuilderScripts.file(it, ::BuilderHands) }
+    fun whatAPressAMenuAndAKeyDo() = held("hands", 150, 158) { BuilderScripts.file(it, ::BuilderHands) }
 
     @Test
     fun whatIsKeptBeforeAnotherComes() = held("kept") { BuilderScripts.file(it, ::BuilderKept) }
