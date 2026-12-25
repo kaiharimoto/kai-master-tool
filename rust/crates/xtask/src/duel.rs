@@ -12,7 +12,7 @@
 //! `--hands` plays a thousand tables by hand instead: any row or key on any card, taken back and made again, the replay of it, and a
 //! match of three (`HandsEvening.kt`, `NEUE_HANDS`), held to `fixtures/duel-evening/hands.txt`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -59,6 +59,36 @@ fn known(broken: &str) -> bool {
     broken.contains(BY_HAND) && of_a_set.iter().any(|said| broken.contains(said))
 }
 
+/// The rules a match played by typing is asked of. That a card is on the chain by hand is no fault of its.
+const RULES: [&str; 6] = [
+    "is Normal Summon",
+    "Tributes and not",
+    "cannot be Normal Summoned",
+    "Normal Summoned out of its time",
+    "attacks twice",
+    "attacks when it cannot",
+];
+
+/// What the table of a match of Ai against Ai lets by of the game's rules, each kind with how often and in how many duels.
+fn typed(numbers: &[i32]) {
+    let mut kinds: BTreeMap<&str, (usize, BTreeSet<i32>, String)> = BTreeMap::new();
+    let mut moves = 0;
+    for n in numbers {
+        let (made, broken) = duel_evening::typed::judged(*n);
+        moves += made;
+        for b in broken {
+            let Some(kind) = RULES.into_iter().find(|kind| b.contains(kind)) else { continue };
+            let of = kinds.entry(kind).or_insert_with(|| (0, BTreeSet::new(), format!("duel {n}, {b}")));
+            of.0 += 1;
+            of.1.insert(*n);
+        }
+    }
+    println!("{} typed matches, {moves} moves", numbers.len());
+    for (kind, (times, duels, first)) in kinds {
+        println!("  {times} times in {}: {kind} ({first})", duels.len());
+    }
+}
+
 /// `n print`, a line each.
 fn read(text: &str) -> Result<BTreeMap<i32, String>, String> {
     let row = |line: &str| {
@@ -87,6 +117,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             ("--write", Takes::Nothing),
             ("--hands", Takes::Nothing),
             ("--rules", Takes::Nothing),
+            ("--typed", Takes::Nothing),
         ],
     )?;
     let number = |name: &str, default: i32| -> Result<i32, String> {
@@ -103,6 +134,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
         fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     }
     let started = Instant::now();
+    if args.has("--typed") {
+        typed(&numbers);
+        return Ok(());
+    }
     let by_hand = args.has("--hands");
     let lines = played(&numbers, jobs, &|n| {
         if by_hand {

@@ -265,7 +265,8 @@ impl Room<'_> {
 }
 
 /// The duel at a room's table: how often a move was taken back and somebody joined again, and the table it came to.
-pub fn again(record: &DuelRecord, catalog: &dyn DuelCatalog, n: u64, heard: &Heard) -> String {
+/// And, for the judge, whether its log holds the same moves in the same order: then what holds of one log holds of the other.
+pub fn again(record: &DuelRecord, catalog: &dyn DuelCatalog, n: u64, heard: &Heard) -> (String, Option<String>) {
     let table = RoomTable::start(&record.header, 0).expect("a duel dealt");
     let dealt = table.game.clone();
     let viewers = [
@@ -301,5 +302,8 @@ pub fn again(record: &DuelRecord, catalog: &dyn DuelCatalog, n: u64, heard: &Hea
     for i in 0..room.screens.len() {
         room.send(i, true);
     }
-    format!("{} back {} again {}", room.backs, room.joins, room.table.game.cursor)
+    let made = room.table.game.played().iter().skip(dealt.cursor).map(|e| (e.seat, &e.action));
+    let same = made.eq(record.entries.iter().skip(dealt.cursor).map(|e| (e.seat, &e.action)));
+    let other = (!same).then(|| "rule: a room's log holds other moves than were made there".to_string());
+    (format!("{} back {} again {}", room.backs, room.joins, room.table.game.cursor), other)
 }
