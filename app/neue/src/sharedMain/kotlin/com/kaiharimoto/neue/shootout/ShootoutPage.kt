@@ -30,6 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -59,6 +62,8 @@ import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.MenuSpec
+import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
@@ -284,6 +289,9 @@ private fun SetupPreview(h: NeueHolders, alone: Boolean, phone: Boolean) {
 @Composable
 private fun TrialView(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
+    // On a phone where the hands would lose a row, the reasons and the note on the last hand stand behind one word (B1054);
+    // looked at again when the window or what is said over the hands is another.
+    var folded by remember(LocalWindowInfo.current.containerSize, s.fatigue != null, s.sessionMs >= ShootoutRun.SESSION_MS, s.teach.lastAnswered != null, s.teach.ask != null) { mutableStateOf(false) }
     val p = s.proposal
     val bench = s.bench
     if (p == null || bench == null) {
@@ -299,7 +307,7 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
             if (!phone) Words(progressWords(s), quiet = true, maxLines = 1)
         }
         if (phone) Words(progressWords(s), quiet = true, maxLines = 2)
-        TeachBanner(h)
+        TeachBanner(h, folded = folded)
         if (s.sessionMs >= ShootoutRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words("Ten minutes in: a good place to stop. Every answer is kept.", Modifier.weight(1f, fill = false))
@@ -318,14 +326,14 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
         if (asking != null) {
             WhyView(h, asking, bench.alone, phone, Modifier.weight(1f))
         } else {
-            TrialBody(h, p, bench.alone, phone, hint, { hint = it })
+            TrialBody(h, p, bench.alone, phone, hint, { hint = it }, folded) { folded = true }
         }
     }
 }
 
 /** The hands being judged, their answers and keys: the trial itself, under the progress and the banners. */
 @Composable
-private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, phone: Boolean, hint: Answer?, setHint: (Answer?) -> Unit) {
+private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, phone: Boolean, hint: Answer?, setHint: (Answer?) -> Unit, folded: Boolean, onShort: () -> Unit) {
     val s = h.shootout
     run {
         BoxWithConstraints(
@@ -335,7 +343,7 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
                 .let { m -> if (p is Proposal.Rate) m.swipeToAnswer(onHint = setHint, onAnswer = s::answer) else m },
         ) {
             when (p) {
-                is Proposal.Rate -> RateHands(h, p, maxWidth, maxHeight, phone)
+                is Proposal.Rate -> RateHands(h, p, maxWidth, maxHeight, phone, onShort)
                 is Proposal.Compare -> CompareHands(h, p, maxWidth, maxHeight, phone)
             }
             // The answer a swipe would give, in Medium over the hands on a ground that stands over them (§6.9).
@@ -351,9 +359,9 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
         when (p) {
             is Proposal.Rate -> {
                 // The one question every rating asks, over its answers (design review, 1.1.6).
-                Words(ShootoutWords.question(alone))
+                if (folded) WhyFolded(h, alone) else Words(ShootoutWords.question(alone))
                 AnswerScale(s.thinking, s::answer, alone, phone, aiSaid = h.shootout.teach.shownVerdict(h.ai.enabled), aiName = h.ai.name)
-                WhyRow(h, s.marks.tags, s.marks.decisive, alone, phone, s::toggleTag)
+                if (!folded) WhyRow(h, s.marks.tags, s.marks.decisive, alone, phone, s::toggleTag)
             }
             is Proposal.Compare -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words("Which would you rather open with?", Modifier.weight(1f))
@@ -387,6 +395,35 @@ private fun WhyRow(h: NeueHolders, tags: List<String>, decisive: Int?, alone: Bo
             maxLines = 1,
         )
     }
+}
+
+/** The question, and at its end the word that opens the reasons and the note on the last hand (B1054); how many are given after it. */
+@Composable
+private fun WhyFolded(h: NeueHolders, alone: Boolean) {
+    val s = h.shootout
+    val given = s.marks.tags.size + if (s.marks.decisive != null) 1 else 0
+    var at by remember { mutableStateOf(Offset.Zero) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Words(ShootoutWords.question(alone), Modifier.weight(1f))
+        Action(
+            if (given == 0) "Why" else "Why · $given",
+            { h.neue.menu = reasonsMenu(h, alone, at) },
+            Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
+            toggled = true.takeIf { given > 0 },
+            opens = true,
+            caption = "The reasons, and a note on the last hand",
+        )
+    }
+}
+
+private fun reasonsMenu(h: NeueHolders, alone: Boolean, at: Offset): MenuSpec {
+    val s = h.shootout
+    return MenuSpec(
+        at,
+        listOf(MenuEntry(s.marks.decisive?.let { "Decided by ${s.card(it)?.name ?: it}" } ?: "Tap the card that decided it")) +
+            Reasons.tagsFor(alone).map { tag -> MenuEntry(Reasons.words(tag), chosen = tag in s.marks.tags) { s.toggleTag(tag) } } +
+            listOfNotNull(MenuEntry("Note on the last hand…", separatorBefore = true) { s.teach.noteOnLast() }.takeIf { h.ai.enabled && s.teach.lastAnswered != null && s.teach.ask == null }),
+    )
 }
 
 /**
@@ -487,12 +524,21 @@ private fun progressWords(s: Shootouts): String {
  * stands after the drawn ones (1.1.7, kai).
  */
 @Composable
-private fun RateHands(h: NeueHolders, p: Proposal.Rate, width: Dp, height: Dp, phone: Boolean) {
+private fun RateHands(h: NeueHolders, p: Proposal.Rate, width: Dp, height: Dp, phone: Boolean, onShort: () -> Unit) {
     val s = h.shootout
     val mine = s.myShown(p)
     val theirs = s.theirShown(p)
     val gap = if (phone) 6.dp else 12.dp
     val label = headHeight()
+    if (phone) {
+        val short = if (theirs != null) {
+            val room = height - label * 2 - gap * 3
+            losesARow(theirs, room * 0.38f, gap, roles = false) || losesARow(mine, room * 0.62f, gap, roles = true)
+        } else {
+            losesARow(mine, height - label - gap, gap, roles = true)
+        }
+        LaunchedEffect(short) { if (short) onShort() }
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         if (theirs != null) {
             val room = height - label * 2 - gap * 3
@@ -627,7 +673,11 @@ private val DRAWN_LABEL = 18.dp
 private fun handRows(rated: List<Pair<Int, String?>>, drawn: List<Pair<Int, String?>>, phone: Boolean): List<HandRow> {
     if (!phone) return listOf(HandRow(rated, drawn, drawn.isNotEmpty()))
     val total = rated.size + drawn.size
-    val across = if (drawn.isEmpty()) phoneAcross(total) else 4
+    return handRows(rated, drawn, if (drawn.isEmpty()) phoneAcross(total) else 4)
+}
+
+/** The same in rows of [across]. */
+private fun handRows(rated: List<Pair<Int, String?>>, drawn: List<Pair<Int, String?>>, across: Int): List<HandRow> {
     val rows = mutableListOf<HandRow>()
     val ratedRows = rated.chunked(across)
     var left = drawn
@@ -648,6 +698,33 @@ private fun handRows(rated: List<Pair<Int, String?>>, drawn: List<Pair<Int, Stri
 /** Cards to a row on a phone without draws: up to three in one row, else two rows of up to four. */
 private fun phoneAcross(n: Int): Int = if (n <= 3) n.coerceAtLeast(1) else minOf(4, (n + 1) / 2)
 
+/** How wide a card is in [rows] that fill [width] × [height]. */
+private fun cardWidth(rows: List<HandRow>, width: Dp, height: Dp, gap: Dp, roles: Boolean): Dp {
+    val across = rows.maxOf { it.rated.size + it.drawn.size }.coerceAtLeast(1)
+    val sep = if (rows.any { it.rated.isNotEmpty() && it.drawn.isNotEmpty() }) separator(gap) else 0.dp
+    val labels = if (rows.any { it.labelled }) DRAWN_LABEL else 0.dp
+    val byWidth = (width - sep - gap * (across - 1)) / across
+    val byHeight = ((height - labels - gap * (rows.size - 1)) / rows.size - if (roles) ROLE_CHIP else 0.dp) * CARD_RATIO
+    return min(byWidth, byHeight)
+}
+
+/** The smallest a hand's card is drawn. */
+private val LEAST_CARD = 24.dp
+
+/** Whether [height] is too low for the rows a phone's hand stands in, its cards as small as they are ever drawn (B1054). */
+private fun losesARow(hand: TrialDraws.Shown, height: Dp, gap: Dp, roles: Boolean): Boolean {
+    val (rated, drawn) = marked(hand)
+    return cardWidth(handRows(rated, drawn, phone = true), Dp.Infinity, height, gap, roles) < LEAST_CARD
+}
+
+/** A hand's cards, each with its mark: those rated, and those drawn apart from them. */
+private fun marked(hand: TrialDraws.Shown): Pair<List<Pair<Int, String?>>, List<Pair<Int, String?>>> {
+    val turn = hand.draw?.let { it to "Draw" }
+    val rated = hand.opening.map { it to null } + listOfNotNull(turn.takeUnless { hand.shifted })
+    val extra = hand.drawn.mapIndexed { i, id -> id to "+${i + 1}" } + listOfNotNull(turn.takeIf { hand.shifted })
+    return rated to extra
+}
+
 /** The space between the rated cards and the drawn ones: three gaps where cards stand one apart (§6.13, no rule). */
 private fun separator(gap: Dp): Dp = gap * 3
 
@@ -666,17 +743,13 @@ internal fun Hand(
 ) {
     // Each card's group under it (Phase G, G.4): the band under a hand was paper, and the groups are how the deck is read.
     val roleOf: ((Int) -> String?)? = if (roles) h.shootout::roleOf else null
-    val chip = if (roleOf != null) ROLE_CHIP else 0.dp
-    val turn = hand.draw?.let { it to "Draw" }
-    val rated = hand.opening.map { it to null } + listOfNotNull(turn.takeUnless { hand.shifted })
-    val extra = hand.drawn.mapIndexed { i, id -> id to "+${i + 1}" } + listOfNotNull(turn.takeIf { hand.shifted })
-    val rows = handRows(rated, extra, phone)
-    val across = rows.maxOf { it.rated.size + it.drawn.size }.coerceAtLeast(1)
-    val sep = if (rows.any { it.rated.isNotEmpty() && it.drawn.isNotEmpty() }) separator(gap) else 0.dp
-    val labels = if (rows.any { it.labelled }) DRAWN_LABEL else 0.dp
-    val byWidth = (width - sep - gap * (across - 1)) / across
-    val byHeight = ((height - labels - gap * (rows.size - 1)) / rows.size - chip) * CARD_RATIO
-    val cardW = min(byWidth, byHeight).coerceAtLeast(24.dp)
+    val (rated, extra) = marked(hand)
+    // Where a phone has no room for its rows it stands in as many as leave the cards the largest, and never loses one (B1054).
+    var rows = handRows(rated, extra, phone)
+    if (phone && cardWidth(rows, width, height, gap, roles) < LEAST_CARD) {
+        rows = (listOf(rows) + (1..rated.size + extra.size).map { handRows(rated, extra, it) }).maxBy { cardWidth(it, width, height, gap, roles) }
+    }
+    val cardW = cardWidth(rows, width, height, gap, roles).coerceAtLeast(LEAST_CARD)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
         rows.forEachIndexed { r, row ->
             key(r) {

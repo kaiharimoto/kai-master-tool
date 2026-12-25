@@ -372,23 +372,32 @@ internal object ShootoutScripts {
         Triple("Strange", Deck(of(5, 5, 13, 11, 8, 14) + CardId(912_345_678), of(1, 9), of(12, 12, 9)), null),
     )
 
-    @OptIn(ExperimentalTestApi::class)
-    private fun script(n: Int): String {
+    /** The app on the decks and their web, with no hand judged yet. */
+    fun <T> held(clock: Clock = Clock(), does: (NeueHolders) -> T): T {
         File(Platform.dataDir, "shootout").deleteRecursively()
         PrepScripts.forgetVersions()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            var now = DeckToolScenes.BEGAN
-            val h = TestHolders.make(scope, cards = BuilderScripts.pool, clock = { now }, library = Dispatchers.Unconfined) { library, prefs ->
-                decks.forEachIndexed { at, (name, deck, extended) -> now++; library.save("deck-$at", name, deck, extended) }
+            val h = TestHolders.make(scope, cards = BuilderScripts.pool, clock = { clock.now }, library = Dispatchers.Unconfined) { library, prefs ->
+                decks.forEachIndexed { at, (name, deck, extended) -> clock.now++; library.save("deck-$at", name, deck, extended) }
                 prefs.saveWebs(WebLibrary(listOf(SidingScripts.web)))
             }
             BuilderScripts.waited { h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
-            lateinit var out: String
-            runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = ShootoutScript(n, h, this) { now += it }.played() }
-            return out
+            return does(h)
         } finally {
             scope.cancel()
+        }
+    }
+
+    class Clock(var now: Long = DeckToolScenes.BEGAN)
+
+    @OptIn(ExperimentalTestApi::class)
+    private fun script(n: Int): String {
+        val clock = Clock()
+        return held(clock) { h ->
+            lateinit var out: String
+            runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = ShootoutScript(n, h, this) { clock.now += it }.played() }
+            out
         }
     }
 

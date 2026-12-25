@@ -415,6 +415,8 @@ internal object WorldScripts {
     private fun script(n: Int): String {
         // The desk of the script before is written a moment after its last step.
         Thread.sleep(WorldDeskState.SAVE_AFTER_MS + 200)
+        // What another page's scripts kept would stand in the Library.
+        listOf("ai", "deckversions", "duel", "effects", "field", "present", "shootout").forEach { File(Platform.dataDir, it).deleteRecursively() }
         val folder = File(Platform.dataDir, "world").also { it.deleteRecursively() }
         kept.forEach { (path, text) -> File(folder, path).also { it.parentFile.mkdirs() }.writeText(text) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
