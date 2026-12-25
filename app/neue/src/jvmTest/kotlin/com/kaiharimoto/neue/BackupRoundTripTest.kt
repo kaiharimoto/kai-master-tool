@@ -733,6 +733,41 @@ class BackupRoundTripTest {
         b.list().forEach { it.file.delete() }
     }
 
+    /** A campaign with no log runs, and spends: where its log is not put back, or was not in the backup, it does not come back running. */
+    @Test
+    fun aCampaignNeverComesBackWithoutThePauseInItsLog() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "c-" + UUID.randomUUID()
+        val root = File(h.ai.files.root, "swarm")
+        val write = b.writes
+        b.writes = { file, data ->
+            if (file.name == "log.jsonl" && file.parentFile.name == "$id-1") throw java.io.IOException("Access is denied")
+            write(file, data)
+        }
+        val log = """{"n":4,"at":5,"kind":"started"}"""
+        File(root, "$id-3/log.jsonl").mkdirs()
+        val f = made(
+            b, "2026-01-01 1000 By hand.nmtbackup",
+            "ai/swarm/$id-1/campaign.json" to "{}", "ai/swarm/$id-1/journal.jsonl" to "{}", "ai/swarm/$id-1/log.jsonl" to log,
+            "ai/swarm/$id-2/campaign.json" to "{}",
+            "ai/swarm/$id-3/campaign.json" to "{}", "ai/swarm/$id-3/log.jsonl" to log,
+            "ai/swarm/gates-$id/gates.jsonl" to "{}", manifest,
+        )
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("restored") { h.neue.note != null && b.working == null }
+        assertTrue(". 5 files could not be written, and were left out (" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
+        assertEquals(emptyList(), File(root, "$id-1").list().orEmpty().toList())
+        assertEquals(listOf("log.jsonl"), File(root, "$id-3").list().orEmpty().toList(), "what stood there, and no more")
+        assertEquals(listOf(CampaignKinds.PAUSED), CampaignLog.read(File(root, "$id-2/log.jsonl").readText()).map { it.kind }, "none in the backup, so it is given one")
+        assertTrue(File(root, "$id-2/campaign.json").isFile && File(root, "gates-$id/gates.jsonl").isFile)
+        assertFalse(File(root, "gates-$id/log.jsonl").exists(), "a deck's gates are no campaign")
+        root.listFiles().orEmpty().filter { id in it.name }.forEach { it.deleteRecursively() }
+        b.list().forEach { it.file.delete() }
+    }
+
     private companion object {
         const val DAY = 86_400_000L
     }

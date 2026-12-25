@@ -233,7 +233,8 @@ class BackupCenter(private val h: NeueHolders) {
             val names = names()
             var full = false
             // A campaign's log goes first, paused already: a restore that stops anywhere leaves none that would run by itself.
-            for ((name, data) in entries.entries.sortedByDescending { campaign(it.key) != null }) {
+            val logs = entries.filterKeys { campaign(it) != null } + unlogged(entries.keys).associateWith { ByteArray(0) }
+            for ((name, data) in logs.entries + entries.entries.filter { it.key !in logs }) {
                 val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
                 val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name
                 try {
@@ -242,6 +243,8 @@ class BackupCenter(private val h: NeueHolders) {
                         file && !InboundPath.named(name, windows) -> unnamed += name
                         // So is one whose name differs only in capitals from a file's, on a disk that has one file for both (B1064).
                         file && names.other(root, rel, clear = true) -> folded += name
+                        // Nothing of a campaign whose log was not put back: with no pause in its log it would run, and spend.
+                        name !in logs && owner(name)?.let { it !in campaigns && "ai/${SwarmPaths.log(it)}" in logs } == true -> unwritten += name
                         // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                         name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
                         name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
@@ -504,6 +507,14 @@ class BackupCenter(private val h: NeueHolders) {
     /** Whether [e] is a disk with no room left, which the library's own words say of its file. */
     private fun noRoom(e: Exception): Boolean =
         "disk is full" in e.message.orEmpty() || ArtLibrary.diskIsFull(e as? IOException ?: IOException(), Platform.dataDir)
+
+    /** The folder of a campaign's record the entry [name] is in. */
+    private fun owner(name: String): String? = name.split('/').takeIf { it.size == 4 && it[0] == "ai" && it[1] == SwarmPaths.ROOT }?.get(2)
+
+    /** The logs of the campaigns in [names] that came without one, and have none here: each is given one that says it is paused. */
+    private fun unlogged(names: Set<String>): List<String> =
+        names.filter { it.endsWith("/campaign.json") }.mapNotNull(::owner).map { SwarmPaths.log(it) }
+            .filter { "ai/$it" !in names && !File(h.ai.files.root, it).isFile }.map { "ai/$it" }
 
     /** The campaign whose log the entry [name] is. */
     private fun campaign(name: String): String? = if (name.startsWith("ai/")) SwarmPaths.campaignOfLog(name.removePrefix("ai/")) else null
