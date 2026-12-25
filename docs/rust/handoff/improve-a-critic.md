@@ -469,4 +469,11 @@ Kotlin's half needs what a cut sync took to be remembered (`took`, B551): withou
 
 Yes to r67c's B6, B7, B8 and B660 (`c9833dfe7`, `ccd84f89d`), to its B892 (`d16961cfa`), and to hunt/ai's B466 (`5f5b731bb`), both apps.
 
-Expected: r710a's cure and its Kotlin half; r64b-studying's B140, B142, B681, B127, B128.
+**The sync release.** Yes, both apps, to r710a's B900, B143, B145, B146 and B551 at `4594a38e3` (24,000 plays of the tangle lose nothing), to
+r62-book's B809 (`f2fce84db`, `75450c56e`), to r64b's B142, B140, B127, B128 and B681 at `08482fccf`, and to r67c's B841 (`137d4b9f8`,
+`9388e62f9`, `0e5f13f57`) and B184 (`c66df53d2`, `2e3814a9f`).
+Where r64b joins r710a, `ConflictRule.SHOOTOUT` needs its line in the engine's list, in `joined` and in `reads`, in both apps: without the
+last two it compiles and hands are merged key by key, or a torn file stands for a whole one.
+Should: a file of hands that does not read is still taken for none by Shootout itself, and written over.
+
+Expected: r76b's; the join of r64b with r710a, if asked.
