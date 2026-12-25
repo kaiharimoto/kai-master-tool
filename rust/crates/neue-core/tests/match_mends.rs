@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place};
+use neue_core::duel::effects::fx_engine::FxMove;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
@@ -12,7 +13,7 @@ use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version;
-use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
+use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use neue_core::duel::search::worlds::Prior;
 use neue_core::duel::state::{PileKind, ZoneKind};
 
@@ -167,4 +168,32 @@ fn a_new_link_is_not_taken_for_the_one_that_resolved() {
         let asked = match_referee::next(&sat.game, &memo, &rules).expect("a table that holds");
         assert_eq!(asked, Next::Cue { seat: 0, kind: CueKind::Chain });
     }
+}
+
+/// One of the seat's own cards activated, and passed on by the other seat.
+fn activated(t: &mut MatchTable, code: i32, kind: CueKind) {
+    let s = t.state();
+    let uid = *s.seats[1].hand.iter().find(|u| s.card(**u).is_some_and(|c| c.code == code)).expect("in the hand");
+    t.begin_cue(1, Some(kind));
+    let m = FxMove::Activate { uid, effect: "e1".into() };
+    assert_eq!(MatchDoor::new(t, 1, kind, bench::kit()).engine(&m, &mut FirstChoice), None);
+    t.begin_cue(0, Some(CueKind::Respond));
+    let (said, refused) = MatchDoor::new(t, 0, CueKind::Respond, bench::kit()).ops(&["pass"]);
+    assert!(!refused, "{said}");
+}
+
+/// The seat's own link, both having passed on it.
+fn cued_to_resolve(t: &mut MatchTable, player: &mut dyn DoorPlayer) {
+    t.begin_cue(1, Some(CueKind::Resolve));
+    player.cue(&mut MatchDoor::new(t, 1, CueKind::Resolve, bench::kit()));
+}
+
+/// B231: a search with no time to weigh its choices typed a pass, which nobody takes there.
+#[test]
+fn a_search_out_of_time_resolves_its_own_link_all_the_same() {
+    let mut t = Sat::with([[COLOSSUS; 5], [MILL, SNARE, FLASH, COLOSSUS, COLOSSUS]]).table(CueKind::Play);
+    activated(&mut t, MILL, CueKind::Play);
+    cued_to_resolve(&mut t, &mut search(true));
+    assert!(t.state().chain.is_empty());
+    assert_eq!(t.state().seats[1].lp, 8100);
 }
