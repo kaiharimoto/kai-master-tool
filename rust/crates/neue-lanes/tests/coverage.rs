@@ -407,6 +407,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/ai/duel_triggers.rs", "Trigger"),
     ("duel/ai/combo_recorder.rs", "combo_recorder"),
     ("duel/net/duel_host.rs", "duel_host"),
+    ("duel/net/asked.rs", "Asked"),
     ("duel/net/duel_wire.rs", "duel_wire"),
     ("duel/net/duel_wire.rs", "Intent"),
     ("duel/house_rulings.rs", "HouseRulingBook"),
@@ -573,6 +574,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("search/text_matching.rs", "text_matching"),
     ("siding/deck_siding.rs", "deck_siding"),
     ("web/web_codec.rs", "web_codec"),
+    ("web/web_codec.rs", "WebFile"),
     ("ydk/base45.rs", "b45"),
     ("ydk/deck_exports.rs", "deck_exports"),
     ("ydk/deck_file.rs", "deck_file"),
@@ -943,6 +945,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/memory/persona.rs", "persona"),
     ("ai/memory/profile_coverage.rs", "profile_coverage"),
     ("ai/memory/guide_work.rs", "guide_work"),
+    ("ai/memory/reflection.rs", "reflection"),
     ("ai/tune_intensity.rs", "TuneIntensity"),
     ("ai/brain_tools.rs", "brain_tools"),
     ("ai/claude_tools.rs", "claude_tools"),
@@ -1521,12 +1524,21 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ONE_MAKER",
         "`keeper_verdict::combine` holds a draft with it, which swarm-keep asks",
     ),
+    (
+        "ai/crew/crew_review.rs",
+        "left",
+        "`Reviews::gone` keeps by it what waits of a deleted conversation, as neue-ai's crew_reviews asks",
+    ),
     ("ai/crew/crew_review.rs", "readable", "`crew_review::read` reads by it, which crew-review asks"),
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
+    ("duel/ai/secrets.rs", "seen", "`secrets::names` and `secrets::redactor` read it, which duel-secrets asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/net/duel_host.rs", "MOVED_ON", "late refuses with it"),
+    ("duel/net/asked.rs", "ON_ITS_WAY", "the page says it; duel_pins holds Kotlin's words"),
+    ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
     // R6.7c, the numbers a round of training is asked for with.
@@ -1982,6 +1994,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
     ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
     ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
+    (
+        "operator/unattended.rs",
+        "windows_owing",
+        "Kotlin's has no such words; neue-core/tests/update_script.rs holds every other line of it to `windows`, which unattended asks",
+    ),
     ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
     ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
     ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),
@@ -3127,6 +3144,41 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ENTRY_CEILING",
         "MemoryKind::entry_limit gives it for every file with no cap, which ai-memory asks",
     ),
+    (
+        "ai/memory/reflection.rs",
+        "AFTER",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "STEPS",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "TOOLS",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "unread",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "due",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "ask",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "refusal",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
     ("ai/memory/guide_work.rs", "summary", "rewrite says what it did through it, which ai-memory asks"),
     (
         "ai/memory/memory_query.rs",
@@ -3511,6 +3563,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/report/book/said_again.rs", "said_again", "../neue-core/tests/said_again.rs"),
     ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
+    ("ai/unsent.rs", "unsent", "../neue-core/tests/unsent.rs"),
     ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
     ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
@@ -3519,6 +3572,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
     ("store/trial.rs", "trial", "../neue-store/tests/homes.rs"),
     ("store/start.rs", "start", "../neue-store/tests/homes.rs"),
+    ("store/watch.rs", "Watch", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
@@ -3693,13 +3747,16 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, a guide's artwork, what Ai is told at the duel's table, and what the table says of a card nobody was shown.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, and the scripts
+    // an update runs.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
+        ("neue-app/src", "launch.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "ai/setup.rs"),
+        ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
@@ -3709,6 +3766,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),
         ("neue-pages/src", "pages/duel/duels.rs"),
+        ("neue-pages/src", "pages/duel/net.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

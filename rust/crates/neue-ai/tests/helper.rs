@@ -166,6 +166,28 @@ fn a_big_reading_job_comes_back_as_its_report() {
     assert!(why.starts_with("A helper needs an API connection;"), "{why}");
 }
 
+/// A conversation that is over read back (B356): the memory tools and no other, with the least effort, and traced as what it is.
+#[test]
+fn a_conversation_is_read_back_with_the_memory_tools_alone() {
+    let mut room = Room::new();
+    room.tools = ["memory", "memory_read", "edit_deck", "web_search"]
+        .map(|n| ToolSpec::new(n, "", Object::default(), ToolGroup::App))
+        .to_vec();
+    let back = |h: &mut Helper<'_>| h.reflect(("Its own system.", "Read it back.")).expect("not stopped");
+    let rounds = vec![uses("mcp__neue__memory"), uses("edit_deck"), answer("done")];
+    assert_eq!(room.with(rounds, back), Ok(()));
+    let asked = room.asked();
+    assert_eq!(offered(&asked[0]), ["memory", "memory_read"]);
+    assert_eq!(
+        (asked[0].system.as_str(), asked[0].effort.as_str(), asked[0].server_web),
+        ("Its own system.", "low", false)
+    );
+    assert_eq!(room.ran(), ["mcp__neue__memory"]);
+    let refused = asked[2].history.last().expect("a turn").tool_results()[0].clone();
+    assert!(refused.is_error && refused.content == "edit_deck is not used after a conversation: only memory.");
+    assert_eq!(room.traces.recent()[0].mode, "reflect");
+}
+
 #[test]
 fn an_advisor_is_given_what_it_is_to_read_and_nothing_of_the_conversation() {
     let mut room = Room::new();

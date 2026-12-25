@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B353.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B362 (to B369, then ask the lead).
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -107,3 +107,23 @@
   code as mended: 520 more of the microphones and 120 of a study with its deck deleted, nothing found. B342 to B348 are mended, and B347 once more on critic A's
   reading. Kotlin's `HeardWordsTest` and `hearing.rs` hold the same cases: a case goes in both.
 - **Not done**: a real microphone, a real voice, a speech model or Android on a device; all of `:neue`; the whole gate. The random runners are not kept.
+- **The third hunt: two weeks of a person** (the lead's, 24 and 25 December). One made-up person and a second device of theirs, the
+  app closed and opened between days, a sync each evening, and between them games, drills, siding, Shootout, the Mapper, duels, a guide
+  and its suggestions, seminars, a take, schedules, a crew's write, a chat, decks and webs made and deleted, backups put back.
+  The clock was moved (libfaketime), so that weekly backups and schedules came due. After each sync both devices held the same;
+  a second morning with nothing done wrote nothing, no note or question came back, and three weeks of only opening it added
+  the weekly backups and the schedules' own runs.
+- **Where the faults were**: not in the runs but beside them, in what Kotlin does by itself and Rust did not. `NeueEffects.kt`,
+  `SyncCenter.reload`, `BackupCenter.restore`, `NeueHolders`' hooks and `AiRun.finish` are read beside Rust: B350, B351, B353 to B356.
+  B352's Mapper half is mended in Rust, and is not to be in Kotlin.
+- **As it should be in both**: the deck on the builder, deleted on another device, stays on show until the app is closed; webs come
+  in another order on another device.
+- **Tests that were red here and are mended**: `neue-runs`' `crews_played` read the day of the week, `crews_law` did not list it,
+  `neue-host`'s `waits` was of talk mode before B348, and `fixtures/tools/closers.json` of a deletion before B342.
+- **The third hunt is finished** (25 December). About 580 short fortnights and 20 of fourteen days in all; the last 240 found nothing. B357 came of
+  asking which of `:neue`'s functions no Rust file names (396 of them, their names read, the ones that sounded like a behaviour looked up).
+  A function of Kotlin's that Rust has under another name is in that list too, so it proves nothing by itself. `:table` was not asked so.
+- **What Kotlin starts by itself** is one table now, [by-itself](../start/by-itself.md), with the test that holds each: B358 to B361 came of it,
+  mended here. Not read so: the pages' own `LaunchedEffect`s, which mostly read a page's files as it is opened.
+- **Not run**: the whole gate, all of `:neue`, a real model for B356, Android, a real server for sync. The guide and its suggestions were put
+  there as files and pressed at random; no model wrote them.

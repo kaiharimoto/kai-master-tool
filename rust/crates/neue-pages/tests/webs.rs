@@ -5,6 +5,7 @@
 mod common;
 
 use common::window::{Window, field};
+use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::deck::deck_groups_codec;
 use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, Turn};
@@ -12,6 +13,7 @@ use neue_core::web::web_codec;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
+use neue_pages::library;
 use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
 use neue_pages::webs::{self, View, Webs};
@@ -865,4 +867,28 @@ fn on_a_phone_the_page_says_its_web_over_itself_and_the_web_s_tag_is_the_chosen_
     window.is_set(&[("tq", "Winter Regional \u{b7} 5 decks \u{b7} 2 yours"), ("tm", "Winter Regional")]);
     window.tap("format:import");
     assert_eq!(apart(&window), ["Scan a QR code"]);
+}
+
+/// Ai's notes on a deck that joins a web are among the web's own from then on, where it reads them, whoever put the deck there
+/// (`onJoined`, B353); with Ai off nothing of it is touched.
+#[test]
+fn a_deck_put_in_a_web_takes_ai_s_notes_on_it_along() {
+    for on in [true, false] {
+        let mut window = format();
+        window.hands.app.update_settings(|s| s.ai.enabled = on);
+        let root = window.hands.app.folder.clone().expect("a folder");
+        library::save_builder(&mut window.hands.app).expect("kept");
+        let deck = window.hands.app.builder.deck_id.clone().expect("a deck");
+        root.create_dir("ai/decks").expect("made");
+        let notes = ai_memory::path(MemoryKind::Deck, Some(&deck));
+        root.write(&format!("ai/{notes}"), b"# Deck\n\n- Keep the lamp for the second turn.\n").expect("written");
+        let web = window.web().id.clone();
+        window.hands.app.with(|webs: &mut Webs, app| {
+            webs.reread(app);
+            webs.add_from_library(app, &web, &deck).expect("added")
+        });
+        let theirs = root.read(&format!("ai/{}", ai_memory::path(MemoryKind::Web, Some(&web)))).unwrap_or_default();
+        let theirs = String::from_utf8(theirs).expect("text");
+        assert_eq!(theirs.contains("Keep the lamp for the second turn."), on, "{theirs}");
+    }
 }

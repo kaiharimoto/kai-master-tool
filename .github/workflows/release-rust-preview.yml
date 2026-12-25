@@ -84,7 +84,7 @@ jobs:
       - name: Install the pinned toolchain
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       # Skia's link libraries, and the X libraries winit, xkbcommon and softbuffer open when the window starts (the
       # .deb's Depends names the same ones; the clean install below holds it to them).

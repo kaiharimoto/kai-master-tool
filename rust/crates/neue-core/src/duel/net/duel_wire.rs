@@ -44,6 +44,8 @@ kotlinx_class! {
         "actions" => actions: Vec<LenientAction>,
         /// `force`.
         "force" => pub force: bool = false,
+        /// `seen`: the cursor of the table they were made at; none from an app that does not say.
+        "seen" => pub seen: Option<i32> = None,
     }
 }
 
@@ -51,7 +53,7 @@ impl Intent {
     /// `Wire.Intent(seq, actions, force)`.
     #[must_use]
     pub fn new(seq: i32, actions: Vec<DuelAction>, force: bool) -> Self {
-        Self { seq, actions: actions.into_iter().map(LenientAction).collect(), force }
+        Self { seq, actions: actions.into_iter().map(LenientAction).collect(), force, seen: None }
     }
 
     /// `actions`.
@@ -110,6 +112,8 @@ kotlinx_class! {
         "waitingFor" => pub waiting_for: Option<i32> = None,
         /// `takeBackFrom`.
         "takeBackFrom" => pub take_back_from: Option<i32> = None,
+        /// `heard`: the last of this guest's intents that the host has answered; none from an app that does not say.
+        "heard" => pub heard: Option<i32> = None,
     }
 }
 

@@ -1,0 +1,98 @@
+//! A conversation read back once it is over, for what will still matter (`AiState.reflect`): when it is worth one, and what the
+//! model is asked. Quiet, with the memory tools alone; no skill is written, for a skill changes how a whole kind of work is
+//! done and is written where the person sees it.
+
+use crate::ai::chat::{AiSession, ChatTurn, MODE_CHAT, Role};
+use crate::ai::{take, take_last};
+
+/// `REFLECT_AFTER`: how many messages of the person's a conversation needs before it is read back.
+pub const AFTER: usize = 4;
+/// `maxSteps`: its rounds.
+pub const STEPS: usize = 6;
+/// The tools it is given.
+pub const TOOLS: [&str; 2] = ["memory", "memory_read"];
+
+/// The most of a message that is read back, and of the conversation.
+const MESSAGE: usize = 1_208;
+const CONVERSATION: usize = 16_000;
+
+/// `unreflected`: the person's messages since it was last read back.
+#[must_use]
+pub fn unread(session: &AiSession) -> usize {
+    fresh(session).filter(|t| t.role == Role::User && !t.is_tool_results()).count()
+}
+
+/// Whether `session` is a conversation long enough to teach something.
+#[must_use]
+pub fn due(session: &AiSession) -> bool {
+    session.mode == MODE_CHAT && unread(session) >= AFTER
+}
+
+fn fresh(session: &AiSession) -> impl Iterator<Item = &ChatTurn> {
+    session.turns.iter().skip(usize::try_from(session.reflected).unwrap_or(0))
+}
+
+/// What the model is asked: what was said since it was last read back, and what to keep of it. The person's words wherever they
+/// are, queued ones too, and never another's to Ai as theirs.
+#[must_use]
+pub fn ask(session: &AiSession, name: &str) -> String {
+    let said: Vec<String> = fresh(session)
+        .filter(|t| (!t.is_tool_results() || t.has_queued()) && t.by.is_empty())
+        .map(|t| {
+            let line = if t.role == Role::User {
+                format!("Person: {}", t.person_text())
+            } else {
+                format!("{name}: {}", t.text())
+            };
+            take(&line, MESSAGE)
+        })
+        .collect();
+    let transcript = take_last(&said.join("\n"), CONVERSATION);
+    format!(
+        "Our conversation just ended. Here it is:\n\n{transcript}\n\nSave to memory what will still matter next week about the \
+         person or about doing this job for them (memory tool; replace what changed rather than adding duplicates). If you worked \
+         out a repeatable procedure, note it in your own notes (memory scope agent) in a line or two; skills are not written here. \
+         If nothing is worth keeping, do nothing. Then answer in one word: done."
+    )
+}
+
+/// What a tool it was not given answers.
+#[must_use]
+pub fn refusal(tool: &str) -> String {
+    format!("{tool} is not used after a conversation: only memory.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn talk(messages: usize) -> AiSession {
+        let mut session = AiSession::new("a");
+        session.mode = MODE_CHAT.to_string();
+        for i in 0..messages {
+            session.turns.push(ChatTurn::user(&format!("Message {i}."), Some("A page in view."), 0, Vec::new()));
+        }
+        session
+    }
+
+    #[test]
+    fn a_short_one_another_mode_and_one_read_back_already_are_let_be() {
+        assert!(!due(&talk(3)) && due(&talk(4)));
+        assert!(!due(&AiSession { mode: "duel".into(), ..talk(9) }));
+        assert!(!due(&AiSession { reflected: 6, ..talk(9) }));
+        assert!(due(&AiSession { reflected: 5, ..talk(9) }));
+    }
+
+    #[test]
+    fn it_reads_the_persons_words_and_never_anothers_as_theirs() {
+        let mut session = talk(5);
+        session.reflected = 1;
+        session.turns[2].by = "claude".into();
+        let ask = ask(&session, "Ai");
+        assert!(ask.contains("Person: Message 1.\nPerson: Message 3.\nPerson: Message 4.\n\nSave to memory"), "{ask}");
+        assert!(
+            !ask.contains("Message 0.") && !ask.contains("Message 2.") && !ask.contains("A page in view."),
+            "{ask}"
+        );
+    }
+}

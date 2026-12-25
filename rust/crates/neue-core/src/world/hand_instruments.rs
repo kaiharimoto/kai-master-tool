@@ -48,6 +48,11 @@ fn as_int(n: usize) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
 
+/// Whether `n` copies could be meant: a card said two thousand million times is that many names made.
+fn many(n: i32) -> Result<(), String> {
+    if n > 1_000 { Err(format!("{n} copies is more than any deck holds")) } else { Ok(()) }
+}
+
 fn times(n: i32) -> usize {
     usize::try_from(n).unwrap_or(0)
 }
@@ -820,25 +825,39 @@ fn in_line(counts: &[i32], names: &[String]) -> String {
     counts.iter().zip(names).map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")
 }
 
-fn every_deck(q: &Asked, odds: &[RoleOdds; 2], versus: Option<&[RoleOdds; 2]>) -> Vec<Tried> {
-    fn rec(q: &Asked, c: &mut Vec<i32>, met: &mut dyn FnMut(&[i32], i32)) {
+/// The most decks tried in one asking. Kotlin runs out of its own memory past it, and says so; here that would be the end of
+/// the app.
+const MOST_TRIED: usize = 2_000_000;
+
+/// What is done with each deck gone through, by its counts and its size.
+type Met<'a> = &'a mut dyn FnMut(&[i32], i32) -> Result<(), String>;
+
+fn every_deck(q: &Asked, odds: &[RoleOdds; 2], versus: Option<&[RoleOdds; 2]>) -> Result<Vec<Tried>, String> {
+    fn rec(q: &Asked, c: &mut Vec<i32>, met: Met<'_>) -> Result<(), String> {
+        let held = c.iter().fold(0_i32, |a, b| a.wrapping_add(*b));
         let Some((low, high)) = q.ranges.get(c.len()) else {
-            let held = c.iter().fold(0_i32, |a, b| a.wrapping_add(*b));
-            q.sizes.iter().filter(|size| held <= **size).for_each(|size| met(c, *size));
-            return;
+            return q.sizes.iter().filter(|size| held <= **size).try_for_each(|size| met(c, *size));
         };
-        for x in *low..=*high {
+        // No more of a role than the deck still has room for, where there is a range of them to go through.
+        let through = q.ranges.iter().all(|(low, _)| *low >= 0) && q.ranges.iter().any(|(low, high)| low < high);
+        let room = q.sizes.iter().max().filter(|_| through).map_or(i32::MAX, |size| size.saturating_sub(held));
+        for x in *low..=(*high).min(room) {
             c.push(x);
-            rec(q, c, met);
+            rec(q, c, met)?;
             c.pop();
         }
+        Ok(())
     }
     let mut out = Vec::new();
     rec(q, &mut Vec::new(), &mut |c, size| {
+        if out.len() >= MOST_TRIED {
+            return Err("that is more decks than can be tried: narrow the ranges".to_string());
+        }
         let b = versus.map(|o| score(o, c, size, q.turn).score);
         out.push(Tried { counts: c.to_vec(), size, a: score(odds, c, size, q.turn), b });
-    });
-    out
+        Ok(())
+    })?;
+    Ok(out)
 }
 
 /// The decks no other beats on both goals, by the first.
@@ -868,7 +887,7 @@ pub fn optimize(args: &Object, host: &dyn WorldHost) -> Result<Answer, String> {
     if combos > 300_000 {
         return Err(format!("that is {combos} decks to try: narrow the roles' ranges (at most 300,000)"));
     }
-    let tried = every_deck(&q, &odds, against.as_ref());
+    let tried = every_deck(&q, &odds, against.as_ref())?;
     if tried.is_empty() {
         return Err("no deck fits: the roles' minimums hold more cards than the deck".to_string());
     }
@@ -1208,6 +1227,7 @@ fn planned(args: &Object, key: &str, read: &DeckRead) -> Result<Vec<String>, Str
                     }
                     None => (1, t),
                 };
+                many(n)?;
                 out.extend(std::iter::repeat_n(known(raw, true)?, times(n)));
             }
         }
@@ -1218,6 +1238,7 @@ fn planned(args: &Object, key: &str, read: &DeckRead) -> Result<Vec<String>, Str
                 if n < 0 {
                     return Err(format!("Illegal Capacity: {n}"));
                 }
+                many(n)?;
                 out.extend(std::iter::repeat_n(name, times(n)));
             }
         }

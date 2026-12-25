@@ -69,6 +69,16 @@ class OperatorServerTest {
     }
 
     @Test
+    fun oneMessageHoldsSoManyCallsAndNoMore() {
+        fun calls(n: Int) = List(n) { rpc("tools/call", """{"name":"${OperatorTools.STATUS}","arguments":{}}""") }.joinToString(",", "[", "]")
+        fun made() = desk.calls.count { it.tool == OperatorTools.STATUS }
+        assertEquals(200, post(calls(OperatorServer.MOST_CALLS)).statusCode())
+        assertEquals(OperatorServer.MOST_CALLS, made())
+        assertEquals(413, post(calls(OperatorServer.MOST_CALLS + 1)).statusCode())
+        assertEquals(OperatorServer.MOST_CALLS, made(), "none of it is begun")
+    }
+
+    @Test
     fun aWebPagesOriginIsRefused() {
         assertEquals(403, post(rpc("ping"), origin = "https://evil.example").statusCode())
         assertEquals(200, post(rpc("ping"), origin = "http://localhost:5173").statusCode())
