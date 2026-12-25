@@ -206,12 +206,21 @@ internal object ParityGuideWriter {
         runs(cases, "a crowded chapter", crowded, listOf(action("add_section", "\"id\":\"a\",\"base\":\"$at\",\"section\":{\"title\":\"New\",\"blocks\":[{\"type\":\"text\",\"text\":\"y\"}]}")))
         // One chapter given another's title (B893).
         val two = """{"title":"T","chapters":[{"id":"a","title":"First","sections":[{"title":"S","blocks":[{"type":"text","text":"One.","id":"d"}]}]},{"id":"b","title":"Second","sections":[{"title":"S","blocks":[{"type":"text","text":"Two.","id":"e"}]}]}]}"""
-        val second = GuidePages.stamp(GuideBook.read(two)!!.chapters[1])
+        val (first, second) = GuideBook.read(two)!!.chapters.map(GuidePages::stamp)
         fun over(id: String, title: String, more: String) = action("write_chapter", """"chapter":{"id":"$id","title":"$title","sections":[{"title":"S","blocks":[{"type":"text","text":"New."}]}]}$more""")
         runs(cases, "a title another chapter has", two, listOf(
             over("b", "first", ",\"base\":\"$second\""), over("b", "First", ""), over("b", "Third", ",\"base\":\"$second\""), over("", "Second", ",\"base\":\"$second\""),
             action("set_outline", """"chapters":[{"id":"b","title":"First"}]"""), action("set_outline", """"chapters":[{"id":"b","title":"First"},{"id":"a","title":"Second"}]"""), action("set_outline", """"chapters":[{"title":"second"}]"""),
         ))
+        val lines = two.replace("\"id\":\"b\"", "\"id\":\"lines\"")
+        runs(cases, "a title that is another chapter's id", lines, listOf(
+            over("a", "Lines", ",\"base\":\"$first\""), over("a", " second ", ",\"base\":\"$first\""), over("a", " Third ", ",\"base\":\"$first\""), over("", "LINES", ""), over("", " first ", ",\"base\":\"$first\""),
+            action("remove_chapter", "\"id\":\"lines\""), action("remove_chapter", "\"id\":\" Second \""), action("remove_chapter", "\"id\":\"  \""),
+        ))
+        val twins = lines.replace("\"title\":\"First\"", "\"title\":\"Lines\"").replace("\"title\":\"Second\"", "\"title\":\"Lines\"")
+        val twin = GuidePages.stamp(GuideBook.read(twins)!!.chapters[1])
+        val sees = over("lines", "Lines", ",\"base\":\"$twin\"").replace("New.", "See [[#a]].")
+        runs(cases, "two chapters of one title already", twins, listOf(over("lines", "Lines", ",\"base\":\"$twin\""), sees, action("remove_chapter", "\"id\":\"lines\""), action("remove_chapter", "\"id\":\"LINES\"")))
         // The prose pass.
         fun prose(chapter: String, more: String = ",\"base\":\"$stamp\"") = action("revise_prose", "\"chapter\":$chapter$more")
         val whole = GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), b.chapters[0])

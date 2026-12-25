@@ -98,6 +98,34 @@ class BookWriterTest {
     }
 
     @Test
+    fun aChaptersTitleIsNeverAnothersIdAndARemovalAsksByIdFirst() {
+        fun words(id: String, title: String, text: String) = obj("""{"id":"$id","title":"$title","sections":[{"title":"S","blocks":[{"type":"text","text":"$text"}]}]}""")
+        val book = GuideBook.read("""{"title":"T","chapters":[${words("a", "First", "One.")},${words("lines", "What wins", "Two.")}]}""")!!
+        for (title in listOf("Lines", " lines ", "what wins ")) {
+            for (r in listOf(BookWriter.writeChapter(book, words("a", title, "One."), ctx), BookWriter.reviseProse(book, words("a", title, "One."), ctx), BookWriter.writeChapter(book, words("", "Lines", "New."), ctx))) {
+                assertFalse(r.ok, r.message)
+                assertTrue("What wins" in r.message, r.message)
+                assertEquals(book, r.book)
+            }
+        }
+        // A title is kept without the room round it, and found so.
+        assertEquals("Third", BookWriter.writeChapter(book, words("a", " Third ", "One."), ctx).book.chapters[0].title)
+        assertEquals("Third", BookWriter.reviseProse(book, words("a", " Third ", "One."), ctx).book.chapters[0].title)
+        assertEquals(listOf("a", "lines"), BookWriter.writeChapter(book, words("", "First ", "New."), ctx).book.chapters.map { it.id })
+        // A book that has such a title already: the one with the id goes, not the one before it with the title.
+        val made = book.copy(chapters = book.chapters.map { if (it.id == "a") it.copy(title = "Lines") else it })
+        assertEquals(listOf("a"), BookWriter.removeChapter(made, "lines").book.chapters.map { it.id })
+        // And two of one title already: each may be written and revised under the title it has.
+        val twins = book.copy(chapters = book.chapters.map { it.copy(title = "First") })
+        val second = BookWriter.writeChapter(twins, words("lines", "First", "New words. More."), ctx)
+        assertTrue(second.ok, second.message)
+        assertEquals("One.", (second.book.chapters[0].sections.single().blocks.single() as Block.Text).text)
+        val revised = BookWriter.reviseProse(twins, words("lines", "First", "Two, then."), ctx)
+        assertTrue(revised.ok, revised.message)
+        assertEquals("Two, then.", (revised.book.chapters[1].sections.single().blocks.single() as Block.Text).text)
+    }
+
+    @Test
     fun guideLabelsBelongToTheReaderAndNeverChangeTheStoredKinds() {
         val kinds = mapOf(
             "tip" to "Tip", "misplay" to "Common misplay", "choke" to "Choke point",
