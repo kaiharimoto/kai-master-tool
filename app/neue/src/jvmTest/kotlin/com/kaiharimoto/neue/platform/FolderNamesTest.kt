@@ -42,4 +42,27 @@ class FolderNamesTest {
             root.deleteRecursively()
         }
     }
+
+    /**
+     * The same on a disk that has one name for the two, with nothing told to the names: Windows' own [java.io.File] takes `Notes` and
+     * `notes` for one, and the folder's own name once counted as in the way after it was asked for as the other. Passed over where a
+     * disk has two names.
+     */
+    @Test
+    fun aFolderAskedForByAnothersCapitalsIsStillThereByItsOwnName() {
+        val root = Files.createTempDirectory("names").toFile()
+        try {
+            root.resolve("notes").mkdirs()
+            root.resolve("notes/a.md").writeText("made up")
+            if (!root.resolve("Notes/a.md").exists()) return
+            val names = FolderNames()
+            assertTrue(names.other(root, "Notes/a.md"), "another file than the one asked for")
+            assertFalse(names.other(root, "notes/a.md"), "its own name")
+            assertTrue(names.other(root, "Notes/a.md", clear = true), "it holds a file, so it keeps its name")
+            assertFalse(names.other(root, "notes/a.md", clear = true))
+            assertEquals(listOf("notes"), root.list().orEmpty().toList())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

@@ -9,7 +9,7 @@ use neue_core::ai::crew::crew_engine::{CrewEngine, Effect, End, Gate, Made, Outc
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log::{ASKED, BUDGET, ROOT, STARTED};
 use neue_core::ai::crew::crew_rules::CrewBounds;
-use neue_core::ai::crew::run_profile::{DOLLARS, RunBudget};
+use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, RunBudget};
 use neue_core::ai::crew::{claim_scope, scope_targets};
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::ai::{ai_tools, crew_tools};
@@ -179,4 +179,27 @@ fn an_answer_after_the_run_is_over_is_not_written_down() {
         while e.pump(40).is_some() {}
         assert_eq!(said(&e), [ASKED]);
     }
+}
+
+/// The budget's question that the clock itself asked is taken off the person's screen as the crew is closed. No lane sees it: an
+/// answer that comes all the same says nothing by then.
+#[test]
+fn the_clocks_own_question_goes_with_its_crew() {
+    let budget = RunBudget { kind: CLOCK.to_string(), minutes: 2, ..RunBudget::default() };
+    let budget = Some(CrewBudget { budget, started: 0, plan_at_start: None });
+    let mut e = CrewEngine::new(Made { budget, ..Made::new("c1") }, 0).expect("a crew");
+    e.root_busy(0);
+    spawn(&mut e, 0);
+    let mut now = 0;
+    let mut told = Vec::new();
+    while !told.iter().any(|x| matches!(x, Effect::Ask(_))) {
+        assert!(now < 120_000, "it asks at four fifths: {told:?}");
+        while let Some(effect) = e.pump(now) {
+            told.push(effect);
+        }
+        now = e.next_due().expect("the clock").max(now);
+    }
+    e.close();
+    let after: Vec<Effect> = std::iter::from_fn(|| e.pump(now)).collect();
+    assert!(after.iter().any(|x| matches!(x, Effect::Unasked)), "{after:?}");
 }

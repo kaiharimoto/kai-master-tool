@@ -428,6 +428,7 @@ class SyncRefusalTest {
         Unit
     }
 
+<<<<<<< HEAD
     /** B1081: nor is a folder with a link in it emptied for a file of its name, here or where the link points. */
     @Test
     fun aFolderWithALinkInItIsNotEmptiedForAFile() = runBlocking {
@@ -456,6 +457,8 @@ class SyncRefusalTest {
         Unit
     }
 
+=======
+>>>>>>> origin/claude/lucid-franklin-yc4auk
     /**
      * B1081: a file here that nothing can take the place of, as one another program holds open on Windows. Neither its newer version nor
      * its deletion is taken for done, and the older one here does not go out over them. Asked where `chattr` may hold a file.
@@ -499,6 +502,32 @@ class SyncRefusalTest {
         Unit
     }
 
+<<<<<<< HEAD
+=======
+    /** B1081: a link in a folder leads where no sync may go. The folder it is in keeps its name, and what the link leads to is whole. */
+    @Test
+    fun aFolderWithALinkInItKeepsItsName() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val outside = Files.createTempDirectory("outside").toFile()
+        File(outside, "empty").mkdirs()
+        val folder = File(Platform.dataDir, "world/$id/files/notes").also { it.mkdirs() }
+        val link = File(folder, "link")
+        assumeTrue("this system makes no links", runCatching { Files.createSymbolicLink(link.toPath(), outside.toPath()) }.isSuccess)
+        newer.put("world/$id/files/notes", "a file")
+        newer.put("world/$id/files/z.md", "after it")
+        stay(here, newer, "world/$id/files/notes", "world/$id/files/z.md")
+        assertTrue(Files.isSymbolicLink(link.toPath()), "the link went")
+        assertTrue(File(outside, "empty").isDirectory, "a folder outside the data folder was deleted")
+        link.delete()
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        outside.deleteRecursively()
+        Unit
+    }
+
+>>>>>>> origin/claude/lucid-franklin-yc4auk
     @Test
     fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
         val store = Store()

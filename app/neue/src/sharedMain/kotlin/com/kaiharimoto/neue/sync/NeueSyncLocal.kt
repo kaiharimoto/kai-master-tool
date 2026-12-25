@@ -399,9 +399,9 @@ class NeueSyncLocal internal constructor(
         val folder = target.parentFile
         folder.mkdirs()
         if (!folder.isDirectory) return@withContext false
-        // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted.
+        // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted. One that holds a
+        // file, or a link that may lead out of the data folder, is not touched at all.
         if (target.isDirectory) {
-            // Looked through first: a link is not gone through, or what it points to would be emptied too.
             if (target.walkTopDown().any { !it.isDirectory || Files.isSymbolicLink(it.toPath()) }) return@withContext false
             target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
             if (target.exists()) return@withContext false

@@ -174,6 +174,18 @@ impl Setup {
         panic!("never {words:?}: {:?}", self.w.said());
     }
 
+    /// Waits until the step called `title` is there: a step before it may mention it, as a guide's words do.
+    fn until_on(&mut self, title: &str) {
+        for _ in 0..8_000 {
+            self.w.settled();
+            if self.w.says(title) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never at {title:?}: {:?}", self.w.said());
+    }
+
     /// The made-up machine has been asked, and is not answering.
     fn is_asked(&self) {
         for _ in 0..20_000 {
@@ -326,7 +338,7 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     let models = ["paper-lamp-2", "gpt-5", "text-embedding-3-small"].map(String::from).to_vec();
     s.fake.has(|m| m.models = Some(Ok(models)));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.nowhere(KEY);
     // Back on the key's step the field is empty, and the key is in hand.
     s.press("Back");
@@ -335,7 +347,7 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     s.nowhere(KEY);
     assert!(!s.w.mentions("\u{2022}"));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Next");
     s.finishes();
     let made = s.w.hands.app.settings().ai.connection().expect("a connection").clone();
@@ -349,7 +361,7 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     s.until("The key saved with \u{201c}OpenAI\u{201d} is used. Paste another to change it.");
     s.nowhere(KEY);
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert!(s.asked().last().expect("asked").contains(KEY), "it is the one tried");
 }
 
@@ -368,7 +380,7 @@ fn a_setup_put_away_keeps_no_key_and_goes_on_from_where_it_asks_for_one() {
     s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-1".into()])));
     s.write(2, KEY);
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.w.key("escape");
     assert!(!hands::setting_up(&s.w.hands.app), "Esc puts it away");
     hands::set_open(&mut s.w.hands.app, true);
@@ -391,7 +403,7 @@ fn another_provider_s_address_is_judged_before_its_key_is_sent_anywhere() {
     assert!(s.w.why_not("ai:setup:check").is_none());
     s.fake.has(|m| m.models = Some(Ok(vec!["deepseek-chat".into()])));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert_eq!(s.asked(), [format!("models {} {KEY} https://api.deepseek.com/v1", "compatible")]);
     // It is asked whether it can call tools, and says when it cannot.
     s.press("Try tool use");
@@ -415,7 +427,7 @@ fn another_provider_s_address_is_judged_before_its_key_is_sent_anywhere() {
     assert!(s.w.says("Yours, saved before"));
     s.w.click("ai:setup:mine:0");
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Next");
     s.finishes();
     let all = &s.w.hands.app.settings().ai.connections;
@@ -435,7 +447,7 @@ fn a_server_of_one_s_own_is_found_and_plain_http_stays_near() {
     s.until("Found the server, with no models loaded.");
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
     s.press("Find it");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Back");
     s.w.click("ai:setup:field:4");
     for _ in 0..80 {
@@ -546,7 +558,7 @@ fn a_key_where_its_own_tools_keep_it_is_offered_by_its_name() {
     s.nowhere(KEY);
     s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-1".into()])));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert_eq!(s.asked().last().expect("asked").split(' ').nth(2), Some(KEY));
 }
 
@@ -585,7 +597,7 @@ fn keys_that_can_never_be_opened_are_begun_anew_on_the_person_s_own_press_alone(
     s.fake.has(|m| m.models = Some(Ok(vec!["gpt-5".into()])));
     s.write(2, KEY);
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Next");
     s.press("Next");
     s.on("Ready");
@@ -648,7 +660,7 @@ fn needs_a_key() -> Setup {
     s.write(2, KEY);
     s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Next");
     s.press("Next");
     s.on("Ready");
@@ -721,7 +733,7 @@ fn what_it_can_do_is_shown_once_it_is_connected_and_not_when_its_key_cannot_be_k
         s.write(2, KEY);
         s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
         s.press("Try the key");
-        s.until("Choose a model");
+        s.until_on("Choose a model");
         s.press("Next");
         s.press("Next");
         s.on("Ready");
@@ -914,7 +926,7 @@ fn the_models_offered_are_the_ones_that_chat_and_one_is_recommended() {
     let models = ["paper-lamp-2", "gpt-5", "paper-lamp-3", "text-embedding-3-small"].map(String::from).to_vec();
     s.fake.has(|m| m.models = Some(Ok(models)));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     let offered = |s: &Setup| common::ai::called(&s.w, "ai:setup:model:").len();
     assert_eq!((offered(&s), times(&s, "Recommended")), (3, 1), "{:?}", s.w.said());
     assert!(s.w.mentions("How hard it thinks before answering."));
@@ -926,7 +938,7 @@ fn the_models_offered_are_the_ones_that_chat_and_one_is_recommended() {
     s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-image".into(), own, "claude-paper-1".into()])));
     s.write(2, KEY);
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert_eq!((offered(&s), times(&s, "Recommended")), (3, 1), "{:?}", s.w.said());
 }
 
@@ -989,7 +1001,7 @@ fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_addr
     assert!(s.w.says(own) && !s.w.has("ai:setup:field:2"), "{:?}", s.w.said());
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
     s.press("Find it");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert!(s.w.mentions("Mano needs a model that can call tools") && !s.w.mentions("How hard it thinks before"));
     s.press("Back");
     s.press("Back");
@@ -1011,7 +1023,7 @@ fn the_picker_of_a_model_offers_what_the_provider_lists() {
     s.write(2, KEY);
     s.fake.has(|m| m.models = Some(Ok(vec!["gpt-5".into()])));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Next");
     s.finishes();
     // Asked for with the connection's own key and at its provider's address, and what cannot talk is not offered.
@@ -1079,7 +1091,7 @@ fn a_key_is_pasted_with_ctrl_v_in_every_field_that_takes_one_as_dots_and_with_no
     s.nowhere(KEY);
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert_eq!(s.asked().last().expect("asked").split(' ').nth(2), Some(KEY));
     let mut s = Setup::desk();
     hands::open_settings(&mut s.w.hands.app);
@@ -1169,7 +1181,7 @@ fn what_a_check_finds_is_of_what_stood_in_the_fields_as_it_was_asked() {
     }
     let mut s = trying();
     s.after_all();
-    s.until("Choose a model");
+    s.until_on("Choose a model");
 }
 
 #[test]
@@ -1182,7 +1194,7 @@ fn a_key_given_for_one_host_is_let_go_and_said_when_the_address_is_another_s() {
         s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
         if tried {
             s.press("Try the key");
-            s.until("Choose a model");
+            s.until_on("Choose a model");
             s.press("Back");
         }
         s
@@ -1263,7 +1275,7 @@ fn a_key_shown_is_dots_again_once_its_step_is_left() {
     assert_eq!(times(&s, "Hide"), hides + 1);
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Back");
     s.write(2, KEY);
     assert_eq!(times(&s, "Hide"), hides);
@@ -1297,7 +1309,7 @@ fn a_service_set_up_again_keeps_the_limit_and_the_advisor_its_connection_had_and
     s.write(2, KEY);
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
     s.press("Try the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Next");
     s.finishes();
     let ai = &s.w.hands.app.settings().ai;
