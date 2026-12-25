@@ -101,3 +101,9 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - The guide `docs/help/from-nothing.md`, at `c9be2f3b9` on `usability/practice`: **yes**, walked by its own words in the Rust app, at a desk and on a phone's window. Told: a Ritual monster is light blue and counts towards the 40.
 - `release-prep/installs`' `e952372c1`, `05a047ff7` and `cd3c097fa`, a damaged duel in play set aside: **yes** to each. `coverage` is red on that branch by an older `STORE_MARK`.
 - The checkouts that share this one's `rust/target` fill the disk after some sixty test programs: run `neue-pages`' tests twenty at a time, and delete the programs between.
+- Usability's B980 to B984: **yes** (`28579993f`, `983f88705`, `042fb1b20`, `bf8611659`, `2b9c61825`, `ecfe172e5`, `9027e88ff`). B983 left `fixtures/tools/edits.json` behind, which I did not run: its builder sends new commits.
+- `rust-work/r67c`'s B843: **yes**, with the row left open for the dialogs that scroll themselves (Present's card picker, the replay library).
+- `hunt/duel`'s `7e107c188` and `371e1da12`: **yes**, but for B149, taken from `rust-work/r64b`. The wrong ports of `train-loop` were not run to the end.
+- Kotlin's tests that failed now and then: `PresentOpsTest` (no print is waited for until the pictures are agreed to), `DeckGoneTest` (a web made before the webs were read was put away), `WindowHandoverTest`
+  (eight frames were over before the change was told). Mended in the tests, `bfd7494d4`, `0640e7365` and the commit before this note. The app has the second one too, in its first moment: `Webs.load` and `Prep.load`.
+- **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
