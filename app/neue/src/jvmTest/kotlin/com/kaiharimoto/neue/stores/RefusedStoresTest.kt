@@ -42,7 +42,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -67,10 +69,12 @@ class RefusedStoresTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val dir: File = Files.createTempDirectory("refused").toFile()
     private val place = WholeFiles.place
+    private val pause = WholeFiles.pause.also { WholeFiles.pause = {} }
 
     @AfterTest
     fun finish() {
         WholeFiles.place = place
+        WholeFiles.pause = pause
         scope.cancel()
         dir.deleteRecursively()
     }
@@ -114,6 +118,22 @@ class RefusedStoresTest {
             file.parentFile.list().orEmpty().any { it.endsWith(".tmp") } -> "a half-written one is left"
             else -> null
         }
+    }
+
+    /** B1085: a review whose book was refused stood as running for good, and no other could begin. */
+    @Test
+    fun aReviewThatCannotBeKeptIsOnTheScreenAndTheNextCanBegin() = runBlocking {
+        val h = TestHolders.make(scope)
+        WholeFiles.place = { _, to -> throw IOException("${to.name} is held") }
+        h.reviews.start("kept-nowhere", EveryStore.game("kept-nowhere", 9).record("", saved = Samples.AT))
+        withTimeout(60_000) { while (h.reviews.running != null) delay(20) }
+        assertTrue("could not be kept" in h.reviews.problem.orEmpty(), h.reviews.problem)
+        assertTrue("kept-nowhere" in h.reviews.books, "what it came to is there")
+        WholeFiles.place = place
+        h.reviews.start("kept", EveryStore.game("kept", 9).record("", saved = Samples.AT))
+        withTimeout(60_000) { while (h.reviews.running != null) delay(20) }
+        assertEquals(null, h.reviews.problem)
+        assertTrue(File(Platform.dataDir, "duel/coach/kept.json").isFile)
     }
 
     @Test

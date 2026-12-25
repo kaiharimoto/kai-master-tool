@@ -98,4 +98,23 @@ class WholeFilesTest {
         assertEquals("""{"n":2}""", prev.readText())
         assertFalse(state.exists())
     }
+
+    @Test
+    fun whatTookHoursIsTriedAgainWhereItIsHeldAndNotWhereTheDiskIsFull() {
+        val pause = WholeFiles.pause
+        var waits = 0
+        WholeFiles.pause = { waits++ }
+        try {
+            WholeFiles.place = { from, to -> if (waits < 5) throw IOException("held") else was(from, to) }
+            insist { file.writeWhole("new") }
+            assertEquals(5 to "new", waits to file.readText())
+            WholeFiles.place = { _, _ -> throw IOException("held") }
+            assertFailsWith<NotReplaced> { insist(tries = 3) { file.writeWhole("newer") } }
+            assertEquals(7, waits)
+            assertFailsWith<IOException> { insist { throw IOException("no space left") } }
+            assertEquals(7, waits)
+        } finally {
+            WholeFiles.pause = pause
+        }
+    }
 }

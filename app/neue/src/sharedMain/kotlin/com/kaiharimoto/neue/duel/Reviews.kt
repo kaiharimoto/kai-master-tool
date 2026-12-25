@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.duel.coach.ReviewCodec
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import com.kaiharimoto.mastertool.core.duel.search.SearchWords
 import com.kaiharimoto.mastertool.core.duel.search.TurnLine
+import com.kaiharimoto.mastertool.core.files.insist
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
@@ -129,8 +130,9 @@ class Reviews internal constructor(private val h: NeueHolders) {
                     id, record.header.id, version.name, strength.label, System.currentTimeMillis(), record.header.created,
                     judged.toList(), complete = !stopped && judged.size == decisions.size, steps = n, print = DuelCodec.print(record),
                 ).under(prior, priorDay)
-                withContext(Dispatchers.IO + NonCancellable) { write(book) }
                 books = books + (id to book)
+                val unkept = withContext(Dispatchers.IO + NonCancellable) { runCatching { insist { write(book) } }.exceptionOrNull() }
+                if (unkept != null) problem = "The review could not be kept, and is here until the app closes: ${unkept.message ?: unkept::class.simpleName}"
                 running = null
                 progress = null
             }

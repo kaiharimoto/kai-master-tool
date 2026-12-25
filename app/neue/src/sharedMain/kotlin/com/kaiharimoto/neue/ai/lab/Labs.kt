@@ -36,6 +36,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.insist
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -352,13 +353,14 @@ class Labs(
 
     /** The run's record, transcript and measures written; the day's spend counted. */
     private suspend fun finish(run: LabRun, dir: String, plan: TrialPlan, snap: LabSnapshot, record: RunRecord) = withContext(Dispatchers.IO) {
-        write("$dir/run.json", json.encodeToString(RunRecord.serializer(), record))
-        write("$dir/transcript.json", json.encodeToString(ListSerializer(ChatTurn.serializer()), run.turns.toList()))
+        // What it cost first: whatever is refused after it, the money is counted.
+        insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), record.usage, record.cents))) }
+        insist { write("$dir/run.json", json.encodeToString(RunRecord.serializer(), record)) }
+        insist { write("$dir/transcript.json", json.encodeToString(ListSerializer(ChatTurn.serializer()), run.turns.toList())) }
         val book = runCatching { run.host.book }.getOrNull() ?: GuideBook(snap.deckName)
-        if (!file("$dir/book.json").isFile) write("$dir/book.json", GuideBook.write(book))
+        if (!file("$dir/book.json").isFile) insist { write("$dir/book.json", GuideBook.write(book)) }
         val m = measures(plan, snap, record, LabStart.own(startOf(snap), book), run.turns.toList(), runCatching { run.host.notes }.getOrDefault(snap.notes))
-        write("$dir/measures.json", json.encodeToString(GuideMeasures.serializer(), m))
-        write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), record.usage, record.cents)))
+        insist { write("$dir/measures.json", json.encodeToString(GuideMeasures.serializer(), m)) }
     }
 
     private fun measures(plan: TrialPlan, snap: LabSnapshot, record: RunRecord, book: GuideBook, turns: List<ChatTurn>, notes: String): GuideMeasures {

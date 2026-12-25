@@ -284,11 +284,18 @@ class TakeLibrary(private val presentDir: File) {
             is RenderResult.Done -> {
                 val dir = folderOf(task.take)
                 val named = File(dir, TakePaths.fileName(task.take.name, result.file.extension))
-                withContext(Dispatchers.IO) {
+                val unkept = withContext(Dispatchers.IO) {
                     val before = video(task.take)
-                    if (result.file != named) WholeFiles.place(result.file, named)
-                    // The video rendered before goes, now that the new one is there: a take keeps one.
-                    before?.takeIf { it != named }?.delete()
+                    // The video rendered before goes once the new one is there: a take keeps one.
+                    runCatching { if (result.file != named) WholeFiles.place(result.file, named) }
+                        .onSuccess { before?.takeIf { it != named }?.delete() }
+                        .onFailure { result.file.delete() }
+                        .exceptionOrNull()
+                }
+                if (unkept != null) {
+                    h.neue.note = Note("${task.take.name} could not be rendered: ${unkept.message}", lastsMs = 12_000)
+                    rendering = null
+                    return
                 }
                 val done = task.take.copy(rendered = named.name, renderedCodec = result.codec, renderedAt = System.currentTimeMillis())
                 write(done)

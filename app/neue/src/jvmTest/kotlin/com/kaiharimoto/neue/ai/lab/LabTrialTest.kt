@@ -28,6 +28,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
@@ -407,5 +408,32 @@ class LabTrialTest {
         // Never on a deck changed since the trial.
         h.deps.deckRepository.save(deckId, "Lab deck", Deck(List(3) { pot } + List(3) { raigeki } + List(33) { ash } + listOf(pot), emptyList(), List(3) { ash }))
         assertTrue(labs.keepDraft(plan.id, second, labs.adoptable(plan.id, second).single().id)!!.contains("deck changed"))
+    }
+
+    /** B1085: what a run cost was written last, so a file refused before it left the money out of the day. */
+    @Test
+    fun whatARunCostIsCountedWhateverElseIsRefused() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""")
+        val plan = withContext(Dispatchers.Main) {
+            labs.make(TrialPlan("cost-1", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A"))
+        }.getOrThrow()
+        val (place, pause) = WholeFiles.place to WholeFiles.pause
+        var tries = 0
+        WholeFiles.pause = {}
+        WholeFiles.place = { from, to -> if (to.name == "transcript.json") { tries++; throw java.io.IOException("held") } else place(from, to) }
+        try {
+            assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
+            withTimeout(60_000) { while (!labs.atRest) delay(50) }
+        } finally {
+            WholeFiles.place = place
+            WholeFiles.pause = pause
+        }
+        assertEquals(30, tries, "it is tried again, and then the trial ends")
+        assertTrue(labs.day().tokens > 0, "${labs.day()}")
     }
 }

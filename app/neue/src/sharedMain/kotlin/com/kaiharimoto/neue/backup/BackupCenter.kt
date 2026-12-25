@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.backup
 
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.core.files.NotReplaced
 import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
@@ -215,6 +216,13 @@ class BackupCenter(private val h: NeueHolders) {
             val restoredCampaigns = LinkedHashSet<String>()
             var unnamed = 0
             val folded = mutableListOf<String>()
+            val held = mutableListOf<String>()
+            // One another program has open stays as it is here, and the rest comes back (B1085).
+            suspend fun put(target: File, data: ByteArray) = try {
+                this@BackupCenter.put(target, data)
+            } catch (e: NotReplaced) {
+                held += target.relativeTo(Platform.dataDir).invariantSeparatorsPath
+            }
             val names = names()
             entries.forEach { (name, data) ->
                 val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
@@ -297,7 +305,12 @@ class BackupCenter(private val h: NeueHolders) {
                     1 -> ". “${folded[0]}” was left out: a file here differs from it only in capitals"
                     else -> ". ${folded.size} files were left out, each differing from one here only in capitals: ${folded.take(3).joinToString()}" + if (folded.size > 3) " and ${folded.size - 3} more" else ""
                 }
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$stays$connect")
+                val open = when (held.size) {
+                    0 -> ""
+                    1 -> ". “${held[0]}” could not be replaced, and is as it was: another program may have it open"
+                    else -> ". ${held.size} files could not be replaced, and are as they were: ${held.take(3).joinToString()}" + if (held.size > 3) " and ${held.size - 3} more" else ""
+                }
+                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$open$stays$connect")
             }
         } catch (e: Exception) {
             h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")

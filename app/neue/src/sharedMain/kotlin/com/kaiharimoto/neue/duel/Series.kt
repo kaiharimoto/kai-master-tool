@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.duel.match.series.SeriesRun
 import com.kaiharimoto.mastertool.core.duel.match.series.SeriesRunner
 import com.kaiharimoto.mastertool.core.duel.search.Prior
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
+import com.kaiharimoto.mastertool.core.files.insist
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.siding.SidePlan
@@ -180,7 +181,7 @@ class Series internal constructor(private val h: NeueHolders) {
                         },
                         isExtra = isExtra, workers = workers, stop = { stopping },
                     ) { kept ->
-                        withContext(Dispatchers.IO) { write(kept) }
+                        withContext(Dispatchers.IO) { insist { write(kept) } }
                         withContext(Dispatchers.Main) { runs = runs + (kept.id to kept) }
                     }
                 }

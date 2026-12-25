@@ -884,7 +884,8 @@ class LoungeHost(
         val f = deckFile(me, id) ?: return
         // Only kai's own saves name a library deck; a deck edited here keeps the one it came from.
         val library = w.library?.takeIf { me == HOST } ?: readDeck(me, id)?.library
-        f.writeWhole(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library)))
+        runCatching { f.writeWhole(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library))) }
+            .onFailure { s.send(LoungeWire.Refused("The deck could not be kept: ${it.message}")); return }
         told.remove(f)
         s.send(LoungeWire.DeckList(deckList(me), rulesWords()))
         s.send(LoungeWire.Deck(id, LoungeDecks.name(w.name), f.readText().let { json.decodeFromString(LoungeDecks.Kept.serializer(), it).text }))

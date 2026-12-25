@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
@@ -597,5 +598,43 @@ class BackupRoundTripTest {
         assertEquals("Good", runBlocking { h.deps.deckRepository.byId("g1") }?.entry?.name)
         assertTrue(said(newer, good, "decks/n2.json" to "{}").endsWith(". 2 of its decks could not be read, and were left out"), h.neue.note?.message)
         b.list().forEach { it.file.delete() }
+    }
+
+    /** B1085: a file another program has open stopped the restore there: nothing after it came back, nor the settings. */
+    @Test
+    fun aFileThatCannotBeReplacedStaysAndTheRestComesBack() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "held-" + UUID.randomUUID()
+        val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+        fun file(name: String) = File(Platform.dataDir, "world/$id/files/$name")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+            fun add(name: String, text: String) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.encodeToByteArray()); out.closeEntry() }
+            listOf("a.js", "b.js", "c.js").forEach { add("world/$id/files/$it", "from the backup") }
+            add(BackupManifest.NAME, """{"version":"1.0.69","at":1760000000000,"reason":"By hand","decks":0}""")
+        }
+        file("a.js").apply { parentFile.mkdirs() }.writeText("here")
+        val place = WholeFiles.place
+        val held = mutableSetOf("a.js")
+        WholeFiles.place = { from, to -> if (to.name in held) throw java.io.IOException("held") else place(from, to) }
+        try {
+            for (said in listOf(
+                "“world/$id/files/a.js” could not be replaced, and is as it was: another program may have it open",
+                "2 files could not be replaced, and are as they were: world/$id/files/a.js, world/$id/files/b.js",
+            )) {
+                h.neue.note = null
+                b.restore(BackupCenter.Entry(zip, BackupManifest()))
+                waitFor("the backup was restored") { b.working == null && h.neue.note != null }
+                val note = assertNotNull(h.neue.note).message
+                assertTrue(note.startsWith("Restored 0 decks") && said in note, note)
+                assertEquals(listOf("here", "from the backup"), listOf(file("a.js").readText(), file("c.js").readText()))
+                held += "b.js"
+            }
+        } finally {
+            WholeFiles.place = place
+        }
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        zip.delete()
     }
 }

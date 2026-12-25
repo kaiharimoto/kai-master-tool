@@ -18,6 +18,10 @@ object WholeFiles {
     @Volatile
     var place: (File, File) -> Unit = { from, to -> inItsPlace(from, to) }
 
+    /** Between two tries of [insist]: a test's own where it must not wait. */
+    @Volatile
+    var pause: () -> Unit = { Thread.sleep(1_000) }
+
     private val turns = Array(64) { Any() }
 
     /** The turn of [file]'s writers: two at once share the name of the half-written one. */
@@ -72,6 +76,21 @@ fun File.writeWhole(bytes: ByteArray) {
             if (half.isFile) half.delete()
         }
     }
+}
+
+/**
+ * [write], tried again for half a minute where another program holds the file: for work that took hours or money, which must not end
+ * at one refusal. Any other fault, a full disk among them, is thrown at once. Never on the window's thread.
+ */
+fun insist(tries: Int = 30, write: () -> Unit) {
+    repeat(tries - 1) {
+        try {
+            return write()
+        } catch (e: NotReplaced) {
+            WholeFiles.pause()
+        }
+    }
+    write()
 }
 
 /** [text] in this file whole, as the bytes are. */

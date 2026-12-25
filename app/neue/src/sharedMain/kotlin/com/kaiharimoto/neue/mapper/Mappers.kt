@@ -597,7 +597,8 @@ class Mappers(private val effectsDir: File) {
                         if (held == null || side.unreadable.isNotEmpty()) side else side.copy(library = held.merged(side.library))
                     }
                     merged.forEach { (first, side) ->
-                        if (side.library != read.getValue(first).library) atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode())
+                        // Not kept, it is on the page all the same, and goes in with the next run.
+                        if (side.library != read.getValue(first).library) runCatching { atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode()) }
                     }
                     Triple(merged, readPresets(id), readSuite(id))
                 }
