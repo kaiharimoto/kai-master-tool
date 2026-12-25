@@ -405,7 +405,8 @@ fn a_cards_art_alone_covers_the_window_whatever_its_shape() {
         // It stands in the other look, on that look's paper.
         let paper = tokens().colors(Look::Dark, false).paper;
         let pixels = surface.peek_pixels().expect("its pixels");
-        let points = (1..10).flat_map(|i| (1..10).map(move |j| (wide * i / 10, high * j / 10)));
+        // Under the controls in the corner, which stand on paper.
+        let points = (1..10).flat_map(|i| (2..10).map(move |j| (wide * i / 10, high * j / 10)));
         let bare: Vec<_> = points.filter(|at| pixels.get_color(*at) == paper).collect();
         assert_eq!(bare, Vec::new(), "nothing of the card there, of {wide} by {high}");
     }
