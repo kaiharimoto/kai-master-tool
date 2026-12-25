@@ -374,12 +374,19 @@ fn lessons_are_offered_only_where_they_are_ais_and_may_be_read() {
 
 #[test]
 fn a_phone_has_room_for_all_of_it() {
-    let judged = one(6, 1, "person", "BLUNDER", "");
-    let mut t = reviewed(Form::Phone { tall: true }, (1080, 2400), 2.625, &judged, 0);
-    t.duels(|d, _| d.seek(7));
-    for (press, at) in t.window.hands.page.presses() {
-        if press.name.starts_with("duel:replay:") {
-            assert!(at[2] <= 1080.5 && at[2] > at[0] + 1.0, "{} {at:?}", press.name);
+    // 411 and 360 dp, the letters their own size and a third larger; Teach Ai is there with what Ai did wrong.
+    for (wide, letters) in [(1_080, 1.0), (1_080, 1.3), (945, 1.0), (945, 1.3)] {
+        let mut t = reviewed(Form::Phone { tall: true }, (wide, 2400), 2.625, &of_ais(), 0);
+        t.duels(|d, app| {
+            app.font_scale = letters;
+            d.seek(7);
+        });
+        let presses = t.window.hands.page.presses();
+        let bar: Vec<_> = presses.iter().filter(|(p, _)| p.name.starts_with("duel:replay:")).collect();
+        assert!(bar.iter().any(|(p, _)| p.name == "duel:replay:solve") && bar.len() > 10, "{}", bar.len());
+        for (press, at) in bar {
+            let room = at[2] <= wide as f32 + 0.5 && at[2] - at[0] > 40.0;
+            assert!(room, "{wide}, letters {letters}: {} {at:?}", press.name);
         }
     }
 }
