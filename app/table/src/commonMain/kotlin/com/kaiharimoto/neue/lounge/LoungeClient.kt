@@ -136,11 +136,13 @@ class LoungeClient(
             if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() } }
             return
         }
-        if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) return
+        if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) { tableNet?.again(); return }
         val net = LoungeTableNet(duels, w.seat, send, { asksFirst }) { me?.let { room?.absent(it) }?.takeIf { !over } }
         net.peer = room?.name
         tableNet = net
         duels.network = net
+        // A pile left open was another table's.
+        duels.strip = null
         // Your own seat at the bottom; a watcher starts with the room's first seat there, and can turn the table.
         duels.bottom = w.seat ?: 0
     }

@@ -22,6 +22,9 @@ import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.SeatState
 import com.kaiharimoto.mastertool.core.duel.ViewCard
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.nameOf
+import com.kaiharimoto.mastertool.core.duel.record.DuelResults
+import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
@@ -81,17 +84,58 @@ object DuelHost {
         return text.substring(0, end)
     }
 
-    /** [actions] with every ref turned into a uid, or the reason one could not be. */
-    fun resolve(s: DuelState, seat: Int, secret: Long, actions: List<DuelAction>): Pair<List<DuelAction>?, String?> {
+    private const val NOT_THERE = "That card is no longer in the deck"
+
+    /** Why a card is not used where it lies in an open Deck: shown there, its place would be told. */
+    const val TAKE_IT_OUT = "Take that card out of your Deck first"
+
+    /**
+     * What is in [seat]'s own Deck, for them alone while it lies open on their screen ([Wire.Look]): its cards by name, and of
+     * one name by passcode, so nothing of its order is in it. Empty before anybody has chosen who goes first, when what is
+     * missing would tell their hand, and once the duel is over.
+     */
+    fun deck(s: DuelState, seat: Int, catalog: DuelCatalog): List<Int> {
+        if (s.beforeTurnOne || DuelResults.ending(s) != null) return emptyList()
+        val cards = s.seats.getOrNull(seat)?.deck.orEmpty().map(s.cards::getValue)
+        return cards.map { catalog.nameOf(it) to it.code }.sortedWith(compareBy({ it.first }, { it.second })).map { it.second }
+    }
+
+    /**
+     * Whether taking a card out of [seat]'s Deck would show whether it lay over or under one whose place somebody knows: one
+     * with unknown cards on both sides.
+     */
+    private fun tellsPlaces(s: DuelState, seat: Int): Boolean {
+        val known = s.seats[seat].deck.map { !s.seen[it].isNullOrEmpty() }
+        val first = known.indexOf(false)
+        return first >= 0 && known.subList(first, known.lastIndexOf(false)).any { it }
+    }
+
+    /**
+     * [actions] with every ref turned into a uid, or the reason one could not be. [deck]: what the guest was told is in its Deck
+     * ([Wire.Intent.deck]), when it lies open there. A card named out of it is any copy of it, the host's to choose: one nobody
+     * knows the place of first, then the lowest uid, so which it was says nothing of where it lay.
+     */
+    fun resolve(s: DuelState, seat: Int, secret: Long, actions: List<DuelAction>, deck: List<Int>? = null): Pair<List<DuelAction>?, String?> {
         if (actions.size > MAX_ACTIONS) return null to "That is too many moves at once: at most $MAX_ACTIONS"
         val byVeil: Map<Int, Int> by lazy {
             s.cards.keys.associateBy { uid -> DuelView.veil(secret, uid, s.epoch[uid] ?: 0) }
         }
         var problem: String? = null
+        val named = LinkedHashMap<Int, Int>()
+        /** The copy a [DuelMirror.nameRef] stands for, taken out of the Deck by the first Move of it. */
+        fun take(ref: Int) {
+            val (of, i) = DuelMirror.nameOf(ref) ?: return
+            if (deck == null || problem != null || ref in named) return
+            val code = deck.getOrNull(i)?.takeIf { of == seat }
+            val held = s.seats.getOrNull(seat)?.deck.orEmpty().filter { it !in named.values && s.cards.getValue(it).code == code }
+            val copy = held.minWithOrNull(compareBy({ !s.seen[it].isNullOrEmpty() }, { it }))
+            if (copy == null) problem = NOT_THERE else named[ref] = copy
+        }
         fun uid(ref: Int): Int {
             if (problem != null) return ref
+            if (deck != null && DuelMirror.nameOf(ref) != null) return named[ref] ?: ref.also { problem = TAKE_IT_OUT }
             DuelMirror.deckOf(ref)?.let { (deckSeat, i) ->
-                return s.seats.getOrNull(deckSeat)?.deck?.getOrNull(i) ?: ref.also { problem = "That card is no longer in the deck" }
+                return s.seats.getOrNull(deckSeat)?.deck?.getOrNull(i) ?: ref.also { problem = NOT_THERE }
             }
             if (ref > 0) {
                 if (ref !in s.cards) { problem = "No such card"; return ref }
@@ -117,7 +161,7 @@ object DuelHost {
         var active = s.active
         val out = actions.map { a ->
             when (a) {
-                is DuelAction.Move -> a.copy(uid = uid(a.uid), to = place(a.to), how = a.how?.let(::clip)).also { m -> DuelReach.refusal(s, seat, m)?.let(::refuse) }
+                is DuelAction.Move -> a.also { take(it.uid) }.copy(uid = uid(a.uid), to = place(a.to), how = a.how?.let(::clip)).also { m -> DuelReach.refusal(s, seat, m)?.let(::refuse) }
                 is DuelAction.Position -> a.copy(uid = uid(a.uid)).also { p -> DuelReach.refusal(s, seat, p)?.let(::refuse) }
                 is DuelAction.Counter -> a.copy(uid = uid(a.uid), kind = clip(a.kind))
                 is DuelAction.ChainAdd -> a.copy(seat = seat, uid = a.uid?.let(::uid), note = clip(a.note), targets = refs(a.targets)).also { c -> DuelReach.refusal(s, seat, c)?.let(::refuse) }
@@ -167,7 +211,8 @@ object DuelHost {
                 else -> a
             }
         }
-        return if (problem != null) null to problem else out to null
+        if (problem != null) return null to problem
+        return (if (named.isNotEmpty() && tellsPlaces(s, seat)) listOf(DuelAction.Shuffle(seat, PileKind.DECK)) + out else out) to null
     }
 
     /** What a move is refused with that was made for a table which has moved on since. */
@@ -264,14 +309,15 @@ object DuelHost {
         }
     }
 
-    /** Everything a guest at [seat] is sent after a change: its view, the new lines, whose answer is awaited. */
-    fun update(game: DuelGame, seat: Int, from: Int, secret: Long, catalog: DuelCatalog, takeBackFrom: Int? = null, folds: DuelFolds<*>? = null): Wire.Update =
+    /** Everything a guest at [seat] is sent after a change: its view, the new lines, whose answer is awaited; its own Deck by name while it lies [open]. */
+    fun update(game: DuelGame, seat: Int, from: Int, secret: Long, catalog: DuelCatalog, takeBackFrom: Int? = null, folds: DuelFolds<*>? = null, open: Boolean = false): Wire.Update =
         Wire.Update(
             cursor = game.cursor,
             view = DuelView.of(game.state, seat, secret),
             lines = lines(game, from, seat, catalog, folds),
             waitingFor = game.state.window?.responder,
             takeBackFrom = takeBackFrom,
+            deck = if (open) deck(game.state, seat, catalog) else null,
         )
 
     /** The longest name a guest's Hello gives itself or its deck: both are kept in the duel's header, and its replay. */
@@ -311,6 +357,28 @@ object DuelMirror {
         return n / DECK_SPAN to n % DECK_SPAN
     }
 
+    /** Where in a deck's refs those that name a card by [Wire.Update.deck] begin: past the places of any deck. */
+    private const val NAMED = 50_000
+
+    /** A card of [seat]'s open Deck, the [index]-th of those it was told are in it: which card it is, and not where. */
+    fun nameRef(seat: Int, index: Int): Int = deckRef(seat, NAMED + index)
+
+    fun nameOf(ref: Int): Pair<Int, Int>? = deckOf(ref)?.takeIf { it.second >= NAMED }?.let { (seat, n) -> seat to n - NAMED }
+
+    /** What is said of the top of a Deck that lies open: its cards are in the order of their names there. */
+    const val OPEN = "Shut your Deck first: it lies open by name, and what is on top is not shown"
+
+    /**
+     * Whether a line read at the mirror ([p]) asks what is in [seat]'s own Deck: it names a card that is not to be found, or
+     * takes one by name to the hand, which a Deck is searched for before the rest of the table.
+     */
+    fun asksOfDeck(p: DuelCommand.Parsed, seat: Int): Boolean = when (p) {
+        is DuelCommand.Parsed.Problem -> p.text.startsWith(DuelCommand.NO_CARD)
+        is DuelCommand.Parsed.Actions -> p.actions.any { it is DuelAction.Move && it.uid in p.named && it.to.let { to -> to is Place.Pile && to.seat == seat && to.kind == PileKind.HAND } }
+        is DuelCommand.Parsed.Many -> p.parts.any { asksOfDeck(it, seat) }
+        else -> false
+    }
+
     /** Why [v] is no table to draw, or null for one that is: it has two seats, and no more on it than a duel has. */
     fun refusal(v: DuelView): String? {
         val whole = v.seats.size == 2 && v.seats.all { it.deck >= 0 && it.deckKnown.size <= it.deck } && things(v) <= MOST
@@ -328,7 +396,8 @@ object DuelMirror {
             v.chance.size + v.thinking.size
     }
 
-    fun state(v: DuelView, names: List<String> = emptyList()): DuelState {
+    /** [deck]: what is in the viewer's own Deck ([Wire.Update.deck]), which then lies in that order, each by its [nameRef]. */
+    fun state(v: DuelView, names: List<String> = emptyList(), deck: List<Int>? = null): DuelState {
         val cards = HashMap<Int, CardInst>()
         val seen = HashMap<Int, Set<Int>>()
         val viewer = v.viewer
@@ -340,7 +409,10 @@ object DuelMirror {
         }
         val seats = v.seats.mapIndexed { i, sv ->
             val hiddenHand = viewer != null && viewer != i
-            val deck = List(sv.deck) { k ->
+            val open = deck?.takeIf { viewer == i && it.size == sv.deck }
+            val cardsOfDeck = open?.mapIndexed { k, code ->
+                nameRef(i, k).also { cards[it] = CardInst(it, code, i, i, CardPosition.FACE_DOWN_DEF) }
+            } ?: List(sv.deck) { k ->
                 val known = sv.deckKnown[k]
                 if (known != null) add(known, inHidden = true)
                 else deckRef(i, k).also { cards[it] = CardInst(it, 0, i, i, CardPosition.FACE_DOWN_DEF) }
@@ -349,7 +421,7 @@ object DuelMirror {
                 name = sv.name.ifBlank { names.getOrElse(i) { "" } },
                 lp = sv.lp,
                 hand = sv.hand.map { add(it, inHidden = hiddenHand) },
-                deck = deck,
+                deck = cardsOfDeck,
                 extra = sv.extra.map { add(it, inHidden = viewer != null && viewer != i) },
                 gy = sv.gy.map { add(it) },
                 banished = sv.banished.map { add(it, inHidden = !it.pos.faceUp && viewer != i) },
@@ -382,6 +454,6 @@ object DuelMirror {
     }
 
     /** A guest's game to draw: the mirror, with no log of its own (the host keeps the log). */
-    fun game(v: DuelView, header: DuelHeader): DuelGame =
-        DuelGame(header, emptyList(), 0, state(v), 0)
+    fun game(v: DuelView, header: DuelHeader, deck: List<Int>? = null): DuelGame =
+        DuelGame(header, emptyList(), 0, state(v, deck = deck), 0)
 }

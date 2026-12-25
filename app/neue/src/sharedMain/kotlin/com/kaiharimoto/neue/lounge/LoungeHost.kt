@@ -99,6 +99,8 @@ class LoungeHost(
     private val sentTo = HashMap<String, Int>()
     /** The last move each member asked for that was answered, on the table they are at. */
     private val heard = HashMap<String, Int>()
+    /** Whoever has their own Deck open on their screen: the duel and the seat it is open at, and nothing at any other. */
+    private val looks = HashMap<String, Pair<String, Int>>()
     private val dirty = HashSet<String>()
     private var members: List<KeptMember> = emptyList()
     /** Who has no connection any more, and since when: after [AWAY_MS] they leave, and their place and name are free. */
@@ -506,7 +508,7 @@ class LoungeHost(
         val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "Sit down to play"))); return }
         val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "No duel is on at this table yet: both players get ready"))); return }
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
-        if (room.id in aiMoving && w !is Wire.SetWindows) { s.send(LoungeWire.Table(Wire.Refused(asked, "A moment: ${ai()?.name ?: "Ai"} is moving"))); return }
+        if (room.id in aiMoving && w !is Wire.SetWindows && w !is Wire.Look) { s.send(LoungeWire.Table(Wire.Refused(asked, "A moment: ${ai()?.name ?: "Ai"} is moving"))); return }
         when (w) {
             is Wire.Intent -> {
                 val made = t.intent(seat, w, now(), Provenance(by = Provenance.GUEST), catalog())
@@ -525,6 +527,7 @@ class LoungeHost(
                 made.refused?.let { why -> askerMember?.let { sessions[it] }?.send(LoungeWire.Table(Wire.Refused(0, why))) }
             }
             is Wire.SetWindows -> tables[room.id] = t.setWindows(seat, w.windows)
+            is Wire.Look -> if (w.open) looks[me] = t.game.header.id to seat else looks.remove(me)
             else -> return
         }
         dirty += room.id
@@ -821,6 +824,7 @@ class LoungeHost(
                 s.send(LoungeWire.Chat(room?.id, chats[room?.id.orEmpty()]?.toList().orEmpty()))
                 sentTo.remove(m.id)
                 heard.remove(m.id)
+                looks.remove(m.id)
                 room?.id?.let { dirty += it }
             }
         }
@@ -834,7 +838,7 @@ class LoungeHost(
             lounge.members.filter { it.room == roomId && it.online }.forEach { m ->
                 val s = sessions[m.id] ?: return@forEach
                 val viewer = room.seated(m.id)?.let { Viewer.Seat(it) } ?: Viewer.Watcher(room.publicOnly)
-                s.send(LoungeWire.Table(t.update(viewer, sentTo[m.id] ?: 0, catalog()).copy(heard = heard[m.id] ?: 0)))
+                s.send(LoungeWire.Table(t.update(viewer, sentTo[m.id] ?: 0, catalog(), open = looks[m.id].let { it != null && it == room.seated(m.id)?.let { seat -> t.game.header.id to seat } }).copy(heard = heard[m.id] ?: 0)))
                 sentTo[m.id] = t.game.cursor
             }
         }
