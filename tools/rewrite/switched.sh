@@ -120,6 +120,11 @@ cut(RUST, "name: Rust rewrite\n", "# The two path lists are one list", """name: 
 text = Path(RUST).read_text()
 text = text.replace("      # Kotlin is the reference, and the port's tests read its files all over the app: a change to any of it runs the comparison.\n      - 'app/**'\n", "")
 text = text.replace("      - 'tools/shoot.sh'\n", "")
+text = text.replace(": the job below waits for Kotlin's answers, three quarters of an hour.", ".")
+text = text.replace("""      # The port against the fresh copy from this commit's Kotlin, which must also be the committed fixtures; then
+      # the comparison against changed answers, which it must notice every time.
+""", """      # Every kept answer, and then the comparison itself against changed answers, which it must notice every time.
+""")
 Path(RUST).write_text(text.rstrip("\n") + "\n\n" + JOBS)
 Path(".github/pull_request_template.md").write_text(TEMPLATE)
 
@@ -148,7 +153,7 @@ for page in sorted(Path(START, "areas").iterdir()):
 text = Path("CLAUDE.md").read_text()
 Path("CLAUDE.md").write_text(text.replace("](areas/", "](docs/areas/"))
 for page in Path("docs/areas").iterdir():
-    page.write_text(page.read_text().replace("](../CLAUDE.md", "](../../CLAUDE.md"))
+    page.write_text(page.read_text().replace("](../CLAUDE.md", "](../../CLAUDE.md").replace("](../../../", "](../"))
 for page in Path(START).glob("*.md"):
     page.write_text(page.read_text().replace("](CLAUDE.md", "](../../../CLAUDE.md").replace("](areas/", "](../../areas/"))
 git("add", "-A")
