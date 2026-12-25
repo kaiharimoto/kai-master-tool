@@ -4,6 +4,7 @@ use super::Mutant;
 
 const HELLO: &str = "crates/neue-core/src/duel/net/hello_gate.rs";
 const HOST: &str = "crates/neue-core/src/duel/net/duel_host.rs";
+const ASKED: &str = "crates/neue-core/src/duel/net/asked.rs";
 const KEEP: &str = "crates/neue-core/src/duel/net/net_replay.rs";
 const MIRROR: &str = "crates/neue-core/src/duel/net/duel_mirror.rs";
 const PAIR: &str = "crates/neue-core/src/duel/net/pair_code.rs";
@@ -477,6 +478,48 @@ pub const MUTANTS: &[Mutant] = &[
         from: "A::Concede(action::Concede { seat })",
         to: "A::Concede(action::Concede { seat: 0 })",
         what: "a duel conceded for the host",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "w.responder == seat && w.entry >= seen",
+        to: "w.responder == seat && w.entry > seen",
+        what: "a Pass for the window before this one answering this one",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "(game.state_at(at)?.chain != game.state.chain).then_some(MOVED_ON)",
+        to: "(game.state_at(at)?.chain.len() < game.state.chain.len()).then_some(MOVED_ON)",
+        what: "a link resolved by both players taking the one under it",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "if at.kind == PileKind::Deck && at.seat == seat);",
+        to: "if at.kind == PileKind::Deck || at.seat == seat);",
+        what: "a card its player knows put where the host thinks it goes",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "how: Some(\"activate\".into()), ..put.clone()",
+        to: "..put.clone()",
+        what: "a card activated from the Deck that the log has as Set",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "*last > done && was == actions",
+        to: "*last >= done && was == actions",
+        what: "a move answered and never asked again",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "if same && actions.iter().any(|a| !a.social()) {",
+        to: "if same {",
+        what: "the same words held back while the first are on their way",
     },
     Mutant {
         lane: "duel-host",

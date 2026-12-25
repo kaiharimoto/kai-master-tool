@@ -216,6 +216,7 @@ impl Duels {
         if self.net.room.is_none() {
             return;
         }
+        self.net.asks.hears(&wire);
         match wire {
             Wire::Update(update) => {
                 self.shown_by_the_host(update);

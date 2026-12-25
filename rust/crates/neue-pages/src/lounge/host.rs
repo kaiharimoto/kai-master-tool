@@ -127,6 +127,8 @@ pub struct LoungeHost {
     seen: HashMap<String, Seated>,
     /// How much of the log each was sent.
     sent_to: HashMap<String, usize>,
+    /// The last move each member asked for that was answered, at the table they are at.
+    heard: HashMap<String, i32>,
     /// The rooms whose table changed since everyone was told.
     dirty: BTreeSet<String>,
     known: Vec<Known>,
@@ -216,6 +218,7 @@ impl LoungeHost {
             sessions: Vec::new(),
             seen: HashMap::new(),
             sent_to: HashMap::new(),
+            heard: HashMap::new(),
             dirty: BTreeSet::new(),
             known,
             unread,
@@ -465,6 +468,7 @@ impl LoungeHost {
         self.sessions.retain(|(_, m)| m != id);
         self.seen.remove(id);
         self.sent_to.remove(id);
+        self.heard.remove(id);
         self.away.insert(id.to_string(), around.now);
         self.change(&LoungeAsk::Drop { id: id.into(), now: around.now });
     }
@@ -807,24 +811,28 @@ impl LoungeHost {
     }
 
     fn table(&mut self, session: u64, me: &str, wire: Wire, around: &Around<'_>) {
+        // Answered, whichever way: a move refused here can be asked again.
+        let number = if let Wire::Intent(w) = &wire { w.seq } else { 0 };
+        if number > 0 {
+            self.heard.insert(me.to_string(), number);
+        }
         let Some((room, seat)) = self.lounge.seat_of(me).map(|(room, seat)| (room.clone(), seat)) else {
-            return self.send(session, no_move(0, "Sit down to play"));
+            return self.send(session, no_move(number, "Sit down to play"));
         };
         let Some(t) = self.tables.get(&room.id) else {
             let why = "No duel is on at this table yet: both players get ready";
-            return self.send(session, no_move(0, why));
+            return self.send(session, no_move(number, why));
         };
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
         if self.ai_moving(&room.id) && !matches!(wire, Wire::SetWindows(_)) {
-            let seq = if let Wire::Intent(w) = &wire { w.seq } else { 0 };
             let name = around.ai.as_ref().map_or("Ai", |players| players.name());
-            return self.send(session, no_move(seq, format!("A moment: {name} is moving")));
+            return self.send(session, no_move(number, format!("A moment: {name} is moving")));
         }
         let seat = i32::try_from(seat).unwrap_or(0);
         let next = match wire {
             Wire::Intent(w) => {
                 let by = Provenance { by: Provenance::GUEST.into(), ..Provenance::default() };
-                match t.intent(seat, &w, around.now, &by) {
+                match t.intent(seat, &w, around.now, &by, Some(around.catalog)) {
                     Ok(made) => {
                         if let Some(why) = made.refused {
                             self.send(session, no_move(w.seq, why));
@@ -907,6 +915,7 @@ impl LoungeHost {
             let lines = said.map(|said| said.iter().cloned().collect()).unwrap_or_default();
             self.send(session, LoungeWire::Chat(Chat { room, lines }));
             self.sent_to.remove(&id);
+            self.heard.remove(&id);
         }
         for room_id in std::mem::take(&mut self.dirty) {
             self.send_table(&room_id, around);
@@ -925,7 +934,9 @@ impl LoungeHost {
                 None => Viewer::Watcher { public_only: room.public_only },
             };
             let from = self.sent_to.get(id).copied().unwrap_or(0);
-            updates.push((*session, id.clone(), t.update(viewer, from, around.catalog)));
+            let heard = Some(self.heard.get(id).copied().unwrap_or(0));
+            let update = t.update(viewer, from, around.catalog).map(|u| duel_wire::Update { heard, ..u });
+            updates.push((*session, id.clone(), update));
         }
         let cursor = t.game.cursor;
         for (session, id, update) in updates {
