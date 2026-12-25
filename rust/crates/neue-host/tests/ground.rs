@@ -26,8 +26,7 @@ fn material() -> Host {
     host
 }
 
-/// How many frames it asks for in 400 ms. A machine that wakes over 330 ms late once can still count one where two are
-/// asked for: a false red, never a false green.
+/// How many frames it asks for in 400 ms.
 fn frames(host: &mut Host) -> usize {
     let end = Instant::now() + Duration::from_millis(400);
     let mut count = 0;
