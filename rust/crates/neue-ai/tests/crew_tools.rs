@@ -12,7 +12,7 @@ use crew_room::{Room, answered, answers, call, connection, held, plain, round, u
 use neue_ai::crews::agent::{CrewRun, TRANSCRIPT_CAP};
 use neue_ai::crews::asked::Ask;
 use neue_ai::crews::tools::{Answer, Call};
-use neue_core::ai::agent_loop::TurnRequest;
+use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, Part, ToolResult};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
@@ -251,6 +251,25 @@ fn a_task_is_marked_only_where_the_providers_web_is_in_its_hands() {
             (usize::from(marked), vec![web]),
             "{provider} {model}: {marks:?}"
         );
+    }
+}
+
+/// A tool its provider ran on its own side marks the task that ran it, whatever it was given; one that keeps the model's own
+/// notes does not.
+#[test]
+fn a_tool_the_provider_ran_marks_the_task_that_ran_it() {
+    for (name, marks) in
+        [("WebSearch", vec!["the provider's own web search: WebSearch a made-up query"]), ("todo_write", vec![])]
+    {
+        let room = Room::new();
+        held(&room.desk.prefs).connections[0].provider = "custom".into();
+        room.mind(move |_, _, _| {
+            let seen = BackendEvent::ToolSeen { name: name.into(), summary: "a made-up\nquery".into() };
+            vec![seen, answers("Done")]
+        });
+        assert_eq!(room.crews.spawn(&Ask::new("c1", Some(&agent_role::scout()), chat::MODE_CHAT)).refused, None);
+        ended(&room, "c1");
+        assert_eq!(room.crews.reviews().outside().of("c1", "t1"), marks, "{name}");
     }
 }
 

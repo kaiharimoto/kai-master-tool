@@ -55,11 +55,14 @@ impl CliWeb {
     }
 
     /// `CliWeb.byItself(model)`: whether it reads the web by itself, asked or not and with no tool of the app's. Read off its
-    /// name, the only thing that says so; what it writes is marked as read outside.
+    /// name, the only thing that says so; what it writes is marked as read outside. `OpenRouter` also lets a person turn web
+    /// search on for a whole account: nothing that comes back says so, and the app cannot see it.
     #[must_use]
     pub fn by_itself(model: &str) -> bool {
         let model = kotlin::lowercase(model);
-        [":online", "perplexity/", "sonar", "-search", "deep-research"].iter().any(|word| model.contains(word))
+        [":online", "perplexity/", "sonar", "-search", "deep-research", "compound"]
+            .iter()
+            .any(|word| model.contains(word))
     }
 }
 

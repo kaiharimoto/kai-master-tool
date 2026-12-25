@@ -486,6 +486,13 @@ impl Crews {
                         task.draft(&came.report)?;
                     }
                 }
+                AgentEvent::ToolSeen { name, summary } => {
+                    let outside = self.0.reviews.outside();
+                    if let Err(why) = outside.provider_ran(conversation, &task.work.task, &name, &summary) {
+                        came.failed = Some(why);
+                        return Err(Stopped);
+                    }
+                }
                 AgentEvent::Round { usage, served, .. } => {
                     if !kotlin::is_blank(&served) {
                         came.served.clone_from(&served);

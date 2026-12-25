@@ -339,7 +339,9 @@ const PINS: &[(&str, &[&str])] = &[
             "Part.Text(\"$partial \u{2026}\")",
             "AgentLoop.unanswered(it, ranResults[it.id], it.id == runningCall, stopping)",
             "serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),",
-            "crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(source))",
+            "if (crews.here) withContext(Dispatchers.IO) { crews.reviews.providerRan(start.id, CrewEntry.ROOT, event.name, event.summary) }",
+            "if (crews.here && CliWeb.byItself(connection.model)) {",
+            "withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(Taint.PROVIDER_WEB)) }",
         ],
     ),
     (
@@ -443,6 +445,7 @@ const PINS: &[(&str, &[&str])] = &[
             ".filter { spec -> profile?.barsOutside(spec.name) != true }",
             "val serverWeb = CliWeb.inHands(connection.provider, names, webOpen)",
             "if (serverWeb || CliWeb.byItself(connection.model)) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))",
+            "is AgentEvent.ToolSeen -> reviews.providerRan(conversation, w.task, e.name, e.summary)",
             "if (drivesBrowser(name)) claims.take(Claims.BROWSER, claimant(conversation, w.task))",
             "listOf(ChatTurn.user(w.brief).copy(by = \"agent:${w.parent}\"))",
             "keep(w, transcript, turns, mine, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())",

@@ -895,6 +895,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLI,
+        from: "\"deep-research\", \"compound\"]",
+        to: "\"deep-research\"]",
+        what: "a compound model that searches unmarked",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
         from: "kotlin::lowercase(t).contains(\"no conversation",
         to: "t.contains(\"No conversation",
         what: "a lost session in one spelling",
