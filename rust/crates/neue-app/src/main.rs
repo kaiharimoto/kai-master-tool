@@ -1185,13 +1185,7 @@ fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
     if !switched {
         return None;
     }
-    let why = match neue_store::start::opens(root).err()? {
-        why if neue_store::start::busy(&why) => {
-            "Another program has it open. Close that program, then open Neue again.".to_string()
-        }
-        why => format!("It says: {why}."),
-    };
-    Some(format!("Your library could not be opened, and nothing was changed. {why}"))
+    neue_store::start::opens(root).err().map(|why| neue_store::start::not_opened(&why))
 }
 
 /// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
@@ -1358,7 +1352,10 @@ fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::So
         [flag, folder] if flag == "--scene" => {
             Some((builder::Source::Scene(folder.to_string_lossy().into_owned()), None))
         }
-        [file] if !file.to_string_lossy().starts_with("--") => Some((builder::Source::Own, Some(file.into()))),
+        // Of several files, the first: one deck is open at a time.
+        [file, ..] if words.iter().all(|word| !word.to_string_lossy().starts_with("--")) => {
+            Some((builder::Source::Own, Some(file.into())))
+        }
         _ => None,
     }
 }
@@ -1452,7 +1449,10 @@ mod tests {
         assert!(matches!(words(&[deck]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == deck));
         assert!(matches!(words(&[]), Some((builder::Source::Own, None))));
         assert!(matches!(words(&["--scene", "x"]), Some((builder::Source::Scene(of), None)) if of == "x"));
-        for none in [&["--scene"][..], &["--unknown"], &["a.ydk", "b.ydk"]] {
+        assert!(
+            matches!(words(&["a.ydk", "b.ydk"]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == "a.ydk")
+        );
+        for none in [&["--scene"][..], &["--unknown"], &["a.ydk", "--unknown"]] {
             assert!(words(none).is_none(), "{none:?}");
         }
         let said = super::still_open(Some(std::path::Path::new("decks/\u{65e5}\u{672c}.ydk")));
@@ -1502,7 +1502,7 @@ mod tests {
     #[test]
     fn a_library_that_will_not_open_stops_the_app_and_not_the_preview() {
         for (what, says) in
-            [("busy", "Another program has it open."), ("newer", "written by a newer app"), ("no file", "It says: ")]
+            [("busy", "Another program has it open."), ("newer", "saved by a newer version"), ("no file", "It says: ")]
         {
             let dir = tempfile::tempdir().expect("a folder");
             let folder = dir.path().join("data");
