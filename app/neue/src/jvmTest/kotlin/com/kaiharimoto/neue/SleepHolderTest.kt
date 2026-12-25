@@ -130,4 +130,27 @@ class SleepHolderTest {
         ai.sleepDecide(deck, r.n, distil.n, keep = true).getOrThrow()
         assertTrue(ai.sleepLight(deck).isSuccess, "a later sleep is not refused")
     }
+
+    /** B1141: the folder of a deck's sleeps does not list, though they stand in it: none is written over one. */
+    @Test
+    fun noSleepIsWrittenWhereOneStandsThatWasNotListed(): Unit = runBlocking {
+        val ai = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).ai
+        val deck = "unlisted-sleep-deck"
+        val a = Play("principle-1", Play.Kind.PRINCIPLE, "Go second into floodgates", sources = listOf(Source("chapter 1")), updatedAt = 1)
+        ai.files.write(PlaybookPaths.of(deck), PlaybookCodec.write(Playbook(deck, listOf(a, a.copy(id = "principle-2", sources = listOf(Source("replay 2")))), 3)))
+        ai.sleepLight(deck).getOrThrow()
+        val record = ai.files.file(SleepPaths.record(deck, 1))
+        val stood = record.readText()
+        val folder = record.parentFile
+        folder.setReadable(false)
+        try {
+            // Windows, and one who may read everything, list it all the same: nothing to try there.
+            org.junit.Assume.assumeTrue(folder.list() == null)
+            assertEquals("This deck's sleeps could not be read just now, so none was made. Try again.", ai.sleepLight(deck).exceptionOrNull()?.message)
+        } finally {
+            folder.setReadable(true)
+        }
+        assertEquals(stood, record.readText())
+        assertEquals(listOf(1), ai.sleeps(deck).map { it.n })
+    }
 }
