@@ -18,6 +18,7 @@ use neue_kit::tokens::tokens;
 use super::bar::{NEW, REPLAYS};
 use super::chrome::{action, glyph, key_of, over};
 use super::duels::Drawer;
+use super::shortcut_window;
 use super::table::{Layers, View, line_of};
 use super::{log, online, rails};
 use crate::parts;
@@ -66,11 +67,14 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     // How much of what ends `foot` pixels down the soft keyboard stands over.
     let covered = |foot: i32| v.app.ime - (height - foot);
     let mut out = Vec::new();
-    if let Some((at, (w, h))) = l.inspector.as_ref().map(boxed) {
+    // What is read beside the table is not drawn under a question that stands there, nor beside it where it is put away.
+    let asked = shortcut_window::beside_the_table(v.app, v.duels);
+    let shown = v.app.settings().duel.log_shown;
+    if let Some((at, (w, h))) = l.inspector.as_ref().filter(|_| !asked).map(boxed) {
         let covered = covered(at.1 + h);
         out.push((at, if l.log_in_inspector { tabbed(v, viewer, (w, h), (log_tab, covered)) } else { card(v, w, h) }));
     }
-    if let Some((at, size)) = l.log.as_ref().map(boxed) {
+    if let Some((at, size)) = l.log.as_ref().filter(|_| shown).map(boxed) {
         out.push((at, log::rail(v, viewer, size, covered(at.1 + size.1))));
     }
     waited_for(v, height, &mut out);
