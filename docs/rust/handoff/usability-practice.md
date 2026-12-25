@@ -9,6 +9,13 @@ four strangers, before and after. It is Rust alone and a proposal, so `prep`'s a
 Kotlin's on purpose. To take the faults without it: 28579993f, 983f88705, 042fb1b20 (B980 to B982), and B983 and B984 as the lead is told.
 Two worktrees that share one target folder take each other's builds for their own: touch every crate's `lib.rs` when going from one to the other.
 
+**Ai and a guide** (25 December): `docs/usability/ai-and-guide.md`, three strangers, 106 presses to 40 at a desk and 78 on a phone. Built in Rust on this branch alone, from the
+designs on `usability/guide-ai`: Ai's setup by who a person is (`ai/setup/way.rs`), cost in money (`ai/context.rs`, `ai/usage.rs`), a guide begun and added to by hand and Share
+(`reader/adding.rs`). So `ai_setup_shots`, `ai_shots` and the reader's recorded bars differ from Kotlin's on purpose. Mended in both apps apart from it: B987 to B989, B1030 to B1032. My numbers
+go on at B1033, up to B1039. The pretend Google the strangers used is not in the repository: a TLS server for `generativelanguage.googleapis.com` in the app's own network namespace
+(`unshare -n -m`, a bound `/etc/hosts`, `SSL_CERT_FILE`), answering by rule in the shape of `tools/perf/fake_deepseek.py`.
+**Next:** a stranger who starts with no network, once B1013 is joined; then one on the two lists of changes no stranger has seen.
+
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
 - **Done:** five strangers, one at a time: practising on 1.3.0, the redesigned test hand, preparing on 1.3.0, both redesigns
