@@ -20,9 +20,13 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.builder.BuilderPage
+import com.kaiharimoto.neue.duel.ReplayBar
+import com.kaiharimoto.neue.duel.ReviewView
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.pages.PageHeader
@@ -138,6 +142,16 @@ class NarrowWindowTest {
             }
         })
         whole("Picture", "Speak", "Talk", "Queue", "Stop")
+    }
+
+    /** Close was the last of a row that held too much: nothing else closes a replay (B237). */
+    @Test
+    fun everyControlOfAReplaysBarIsInReach() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        runOnIdle { h.duel.openGame("A hand kept to look at", DuelGame.start(DuelHeader(seed = 5))) }
+        val review = ReviewView(emptyMap(), here = null, progress = null, reviewed = true, stale = false, start = {}, stop = {}, better = {})
+        setContent(window { ReplayBar(h.duel, h.duel.replay!!, solve = {}, review = review) })
+        whole("Pause".takeIf { h.duel.replay!!.playing > 0 } ?: "Play", "4×", "Note", "Cut step", "Play from here", "Review again", "Solve", "Keep", "Close")
     }
 
     @Test

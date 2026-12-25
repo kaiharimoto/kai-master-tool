@@ -2,7 +2,7 @@
 //! menu and action does what Kotlin's does (`PrepPage.kt`, `EventOddsView.kt`, `LedgerViews.kt`, `MistakeDrills.kt`), and what
 //! is typed is kept as Kotlin keeps it.
 
-mod common;
+use neue_pages_common as common;
 
 use common::demo;
 use common::window::Window;

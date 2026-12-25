@@ -6,6 +6,7 @@ use super::Mutant;
 const CATALOG: &str = "crates/neue-core/src/settings/settings_catalog.rs";
 const STEPS: &str = "crates/neue-core/src/start/start_steps.rs";
 const OFFLINE: &str = "crates/neue-core/src/offline.rs";
+const NOTES: &str = "crates/neue-core/src/update/notes_text.rs";
 const TRACK: &str = "crates/neue-core/src/update/release_track.rs";
 const DATES: &str = "crates/neue-core/src/prep/dates.rs";
 const LOOP: &str = "crates/neue-core/src/operator/unattended.rs";
@@ -212,6 +213,20 @@ pub const MUTANTS: &[Mutant] = &[
         from: "kotlin::equals_ignore_case(end, ending)",
         to: "end == ending",
         what: "an installer whose name is in capitals passed over",
+    },
+    Mutant {
+        lane: "release-track",
+        file: NOTES,
+        from: "heading: matches!(inlines.as_slice(), [Inline::Bold(_)])",
+        to: "heading: false",
+        what: "a part named in bold set as its words are",
+    },
+    Mutant {
+        lane: "release-track",
+        file: NOTES,
+        from: "Inline::Bold(text) | Inline::Italic(text) => plain(&chat_markdown::inline(text)),",
+        to: "Inline::Bold(text) | Inline::Italic(text) => text.clone(),",
+        what: "a mark inside a bold run left as it was written",
     },
     // short-dates.
     Mutant {

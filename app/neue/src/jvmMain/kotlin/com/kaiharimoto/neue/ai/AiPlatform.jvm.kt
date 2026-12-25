@@ -75,13 +75,13 @@ actual object SecretStore {
  * refuses the step: it is tried again for a moment, as a virus scanner lets go of it, and [to] is never deleted to make room. The
  * step is the atomic one alone, since Java's other move deletes what is there first.
  */
-internal fun inItsPlace(from: File, to: File) {
+internal fun inItsPlace(from: File, to: File, wait: () -> Unit = { Thread.sleep(40) }) {
     repeat(3) {
         try {
             Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
             return
         } catch (e: IOException) {
-            Thread.sleep(40)
+            wait()
         }
     }
     Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -94,7 +94,7 @@ internal fun inItsPlace(from: File, to: File) {
  * A file that is there and cannot be read whole (locked by another program on Windows, cut short) is a failure, never an
  * empty store, and nothing is written over it (Phase K's review): writing back what was read would wipe every key.
  */
-class SecretFileStore(private val file: File, private val replace: (File, File) -> Unit = ::inItsPlace) {
+class SecretFileStore(private val file: File, private val replace: (File, File) -> Unit = { from, to -> inItsPlace(from, to) }) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Every key, or why the file could not be read. A missing or blank file is an empty store. */

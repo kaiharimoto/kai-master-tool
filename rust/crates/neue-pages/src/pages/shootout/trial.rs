@@ -160,9 +160,9 @@ impl Sheet<'_> {
         vec![Node::row(self.px(16.0), Bias::END, row).with(Modifier::FillMaxWidth)]
     }
 
-    /// Ten minutes in. `off` while nothing can be stopped.
+    /// Ten minutes in, the words in what room its action leaves. `off` while nothing can be stopped.
     pub fn long_enough(&self, off: bool) -> Node {
-        let words = self.words("Ten minutes in: a good place to stop. Every answer is kept.");
+        let words = self.words("Ten minutes in: a good place to stop. Every answer is kept.").weighted(1.0, false);
         self.row(12.0, vec![words, self.act_unless("Stop and see the results", PLAIN, STOP_HERE, off, None)])
     }
 

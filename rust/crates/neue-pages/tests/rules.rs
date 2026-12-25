@@ -1,7 +1,7 @@
 //! What a deck is judged by, chosen as a person chooses it (`LegalityRules.kt`, `PlayChoice`, `CardMarks`): TCG, OCG or
 //! Genesys from the bar, the palette and the Legality drawer, Genesys's cap, a chosen day's list, and the marks cards wear.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::cards::banlist_store::BanlistDoc;

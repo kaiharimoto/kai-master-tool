@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
 use neue_core::operator::{operator_log, unattended};
+use neue_host::background;
 use neue_host::crash::{self, Caught, CrashScene, Repeat, SCENE_THREAD};
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
@@ -122,6 +123,11 @@ pub fn quitting() {
     }
 }
 
+/// The same of a person who was told why the app does not open: kept running, it would tell them again for ever.
+pub fn was_told() {
+    quitting();
+}
+
 /// The same of a run that ended before it had a log, on the folder `root`.
 pub fn quit(root: &DataRoot) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
@@ -187,13 +193,12 @@ fn panicked(info: &PanicHookInfo<'_>) {
     if thread == SCENE_THREAD {
         return;
     }
-    let message = &panics::said(info);
-    let place = info.location().map(|l| (l.file(), l.line()));
     if current.id() != keeper.main {
-        let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
-        keeper.log.event(&format!("failed in the background \u{b7} {thread} \u{b7} {message}{place}"));
+        keeper.log.event(&background::HERE.failed(info));
         return;
     }
+    let message = &panics::said(info);
+    let place = info.location().map(|l| (l.file(), l.line()));
     if neue_pages::tools::held::is_held() {
         // A tool of Ai's broke down: it is caught, and its last words are the tool's answer.
         let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));

@@ -1,7 +1,7 @@
 //! Words of Ai's conversation chosen by hand and copied: with the mouse by a drag, a double-click and Shift, by the menu of a
 //! right-click and of a finger held still, and let go by a press anywhere else.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, called, open, show};
 use common::window::Window;
