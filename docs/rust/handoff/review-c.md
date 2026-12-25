@@ -70,7 +70,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`release-prep/security`'s `217170099`, `b24964b94` and `ca7c7aa60`**: read, mended, yes.
 - **`release-prep/security`'s `192f8ad0a`, `a59350c55`, `7414d683a` and `cd079c11d`**: read, yes.
 - **`hunt/duel`'s `649e06a3f` and `c0354a00f`** (B4, B119, B120, B206): read, yes. One more piece was asked for, by message.
-- **Next**: `rust-work/r713` once its two musts are pushed, then the lead's next push as
-  one difference from `bb350779e`.
+- **`rust-work/r713` at `ad39b7829`**: read, yes to what is built now. Its two musts hold: a way into the repository was refused, and a mark of
+  36 points, 8 levels off, was noticed on the app's own pictures. `after-the-switch.sh` was run in a worktree of its own: with
+  `neue-android/tests/wiring.rs` set aside the workspace compiles; that test still reads Kotlin's manifest (line 106), and the script has to
+  mend it before its day.
+- **Next**: the lead's next push as one difference from `bb350779e`; `rust-work/r712`'s `6d7b35cd6`, `4471c326a` and `5c183bc4e`, if the
+  lead gives them.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
