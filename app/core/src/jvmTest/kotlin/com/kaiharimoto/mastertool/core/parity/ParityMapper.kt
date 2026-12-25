@@ -1684,10 +1684,11 @@ internal object ParityMapper {
 
     private fun shareOf(e: BoardEntry): Double? = (e.key.hashCode() and 7).let { if (it == 0) null else (it - 1) / 6.0 * (if (e.key[0] < '8') 0.1 else 1.0) }
 
-    private fun viewCase(name: String, seed: Long): ParityCase {
+    private fun viewCase(name: String, seed: Long, damaged: Boolean = false): ParityCase {
         val r = SplitMix(seed)
         val lib = madeLibrary(r, 3 + r.below(9))
-        val run = madeRun(r, lib)
+        // A damaged file's hands name boards it does not hold.
+        val run = madeRun(r, lib).let { m -> if (damaged) m.copy(parts = m.parts.map { it.copy(ends = it.ends + listOf(99, -1)) }) else m }
         val asks = MapperView.ASKS + listOf(presets[2], presets[4], BoardPreset(id = "made-up", weights = linkedMapOf("hand" to -2.0, "interruptions" to 1.0)))
         return ParityCase(
             name,
@@ -1781,6 +1782,7 @@ internal object ParityMapper {
         buildList {
             add(momentCase())
             for (i in 0 until 10) add(viewCase("the view $i", 1500L + i))
+            for (i in 0 until 4) add(viewCase("the view of a damaged run $i", 1550L + i, damaged = true))
             add(reportRunCase())
         },
     )
