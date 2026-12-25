@@ -23,16 +23,16 @@ class VideoTest {
             "https://www.youtube.com/live/fE-RsenvS5I?si=x",
             "watch this: youtu.be/fE-RsenvS5I",
         ).forEach { assertEquals("fE-RsenvS5I", YouTube.id(it), it) }
-        assertNull(YouTube.id("https://ygoprodeck.com/deck/labrynth-711878"))
+        assertNull(YouTube.id("https://ygoprodeck.com/deck/labrynth-123456"))
         assertEquals("https://www.youtube.com/watch?v=fE-RsenvS5I", YouTube.watch("fE-RsenvS5I"))
         assertEquals("https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DfE-RsenvS5I", YouTube.oembed("fE-RsenvS5I"))
     }
 
     @Test
     fun oembedGivesTheTitleAndChannel() {
-        // As YouTube answered it (September 2026), trimmed.
-        val said = """{"title":"Yu-Gi-Oh! Las Vegas Regional 5th Place Labrynth Deck Profile! (Kaihuang Zhang)","author_name":"Cyberhorn92","type":"video"}"""
-        assertEquals("Yu-Gi-Oh! Las Vegas Regional 5th Place Labrynth Deck Profile! (Kaihuang Zhang)" to "Cyberhorn92", YouTube.titleOf(said))
+        // In the shape YouTube answered in (September 2026), trimmed; the words are made up.
+        val said = """{"title":"Yu-Gi-Oh! Northport Regional 5th Place Labrynth Deck Profile! (Robin Vale)","author_name":"MadeUpChannel","type":"video"}"""
+        assertEquals("Yu-Gi-Oh! Northport Regional 5th Place Labrynth Deck Profile! (Robin Vale)" to "MadeUpChannel", YouTube.titleOf(said))
         assertNull(YouTube.titleOf("Not Found"))
     }
 
