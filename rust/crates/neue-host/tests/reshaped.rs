@@ -153,7 +153,27 @@ fn a_dialog_and_its_actions_stand_over_a_soft_keyboard() {
         let document = YdkDocument { deck: host.app.builder.deck.clone(), ..YdkDocument::default() };
         host.app.open_dialog(QrDialog::of(TITLE, &document, &[]).expect("its codes"));
         shaped_over(&mut host, shape, ime);
+        let room = shape.1 as i32 - ime;
+        if room < 260 {
+            // A phone lying down: too little is left for its words between the two, so it scrolls whole (B843).
+            let (x, low) = (shape.0 as f32, room as f32 * 2.0 - 20.0);
+            for turn in 0..12 {
+                for (step, (phase, y)) in [
+                    (FingerPhase::Down, low),
+                    (FingerPhase::Moved, low - 60.0),
+                    (FingerPhase::Moved, 60.0),
+                    (FingerPhase::Up, 60.0),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let time = turn * 1_000 + step as i64 * 200;
+                    host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time }));
+                }
+                shaped_over(&mut host, shape, ime);
+            }
+        }
         let foot = host.laid().expect("a page").placed.whole("qr:done").expect("its action")[3];
-        assert!(foot <= (shape.1 as i32 - ime) as f32 * 2.0, "{shape:?}: {foot}");
+        assert!(foot <= room as f32 * 2.0, "{shape:?}: {foot}");
     }
 }
