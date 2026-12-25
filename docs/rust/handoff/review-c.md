@@ -67,7 +67,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   18 spoilt pages noticed). It was joined before this was told. The walk does not notice, tried one by one: words cut or past the edge in
   what is held in its place while the page scrolls; `[[…]]` in a label only a screen reader says; a name cut short whose title is another;
   and a home whose way into the contents is hidden, since the contents are then not asked at all.
-- **Next**: `release-prep/security`'s mend of `217170099`, then `rust-work/r713` once its two musts are pushed, then the lead's next push as
+- **`release-prep/security`'s `217170099`, `b24964b94` and `ca7c7aa60`**: read, mended, yes.
+- **Next**: `rust-work/r713` once its two musts are pushed, then the lead's next push as
   one difference from `bb350779e`.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
