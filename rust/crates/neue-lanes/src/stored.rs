@@ -117,7 +117,7 @@ pub fn backup_paths(input: &Value) -> Value {
     match text(input, "op") {
         "entry" => {
             let name = text(input, "name");
-            json!({ "safe": paths::safe(name), "restorable": paths::restorable(name), "route": paths::route(name).word() })
+            json!({ "safe": paths::safe(name), "restorable": paths::restorable(name), "named": paths::named(name, true), "route": paths::route(name).word() })
         }
         "manifest" => {
             let written = backup::manifest(text(input, "text"))

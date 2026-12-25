@@ -33,6 +33,10 @@ pub(super) trait Window {
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
     fn mark_again(&self, was: &str, next: &str) -> Result<bool, SyncError>;
+    /// Whether files go here by the names Windows has: this system's own, but in a test.
+    fn windows(&self) -> bool {
+        cfg!(windows)
+    }
 }
 
 /// The folders that travel: each one's own, and the name its files go by.
@@ -61,9 +65,9 @@ fn travels(folder: &str, rel: &str) -> bool {
 }
 
 /// Where the item `path` is kept in this device's folder; none for one that is not a file here, or that this device does not
-/// take.
-fn place(path: &str) -> Option<String> {
-    paths::safe(path)?;
+/// take, by its folder or by its name: Windows has no files of some that a Mac has ([`paths::named`]).
+fn place(path: &str, windows: bool) -> Option<String> {
+    paths::safe(path).filter(|path| paths::named(path, windows))?;
     let (folder, name) = FOLDERS.iter().find(|(_, name)| path.starts_with(name))?;
     let rel = &path[name.len()..];
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
@@ -292,7 +296,7 @@ impl<'a> Items<'a> {
             self.change(path);
             return Ok(out);
         }
-        match place(path) {
+        match place(path, self.window.windows()) {
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
         }
@@ -372,7 +376,7 @@ impl SyncLocal for Items<'_> {
     }
 
     fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {
-        let at = place(path).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
+        let at = place(path, self.window.windows()).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
         self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
         self.change("guides");
         Ok(())
@@ -384,8 +388,9 @@ impl SyncLocal for Items<'_> {
         agreed: &HashOrdered<Version>,
         known: Option<&HashSet<String>>,
     ) -> Result<(), SyncError> {
-        let art =
-            art::carry(&self.root, store, agreed, known, |path| paths::guide_deck(path).and_then(|_| place(path)));
+        let art = art::carry(&self.root, store, agreed, known, |path| {
+            paths::guide_deck(path).and_then(|_| place(path, self.window.windows()))
+        });
         if art.received > 0 {
             self.change("ai");
             self.change("guides");

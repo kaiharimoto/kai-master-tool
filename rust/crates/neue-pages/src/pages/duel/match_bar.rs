@@ -118,8 +118,9 @@ pub(super) fn status(kit: &Kit, duels: &Duels) -> Vec<Node> {
     // The result first: on a narrow bar it is the part that stays.
     let ended = format!("{} {}", m.ended.as_deref().unwrap_or_default(), seats(m, bottom));
     let mut row = vec![kit.label("Ai vs Ai is over", false), line(neue_core::kotlin::trim(&ended))];
-    row.extend(reads(kit, m, bottom));
+    // The way back before the two to read: what a narrow bar has no room for is cut from the end.
     row.push(back(kit));
+    row.extend(reads(kit, m, bottom));
     row
 }
 

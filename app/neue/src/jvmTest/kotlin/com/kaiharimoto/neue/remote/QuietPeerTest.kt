@@ -30,8 +30,7 @@ class QuietPeerTest {
 
     @Volatile private var devices = listOf(paired("First", phone), paired("Second", other))
 
-    /** Far more than a loopback connection holds unread, so the desk's write waits. */
-    @Volatile private var feed = "\"${"x".repeat(48 shl 20)}\""
+    @Volatile private var feed = MUCH
     private val held = mutableListOf<AutoCloseable>()
     private val server = RemoteServer(
         desk, { devices }, { devices = it }, { emptySet() }, apply = { _, _ -> "done" }, log = {}, feed = { feed },
@@ -153,5 +152,8 @@ class QuietPeerTest {
     private companion object {
         /** In seconds. A close that waits waits for minutes, or for ever. */
         const val LIMIT = 5L
+
+        /** Far more than a loopback connection holds unread, so the desk's write waits. Once for every test: it is 48 MB. */
+        val MUCH = ByteArray((48 shl 20) + 2) { i -> (if (i == 0 || i == (48 shl 20) + 1) '"' else 'x').code.toByte() }.toString(Charsets.ISO_8859_1)
     }
 }

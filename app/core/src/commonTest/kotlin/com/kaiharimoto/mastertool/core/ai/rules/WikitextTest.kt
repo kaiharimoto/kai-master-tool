@@ -195,6 +195,17 @@ class WikitextTest {
     }
 
     @Test
+    fun aHeadingMayHoldATemplateOverSeveralLines() {
+        // B54: the heading was lost, and what stood under it was read as the section's before.
+        val page = "== First ==\n* One.\n== {{Nowrap\n| Second\n}} ==\n* Two."
+        assertEquals(
+            listOf(Wikitext.Ruling(null, "One.", null, "First"), Wikitext.Ruling(null, "Two.", null, "Second")),
+            Wikitext.rulings(page),
+        )
+        assertEquals(listOf(Wikitext.Section(2, "First", "- One."), Wikitext.Section(2, "Second", "- Two.")), Wikitext.sections(page))
+    }
+
+    @Test
     fun eachRulingKeepsItsSectionAndItsSource() {
         // Red team: the rulings tool dropped both, so a TCG ruling and an OCG one read the same, unsourced.
         val rulings = Wikitext.rulings(YugipediaFixture.ASH_RULINGS)

@@ -500,7 +500,8 @@ impl App {
             return;
         }
         let window = Window::default_attributes().with_title(TITLE);
-        let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
+        let (first, screens) = place::screens(event_loop);
+        let window = place::placed(window, self.host.app.settings().window.as_ref(), (first, &screens));
         // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
         self.shown = Shown::open(event_loop, window.with_visible(false));
         let Some(shown) = &self.shown else {
@@ -802,15 +803,9 @@ impl App {
         match event {
             pool::PoolEvent::Step(step) => self.host.pool_step(&step),
             pool::PoolEvent::Checked(check) => self.host.pool_checked(check),
-            pool::PoolEvent::Done(ended) => {
-                // The pool brought up to date is the builder's, unless it shows a scene.
-                if ended.changed
-                    && matches!(self.source, builder::Source::Own)
-                    && let Err(why) = builder::reload_pool(&mut self.host.app.builder)
-                {
-                    eprintln!("{TITLE}: the card pool: {why}");
-                }
-                self.host.pool_ended(&ended);
+            // The pool brought up to date is the builder's, unless it shows a scene.
+            pool::PoolEvent::Done(ended, fresh) => {
+                self.host.pool_ended(&ended, fresh.filter(|_| matches!(self.source, builder::Source::Own)));
             }
         }
         self.ask_frame();
@@ -1373,7 +1368,7 @@ fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
 /// Something done for the pool on a thread of its own, each step told to the window.
 fn start_pool(work: pool::Work, proxy: EventLoopProxy<AppEvent>) {
     pool::start(work, move |event| {
-        if let pool::PoolEvent::Done(ended) = &event {
+        if let pool::PoolEvent::Done(ended, _) = &event {
             eprintln!("{TITLE}: the card pool: {}", ended.said);
             crashes::event(&format!("the card pool: {}", ended.said));
         }

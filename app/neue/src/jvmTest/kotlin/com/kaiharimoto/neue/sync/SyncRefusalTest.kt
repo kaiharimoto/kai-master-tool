@@ -88,10 +88,10 @@ class SyncRefusalTest {
         }
     }
 
-    private inner class Here(val h: NeueHolders, val store: Store) {
+    private inner class Here(val h: NeueHolders, val store: Store, val windows: Boolean = false) {
         private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
         var state = SyncState("here")
-        suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first }
+        suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen, windows), "here", "here", { now++ }).run(state).first }
     }
 
     private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO): NeueHolders {
@@ -127,6 +127,23 @@ class SyncRefusalTest {
         newer.sync()
         unknown.forEach { stays(it, here, newer) }
         assertTrue(here.state.items.keys.none { it in unknown })
+    }
+
+    /** B572: written on a Mac, such a file stopped every sync on the PC; left out, it is no deletion, and the rest goes on. */
+    @Test
+    fun aFileWindowsHasNoNameForStopsNothingThereAndIsNotDeletedOnTheMac() = runBlocking {
+        val odd = arrayOf("world/w/files/con.js", "ai/what?.md", "world/w/files/lpt1/x.js", "world/w/files/a.")
+        for (windows in listOf(true, false)) {
+            val store = Store()
+            val here = Here(holders(), store, windows)
+            val newer = Newer(store)
+            odd.forEach { newer.put(it, "made up") }
+            newer.put("decks/con.json", SyncedDeck("Moss", listOf(900000001), emptyList(), emptyList()).bytes().decodeToString())
+            newer.sync()
+            stay(here, newer, *odd)
+            assertEquals(if (windows) 0 else odd.size, here.state.items.keys.count { it in odd }, "$windows")
+            assertEquals("Moss", here.h.deps.deckRepository.byId("con")?.entry?.name, "a deck is no file")
+        }
     }
 
     @Test

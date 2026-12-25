@@ -57,9 +57,15 @@ jobs:
             ${{ runner.temp }}/walk/*.png
             ${{ runner.temp }}/walk/*.txt
 
+  # Built both ways: what hangs in one alone is told by it.
   windows:
+    name: windows (${{ matrix.build }})
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [debug, release]
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Install the pinned toolchain
@@ -80,16 +86,21 @@ jobs:
         # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
         run: |
           cargo build --locked -p neue-host --example seeded
-          cargo build --locked -p neue-app --bin neue-preview
+          cargo build --locked -p neue-app --bin neue-preview ${{ matrix.build == 'release' && '--release' || '' }}
+        env:
+          # As fast as the release that is shipped, near enough, and its threads' stacks have names.
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
       - name: Walk
         shell: powershell
         run: >
-          & tools/rewrite/window-walk.ps1 -Program rust/target/debug/neue-preview.exe
+          & tools/rewrite/window-walk.ps1 -Program rust/target/${{ matrix.build }}/neue-preview.exe
           -Seeder rust/target/debug/examples/seeded.exe -Out "$env:RUNNER_TEMP/walk"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: walk-windows
+          name: walk-windows-${{ matrix.build }}
           path: |
             ${{ runner.temp }}/walk/*.png
             ${{ runner.temp }}/walk/*.txt
