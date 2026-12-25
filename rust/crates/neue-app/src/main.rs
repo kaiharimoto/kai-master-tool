@@ -956,7 +956,7 @@ fn recording(app: &mut neue_pages::shell::App) {
 
 /// The `FFmpeg` the installers put beside the app (`rust/packaging/README.md`): in its own folder, and nowhere else.
 fn ffmpeg() -> Option<Program> {
-    let own = std::env::current_exe().ok()?;
+    let own = launch::program()?;
     let folder = own.parent()?;
     Program::at(&if cfg!(target_os = "macos") {
         folder.parent()?.join("Resources/ffmpeg")
@@ -1103,6 +1103,13 @@ fn stopped(why: &str) -> std::process::ExitCode {
     std::process::ExitCode::FAILURE
 }
 
+/// What is asked of the system before anything else: more files at once, and which program this is, while it is still the file it was
+/// started from.
+fn as_it_starts() {
+    neue_net::handles::ask_for_more();
+    launch::program();
+}
+
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
@@ -1118,7 +1125,7 @@ fn main() -> std::process::ExitCode {
     {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
-    neue_net::handles::ask_for_more();
+    as_it_starts();
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
@@ -1221,8 +1228,8 @@ fn main() -> std::process::ExitCode {
 
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
 fn starts_again() {
-    let started =
-        std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
+    let me = launch::program().ok_or_else(|| std::io::Error::other("its own program is not known"));
+    let started = me.and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
         crashes::event(&format!("the restart failed: {why}"));
     }
