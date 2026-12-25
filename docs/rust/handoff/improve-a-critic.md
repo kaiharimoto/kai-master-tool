@@ -531,4 +531,8 @@ desk's keys file says when it could not be written. DeckGoneTest failed once by 
 
 Then yes to the keys file's write (`a2c8c0155`, and the merge `c4488f684`) and to B958 in Rust (`36642abc7` with `ad6b56725`).
 
-Expected: nothing.
+r72a's `d16b813c5`: yes, with a should for a test of the pick let go and the Terminal's prompt.
+
+release-prep/security over `233f49192`, but for the slow listing: yes to `0561f6638`, `2358b0122`, `b7b7642ea` and `c0f91497c`; not yet to `d1e1ff362`. 30,637 files of proposals, reports, checks, hypotheses and schedules were put to both apps, and no sound one that Kotlin reads is refused by Rust. Two other writers of the brain's checks in Rust still take a damaged file for an empty one (`ai/memory/supported.rs`, and a sleep's Keep through `tools/brain.rs`), and no test holds the strict reading in `brains.rs`.
+
+Expected: the mend of `d1e1ff362`'s two writers, from release-prep/security.
