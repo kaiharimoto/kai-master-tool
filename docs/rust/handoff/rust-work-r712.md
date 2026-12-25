@@ -320,3 +320,23 @@ of the touch, which is what Safari takes for a tap.
 - **A phone that slept** may not know its connection is gone: a page whose clock leapt more than 90 seconds joins again by itself.
 - **What reviewer C found in it**: a friend whose line went for two seconds was told of three minutes. It is said now by the wall's
   clock alone, of a duel's seat, in a room that is still there. The tries are counted by that clock too, not by their pauses.
+
+# A long evening at the Lounge (the same branch, by the lead's order of 25 December)
+
+`tools/lounge/evening.py` runs the real program with its clocks hurried (`tools/rewrite/walk_clock.c`), and `friends.js` eight pages in
+real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Playwright; `rust-lounge-evening.yml` runs it by hand.
+
+    evening.py --rust rust/target/release/neue-preview --hours 3 --faster 20 [--engines chromium] [--show] [--keep <folder>]
+
+- **The program must hold the page**: `tools/lounge/page.sh`, then `NEUE_LOUNGE_PAGE=… cargo build --release -p neue-app`.
+- **The host's half is clicked**, where `desk_tree` says a button stands. So it does not run on Kotlin's app, whose tree and clocks are others.
+- **What it found**: B910, B911 and B913, mended, and B912, open in both apps.
+- **Secrecy, three ways.** Every message a page is sent and every picture it asks for is checked card by card: each card has one owner, who
+  says when it lay face-up. The third is the page's memory. Every page has the whole card list, so a number of it is left wherever that
+  memory is used again, and one means nothing. Three unseen cards of the deck now played are a fault. The two watchers who may see
+  both hands show that a hand is found when it is there: about 28 cards each time.
+- **Seen, and left**: a duel that was on as the app was closed or ended is gone, with no record. A move typed while the line is down is lost,
+  not made later. Near the end of Ai's day the lobby says that the day is spent while Ai is still being asked, and then that it is
+  not, since a question counts by its size until it is answered; both apps do.
+- **Not known**: Firefox and WebKit (this machine has Chromium alone), and a phone's own way of sleeping: here its timers are held and its
+  connection cut by hand.
