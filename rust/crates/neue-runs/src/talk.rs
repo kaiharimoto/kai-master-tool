@@ -62,13 +62,14 @@ const HAS: &str = "You have the app's tools now: what earlier messages here say 
 /// is asked by itself.
 pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -> Arc<Runs> {
     let desk = place.runs_agents();
-    // Its folder emptied of what a crash left, once a launch and before anything runs in it.
-    if desk
-        && let Ok(data) = root.file_path("ai").map(|ai| ai.parent().map(std::path::Path::to_path_buf))
-        && let Some(data) = data
-        && let Err(why) = private_folders::prepare_cli_run(&data)
-    {
-        event(&format!("the command-line apps' folder could not be made: {why}"));
+    let data = root.file_path("ai").ok().and_then(|ai| ai.parent().map(std::path::Path::to_path_buf));
+    if let Some(data) = data {
+        // The keys a version before 1.0.99 kept in Ai's folder are moved to their own, before any is asked for.
+        private_folders::secrets_file(&data, if desk { "credentials.json" } else { "credentials.bin" });
+        // Its folder emptied of what a crash left, once a launch and before anything runs in it.
+        if desk && let Err(why) = private_folders::prepare_cli_run(&data) {
+            event(&format!("the command-line apps' folder could not be made: {why}"));
+        }
     }
     let clock = Arc::new(Here { ahead: app.zone });
     let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));

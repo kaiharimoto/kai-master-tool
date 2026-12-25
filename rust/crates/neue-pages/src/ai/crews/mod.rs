@@ -143,6 +143,8 @@ pub trait Engine: Send + Sync {
     fn confirm(&self, schedule: &str) -> Result<bool, String>;
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
+    /// A conversation was deleted: its crew stops, and what it left goes from the disk.
+    fn deleted(&self, conversation: &str);
 }
 
 /// Sleep, as a deck's brain asks it. All of it but [`Sleeps::connected`] reads or writes files, or asks a model, and is asked

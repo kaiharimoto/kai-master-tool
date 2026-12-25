@@ -111,15 +111,29 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
-        from: "if self.over || self.budget.is_none() || !self.root_idle || self.working() {",
-        to: "if self.over || self.budget.is_none() || !self.root_idle {",
+        from: "            self.root_owed = cut_off;\n",
+        to: "",
+        what: "a run over with its agents though its root was cut off",
+    },
+    Mutant {
+        lane: "crew-engine",
+        file: ENGINE,
+        from: "        if self.left {\n",
+        to: "        if !self.over {\n",
+        what: "a root that spoke since owed a turn",
+    },
+    Mutant {
+        lane: "crew-engine",
+        file: ENGINE,
+        from: "if self.over || self.budget.is_none() || !self.root_idle || self.root_owed || self.working() {",
+        to: "if self.over || self.budget.is_none() || !self.root_idle || self.root_owed {",
         what: "a crew over while an agent still works",
     },
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
-        from: "if self.over || self.budget.is_none() || !self.root_idle || self.working() {",
-        to: "if self.over || self.budget.is_none() || self.working() {",
+        from: "if self.over || self.budget.is_none() || !self.root_idle || self.root_owed || self.working() {",
+        to: "if self.over || self.budget.is_none() || self.root_owed || self.working() {",
         what: "a crew over while its root answers",
     },
     Mutant {

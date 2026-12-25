@@ -325,10 +325,19 @@ impl Crews {
     /// each, and going on by themselves when its profile says so.
     pub fn restore(&self, conversation: &str) {
         let crew = self.of(conversation);
-        if self.profile_of(conversation).is_some_and(|profile| profile.resume) {
+        let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
+        let cut_off = self.root_cut_off(conversation);
+        if goes_on && cut_off == Some(true) {
+            // Before its agents go on, which may be done in a moment.
+            crew.taken_up(true);
+        }
+        if goes_on {
             for task in crew.snapshot().tasks.iter().filter(|t| t.state == TaskState::Stopped && t.resumable) {
                 let _ = self.resume(conversation, &task.id);
             }
+        }
+        if cut_off == Some(false) {
+            crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
         if !crew.is_over() {
@@ -639,6 +648,22 @@ impl Crews {
         // Behind any write already under way.
         let files = self.0.files.clone();
         self.0.keeper.put(move || files.remove_folder(crew_log::FOLDER));
+        self.0.app.changed();
+    }
+
+    /// The conversation deleted, and its crew with it: its agents stopped, and its logs, transcripts and reviews gone from the disk
+    /// behind whatever of theirs is being written.
+    pub fn delete(&self, conversation: &str) {
+        held(&self.0.gone).insert(folder(conversation));
+        if let Some(open) = held(&self.0.open).remove(conversation) {
+            open.crew.close();
+            open.crew.cancel_all();
+        }
+        held(&self.0.shown).remove(conversation);
+        let files = self.0.files.clone();
+        // The other devices' own runs of it are a conversation's that is gone too.
+        let of = [folder(conversation), crew_history::dir(conversation)];
+        self.0.keeper.put(move || of.iter().for_each(|of| files.remove_folder(of)));
         self.0.app.changed();
     }
 

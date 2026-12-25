@@ -69,6 +69,14 @@ fn refused(gates: &[Refusal], base: JournalEntry) -> JournalEntry {
     }
 }
 
+/// Whether an id this Keep was to add was given to another draft's since: then it never landed, and what stands under the id is
+/// that one's. The playbook only counts past an id once it holds it (B462).
+fn given_away(journal: &[JournalEntry], intent: &JournalEntry) -> bool {
+    let adds = |e: &JournalEntry, id: &str| e.undo.iter().any(|c| c.before.is_none() && c.id == id);
+    let later = journal.iter().filter(|e| e.n > intent.n && e.draft != intent.draft);
+    later.into_iter().any(|e| intent.undo.iter().any(|c| c.before.is_none() && adds(e, &c.id)))
+}
+
 impl Swarms {
     /// `judge(campaign, id)`: a draft judged now, and its outcome in words.
     ///
@@ -153,6 +161,7 @@ impl Swarms {
         let journal = self.journal_known(&d.campaign)?;
         if let Some(intent) = keep_journal::keeping(&journal, &d.id)
             && keep_apply::landed(&stored, &intent.undo)
+            && !given_away(&journal, intent)
         {
             let reasons = intent.reasons.iter().skip(1).cloned().collect();
             let decided = JournalEntry { reasons, ..intent.clone() };

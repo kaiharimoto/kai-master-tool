@@ -175,6 +175,7 @@ impl Engine for Acts {
         self.says(format!("confirm {id}")).map(|()| true)
     }
 
+    fn deleted(&self, _: &str) {}
     fn forget(&self) {}
 }
 

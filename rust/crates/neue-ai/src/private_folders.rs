@@ -98,7 +98,6 @@ mod mode {
 
 /// `SecretFiles.file(data, name)`: the keys' file under `data`, moved there from its place before 1.0.99 the first time it
 /// is asked for.
-#[must_use]
 pub fn secrets_file(data: &Path, name: &str) -> PathBuf {
     let folder = data.join(SECRETS);
     let made = fs::create_dir_all(&folder).is_ok();

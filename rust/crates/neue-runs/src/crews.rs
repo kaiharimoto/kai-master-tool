@@ -534,6 +534,12 @@ impl page::Engine for Runs {
     fn forget(&self) {
         self.crews.forget();
     }
+
+    fn deleted(&self, conversation: &str) {
+        // A save already on its way would bring the file back: the deletion goes in after it.
+        self.window.talks.delete(conversation);
+        self.crews.delete(conversation);
+    }
 }
 
 #[cfg(test)]

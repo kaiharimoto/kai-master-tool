@@ -434,13 +434,14 @@ impl Shared {
                     return;
                 }
                 AgentEvent::Round { usage, measured, .. } => {
+                    // Counted as it is spent: a run stopped or failed used what it used (B460).
+                    heard.session.usage = heard.session.usage.plus(usage);
                     if *measured {
                         heard.session.context = usage.window();
-                        this.commit(heard);
                     }
+                    this.commit(heard);
                 }
-                AgentEvent::Done { usage, out_of_steps, .. } => {
-                    heard.session.usage = heard.session.usage.plus(usage);
+                AgentEvent::Done { out_of_steps, .. } => {
                     heard.out_of_steps = *out_of_steps;
                     this.commit(heard);
                 }

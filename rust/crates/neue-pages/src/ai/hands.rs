@@ -837,6 +837,9 @@ fn delete(ai: &mut AiState, app: &mut App) {
     if ai.session().is_some_and(|s| s.id == id) {
         ai.show(None);
     }
+    if let Some(engine) = crews::engine(app) {
+        engine.deleted(&id);
+    }
     look(ai, app);
 }
 

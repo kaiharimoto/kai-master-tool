@@ -643,6 +643,7 @@ impl crews::Engine for Busy {
     fn confirm(&self, _: &str) -> Result<bool, String> {
         Err(NEVER.into())
     }
+    fn deleted(&self, _: &str) {}
     fn forget(&self) {}
 }
 
