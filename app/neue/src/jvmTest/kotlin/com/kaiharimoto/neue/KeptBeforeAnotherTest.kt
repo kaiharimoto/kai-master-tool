@@ -220,6 +220,71 @@ class KeptBeforeAnotherTest {
         }
     }
 
+    /** A library that keeps one errand of its own, the next one asked of it, back until it is let go. */
+    private class SlowOnce : CoroutineDispatcher() {
+        private val late = mutableListOf<Runnable>()
+        private var next = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) = synchronized(late) {
+            if (next) {
+                next = false
+                late += block
+            } else {
+                Dispatchers.IO.dispatch(context, block)
+            }
+        }
+
+        fun keepNext() = synchronized(late) { next = true }
+
+        fun letGo() = synchronized(late) {
+            assertEquals(1, late.size, "one errand was kept back")
+            Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, late.removeAt(0))
+        }
+    }
+
+    /** B1099: the first errand of [first] ends after all of [last]'s; [there] once the last one stands here, and still when the first has ended too. */
+    private fun lastAskedStands(auto: Boolean, first: (NeueHolders) -> Unit, last: (NeueHolders) -> Unit, there: (NeueHolders) -> Boolean): NeueHolders {
+        val library = SlowOnce()
+        val h = changed(auto, library)
+        runBlocking {
+            withContext(window) {
+                library.keepNext()
+                first(h)
+                last(h)
+            }
+        }
+        until { there(h) }
+        library.letGo()
+        runBlocking { delay(300) }
+        assertTrue(runBlocking { withContext(window) { there(h) } }, "on the builder: ${h.builder.deckName}")
+        assertEquals(1, main(h, a), "what stood there is kept")
+        assertEquals(1, main(h, b))
+        return h
+    }
+
+    @Test
+    fun theDeckAskedForLastStandsHoweverLateTheOnesBeforeItAre() {
+        for (auto in listOf(true, false)) {
+            val second = { h: NeueHolders -> h.builder.deckId == b && size(h) == 1 }
+            lastAskedStands(auto, { it.builder.newDeck() }, { it.builder.load(b) }, second)
+            lastAskedStands(auto, { it.builder.adoptDeck(cards(REED, REED), "Imported") }, { it.openDeck(b) }, second)
+            // The other way about: the deck that is slow to be read is not put over the new one.
+            lastAskedStands(auto, { it.builder.load(b) }, { it.builder.newDeck() }) { h -> h.builder.deckId == null && size(h) == 0 }
+        }
+    }
+
+    /** The deck is saved and the other one is still being read when a third is asked for. */
+    @Test
+    fun aDeckStillBeingReadIsNotPutOverTheOneAskedForAfterIt() {
+        val library = Library()
+        val h = changed(auto = true, library)
+        val read = whileRead(h, library, b) { h.builder.newDeck() }
+        until { h.builder.deckId == null }
+        runBlocking { delay(300) }
+        assertEquals(null to 0, h.builder.deckId to size(h))
+        assertFalse(read.isCompleted, "nobody is told that it is there")
+    }
+
     /** [a] saved as it stands, and [id] asked of a library that is busy; what [meanwhile] does is done before it answers. What is given ends once [id] stands here whole. */
     private fun whileRead(h: NeueHolders, library: Library, id: String, meanwhile: () -> Unit): Deferred<Unit> {
         val there = CompletableDeferred<Unit>()
