@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"98199758b8fa6a5119bcd1b25833c5c5be89b766","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"3bc98386d81ba83bc2f54b01299e63fb478c7e2d","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -13,8 +13,8 @@
 "ai-library":{"file":"ai-library.json","kotlin":"com.kaiharimoto.mastertool.core.ai.library: LibraryCatalog, LibraryKnowledge, LibrarySearch, LibrarySections","cases":104,"sha256":"6ec95ab58ddd2ccda511c262b26aa962aad5c51aaadcc5107630ef3450c4f36b"},
 "ai-line-check":{"file":"ai-line-check.json","kotlin":"com.kaiharimoto.mastertool.core.ai.playbook: LineCheck (words, note, check, apply), LineReach (all but run); core.ai.brain: CardCheck, MatchupCheck, RulingCheck, StarterRole, DecisionCheck (always, verdict)","cases":41,"sha256":"ba14d76e3d5b6ba8491b942a8a7f034d652fe24fb33479c54ac345710886367e"},
 "ai-line-read":{"file":"ai-line-read.json","kotlin":"com.kaiharimoto.mastertool.core.ai.playbook: LineRead, MapperCorroboration; core.ai.course.CardMentions","cases":10,"sha256":"abbe88287a21be3ddba92440cf100cc1ba8e6046b6511c7d0d100c24cc045f99"},
-"ai-loop":{"file":"ai-loop.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AgentLoop","cases":77,"sha256":"178a84a9c64b402f0188ed31c9989ff80ede78ceb0d1fca26d7d0b1025472ad0"},
-"ai-mcp":{"file":"ai-mcp.json","kotlin":"com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore","cases":24,"sha256":"86a42769f26cbe2eb232c92d66e51e0c370c870e8628b5fa92dd5bf15194d3a7"},
+"ai-loop":{"file":"ai-loop.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AgentLoop","cases":79,"sha256":"6b9d86d4c760c23b9577254c70929d932db09b0405c76a982623589641b5b5eb"},
+"ai-mcp":{"file":"ai-mcp.json","kotlin":"com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore","cases":29,"sha256":"4e0a4d812a0f0e19e046145fa6a4fede91e03db7c33ce83962037da9921eb041"},
 "ai-memory":{"file":"ai-memory.json","kotlin":"com.kaiharimoto.mastertool.core.ai.memory.*, Recall, TuneIntensity","cases":169,"sha256":"5e2c100b65fe68ff2e00782629762a1a7c2c5a89c247afa3e94a83f2c842934d"},
 "ai-optimize":{"file":"ai-optimize.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: Optimizations, OptimizeTable, OptimizeBaselines","cases":49,"sha256":"f292e1fb2185e1c3cfd68270c2cf2632d77d7d501237695cd96ec353714d449a"},
 "ai-pictures":{"file":"ai-pictures.json","kotlin":"com.kaiharimoto.mastertool.core.ai.vision: PictureFit, Vision, ReadCards","cases":13,"sha256":"533443baedc62437232736320c27490121fc1f9cc0afd44966daec962c877b85"},
@@ -328,7 +328,7 @@
 "showcase":{"file":"showcase.json","kotlin":"com.kaiharimoto.mastertool.core.layout.Showcase (card, art)","cases":34,"sha256":"11ef1085334fbedd19bf1a2fc591893f22e3c026a89ec61ddcacf6f456cf608e"},
 "side-chooser":{"file":"side-chooser.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SideChooser, SideWorth.fromGames","cases":60,"sha256":"6bfda010f7fb097dd8f9a7f7ab2fadc7e440ed33d5d9b36d57caa083defccb31"},
 "side-coverage":{"file":"side-coverage.json","kotlin":"com.kaiharimoto.mastertool.core.siding.SideCoverage","cases":41,"sha256":"b77c212e2f6e1d9da80179003bb71947d9258e80d50b8a3e0ca77ebf99268d1e"},
-"siding":{"file":"siding.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks","cases":24,"sha256":"27ad5041980048cd61f52b5d3d79564fc9f5b7ad40c6b5551a80b009c2dddc9b"},
+"siding":{"file":"siding.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks","cases":24,"sha256":"73691e9fe5f4150ca8ec1e401b0cab0fe7e79bd050241c4e2612723ed20561dd"},
 "siding-board":{"file":"siding-board.json","kotlin":"com.kaiharimoto.mastertool.core: siding.BoardFit, siding.SidingLayout, deck.DeckGroups (groupOf, projectedOnto)","cases":27,"sha256":"73f517ed61a41987636860bb01ca493f29ce1305a98dc0a3cb203e4aca54bca7"},
 "siding-edits":{"file":"siding-edits.json","kotlin":"com.kaiharimoto.mastertool.core: siding.SidePlan, Matchup, DeckSiding, Turn, SidingMath.legalAfter, duel.lounge.LoungeMatch.check","cases":16,"sha256":"e022863914f6982e25318536414b540b89532a97a884b43ce21cb8bb04397259"},
 "siding-guide":{"file":"siding-guide.json","kotlin":"com.kaiharimoto.mastertool.core.siding.SidingGuide","cases":10,"sha256":"eb64b37302df40d8db1fa8745ade3caa549b6ef83a8eaf5c652797cd07fe249c"},

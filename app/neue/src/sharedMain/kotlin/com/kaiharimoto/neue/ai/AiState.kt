@@ -1125,7 +1125,19 @@ class AiState(internal val h: NeueHolders) {
      * Conversations saved one at a time, each one's newest last (1.0.92): saves launched side by side
      * could land out of order, an older turn written over a newer one. A null is a deletion, in turn.
      */
-    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO, wrote = ::told) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+
+    /** The conversation whose last save failed: that is said once, until one of its saves is kept again (B1097). */
+    private var unkept: String? = null
+
+    private fun told(id: String, why: Throwable?) {
+        if (why == null) { if (unkept == id) unkept = null; return }
+        if (unkept == id) return
+        unkept = id
+        val words = if (why is kotlinx.serialization.SerializationException) "it holds a number that no file can hold" else why.message ?: "the file could not be written"
+        com.kaiharimoto.neue.platform.DiagnosticLog.event("a conversation could not be saved: ${why::class.simpleName}")
+        h.neue.note = com.kaiharimoto.neue.Note("This conversation could not be saved, and is on the disk as it was before: $words")
+    }
 
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
