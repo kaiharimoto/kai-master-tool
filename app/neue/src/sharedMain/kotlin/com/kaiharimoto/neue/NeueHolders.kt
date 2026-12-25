@@ -395,6 +395,8 @@ class NeueHolders(
         builder.owed()?.let { owed ->
             if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
+        // Ai's last words, which its answer may have said a moment ago (B478).
+        if (aiHolder.isInitialized() && !waited(listOf(ai.flushSaves(closingScope)))) DiagnosticLog.event("closing: a conversation was not saved in time")
         // After the deck: a deck saved for the first time keeps its covers in the settings.
         if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
     }
@@ -499,7 +501,8 @@ class NeueHolders(
     val sync: SyncCenter by lazy { desktop?.sync ?: SyncCenter(this) }
 
     /** The assistant (Ai, 1.0.43): the conversation, its model and its tools, for the app's lifetime. */
-    val ai: AiState by lazy { AiState(this) }
+    private val aiHolder = lazy { AiState(this) }
+    val ai: AiState by aiHolder
 
     /** The family pointer, Crop caption: one per window. */
     val cursor = NeueCursor()
