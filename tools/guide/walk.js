@@ -40,6 +40,9 @@ async function step(where, work) {
   }
 }
 
+/** Chromium rounding each letter's width to a whole pixel, as it does on many a screen: a drawn line has to hold there too (B894). */
+const start = kind => playwright[kind].launch(kind === 'chromium' ? { args: ['--font-render-hinting=full'] } : {})
+
 /** Run in the page before its own scripts: what its policy refuses, in it and in the frame its artwork runs in. */
 function listen() {
   addEventListener('securitypolicyviolation', e => console.error(`policy: ${e.violatedDirective} refused ${e.blockedURI}`))
@@ -428,7 +431,7 @@ async function print(at, file) {
 async function walk(kind) {
   let browser
   try {
-    browser = await playwright[kind].launch()
+    browser = await start(kind)
   } catch (e) {
     if (browsers.length) check(kind, false, `does not start: ${String(e.message).split('\n')[0]}`)
     else console.log(`${kind} is not here, and was not walked`)
@@ -497,7 +500,7 @@ const SPOILT = [
 
 /** Each fault put into a copy of the app's own page with a home, and the step that ought to notice it. */
 async function prove() {
-  const browser = await playwright[browsers[0] || 'chromium'].launch()
+  const browser = await start(browsers[0] || 'chromium')
   const whole = fs.readFileSync(path.join(folder, 'app-home.html'), 'utf8')
   let missed = 0
   // Chromium alone makes a print.
