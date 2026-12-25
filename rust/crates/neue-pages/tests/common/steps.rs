@@ -111,7 +111,7 @@ pub fn named_keys(words: &str) -> String {
         }
         match letter {
             '\u{21a9}' => said += "Enter",
-            '\u{2326}' => said += "Delete",
+            '\u{2326}' => said += "Del",
             '\u{232b}' => said += "Backspace",
             _ => said.push(letter),
         }
