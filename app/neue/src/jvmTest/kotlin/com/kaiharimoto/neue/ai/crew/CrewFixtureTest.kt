@@ -86,6 +86,9 @@ class CrewFixtureTest {
         assertEquals(file.readText().length, now.length, HOW)
     }
 
+    /** The day of the week a crew is told: another tomorrow. */
+    private val DAY = Regex("\\((Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\\)")
+
     private inner class Play(val scene: JsonObject) {
         val rules = scene.getValue("rules").jsonArray.map { it.jsonObject }
         /** What each model was asked, by its rule's name. */
@@ -101,7 +104,7 @@ class CrewFixtureTest {
         fun counted(words: String) = words.substringBefore(':') to words.substringAfter(':').toInt()
         fun times(of: Pair<String, Int>) = asked[of.first].orEmpty().size >= of.second
 
-        fun text(raw: String): JsonElement = Said(whole, false).element(if (crew.isEmpty()) raw else raw.replace(crew, "<crew>"))
+        fun text(raw: String): JsonElement = Said(whole, false).element((if (crew.isEmpty()) raw else raw.replace(crew, "<crew>")).replace(DAY, "(<weekday>)"))
         fun plain(e: JsonElement): JsonElement = when (e) {
             is JsonObject -> JsonObject(TreeMap<String, JsonElement>().apply { e.forEach { (k, v) -> put(k, plain(v)) } })
             is JsonArray -> JsonArray(e.map(::plain))

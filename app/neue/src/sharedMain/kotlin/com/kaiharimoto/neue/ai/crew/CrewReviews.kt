@@ -248,8 +248,8 @@ class CrewReviews(private val ai: AiState) {
         val records = waitingWrites()
         val others = records.flatMap { (of, all) -> all.orEmpty().filter { of != mine || it.task != task }.map { (of == mine) to it } }
         val given = others.filter { (own, w) -> own || reach.holds(w) }.map { it.second }
-        val unreadable = records.values.any { it == null }
-        taint(conversation, task, given.flatMap { it.outside } + listOfNotNull(Taint.UNREADABLE_WAITING.takeIf { unreadable }))
+        val unreadable = records.filter { (of, all) -> all == null && (of == mine || !reach.isEmpty) }.keys.toList()
+        taint(conversation, task, given.flatMap { it.outside } + unreadable.map(Taint::unreadableWaiting))
         return KnowledgeReach.words(given.filter(reach::holds), unreadable)
     }
 

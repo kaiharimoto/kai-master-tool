@@ -224,7 +224,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                 reach(spec.name, input, agent.crew)?.let { waits = reviews.launder(agent.crew, agent.task, it) }
                 if (before.isNotEmpty()) reviews.wrote(agent, spec.name, answer.summary, before, book)
             }
-            return result(call, answer.copy(content = answer.content + waits))
+            return result(call, answer.copy(content = waits + answer.content))
         }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).
         // A course study's calls are not the panel's: one at work while the person duels keeps its own (B454).
@@ -306,7 +306,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (!answer.isError && before.isNotEmpty() && conversation != null) {
             withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before, book) }
         }
-        return result(call, answer.copy(content = answer.content + waits))
+        return result(call, answer.copy(content = waits + answer.content))
     }
 
     /** Where `reader_guide` leaves what it wrote, for the review of a write on [needs]; null for a call that is not reviewed. */
@@ -333,9 +333,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         }
     }
 
-    /** What of Ai's knowledge [tool] gave, or null: a deck not named may be the conversation's or the builder's, a swarm unit's any. */
+    /** What of Ai's knowledge [tool] gave, or null: a deck not named may be the conversation's, the builder's or the one Ai plays, a swarm unit's any. */
     private fun reach(tool: String, input: JsonObject, conversation: String): KnowledgeReach? {
-        val decks = if (conversation.startsWith(Swarms.PREFIX)) emptySet() else setOfNotNull(pinned?.deckId, state.deckId)
+        val decks = if (conversation.startsWith(Swarms.PREFIX)) emptySet() else setOfNotNull(pinned?.deckId, state.deckId, learningDeck(null))
         val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id
         return KnowledgeReach.of(tool, input, decks, web)
     }

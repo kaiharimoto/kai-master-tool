@@ -15,7 +15,7 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "d2f90f97e3d2cbed9c67f924c6da9d88110d352e25c67dc7b5b000ccb7e2156b"),
+    ("tools (policy, mod)", "AiHost.kt", "40c994ffc01f65e04b8f48bfd4cce48193ec940fc00ea21b88ac1a515eb54363"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",

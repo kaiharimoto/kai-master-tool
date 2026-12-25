@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai.crew
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Compaction
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
@@ -13,6 +14,11 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
+import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
@@ -112,7 +118,7 @@ class WaitingWritesTest {
     private fun NeueHolders.waits(conversation: String, answer: Part.ToolResult, vararg names: String) {
         assertFalse(answer.isError, answer.content)
         assertTrue("waits for the person's Keep" in answer.content && page in answer.content, answer.content)
-        names.forEach { assertTrue(it in answer.content.substringAfter("(Part of this waits"), "$it: ${answer.content}") }
+        names.forEach { assertTrue(it in answer.content.substringBefore("\n\n"), "$it: ${answer.content}") }
         assertEquals(listOf(page), outside(conversation), conversation)
     }
 
@@ -176,6 +182,40 @@ class WaitingWritesTest {
         assertTrue(Evidence.computed(said) && "37.4%" !in said.content && said.content.isNotBlank(), said.content)
     }
 
+    /** The note stands first and is short, so an answer cut in its middle keeps it whole, and it is taken off whole. */
+    @Test
+    fun aLongAnswerCutShortKeepsWhatIsSaidOfIt() {
+        val sources = List(5) { "web_search ${"lanterns ".repeat(12)}37.4% $it" }
+        fun play(n: Int) = CrewWrite(
+            n, "root", "root", "playbook_write", "playbook:d", "", 0, "playbooks/d.json", CrewWrite.PLAYBOOK,
+            entries = List(12) { CrewWrite.EntryChange("a-long-name-of-an-entry-$n-$it") }, outside = sources,
+        )
+        for (many in listOf(1, 3, 40)) {
+            val said = KnowledgeReach.words(List(many, ::play), listOf("s-torn"))
+            assertTrue(said.length < 1_600 && "a-long-name-of-an-entry-0-0" in said && "s-torn" in said && "more" in said, "${said.length}: $said")
+            val cut = Compaction.cut(said + "x".repeat(30_000), Compaction.RESULT_CAP)
+            assertTrue(cut.startsWith(said))
+            assertFalse("37.4%" in KnowledgeReach.without(cut), "none of its numbers is left")
+            assertTrue(KnowledgeReach.without(cut).startsWith("xxx"))
+        }
+        // Cut within the note itself: nothing of it is taken for the tool's.
+        assertFalse("37.4%" in KnowledgeReach.without(Compaction.cut(KnowledgeReach.words(List(3, ::play)) + "x".repeat(9_000), 1_000)))
+        assertEquals("Its own.", KnowledgeReach.without("Its own."))
+    }
+
+    /** At a table of the person's own, a deck not named is the one Ai plays there, whatever the builder shows. */
+    @Test
+    fun theDeckAiPlaysIsReadAsAnyOther() = app { h, _ ->
+        h.play("d-seat", "pr-1")
+        withContext(Dispatchers.Main) {
+            h.neue.update { it.copy(duel = it.duel.copy(aiKnowledge = DuelBrief.FULL)) }
+            h.duel.start(DuelHeader("g-1", 1L, listOf("d-mine", "d-seat").map { SeatSetup("Deck", List(40) { 900_000_001 }, deckId = it) }))
+        }
+        withContext(Dispatchers.Main) { h.ai.session = AiSession("s-table", connection = "c", mode = AiSession.MODE_DUEL) }
+        val read = withTimeout(10_000) { h.ai.host.run(Part.ToolUse("c", "playbook_read", buildJsonObject { put("ids", ids("pr-1")) })) }
+        h.waits("s-table", read, "pr-1")
+    }
+
     /** What a conversation is told and never asks for: Ai's notes as it begins, the open deck's guide and its notes. */
     @Test
     fun whatAConversationIsToldIsWeighedBeforeItsAnswer() = app { h, deck ->
@@ -230,7 +270,10 @@ class WaitingWritesTest {
         h.play(deck, "pr-1")
         h.ai.files.write(CrewReview.path("s-first"), "[{\"n\":1,")
         val read = h.reads("s-torn", "playbook_read", "ids" to ids("pr-1"))
-        assertTrue(Taint.UNREADABLE_WAITING in read.content, read.content)
-        assertEquals(listOf(Taint.UNREADABLE_WAITING), h.outside("s-torn"))
+        assertTrue(Taint.unreadableWaiting("s-first") in read.content && "s-first" in read.content, read.content)
+        assertEquals(listOf(Taint.unreadableWaiting("s-first")), h.outside("s-torn"))
+        // What gives nothing of Ai's knowledge is not marked by it.
+        h.reads("s-own", "recall", "query" to s("tide"))
+        assertEquals(emptyList(), h.outside("s-own"))
     }
 }
