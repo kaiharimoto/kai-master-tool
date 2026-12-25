@@ -252,6 +252,36 @@ class UnreadStoresTest {
         assertTrue(!present.saving && present.saveProblem == null)
     }
 
+    /** Deleted, the presentation that could not be saved leaves no word behind it, which stops every sync (B994); another's stays. */
+    @Test
+    fun aDeletedPresentationLeavesNoWordOfItsSave() = runBlocking {
+        val dir = File(root, "present")
+        val present = Presentations(dir)
+        fun broken(id: String) = File(dir, "$id.json").writeText("{ not this version's")
+        onPage { present.create(Presentation(id = "p-first", name = "First")) }
+        present.renamed("Written")
+        broken("p-first")
+        present.renamed("Not saved")
+        assertTrue(present.saving && present.saveProblem != null, "said")
+        // Left for another that cannot be saved either: the word is the second's too.
+        onPage { present.create(Presentation(id = "p-second", name = "Second")) }
+        present.renamed("Written")
+        broken("p-second")
+        present.renamed("Not saved either")
+        onPage { present.delete(present.library.first { it.id == "p-first" }) }
+        assertTrue(present.saving && "p-second" in present.saveProblem.orEmpty(), "the other is still unsaved")
+        onPage { present.create(Presentation(id = "p-third", name = "Third")) }
+        present.renamed("Not saved")
+        onPage { present.delete(present.library.first { it.id == "p-third" }) }
+        onPage { present.flushNow() }
+        assertTrue(present.saving && "p-second" in present.saveProblem.orEmpty(), "${present.saveProblem}")
+        onPage { present.delete(present.library.first { it.id == "p-second" }) }
+        assertTrue(!present.saving)
+        assertNull(present.saveProblem)
+        until("taken out") { dir.listFiles().orEmpty().none { it.name.endsWith(".json") } }
+        assertNull(present.saveProblem)
+    }
+
     /** One deleted while the folder is being read does not come back into the list (B649). */
     @Test
     fun aPresentationDeletedWhileTheFolderIsReadStaysGone() = runBlocking {

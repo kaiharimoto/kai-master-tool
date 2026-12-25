@@ -339,3 +339,8 @@ The lead's second list of 25 December; the rows of `BUGS.md` say what each was. 
   writer too.
 - **B418**: a schedule is righted after sixty ticks in a row ahead of the clock (`Schedules.ahead`), counted in memory. So one
   that stands ahead waits for a session of an hour: somebody who never has the app open that long keeps it waiting.
+
+## A deleted presentation's unsaved word (B994)
+
+Kotlin alone. `Presentations.unsaid` lets go of the word with the last unsaved one, and one still owed is named again by the next try.
+Every other stop of a sync (`SyncException`) was read: each looks at the files or the settings as they are then, so nothing deleted leaves one behind.
