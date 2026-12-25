@@ -8,6 +8,8 @@ import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
+import com.kaiharimoto.mastertool.core.present.Slide
+import com.kaiharimoto.neue.present.Presentations
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -160,6 +162,72 @@ class PresentOpsTest {
                 scope.cancel()
             }
         }
+    }
+
+    /**
+     * [ops] while the person does [meanwhile] to a talk of six slides, a to f, whose data the siding module waits for; what was
+     * answered, and its slides then: `+` for each that was added.
+     */
+    private fun interrupted(ops: String, meanwhile: (Presentations) -> Unit): Pair<String, String> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val card = Card(CardId(900_000_401), "Example Herald", "Effect Monster", "effect")
+            val plan = SidePlan(listOf(card.id), listOf(card.id))
+            val decks = Held(scope)
+            val h = TestHolders.make(scope, cards = listOf(card), library = decks, fill = { saved, _ ->
+                saved.save("deck-a", "A deck", Deck(List(3) { card.id }, emptyList(), listOf(card.id)), SidingCodec.write(null, DeckSiding(listOf(Matchup("m", "Made-up field", first = plan, second = plan)))))
+            })
+            suspend fun edit(ops: String) = h.ai.host.run(Part.ToolUse("call", "present_edit", Json.parseToJsonElement("""{"ops":[$ops]}""").jsonObject))
+            val said = runBlocking {
+                withContext(Dispatchers.Main) {
+                    edit("""{"action":"create","name":"First","deck_id":"deck-a"}""")
+                    h.present.commit(h.present.open!!.copy(slides = "abcdef".map { Slide("$it") }), "Six")
+                }
+                decks.holds = true
+                val made = async(Dispatchers.Main) { edit(ops) }
+                try {
+                    withTimeout(20_000) { decks.asked.await() }
+                    withContext(Dispatchers.Main) { meanwhile(h.present) }
+                } finally {
+                    decks.done.complete(Unit)
+                }
+                made.await().content
+            }
+            return said to h.present.open!!.slides.joinToString("") { if (it.id.length == 1) it.id else "+" }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** A slide's number is the one Ai read: where the person moved the slides meanwhile, it is never another slide's (B1063). */
+    @Test
+    fun aNumberIsNeverAnotherSlidesAfterAWait() {
+        fun first(present: Presentations) = present.commit(present.open!!.let { it.copy(slides = it.slides.drop(1)) }, "Delete")
+        val module = """{"action":"add_module","type":"SIDING"}"""
+        for (next in listOf(
+            """{"action":"remove","slide":"3"}""", """{"action":"remove","slide":3}""", """{"action":"reorder","slide":"c","to":2}""",
+            """{"action":"add_module","type":"SIDING","after":"2"}""", """{"action":"refresh_module","slide":"3"}""",
+        )) {
+            val (said, slides) = interrupted("$module,$next", ::first)
+            assertTrue("changed the slides' order meanwhile" in said && "Stopped there" in said, "$next: $said")
+            assertEquals("bcdef+", slides, next)
+        }
+        // By its id it is the same slide, and with nothing moved a number is what it was.
+        assertEquals("bdef+", interrupted("""$module,{"action":"remove","slide":"c"}""", ::first).second)
+        assertEquals("abdef+", interrupted("""$module,{"action":"remove","slide":"3"}""") { it.commit(it.open!!.copy(creator = "The person"), "Mine") }.second)
+        // The module itself follows the slide that had the number.
+        assertEquals("bc+def", interrupted("""{"action":"add_module","type":"SIDING","after":"3"}""", ::first).second)
+        val (said, slides) = interrupted("""{"action":"add_module","type":"SIDING","after":"1"}""", ::first)
+        assertTrue("taken away meanwhile; nothing added" in said, said)
+        assertEquals("bcdef", slides)
+    }
+
+    /** Nothing is put in a talk that is being shown. */
+    @Test
+    fun aModuleIsNotPutInAShowBegunMeanwhile() {
+        val (said, slides) = interrupted("""{"action":"add_module","type":"SIDING"}""") { it.present(0) }
+        assertTrue("Wait until the running presentation" in said && "Nothing was added" in said, said)
+        assertEquals("abcdef", slides)
     }
 
     /** With nobody at it meanwhile, all of a batch is one step of Undo. */
