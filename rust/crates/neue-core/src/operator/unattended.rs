@@ -152,6 +152,18 @@ pub fn forced_line(pid: i64) -> String {
     format!("waited {WAIT_CEILING} s for the old process {pid} to end: ended it by force")
 }
 
+/// `windowsBegins(path)`: the words a script is begun by on Windows, and the folder it is begun in, none for the app's own. By its
+/// name in its own folder, since a folder's name may hold what the shell reads as its own; on a server by its whole path, since the
+/// shell cannot stand there. `/d`: nothing the computer has set to run in every shell runs first.
+#[must_use]
+pub fn windows_begins(path: &str) -> ([String; 4], Option<&str>) {
+    let words = |script: String| ["cmd".to_string(), "/d".to_string(), "/c".to_string(), script];
+    match path.rfind('\\') {
+        Some(at) if !path.starts_with("\\\\") => (words(format!(".\\{}", &path[at + 1..])), Some(&path[..=at])),
+        _ => (words(path.to_string()), None),
+    }
+}
+
 /// A program's file name, as the system lists it.
 fn image_of(exe: &str) -> &str {
     exe.rsplit(['\\', '/']).next().unwrap_or(exe)

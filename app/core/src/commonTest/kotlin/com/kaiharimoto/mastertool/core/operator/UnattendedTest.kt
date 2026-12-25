@@ -313,4 +313,12 @@ class UnattendedTest {
             assertEquals(keeper, wide.drop(2).chunked(2).map { (lo, hi) -> ((hi.toInt() and 0xFF shl 8) or (lo.toInt() and 0xFF)).toChar() }.joinToString(""))
         }
     }
+
+    /** B730, the review: by its name where the shell can stand in its folder, by its whole path on a server, where it cannot. */
+    @Test
+    fun aScriptIsBegunWhereTheShellFindsIt() {
+        assertEquals(listOf("cmd", "/d", "/c", ".\\neue-update.cmd") to "C:\\Users\\Tom & Ann\\updates\\", Unattended.windowsBegins("C:\\Users\\Tom & Ann\\updates\\neue-update.cmd"))
+        val roaming = "\\\\server\\people\\Ann\\updates\\neue-update.cmd"
+        assertEquals(listOf("cmd", "/d", "/c", roaming) to null, Unattended.windowsBegins(roaming))
+    }
 }

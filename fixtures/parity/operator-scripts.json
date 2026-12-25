@@ -620,6 +620,14 @@
 {"name":"busy 618","input":{"op":"busy","busy":[]},"expect":"Running now: . Wait for it (wait_minutes), or pass force: true \u2014 crews resume after a restart."},
 {"name":"busy 619","input":{"op":"busy","busy":["a crew"]},"expect":"Running now: a crew. Wait for it (wait_minutes), or pass force: true \u2014 crews resume after a restart."},
 {"name":"busy 620","input":{"op":"busy","busy":["a crew","a study"]},"expect":"Running now: a crew; a study. Wait for it (wait_minutes), or pass force: true \u2014 crews resume after a restart."},
-{"name":"started 621","input":{"op":"started"},"expect":["started 1.2.9 at 77","waited 60 s for the old process 77 to end: ended it by force"]},
-{"name":"fixed 622","input":{"op":"fixed"},"expect":[120,180,3,3600000,"updates","update.log",3,"installing","alive","installed","rolled back","failed","started","update",30,60,"Neue Master Tool keep running","info.kaiharimoto.neue.keeprunning",10,"quit","update","[ -e \"$QUIT\" ] || printf '%s\\n' update >\"$QUIT\""]}
+{"name":"begins 621","input":{"op":"begins","path":"C:\\Lanterns\\n.cmd"},"expect":[["cmd","/d","/c",".\\n.cmd"],"C:\\Lanterns\\"]},
+{"name":"begins 622","input":{"op":"begins","path":"C:\\Lanterns\\Tom & Ann (1)\\Zo\u00eb\\n.cmd"},"expect":[["cmd","/d","/c",".\\n.cmd"],"C:\\Lanterns\\Tom & Ann (1)\\Zo\u00eb\\"]},
+{"name":"begins 623","input":{"op":"begins","path":"D:\\n.cmd"},"expect":[["cmd","/d","/c",".\\n.cmd"],"D:\\"]},
+{"name":"begins 624","input":{"op":"begins","path":"\\\\server\\people\\Tom & Ann\\n.cmd"},"expect":[["cmd","/d","/c","\\\\server\\people\\Tom & Ann\\n.cmd"],null]},
+{"name":"begins 625","input":{"op":"begins","path":"\\\\?\\C:\\x\\n.cmd"},"expect":[["cmd","/d","/c","\\\\?\\C:\\x\\n.cmd"],null]},
+{"name":"begins 626","input":{"op":"begins","path":"n.cmd"},"expect":[["cmd","/d","/c","n.cmd"],null]},
+{"name":"begins 627","input":{"op":"begins","path":"\\n.cmd"},"expect":[["cmd","/d","/c",".\\n.cmd"],"\\"]},
+{"name":"begins 628","input":{"op":"begins","path":""},"expect":[["cmd","/d","/c",""],null]},
+{"name":"started 629","input":{"op":"started"},"expect":["started 1.2.9 at 77","waited 60 s for the old process 77 to end: ended it by force"]},
+{"name":"fixed 630","input":{"op":"fixed"},"expect":[120,180,3,3600000,"updates","update.log",3,"installing","alive","installed","rolled back","failed","started","update",30,60,"Neue Master Tool keep running","info.kaiharimoto.neue.keeprunning",10,"quit","update","[ -e \"$QUIT\" ] || printf '%s\\n' update >\"$QUIT\""]}
 ]}

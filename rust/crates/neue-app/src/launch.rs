@@ -91,18 +91,20 @@ fn run(program: &str, args: &[&str]) -> Result<String, String> {
     Err(format!("{program} said: {said}"))
 }
 
-/// A script begun by the system's own shell, hearing nothing and heard by nobody, and not ended with this program. Windows' is
-/// named without its folder, which it is begun in: a folder's name may hold what its shell reads as its own.
+/// A script begun by the system's own shell, hearing nothing and heard by nobody, and not ended with this program.
 fn begin(script: &Path) -> Result<(), String> {
-    let (Some(folder), Some(name)) = (script.parent(), script.file_name()) else {
-        return Err("the script has no place".into());
-    };
-    let mut command = if HERE == Os::Windows { Command::new("cmd") } else { Command::new("/usr/bin/nohup") };
-    if HERE == Os::Windows {
-        command.arg("/c").arg(Path::new(".").join(name)).current_dir(folder);
+    let mut command = if HERE == Os::Windows {
+        let path = script.to_str().ok_or("the script's place has a name that cannot be written")?;
+        let ([shell, words @ ..], folder) = unattended::windows_begins(path);
+        let mut command = Command::new(shell);
+        command.args(words);
+        folder.map(|folder| command.current_dir(folder));
+        command
     } else {
+        let mut command = Command::new("/usr/bin/nohup");
         command.arg("/bin/sh").arg(script);
-    }
+        command
+    };
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
