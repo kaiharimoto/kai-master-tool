@@ -118,6 +118,7 @@ A new public function of `neue-core` or `neue-store` is asked by a lane or stand
 3. Look at a picture of it on a desk and on a phone, in Light and Dark.
 4. Commit in British spelling: one plain sentence for a subject. No model's name anywhere in the repository.
 5. Push to a `claude/**` branch. `rust.yml` runs it on Linux, Windows and both kinds of Mac, `rust-android.yml` on a tablet and a phone.
+   `rust.yml` runs every test of the workspace in one step and names none, so a test you do not find by name there is run all the same.
    A path's separator and a key's name (`Ctrl` or `⌘`) differ there: a test that says one says both.
 
 **Ship every change.** kai judges the app on their own machines, so finished work is a release, not a branch. Standing permission is given.

@@ -9,6 +9,7 @@
 - When the disk refuses your settings, webs, Prep or a deck that Auto save keeps, Neue says so and tries again until it is written. Before, nothing tried again.
 - A file this version can't read is left as it is, and the app says so. Before, the next save could write over it.
 - A backup Neue makes by itself that fails is said to have failed, and is tried again when Neue next opens.
+- A backup you restore is never the one let go to make room, and a deck in it that can't be read is counted in the note.
 - A duel you have played goes to Replays when another takes its place on the table.
 - A deck you named is kept before it has a card, and a changed presentation is kept when a save fails.
 - A picture, PDF or video saved without its ending no longer replaces a file of the same name.
@@ -39,7 +40,9 @@
 ## Ai, guides and the World
 
 - A line of the playbook counts as checked only when each of its steps was made. One checked before keeps its check until it is run again. A ruling that has a position can be checked too.
+- A number of Ai's counts as worked out only when a tool worked it out, not when it stands in a name or in somebody's words.
 - A guide's chapter never takes the place of another with the same title.
+- A note or a suggestion you had half written in a guide is there again when you come back to it.
 - A course study presses less in your browser, and says which chapters it leaves out. It never goes on over Codex.
 - Stop ends an instrument that is running in a World.
 - What you are typing stays when Chessy's takeover begins.
@@ -53,6 +56,8 @@
 ## The app itself
 
 - Neue opens where you can reach it when the screen it was left on is gone.
+- Opening Neue when it is already open brings its window to the front.
+- While you record a take, Neue says when another app has the microphone.
 - The log holds none of the words you typed.
 
 Many smaller faults are mended too. Stored settings, the database and deck files keep their format.
