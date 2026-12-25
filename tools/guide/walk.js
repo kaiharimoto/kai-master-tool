@@ -128,9 +128,9 @@ function measured() {
         const box = up.getBoundingClientRect()
         // A name shortened with its dots, and whole in its title, is shortened on purpose, as the builder's tab is.
         if (style.textOverflow === 'ellipsis' && up.closest('[title]')) break
-        // Nor can a print of 32 to 55 px in a deck's list hold a long name where it has no picture (B892): what it is told as holds
-        // it, and a press opens it.
-        if (up.matches('.cg-no-art') && up.closest('.cg-mention[aria-label]')?.getAttribute('aria-label') === node.nodeValue.trim()) {
+        // Nor can a print of 22 to 37 px in a deck's overview hold the longest name where it has no picture (B892): what it is
+        // told as holds it, a press opens it, and the rows under the overview have to say it whole.
+        if (up.matches('.cg-deck-overview .cg-no-art') && up.closest('.cg-mention[aria-label]')?.getAttribute('aria-label') === node.nodeValue.trim()) {
           line.bottom = Math.min(line.bottom, box.bottom)
           line.right = Math.min(line.right, box.right)
           break
