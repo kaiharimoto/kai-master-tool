@@ -14,12 +14,12 @@ use crate::old;
 
 /// `JsRuntime.STACK`: a script's thread. The engine keeps to half of it, so the app's own answer to a call made at the
 /// very bottom of a deep one has room.
-/// A call of the engine's takes a half more of it on a 64-bit ARM (a Mac, a phone), so there is a half more and a script goes as
-/// deep. As Windows' own compiler makes it, one takes over six times as much (4,600 bytes): there it has the most there may be,
+/// A call of the engine's takes a half more of it on a 64-bit ARM (a phone) and on any Mac, so there is a half more and a script
+/// goes as deep. As Windows' own compiler makes it, one takes over six times as much (4,600 bytes): there it has the most there may be,
 /// [`MOST_STACK`], and a script goes about 3,600 calls deep. It is room set aside, and only what a script uses of it is memory.
 pub(crate) const STACK: usize = if cfg!(target_env = "msvc") {
     32 * MB
-} else if cfg!(target_arch = "aarch64") {
+} else if cfg!(any(target_arch = "aarch64", target_os = "macos")) {
     24 * MB
 } else {
     16 * MB
@@ -288,7 +288,7 @@ mod tests {
         assert_eq!(Limits::default(), most);
         let here = if cfg!(target_env = "msvc") {
             (33_554_432, 16_777_216)
-        } else if cfg!(target_arch = "aarch64") {
+        } else if cfg!(any(target_arch = "aarch64", target_os = "macos")) {
             (25_165_824, 12_582_912)
         } else {
             (16_777_216, 8_388_608)
