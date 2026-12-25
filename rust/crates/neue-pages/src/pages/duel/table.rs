@@ -590,7 +590,11 @@ fn pings(v: &View<'_>, out: &mut Layers<'_>) {
             PING_WAIT => "Wait",
             _ => "Look",
         };
-        out.put(81.0, (slot.left, slot.bottom() + 6.0), tagged(kit, word, false, 6.0, 2.0));
+        // On the foot of a card there is no room under, as in the near hand (B124).
+        let word = tagged(kit, word, false, 6.0, 2.0);
+        let high = measure(&word, Constraints::up_to(INFINITY, INFINITY)).bounds.height as f32 / kit.density;
+        let top = (slot.bottom() + 6.0).min(v.layout().height - high);
+        out.put(81.0, (slot.left, top), word);
     }
 }
 

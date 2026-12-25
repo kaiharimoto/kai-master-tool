@@ -5,12 +5,13 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
-use neue_pages::pages::duel::duels::Drawer;
+use neue_pages::pages::duel::duels::{Drawer, Duels};
+use neue_pages::shell::PageId;
 
 fn file(t: &Table, name: &str) -> std::path::PathBuf {
     t.window.dir.path().join("data").join("duel").join(name)
@@ -774,4 +775,58 @@ fn the_box_under_the_log_stands_over_a_soft_keyboard() {
         t.window.settled();
         assert!(t.window.mentions("Good luck"), "{form:?}");
     }
+}
+
+/// B121: a log opened part way through a duel stands at its last line, and so does another duel's put in its place.
+#[test]
+fn a_log_opened_part_way_stands_at_its_end() {
+    let mut t = Table::desk();
+    let say = |t: &mut Table, words: &str| {
+        (0..60).for_each(|n| t.duels(|d, app| d.say(app, &format!("{words} {n}"))));
+    };
+    say(&mut t, "one");
+    let end = |t: &Table| {
+        let (at, most) = t.window.hands.page.scroll("scroll:duel:log").expect("the log");
+        assert!(at == most && most > 0, "{at} of {most}");
+    };
+    end(&t);
+    t.window.go(PageId::Builder);
+    t.window.go(PageId::Duel);
+    end(&t);
+    // One read back stays where it is, until another duel's stands there.
+    t.window.hands.app.scrolls.insert("scroll:duel:log".into(), 0.0);
+    t.window.settled();
+    assert_eq!(t.window.hands.page.scroll("scroll:duel:log").expect("the log").0, 0);
+    let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+    header.id = "another".into();
+    t.window.hands.app.with(|d: &mut Duels, app| {
+        d.start(app, &header);
+        (0..60).for_each(|n| d.say(app, &format!("two {n}")));
+    });
+    t.window.settled();
+    end(&t);
+}
+
+/// B123: where there is no key to press, nothing says what keys do.
+#[test]
+fn the_keys_are_listed_only_where_there_are_keys() {
+    assert!(Table::desk().window.says("Walk the table"));
+    let mut t = Table::tablet();
+    assert!(!t.window.says("Walk the table") && !t.window.has("duel:keys"));
+    t.window.hands.app.keyboard = true;
+    t.window.settled();
+    assert!(t.window.says("Walk the table") && t.window.has("duel:keys"));
+}
+
+/// B124: the word under a card pointed at in the near hand is in the window.
+#[test]
+fn a_word_under_the_near_hand_is_in_sight() {
+    let mut t = Table::desk();
+    let uid = t.hand(0)[0];
+    t.duels(|d, app| {
+        let ping = Ping { seat: 0, kind: "look".into(), uid: Some(uid), place: None };
+        assert!(d.act(app, &[DuelAction::Ping(ping)], Some(0)));
+    });
+    let word = t.window.hands.page.readings().into_iter().find(|r| r.value == "Look").expect("the word").exact;
+    assert!(word[3] <= 1080.0 && word[3] - word[1] > 10.0, "{word:?}");
 }

@@ -773,6 +773,9 @@ fn an_answer_nobody_expected_is_asked_about_once_and_what_is_said_goes_on_the_ha
     assert!(asked, "one of them surprises");
     let asking = s(&window).asking.clone().expect("a question");
     window.is_set(&[("T", &asking.question), ("t", "You answered: Bricks."), ("tm", "Done")]);
+    // The field stops at the width words are read in (B132).
+    let field = boxes(&window, "shootout:in:why")[0];
+    assert!((field[2] - field[0] - 760.0).abs() < 1.0, "{field:?}");
     let judged = s(&window).judged();
     window.key("1");
     assert_eq!(s(&window).judged(), judged, "no hand is answered under it");
@@ -2515,12 +2518,15 @@ fn a_phone_s_answer_that_needs_a_second_line_has_it() {
 }
 
 #[test]
-fn a_tablet_says_what_its_keys_would_do_and_no_key() {
+fn a_tablet_says_what_its_keys_do_only_with_a_keyboard_on_it() {
     let mut window = on(Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder), Some(1));
     run(&mut window, DeskAction::ShootoutStart);
-    says(&window, "draw for you");
-    says(&window, "the card that decided it");
+    never(&window, "draw for you");
     never(&window, keyed("Shift D", "\u{21e7}D"));
+    window.hands.app.keyboard = true;
+    window.settled();
+    says(&window, "draw for you");
+    says(&window, keyed("Shift D", "\u{21e7}D"));
 }
 
 #[test]
