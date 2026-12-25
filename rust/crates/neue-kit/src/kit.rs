@@ -9,7 +9,7 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::fonts::Fonts;
 use crate::grounds::Ground;
-use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use crate::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use crate::letters;
 use crate::press::Press;
 use crate::reader::{Is, What};
@@ -735,16 +735,28 @@ impl Kit {
         self.notice_pressed(message, action, Press::hold())
     }
 
-    /// A note whose action is `press`.
+    /// A note whose action is `press`. Its words are said whole: where they would take more than three lines beside the action,
+    /// as with large letters on a phone, the action stands under them.
     pub fn notice_pressed(&self, message: &str, action: Option<&str>, press: Press) -> Node {
-        let mut children =
-            vec![self.nu_text(message, Role::Text, self.colors.ink, Some(3), TextAlign::Left).weighted(1.0, false)];
-        if let Some(action) = action {
-            let action = self.action(action, ActionStyle { primary: true, ..ActionStyle::default() });
-            children.push(action.outside(vec![Modifier::Press(press)]));
-        }
+        const BESIDE: f32 = 3.5;
+        const LINES: usize = 10;
         let (gutter, unit2) = (self.px(16.0), self.px(8.0));
-        Node::row(gutter, Bias::CENTER, children).is(Is::a(What::Note)).outside(vec![
+        let (kit, message, action) = (self.clone(), message.to_string(), action.map(str::to_string));
+        let laid = move |room: Constraints| {
+            let words = kit.nu_text(&message, Role::Text, kit.colors.ink, Some(LINES), TextAlign::Left);
+            let Some(action) = &action else { return words };
+            let action = kit.action(action, ActionStyle { primary: true, ..ActionStyle::default() });
+            let action = action.outside(vec![Modifier::Press(press.clone())]);
+            let whole = Constraints::up_to(room.max_width, INFINITY);
+            let taken = measure(&action, whole).bounds.width + gutter;
+            let left = Constraints::up_to((room.max_width - taken).max(0), INFINITY);
+            let line = tokens().types.text.line_height * kit.text_scale * kit.density;
+            if measure(&words, left).bounds.height as f32 > line * BESIDE {
+                return Node::column(0, Bias::END, vec![words, action]);
+            }
+            Node::row(gutter, Bias::CENTER, vec![words.weighted(1.0, false), action])
+        };
+        Node::build((Bias::START, Bias::START), laid).is(Is::a(What::Note)).outside(vec![
             Modifier::WidthIn(0, self.px(480.0)),
             Modifier::Ground(Ground::Over(self.colors.paper)),
             Modifier::Padding(gutter, unit2, gutter, unit2),
