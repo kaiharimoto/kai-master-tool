@@ -115,7 +115,7 @@ fn the_app_starts_by_the_names_it_always_had() {
 """)
 wiring = f"{crates}/neue-android/tests/wiring.rs"
 edit(wiring,
-     ('    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));\n', ""),
+     ('    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));\n    let ours = plain(include_str!("../apk/src/main/', '    let ours = plain(include_str!("../apk/src/main/'),
      ("    assert_eq!(lent(&ours), lent(&kotlin));\n", ""),
      ("/// again, for whatever Kotlin's is not made again for: a new one", "/// again: a new one"),
      ("fn the_activity_is_made_again_for_nothing_kotlin_s_is_not()", "fn the_activity_is_made_again_for_none_of_these()"),
@@ -125,6 +125,41 @@ edit(wiring,
     ];
 """),
      ('    assert!(kotlin.len() > 10, "{kotlin:?}");\n    assert_eq!(ours, kotlin);\n', "    assert_eq!(ours, never);\n"))
+# A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
+def plain(text):
+    return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.S).split())
+
+def rust(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+manifest = Path("app/androidApp/src/main/AndroidManifest.xml").read_text()
+lines = [line.strip() for line in manifest.splitlines() if line.strip().startswith("<data android:") and "signed-in" not in line]
+edit(wiring,
+     ('    let kotlin = include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml");\n    let ours = include_str!("../apk/src/main/AndroidManifest.xml");\n    for (whose, manifest) in [("Kotlin\'s", kotlin), ("ours", ours)] {\n',
+      '    let ours = include_str!("../apk/src/main/AndroidManifest.xml");\n    {\n        let (whose, manifest) = ("ours", ours);\n'),
+     ("    assert_eq!(data(ours), data(kotlin));\n", "    let always = [" + ", ".join(rust(line) for line in lines) + "];\n    assert_eq!(data(ours), always);\n"))
+if "fn the_app_in_the_old_one_s_place_opens_by_its_door_all_that_did" in Path(wiring).read_text():
+    door = plain(manifest).split('android:name=".MainActivity"')[1].split("</activity>")[0]
+    door = door[door.index("<intent-filter>"):].rstrip()
+    Path(f"{crates}/neue-android/tests/door.txt").write_text(door + "\n")
+    word = re.search(r"const val OPEN_COMPANION = (.*)", Path("app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.kt").read_text())[1]
+    named = sorted(re.findall(r'const val CHANNEL_\w* = "([^"]*)"', Path("app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AiWorkService.kt").read_text()))
+    if len(named) != 3:
+        stop(f"the notices' channels were three: {named}")
+    text = Path(wiring).read_text()
+    at = text.index("fn the_app_in_the_old_one_s_place_opens_by_its_door_all_that_did")
+    head, tail = text[:at], text[at:]
+    for old, new in (
+        ('    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));\n', ""),
+        ('    let old = opens(&kotlin, ".MainActivity", "</activity>");\n', '    let old = neue_core::kotlin::trim(include_str!("door.txt"));\n'),
+        ('    let word =\n        include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.kt");\n', ""),
+        ('    let word = word.split("const val OPEN_COMPANION = ").nth(1).and_then(|rest| rest.lines().next()).expect("its word");\n', f"    let word = {rust(word)};\n"),
+        ('    let kotlin = include_str!("../../../../app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AiWorkService.kt");\n', ""),
+        ('channels(kotlin, "const val CHANNEL_")', "[" + ", ".join(map(rust, named)) + "]")):
+        if tail.count(old) != 1:
+            stop(f"{wiring} has {tail.count(old)} of: {old[:90]}")
+        tail = tail.replace(old, new)
+    Path(wiring).write_text(head + tail)
 packaging = f"{crates}/xtask/src/packaging.rs"
 cut(packaging, "    #[test]\n    fn the_preview_s_identities_are_its_own() {", "    /// The app that takes the Kotlin one's place", "")
 edit(packaging,
