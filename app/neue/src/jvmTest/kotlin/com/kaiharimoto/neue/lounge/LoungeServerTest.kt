@@ -353,6 +353,8 @@ class LoungeServerTest {
         val again = cards(tag)
         assertEquals(304 to 0, again.statusCode() to again.body().size)
         assertEquals(tag, again.headers().firstValue("ETag").get())
+        // A tunnel may say the tag weakly, or among others; one that only looks like it is another.
+        for ((asks, status) in listOf("W/$tag" to 304, "\"x\", W/$tag" to 304, "*" to 304, "X/$tag" to 200)) assertEquals(status, cards(asks).statusCode(), asks)
         pool = pool + card(900_000_002)
         val other = cards(tag)
         assertEquals(200, other.statusCode())

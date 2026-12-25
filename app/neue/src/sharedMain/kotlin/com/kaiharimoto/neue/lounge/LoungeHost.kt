@@ -217,8 +217,8 @@ class LoungeHost(
             is LoungeResult.No -> { s.send(LoungeWire.Refused(r.why)); return }
             is LoungeResult.Ok -> lounge = r.lounge
         }
-        // The same connection as someone else: whoever it was is away now (B214).
-        s.member?.takeIf { it != id }?.let { leaves(it) }
+        // The same connection as someone else: whoever it was is away now (B214), unless they are here on another.
+        s.member?.takeIf { it != id && sessions[it] === s }?.let { leaves(it) }
         // One connection a member: an older one (another tab) is let go.
         sessions.remove(id)?.takeIf { it !== s }?.let { it.send(LoungeWire.Rejected("You joined again elsewhere")); it.shut() }
         s.member = id

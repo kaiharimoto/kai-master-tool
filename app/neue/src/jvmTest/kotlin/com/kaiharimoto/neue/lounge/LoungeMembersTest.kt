@@ -73,6 +73,21 @@ class LoungeMembersTest {
         host.shutdown()
     }
 
+    /** B214: but not where they are here on another connection by now. */
+    @Test
+    fun aConnectionLetGoOfPutsNobodyAway() = main {
+        val ash = Member("Ash")
+        val heard = ArrayList<LoungeWire>()
+        host.open(out = { heard.add(it) }).hear(LoungeWire.Hi(nick = "", token = ash.last<LoungeWire.Welcome>()!!.token))
+        assertNotNull(ash.last<LoungeWire.Rejected>())
+        ash.session.hear(LoungeWire.Hi(nick = "Mira"))
+        assertEquals(true, host.lounge.members.single { it.nick == "Ash" }.online)
+        clock += LoungeHost.AWAY_MS
+        host.tick()
+        assertTrue(host.lounge.members.any { it.nick == "Ash" })
+        host.shutdown()
+    }
+
     /** B430: members there and not to be read as the door opens are never written over; who comes meanwhile is put with them. */
     @Test
     fun membersThatCouldNotBeReadAreNeverWrittenOver() = main {

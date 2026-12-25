@@ -103,8 +103,10 @@ class LoungeCenter(private val h: NeueHolders) {
         return null
     }
 
-    /** Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. */
-    /** The tunnel's token from now on. Nothing pasted changes nothing: Enter in the empty field took the kept one away (B221). */
+    /**
+     * Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. Nothing
+     * pasted changes nothing: Enter in the empty field took the kept one away (B221).
+     */
     fun setTunnelToken(token: String) {
         if (token.isBlank()) return
         // Whatever was pasted, the token alone: Windows' line is `cloudflared.exe service install eyJ…` (Phase K).
