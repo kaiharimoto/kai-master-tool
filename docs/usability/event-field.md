@@ -165,7 +165,7 @@ packing list. A list opened over a phone's page has no edge of its own, and read
 
 ## A newcomer with the guide
 
-One player followed [the guide](../help/event.md) and [the one for a test hand](../help/test-hand.md) word for word, with nothing
+One player followed [the guide](../help/event-redesign.md) and [the one for a test hand](../help/test-hand.md) word for word, with nothing
 else. **Both can be done with the guide alone.** The one real stop was the date: what they typed was added to the date that stood
 there. The ninth stranger met the same, and made 100% of a 20 the same way.
 

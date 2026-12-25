@@ -20,7 +20,9 @@ this branch, both apps, for the first base after 1.3.7.
 **One duel against the app** (25 December): `docs/usability/duel-against-the-app.md`, a stranger on the desk before and one on a phone after. In Rust on this branch, a proposal for kai
 (277ad705f, 5bdb17eb6): *The app* in New duel (`pages/duel/setup.rs`), with a deck of plain monsters made from the pool (`plain`), so `duel_shots`' New duel and bar differ from Kotlin's on
 purpose. Apart from it, in both apps: B1033 and B1034 (e431a0721, 92f604e8a). B1035 (the search leaves face-down monsters alone) is a row, open in both. My numbers go on at B1036.
-**Next:** a stranger on the lists of changes no stranger has seen: *Ask again*, the key let go, and the app's turns at *Slow*.
+**The user guides for the app as it is** (25 December): `docs/help/README.md` lists them. The first launch, importing and an event are from the lead's base ead288a3a, walked on the desk and followed by one
+reader, whose stumbles are mended; the phone's parts of importing are looked at only as far as its menu. `event-redesign.md` is the event as it is in the redesign.
+**Next:** the app's turns at *Slow*, which no stranger has seen.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
@@ -30,7 +32,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   pointer; two players told apart by name; the deck stays still while siding; Shootout's answers whole on a phone; an event's
   field typed on Plan; Siding lists that field; the Decklist page says when a deck is not legal; rounds logged or removed can
   be undone. To take the pages without the code, take `docs/usability/` by its path.
-- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event.md`. A
+- **User guides** for the two that held up, as they are in Rust on this branch: `docs/help/test-hand.md`, `docs/help/event-redesign.md`. A
   newcomer has followed both and could do both; what they stumbled on is mended. They go out with the rewrite, not before: 1.3.0 does not work this way.
 - **The phone** is counted on the desktop's preview: `docs/usability/phone.md`.
 - **The phone has held up:** an eighth stranger did seven of seven goals on the Rust build with no help. The seventh could not type,
