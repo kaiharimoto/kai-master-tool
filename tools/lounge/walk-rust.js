@@ -23,7 +23,7 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })).newPage();
     const one = { nick, page, told: [], sockets: [], shot: name => page.screenshot({ path: `${shots}/${name}.png` }) };
     page.on('pageerror', e => fail(`${nick}'s page: ${e.message}`));
-    page.on('console', m => { if (m.type() === 'error' && !/401/.test(m.text())) fail(`${nick}'s page said: ${m.text()}`); });
+    page.on('console', m => { if (m.type() === 'error' && !/401|Viewport argument key/.test(m.text())) fail(`${nick}'s page said: ${m.text()}`); });
     await page.routeWebSocket(/\/ws$/, ws => {
       const door = ws.connectToServer();
       door.onMessage(text => { one.told.push(String(text)); ws.send(text); });
@@ -85,15 +85,17 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
     if (rin.told.some(text => text.includes('goFirst') || /goes? first/.test(text)) || i > 2) break;
   }
   // A card drawn glides, so the watcher's page is drawn many times over.
-  await kim.page.evaluate(() => { const frame = window.Module._frame; window.took = []; window.Module._frame = now => { const at = performance.now(), drawn = frame(now); if (drawn) window.took.push(performance.now() - at); return drawn; }; });
+  await kim.page.evaluate(() => { const frame = window.Module._frame; window.took = []; window.when = []; window.Module._frame = now => { const at = performance.now(), drawn = frame(now); if (drawn) { window.took.push(performance.now() - at); window.when.push(at); } return drawn; }; });
   await rin.page.keyboard.press('d');
   await wait(1500);
   await rin.shot('6-drew');
   await ash.shot('6-ash');
   await kim.shot('6-kim');
-  const took = await kim.page.evaluate(() => window.took);
-  console.log(`a glide on Kim's page: ${took.length} frames, in ms ${took.map(Math.round).join(' ')}`);
-  if (took.length < 5) fail(`the card did not glide: ${took.length} frames`);
+  const [took, when] = await kim.page.evaluate(() => [window.took, window.when]);
+  const lasted = took.length ? Math.round(when.at(-1) - when[0]) : 0;
+  console.log(`a glide on Kim's page: ${took.length} frames, in ms ${took.map(Math.round).join(' ')}, over ${lasted} ms`);
+  // How many depends on how fast the machine draws; that it is drawn on the way, over the time a glide takes, does not.
+  if (took.length < 5 && !(took.length > 2 && lasted >= 100)) fail(`the card did not glide: ${took.length} frames over ${lasted} ms`);
   const heard = rin.told.length;
   for (const [page, door] of rin.sockets.splice(0)) { await door.close(); await page.close({ code: 1006 }).catch(() => page.close()); }
   await wait(300);

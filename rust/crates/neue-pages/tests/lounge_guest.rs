@@ -549,6 +549,20 @@ fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
     assert!(!comes_back(&mut b, (0, 200_000), &idle, None));
 }
 
+/// Its line went first, and it was put to sleep while it tried: ten minutes later it had tried for ten minutes, and gave up at once.
+#[test]
+fn a_phone_that_slept_while_it_tried_tries_as_long_as_any() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.cut(true);
+    pass(600_000);
+    b.told(Answer::Closed(600_000));
+    assert!(!b.says("Join again"), "{:?}", b.said());
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.socket.is_some() && !b.says("Join again"), "{:?}", b.said());
+}
+
 #[test]
 fn a_browser_that_was_here_before_needs_no_name() {
     let (mut t, door) = opened();

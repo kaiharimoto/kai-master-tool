@@ -1,0 +1,820 @@
+"""A long evening at the Lounge, hours of it in minutes: the Rust app as it really runs, its clocks hurried (`walk_clock.c`), and eight
+made-up friends in pages of real browsers, three rooms, a watcher that sees everything and one that may not.
+
+    evening.py --rust <the program> [--hours 3] [--faster 20] [--duels 20] [--engines chromium,firefox,webkit] [--keep <folder>]
+
+At one table twenty duels are played one after another. At another a phone sleeps for four minutes and for ten, and a line drops for
+twenty seconds in the middle of a move. At the third Ai sits, on a pretend model, until its day's tokens are spent. Friends come and
+go, two want one name, one has the Lounge open in two tabs; the tunnel ends, and the app is closed and opened, and ended by force,
+in the middle of duels. With `--faster 1 --hours 1` it is one real hour.
+
+After every duel each page is asked what it was sent, which pictures it wanted and what lies in its memory: every card has one owner,
+and nobody may hold one of another's that was never shown. It needs Linux with xvfb, openbox, xdotool, a C compiler, openssl and
+Playwright, and opens no way out of this machine.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "rewrite"))
+
+import walk_pretends as pretends  # noqa: E402
+from walk_app import App, fail, free, said  # noqa: E402
+from walk_systems import THIS  # noqa: E402
+
+FIRST, MANY, CONTROL = 910_000_000, 1000, 40
+BEGINS = 1_798_237_800  # 25 December 2026, 22:30: an evening of three hours has a midnight in it, and a new day's tokens for Ai.
+# What the app may hold, in MB, and how much a page's memory may grow after its first duel.
+HOLDS, GROWS = 250, 1.5
+SPENDS, LIMIT = 15, 900
+
+
+class Model(pretends.Model):
+    """A player that does the same each turn: goes first, summons what is first in its hand, and ends."""
+
+    def __init__(self):
+        self.count = 0
+        super().__init__()
+
+    def says(self, ask):
+        self.count += 1
+        if "duel_act" not in {tool["function"]["name"] for tool in ask.get("tools", [])} or ask["messages"][-1]["role"] == "tool":
+            return None
+        words = str(ask["messages"][-1]["content"])
+        return "duel_act", {"ops": ["go first"] if "opening roll" in words else ["draw", "end"]}
+
+
+class Friends:
+    """The browsers' half (`friends.js`), asked by any thread."""
+
+    def __init__(self, url, faster):
+        env = {k: v for k, v in os.environ.items() if not re.search("proxy", k, re.I)}
+        self.of = subprocess.Popen(["node", str(HERE / "friends.js"), url, str(faster), str(FIRST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+        self.lock, self.waits, self.count = threading.Lock(), {}, 0
+        threading.Thread(target=self.reads, daemon=True).start()
+
+    def reads(self):
+        for line in self.of.stdout:
+            came = json.loads(line)
+            slot = self.waits.pop(came["id"])
+            slot[1] = came
+            slot[0].set()
+
+    def __call__(self, *ask, most=150):
+        slot = [threading.Event(), None]
+        with self.lock:
+            self.count += 1
+            self.waits[self.count] = slot
+            self.of.stdin.write(json.dumps([self.count, *ask]) + "\n")
+            self.of.stdin.flush()
+        if not slot[0].wait(most):
+            raise Trouble(f"{ask[:3]} was never answered")
+        if "why" in slot[1]:
+            raise Trouble(f"{ask[:3]}: {slot[1]['why']}")
+        return slot[1]["came"]
+
+
+def seats(room):
+    """A room's two seats; the wire leaves them out where both are empty."""
+    return room.get("seats") or [{}, {}]
+
+
+class Trouble(Exception):
+    pass
+
+
+class Evening:
+    def __init__(self, app, given):
+        self.app, self.given, self.faster = app, given, given.faster
+        self.wall, self.steady = time.time_ns(), time.monotonic_ns()
+        app.more = {"WALK_CLOCK_FASTER": str(self.faster), "WALK_CLOCK_WALL": str(self.wall), "WALK_CLOCK_STEADY": str(self.steady),
+                    "WALK_CLOCK_BEGINS": str(BEGINS * 10**9), "TZ": "UTC", "MALLOC_ARENA_MAX": "1", "LD_PRELOAD": str(app.home / "clock.so")}
+        self.failed, self.rows, self.next, self.owner, self.whole, self.pages = [], [], CONTROL, {}, {}, {}
+        self.finished, self.played, self.stop, self.pause = 0, {}, False, threading.Event()
+        self.lock, self.busy = threading.RLock(), 0
+        self.flows, self.friends, self.saw, self.tables = threading.Event(), None, set(), []
+        self.flows.set()
+
+    # ---- time and what is said
+
+    def minutes(self):
+        return (time.monotonic_ns() - self.steady) * self.faster / 6e10
+
+    def waits(self, minutes):
+        time.sleep(minutes * 60 / self.faster)
+
+    def says(self, words):
+        print(f"{int(self.minutes()) // 60}:{int(self.minutes()) % 60:02}  {words}")
+
+    def wrong(self, words):
+        self.failed.append(f"{int(self.minutes()) // 60}:{int(self.minutes()) % 60:02} {words}")
+        self.says(f"WRONG: {words}")
+
+    def until(self, has, what, most=60):
+        end = time.monotonic() + most
+        while not (found := has()):
+            if (self.pause.is_set() or self.stop) and threading.current_thread() in self.tables:
+                raise Trouble("the app is away")
+            if time.monotonic() > end:
+                raise Trouble(f"never {what}")
+            time.sleep(0.05)
+        return found
+
+    # ---- the host's window
+
+    def tree(self):
+        return said(self.app.rpc("tools/call", {"name": "desk_tree", "arguments": {}}))
+
+    def presses(self, words, nth=0):
+        """The button whose name begins with `words`, pressed where the window's own tree says it stands."""
+        def stands():
+            found = re.findall(rf'^\s*[\w ]*button "{re.escape(words)}(?![a-z])[^\n]*\((-?\d+),(-?\d+) (\d+)×(\d+)\)', self.tree(), re.M)
+            return found[nth] if len(found) > nth else None
+
+        x, y, w, h = map(int, self.until(stands, f"showed “{words}”\n{self.tree()[:3000] if self.given.show else ''}", 20))
+        window = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(self.app.pid)], capture_output=True, text=True).stdout.split()[-1]
+        subprocess.run(["xdotool", "mousemove", "--window", window, str(x + w // 2), str(y + h // 2), "sleep", "0.05", "click", "1"], check=True)
+        time.sleep(0.4)
+
+    def opens_the_door(self):
+        self.app.session = None
+        self.app.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "evening", "version": "1"}})
+        self.app.rpc("tools/call", {"name": "desk_action", "arguments": {"action": "GO_DUEL"}})
+        self.presses("New")
+        self.presses("The Lounge")
+        self.presses("Open the Lounge")
+        self.until(lambda: self.lines(True) is not None, "opened its door")
+
+    # ---- what the host holds
+
+    def lines(self, listens=False):
+        """The connections to the Lounge's door that stand, on the host's side; none where it does not listen."""
+        port, up, open_ = f"{self.given.port:04X}", False, 0
+        for row in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+            _, own, _, state = row.split()[:4]
+            if own.endswith(f":{port}"):
+                up, open_ = up or state == "0A", open_ + (state in ("01", "08"))
+        return (open_ if up else None) if listens else open_
+
+    def holds(self):
+        status = Path(f"/proc/{self.app.pid}/status").read_text()
+        of = {name: int(re.search(rf"^{name}:\s+(\d+)", status, re.M)[1]) for name in ("RssAnon", "Threads")}
+        return of["RssAnon"] / 1024, of["Threads"], len(os.listdir(f"/proc/{self.app.pid}/fd"))
+
+    def records(self):
+        found = []
+        for path in (self.app.data / "duel/records").glob("*.json"):
+            try:
+                found.append(json.loads(path.read_text()))
+            except (ValueError, FileNotFoundError):
+                self.wrong(f"a record that cannot be read: {path.name}")
+        return found
+
+    def writes_down(self):
+        self.rows.append((self.minutes() / 60, *self.holds(), self.lines()))
+        self.says("the app holds {:.1f} MB, {} threads, {} files; {} lines stand at the door".format(*self.rows[-1][1:]) + f"; {len(self.records())} records")
+
+    # ---- friends
+
+    def comes(self, called, engine, device=None, nick=None, as_=None):
+        self.friends("comes", called, self.engine(engine), device, nick or called, as_)
+        self.pages.setdefault(called, [])
+
+    def engine(self, wanted):
+        return wanted if wanted in self.given.engines else "chromium"
+
+    def tells(self, who):
+        t = self.friends("tells", who)
+        for why in t["wrong"]:
+            self.wrong(f"{who}'s page said: {why}")
+        return t
+
+    def room(self, who, t=None):
+        t = t or self.tells(who)
+        lounge = t["lounge"] or {}
+        mine = next((m.get("room") for m in lounge.get("members", []) if m["id"] == t["me"]), None)
+        return next((r for r in lounge.get("rooms", []) if r["id"] == mine), None)
+
+    def deck(self, who):
+        """A new deck of cards that nobody else has, or ever had."""
+        with self.lock:
+            if self.next + 16 > MANY:
+                raise Trouble("there are no cards left for another deck")
+            mine = []
+            while len(mine) < 14:
+                # A round number is found in any memory: it is half a colour or a measure.
+                if (FIRST + self.next) % 64:
+                    mine.append(FIRST + self.next)
+                self.next += 1
+            self.owner.update(dict.fromkeys(mine, who))
+        return "#main\n" + "\n".join(str(c) for c in (mine * 3)[:40]) + "\n#extra\n!side\n"
+
+    def goes_in(self, who, name):
+        """Into the room of that name, made where there is none."""
+        def there():
+            t = self.tells(who)
+            room = self.room(who, t)
+            if room and room["name"] == name:
+                return True
+            with self.lock:
+                rooms = [r for r in (t["lounge"] or {}).get("rooms", []) if r["name"] == name]
+                self.friends("asks", who, {"t": "enter", "room": rooms[0]["id"]} if rooms else {"t": "create", "name": name})
+                time.sleep(0.4)
+            return False
+
+        self.until(there, f"let {who} into {name}")
+
+    def sits(self, who, seat, ready=True):
+        def seated():
+            t = self.tells(who)
+            if (t["seated"] or {}).get("seat") == seat:
+                return True
+            self.friends("asks", who, {"t": "sit", "seat": seat})
+            time.sleep(0.3)
+            return False
+
+        self.until(seated, f"sat {who} down")
+        if not ready:
+            return
+        decks = [d["id"] for d in self.tells(who)["decks"]]
+        self.friends("asks", who, {"t": "deck-save", "id": decks[0] if decks else None, "name": f"{who}'s", "text": self.deck(who)})
+        kept = self.until(lambda: self.tells(who)["decks"], f"kept {who}'s deck")
+        time.sleep(0.2)
+        self.friends("asks", who, {"t": "ready", "deck": kept[0]["id"]})
+
+    def table(self, who):
+        return self.tells(who)["table"]
+
+    def begins(self, name, two):
+        """Both at `name`'s table with new decks, the dice thrown and the winner first."""
+        for who in two:
+            self.goes_in(who, name)
+            t = self.tells(who)
+            room = self.room(who, t)
+            if room and room.get("playing"):
+                self.friends("asks", who, {"t": "end"})
+                self.until(lambda: not self.room(who).get("playing"), "put the last table away")
+        def on():
+            return all((self.room(who) or {}).get("playing") for who in two)
+
+        # A line that drops before the duel is on frees the seat, so they sit down again.
+        for tries in range(4):
+            try:
+                for seat, who in enumerate(two):
+                    if not on():
+                        self.goes_in(who, name)
+                        self.sits(who, seat)
+                self.until(on, f"began a duel at {name}", 8)
+                break
+            except Trouble:
+                if tries == 3 or self.pause.is_set() or self.stop:
+                    raise
+        self.rolls(two)
+
+    def rolls(self, two):
+        def first():
+            opening = (self.table(two[0]) or {}).get("opening")
+            if opening is None:
+                return False
+            if opening.get("first") is not None:
+                return True
+            won = opening.get("winner")
+            for seat, who in enumerate(two):
+                if won == seat:
+                    self.plays(who, "go first")
+                elif won is None and (opening.get("tied") or not (opening.get("dice") or [[], []])[seat]):
+                    self.friends("throws", who)
+            time.sleep(0.3)
+            return False
+
+        self.until(first, f"chose who goes first between {two}", 90)
+
+    def plays(self, who, line):
+        """Typed at the table, unless the way to the host is down just now."""
+        while not self.flows.is_set() and not self.pause.is_set():
+            self.flows.wait(0.2)
+        self.friends("plays", who, line)
+
+    def does(self, who, line, done, what, most=30):
+        """Typed, and seen to be done; typed again where the line was down as it was said."""
+        end = time.monotonic() + most
+        while True:
+            self.plays(who, line)
+            try:
+                return self.until(done, what, 6)
+            except Trouble:
+                if self.pause.is_set() or time.monotonic() > end:
+                    raise
+
+    def turns(self, two, turns):
+        """So many turns: a card drawn, one Summoned for all to see, one Set for nobody to see, and the turn ended."""
+        for _ in range(turns):
+            table = self.table(two[0])
+            at, turn = table["active"], table["turn"]
+            who, hand = two[at], table["hands"][at]
+            zone = 1 + turn // 2 % 5
+            for line, left in (("draw", hand + 1), (f"s h1 m{zone}", hand), (f"e h1 s{zone}", hand - 1)):
+                self.does(who, line, lambda left=left: self.table(who)["hands"][at] == left, f"saw {who}'s “{line}” done")
+            self.does(who, "end", lambda: self.table(two[0])["turn"] > turn, f"saw {who}'s turn end")
+
+    def ends(self, name, two, waits):
+        """Conceded, and the table put away: at once, or once the end was written down by itself."""
+        self.does(two[1], "concede", lambda: self.table(two[0]).get("conceded") is not None, "heard the concession")
+        with self.lock:
+            self.finished += 1
+        if waits:
+            self.waits(0.5)
+        self.friends("asks", two[0], {"t": "end"})
+        self.until(lambda: not (self.room(two[0]) or {}).get("playing"), "put the table away", 30)
+
+    # ---- what a page may hold
+
+    def looks_in(self, *names, tell=False):
+        """Nobody holds a card of another's that was not shown: neither in what they were sent, nor asked for, nor in their memory."""
+        for who in names:
+            held = self.friends("holds", who)
+            mine, whole = self.tells(who), self.whole.get(who, set())
+            if held is None:
+                continue
+            had = {int(n) for n in held["more"]}
+            control = sorted(n for n in had if n < FIRST + CONTROL and n % 64)
+            if control:
+                self.wrong(f"{who}'s memory has {len(control)} more of cards nobody has: it cannot be read this way")
+                if self.given.show:
+                    print("   ", *self.friends("stands", who, control[0]), sep="\n      ")
+            if tell and self.given.show:
+                counts = sorted(held["more"].values())
+                print("    counts", who, counts)
+            ways = {"was sent": set(mine["told"]), "asked for the picture of": set(mine["asked"]), "holds in memory": had}
+            shown = {}
+            for way, cards in ways.items():
+                for card in cards:
+                    owner = self.owner.get(card)
+                    if owner in (None, who) or owner in whole:
+                        continue
+                    if owner not in shown:
+                        time.sleep(0.1)
+                        shown[owner] = set(self.tells(owner)["shown"])
+                    if card not in shown[owner]:
+                        self.wrong(f"{who} {way} {card}, which is {owner}'s and was never shown")
+                        if self.given.show:
+                            print("   ", *self.friends("stands", who, card), *self.friends("sent", who, card), "its owner:", *self.friends("sent", owner, card), sep="\n      ")
+            for why in mine["peeks"]:
+                if not whole:
+                    self.wrong(f"{who}'s view of the table has {why}")
+            own = sum(self.owner.get(n) == who for n in had)
+            theirs = sum(self.owner.get(n) not in (None, who) for n in had)
+            self.pages[who].append((held["long"] / 1e6, held["script"] / 1e6, own, theirs))
+            if tell:
+                self.says(f"{who}'s page: {held['long'] / 1e6:.0f} MB, its script {held['script'] / 1e6:.0f} MB; in it {own} cards of their own and {theirs} of others'")
+
+    def holds_on(self):
+        """No table begins a duel while the app is away."""
+        while self.pause.is_set():
+            time.sleep(0.1)
+
+    def shows(self, *names):
+        for who in names if self.given.show else []:
+            print("   ", who, self.friends("tells", who)["log"][-12:])
+
+    def each(self, names, does):
+        """The same for all of them at once."""
+        with ThreadPoolExecutor(8) as hands:
+            list(hands.map(does, names))
+
+    def here(self):
+        return [who for who in self.pages if not self.friends("away_", who)]
+
+    def at_seat(self, who, seat):
+        room = self.room(who)
+        return bool(room) and seats(room)[seat].get("member") == self.tells(who)["me"]
+
+    def spent(self):
+        text = self.app.reads("lounge/ai-spend.json")
+        return json.loads(text).get("tokens", 0) if text else 0
+
+    def makes_the_rooms(self):
+        """The Harbour, where watchers see only what is face-up, and the Quarry, where Ai may play: kai says both, at the window."""
+        for nth, (who, name, switch) in enumerate((("Mira", "Harbour", 1), ("Tam", "Quarry", 0))):
+            self.goes_in(who, name)
+            self.presses("Go in", nth)
+            # A room's switches: Ai in it, and watchers who see only what is face-up.
+            self.presses("On", switch)
+            key = ("ai", "publicOnly")[switch]
+            self.until(lambda who=who, key=key: self.room(who).get(key), f"let kai set {name}'s ways", 20)
+            self.presses("Back to the lobby")
+
+    def is_well_after(self):
+        """Everybody gone: no line stands, no seat is kept, every duel was written down once, and the app rests."""
+        for who in self.here():
+            self.friends("leaves", who)
+        self.waits(5)
+        if self.lines():
+            self.wrong(f"{self.lines()} lines stand at the door after everybody left")
+        self.waits(3)
+        frames = [int(n) for n in re.findall(r"(\d+) frames in the last minute", self.app.log())]
+        self.says(f"frames in the last minutes: {frames[-4:]}")
+        if not frames or frames[-1] > 2:
+            self.wrong(f"the app drew {frames[-1:]} frames in a minute with nobody there")
+        self.friends("returns", "Rin")
+        lounge = self.tells("Rin")["lounge"]
+        kept = [room["name"] for room in lounge.get("rooms", []) for seat in seats(room) if seat.get("member")]
+        others = [m["nick"] for m in lounge.get("members", []) if m["nick"] not in ("Rin", "kai")]
+        if kept or others:
+            self.wrong(f"with everybody gone, seats are kept in {kept} and {others} are still here")
+        self.friends("leaves", "Rin")
+        records = self.records()
+        if len(records) != self.finished or len({r["id"] for r in records}) != len(records):
+            self.wrong(f"{self.finished} duels came to an end, and {len(records)} are written down")
+        self.writes_down()
+        for row in self.rows:
+            if row[1] > HOLDS:
+                self.wrong(f"the app held {row[1]:.0f} MB")
+        for who, pages in self.pages.items():
+            if len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
+                self.wrong(f"{who}'s page grew from {pages[0][0]:.0f} MB to {max(p[0] for p in pages):.0f}")
+        for words in sorted(self.saw):
+            self.says(words)
+        self.says(f"played: {self.played}, {self.finished} ended, {len(records)} written down")
+
+    def tries(self, what, does):
+        try:
+            return does()
+        except Trouble as why:
+            if not self.pause.is_set() and not self.stop or threading.current_thread() not in self.tables:
+                self.wrong(f"{what}: {why}")
+                if self.given.show:
+                    subprocess.run(["import", "-window", "root", str(self.app.home / "window.png")], check=False)
+                    for who in self.here():
+                        t = self.friends("tells", who)
+                        print("   ", who, {k: v for k, v in (t["table"] or {}).items() if k != "opening"}, t["refused"], t["seated"], t["away"], t["open"], t["log"][-8:])
+                        self.friends("shot", who, str(self.app.home / f"{who}.png"))
+            return None
+
+
+def lays(app, port, faster):
+    """The passcode, the Lounge's settings and a thousand cards that are nobody's yet."""
+    app.lays()
+    library = sqlite3.connect(app.library)
+    settings = json.loads(library.execute("SELECT prefValue FROM preferenceEntity WHERE prefKey = 'neue.ui'").fetchone()[0])
+    settings["lounge"] = {"port": port, "lan": False, "tunnel": True, "address": "https://lounge.example.com", "nick": "kai", "aiDailyTokens": LIMIT}
+    with library:
+        library.execute("INSERT OR REPLACE INTO preferenceEntity VALUES ('neue.ui', ?)", (json.dumps(settings),))
+        library.executemany(
+            "INSERT INTO cardEntity(id, name, type, frameType, description, race, attribute, atk, def, level) VALUES (?, ?, 'Effect Monster', 'effect',"
+            " 'A made-up card for a long evening. It does nothing.', 'Spellcaster', 'LIGHT', 100, 100, 1)",
+            [(FIRST + i, f"Made-up Guest {i}") for i in range(MANY)])
+    library.close()
+    keys = app.data / "secrets/credentials.json"
+    kept, salt = json.loads(keys.read_text()), bytes([7] * 16)
+    made = hashlib.pbkdf2_hmac("sha256", b"made-up-night", salt, 1000, 32)
+    keys.write_text(json.dumps(kept | {"lounge:passcode": f"pbkdf2-sha256$1000${salt.hex()}${made.hex()}"}))
+
+
+def night(of, name, at, one):
+    """One duel at the table `name` after another, each begun when its time has come (in minutes), and none while the app is away."""
+    tried = 0
+    for n, begins in enumerate(at):
+        while of.minutes() < begins and not of.stop:
+            time.sleep(0.1)
+        while not of.stop:
+            of.holds_on()
+            with of.lock:
+                of.busy += 1
+            came = of.tries(f"the {n + 1}. duel at {name}", lambda: one(n) or True)
+            with of.lock:
+                of.busy -= 1
+            if came:
+                of.played[name] = of.played.get(name, 0) + 1
+                break
+            tried += not of.pause.is_set()
+            if tried > 5:
+                return
+
+
+def lanterns(of, n):
+    """Twenty of these, one after another, watched by two who see both hands."""
+    two = ["Rin", "Ash"]
+    of.begins("Lanterns", two)
+    for who in ("Kim", "Lee"):
+        of.goes_in(who, "Lanterns")
+    of.turns(two, 4)
+    of.looks_in("Rin", "Ash", "Kim", "Lee", tell=n in (0, of.given.duels - 1))
+    of.ends("Lanterns", two, n % 2)
+
+
+def harbour(of, n):
+    """A duel with a phone in it that sleeps, and a line that drops in the middle of a move; whoever watches sees no hand."""
+    two = ["Mira", "Noa"]
+    of.goes_in("Mira", "Harbour")
+    of.goes_in("Ivo", "Harbour")
+    of.begins("Harbour", two)
+    of.turns(two, 2)
+
+    # Twenty seconds without a network, a move said in the middle of them.
+    table = of.table("Mira")
+    who, at = two[table["active"]], table["active"]
+    of.does(who, "draw", lambda: of.table(who)["hands"][at] == table["hands"][at] + 1, f"saw {who} draw")
+    of.friends("cuts", who)
+    of.friends("plays", who, "s h1 m4")
+    of.waits(1 / 3)
+    of.friends("backs", who)
+    of.until(lambda: of.tells(who)["joined"] and of.at_seat(who, at), f"saw {who} back at the table after twenty seconds", 40)
+    time.sleep(1)
+    after = of.table(who)["hands"][at]
+    if after not in (table["hands"][at], table["hands"][at] + 1):
+        of.wrong(f"{who} has {after} cards in hand after a move said while the line was down")
+    of.saw.add("a move said while the line was down was " + ("lost" if after > table["hands"][at] else "made once it was back"))
+    of.does(who, "end", lambda: of.table("Mira")["turn"] > table["turn"], f"saw {who}'s turn end")
+
+    # The phone locked: for four minutes with its line held or lost, and for ten.
+    for minutes, lost in ((4, n % 2), (10, True)):
+        of.friends("sleeps", "Noa")
+        of.waits(0.7)
+        if lost:
+            of.friends("loses", "Noa")
+        of.waits(minutes - 0.7)
+        room = of.room("Mira")
+        kept = seats(room)[1].get("member") is not None
+        of.friends("wakes", "Noa")
+        of.until(lambda: of.tells("Noa")["joined"], "saw the phone's page join again", 40)
+        time.sleep(0.5)
+        if of.pause.is_set():
+            raise Trouble("the app is away")
+        if kept != (not lost):
+            of.shows("Noa")
+            of.wrong(f"Noa's seat was {'kept' if kept else 'given up'} after {minutes} minutes, the line {'lost' if lost else 'held'}")
+        if of.at_seat("Noa", 1):
+            of.saw.add(f"a phone locked for {minutes} minutes came back to its seat" + (", its line lost" if lost else ""))
+        else:
+            of.goes_in("Noa", "Harbour")
+            of.sits("Noa", 1, False)
+            of.saw.add(f"a phone locked for {minutes} minutes sat down again by hand")
+        of.turns(two, 2)
+    of.looks_in("Mira", "Noa", "Ivo", tell=n == 0)
+    of.ends("Harbour", two, 1)
+
+
+def quarry(of, n):
+    """Tam against Ai, until the day's tokens are spent: said at the table, and the duel is still Tam's to end."""
+    before = of.spent()
+    of.goes_in("Tam", "Quarry")
+    room = of.room("Tam")
+    if room.get("playing"):
+        of.friends("asks", "Tam", {"t": "end"})
+        of.until(lambda: not of.room("Tam").get("playing"), "put the last table away")
+    of.until(lambda: of.room("Tam").get("ai"), "saw Ai let into the Quarry")
+    of.sits("Tam", 0)
+    deck = of.tells("Tam")["decks"][0]["id"]
+
+    def on():
+        room = of.room("Tam")
+        if room.get("playing"):
+            return True
+        if not seats(room)[1].get("ai"):
+            of.friends("asks", "Tam", {"t": "ai-seat", "seat": 1, "on": True, "deck": deck})
+        time.sleep(0.4)
+        return False
+
+    of.until(on, "began a duel with Ai")
+
+    def rolled():
+        opening = of.table("Tam")["opening"] or {}
+        if opening.get("first") is not None:
+            return True
+        if opening.get("winner") == 0:
+            of.plays("Tam", "go first")
+        elif opening.get("winner") is None and (opening.get("tied") or not (opening.get("dice") or [[], []])[0]):
+            of.friends("throws", "Tam")
+        time.sleep(0.4)
+        return False
+
+    of.until(rolled, "chose who goes first with Ai", 90)
+    turns = 0
+    while turns < 200:
+        table = of.table("Tam")
+        off = (of.tells("Tam")["lounge"] or {}).get("aiOff")
+        if off:
+            of.saw.add(f"Ai's day ended in the middle of a duel: “{off}”")
+            break
+        if table["active"] == 0:
+            of.does("Tam", "end", lambda: of.table("Tam")["turn"] > table["turn"], "saw Tam's turn end")
+            turns += 1
+        time.sleep(0.2)
+    else:
+        of.wrong("Ai played two hundred turns and its day's tokens were never spent")
+    time.sleep(1)
+    spent = of.spent()
+    if not LIMIT <= spent <= LIMIT + 20 * SPENDS:
+        of.wrong(f"Ai spent {spent} tokens of a day's {LIMIT} ({before} before this duel)")
+    of.looks_in("Tam", tell=n == 0)
+    of.does("Tam", "concede", lambda: of.table("Tam").get("conceded") is not None, "heard Tam concede")
+    with of.lock:
+        of.finished += 1
+    of.friends("asks", "Tam", {"t": "end"})
+    of.until(lambda: not of.room("Tam").get("playing"), "put Ai's table away", 30)
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("--rust", type=Path, required=True)
+    ask.add_argument("--keep", type=Path)
+    ask.add_argument("--hours", type=float, default=3)
+    ask.add_argument("--faster", type=int, default=20)
+    ask.add_argument("--duels", type=int, default=20)
+    ask.add_argument("--engines", default="chromium,firefox,webkit")
+    ask.add_argument("--show", action="store_true")
+    given = ask.parse_args()
+    given.engines, given.port = given.engines.split(","), free()
+    folder = (given.keep or Path(tempfile.mkdtemp())).resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    app = App("Rust", "0.0.0", "neue-rs-store.db", folder / "rust", lambda app: THIS.stands(app, given.rust))
+    app.out, app.model = pretends.GitHub(folder / "github", {}, False), Model()
+    of = None
+    try:
+        app.process = app.start()
+        app.pid = app.process.pid
+        app.opened("drew its window", lambda: "first frame drawn" in app.log() and app.library.is_file())
+        time.sleep(3)
+        app.closes()
+        app.extra = {"factCheck": False, "active": "c", "connections": [
+            {"id": "c", "provider": "custom", "label": "Paper Lamp", "model": "lamp", "baseUrl": app.model.at}]}
+        lays(app, given.port, given.faster)
+        subprocess.run(["cc", "-O2", "-shared", "-fPIC", "-o", str(app.home / "clock.so"), str(HERE.parent / "rewrite/walk_clock.c"), "-ldl"], check=True)
+        of = Evening(app, given)
+        app.comes_up()
+        of.friends = Friends(f"http://127.0.0.1:{given.port}/", given.faster)
+        evening(of)
+    except Trouble as why:
+        if given.keep:
+            subprocess.run(["import", "-window", "root", str(folder / "window.png")], check=False)
+        fail(f"the evening could not go on: {why}")
+    finally:
+        if of and of.friends:
+            of.friends.of.kill()
+        for pid in [*THIS.own(app), *app.ran()]:
+            if THIS.alive(pid):
+                THIS.kills(pid)
+    if not given.keep:
+        shutil.rmtree(folder, ignore_errors=True)
+    if of.failed:
+        fail("\n  ".join([f"{len(of.failed)} faults", *of.failed[:40]]))
+    print("The evening went well")
+
+
+def evening(of):
+    given, most = of.given, of.given.hours * 60
+    of.opens_the_door()
+    of.says("the Lounge is open")
+    for called, engine, device in (("Rin", "chromium", None), ("Ash", "firefox", None), ("Kim", "webkit", None), ("Lee", "chromium", "Pixel 7"),
+                                   ("Mira", "chromium", None), ("Noa", "webkit", "iPhone 15"), ("Tam", "firefox", None), ("Ivo", "chromium", None)):
+        of.comes(called, engine, device)
+    of.whole.update(Kim={"Rin", "Ash"}, Lee={"Rin", "Ash"})
+    of.makes_the_rooms()
+    of.says("eight friends are in, and kai has let Ai into the Quarry")
+    begun = of.minutes()
+    left = most - begun
+    tables = of.tables = [threading.Thread(target=night, args=(of, name, at, one), daemon=True) for name, at, one in (
+        ("Lanterns", [begun + left * 0.8 * n / given.duels for n in range(given.duels)], lambda n: lanterns(of, n)),
+        ("Harbour", [begun, begun + left * 0.35, begun + left * 0.6], lambda n: harbour(of, n)),
+        ("Quarry", [begun, *([91] if most > 120 else [])], lambda n: quarry(of, n)))]
+    for table in tables:
+        table.start()
+
+    happens = [(0.10, "two friends of one name", two_of_a_name), (0.18, "a second tab", a_second_tab), (0.28, "the tunnel ends", the_tunnel_ends),
+               (0.45, "the app is closed and opened", lambda of: the_app_goes(of, True)), (0.55, "two friends of one name", two_of_a_name),
+               (0.62, "the app is ended by force", lambda of: the_app_goes(of, False)), (0.75, "the tunnel ends", the_tunnel_ends),
+               (0.80, "a second tab", a_second_tab)]
+    wrote = -1
+    while of.minutes() < most or any(table.is_alive() for table in tables):
+        if happens and of.minutes() - begun > left * happens[0][0]:
+            _, what, does = happens.pop(0)
+            of.says(what)
+            of.tries(what, lambda: does(of) or True)
+        if int(of.minutes() // 10) > wrote:
+            wrote = int(of.minutes() // 10)
+            of.writes_down()
+        if of.minutes() > most * 1.5 + 30:
+            of.wrong("a table never came to its end")
+            break
+        time.sleep(0.5)
+    of.stop = True
+    for table in tables:
+        table.join(60)
+    of.is_well_after()
+
+
+def two_of_a_name(of):
+    """Somebody comes who wants a name that is taken; they are told so, take another, look about and go."""
+    if "Zed" in of.pages:
+        of.friends("returns", "Zed")
+    else:
+        of.comes("Zed", "webkit", None, "rin")
+        refused = of.tells("Zed")
+        if refused["me"] or not any("already called" in why for why in refused["refused"] + [refused["away"] or ""]):
+            of.wrong(f"a second Rin was not told that the name is taken: {refused['refused']}")
+        of.friends("renames", "Zed", "Zed")
+        of.until(lambda: of.tells("Zed")["me"], "let Zed in under another name")
+    of.goes_in("Zed", "Harbour")
+    of.waits(1)
+    of.looks_in("Zed", tell=False)
+    of.friends("leaves", "Zed")
+
+
+def a_second_tab(of):
+    """Ivo opens the Lounge in another tab: that one is Ivo now, the first says so, and neither fights the other for the line."""
+    of.comes("Ivo's other tab", "chromium", None, None, "Ivo")
+    of.until(lambda: of.tells("Ivo")["away"], "told Ivo's first tab that it was opened elsewhere", 30)
+    of.waits(2)
+    first, second = of.tells("Ivo"), of.tells("Ivo's other tab")
+    if first["open"] or not second["open"] or not second["me"]:
+        of.shows("Ivo", "Ivo's other tab")
+        of.wrong(f"of Ivo's two tabs {first['open']} and {second['open']} are joined")
+    of.friends("leaves", "Ivo's other tab")
+    of.friends("again", "Ivo")
+    of.until(lambda: of.tells("Ivo")["joined"], "let Ivo's first tab in again", 30)
+    of.goes_in("Ivo", "Harbour")
+
+
+def the_tunnel_ends(of):
+    """The way in is gone: everybody's line drops, in the middle of whatever they do, until the app has begun its tunnel again."""
+    runs, all_ = len(of.app.ran()), of.here()
+    of.flows.clear()
+    try:
+        THIS.kills(of.app.ran()[-1])
+        for who in all_:
+            of.friends("cuts", who)
+        of.until(lambda: len(of.app.ran()) > runs, "began the tunnel again", 60)
+        of.waits(0.1)
+    finally:
+        for who in all_:
+            of.friends("backs", who)
+        of.flows.set()
+    for who in all_:
+        of.until(lambda who=who: of.tells(who)["joined"], f"saw {who} back after the tunnel", 60)
+
+
+def the_app_goes(of, kindly):
+    """Closed as a person closes it, or ended by force, with duels on; then opened, and the Lounge with it by hand."""
+    of.pause.set()
+    try:
+        goes_and_comes(of, kindly)
+    finally:
+        of.pause.clear()
+
+
+def goes_and_comes(of, kindly):
+    of.until(lambda: not of.busy, "saw every table stop", 120)
+    for who in of.here():
+        of.friends("steadies", who)
+    of.until(lambda: all(of.tells(who)["joined"] for who in of.here()), "had everybody's line up before the app went", 60)
+    began = time.monotonic()
+    if kindly:
+        of.app.closes()
+        of.says(f"it closed in {time.monotonic() - began:.1f} seconds of real time")
+    else:
+        THIS.kills(of.app.pid)
+        of.app.process.wait(30)
+        for pid in of.app.ran():
+            if THIS.alive(pid):
+                THIS.kills(pid)
+    here = of.here()
+    if kindly:
+        for who in here:
+            if not of.tells(who)["away"]:
+                of.wrong(f"{who} was never told that the Lounge closed")
+    of.app.comes_up()
+    of.opens_the_door()
+    how = "closed" if kindly else "ended by force"
+
+    def finds(who):
+        try:
+            if kindly:
+                raise Trouble("it was told that the Lounge closed, and waits to be asked")
+            of.until(lambda: of.tells(who)["joined"], "came back by itself", 2)
+            of.saw.add(f"a page found the Lounge again by itself after the app was {how}")
+        except Trouble:
+            of.friends("again", who)
+            of.until(lambda: of.tells(who)["joined"], f"let {who} in after the app came back", 60)
+            of.saw.add(f"a page was let in again by hand after the app was {how}")
+
+    of.each(here, finds)
+    of.makes_the_rooms()
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)
+    main()

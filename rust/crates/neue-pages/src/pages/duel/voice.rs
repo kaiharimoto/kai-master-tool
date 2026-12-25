@@ -194,6 +194,10 @@ impl Duels {
         if self.voice.held {
             return;
         }
+        // A friend's browser is no place to look for a microphone in.
+        if app.guest {
+            return app.missing("Speaking to the table");
+        }
         if let Some(speech) = &mut self.voice.speech {
             speech.looks_again();
         }
