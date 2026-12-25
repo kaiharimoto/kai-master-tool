@@ -297,6 +297,38 @@ fn a_device_put_back_takes_nothing_out() {
     }
 }
 
+/// A list is written down before it goes up: a place that goes away as it is put there never holds one that is not known.
+#[test]
+fn a_list_is_written_down_before_it_goes_up() {
+    for left in 0..20 {
+        let desk = Device::new("Desk");
+        desk.put(MEMORY, Some("- One\n"));
+        desk.left.set(left);
+        let ended = desk.sync().is_err();
+        let up = desk.store.borrow().contains_key("devices/desk.json");
+        assert!(ended && !up, "the list went up, and had not been written down");
+        if !desk.sent.borrow().is_empty() {
+            return;
+        }
+    }
+    panic!("the place never went away");
+}
+
+/// A guide's original is kept because it does not read, and every device has it.
+#[test]
+fn a_guides_damaged_original_reaches_every_device() {
+    let (desk, tablet) = (Device::new("Desk"), Device::new("Tablet"));
+    let (original, talk) = ("ai/guide-recovery/fox.book.json/one.json", "present/p.json");
+    desk.put(original, Some("{\"title\""));
+    settled(&[&desk, &tablet]);
+    assert_eq!(tablet.holds(original).as_deref(), Some("{\"title\""));
+    desk.put(talk, Some("{\"title\""));
+    assert_eq!(desk.sync().expect("synced").unread, [talk]);
+    carried(&[&desk, &tablet]);
+    assert!(tablet.sync().expect("synced").unread.is_empty());
+    assert_eq!(tablet.holds(talk), None, "a presentation that is not whole waits");
+}
+
 #[test]
 fn two_versions_of_a_deck_are_both_kept_and_once() {
     let (desk, tablet) = two(DECK, "a");

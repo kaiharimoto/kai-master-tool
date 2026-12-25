@@ -125,13 +125,16 @@ pub fn feedback(mine: &str, theirs: &str) -> String {
     out
 }
 
+/// Where a `.json` need not be whole: a world's files, a skill's, and a guide's original, which is kept because it does not read.
+const NOT_JUDGED: [&str; 3] = ["world/", "ai/skills/", "ai/guide-recovery/"];
+
 /// `reads(path, rule, bytes)`: whether they read as what `rule` merges. What does not, on either side, is never merged, written
 /// over or sent: it waits as it is, and everything else syncs (`docs/rust/BUGS.md`, B145, B146). Nor does a document of the app's
 /// own that is not merged and is not whole, a presentation cut off in the middle: the newer would stand over the good one. What a
-/// person or a script wrote under that ending (a world's files, a skill's) is theirs.
+/// person or a script wrote under that ending ([`NOT_JUDGED`]) is theirs.
 #[must_use]
 pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
-    let own = path.strip_suffix(".json").is_some() && !path.starts_with("world/") && !path.starts_with("ai/skills/");
+    let own = path.strip_suffix(".json").is_some() && !NOT_JUDGED.iter().any(|folder| path.starts_with(folder));
     if rule == ConflictRule::KeepBoth || (rule == ConflictRule::Newer && !own) {
         return true;
     }

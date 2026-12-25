@@ -139,18 +139,15 @@ pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: 
         return false;
     }
     let lines = text(root, TAKEN).unwrap_or_default();
-    // A line cut off in the middle is passed over, and so are those of an agreement since replaced. A sync that ended as it wrote down
-    // what it agreed may have marked the library anew before the state was: what its lines say that is newer than the state holds too.
-    let marks = text(root, MARKED).unwrap_or_default();
-    let ours = |taken: &SyncState| taken.device == mark || marks.lines().any(|known| known == taken.device);
-    for taken in lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(ours) {
-        let sure = taken.device == mark;
-        for (path, version) in taken.items.0 {
-            match state.items.0.iter_mut().find(|(known, _)| *known == path) {
-                Some(known) if sure || version.newer_than(&known.1) => known.1 = version,
-                Some(_) => {}
-                None => state.items.0.push((path, version)),
-            }
+    // A line cut off in the middle is passed over, and so are those of another agreement. One left behind once the state was written
+    // says nothing newer than it does.
+    let ours =
+        lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == mark);
+    for (path, version) in ours.flat_map(|taken| taken.items.0) {
+        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
+            Some(known) if version.newer_than(&known.1) => known.1 = version,
+            Some(_) => {}
+            None => state.items.0.push((path, version)),
         }
     }
     true
@@ -173,6 +170,22 @@ pub(crate) fn publishes(root: &DataRoot, at: i64) -> Result<(), SyncError> {
 /// Whether the list that says `at` was put there by a sync that ended before [`settled`].
 pub(crate) fn published(root: &DataRoot, at: i64) -> bool {
     text(root, LISTS).is_some_and(|lists| lists.lines().any(|line| line == at.to_string()))
+}
+
+/// What came for the library marked `was` written down for the mark it is to have too, before it has it: ended with the one and without the
+/// state, it is still known for what came.
+fn carry_over(root: &DataRoot, was: &str, next: &str) -> Result<(), neue_profile::Refusal> {
+    let lines = text(root, TAKEN).unwrap_or_default();
+    let ours =
+        lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == was);
+    let mut again = String::new();
+    for taken in ours {
+        if let Ok(line) = sync::encode(&SyncState { device: next.to_string(), ..taken }) {
+            again.push('\n');
+            again.push_str(&line);
+        }
+    }
+    if again.is_empty() { Ok(()) } else { root.append(TAKEN, format!("{again}\n").as_bytes()) }
 }
 
 /// The sync ended, and what it agreed is written down whole.
@@ -220,6 +233,9 @@ pub(crate) fn write(
     begun
         .and_then(|()| if held { root.write(MARKED, both.as_bytes()) } else { root.write(PLACE, b"") })
         .map_err(unwritten)?;
+    if held {
+        carry_over(root, was, next).map_err(unwritten)?;
+    }
     // Another library than the sync began with is not marked, and what was agreed is not its.
     again()?;
     let kept = root
