@@ -1221,3 +1221,11 @@ decisions are at the top of each section, each with its date (UTC).
   published as its effective date"). It is one commit on `main` that touches `site/privacy.html` alone and started the website's deploy and nothing else; the live page is that
   file byte for byte. labrynth.info/privacy.html is a copy in another repository and still says what the old one did: kai's to decide. The sync release goes out from
   `e358c9621` joined with that commit: the app's code is the one its runs tested, and only the website's file differs.
+- **The sync release is given one more whole run, not a second try** (25 December, 20:20 UTC). Its runs failed on two tests and nothing of the app: `KeptBeforeAnotherTest` (on
+  `e358c9621`), whose cause improve-a found over 10,997 runs, 25 of them failing: the test renames from its own thread what still is the old deck, before the new one stands
+  on the builder; and xtask's list of stores (on `26301adb1`), which lacked four names the release writes. The test is mended alone and read, the four names are placed, and
+  the four workflows run again on the commit that ships. The late save of New deck that the search turned up is B1099, mended apart.
+- **What a person half wrote to Ai is kept in Kotlin's phone app too** (B790, r67b-apps), in the file and shape the Rust app has, for the release after this one.
+- **A deck nobody saved is kept as the app closes** (B996, both apps): with Auto save off the window's cross and Quit dropped it without a word. A copy goes to `recovered`
+  and the next start names it. No question at the close, since an installer and Windows close the window too.
+- **A left-over `.tmp` whose file is gone is copied to `recovered/` at the Rust app's first start**, and nothing put in its place: a file can be missing because somebody deleted it.
