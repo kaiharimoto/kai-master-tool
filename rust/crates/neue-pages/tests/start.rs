@@ -191,6 +191,14 @@ fn someone_new_on_a_phone_hears_nothing_of_what_a_phone_never_has() {
         said.extend(window.said().into_iter().filter(|said| {
             ["Duel by keys and voice", "Record deck profiles with your camera"].contains(&said.as_str())
         }));
+        // The cameras are looked for while the last step stands: once they are named, its foot is below the window's, and a finger
+        // would come down where it was.
+        if window.says("7 of 7") {
+            until(&mut window, "the cameras named", |w| w.mentions("Made-up eye"));
+            let (_, most) = window.hands.page.scroll(BODY).expect("the step");
+            window.hands.app.scrolls.insert(BODY.into(), most as f32);
+            window.settled();
+        }
         window.tap("start:next");
     }
     assert_eq!(said, ["Record deck profiles with your camera"]);
