@@ -1216,6 +1216,63 @@ fn two_files_that_differ_in_capitals_alone_stay_where_both_are() {
     }
 }
 
+/// A file takes the name of a folder whose files are gone, or a folder that of a file: it is on both devices, whoever is first (B1081).
+#[test]
+fn a_file_may_take_a_folders_name_and_a_folder_a_files() {
+    let ways = [
+        ("notes/a.md", "notes"),
+        ("notes/deep/a.md", "notes"),
+        ("notes/deep/a.md", "notes/deep"),
+        ("notes", "notes/a.md"),
+        ("notes", "notes/deep/a.md"),
+    ];
+    for desk_first in [true, false] {
+        for (was, now) in ways {
+            let what = format!("{was} to {now}, desk first {desk_first}");
+            let pair = Pair::new();
+            let both = |pair: &Pair| {
+                let order = if desk_first { [&pair.desk, &pair.phone] } else { [&pair.phone, &pair.desk] };
+                order.map(|device| pair.sync(device).nothing()) == [true, true]
+            };
+            let at = |name: &str| format!("world/w/files/{name}");
+            pair.phone.write(&at(was), "made up");
+            (0..3).for_each(|_| _ = both(&pair));
+            assert_eq!(world(&pair.desk), as_told(&[(was, "made up")]), "{what}");
+            pair.phone.root.remove_file(&at(was)).expect("gone");
+            let empty = pair.phone.root.file_path(&at("notes")).expect("inside");
+            _ = std::fs::remove_dir(empty.join("deep"));
+            _ = std::fs::remove_dir(&empty);
+            pair.phone.write(&at(now), "of another kind");
+            // One more than any other change: a file waits where the folder's own files go in the same sync.
+            (0..3).for_each(|_| _ = both(&pair));
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(world(device), as_told(&[(now, "of another kind")]), "{} {what}", device.name);
+            }
+            assert!(both(&pair), "{what}");
+        }
+    }
+}
+
+/// Where the folder holds a file made here since, neither is lost: the other waits, and the rest goes on (B1081).
+#[test]
+fn a_file_whose_name_is_a_folders_with_files_waits() {
+    let pair = Pair::new();
+    pair.desk.write("world/w/files/notes/mine.md", "made here");
+    pair.phone.write("world/w/files/notes", "a file");
+    pair.phone.write("world/w/files/z.md", "after it");
+    let both = |pair: &Pair| [&pair.phone, &pair.desk].map(|device| pair.sync(device).nothing());
+    // The phone, which has a file of that name, waits for the desk's in the same way.
+    (0..4).for_each(|_| _ = both(&pair));
+    assert_eq!(world(&pair.desk), as_told(&[("notes/mine.md", "made here"), ("z.md", "after it")]));
+    assert_eq!(world(&pair.phone), as_told(&[("notes", "a file"), ("z.md", "after it")]));
+    pair.desk.root.remove_file("world/w/files/notes/mine.md").expect("gone");
+    (0..3).for_each(|_| _ = both(&pair));
+    for device in [&pair.desk, &pair.phone] {
+        assert_eq!(world(device), as_told(&[("notes", "a file"), ("z.md", "after it")]), "{}", device.name);
+    }
+    assert_eq!(both(&pair), [true, true]);
+}
+
 #[test]
 fn an_older_app_sends_a_newer_ones_document_back_whole() {
     let pair = Pair::new();

@@ -1640,6 +1640,48 @@ impl DataRoot {
         Ok(())
     }
 
+    /// Whether the file `relative` has no place here: a file stands where one of its folders would, or a folder with anything in it
+    /// but empty folders has its name. A folder of nothing else is in nobody's way: with `clear` it is removed.
+    pub fn no_place(&self, relative: &str, clear: bool) -> Result<bool, Refusal> {
+        fn empty(folder: &Path) -> io::Result<bool> {
+            for entry in fs::read_dir(folder)? {
+                let entry = entry?;
+                if !entry.file_type()?.is_dir() || !empty(&entry.path())? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        // From the deepest up, by the call that removes none but an empty one.
+        fn removed(folder: &Path) -> io::Result<()> {
+            for entry in fs::read_dir(folder)? {
+                removed(&entry?.path())?;
+            }
+            fs::remove_dir(folder)
+        }
+        let mut above = String::new();
+        for part in relative.split('/').rev().skip(1).collect::<Vec<_>>().into_iter().rev() {
+            above = if above.is_empty() { part.to_string() } else { format!("{above}/{part}") };
+            match fs::metadata(self.inside(&above)?) {
+                Ok(at) if at.is_dir() => {}
+                Ok(_) => return Ok(true),
+                Err(_) => return Ok(false),
+            }
+        }
+        let path = self.inside(relative)?;
+        if !fs::symlink_metadata(&path).is_ok_and(|at| at.is_dir()) {
+            return Ok(false);
+        }
+        if !empty(&path).map_err(|error| io(&path, &error))? {
+            return Ok(true);
+        }
+        if clear {
+            removed(&path).map_err(|error| io(&path, &error))?;
+            let _ = names_settled(&path);
+        }
+        Ok(false)
+    }
+
     /// Removes a file inside the folder.
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
         let path = self.inside(relative)?;
