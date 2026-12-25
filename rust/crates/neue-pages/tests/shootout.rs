@@ -980,11 +980,9 @@ fn a_guide_or_its_proofs_that_cannot_be_read_are_not_written_over() {
     fs::write(&ledger, torn).expect("kept");
     window.click("shootout:write-up");
     window.click("writeup:write");
-    assert!(
-        note(&window).starts_with("The guide could not be read, so nothing is written over it."),
-        "{}",
-        note(&window)
-    );
+    let said = note(&window);
+    let named = format!("evidence/{}.json is there but this version of Neue cannot read what it says", window.ids()[0]);
+    assert!(said.starts_with(&named) && said.contains("from a backup"), "{said}");
     assert_eq!(fs::read_to_string(&ledger).expect("still there"), torn);
     assert!(!guide.exists());
 }

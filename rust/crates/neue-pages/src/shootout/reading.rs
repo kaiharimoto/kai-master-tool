@@ -126,7 +126,9 @@ impl Shootouts {
             return app.note(unread);
         };
         // Proofs that say nothing this version knows are as little an empty list.
-        let Some(was) = ledger::read_or_none(proofs.as_deref()) else { return app.note(unread) };
+        let Some(was) = ledger::read_or_none(proofs.as_deref()) else {
+            return app.note(crate::tools::unknown(&ledger::path(&deck)));
+        };
         let doc = guide
             .as_deref()
             .filter(|text| !neue_core::kotlin::is_blank(text))

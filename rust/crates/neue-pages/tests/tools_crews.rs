@@ -979,7 +979,7 @@ fn proofs_and_predictions_that_say_nothing_are_never_written_over() {
     let root = u.w.hands.app.folder.as_ref().expect("a folder").file_path("ai").expect("Ai's");
     let refused = |path: &str| {
         format!(
-            "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it."
+            "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup, or take it out of its folder to begin again."
         )
     };
     std::fs::create_dir_all(root.join("evidence")).expect("a folder");
