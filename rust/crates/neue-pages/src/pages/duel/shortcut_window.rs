@@ -274,32 +274,62 @@ fn is_phone(v: &View<'_>) -> bool {
     v.app.builder.form.phone()
 }
 
+/// Whether a question is asked on a phone: lying down it takes the column beside the table, and upright there is none.
+pub(super) fn beside_the_table(app: &App, duels: &Duels) -> bool {
+    app.builder.form.phone() && duels.choosing().is_some()
+}
+
+/// Where a question on a phone lying down stands, the card's column: it has no edge a sheet could stand on and leave the table seen
+/// (B998).
+fn aside(v: &View<'_>) -> Option<Slot> {
+    v.layout().inspector.filter(|_| beside_the_table(v.app, v.duels))
+}
+
 /// `ShortcutPrompt`: the window, where it stands.
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 fn window(v: &View<'_>, out: &mut Layers<'_>, c: &Choosing, lit: &Lit, placed: &[Placement]) {
     let (kit, l, phone) = (v.kit, v.layout(), is_phone(v));
     let body = shortcut_window::body(&c.question, c.which);
+    let aside = aside(v);
     let width = match body {
+        _ if aside.is_some() => aside.map_or(0.0, |room| room.width),
         _ if phone => l.width,
         Body::Which => WHICH_W.min(l.width - 8.0),
         _ => l.field.width.min(l.width),
     };
     let across = kit.px(width) - 2 * kit.px(12.0);
-    let mut rows = vec![head(v, c)];
+    let small = aside.is_some();
+    let mut rows = Vec::new();
     match body {
         Body::Which => rows.push(which_body(v, c)),
         Body::Option => rows.push(option_body(kit, c)),
         Body::YesNo => rows.push(yes_no_body(kit, c)),
         Body::Pick => rows.extend(c.cards().map(|q| pick_body(v, c, q, phone)).unwrap_or_default()),
-        Body::Place => rows.extend(place_body(v, c, placed, phone)),
+        Body::Place => rows.extend(place_body(v, c, placed, phone, small)),
         Body::Position => rows.extend(position_body(v, c)),
         Body::Order => rows.extend(order_body(v, c)),
         Body::Declare => rows.extend(declare_body(v, c)),
     }
-    rows.extend(foot(v, c, body, phone));
-    let (x, y) = (kit.px(12.0), kit.px(10.0));
-    let high = (l.height * kit.density).round() as i32;
-    let node = Node::column(kit.px(8.0), Bias::START, rows).outside(vec![
+    let (x, y) = (kit.px(12.0), kit.px(if small { 4.0 } else { 10.0 }));
+    let high = (aside.map_or(l.height, |room| room.height) * kit.density).round() as i32;
+    let gap = kit.px(if small { 4.0 } else { 8.0 });
+    let foot = foot(v, c, body, phone);
+    let head = head(v, c, small);
+    if small {
+        // The head and the buttons stay in sight, and what is between them scrolls: a place of its own for every question.
+        let tall = |node: &Node| measure(node, Constraints::up_to(across, INFINITY)).bounds.height + gap;
+        let left = (high - 2 * y - tall(&head) - foot.iter().map(tall).sum::<i32>()).max(0);
+        let name = format!("scroll:duel:shortcut:{}:{body:?}", c.asked.len());
+        rows = vec![Node::column(gap, Bias::START, rows).outside(vec![
+            Modifier::Named(name.clone()),
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(0, left),
+            Modifier::VerticalScrolled(0, v.app.scrolled(&name)),
+        ])];
+    }
+    rows.insert(0, head);
+    rows.extend(foot);
+    let node = Node::column(gap, Bias::START, rows).outside(vec![
         Modifier::HeightIn(0, high),
         Modifier::Width(across + 2 * x),
         over(kit),
@@ -310,13 +340,16 @@ fn window(v: &View<'_>, out: &mut Layers<'_>, c: &Choosing, lit: &Lit, placed: &
     let px = kit.density;
     let tall = measure(&node, Constraints::up_to(INFINITY, INFINITY)).bounds.height as f32 / px;
     let table = table_of(l);
-    let slot = match lit.source.filter(|_| body == Body::Which && !phone) {
-        Some(anchor) => {
+    let slot = match (aside, lit.source.filter(|_| body == Body::Which && !phone)) {
+        (Some(room), _) => room,
+        (None, Some(anchor)) => {
             let place = source_of(c).and_then(|uid| v.state().place_of(uid));
             let in_hand = matches!(place, Some(Place::Pile(p)) if p.kind == PileKind::Hand);
             shortcut_window::beside(&table, &anchor, width, tall, in_hand, BESIDE)
         }
-        None => shortcut_window::place(&table, &lit.all(), tall, shortcut_window::on_table(&c.question), phone).slot,
+        (None, None) => {
+            shortcut_window::place(&table, &lit.all(), tall, shortcut_window::on_table(&c.question), phone).slot
+        }
     };
     out.put_px(WINDOW_Z, (kotlin_round(slot.left * px), kotlin_round(slot.top * px)), node);
 }
@@ -341,7 +374,7 @@ fn sentence(v: &View<'_>, c: &Choosing) -> String {
 }
 
 /// `Head`: the card, who and which, the sentence; the step, its parts and the count.
-fn head(v: &View<'_>, c: &Choosing) -> Node {
+fn head(v: &View<'_>, c: &Choosing, small: bool) -> Node {
     let (kit, s, seat) = (v.kit, v.state(), c.asking.seat);
     let source = source_of(c);
     let named = source.is_some_and(|uid| v.duels.names_it(v.app, uid, seat));
@@ -375,7 +408,8 @@ fn head(v: &View<'_>, c: &Choosing) -> Node {
         aside.push(kit.title(&shortcut_window::count(&c.question, picked), false));
     }
     let mut row = Vec::new();
-    row.extend(source.map(|uid| thumb(v, uid, seat, 30.0, 0)));
+    // Where there is little height the card is ringed on the table, and that is enough.
+    row.extend(source.filter(|_| !small).map(|uid| thumb(v, uid, seat, 30.0, 0)));
     row.push(Node::column(kit.px(2.0), Bias::START, said).weighted(1.0, true));
     row.push(Node::column(0, Bias::END, aside));
     Node::row(kit.px(10.0), Bias::START, row)
@@ -706,7 +740,7 @@ fn position_chips(v: &View<'_>, c: &Choosing, card: Option<i32>, allowed: &[Card
 }
 
 /// `PlaceBody`: the cards to place in their order, the positions, and how a zone is chosen: the zones are lit on the table.
-fn place_body(v: &View<'_>, c: &Choosing, placed: &[Placement], phone: bool) -> Vec<Node> {
+fn place_body(v: &View<'_>, c: &Choosing, placed: &[Placement], phone: bool, small: bool) -> Vec<Node> {
     let Decision::Zone { among, card, positions, .. } = &c.question else { return Vec::new() };
     let (kit, seat) = (v.kit, c.asking.seat);
     // The cards picked for this summon, in the order they will be placed.
@@ -721,7 +755,8 @@ fn place_body(v: &View<'_>, c: &Choosing, placed: &[Placement], phone: bool) -> 
     let queue = picked.unwrap_or_else(|| card.iter().copied().collect());
     let mut rows = Vec::new();
     let gap = kit.px(6.0);
-    if queue.len() > 1 || !placed.is_empty() {
+    // The head names the one placed now, and the zones the ones that are: beside a low table the queue is left out.
+    if !small && (queue.len() > 1 || !placed.is_empty()) {
         let mut row = Vec::new();
         for (i, uid) in queue.iter().enumerate() {
             let done = placed.iter().find(|p| p.card == Some(*uid));

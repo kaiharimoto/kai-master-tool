@@ -369,3 +369,16 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   shot's picture is the file it names `menu-mouse0.png`.
 - **Before a word that a batch is ready**: clippy of the whole workspace, `coverage`, the pins, and the picture tests of the pages touched. This
   one was called ready without the last two, and a function taken out of the core had a reader in `neue-ai`.
+
+# A question on a phone lying down (B998)
+
+- **It stands in the card's column**, not on an edge: a sheet as wide as the window left no table to tap. The cards are as large with that
+  column as without it, so where it is put away the table moves aside for as long as something is asked. Upright nothing changed.
+- The pictures are `shortcut-lying-place`, `-pick2` and `-target`, at 740 by 360 dp.
+
+# Drafts asked about, and two faults of the Lounge (B328, B213, B214)
+
+- **A dialog that is written in** asks before it lets a draft go, and shows nothing but the question while it does: a field left standing would
+  be written in unseen. In Rust the two ways on are `letting_go`.
+- **Left as they are**: B26, B27 and B28 need an Android device or its emulator's log, and this machine has neither. B173 and B187 are r713's,
+  mended there (0ce5f407c).
