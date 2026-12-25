@@ -23,6 +23,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
@@ -185,7 +186,8 @@ class Swarms(private val h: NeueHolders) {
 
     /**
      * Drafts of units started by hand left waiting (the advisor out, a claim, a sitting) judged again once what each waited on
-     * changed, as a campaign's tick does (the on-path review): one loop, ending when none waits or Heavy Swarm is off.
+     * changed, as a campaign's tick does (the on-path review), and the Keeps of campaigns that do not run finished where the app
+     * ended in the middle (B481): one loop, ending when none waits or Heavy Swarm is off.
      */
     fun judgeHandWaiting() {
         if (handLoop?.isActive == true) return
@@ -202,7 +204,15 @@ class Swarms(private val h: NeueHolders) {
 
     private suspend fun judgeHandOnce(): Int {
         var left = 0
-        for (id in campaignIds().filter { it.startsWith(HAND) }) {
+        val (hands, others) = campaignIds().partition { it.startsWith(HAND) }
+        // One that runs looks at its own.
+        for (id in others.filter { campaigns.view(it).state != Campaign.RUNNING }) {
+            for (d in draftsOf(id).filter { it.state == DraftState.WAITING }) {
+                if (!on()) return left
+                if (finishDecided(id, d.id) && draft(id, d.id)?.state == DraftState.WAITING) left++
+            }
+        }
+        for (id in hands) {
             val waiting = draftsOf(id).filter { it.state == DraftState.WAITING || it.state == DraftState.AWAITING_KEEPER }
             left += waiting.size
             for (d in waiting.filter { readyAgain(it) }.take(4)) {
@@ -447,6 +457,34 @@ class Swarms(private val h: NeueHolders) {
     /** Whether [campaign] waits for the person's review ([ForReview]). A unit started by hand is of no campaign. */
     internal fun reviewing(campaign: String): Boolean = !campaign.startsWith(HAND) && ForReview.full(ForReview.held(draftsOf(campaign)))
 
+    private fun settledAlready(d: Draft, e: JournalEntry): String {
+        saveDraft(d.copy(state = settledState(e.outcome), entry = e.n, decided = null, waitFor = ""))
+        return "Draft ${d.id} is already ${e.outcome.word}."
+    }
+
+    /** [d]'s Keep under way whose entries are in the playbook. */
+    private fun landed(journal: List<JournalEntry>, d: Draft, stored: Playbook): JournalEntry? =
+        KeepJournal.keeping(journal, d.id)?.takeIf { KeepApply.landed(stored, it.undo) && !KeepJournal.givenAway(journal, it) }
+
+    /** Settled as any Keep lands (the on-path review): under the playbook's claim, never during a sitting, past a cancellation. */
+    private suspend fun finishKeep(d: Draft, intent: JournalEntry): String = landKeep(d, intent.copy(reasons = intent.reasons.drop(1)), recovered = intent)
+
+    /**
+     * A waiting draft whose decision was made and never written down whole, since the app ended in the middle: finished, whatever
+     * has become of its campaign (B481). One that is not decided is left as it is: nobody is asked. Whether it was one.
+     */
+    private suspend fun finishDecided(campaign: String, id: String): Boolean = judging.withLock {
+        val d = draft(campaign, id)?.takeIf { it.state !in DraftState.SETTLED } ?: return@withLock false
+        withContext(Dispatchers.Main) {
+            val journal = withContext(Dispatchers.IO) { runCatching { journalToJudge(campaign) }.getOrNull() } ?: return@withContext false
+            KeepJournal.settledBy(journal, d)?.let { settledAlready(d, it); return@withContext true }
+            val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return@withContext false
+            val intent = landed(journal, d, stored) ?: return@withContext false
+            finishKeep(d, intent)
+            true
+        }
+    }
+
     private suspend fun judgeNow(d: Draft): String {
         if (!on()) return "Heavy Swarm is off: the draft waits."
         // Files are read off the frame thread (the X.4 review); only the stores' writes come back to it.
@@ -455,19 +493,12 @@ class Swarms(private val h: NeueHolders) {
             ?: return "The campaign's journal could not be read: the draft waits."
         // Decided, and the app ended before its draft said so (B465): settled by that line, never judged or kept again.
         KeepJournal.settledBy(journal, d)?.let { e ->
-            saveDraft(d.copy(state = settledState(e.outcome), entry = e.n, decided = null, waitFor = ""))
-            return "Draft ${d.id} is already ${e.outcome.word}."
+            return settledAlready(d, e)
         }
         val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return waits(d, DraftState.WAITING, "the playbook of ${d.deck} could not be read: the draft waits")
         // A Keep the app stopped between its save and its journal: its entries are there, so it is checked as any Keep is (G10)
         // and settled — never applied twice, never journalled KEPT without its check.
-        KeepJournal.keeping(journal, d.id)?.let { intent ->
-            if (KeepApply.landed(stored, intent.undo) && !KeepJournal.givenAway(journal, intent)) {
-                // Settled as any Keep lands (the on-path review): under the playbook's claim, never during a sitting, past a
-                // cancellation.
-                return landKeep(d, intent.copy(reasons = intent.reasons.drop(1)), recovered = intent)
-            }
-        }
+        landed(journal, d, stored)?.let { return finishKeep(d, it) }
         // A campaign whose file cannot be read has no scope to check G8 against (the independent review): its drafts are held
         // for the person, never refused for good, and its log says why once.
         if (!d.campaign.startsWith(HAND) && withContext(Dispatchers.IO) { campaigns.campaign(d.campaign) } == null) {

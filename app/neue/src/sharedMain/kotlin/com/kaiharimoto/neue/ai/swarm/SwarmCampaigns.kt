@@ -148,6 +148,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     fun pause(id: String) {
         append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED) }
         awake()
+        swarms.judgeHandWaiting()
     }
 
     fun resume(id: String) {
@@ -167,6 +168,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         loops.remove(id)?.cancel()
         swarms.units.filterValues { it.campaign == id }.keys.forEach { ai.crews.stop(it) }
         awake()
+        // What it had decided and not written down whole is nobody's to look at after this (B481).
+        swarms.judgeHandWaiting()
     }
 
     /**
@@ -254,7 +257,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
                 }
             }
         }
-        // Drafts of units started by hand that were left waiting are judged again here too (the on-path review).
+        // Drafts of units started by hand that were left waiting are judged again here too (the on-path review), and a Keep that
+        // landed in a campaign that does not run is written down.
         if (holds) swarms.judgeHandWaiting()
     }
 
