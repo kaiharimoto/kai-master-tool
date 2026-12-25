@@ -201,8 +201,9 @@ fun main() {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(760.dp, 520.dp))) {
                     val backups = remember { File(Platform.dataDir, "backups") }
                     LibraryUnopened(
-                        libraryFile.absolutePath, backups.absolutePath,
+                        libraryFile, backups.absolutePath,
                         backed = remember { backups.list().orEmpty().any { it.endsWith(".nmtbackup") } },
+                        damaged = Opening.damaged(failed),
                         why = failed.message ?: failed::class.simpleName.orEmpty(),
                     )
                 }
