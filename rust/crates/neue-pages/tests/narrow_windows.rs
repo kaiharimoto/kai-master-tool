@@ -165,6 +165,26 @@ fn genesys_can_be_read_on_a_phone() {
     }
 }
 
+/// Its last numbers were off a phone's side (B967).
+#[test]
+fn every_number_of_a_stress_test_is_on_a_phone_s_page() {
+    for letters in [1.0, 1.3] {
+        let mut scene = scene("mapper", "stress-phone");
+        let window = &mut scene.framed;
+        (window.size, window.density, window.app.font_scale) = ((360, 1_600), 1.0, letters);
+        settle(window);
+        let placed = window.lay_out();
+        let read = placed.readings();
+        let kept: Vec<_> = read.iter().filter(|r| r.value.starts_with("kept by ")).collect();
+        assert!(kept.len() >= 3, "letters {letters}: {}", kept.len());
+        for r in kept {
+            let [left, top, right, bottom] = r.exact;
+            let one = bottom - top < 24.0 * letters;
+            assert!(right <= 344.5 && right - left > 60.0 && one, "letters {letters}: {:?} at {:?}", r.value, r.exact);
+        }
+    }
+}
+
 /// The same scene on a tablet held upright.
 fn upright(scene: &mut Scene, wide: i32, letters: f32) -> Placed {
     neue_pages::places::as_the_studio(false);

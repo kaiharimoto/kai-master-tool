@@ -71,7 +71,8 @@
   };
   const does = {
     me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
-    enter: a => fetch('/api/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
+    // A line that hangs gives the button back too.
+    enter: a => fetch('/api/enter', { signal: AbortSignal.timeout(20000), method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
       .then(async r => [r.status, await r.text()]).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
     cards: () => fetch('/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
       .then(bytes => gives(0, new Uint8Array(bytes))),

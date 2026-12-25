@@ -262,9 +262,12 @@ impl Decks {
             act(kit, CANCEL, "Cancel", plain(), None),
         ];
         let head = Node::row(kit.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth);
+        // A Save refused is said beside Save, which on a phone is some screens over the deck.
+        let refused = client.problem.as_deref().map(|why| kit.words(why, true, false));
+        let head =
+            Node::column(gap, Bias::START, std::iter::once(head).chain(refused).collect()).with(Modifier::FillMaxWidth);
         let narrow = (room.width as f32 / kit.density) < BESIDE;
         let mut deck = Vec::new();
-        deck.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
         if let Some(checked) = client.checked.as_ref().filter(|_| !client.rules.is_empty()) {
             deck.push(standing(kit, &client.rules, &checked.issues));
         }
