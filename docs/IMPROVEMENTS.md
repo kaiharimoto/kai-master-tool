@@ -960,6 +960,17 @@ word on why, never deleted.
 - **Size**: S, in `Providers.recommended` and `neue-core/src/ai/providers`, with the lane `ai-providers`.
 - **Release**: after the switch (Rust), with the setup in three steps.
 
+### 116. Neue offered for a deck's file
+
+- **What happens now**: a `.ydk` file double-clicked asks "How do you want to open this?", and Neue is not among the answers. Somebody who finds
+  the program by hand gets the deck since B574; nobody is led there. Drop, Import and the phone's own opening work.
+- **Change**: the installers of the Rust app register it for `.ydk` and `.ydkx`: on Windows as one of the programs offered ("Open with"), without
+  taking the files from another that has them; on a Mac and Linux by their own lists of types. And a file opened while the app is open goes to
+  the window there is, where a person is told today to drop it.
+- **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
+- **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
+- **Size**: M. **Release**: the Rust app, before many people have it.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so

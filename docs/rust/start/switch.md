@@ -71,7 +71,7 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | `rust.yml` | Loses its Kotlin jobs, gains two of `build-app.yml`'s | Not touched |
 | `guide-walk.yml` | Loses Kotlin's pages | Stays |
 | `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml`, `rust-power-cut.yml` | Stay | Stay, their tools in `tools/walk/`; the last loses Kotlin's folder |
-| `rust-android.yml`, `rust-release.yml` | Stay | Stay |
+| `rust-android.yml`, `rust-release.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml` | Stay | Stay |
 | `rust-switch-trial.yml` | Stays: it proves the way back | **Stays**, for as long as anybody may have the Kotlin app |
 | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |
 | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | Stay | Go: they build Kotlin's APK |
@@ -93,8 +93,10 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | What | Proposed |
 | --- | --- |
 | `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/guide/`, `tools/soak/` | Stay |
+| `tools/sync-clocks/` | Goes with `app/`: it plays the two apps' sync against each other |
 | `tools/lounge/` | Stays: `page.sh`, `walk-rust.*`, `link/`. `smoke.sh` and `walk.js` were Kotlin's |
-| `tools/chessy/`, `avatar/`, `sounds/`, `fonts/`, `foil/`, `mapper-train/`, `release/`, `android/` | Stay: they make what the app carries. Their paths into `app/` move with the first table |
+| `tools/chessy/`, `avatar/`, `sounds/`, `fonts/`, `foil/`, `mapper-train/`, `release/`, `android/` | Stay, but for `android/walk.sh`, which walks Kotlin's APK: they make what the app carries. Their paths into `app/` move with the first table |
 | `docs/rust/`, `docs/perf/`, `docs/harness/` | Stay as history. `BUGS.md` and `LATER.md` go on as the lists they are, under `docs/` |
 | `docs/NEUE.md` | History of each feature. True of behaviour, not of files |
 | `docs/formats/`, `SYNC.md`, `LOUNGE.md`, `neue-ui/`, `guide/`, `release/`, `SECURITY.md` | Stay. Each has a line or more that names a Kotlin file: worth one reading |
