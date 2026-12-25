@@ -193,8 +193,10 @@ ports of `store-rows`. What came after is being checked whole.
   took winit's unseen window for the app's.
 - **Walked by nobody**: "Windows protected your PC" (no runner shows it); `msiexec /a` without an administrator's rights; the row "Before this
   Neue" seen on Windows; a deck *changed* and one *deleted* over the Kotlin app's own data; Windows shut down with Neue open.
-- **Left before the Rust release**: a release trial green on all five, and a switch trial with the new steps, an installer over the open app among them.
-- **Who asks the app to close** is a table in [INSTALLERS.md](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows): by reading, nobody waits
-  for winit's second window. Open: which of the two Restart Manager sends `WM_CLOSE` to. The switch trial closes the open app by `taskkill` and by an
-  installer; if the app stays there, that is B996.
+- **Day 1's steps walked on Windows**, switch trial 51829048264 (f1cfa0e10), green: both checks from the program taken out of the installer, the
+  installer alone, Neue opened from its icon with every deck and closed by its window, by `taskkill`, and by an installer run over it. Nobody waits
+  for winit's second window ([the table](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows)), so B996 is none.
+- **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
+  packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
+  GitHub's and arm64 to a cancel).
 - PowerShell can be had here to read a script before Windows does: `apt-get install dotnet-sdk-8.0`, then `dotnet tool install powershell --version 7.4.6`.
