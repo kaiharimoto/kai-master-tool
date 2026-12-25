@@ -46,7 +46,7 @@ class NeueSyncLocal internal constructor(
     private val h: NeueHolders,
     private val seen: SeenTimes,
     private val stores: SyncStores? = null,
-    private val taken: (String, Version) -> Unit = { _, _ -> },
+    private val memory: SyncMemory? = null,
 ) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
@@ -323,7 +323,11 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
-    override fun took(path: String, version: Version) = taken(path, version)
+    override fun took(path: String, version: Version) { memory?.took(path, version) }
+
+    override fun publishes(at: Long) { memory?.publishes(at) }
+
+    override fun published(at: Long): Boolean = memory?.published(at) == true
 
     override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean {
         // A letter to one device, a picture or a sound is nothing to read beside another.

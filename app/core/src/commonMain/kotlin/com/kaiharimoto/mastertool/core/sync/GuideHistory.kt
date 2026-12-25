@@ -88,7 +88,9 @@ data class GuideHistory(
             a.guide != null && b.guide != null && a.content != b.content && !a.guide.includes(b) && !b.guide.includes(a)
 
         /** If the manifest write succeeded but saving the local state failed, our edit is already published.
-         * Treating it as another device's change would merge it into a later edit a second time. */
+         * Treating it as another device's change would merge it into a later edit a second time. Only for a list [published] by a sync
+         * that ended there ([SyncLocal.published]): a device put back to an older copy of itself finds a newer list of its own too, and
+         * what it lacks of that was never taken out (r62-book's lost games). */
         fun resume(state: Map<String, Version>, published: Manifest?, snapshot: Map<String, LocalItem>): Map<String, Version> {
             if (published == null) return state
             val out = state.toMutableMap()

@@ -36,7 +36,7 @@ class SyncEngine(
         // A folder's own program may leave an older copy of a list beside it.
         val mine = manifests.filter { it.device == device }.maxByOrNull { it.at }
         val snapshot = local.snapshot()
-        val baseItems = GuideHistory.resume(state.items, mine, snapshot)
+        val baseItems = GuideHistory.resume(state.items, mine?.takeIf { local.published(it.at) }, snapshot)
         val remote = GuideHistory.peers(manifests, baseItems, device)
         val steps = SyncPlan.plan(baseItems, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote, device)
 
@@ -274,6 +274,7 @@ class SyncEngine(
         val now = clock()
         val manifest = Manifest(device, deviceName, now, agreed)
         if (mine == null || mine.items != agreed || mine.name != deviceName) {
+            local.publishes(now)
             store.write("${Sync.DEVICES}/$device.json", Sync.json.encodeToString(Manifest.serializer(), manifest).encodeToByteArray())
         }
         val others = manifests.filter { it.device != device }
