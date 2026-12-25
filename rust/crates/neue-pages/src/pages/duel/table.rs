@@ -436,7 +436,8 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
         (CardLook::Back, _) => on.push(((0, 0), back(faces::back(&v.app.faces, f.uid)))),
         (_, Some(card)) => {
             // A set card's own face shows through its back, and shines through nothing.
-            let shown = Shown { selected, shines: f.look != CardLook::Set, ..Shown::default() };
+            let corner = v.app.builder.plainly(card);
+            let shown = Shown { selected, shines: f.look != CardLook::Set, corner, ..Shown::default() };
             let mut face = faces::face(kit, &v.app.faces, faces::Slot::Table(f.uid), card, w, h, shown);
             // A card of the table is one box, read where it is drawn: only the builder's has another round it.
             if let Some(round) =

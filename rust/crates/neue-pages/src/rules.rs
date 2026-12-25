@@ -126,6 +126,20 @@ impl BuilderState {
         self.corner(&CardMarks { rules, failures: CardFailures::default() }, card, None)
     }
 
+    /// What `card` wears where nothing is said of the rules (`NeueCard` with neither a format nor a list): the TCG's list.
+    pub(crate) fn plainly(&self, card: &Card) -> Option<Corner> {
+        self.corner(&CardMarks::default(), card, None)
+    }
+
+    /// What `card` wears by the list in force alone, with no Genesys points (`NeueCard(format = …, limits = …)`).
+    pub(crate) fn limited(&self, card: &Card) -> Option<Corner> {
+        let rules = DeckRules { genesys_cap: None, ..self.rules() };
+        if self.checks.genesys_cap.is_some() {
+            return None;
+        }
+        self.corner(&CardMarks { rules, failures: CardFailures::default() }, card, None)
+    }
+
     /// What `card` wears by `marks`, in `section` of the deck or anywhere else.
     pub(crate) fn corner(&self, marks: &CardMarks, card: &Card, section: Option<DeckSection>) -> Option<Corner> {
         Corner::of(marks.of(card, section, self.checks.limit_marks))

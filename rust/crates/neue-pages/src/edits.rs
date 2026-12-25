@@ -156,11 +156,19 @@ impl BuilderState {
         self.push_undo(previous, Some(identity), Some(stored));
         self.deck = deck;
         self.name = name.to_string();
-        self.deck_id = None;
+        self.stand_on(None);
         self.arrived += 1;
         self.extended = extended;
         self.apply_groups(groups);
         self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
+    }
+
+    /// The deck there is the one called `id` from now on.
+    pub(crate) fn stand_on(&mut self, id: Option<String>) {
+        if self.deck_id != id {
+            self.moved += 1;
+        }
+        self.deck_id = id;
     }
 
     /// `load`: a saved deck put on the builder, saved as it stands: nothing to undo, since nothing was edited.
@@ -168,7 +176,7 @@ impl BuilderState {
         self.arrived += 1;
         self.deck = stored.entry.deck;
         self.name = stored.entry.name;
-        self.deck_id = Some(stored.entry.id);
+        self.stand_on(Some(stored.entry.id));
         self.apply_groups(deck_groups_codec::read(stored.extended.as_ref()));
         self.extended = stored.extended;
         self.history = History::default();
@@ -193,7 +201,7 @@ impl BuilderState {
         let (identity, stored) = (self.identity(), self.stored_groups());
         self.push_undo(previous, Some(identity), Some(stored));
         self.name = "Untitled Deck".to_string();
-        self.deck_id = None;
+        self.stand_on(None);
         self.arrived += 1;
         self.extended = None;
         self.apply_groups(StoredGroups::default());
@@ -484,7 +492,7 @@ impl BuilderState {
         if let Some(identity) = entry.identity {
             self.arrived += 1;
             self.name = identity.name;
-            self.deck_id = identity.id;
+            self.stand_on(identity.id);
             self.extended = identity.extended;
         }
         if let Some(groups) = entry.groups {

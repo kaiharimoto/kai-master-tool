@@ -350,7 +350,7 @@ fn copies(sheet: &Sheet<'_>, title: &str, cards: &[CardId], strong: bool) -> Nod
     for (id, n) in counted(cards) {
         let Some(card) = app.builder.cards.by_id(id) else { continue };
         for _ in 0..n {
-            let how = Shown { dimmed: !strong, ..Shown::default() };
+            let how = Shown { dimmed: !strong, corner: app.builder.plainly(card), ..Shown::default() };
             shown.push(faces::face(kit, &app.faces, Slot::Side(card.id.0), card, width, height, how));
         }
     }

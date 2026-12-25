@@ -193,6 +193,15 @@ NEUE_BUILDER_STIR=1000-1599 NEUE_BUILDER_OUT=<scratch> tools/rewrite/neue-tests.
 (cd rust && NEUE_BUILDER_ASKED=<scratch> cargo test -p neue-pages --lib builder_asked)
 ```
 
+### `pages/`
+
+What a person's steps on a page do in Kotlin, the page itself composed and its own controls pressed, for the Rust pages: after each
+step everything the page says, in the order it is read, what is kept of it, and the note. `siding.json` is the Siding page
+(`rust/crates/neue-pages/tests/siding_asked.rs`): copies sided and taken back, notes, opponents made, changed, linked and removed,
+another deck sided, and plans that Ai or another device writes meanwhile. A step's `words` are where they differ from those before,
+how many went and what came; a card is `[its place in cards]`, a field's words stand after `=`. `PageFixtureTest` (`:neue`) holds
+and writes them as `builder/` is, with the same variables.
+
 ### `ui/frame/`
 
 The window's frame round the builder on the made-up scene, in the states a person puts it in: what the Rust shell

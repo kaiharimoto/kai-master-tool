@@ -423,6 +423,8 @@ pub struct BuilderState {
     pub ringed: Option<(DeckSection, usize)>,
     /// How many times another deck took the builder's place: what waited on the one before it is over.
     pub(crate) arrived: u64,
+    /// How many times it was another deck that stood there: one brought in again is the same.
+    pub(crate) moved: u64,
     /// What the builder is laid out for: the desk unless a window says otherwise.
     pub form: Form,
     /// Whether the window is the page and nothing else (`NeueState.immersive`): a strip of paper stands over the page
@@ -598,6 +600,7 @@ impl BuilderState {
             edits: 0,
             ringed: None,
             arrived: 0,
+            moved: 0,
             form: Form::Desk,
             immersive: false,
             composing: None,
