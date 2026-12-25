@@ -95,7 +95,7 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: 
     Column(modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // The page's head in words (NEUE-UI §6): a Title, what it is, then its presses; no rule under them.
         Title("Your decks")
-        Words("Kept on kai's computer: they are here from any browser you join from." +
+        Words("Kept on kai's computer for this browser. For another one, save them as files." +
             (client.rules.takeIf { it.isNotEmpty() }?.let { " Legal marks a deck legal in $it, kai's rules." } ?: ""), quiet = true)
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("Upload .ydk", {
@@ -108,11 +108,16 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: 
             Action("New deck", { held.editing = Editing(null, "New deck", Deck(emptyList(), emptyList(), emptyList())) })
         }
         var code by remember { mutableStateOf("") }
+        val why = if (held.away) AWAY else NO_CODE.takeIf { !code.trim().startsWith("ydke://") }
+        fun add() {
+            if (code.isBlank()) return
+            client.problem = why
+            // It stays, to be put right or sent once the line is back.
+            if (why == null) { client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", dense = true)
-            Action("Add", {
-                if (code.isNotBlank()) { client.problem = null; client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
-            }, enabled = code.startsWith("ydke://") && !held.away, reason = if (held.away) AWAY else "Paste a code that starts ydke://")
+            Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", dense = true, onSubmit = ::add)
+            Action("Add", ::add, enabled = why == null, reason = why)
         }
         client.problem?.let { Words(it, medium = true) }
         if (client.decks.isEmpty()) Words("No decks yet.", quiet = true)
@@ -153,6 +158,8 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: 
 /** The least width, in dp, a deck's name has room in beside what can be done to it. */
 private val NAMED = 480.dp
 
+/** Said of anything else that is pasted. */
+private const val NO_CODE = "Paste a code that starts ydke://"
 private const val AWAY = "Not connected to kai's computer just now"
 
 /** The deck being built, held by the page itself: a connection that goes, a passcode or a name asked for again, lose nothing of it. */

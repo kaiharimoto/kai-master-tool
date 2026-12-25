@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.DeckInfo
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.TalkEntry
+import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.RoomLine
 import com.kaiharimoto.neue.duel.TableNet
@@ -61,6 +62,13 @@ class LoungeClient(
     val member get() = me?.let(lounge::member)
     val room get() = lounge.room(member?.room)
 
+    /** The duel at the room's table is over, and no game of a match is to follow: nothing is lost by leaving it. */
+    private val over: Boolean
+        get() = room?.match?.let { it.bestOf > 1 && !it.over } != true && tableNet?.remote?.state?.let(DuelResults::ending) != null
+
+    /** What this member is asked before they leave the duel they are in. */
+    val asksFirst: String? get() = me?.let { room?.leaving(it) }?.takeIf { !over }
+
     fun ask(w: LoungeWire) = send(w)
 
     /** What is said in the member's room, as the duel's log sets it among the moves (`TableHost.roomChat`). */
@@ -97,7 +105,7 @@ class LoungeClient(
                 lounge = w.lounge
                 tableNet?.peer = room?.name
                 tableNet?.roomChanged()
-                if (me?.let { room?.leaving(it) } == null) leaving = false
+                if (asksFirst == null) leaving = false
                 // Sided, or the match over or given up: nothing left to side.
                 val m = room?.match
                 val seat = room?.seated(me.orEmpty())
@@ -129,7 +137,7 @@ class LoungeClient(
             return
         }
         if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) return
-        val net = LoungeTableNet(duels, w.seat, send) { me?.let { room?.leaving(it) } }
+        val net = LoungeTableNet(duels, w.seat, send, { asksFirst }) { me?.let { room?.absent(it) }?.takeIf { !over } }
         net.peer = room?.name
         tableNet = net
         duels.network = net
