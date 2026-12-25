@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.duel
 
+import kotlin.math.roundToInt
+import com.kaiharimoto.mastertool.core.duel.text.ShortcutWindow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -451,7 +453,7 @@ fun runVerbItem(duels: Duels, menu: VerbMenu, i: Int) {
 /**
  * What the selected card can do, standing beside it on the table (1.0.78, kai's pick of three): the
  * obvious verb first, in ink, every one with its key. Right of the card where there is room, else left;
- * above a card in the hand. Esc, a click on the table, or a verb run puts it away. Opened by Enter on the
+ * above a card in the hand, or below it, and never over it. Esc, a click on the table, or a verb run puts it away. Opened by Enter on the
  * focus (1.0.87), it is a menu: the verb in ink is the one ↑/↓ have chosen and Enter does.
  */
 @Composable
@@ -492,26 +494,15 @@ fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>
         modifier = Modifier.zIndex(VERB_Z),
     ) { measurables, constraints ->
         val px = density.density
-        // Never taller than the table, less a margin: past that it scrolls.
-        val p = measurables.first().measure(androidx.compose.ui.unit.Constraints(maxHeight = ((l.height - 8f) * px).toInt().coerceAtLeast(0)))
-        val gap = 6f * px
-        val w = p.width.toFloat()
-        val hgt = p.height.toFloat()
-        val maxW = l.width * px
-        val maxH = l.height * px
-        val (x, y) = if (inHand) {
-            (anchor.centerX * px - w / 2f) to (anchor.top * px - hgt - gap)
-        } else {
-            val right = anchor.right * px + gap
-            val left = anchor.left * px - gap - w
-            (if (right + w <= maxW - 4f * px || left < 0f) right else left) to (anchor.top * px)
-        }
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            p.place(
-                x.coerceIn(0f, (maxW - w).coerceAtLeast(0f)).toInt(),
-                y.coerceIn(0f, (maxH - hgt).coerceAtLeast(0f)).toInt(),
-            )
-        }
+        // Beside its card and never over it, no taller than its room there: past that it scrolls (ShortcutWindow.menu).
+        val menuOf = measurables.first()
+        val wide = (VERB_STRIP_W * px).roundToInt()
+        val slot = ShortcutWindow.menu(
+            l.width * px, l.height * px, com.kaiharimoto.mastertool.core.layout.Slot(anchor.left * px, anchor.top * px, anchor.width * px, anchor.height * px),
+            wide.toFloat(), menuOf.maxIntrinsicHeight(wide).toFloat(), inHand, px,
+        )
+        val p = menuOf.measure(androidx.compose.ui.unit.Constraints(maxHeight = slot.height.toInt()))
+        layout(constraints.maxWidth, constraints.maxHeight) { p.place(slot.left.toInt(), slot.top.toInt()) }
     }
 }
 

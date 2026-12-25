@@ -69,10 +69,13 @@ object DuelRules {
             DuelAction.ChainResolve -> {
                 val top = s.chain.lastOrNull() ?: return Outcome.Refused("There is no chain to resolve")
                 val chain = s.chain.dropLast(1)
+                // Its arrows are the ones left when the chain's cards went back unseen into the hand: never the old list, whose arrow
+                // would point at one of them again.
+                val now = if (chain.isEmpty()) s.rehidden() else s
                 ok(
-                    (if (chain.isEmpty()) s.rehidden() else s).copy(
+                    now.copy(
                         chain = chain,
-                        arrows = s.arrows.filterNot { top.uid != null && it.from == top.uid },
+                        arrows = now.arrows.filterNot { top.uid != null && it.from == top.uid },
                         locks = if (chain.isEmpty()) s.locks.filterNot { it.until == Lock.UNTIL_CHAIN } else s.locks,
                         // Its card waits on the field until the chain is over.
                         resolved = if (top.uid != null && top.uid !in s.resolved) s.resolved + top.uid else s.resolved,
@@ -81,7 +84,8 @@ object DuelRules {
             }
             DuelAction.ChainClear -> {
                 val links = s.chain.mapNotNull { it.uid }.toSet()
-                ok(s.rehidden().copy(chain = emptyList(), arrows = s.arrows.filterNot { it.from in links }, locks = s.locks.filterNot { it.until == Lock.UNTIL_CHAIN }, resolved = emptyList()))
+                val now = s.rehidden()
+                ok(now.copy(chain = emptyList(), arrows = now.arrows.filterNot { it.from in links }, locks = s.locks.filterNot { it.until == Lock.UNTIL_CHAIN }, resolved = emptyList()))
             }
             is DuelAction.Keep -> ok(s.copy(resolved = s.resolved - a.uid))
             is DuelAction.Negate -> seatOk(s, a.seat) ?: when {

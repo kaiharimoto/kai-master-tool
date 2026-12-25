@@ -119,7 +119,7 @@ internal object ParityDuel {
     private fun recordCase(name: String, text: String) = ParityCase(
         name,
         buildJsonObject { put("doc", "record"); put("text", text) },
-        buildJsonObject { put("read", out(readRecord(text))) },
+        buildJsonObject { put("read", out(readRecord(text))); DuelCodec.decode(text)?.let { put("print", DuelCodec.print(it)) } },
     )
 
     private fun stateCase(name: String, text: String) = ParityCase(
@@ -739,7 +739,7 @@ internal object ParityDuel {
         add(one("the opening roll blank named", dealt(opening = true, names = "" to "opponent"), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(6, 6)), DuelAction.EndTurn, DuelAction.GoFirst(1)))
         add(one("hands hidden before the roll", o, DuelAction.Draw(0, 2), DuelAction.Reveal(0, listOf(1, 3))))
         // What the wrong ports showed the cases above did not ask.
-        add(one("an arrow at a hand card outlives its chain", p, DuelAction.ChainAdd(0, 4), DuelAction.Target(1, null, listOf(4, 1001)), DuelAction.Target(0, 1, listOf(4)), DuelAction.ChainAdd(0, 5, targets = listOf(4)), DuelAction.ChainResolve, DuelAction.ChainResolve))
+        add(one("an arrow at a hand card goes with its chain", p, DuelAction.ChainAdd(0, 4), DuelAction.Target(1, null, listOf(4, 1001)), DuelAction.Target(0, 1, listOf(4)), DuelAction.ChainAdd(0, 5, targets = listOf(4)), DuelAction.ChainResolve, DuelAction.ChainResolve))
         add(one("an arrow at a hand card outlives a cleared chain", p, DuelAction.ChainAdd(0, 4), DuelAction.Target(1, null, listOf(4)), DuelAction.ChainAdd(1, 1002, targets = listOf(4)), DuelAction.ChainClear))
         add(one("a chain's lock at the turn's end", p, DuelAction.Lock(0, "x", "chain"), DuelAction.Lock(0, "y"), DuelAction.Lock(0, "z", "duel"), DuelAction.EndTurn))
         add(one("two materials to the GY", p, DuelAction.Move(4, Place.Under(7)), DuelAction.Move(7, Place.Pile(0, PileKind.GY))))

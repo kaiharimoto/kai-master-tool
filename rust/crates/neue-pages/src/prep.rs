@@ -471,21 +471,21 @@ impl Prep {
     /// The drills a review of the person's own duels found (`rememberMistakes`).
     pub fn mistakes(&self, app: &App) -> Rc<Mistakes> {
         self.mistakes.of(self.files, || {
-            let kept: Vec<(String, String, i32)> = files(app, "duel/replays")
+            let kept: Vec<(String, String, (i32, String))> = files(app, "duel/replays")
                 .into_iter()
                 .filter_map(|(id, text)| {
                     let replay = DuelCodec::decode(&text)?;
                     let blank = neue_core::kotlin::is_blank(&replay.name);
                     // Every step, the deal's own included, as a review counts them.
-                    let steps = replay.entries.len();
+                    let steps = (i32::try_from(replay.entries.len()).unwrap_or(i32::MAX), DuelCodec::print(&replay));
                     let name = if blank { "Untitled duel".to_string() } else { replay.name };
-                    Some((id, name, i32::try_from(steps).unwrap_or(i32::MAX)))
+                    Some((id, name, steps))
                 })
                 .collect();
             let books: Vec<review::ReviewBook> = files(app, &format!("duel/{}", review::FOLDER))
                 .into_iter()
                 .filter_map(|(_, text)| review::decode(&text))
-                .filter(|b| kept.iter().any(|(id, _, steps)| *id == b.replay && b.fits(*steps)))
+                .filter(|b| kept.iter().any(|(id, _, (steps, print))| *id == b.replay && b.fits(*steps, print)))
                 .collect();
             Mistakes {
                 items: misplay_drills::items(&books, "person"),

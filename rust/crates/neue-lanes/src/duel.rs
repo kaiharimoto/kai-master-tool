@@ -103,7 +103,10 @@ pub fn duel_codec(input: &Value) -> Value {
             let logged = record.pointer("/entries/0/action").cloned().unwrap_or(Value::Null);
             json!({ "alone": alone, "logged": if logged == alone { json!("alone") } else { logged } })
         }
-        "record" => json!({ "read": read_record(source) }),
+        "record" => match DuelCodec::decode(source) {
+            Some(record) => json!({ "read": read_record(source), "print": DuelCodec::print(&record) }),
+            None => json!({ "read": null }),
+        },
         "state" => {
             json!({ "read": kotlinx::decode::<DuelState>(source, &DuelCodec::JSON).map_or(Value::Null, |s| written(&s)) })
         }

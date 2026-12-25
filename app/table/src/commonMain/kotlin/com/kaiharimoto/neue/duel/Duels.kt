@@ -55,7 +55,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
-data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries)
+data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries, /** The print of those steps ([DuelCodec.print]). */ val print: String = "")
 
 /**
  * A replay open on the table: its record, where it stands ([at] entries played), and whether it is

@@ -38,9 +38,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-rules",
         file: RULES,
-        from: "Rc::new(s.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());",
-        to: "Rc::new(next.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());",
-        what: "a resolved chain's arrows read from the reveiled table, where Kotlin reads the table before it",
+        from: "Rc::new(next.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());",
+        to: "Rc::new(s.arrows.iter().filter(|ar| !(top.uid.is_some() && ar.from == top.uid)).cloned().collect());",
+        what: "an arrow at a card back in the hand kept as its chain ends",
+    },
+    Mutant {
+        lane: "duel-rules",
+        file: RULES,
+        from: "next.arrows.iter().filter(|ar| !ar.from.is_some_and(",
+        to: "s.arrows.iter().filter(|ar| !ar.from.is_some_and(",
+        what: "an arrow at a card back in the hand kept as its chain is cleared",
     },
     Mutant {
         lane: "duel-rules",
