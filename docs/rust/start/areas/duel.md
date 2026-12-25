@@ -18,7 +18,11 @@ what a deck can end on.
 | `neue-core/src/duel/effects/` | The engine: scripts, chain, summons, steps |
 | `neue-core/src/duel/search/`, `mapper/`, `matches/`, `coach/` | A turn searched; end boards mapped; Ai against Ai; a review |
 | `neue-pages/src/pages/duel/duels.rs` | The duel while the app is open. Every change goes through `Duels::act` |
+| `neue-pages/src/pages/duel/mod.rs`, `around.rs`, `bar.rs` | The page; what stands round the table; the row over it with its menus |
 | `neue-pages/src/pages/duel/hands.rs`, `table.rs`, `wiring.rs` | The one place the table hears a press; the table drawn; its keys |
+
+**Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`, and at a table of
+two devices always one's own. `Duels::swap` sits the person at the other seat.
 
 ## Add something a player does to a card
 
@@ -49,5 +53,5 @@ A step or a condition is a new word in `effects/card_script.rs` with its reading
 - **A changed player on the ladder.** A new way of searching is a new version, and plays at the table only once it beats the one in use
   (`search/ladder/`). Never change one that has games.
 
-Its tests: the `duel_*` files in `neue-pages/tests/`; the lanes that start `duel-`, `fx-`, `search-`, `mapper-`, `match-`;
+Its tests: the `duel_*` files in `neue-pages/tests/`, some seven minutes, of which `duel_shots` takes two or three; the lanes that start `duel-`, `fx-`, `search-`, `mapper-`, `match-`;
 `neue-core --test ai_vs_ai`.
