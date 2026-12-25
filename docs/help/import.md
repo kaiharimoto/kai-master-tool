@@ -6,7 +6,8 @@ files, and the site YGOPRODeck lets you download them.
 ## On a computer
 
 1. In the Builder, press **Import**, at the top. Ctrl O does the same.
-2. A window of your computer opens. Find the file there, and press **Open** or **OK**.
+2. A window of your computer opens. Find the file there, and press **Open** or **OK**. If the window is empty, choose a
+   folder at its left first, such as your downloads.
 
 Or drag the file onto the window.
 
@@ -26,7 +27,8 @@ Or drag the file onto the window.
 
 ## From one Neue to another
 
-On the first device, press **Export**. **QR code to scan** shows a code for a phone, and a **file** can be sent like any other. The `.ydkx` file also holds your groups.
+On the first device, press **Export**. **QR code to scan** shows a code for a phone, and a **file** can be sent like any other. The `.ydkx` file also holds
+your groups, the parts you may have divided the deck into. To have the same decks on both all the time, [sync](sync.md) them.
 
 ## If it does not work
 
