@@ -432,6 +432,28 @@ What is left over 16 ms, and why it stays:
   are needed. It is the next large thing to gain, and it reaches into how a kept face knows which part of it is seen (`faces.rs`, `Key::part`), so
   it is not begun this near the switch. For the lead to decide.
 
+## Memory, an hour of each page
+
+`NEUE_SOAK_WHOLE=1` in `neue-app/src/soak.rs`: every page in turn at the window's own size, a picture for every card and foil on, 20,000 frames at rest
+and 20,000 with something done in each, which is what a hand does in an hour at five or six things a second. One program for all of them, so what
+a page left would be seen in the next. Frame after frame and not by the clock; on made-up cards, a few score of them; on Linux.
+
+| MB the program holds | Desk, 1600 by 900 | Phone, 1080 by 2400 |
+| --- | --- | --- |
+| The builder at rest | 82, and 82 at the end | 83, and 83 |
+| The builder used | 94, 105 after a tenth, and 105 at the end | 90, and 95 |
+| Decks to Present | 96 throughout | 94 to 102 |
+| The duel used | 102 to 111, the last four tenths at 111 | 108 to 115 |
+| World, Shootout, the Mapper, Settings | 111 throughout | 115 throughout |
+
+**Nothing leaks.** At rest no page holds a megabyte more at the end than at the start. What grows is what is kept, and it stops: the cards' faces as they
+came out, their foil (6 MB at the most) and the words set (14), which fill in the builder's first tenth; and a duel, by its log, until the next one
+is dealt. On the phone five pages rose by 1 to 3 MB as they were used, and the pages after them by nothing; that was not traced to what holds it.
+40,000 frames each without pictures (15,000 on the phone) say the same: 0 to 5 MB a page used, none at rest.
+
+Not measured: the window itself and the system's part of it, the graphics card's memory on Android, a library of 14,000 cards with its originals (the
+night of `tools/soak` has the library), Windows and the Mac.
+
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
 Both were read in the code and not run.
