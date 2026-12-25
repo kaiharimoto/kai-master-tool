@@ -547,4 +547,6 @@ B34 and the rest of B401 in Kotlin, r68a's `0aec623bf` and `c0c18aaf5`, and `b07
 
 B888 and B1014, improve-a's `c2c5e10f2` and `4ee7d3525`: yes. Shoulds: Prep's "is it ready" still calls a deck not legal while there is no card pool, in both apps (by reading), and no test holds the menu's words or the tip on Rust's bar.
 
+Improve-a's `861d00707` and `c48718fe3` (what Ai is told with no card pool) and `goal_count.rs` as `ca53f62f5` joined it: yes. Ai's `prep_state` shares the should on Prep.
+
 Expected: nothing.
