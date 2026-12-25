@@ -323,10 +323,10 @@ object DuelResults {
             fun won(r: DuelResult) = r.winner?.let { r.seats.getOrNull(it) }?.let { side(it) }
             MatchScore(
                 pair.first.first, pair.second.first,
-                aWon = if (mirror) rs.count { it.winner != null } else rs.count { won(it) == pair.first },
+                aWon = if (mirror) rs.count { won(it) != null } else rs.count { won(it) == pair.first },
                 bWon = if (mirror) 0 else rs.count { won(it) == pair.second },
                 drawn = rs.count { it.winner == null },
-                goingFirstWon = rs.count { it.winner != null && it.winner == it.first },
+                goingFirstWon = rs.count { won(it) != null && it.winner == it.first },
                 aDeck = pair.first.second,
                 bDeck = pair.second.second,
             )
