@@ -4,8 +4,15 @@
 //!
 //! `NEUE_HURT_SEED=7 NEUE_HURT_CASES=20000 cargo test --release -p neue-lanes --test hurt -- --ignored --nocapture`
 //!
+//! The share CI has, of every lane and every reader with a writer (`again.rs`), fails on what it finds. Its seed may be another each
+//! time, and is said with the find:
+//!
+//! `NEUE_HURT_SEED=7 NEUE_HURT_CASES=2000 cargo test --release -p neue-lanes --test hurt -- --ignored for_long --nocapture`
+//!
 //! What is found is said with its lane, its number and its seed, and `NEUE_HURT_LANES` and `NEUE_HURT_FROM` go straight to
 //! it. A sample the lane's own reader refuses, before the port has it, is no finding.
+
+mod again;
 
 use std::backtrace::Backtrace;
 use std::cell::RefCell;
@@ -261,6 +268,20 @@ fn what_is_broken_ends_no_reader() {
         }
     }
     assert!(found.is_empty(), "{}", told(&found));
+}
+
+/// CI's share: `NEUE_HURT_CASES` of each lane that reads what comes from outside, and an eighth of that of every other.
+#[test]
+#[ignore = "it is long: CI runs it, and whoever has the time"]
+fn lanes_for_long() {
+    watch();
+    let mut found = Found::new();
+    for lane in LANES.iter().filter(|l| !SPARED.iter().any(|(of, _)| *of == l.name)) {
+        let many = hurt::cases(2_000);
+        found.extend(asked(lane, hurt::seed(), if DOORS.contains(&lane.name) { many } else { many / 8 }));
+    }
+    print!("{}", told(&found));
+    assert!(found.is_empty(), "what is said above");
 }
 
 /// The long one. A lane's own samples may ask for a window a million points wide, and what is found is read by a person.
