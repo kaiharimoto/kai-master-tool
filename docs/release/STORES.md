@@ -75,6 +75,7 @@ another thing's own id.
 | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
+| `duel/logged.txt` | The practice game last logged from the duel in play | `neue-pages/src/pages/duel/records.rs` |
 | `duel/lines.txt` | Lines typed lately at the table | `neue-pages/src/pages/duel/spotlight.rs` |
 | `duel/rulings.json` | The table's house rulings | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/replays/*.json` | Replays | `neue-pages/src/pages/duel/replays.rs` |
