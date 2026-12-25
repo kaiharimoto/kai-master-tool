@@ -124,6 +124,9 @@ This run signs nothing and releases nothing. If it fails, its message says which
 
 ## 8. Afterwards
 
+- Send the print to the session that prepares the release, if you have not. It puts the new key into **both** apps' releases at once, in one commit
+  (`tools/android/take-new-key.sh <the print>`), whichever app comes out first. With one of them left as it was, its next release would be
+  refused by every phone that has the new key.
 - The first release with the new key carries that change and nothing else. Approve it as in step 7.
 - When it is out, update Neue on your tablet or phone from inside the app, as always. Your decks are there.
   If Android asks what to open the file with, choose **Package installer**, then **Just once**.

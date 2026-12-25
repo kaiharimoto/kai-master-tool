@@ -41,15 +41,12 @@ Joined by 24 December: the Lounge's page, Google's registration read by the buil
 licences, which `rust.yml` holds. With `publish` the first job refuses where one of them is missing. What is left is kai's:
 
 - [ ] **The new Android key**, once kai has [made it](android-key.md) and its print is here. [rust-release-sign.patch](rust-release-sign.patch) puts a job `sign`
-      between the APK's build and its start. It is written and waits:
-
-      1. Put kai's print, in small letters and without colons, where the patch says `KAIS-PRINT-IN-SMALL-LETTERS-WITHOUT-COLONS`. It stands there once.
-      2. `git apply docs/release/rust-release-sign.patch`, and take the patch out of the tree.
+      between the APK's build and its start. It is written and waits. **It goes in together with the Kotlin app's** ([release-yml.patch](release-yml.patch)), in one
+      commit, whichever app is released first: `tools/android/take-new-key.sh <kai's print>`. A test (`packaging.rs`) fails where one is in and the other is not.
 
       On `main` the job waits for kai's Approve, after the desk's packages have started. It alone opens the key, runs only this repository's scripts and pinned
       actions, and may write nowhere. `publish` refuses an APK without both keys, and the first job refuses a print that is not filled in. A trial from
-      another branch gets no key and starts the APK as built; such an APK does not go over one that has the new key. If the Kotlin app has to be
-      released again after that, it needs [its own patch](release-yml.patch) first.
+      another branch gets no key and starts the APK as built; such an APK does not go over one that has the new key.
 - [ ] **Signing on the Mac**, if kai pays for it ([signing](SIGNING.md)): `release-neue.yml`'s three steps, before the package is made.
 
 ## What was tried, and what was not
