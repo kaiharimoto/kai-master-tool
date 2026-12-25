@@ -246,6 +246,10 @@ pub fn run(app: &AndroidApp) {
     given(&mut host, root.as_ref());
     if let Some(root) = &root {
         host.restarted(root);
+        // A deck's name is the person's word: said where a walk reads the log, and nowhere else.
+        if let Some(note) = host.app.notes.said().filter(|_| log::is_watched()) {
+            say(CRASH, &format!("the last run left: {}", note.words()));
+        }
         crashes::copies(host.standing());
     }
     // Every card's original, in the app's own folder, over a network that costs nothing.
@@ -1352,6 +1356,16 @@ impl Shell {
         say(CRASH, &format!("the walk provoked {provoked:?}"));
         match provoked {
             Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
+            Provoked::PanicUnsaved => {
+                let builder = &mut self.host.app.builder;
+                builder.prefs.auto_save = false;
+                builder.name = "Lantern Parade".into();
+                builder.dirty = true;
+                // As any input leaves it, and then one that breaks with the deck half changed.
+                self.host.tick();
+                self.host.app.builder.deck.main.clear();
+                panic!("a made-up panic the walk asked for (neue.crash=unsaved)")
+            }
             Provoked::Abort => std::process::abort(),
             Provoked::Export => asks::export(&mut self.host),
             Provoked::ShareText => asks::share(&self.app, &self.host, false),
