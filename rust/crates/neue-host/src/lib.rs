@@ -1034,7 +1034,9 @@ impl Host {
             self.missed_at = None;
             return None;
         }
-        let (now, at) = (self.now(), self.missed_at? + MISSED_FOR_MS);
+        // One that failed while it was off the screen, and is back on it, counts from now.
+        let now = self.now();
+        let at = *self.missed_at.get_or_insert(now) + MISSED_FOR_MS;
         if !self.app.ambient.awake(now.max(at)) {
             return None;
         }

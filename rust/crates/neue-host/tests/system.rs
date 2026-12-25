@@ -687,3 +687,39 @@ fn a_picture_missed_for_want_of_a_network_is_asked_for_again_while_somebody_is_t
     looks(&mut host);
     assert!(!host.app.faces.failed(card) && !host.misses_pictures());
 }
+
+/// One that something waits for, and that fails while its card is off the screen, is asked for again once the card is back on it.
+#[test]
+fn a_picture_missed_off_the_screen_is_asked_for_again_once_its_card_is_back() {
+    let wanted = Rc::new(RefCell::new(Vec::new()));
+    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted), Rc::default()));
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let made_up = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    seed::seed(&root, &made_up, 1_797_893_759_000).expect("the made-up scene");
+    let mut host =
+        Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), Some(pictures), Box::new(|_| {}));
+    neue_pages::ai::face::hold_still(&mut host.app, true);
+    let goes = |host: &mut Host, to: PageId| {
+        host.shell.go(&mut host.app, to, None);
+        host.invalidate();
+        host.lay_out();
+    };
+    host.set_window(1600, 900, 1.0);
+    host.lay_out();
+    let card = wanted.borrow()[0];
+    // Something being made waits for it, so that it failed is kept while its card is not drawn.
+    host.app.faces.need(vec![card]);
+    goes(&mut host, PageId::Settings);
+    host.picture_missed(card);
+    host.lay_out();
+    host.tick();
+    assert!(!host.misses_pictures(), "it is not on the screen");
+    goes(&mut host, PageId::Builder);
+    assert!(host.app.faces.failed(card) && host.misses_pictures());
+    host.tick();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    host.set_focused(true);
+    let next = host.tick().map(|at| at.saturating_duration_since(std::time::Instant::now()).as_secs());
+    assert!(next.is_some_and(|s| (55..=60).contains(&s)), "{next:?}");
+}

@@ -895,7 +895,7 @@ pub fn keep_unsent(app: &mut App) {
         match ai.unsent.keep(&root, id.as_deref(), ai.draft.text()) {
             Ok(all) => ai.unsent.kept(all),
             Err(why) => {
-                app.note(format!("What you were writing to {} could not be kept: {why}", app.settings().ai.name));
+                app.note(format!("What you were writing to {} could not be kept: {why}", app.assistant()));
             }
         }
     });
