@@ -520,6 +520,46 @@ fn a_deck_that_is_as_the_library_has_it_leaves_no_copy_as_the_app_closes() {
     }
 }
 
+/// What a crash's hook copies, with Auto save on or off: the deck as it stood between two inputs, and none where nothing is unsaved.
+/// The library is not asked, so it may be held; and what the input that broke had half changed is not in the copy.
+#[test]
+fn a_crash_copies_the_deck_as_it_last_stood_whole() {
+    for auto in [true, false] {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = auto;
+        let standing = host.standing();
+        host.dispatch(Input::Moved(1.0, 1.0));
+        standing.copy();
+        assert_eq!(root.files("recovered").expect("listed"), [""; 0], "nothing is unsaved");
+        host.app.builder.name = "Zo\u{eb}".into();
+        host.app.builder.dirty = true;
+        let whole = host.app.builder.deck.clone();
+        host.dispatch(Input::Moved(2.0, 2.0));
+        let held = neue_store::open(&root).expect("opened");
+        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+        host.app.builder.deck.main.clear();
+        let began = Instant::now();
+        standing.copy();
+        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+        drop(held);
+        let copies = root.files("recovered").expect("listed");
+        assert!(copies.len() == 1 && copies[0].starts_with("recovered/Zo\u{eb} 20"), "{copies:?}");
+        let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("words");
+        assert_eq!(neue_core::ydk::ydk_codec::parse(&text).document.deck, whole);
+        let mut next = open(&root);
+        next.restarted(&root);
+        assert!(next.app.notes.said().expect("told").words().contains("Zo\u{eb} 20"));
+        // Saved, there is nothing to copy any more.
+        host.app.builder.deck = whole;
+        host.save();
+        host.tick();
+        root.remove_file(&copies[0]).expect("gone");
+        standing.copy();
+        assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
+    }
+}
+
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.
 #[test]
 fn a_library_that_is_held_neither_loses_a_change_nor_keeps_the_window_open() {

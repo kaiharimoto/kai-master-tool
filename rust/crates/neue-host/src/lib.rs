@@ -26,6 +26,7 @@ pub mod builder;
 pub mod companion;
 mod compose;
 pub mod crash;
+pub mod crash_copy;
 pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
@@ -234,6 +235,9 @@ pub struct Host {
     copied: Option<guard::Copied>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
+    /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
+    standing: crash_copy::Standing,
+    stood: Option<(Option<String>, u64, String)>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -337,6 +341,8 @@ impl Host {
             hold: None,
             copied: None,
             left: None,
+            standing: crash_copy::Standing::default(),
+            stood: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -1262,6 +1268,7 @@ impl Host {
                 self.invalidate();
             }
         }
+        self.leave_standing();
         let state = &self.app.builder;
         // One with changes when Auto save is turned on is owed a save, whatever is changed next (B358).
         if self.save_at.is_none() && state.prefs.auto_save && self.app.library.is_some() && owes_deck(&self.app) {
@@ -1554,6 +1561,7 @@ impl Host {
         if open {
             self.say_what_was_left();
         }
+        self.leave_standing();
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();

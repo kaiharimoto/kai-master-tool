@@ -24,6 +24,15 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
     assert!(up < measured);
 }
 
+/// A crash, ours or Java's, is written down first; then the deck nobody saved is copied, and the next start is told of it.
+#[test]
+fn a_crash_copies_the_deck_once_it_is_written_down() {
+    let crashes = include_str!("../src/crashes.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    let copied = r#", &version, &system, "", &[], &scene()); copy_deck();"#;
+    assert_eq!((crashes.matches(copied).count(), crashes.matches("crash::caught(").count()), (2, 2));
+    assert!(shell().contains("host.restarted(root); crashes::copies(host.standing());"));
+}
+
 /// What Rust asks of the activity has one number on both sides.
 #[test]
 fn an_ask_has_the_number_java_knows_it_by() {

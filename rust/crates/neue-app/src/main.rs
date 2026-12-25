@@ -907,6 +907,7 @@ fn hosted(
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
+        crashes::copies(host.standing());
     }
     Ok(App {
         fonts,
