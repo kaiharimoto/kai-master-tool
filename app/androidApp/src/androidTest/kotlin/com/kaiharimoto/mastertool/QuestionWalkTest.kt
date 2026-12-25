@@ -125,7 +125,7 @@ class QuestionWalkTest {
 
     /** The keyboard up, by a tap on the field where opening the question did not bring it: where it begins, once it stands still. */
     private fun keyboard(held: String): Int {
-        if (!until(10) { keyboardTop() != null }) field()?.let(::tap)
+        if (!until(3) { keyboardTop() != null }) field()?.let(::tap)
         assertTrue("$held: no soft keyboard came: ${shell("dumpsys input_method").lineSequence().filter { "mInputShown" in it || "mShowRequested" in it }.joinToString()}", until(20) { keyboardTop() != null })
         var top = keyboardTop()
         until(10) { Thread.sleep(600); keyboardTop().let { now -> (now == top).also { top = now } } }
@@ -140,7 +140,7 @@ class QuestionWalkTest {
             val name = field()
             val way = back()
             said = "$held, keyboard from $top px: field $name, back $way"
-            name != null && way != null && name.height() >= 20 * dp && way.height() >= 40 * dp && name.bottom <= way.top + 1 && way.bottom <= top
+            name != null && way != null && name.height() >= 20 * dp && way.height() >= 40 * dp && name.bottom <= top && way.bottom <= top
         }
         shoot("$held-keyboard")
         assertTrue("$said; in sight: ${nodes().map { (n, at) -> "${words(n).take(40)} $at" }.filterNot { it.startsWith(" ") }}", seen)
@@ -172,6 +172,10 @@ class QuestionWalkTest {
             }
             assertEquals("Android's letters are not the largest", 2f, on { it.resources.configuration.fontScale }, 0.01f)
             answerSystemDialogs()
+            // The question is read first: nothing takes the keys, and no keyboard stands over it.
+            Thread.sleep(3000)
+            shoot("lying")
+            assertEquals("the keyboard came unasked, over the question", null, keyboardTop())
             inSight("lying", keyboard("lying"))
 
             instrumentation.sendStringSync("Gate")

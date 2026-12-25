@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
@@ -18,6 +19,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.effects.FxSamples
+import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.layout.DuelLayouter
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.neue.NeueHolders
@@ -112,13 +114,15 @@ class DuelRailsTest {
      */
     @Test
     fun aQuestionsButtonsAreInSightAtAnySizeOfLetters() {
-        for (letters in listOf(1f, 1.3f, 2f, 2.6f)) for (solo in listOf(true, false)) runDesktopComposeUiTest(584, 220) {
+        for (letters in listOf(1f, 1.3f, 2f, 2.6f)) for ((solo, typed) in listOf(true to false, false to false, true to true)) runDesktopComposeUiTest(584, 220) {
             val h = TestHolders.make(scope)
             val d = h.duel
             d.catalog = FxSamples.catalog
             d.writtenEffects = { FxSamples.written() }
             d.game = FxSamples.game(solo = solo)
-            check(d.useShortcut(FxSamples.U.HERALD)) { "${d.problem}" }
+            check(d.useShortcut(if (typed) FxSamples.U.OATH else FxSamples.U.HERALD)) { "${d.problem}" }
+            // A name to declare: its field is on the line of the way back.
+            if (typed) check(d.shortcutPart.key(DeskAction.SHORTCUT_S3)) { "${d.shortcutPart.question}" }
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, letters), LocalPhone provides true) {
                     NuTheme(NuLook.LIGHT) {
@@ -129,13 +133,17 @@ class DuelRailsTest {
                 }
             }
             waitForIdle()
-            val said = "letters $letters, solo $solo"
+            val said = "letters $letters, solo $solo, typed $typed"
             val window = assertNotNull(d.shortcutPart.windowAt, said)
             val field = DuelLayouter.solve(584f, 220f, !solo, FormFactor.PHONE, column = true).field
             assertTrue(window.right <= field.left && window.bottom <= 220f, "$said: $window over $field")
-            val button = onAllNodesWithText("Cancel").fetchSemanticsNodes().single()
+            val button = onAllNodesWithText(if (typed) "Back" else "Cancel").fetchSemanticsNodes().single()
             val back = button.boundsInRoot
             assertTrue(back.height >= 23f && back.height >= button.size.height && back.bottom <= window.bottom && back.right <= window.right, "$said: $back in $window")
+            if (typed) {
+                val field = onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.boundsInRoot }.single { it.top < back.bottom && it.bottom > back.top }
+                assertTrue(field.left >= back.right && field.right <= window.right && field.bottom <= window.bottom, "$said: $field beside $back")
+            }
         }
     }
 }

@@ -401,7 +401,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt",
         &[
             "val pinned = neue.indexStands",
-            "if (!immersive) titleBar()",
+            "if (!immersive && !answering) titleBar()",
             "if (phoneTall && !immersive && !imeOpen) TabBar(neue)",
         ],
     ),
