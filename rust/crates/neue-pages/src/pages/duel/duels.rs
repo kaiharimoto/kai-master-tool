@@ -593,8 +593,9 @@ impl Duels {
 
     /// The table's duel is this one now: another put there, or the same a move on.
     pub fn changed(&mut self, game: DuelGame) {
-        self.game = Some(game);
+        let was = self.game.replace(game);
         self.turned();
+        self.follow_the_table(was.as_ref());
     }
 
     /// The table shows something else: what was worked out of it is worked out again.
@@ -785,8 +786,8 @@ impl Duels {
             self.refuse(why);
             return false;
         }
-        self.changed(acted.game);
         self.problem = None;
+        self.changed(acted.game);
         // Whatever moves the table but Ai's seat is the person's; a word is no move.
         if self.acting.is_none() && !self.auto_acting && actions.iter().any(|a| !a.social()) {
             self.person_moved(&before);
@@ -832,8 +833,8 @@ impl Duels {
         let before = self.game.clone();
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {
-                self.changed(game);
                 self.problem = None;
+                self.changed(game);
                 if let Some(before) = before.filter(|_| self.acting.is_none()) {
                     self.person_moved(&before);
                 }

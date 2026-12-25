@@ -1,5 +1,17 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.effects.goldfishKit
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.async
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.mastertool.core.duel.match.CueKind
+import com.kaiharimoto.mastertool.core.duel.effects.FxMove
+import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelVerb
@@ -261,4 +273,85 @@ class DuelEffectTableTest {
         assertNull(d.shortcutPart.question)
     }
 
+
+    /** B614. A question half answered stood over whatever table came after it, and took its answer to that one. */
+    @Test
+    fun aQuestionGoesWithTheTableItWasAskedOn() = table { d ->
+        fun begun() {
+            assertTrue(d.useShortcut(U.HERALD, "call"), "${d.problem}")
+            d.shortcutPart.togglePick(assertIs<Decision.Cards>(question(d)).among.indexOf(U.VELL_HAND))
+        }
+        begun()
+        // Words change nothing it asks about.
+        assertTrue(d.act(DuelAction.Chat(0, "a moment"), 0))
+        assertEquals(1, d.shortcutPart.picks.size)
+        // Any other move does.
+        assertTrue(d.act(DuelAction.Lp(0, delta = -100), 0))
+        assertFalse(d.choosing)
+        assertTrue(d.problem.orEmpty().startsWith("The table moved on"), "${d.problem}")
+        val was = d.game!!.cursor
+        d.shortcutPart.confirm()
+        assertEquals(was, d.game!!.cursor, "nothing is made of what was picked")
+        // A replay opened over it.
+        begun()
+        d.openGame("A line", d.game!!)
+        assertFalse(d.choosing)
+        d.closeReplay()
+        assertFalse(d.choosing, "and it is not there again")
+        // The duel put away, and another in its place.
+        begun()
+        val game = d.game!!
+        d.game = null
+        assertFalse(d.choosing)
+        d.game = game
+        begun()
+        d.game = game.copy(header = game.header.copy(id = "another"))
+        assertFalse(d.choosing)
+    }
+
+    /** B614, the choices put to the person inside the other seat's move. */
+    @Test
+    fun aChoiceInsideTheOtherSeatsMoveGoesWithItsTableToo() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val d = Duels(Files.createTempDirectory("duel").toFile())
+            d.catalog = FxSamples.catalog
+            d.game = FxSamples.game(solo = false)
+            val part = d.shortcutPart
+            suspend fun asks(q: Decision) = async { withTimeout(5_000) { part.askFor(q, 0) } }.also { yield() }
+            val cards = asks(Decision.Cards("one of them", listOf(U.VELL_HAND, U.ECHO_HAND), 1, 1))
+            assertTrue(part.open)
+            assertTrue(d.act(DuelAction.Lp(1, delta = -100), 1))
+            assertNull(cards.await())
+            assertFalse(part.open)
+            assertNull(d.problem, "that seat asks again by itself")
+            // The position chosen with the zone answers the question after it.
+            val to = Place.Zone(0, ZoneKind.MONSTER, 2)
+            val (atk, def) = CardPosition.FACE_UP_ATK to CardPosition.FACE_UP_DEF
+            val zone = asks(Decision.Zone(listOf(to), U.VELL_HAND, listOf(atk, def)))
+            assertTrue(part.choosePosition(def) && part.placeIn(0))
+            assertEquals(listOf(0), zone.await())
+            assertEquals(listOf(1), asks(Decision.Position(U.VELL_HAND, listOf(atk, def))).also { assertFalse(part.open) }.await())
+            val alone = asks(Decision.Position(U.VELL_HAND, listOf(atk, def)))
+            assertTrue(part.open, "once")
+            part.back()
+            assertNull(alone.await())
+        }
+    }
+
+    /** B614: what the app's own player had begun at one duel is not made at the next. */
+    @Test
+    fun aMoveBegunAtOneDuelIsNotMadeAtTheNext() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+            h.duel.game = FxSamples.game(solo = false)
+            val door = TableDoor(h, 1, CueKind.PLAY, h.goldfishKit(), DuelBrief.SELF, "search-v0")
+            assertTrue("Another duel" !in door.ops("say here").first)
+            h.duel.start(DuelHeader("next", 3, List(2) { SeatSetup("Seat ${it + 1}", List(40) { 900_000_001 }) }))
+            val was = h.duel.game!!.cursor
+            assertEquals("Another duel is on the table." to true, door.ops("say here", "lp -500"))
+            assertEquals("Another duel is on the table.", door.engine(FxMove.Pass) { _, _ -> listOf(0) })
+            assertFalse(door.settle())
+            assertEquals(was, h.duel.game!!.cursor)
+        }
+    }
 }

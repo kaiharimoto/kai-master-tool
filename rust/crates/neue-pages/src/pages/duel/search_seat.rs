@@ -703,8 +703,13 @@ impl Duels {
                     if let Some(answer) = self.elsewhere(app) {
                         self.tell_the_search(answer);
                     } else if let Some(g) = &self.game {
-                        self.search.asked = Some((g.cursor, self.turn()));
-                        self.ask_for(question(), chooser);
+                        let (at, question) = (g.cursor, question());
+                        if let Some(settled) = self.carried_to(&question) {
+                            self.answer_the_search(Some(settled));
+                        } else {
+                            self.search.asked = Some((at, self.turn()));
+                            self.ask_for(question, chooser);
+                        }
                     }
                 }
                 Came::Found(Told::Moves { moves }) => {
@@ -1022,6 +1027,43 @@ mod tests {
             Answer::Gone => "gone".into(),
         });
         assert_eq!(told.as_deref(), Ok("moved"));
+    }
+
+    /// A choice inside its move answered in the moment after the table moved is never taken for that table's.
+    #[test]
+    fn a_choice_inside_its_move_shuts_as_the_table_moves() {
+        let (app, mut duels) = cued();
+        let hand = duels.game.as_ref().expect("a duel").state.seat(0).expect("a seat").hand.to_vec();
+        duels.ask_for(Decision::Cards(Cards::new("one of them", hand, 1, 1)), 0);
+        assert!(duels.act(&app, &[lp(-100)], Some(0)));
+        assert!(duels.choosing().is_none() && duels.problem.is_none(), "{:?}", duels.problem);
+    }
+
+    /// The position chosen with the zone answers the question after it: it is not asked twice.
+    #[test]
+    fn a_zone_chosen_inside_its_move_answers_the_position_after_it() {
+        use neue_core::board::board_card::CardPosition::{FaceDownDef, FaceUpAtk, FaceUpDef};
+        let (app, mut duels) = cued();
+        let to = action::Zone { seat: 0, kind: neue_core::duel::state::ZoneKind::Monster, index: 2 };
+        let zone = |card| Decision::Zone {
+            among: vec![to],
+            card: Some(card),
+            positions: vec![FaceUpAtk, FaceUpDef],
+            effect: None,
+            closed: Vec::default(),
+        };
+        let position = |card, among| Decision::Position { card, among, effect: None };
+        let card = duels.game.as_ref().expect("a duel").state.seat(0).expect("a seat").hand[0];
+        for (asked, among, settled) in [
+            (card, vec![FaceUpAtk, FaceUpDef], Some(vec![1])),
+            (card, vec![FaceUpAtk, FaceDownDef], None),
+            (card + 1, vec![FaceUpAtk, FaceUpDef], None),
+        ] {
+            duels.ask_for(zone(card), 0);
+            assert!(duels.choose_position(&app, FaceUpDef) && duels.place_in(&app, 0));
+            assert_eq!(duels.carried_to(&position(asked, among)), settled);
+        }
+        assert_eq!(duels.carried_to(&position(card, vec![FaceUpDef])), None, "once");
     }
 
     #[test]

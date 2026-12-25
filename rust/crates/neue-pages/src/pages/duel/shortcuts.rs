@@ -18,6 +18,7 @@ use neue_core::duel::effects::card_script::{DeclareKind, FxTag};
 use neue_core::duel::effects::fx_engine::{Cards, Decision};
 use neue_core::duel::effects::fx_state::Pending;
 use neue_core::duel::effects::fx_trust::{self, FxPlayedUse};
+use neue_core::duel::log::DuelGame;
 use neue_core::duel::shortcut_asking::{ShortcutAsking, ShortcutStep};
 use neue_core::duel::shortcuts::{NO_SHORTCUTS, NONE_AT_TABLE, ShortcutOption, ShortcutResult, Shortcuts};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
@@ -43,6 +44,8 @@ const FOUND: usize = 12;
 /// Said where a card cannot be used by Shortcut because nobody at the table's screen sees it: a word on whether anything is
 /// written for it would name it.
 const UNSEEN: &str = "Shortcut is for a card you can see";
+/// What is said of a question the table moved from under.
+const MOVED: &str = "The table moved on, so the Shortcut you had begun was let go: ask for it again";
 const OVER_A_REPLAY: &str = "A replay is open: close it to use a Shortcut";
 const ANOTHERS: &str = "The window waits on your choice inside the other seat's move";
 const BY_HAND: &str = "Insert here takes moves made by hand: make it by hand, or let Insert here go";
@@ -183,6 +186,9 @@ pub struct Part {
     pub resolve_strip: bool,
     /// The position a zone was answered with, which answers the position question that follows it.
     settles: Option<CardPosition>,
+    /// `carried`: a card put in a zone inside the other seat's move, in the position its chip said, which answers the
+    /// question after it.
+    carried: Option<(i32, CardPosition)>,
     uses: Vec<Use>,
     memo: RefCell<Option<Folded>>,
     /// The options last asked for: at which table, of which card, for whom.
@@ -361,11 +367,22 @@ impl Duels {
         self.choice.open = Some(Choosing { another: true, ..Choosing::new(asking, question, Vec::new(), false) });
     }
 
+    /// What the zone just chosen inside the other seat's move answers `question` with: its card's position.
+    pub(super) fn carried_to(&mut self, question: &Decision) -> Option<Vec<i32>> {
+        let (put, chosen) = self.choice.carried.take()?;
+        let Decision::Position { card, among, .. } = question else { return None };
+        among.iter().position(|p| *card == put && *p == chosen).map(|i| vec![index(i)])
+    }
+
     /// `answerForeign(a)`: the other seat's move answered, or its choice let go, when one of its stands.
     fn answer_another(&mut self, a: Option<&[i32]>) -> bool {
         if !self.choosing().is_some_and(|c| c.another) {
             return false;
         }
+        self.choice.carried = match (self.choosing().map(|c| &c.question), self.choice.settles, a) {
+            (Some(Decision::Zone { card: Some(card), .. }), Some(position), Some(_)) => Some((*card, position)),
+            _ => None,
+        };
         self.close_choice();
         self.answer_the_search(a.map(<[i32]>::to_vec));
         true
@@ -416,6 +433,25 @@ impl Duels {
     pub fn close_choice(&mut self) {
         self.choice.open = None;
         self.choice.settles = None;
+    }
+
+    /// `follow()`: the table was `was` and shows something else: the question standing goes with it, but for words said
+    /// meanwhile (B614). Its answers are places in that one's lists. A choice inside the other seat's move is told so by
+    /// [`Duels::poke_the_search`], and that move is made again on the table as it is.
+    pub(super) fn follow_the_table(&mut self, was: Option<&DuelGame>) {
+        if self.choice.open.is_none() {
+            return;
+        }
+        let (Some(was), Some(now)) = (was, &self.game) else { return self.close_choice() };
+        if now.goes_on_from(was) {
+            return;
+        }
+        let same = now.header.id == was.header.id;
+        let own = self.choosing().is_some_and(|c| !c.another);
+        self.close_choice();
+        if own && same {
+            self.problem = Some(MOVED.to_string());
+        }
     }
 
     /// Why a Shortcut's moves are not made here: they are made on this device's own table, as it stands now.

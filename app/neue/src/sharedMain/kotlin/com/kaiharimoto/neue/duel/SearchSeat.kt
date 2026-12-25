@@ -171,6 +171,10 @@ internal class TableDoor(
     private val lines: List<LineHint> = emptyList(),
 ) : SeatDoor {
     private val duels get() = h.duel
+    /** The duel it was cued at: what it had begun is never made at another (B614). */
+    private val at = h.duel.game?.header?.id
+    private fun gone(): String? = "Another duel is on the table.".takeIf { duels.game?.header?.id != at || duels.replay != null }
+
     private val pace: Long get() = h.neue.prefs.duel.aiPace.toLong()
 
     override val waitsOnOther: Boolean get() = duels.game?.state?.window?.opener == seat
@@ -182,9 +186,14 @@ internal class TableDoor(
     /** [move] made on the table, asking the person each choice of theirs it reaches; null when made, else why not. */
     private suspend fun make(move: FxMove, choose: SeatDoor.Choose): String? {
         val given = ArrayList<List<Int>>()
+        var asked = duels.game
         // not ambient: a search seat's move made again with each choice the person gives, then its pace once made
         while (true) {
             val g = duels.game ?: return "There is no duel on the table."
+            gone()?.let { return it }
+            // The person's answers are places in the lists of the table they were given on: on another it asks again.
+            if (asked == null || !g.goesOnFrom(asked)) given.clear()
+            asked = g
             val s = g.state
             val t = FxTable(s, FxFold.fold(g.header, g.played, kit.book, kit.facts, s), kit.book, kit.facts, g.header.seed).current()
             choose.rewind()
@@ -196,6 +205,7 @@ internal class TableDoor(
                 given += duels.shortcutPart.askFor(q, 1 - seat) ?: Deciders.first(q)
                 continue
             }
+            if (duels.game !== g) continue
             if (p !is FxPlay.Done) return (p as? FxPlay.Refused)?.why ?: "It was not made."
             if (!asSearch { duels.act(p.actions, seat, fx = p.tags) }) return duels.problem ?: "The table refused it."
             delay(pace)
@@ -204,6 +214,7 @@ internal class TableDoor(
     }
 
     override suspend fun ops(vararg ops: String): Pair<String, Boolean> = withContext(Dispatchers.Main) {
+        gone()?.let { return@withContext it to true }
         // At kai's table the engine keeps the chain's priority: a pass is the engine's.
         if (ops.singleOrNull() == "pass") {
             val why = engine(FxMove.Pass, SeatDoor.Choose { d, _ -> Deciders.first(d) })
@@ -215,6 +226,7 @@ internal class TableDoor(
     }
 
     override suspend fun settle(): Boolean = withContext(Dispatchers.Main) {
+        if (gone() != null) return@withContext false
         val g = duels.game ?: return@withContext false
         val o = DuelBattle.owed(g, kit.catalog)?.takeIf { it.attack.seat == seat } ?: return@withContext false
         val line = com.kaiharimoto.mastertool.core.duel.text.Spotlight.battleLine(g.state, o, seat, g.header.seed) ?: return@withContext false
