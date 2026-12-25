@@ -1224,8 +1224,9 @@ class DeckBuilderState(
     fun answer(save: Boolean) {
         val asked = asking ?: return
         asking = null
+        val mine = ++requests
         // Saved since it was asked about (Ai may), it is no longer one to let go.
-        if (save || deckId != null) scope.launch { if (keepStanding()) asked.then() } else asked.then()
+        if (save || deckId != null) scope.launch { if (keepStanding() && mine == requests) asked.then() } else asked.then()
     }
 
     /** The question put away: the deck stays, and nothing takes its place. */
@@ -1234,15 +1235,22 @@ class DeckBuilderState(
     }
 
     /**
+     * How often another deck was asked for here. The one asked for last stands: one whose save or whose reading ends after
+     * a later one was asked for takes nobody's place (B1099: a new deck stood where the deck opened after it was).
+     */
+    private var requests = 0L
+
+    /**
      * The one way another deck takes the builder's place (B162, B624): what is here and not saved is saved first, and a deck
      * never saved is asked about unless Auto save is on. [then] puts the other one here, at once when nothing is owed, and
-     * never when the save fails. Undo is no way back from it: the next deck opened clears it.
+     * never when the save fails or another was asked for meanwhile. Undo is no way back from it: the next deck opened clears it.
      */
     private fun replace(keep: KeepFirst, by: String, then: () -> Unit) {
+        val mine = ++requests
         when {
             keep == KeepFirst.NEVER || !unkept() -> then()
             keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { UNTITLED }, by, then)
-            else -> scope.launch { if (keepStanding()) then() }
+            else -> scope.launch { if (keepStanding() && mine == requests) then() }
         }
     }
 
@@ -1368,12 +1376,15 @@ class DeckBuilderState(
 
     /**
      * The saved deck [id] put on the builder, once what stands there is saved as [keep] says: a load leaves no undo.
-     * [loaded] hears that it is there. What is edited while the library is read is kept too.
+     * [loaded] hears that it is there, and nothing when another was asked for before it was. What is edited while the library
+     * is read is kept too.
      */
     fun load(id: String, keep: KeepFirst = KeepFirst.ASK, loaded: () -> Unit = {}) = replace(keep, "Opening another deck") {
         val (serial, named) = editSerial to deckName
+        val mine = requests
         scope.launch {
             val stored = deps.deckRepository.byId(id) ?: return@launch
+            if (mine != requests) return@launch
             if (keep != KeepFirst.NEVER && (editSerial != serial || deckName != named) && unkept()) {
                 // Edited while the library was read. The same deck, read again, is never put over its own edits; any other waits
                 // until they are saved.
@@ -1381,7 +1392,7 @@ class DeckBuilderState(
                     loaded()
                     return@launch
                 }
-                if (!keepStanding()) return@launch
+                if (!keepStanding() || mine != requests) return@launch
             }
             show(stored)
             loaded()
