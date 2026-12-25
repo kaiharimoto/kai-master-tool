@@ -688,7 +688,7 @@ private fun PickBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards
                 ) {
                     Label("${k + 1}")
                     Words(duels.shortcutPart.nameFor(s, uid, seat), maxLines = 1)
-                    Label(uid?.let { ShortcutWindow.coord(s, it, seat) } ?: "", quiet = true)
+                    Label(uid?.let { ShortcutWindow.coord(s, it, seat, duels.shown?.header?.seed ?: 0L) } ?: "", quiet = true)
                     Words("×")
                 }
             }

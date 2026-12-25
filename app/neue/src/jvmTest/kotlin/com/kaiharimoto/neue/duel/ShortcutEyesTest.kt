@@ -23,6 +23,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxSamples
 import com.kaiharimoto.mastertool.core.duel.effects.FxSamples.U
 import com.kaiharimoto.mastertool.core.duel.effects.FxSource
 import com.kaiharimoto.mastertool.core.duel.effects.Purpose
+import com.kaiharimoto.mastertool.core.duel.text.ShortcutWindow
 import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.neue.NeueHolders
@@ -126,6 +127,29 @@ class ShortcutEyesTest {
             // Let go of, as Esc does, before the next is asked.
             runOnIdle { h.duel.shortcutPart.typed = null; h.duel.shortcutPart.back() }
             waitUntil(timeoutMillis = 5_000) { !h.duel.shortcutPart.askingForAnother && !h.duel.shortcutPart.open }
+        }
+    }
+
+    /** A pick is said to be where its cell says it is: a hidden hand is shown in one order, in the picks as in the cells. */
+    @Test
+    fun aPickIsWhereItsCellSaysItIs() = runDesktopComposeUiTest(1600, 900) {
+        val h = table()
+        val part = h.duel.shortcutPart
+        val deck = h.duel.game!!.state.seat(1).pile(PileKind.DECK).take(4)
+        runOnIdle { check(h.duel.act(deck.map { DuelAction.Move(it, Place.Pile(1, PileKind.HAND)) }, 1)) { h.duel.problem.orEmpty() } }
+        val game = h.duel.game!!
+        val hand = game.state.seat(1).pile(PileKind.HAND)
+        val places = hand.map { ShortcutWindow.coord(game.state, it, 0, game.header.seed)!! }
+        check(places != hand.map { ShortcutWindow.coord(game.state, it, 0) }) { "an order of its own: $places" }
+        asks(h, Decision.Cards("Target", hand, 1, hand.size, Purpose.TARGET), 0)
+        fun said(place: String) = onAllNodesWithText(place, useUnmergedTree = true).fetchSemanticsNodes().size
+        for ((i, place) in places.withIndex()) {
+            val was = said(place)
+            runOnIdle { part.togglePick(i) }
+            waitForIdle()
+            assertEquals(was + 1, said(place), place)
+            runOnIdle { part.togglePick(i) }
+            waitForIdle()
         }
     }
 
