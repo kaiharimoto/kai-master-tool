@@ -255,7 +255,7 @@ impl Work {
         let wrote = self.root.create_dir(DIR).and_then(|()| self.root.write(&format!("{DIR}/{name}"), &bytes));
         // Why, without the long name of the file it was being written to.
         wrote.map_err(|why| match why {
-            Refusal::Io { error, .. } => error,
+            Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
             other => other.to_string(),
         })?;
         let all: Vec<String> = files(&self.root);

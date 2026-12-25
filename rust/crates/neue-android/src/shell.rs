@@ -566,13 +566,16 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
     named(host);
-    updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::fetched_by(
+        &mut host.app,
+        Arc::new(|| neue_net::releases::newest().map_err(|why| neue_net::releases::said(&why))),
+    );
     if neue_core::edition::SWITCHED {
         // The app itself installs its own updates; no APK of the preview's is ever published.
         updates::installers_by(
             &mut host.app,
             Arc::new(|url, from, on_piece| {
-                neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+                neue_net::releases::installer(url, from, on_piece).map_err(|why| neue_net::releases::said(&why))
             }),
         );
     }

@@ -221,7 +221,7 @@ pub fn follow(app: &mut App) -> bool {
         app.with(|updates: &mut Updates, _| updates.coming = coming);
         match ended {
             Some(Ok(name)) => app.asked.push(Ask::OpenInstaller(name)),
-            Some(Err(why)) => app.note(format!("The update was not downloaded: {why}.")),
+            Some(Err(why)) => app.note(format!("Download failed: {why}")),
             None => {}
         }
     }

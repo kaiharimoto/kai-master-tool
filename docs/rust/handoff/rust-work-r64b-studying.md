@@ -355,3 +355,9 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   at-table-phone, lessons) and are committed again. What differs from one drawing to the next, and is no change: Ai's face, the "Wait" of
   a ping, which goes by the clock, the caret, and cards still gliding by a pixel. `menu.png` is the studio's `menu-mouse0.png`, taken
   while the menu is open; `--check` always finds it otherwise.
+- **The words of the first dialogs, on a full disk and with no network** (B1010 to B1013). What to know:
+  - A system's error is said through `neue_profile::system_words`, and `Refusal::is_full` tells a full disk; `{why:?}` is for a log alone.
+  - GitHub's silence is said through `neue_net::releases::said`.
+  - To see it again: a test's folders on a small `tmpfs` (`unshare -rm`, `TMPDIR`), filled by the test; `unshare -rn` for no network, with
+    the loopback brought up for Gradle and `--offline`.
+  - Not run so: a restore (reviewer A's), a phone, Windows and a Mac, whose systems say these things in words of their own.

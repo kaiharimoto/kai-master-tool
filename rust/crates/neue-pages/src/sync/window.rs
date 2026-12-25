@@ -61,8 +61,8 @@ fn fault(why: impl std::fmt::Display) -> SyncError {
     SyncError::Said(format!("The library on this device could not be read: {why}"))
 }
 
-fn unwritten(why: impl std::fmt::Debug) -> SyncError {
-    SyncError::Said(format!("What came could not be saved on this device: {why:?}"))
+fn unwritten(why: impl std::fmt::Display) -> SyncError {
+    SyncError::Said(format!("What came could not be saved on this device: {why}"))
 }
 
 /// The bytes a deck is synced as.
