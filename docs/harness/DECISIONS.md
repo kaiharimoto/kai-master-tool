@@ -1194,3 +1194,10 @@ decisions are at the top of each section, each with its date (UTC).
   script refuses now while anything runs in that folder.
 - **The World's recorded scripts begin with none of Ai's files** (25 December): its Library counted what other tests of the same run had left, 13 documents or none by
   the order they ran in.
+- **The crews' memory test has its reader's yes** (25 December, 19:15 UTC). Reviewer B planted memory in the crews: 8.4 MB each and both of its tests fail, none and both
+  pass. The bound comes down to 6 with the release after this one, on their word; tonight's keeps 8.
+- **The next base is out for everybody before its whole tests have ended** (25 December, 19:16 UTC, `a39433d82`, `[skip ci]`), since two sessions had mended the same
+  thing (B416) without seeing each other's. Clippy, Android's lint and Kotlin's desktop build were clean. Kotlin's Android build is asked before the base after it.
+- **A library that could not be fetched is asked for again, and an APK is signed once** (25 December): run 51829048264 lost its phone's part to a server
+  with too many callers. `tools/rewrite/gradle-again.sh` asks up to three times where the fetching failed, never where the code did.
+- **Kotlin's one way to write every file waits** (B1082, B1083; critic A's three points): a refused write is thrown now where it was silent, and three callers stopped for it.
