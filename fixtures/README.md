@@ -42,10 +42,10 @@ its cache, because a skipped test writes nothing. Setting both is refused.
 
 ## `duel-evening/`
 
-Twelve whole duels, a line each: who won, how, in which turn, after how many cues and moves, the print of the log, and every
-move a seat was refused. `DuelEveningTest` (`app/core/src/jvmTest/.../core/duel/`) plays them and writes the file with
-`NEUE_PARITY_WRITE=1`; `rust/crates/neue-core/tests/duel_evening.rs` plays them again and has to write the same lines. Both play
-any number more when told to: the head of each says how.
+`prints.txt`: a thousand whole duels between the app's own players, each a number and the print of its line: the first sixteen signs
+of its SHA-256. A line says who won, how, in which turn, after how many cues and moves, the print of the log, how the same duel went at
+a room's table, and every move a seat was refused. Kotlin plays them in `DuelEveningTest` (`app/core/src/jvmTest/.../core/duel/`; its head
+says how), and `cargo run --release -p xtask -- duel-gate` plays them in Rust and compares. Six stand whole in `parity/duel-evening.json`.
 
 ## `takes/`
 
