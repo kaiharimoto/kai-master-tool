@@ -541,6 +541,7 @@ pub fn joined(
         ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,
         ConflictRule::BrainMarks => sync_merges::brain_marks(b, &m, &t),
         ConflictRule::BrainArchive => sync_merges::brain_archive(b, &m, &t),
+        ConflictRule::Shootout => sync_merges::shootout(b, &m, &t),
         ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
         _ => settings(b, &m, &t, mine_newer)?,
     };
