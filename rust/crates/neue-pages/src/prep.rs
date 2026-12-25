@@ -70,6 +70,8 @@ impl Tab {
 
 /// `ALL_VERSIONS`: the version filter's word for none.
 pub const ALL_VERSIONS: &str = "*";
+/// What an event is called until it is given its name.
+pub const NEW_EVENT: &str = "New event";
 /// `EventOdds.read`'s draws.
 const DRAWS: i32 = 4_000;
 
@@ -287,11 +289,14 @@ impl Prep {
     /// `newEvent`: a fortnight out, on the web and the deck in view.
     pub fn new_event(&mut self, app: &mut App) {
         let today = prep_plan::epoch_day(Some(&self.today())).unwrap_or(0);
-        let web = app.held::<Webs>().and_then(|webs| webs.selected().cloned());
+        // Never on the field of another event: a deck written on the one would be on the other too. That field can still be
+        // chosen by its name.
+        let taken = |id: &str| self.doc.events.iter().any(|e| e.web_id.as_deref() == Some(id));
+        let web = app.held::<Webs>().and_then(|webs| webs.selected().filter(|w| !taken(&w.id)).cloned());
         let starred = web.as_ref().and_then(|w| w.entries.iter().find(|e| e.mine)).map(|e| e.deck_id.clone());
         let event = PrepEvent {
             id: self.new_id("ev"),
-            name: "New event".to_string(),
+            name: NEW_EVENT.to_string(),
             date: prep_plan::iso_of(today + 14),
             web_id: web.map(|w| w.id),
             deck_id: starred.or_else(|| app.builder.deck_id.clone()),
@@ -314,6 +319,11 @@ impl Prep {
     /// `log(game)`: a game kept, with the opponent's list as it is now (`withOpponentCards`), so it is found again later.
     pub fn log(&mut self, app: &mut App, game: TestGame) {
         let game = with_opponent_cards(app, game);
+        self.commit(app, self.doc.record(game), false);
+    }
+
+    /// A game taken out a moment ago, back as it was kept.
+    pub fn put_back_game(&mut self, app: &mut App, game: TestGame) {
         self.commit(app, self.doc.record(game), false);
     }
 

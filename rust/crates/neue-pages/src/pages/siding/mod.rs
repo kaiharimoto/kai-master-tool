@@ -210,7 +210,11 @@ impl Page for Siding {
                     webs.begin(app);
                 });
             }
-            BACK => app.go(PageId::Format, None),
+            BACK => {
+                // Back to where the field is: Format for a deck of a web, the event for one that is taken to it.
+                let of_a_web = read(app, |m| m.webs.library().web_of(Some(&m.me.entry.id)).map(|_| ())).is_some();
+                app.go(if of_a_web { PageId::Format } else { PageId::Prep }, None);
+            }
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => {
                 let me = app.held::<Webs>().and_then(|webs| target(app, webs).map(String::from));
@@ -315,7 +319,7 @@ struct Model<'a> {
 impl<'a> Model<'a> {
     fn of(app: &'a App, webs: &'a Webs) -> Option<Self> {
         let me = webs.deck(target(app, webs)?)?;
-        let web = webs.library().web_of(Some(&me.entry.id));
+        let web = webs.field_of(app, &me.entry.id);
         let mut opponents = web.map(|w| webs.decks_of(w)).unwrap_or_default();
         opponents.retain(|d| d.entry.id != me.entry.id);
         let siding = webs::siding_of(app, me);

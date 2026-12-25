@@ -959,6 +959,9 @@ impl Shell {
                     outcome.with(self.choose(app, drawn, &down.name));
                 }
             }
+        } else if self.hands.tap.downs.len() == 1 && self.hands.tap.travel <= slop && self.field_put_away(app) {
+            // A tap where nothing is to press lets the field go, and a phone's keyboard with it.
+            outcome = Outcome::done();
         }
         if !self.hands.on.is_empty() {
             return outcome;
@@ -996,6 +999,18 @@ impl Shell {
         let mut flags = BackFlags::default();
         self.shown().unwinds(app, &mut flags);
         let away = (flags.focus || self.shown().typing().is_some()) && !app.covered();
+        if away {
+            self.shown_mut().unwind(app, Unwind::Focus);
+        }
+        away
+    }
+
+    /// The page's field let go, where one has the keys and nothing stands over the page. Whether one was. The
+    /// Builder's search is its own hands', on the field and off it.
+    fn field_put_away(&mut self, app: &mut App) -> bool {
+        let mut flags = BackFlags::default();
+        self.shown().unwinds(app, &mut flags);
+        let away = flags.focus && !app.covered() && self.on != PageId::Builder;
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);
         }

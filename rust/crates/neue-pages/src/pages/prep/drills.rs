@@ -301,7 +301,7 @@ fn siding(sheet: &Sheet<'_>, width: i32) -> Node {
             let does = vec![sheet.act("Start over", PLAIN, AGAIN), sheet.act("Check", PRIMARY, CHECK)];
             lines.push(Node::row(sheet.px(8.0), Bias::START, does).outside(vec![kit.flush_start()]));
         }
-        Some(score) => lines.extend(checked(sheet, drill, score)),
+        Some(score) => lines.extend(checked(sheet, drill, score, rest(sheet, &all))),
     }
     lines.push(Node::space().with(Modifier::Height(sheet.px(tokens().grid.line as f32 / 2.0))));
     lines.push(kit.section("How each plan is going"));
@@ -309,8 +309,15 @@ fn siding(sheet: &Sheet<'_>, width: i32) -> Node {
     sheet.column(14.0, lines)
 }
 
-/// How the plan sided compared, and the plan itself.
-fn checked(sheet: &Sheet<'_>, drill: &Drilled, s: Score) -> Vec<Node> {
+/// When the next plan is due, where none is now: "in 1 hour". None while one is.
+fn rest(sheet: &Sheet<'_>, all: &[Drilled]) -> Option<String> {
+    let now = (sheet.prep.clock)();
+    let soonest = all.iter().map(|p| sheet.prep.stat(&p.key)).min_by_key(|stat| drill::due_at(*stat))?;
+    (drill::due_at(soonest) > now).then(|| drill::due_words(soonest, now).trim_start_matches("due ").to_string())
+}
+
+/// How the plan sided compared, and the plan itself; and where there is nothing more to do for now, that.
+fn checked(sheet: &Sheet<'_>, drill: &Drilled, s: Score, rest: Option<String>) -> Vec<Node> {
     let perfect = s.perfect();
     let said = if perfect { "Exactly the plan.".to_string() } else { format!("{} right", percent(s.fraction())) };
     let mut lines = vec![sheet.kit.title(&said, false)];
@@ -333,7 +340,16 @@ fn checked(sheet: &Sheet<'_>, drill: &Drilled, s: Score) -> Vec<Node> {
     if !kotlin::is_blank(&drill.plan.note) {
         lines.push(sheet.words(&format!("Why: {}", drill.plan.note)));
     }
-    lines.push(sheet.act("Next drill", PRIMARY, NEXT).outside(vec![sheet.kit.flush_start()]));
+    let (next, does) = match rest {
+        Some(when) => {
+            let words =
+                format!("Every plan is done for now. The next one comes round {when}: a rest between makes it stick.");
+            lines.push(sheet.words(&words));
+            ("Drill again anyway", PLAIN)
+        }
+        None => ("Next drill", PRIMARY),
+    };
+    lines.push(sheet.act(next, does, NEXT).outside(vec![sheet.kit.flush_start()]));
     lines
 }
 
@@ -369,7 +385,7 @@ fn going(sheet: &Sheet<'_>, p: &Drilled) -> Node {
     let label = |words: &str, dp: f32| kit.label(words, true).with(Modifier::Width(sheet.px(dp)));
     let due = kit.words_line(&drill::due_words(stat, now), drill::due_at(stat) > now, TextAlign::Left);
     let standing = vec![
-        label(&format!("box {box_} of {TOP_BOX}"), 80.0),
+        label(&format!("learnt {box_} of {TOP_BOX}"), 80.0),
         label(&tried, 48.0),
         due.with(Modifier::Width(sheet.px(110.0))),
     ];
@@ -431,7 +447,7 @@ fn mistake(sheet: &Sheet<'_>, found: &Mistakes) -> Node {
             || "new".to_string(),
             |s| {
                 let due = drill::due_words(Some(s), now);
-                format!("box {} of {TOP_BOX} \u{b7} {}/{} \u{b7} {due}", s.box_, s.correct, s.seen)
+                format!("learnt {} of {TOP_BOX} \u{b7} {}/{} \u{b7} {due}", s.box_, s.correct, s.seen)
             },
         );
         let asked = question(item);
