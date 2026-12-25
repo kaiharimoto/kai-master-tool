@@ -267,7 +267,7 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/Main.kt : @"backups"
-  neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
+  neue/backup/BackupCenter.kt : /campaign.json @"backups" last-restored.txt last-version.txt owed.txt
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json

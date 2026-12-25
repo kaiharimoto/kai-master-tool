@@ -2,7 +2,7 @@
 //! reader inside it, a list that says where it is in it, and a deck built, searched, saved and put in groups by a hand that
 //! sees only the tree.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 

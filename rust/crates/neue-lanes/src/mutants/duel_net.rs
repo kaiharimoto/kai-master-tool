@@ -612,4 +612,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "..CardInst::new(back, 0, 0)",
         what: "the second deck drawn as the first seat's",
     },
+    Mutant {
+        lane: "duel-hands",
+        file: REPLAYS,
+        from: ".filter(|e| e.group != group)",
+        to: ".filter(|e| e.group < group)",
+        what: "a gesture cut with all that came after it",
+    },
 ];

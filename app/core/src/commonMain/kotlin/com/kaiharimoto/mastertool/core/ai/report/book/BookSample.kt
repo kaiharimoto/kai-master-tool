@@ -6,7 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuideSample
 /**
  * A guide of the earlier shape (`ReaderGuide`, the 1.0.66 exploration) as a book, chapter by chapter:
  * the deck on one page, the lessons, how it works, the lines, where it breaks, matchups, hands, the
- * cards. What a book from Ai is laid out like; the sample book is the Las Vegas Labrynth written so.
+ * cards. What a book from Ai is laid out like; the sample book is the Labrynth list of [ReaderGuideSample] written so.
  */
 object BookSample {
     val labrynth: GuideBook by lazy { from(ReaderGuideSample.labrynth) }

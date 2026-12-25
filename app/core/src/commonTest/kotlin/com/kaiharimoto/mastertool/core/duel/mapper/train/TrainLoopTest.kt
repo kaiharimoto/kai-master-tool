@@ -181,6 +181,21 @@ class TrainLoopTest {
         assertEquals(listOf("2"), store.list(TrainLoop.ROUNDS), "only the newest round's checkpoint is kept")
     }
 
+    /** The app closed between the ladder's write and the round's end: the verdict given is the one said, once. */
+    @Test
+    fun aVerdictGivenAsTheAppClosedIsNotGivenAgain() = runTest {
+        val store = MemoryStore()
+        val loop = loop(store)
+        val end = loop.round()
+        val ladder = store.read(TrainLoop.LADDER)
+        store.write(TrainLoop.STATE, loop.state()!!.copy(phase = TrainState.GATING, candidate = 1).encode())
+        val again = loop.gate()
+        assertEquals(end.kind to end.words, again.kind to again.words)
+        assertEquals(end.gate, again.gate)
+        assertEquals(ladder, store.read(TrainLoop.LADDER))
+        assertEquals(TrainState.IDLE, loop.state()!!.phase)
+    }
+
     @Test
     fun aPauseWhileTrainingCarriesOnFromTheCheckpoint() = runTest {
         val store = MemoryStore()
