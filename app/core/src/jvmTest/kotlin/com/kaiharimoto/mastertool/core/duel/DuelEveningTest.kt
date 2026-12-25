@@ -60,7 +60,10 @@ class DuelEveningTest {
         val bad = Regex("\\|threw| limit |lost \\[|left standing|another duel|room:|offered (?!phase)")
         assertEquals(emptyList(), played.filter(bad::containsMatchIn))
         if (range != null) return
-        val file = File(System.getProperty("user.dir")).resolve("../../fixtures/duel-evening/lines.txt")
+        val fixtures = File(System.getProperty("user.dir")).resolve("../../fixtures")
+        // Once the Rust app is the app, the lines are its own to write (`docs/rust/start/switch.md`).
+        if (File(fixtures, "SWITCHED").isFile) return println("DuelEveningTest: the kept lines stand aside, since fixtures/SWITCHED is there")
+        val file = File(fixtures, "duel-evening/lines.txt")
         val now = played.joinToString("") { "$it\n" }
         if (System.getenv("NEUE_PARITY_WRITE") == "1") {
             file.parentFile.mkdirs()
