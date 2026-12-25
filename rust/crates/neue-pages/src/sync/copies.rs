@@ -7,7 +7,7 @@
 //! that does not read still stops the sync. What a copy alone knew is as something that comes late: a thing no list names is never
 //! taken for deleted, and this device's own list keeps the newest it has seen. Once its bytes are others it is looked at anew.
 //!
-//! Rust's own for now: the Kotlin app stops as before.
+//! Kotlin's is `SyncCopies`, and both keep the same lines, so that what one app tried the other knows.
 #![allow(clippy::case_sensitive_file_extension_comparisons)] // As the engine reads a list's name.
 
 use std::cell::RefCell;
@@ -58,12 +58,19 @@ impl<'a> Copies<'a> {
     fn passed(&self, names: &[String]) -> Result<Vec<String>, SyncError> {
         let (was, mut now, mut out) = (tried(self.root), Vec::new(), Vec::new());
         for name in names {
-            let Some(original) = copy_of(name, names) else { continue };
+            let mut own = names.iter().filter(|own| is_copy_of(name, own)).peekable();
+            if own.peek().is_none() {
+                continue;
+            }
             // One that went away meanwhile is the engine's to meet.
-            let Some(held) = self.place.read(&format!("{DEVICES}/{name}"))?.filter(|held| !reads(held)) else {
+            let Some(held) = self.place.read(&format!("{DEVICES}/{name}"))?.filter(|held| list(held).is_none()) else {
                 continue;
             };
-            if !self.place.read(&format!("{DEVICES}/{original}"))?.is_some_and(|held| reads(&held)) {
+            let mut vouched = false;
+            for own in own {
+                vouched = vouched || self.vouches(own)?;
+            }
+            if !vouched {
                 continue;
             }
             let sum = sha256::hex(&held);
@@ -88,6 +95,12 @@ impl<'a> Copies<'a> {
         }
         Ok(out)
     }
+
+    /// Whether `own` is there, reads, and is the list of the device it is named after.
+    fn vouches(&self, own: &str) -> Result<bool, SyncError> {
+        let held = self.place.read(&format!("{DEVICES}/{own}"))?.and_then(|held| list(&held));
+        Ok(held.is_some_and(|list| own.strip_suffix(".json") == Some(list.device.as_str())))
+    }
 }
 
 fn tried(root: &DataRoot) -> Vec<Tried> {
@@ -104,21 +117,21 @@ fn tried(root: &DataRoot) -> Vec<Tried> {
     text.lines().filter_map(read).collect()
 }
 
-/// The device's own list that `name` is a copy of: the one whose name is in it, with more around it.
-fn copy_of<'a>(name: &str, names: &'a [String]) -> Option<&'a String> {
-    let own = |of: &&String| {
-        let device = of.strip_suffix(".json").unwrap_or_default();
-        // As both apps name a device: "d" or "rs-" and twelve figures, so that no word of a person's is taken for one.
-        let figures = device.strip_prefix("rs-").or_else(|| device.strip_prefix('d')).unwrap_or_default();
-        *of != name && figures.len() == 12 && figures.bytes().all(|b| b.is_ascii_hexdigit()) && name.contains(device)
+/// Whether `name` is that of the list `own` with more around it. A device's own name is one word, and never a short one: "d" or "rs-",
+/// and eight to twelve letters and figures.
+fn is_copy_of(name: &str, own: &str) -> bool {
+    let word = |device: &str| {
+        device.len() > 8
+            && device.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+            && name.contains(device)
     };
-    names.iter().filter(|_| name.ends_with(".json")).find(own)
+    name != own && name.ends_with(".json") && own.strip_suffix(".json").is_some_and(word)
 }
 
-/// Whether the engine would take `held` for a device's list.
-fn reads(held: &[u8]) -> bool {
+/// The device's list that `held` is, or None where the engine can make no sync with it.
+fn list(held: &[u8]) -> Option<Manifest> {
     let read = std::str::from_utf8(held).ok().and_then(|text| sync::decode::<Manifest>(text).ok());
-    read.is_some_and(|list| {
+    read.filter(|list| {
         let sum = |hash: &str| hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         let whole = list
             .items

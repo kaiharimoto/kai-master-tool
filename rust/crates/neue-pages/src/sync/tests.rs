@@ -502,6 +502,32 @@ fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
     assert_eq!(pair.phone.decks(), ["Reed"], "and what was deleted meanwhile stays deleted");
 }
 
+/// The Kotlin app names a device in letters and figures of any kind, and fewer of them now and then.
+#[test]
+fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
+    use neue_core::kotlinx::Map;
+    use neue_core::sync::sync::{FORMAT, Manifest, encode};
+    for (id, passed) in [("d7pvlys5lxtkm", true), ("dx0y4k9qz", true), ("rowan", false)] {
+        let mut pair = Pair::new();
+        // As the app itself after the switch: a preview touches no place of Kotlin's.
+        pair.desk.switched = true;
+        let list =
+            Manifest { device: id.into(), name: "Tablet".into(), at: now(), items: Map::default(), format: FORMAT };
+        let place = pair.place();
+        let whole = encode(&list).expect("words");
+        place.write(&format!("devices/{id}.json"), whole.as_bytes()).expect("sent");
+        place.write(&format!("devices/{id} 2.json"), b"").expect("left");
+        for _ in 0..3 {
+            assert!(pair.desk.sync(&place).is_err_and(|why| why.to_string().contains("Could not read devices/")));
+        }
+        let done = pair.desk.sync(&place);
+        assert_eq!(done.is_ok(), passed, "{id}: {done:?}");
+        // One that is not of the device it is named after vouches for nothing.
+        place.write(&format!("devices/{id}.json"), whole.replace(id, "another-one").as_bytes()).expect("sent");
+        assert!(pair.desk.sync(&place).is_err(), "{id}");
+    }
+}
+
 #[test]
 fn a_sync_cut_off_anywhere_leaves_the_place_readable_and_is_made_good() {
     for after in [false, true] {

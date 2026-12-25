@@ -155,7 +155,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "runCatching { h.ai.remoteMailDesk() }",
             "problem = if (e is SyncException) e.message else \"Sync could not finish: ${e.message ?: e::class.simpleName}\"",
             "val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted",
-            "if (!quiet || stopped) h.neue.note = com.kaiharimoto.neue.Note(problem ?: \"Sync could not finish\", lastsMs = if (stopped) 30_000 else 6_000)",
+            "if (!quiet || stopped) h.neue.note = Note(problem ?: \"Sync could not finish\", lastsMs = if (stopped) 30_000 else 6_000)",
             "if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }",
             "if (!b.dirty || b.deckId == null || !h.neue.prefs.autoSave) return",
             "repeat(30) { if (!b.dirty) return; delay(100) }",
