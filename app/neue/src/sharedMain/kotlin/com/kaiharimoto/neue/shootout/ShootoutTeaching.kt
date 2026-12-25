@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -404,14 +405,16 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
         }
         exam = Exam(0, todo.size, 0, 0, todo.isEmpty(), emptyList(), null)
         s.showExam()
-        scope.launch {
+        // Another deck may be chosen while it is sat (B1150): what Ai is handed stays this one's.
+        val told = told()
+        sitting = run.log.deck to scope.launch {
             val start = trials.minOfOrNull { it.at } ?: 0L
             val before = withContext(Dispatchers.Default) { ShootoutRun(run.bench, run.log.copy(trials = run.log.trials.filter { it.at < start }), seed = 3) }
             var failed = 0
             val began = h.deps.now()
             todo.forEachIndexed { i, t ->
                 val p = run.bench.proposal(t) ?: return@forEachIndexed
-                val brief = briefFor(run, p, asOf = t.at, exclude = setOf(t.id), prediction = before.predict(p))
+                val brief = briefFor(run, p, asOf = t.at, exclude = setOf(t.id), prediction = before.predict(p), told = told)
                 when (val got = h.ai.judgeHand(brief)) {
                     is Judged.Verdict -> keepAi(run, p, got.verdict, of = t.id, mode = TeachModes.EXAM, id = "${t.id}~exam")
                     is Judged.Failed -> {
@@ -424,11 +427,27 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
                 exam = Exam(i + 1, todo.size, 0, failed, false, emptyList(), null, leftMs = each * (todo.size - i - 1))
             }
             exam = examResult(run, id, failed)
-            state = readState(run)
+            if (s.isOf(run)) state = readState(run)
             // On its setup while it went on, the page waited for it (`follow`).
             if (s.onSetup) s.follow()
         }
     }
+
+    /** The exam under way, and the deck it is of. */
+    private var sitting: Pair<String, Job>? = null
+
+    /** The deck [id] is gone, and its hands: an exam on them would write the file again. */
+    internal fun forgetDeck(id: String) {
+        val (deck, job) = sitting ?: return
+        if (deck != id || !examRunning) return
+        job.cancel()
+        exam = null
+    }
+
+    /** The deck's name and the rubric as they are on the page now: what a brief says beside the hands. */
+    internal class Told(val deckName: String, val rubric: String?, val rubricAt: Long?)
+
+    internal fun told() = Told(s.deckName, s.rubricText, s.rubricAt)
 
     /** What Ai's exam on set [id] came to: held-out pairs agreeing, in all and per kind. */
     private fun examResult(r: ShootoutRun, id: String, failed: Int): Exam {
@@ -577,17 +596,17 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
      */
     internal fun briefFor(
         r: ShootoutRun, p: Proposal, asOf: Long, exclude: Set<String>, prediction: Prediction?,
-        rubric: Boolean = true, examples: Boolean = true,
+        rubric: Boolean = true, examples: Boolean = true, told: Told = told(),
     ): JudgeBrief {
         val bench = r.bench
         val similarity = Similarity(bench::roleOf, bench.kinds.interaction)
         val nearest = if (!examples) emptyList() else {
             ExampleBank.nearest(bench.situation(p), r.log.trials, similarity, r.log.notes, asOf = asOf, exclude = exclude)
         }
-        val rubricAt = s.rubricAt
+        val rubricAt = told.rubricAt
         val handed = rubric && (asOf == Long.MAX_VALUE || Rubric.before(rubricAt, asOf))
         return JudgeBrief.of(
-            bench, p, prediction, if (handed) s.rubricText else null, nearest, s.deckName,
+            bench, p, prediction, if (handed) told.rubric else null, nearest, told.deckName,
             name = { s.card(it)?.name ?: "#$it" },
             asked = h.deps.now(),
             fitted = if (prediction == null) 0 else r.fitted,
