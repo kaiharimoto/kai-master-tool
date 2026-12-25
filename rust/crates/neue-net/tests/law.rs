@@ -234,7 +234,7 @@ fn a_study_loads_and_presses_at_a_persons_pace_alone() {
         }
         waits += code.matches("human_pace::wait(").count();
     }
-    assert_eq!((made, waits), (7, 1), "each way to load or press, and the one pace");
+    assert_eq!((made, waits), (8, 1), "each way to load or press, and the one pace");
 }
 
 /// A model and a page are asked by one function, after where they are is judged; nothing is followed, nobody stands between,
