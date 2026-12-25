@@ -52,6 +52,8 @@ class App:
         # What else is put in its environment.
         self.more = {}
         self.tunnels = pretends.cloudflared(home / "bin")
+        # Numbers of its tunnels that something nobody can name runs under: each is said once.
+        self.untold = set()
 
     def start(self):
         said = open(self.home / "said.txt", "ab")
@@ -107,7 +109,14 @@ class App:
 
     def tunnel_lives(self, pid):
         """Whether a tunnel of its is running: that program, and not another the system has since given its number to, as Windows soon does."""
-        return THIS.alive(pid) and Path(THIS.program(pid)).stem == "cloudflared"
+        if not THIS.alive(pid):
+            return False
+        program = THIS.program(pid)
+        # Alive still, or it ended between the two questions.
+        if not program and THIS.alive(pid) and pid not in self.untold:
+            self.untold.add(pid)
+            print(f"{self.name}: NOT KNOWN: {pid} was a tunnel's number and is running, and the system does not tell what: it may be a tunnel that was left")
+        return Path(program).stem == "cloudflared"
 
     def ran(self):
         """The tunnels it began, the last one last."""
