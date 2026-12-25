@@ -4,43 +4,16 @@
 #![allow(clippy::disallowed_types)] // With `remote_server.rs` and `phone_link.rs`, the remote's sockets.
 
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpStream};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::kotlin;
 use rustls::{Connection, ConnectionCommon, SideData};
 
+use crate::ends::Carries;
+
 /// How long the other end may take to let something be written.
 const WRITE: Duration = Duration::from_secs(10);
-
-/// What a line is carried by: a socket, or the Lounge's door ([`crate::door_relay`]). One thread reads and any may write.
-pub(crate) trait Carries: Send + Sync {
-    /// Some bytes, waited for no longer than `within`; none at the end.
-    fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize>;
-
-    /// Some of `from` written, waited for no longer than `within`.
-    fn write(&self, from: &[u8], within: Duration) -> io::Result<usize>;
-
-    /// Ended, for whoever reads too.
-    fn shut(&self);
-}
-
-impl Carries for TcpStream {
-    fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
-        self.set_read_timeout(Some(within))?;
-        Read::read(&mut &*self, into)
-    }
-
-    fn write(&self, from: &[u8], within: Duration) -> io::Result<usize> {
-        self.set_write_timeout(Some(within))?;
-        Write::write(&mut &*self, from)
-    }
-
-    fn shut(&self) {
-        let _ = self.shutdown(Shutdown::Both);
-    }
-}
 
 /// A carrier read or written until a moment, as rustls reads and writes.
 pub(crate) struct Until<'a>(pub(crate) &'a dyn Carries, pub(crate) Instant);
@@ -288,6 +261,7 @@ impl Heard {
 
 #[cfg(test)]
 mod tests {
+    use std::net::TcpStream;
     use std::sync::Arc;
 
     use super::*;

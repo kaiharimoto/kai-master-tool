@@ -217,6 +217,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
+    LaneRunner { name: "deck-file", at_least: 100, answer: runners::deck_file },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-history", at_least: 48, answer: deck::deck_history },

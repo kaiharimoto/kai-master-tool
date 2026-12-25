@@ -142,7 +142,7 @@ pub static MOUSE: &[DuelBinding] = &[
         DuelTarget::MyCard,
         "Drag",
         DuelInputAction::Move,
-        "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly; Alt sets it, Shift puts it under a pile",
+        "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly; a Trap from your hand onto the Spell & Trap row is Set, and Alt sets any card; Shift puts it under a pile",
     ),
     bind(DuelTarget::MyCard, "Hold", DuelInputAction::Verbs, "Every verb for it, beside it"),
     bind(
@@ -285,7 +285,7 @@ pub static TOUCH: &[DuelBinding] = &[
         DuelTarget::MyCard,
         "Drag",
         DuelInputAction::Move,
-        "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly",
+        "Put it anywhere; onto a monster attaches it — in the Battle Phase onto theirs attacks it, onto their hand or life points attacks directly; a Trap from your hand onto the Spell & Trap row is Set",
     ),
     bind(
         DuelTarget::MyCard,

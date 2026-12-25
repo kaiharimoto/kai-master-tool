@@ -230,6 +230,7 @@ const JSON: &str = "crates/neue-core/src/json.rs";
 const CARD: &str = "crates/neue-core/src/model/card.rs";
 const YDK: &str = "crates/neue-core/src/ydk/ydk_codec.rs";
 const EXPORTS: &str = "crates/neue-core/src/ydk/deck_exports.rs";
+const DECK_FILE: &str = "crates/neue-core/src/ydk/deck_file.rs";
 const DTO: &str = "crates/neue-core/src/remote/card_dto.rs";
 const GROUPS: &str = "crates/neue-core/src/deck/deck_groups_codec.rs";
 const DECK_GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
@@ -805,6 +806,69 @@ pub const MUTANTS: &[Mutant] = &[
         from: "CardId(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))",
         to: "CardId(i32::from_be_bytes([b[0], b[1], b[2], b[3]]))",
         what: "passcodes read big-endian",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),",
+        to: "        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_be_bytes),",
+        what: "the marks of the two ways round taken for each other",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "            Some(1) => utf16(bytes, u16::from_le_bytes),",
+        to: "            Some(1) => String::from_utf8_lossy(bytes).into_owned(),",
+        what: "a file with no mark never read as UTF-16",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "    if second > first && second * 2 >= pairs {",
+        to: "    if second > first {",
+        what: "one zero in a file taken for UTF-16",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "    if second > first && second * 2 >= pairs {",
+        to: "    if second > first && second * 2 > pairs {",
+        what: "half of the file in zeros not enough",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "    } else if first > second && first * 2 >= pairs {",
+        to: "    } else if first > second && first * 2 > pairs {",
+        what: "the same the other way round",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "const LOOKED_AT: usize = 1024;",
+        to: "const LOOKED_AT: usize = 1 << 30;",
+        what: "the whole of a file looked at for its zeros",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "    if read.document.deck.total_cards() > 0 || read.document.is_ydkx() {",
+        to: "    if read.document.deck.total_cards() > 0 {",
+        what: "a payload with no cards refused",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "c.unwrap_or(char::REPLACEMENT_CHARACTER)",
+        to: "c.unwrap_or(' ')",
+        what: "half of a pair made a space",
+    },
+    Mutant {
+        lane: "deck-file",
+        file: DECK_FILE,
+        from: "        1 => \"holds no cards: its one line could not be read\".to_string(),\n",
+        to: "",
+        what: "one line counted as several",
     },
     Mutant {
         lane: "deck-text",

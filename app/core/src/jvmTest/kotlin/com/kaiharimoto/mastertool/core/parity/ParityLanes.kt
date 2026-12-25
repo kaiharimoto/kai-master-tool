@@ -45,6 +45,7 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.ydk.Base45
 import com.kaiharimoto.mastertool.core.ydk.DeckCodes
+import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.core.ydk.DeckQr
 import com.kaiharimoto.mastertool.core.ydk.DeckQrGrid
 import com.kaiharimoto.mastertool.core.ydk.DeckQrParts
@@ -83,12 +84,12 @@ import kotlin.math.sign
  */
 internal object ParityLanes {
     /** The deck formats and the JSON under them, for a stirred run. */
-    fun exchanged(): List<ParityLane> = listOf(kotlinxJson(), ydk(), ydke(), deckGroups(), webs(), siding(), deckQr())
+    fun exchanged(): List<ParityLane> = listOf(kotlinxJson(), ydk(), deckBytes(), ydke(), deckGroups(), webs(), siding(), deckQr())
 
     // From R3 on, an area's lanes live in a file of their own and join here on a line of their own. An area is answered when
     // it is come to and let go after it: every area's answers at once do not fit the test's memory.
     fun all(): Sequence<ParityLane> = sequenceOf<() -> List<ParityLane>>(
-        { listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) },
+        { listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), deckBytes(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) },
         { ParityStored.lanes() },
         { ParityEffectsLibrary.lanes() },
         { ParityGoldfish.lanes() },
@@ -579,6 +580,45 @@ internal object ParityLanes {
         "ydke://AQAAAA==!AgAAAA==!AwAAAA==", "ydke://AQAAAA==!AgAAAA==", "ydke://AQAAAA==!AgAAAA==!AwAAAA==!BAAAAA==!", "ydke://AQAAAA==!AgAAAA==!AwAAAA==!garbage",
         "ydke://AQ AAAA==!!!", "ydke://AQAAAA==\n!!!", "ydke://-_-_AAAA!!!", "ydke://AQAAAA==AQAAAA==!!!", "ydke://=AAAAAA!!!", "ydke://AQAAAB==!!!",
         "ydke://AR==!!!", "ydke://AQAAAA==!!!\n", "ydke://@@@@!!!", "ydke://AAAAAAAA!!!", "ydke://////////!!!", "ydke://AQAAAA==,!!!",
+    )
+
+    /** Deck files as other programs leave them on a disk, by their words; each is written out as UTF-8 and as UTF-16, both ways round, marked and not. */
+    private val fileTexts = listOf(
+        "", "\n", "1", "#main\n", "#main\n#extra\n!side\n", "#main\n900000001\n900000002\n#extra\n900000003\n!side\n900000004\n",
+        "#created by R\u00e9n\u00e9 \u6c7a\u95d8 \ud83c\udccf\r\n#main\r\n900000001\r\n", "\u6c7a\u95d8\u6c7a\u95d8\u6c7a\u95d8\n1\n",
+        "<!DOCTYPE html>\n<html>Not found</html>\n", "ydke://!!!", "3 Made-up Lantern\n", "#main\n#ydkx-extended\n{\"notes\":\"later\"}", "!side\n900000001",
+        "#main\u0000\n1\n", "\u0000\u0000\u0000\u0000", "#main\n" + "900000001\n".repeat(120), "\u6c7a".repeat(512) + "\n900000001".repeat(60),
+    )
+
+    private fun utf16(text: String, big: Boolean) = ByteArray(text.length * 2) { i -> (if ((i % 2 == 0) == big) text[i / 2].code shr 8 else text[i / 2].code).toByte() }
+
+    private fun deckBytes(): ParityLane = ParityLane(
+        "deck-file", "com.kaiharimoto.mastertool.core.ydk.DeckFile: text, refusal",
+        buildList {
+            fun of(name: String, bytes: ByteArray) {
+                val text = DeckFile.text(bytes)
+                add(ParityCase(name, buildJsonObject { put("bytes", ParityJson.hex(bytes)); put("file", "$name.ydk") }, buildJsonObject {
+                    put("text", text)
+                    put("refusal", DeckFile.refusal("$name.ydk", YdkCodec.parse(text))?.let(::JsonPrimitive) ?: JsonNull)
+                }))
+            }
+            val little = byteArrayOf(-1, -2)
+            val big = byteArrayOf(-2, -1)
+            (fileTexts + ParityStir.texts("deck-file", fileTexts, listOf("\n", "\r\n", "900000001", "#main", "\u0000", "\u6c7a", "\ud83c\udccf"))).forEachIndexed { i, text ->
+                of("utf-8 ${i + 1}", text.encodeToByteArray())
+                of("little ${i + 1}", utf16(text, big = false))
+                of("big ${i + 1}", utf16(text, big = true))
+                of("little marked ${i + 1}", little + utf16(text, big = false))
+                of("big marked ${i + 1}", big + utf16(text, big = true))
+            }
+            // An old encoding's letter, halves of pairs, odd ends, a mark alone, and zeros on the edge of half.
+            of("latin", "#created by Ren".encodeToByteArray() + 0xE9.toByte() + "\n#main\n900000001\n".encodeToByteArray())
+            of("marked utf-8", byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "#main\n1\n".encodeToByteArray())
+            listOf(
+                "ff", "fe", "fffe", "feff", "fffe31", "fffe3cd83100", "fffecfdc3100", "fffe3cd8", "fffe3cd8cfdc", "feffd83cdccf", "feffdccfd83c", "00", "0031", "3100", "31003231", "003132310a31",
+                "310032313233", "31003200333435363738", "3100320033343536", "00310032333435360a", "310000320a00",
+            ).forEach { of("bytes $it", ParityJson.unhex(it)) }
+        },
     )
 
     private fun ydke(): ParityLane = ParityLane(

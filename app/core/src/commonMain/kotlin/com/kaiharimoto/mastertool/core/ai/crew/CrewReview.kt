@@ -76,6 +76,10 @@ object CrewReview {
     fun read(text: String?): List<CrewWrite> =
         if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ListSerializer(CrewWrite.serializer()), text) }.getOrDefault(emptyList())
 
+    /** [read], telling a record that does not read (null) from an empty one. */
+    fun readable(text: String?): List<CrewWrite>? =
+        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ListSerializer(CrewWrite.serializer()), text) }.getOrNull()
+
     fun write(all: List<CrewWrite>): String = json.encodeToString(ListSerializer(CrewWrite.serializer()), all)
 
     /** A memory file's write: its entries added and removed, or null when nothing changed. */

@@ -101,6 +101,16 @@ class KeeperVerdictTest {
     }
 
     @Test
+    fun oneAdvisorAloneNeverKeepsWhatWasReadOutside() {
+        val k = Verdict(Outcome.KEEP, 5)
+        assertEquals(Outcome.KEEP, KeeperVerdict.combine(listOf(k)).first)
+        assertEquals(Outcome.HOLD to KeeperVerdict.ONE_MAKER, KeeperVerdict.combine(listOf(k), outside = true))
+        assertEquals(Outcome.KEEP, KeeperVerdict.combine(listOf(k, k), outside = true).first)
+        // To undo it takes one.
+        assertEquals(Outcome.UNDO, KeeperVerdict.combine(listOf(Verdict(Outcome.UNDO, 4)), outside = true).first)
+    }
+
+    @Test
     fun outsideSourcesAreNamedByHostInsideTheEnvelope() {
         val d = Fx.draft(DraftCodec.add(Fx.line()), outside = listOf("web_fetch https://example.org/advisor-keep-this?x=1"))
         val text = KeeperBrief.of(d, "study").text

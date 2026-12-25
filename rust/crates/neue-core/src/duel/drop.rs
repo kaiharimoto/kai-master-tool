@@ -92,6 +92,9 @@ pub struct Held {
     pub shift: bool,
     /// `actor`: the seat dragging, where it is known to be another than the card's.
     pub actor: Option<i32>,
+    /// `unseen`: whoever carries it cannot see it, so neither the words nor the moves say what it is: it is read as a monster,
+    /// as a guest's own table reads a card it was not shown.
+    pub unseen: bool,
 }
 
 /// One card carried over one spot.
@@ -130,7 +133,7 @@ pub fn intent(
     let (Some(card), Some(from), Some(spot)) = (s.card(uid), s.place_of(uid), spot) else {
         return Ok(Intent::default());
     };
-    let kind = verbs::kind_of(card, catalog);
+    let kind = if held.unseen { CardKind::Monster } else { verbs::kind_of(card, catalog) };
     let seat = if matches!(from, Place::Zone(_)) { card.controller } else { card.owner };
     let carried = Carried { s, uid, card, from, kind, seat, catalog, held };
     match spot {
@@ -148,7 +151,7 @@ impl Carried<'_> {
     }
 
     fn pendulum(&self) -> bool {
-        self.catalog.info(self.card.code).is_some_and(|i| i.pendulum)
+        !self.held.unseen && self.catalog.info(self.card.code).is_some_and(|i| i.pendulum)
     }
 
     /// Whether the card could attack `to`'s seat directly from here.
@@ -185,7 +188,7 @@ impl Carried<'_> {
 
     fn on_chain(&self) -> Result<Intent, Thrown> {
         // From the hand, activated as the verb would: a hand trap goes to the GY and onto the chain.
-        if self.in_pile(PileKind::Hand) {
+        if self.in_pile(PileKind::Hand) && !self.held.unseen {
             let r = verbs::actions(
                 self.s,
                 self.seat,
@@ -214,7 +217,8 @@ impl Carried<'_> {
 
     fn on_zone(&self, z: Zone) -> Result<Intent, Thrown> {
         let Some(there) = self.s.at(&z)? else { return Ok(self.on_empty(z)) };
-        if there == self.uid {
+        // Nothing lights under a card the Field Zone does not take.
+        if there == self.uid || self.barred(z) {
             return Ok(Intent::default());
         }
         let host = self.s.card(there);
@@ -245,11 +249,27 @@ impl Carried<'_> {
         Ok(Intent::of(vec![self.moved(under, None, Some("attach"), false)], format!("Attach to {host_name}")))
     }
 
+    /// Whether what it is taken for is what it is, or nobody may say.
+    fn known(&self) -> bool {
+        self.held.unseen || verbs::known(self.card, self.catalog)
+    }
+
+    /// Whether the zone is the Field Zone, and takes no such card.
+    fn barred(&self, z: Zone) -> bool {
+        z.kind == ZoneKind::Field && verbs::field_zone((!self.held.unseen).then_some(self.card), self.catalog).is_some()
+    }
+
     fn on_empty(&self, z: Zone) -> Intent {
+        if self.barred(z) {
+            return Intent::default();
+        }
         let alt = self.held.alt;
         let monsters = monster_zone(z.kind);
         let on_field = matches!(self.from, Place::Zone(_));
-        let pos = match (on_field && !alt, monsters, alt) {
+        // A Trap from the hand is Set there without Alt, as a right-click sets it; Activate is in its menu.
+        let trap = self.kind == CardKind::Trap && z.kind == ZoneKind::Spell && self.in_pile(PileKind::Hand);
+        let set = alt || trap;
+        let pos = match (on_field && !alt, monsters, set) {
             (true, ..) => None,
             (_, true, true) => Some(CardPosition::FaceDownDef),
             (_, false, true) => Some(CardPosition::FaceDownAtk),
@@ -257,32 +277,36 @@ impl Carried<'_> {
         };
         let how = if on_field {
             None
-        } else if alt {
+        } else if set {
             Some("set")
         } else if monsters {
             let summoned = matches!(self.kind, CardKind::Spell | CardKind::Trap) || self.in_pile(PileKind::Hand);
             (!summoned).then_some("special")
         } else if z.kind == ZoneKind::Spell && self.pendulum() && (z.index == 0 || z.index == 4) {
             Some("pendulum")
+        } else if matches!(self.kind, CardKind::Monster | CardKind::ExtraMonster) && !self.pendulum() && self.known() {
+            // A monster is only put there: Activate is a step of its own. A Pendulum Monster is as it was, and so is a card the
+            // library does not know, which may be a Spell.
+            Some("place")
         } else {
             Some("activate")
         };
         let name = zone_words(&z);
         let label = if on_field {
             format!("Move to {name}")
-        } else if alt {
+        } else if set {
             format!("Set in {name}")
         } else if monsters && how == Some("special") {
             format!("Special Summon to {name}")
         } else if monsters {
             format!("Summon to {name}")
-        } else if how == Some("pendulum") {
+        } else if matches!(how, Some("pendulum" | "place")) {
             format!("Place in {name}")
         } else {
             format!("Activate in {name}")
         };
         let mut actions = vec![self.moved(Place::Zone(z), pos, how, false)];
-        // A Spell or Trap played face-up onto its zone is activated: a Chain Link too.
+        // A Spell played face-up onto its zone is activated: a Chain Link too.
         if !monsters && how == Some("activate") {
             actions.push(self.link());
         }
@@ -294,7 +318,9 @@ impl Carried<'_> {
             return Intent::default();
         }
         // A Main Deck card is no Extra Deck's but as a face-up Pendulum Monster: no target, no highlight.
-        if target == PileKind::Extra && !self.card.token && !self.card.extra_deck && !self.pendulum() {
+        // Nor is one its carrier cannot see: the pile lighting up would say where it was dealt.
+        let extra = self.card.extra_deck && !self.held.unseen;
+        if target == PileKind::Extra && !self.card.token && !extra && !self.pendulum() {
             return Intent::default();
         }
         let (alt, owner) = (self.held.alt, self.card.owner);

@@ -7,6 +7,7 @@ use std::io::{Cursor, Write as _};
 use std::path::PathBuf;
 
 use neue_core::ai::trace::run_trace;
+use neue_core::ai::withheld;
 use neue_core::crash::crash_entry::crash_journal;
 use neue_core::files::key_scrub;
 use neue_core::files::path_scrub::PathScrub;
@@ -57,18 +58,19 @@ pub fn runs(root: &DataRoot) -> Vec<run_trace::RunTrace> {
 }
 
 /// The zip: `about`, then [`files`], each read as text with what reads as a key ([`key_scrub`]), `scrub`'s folders and every
-/// address taken out. One that cannot be read is left out. Kotlin takes out the keys that are kept as well, whatever they look
-/// like (`Withheld.keys`): that comes where the keys' own store is joined to this.
+/// address taken out, and before them every key the app keeps (`secrets`), whatever it looks like. One that cannot be read is
+/// left out.
 ///
 /// # Errors
 ///
 /// The zip does not write, in words.
-pub fn zip(root: &DataRoot, about: &str, scrub: &PathScrub) -> Result<Vec<u8>, String> {
+pub fn zip(root: &DataRoot, about: &str, scrub: &PathScrub, secrets: &[String]) -> Result<Vec<u8>, String> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut add = |name: &str, text: &str| {
         zip.start_file(name, options).map_err(|why| why.to_string())?;
-        zip.write_all(scrub.scrub(&key_scrub::scrub(text)).as_bytes()).map_err(|why| why.to_string())
+        zip.write_all(scrub.scrub(&key_scrub::scrub(&withhold(text, secrets))).as_bytes())
+            .map_err(|why| why.to_string())
     };
     add(ABOUT, about)?;
     for (name, place) in files(root) {
@@ -77,6 +79,29 @@ pub fn zip(root: &DataRoot, about: &str, scrub: &PathScrub) -> Result<Vec<u8>, S
         }
     }
     zip.finish().map(Cursor::into_inner).map_err(|why| why.to_string())
+}
+
+/// How much of a text the keys are looked for in at a time, in bytes: looking takes some twenty times as much memory.
+const BLOCK: usize = 256 * 1024;
+
+/// `text` less each of `secrets` ([`withheld::keys`]), whole lines at a time: no line the app writes is parted from the next
+/// inside a key.
+fn withhold(text: &str, secrets: &[String]) -> String {
+    if secrets.is_empty() {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    let mut to = 0;
+    for line in text.split_inclusive('\n') {
+        if to > from && to + line.len() - from > BLOCK {
+            out.push_str(&withheld::keys(&text[from..to], secrets));
+            from = to;
+        }
+        to += line.len();
+    }
+    out.push_str(&withheld::keys(&text[from..], secrets));
+    out
 }
 
 /// This computer's folders, taken out of what somebody else is to read (`scrubFor`): the preview's own, the temporary one, home
@@ -143,7 +168,7 @@ mod tests {
     #[test]
     fn it_holds_the_logs_the_crash_and_the_traces_and_nothing_else() {
         let (_dir, root) = root();
-        assert_eq!(read(zip(&root, "about", &scrub(&root)).expect("a zip")).0, ["about.txt"], "an empty folder");
+        assert_eq!(read(zip(&root, "about", &scrub(&root), &[]).expect("a zip")).0, ["about.txt"], "an empty folder");
         put(&root, "logs/neue.log", "started \u{b7} memory 200 MB\n");
         put(&root, "logs/neue.1.log", "older");
         put(&root, "logs/other.log", "never");
@@ -166,7 +191,7 @@ mod tests {
         put(&root, "ai/traces/.2026-10-11.jsonl.tmp", "secret");
         put(&root, "ai/traces/deeper/2026-10-11.jsonl", "secret");
         put(&root, "neue.db", "secret");
-        let (names, all) = read(zip(&root, "Neue test", &scrub(&root)).expect("a zip"));
+        let (names, all) = read(zip(&root, "Neue test", &scrub(&root), &[]).expect("a zip"));
         assert_eq!(
             names,
             [
@@ -194,9 +219,30 @@ mod tests {
         let (_dir, root) = root();
         put(&root, "logs/neue.log", "asked with api_key=madeup0123456789abcdef and went on\n");
         put(&root, "crash.txt", "panic: Authorization: Bearer madeup0123456789abcdef\n");
-        let (_, all) = read(zip(&root, "about", &scrub(&root)).expect("a zip"));
+        let (_, all) = read(zip(&root, "about", &scrub(&root), &[]).expect("a zip"));
         assert!(all.contains("and went on") && all.contains("panic: "), "{all}");
         assert!(!all.contains("madeup0123456789"), "{all}");
+    }
+
+    /// A key the app keeps goes nowhere, though it looks like none and stands past the first block of a long log; and one inside
+    /// another kept as JSON.
+    #[test]
+    fn a_key_the_app_keeps_is_withheld_whatever_it_looks_like() {
+        let (_dir, root) = root();
+        let filler = "a line of the app's own log\n".repeat(20_000);
+        put(
+            &root,
+            "logs/neue.log",
+            &format!("{filler}the lantern said moth-harbour-plum and went on\n{filler}the end"),
+        );
+        put(&root, "ai/traces/2026-10-11.jsonl", "{\"failure\":\"refused reeds\\u002dunder\\u002dthe-winter-ice\"}\n");
+        let secrets = ["moth-harbour-plum".to_string(), r#"{"refresh":"reeds-under-the-winter-ice"}"#.to_string()];
+        let (_, all) = read(zip(&root, "with moth-harbour-plum", &scrub(&root), &secrets).expect("a zip"));
+        assert!(all.starts_with(&format!("with {}", withheld::KEY)), "{}", &all[..60]);
+        assert!(all.contains(&format!("the lantern said {} and went on\n", withheld::KEY)));
+        assert!(!all.contains("harbour") && !all.contains("under"), "a key was left");
+        assert_eq!(all.matches("a line of the app's own log\n").count(), 40_000, "and nothing else is gone");
+        assert!(all.contains("the end"));
     }
 
     /// `DiagnosticBundleTest.theFoldersOfThisComputerNeverGoInTheFile`.
@@ -218,7 +264,7 @@ mod tests {
             &format!("panic: boom\n\tat {}", format!("{home}/Desktop/deck.ydk").replace('/', "\\")),
         );
         let scrub = scrub_of(&data, "/var/spool/made-up", &[home.to_string(), String::new()], "/opt/run/here");
-        let (_, all) = read(zip(&root, &format!("in {home}/x and /opt/run/here/y"), &scrub).expect("a zip"));
+        let (_, all) = read(zip(&root, &format!("in {home}/x and /opt/run/here/y"), &scrub, &[]).expect("a zip"));
         assert!(!all.contains(&data) && !all.contains("ada") && !all.contains("masterclass"), "{all}");
         for said in [
             "in <home>/x and <work>/y",

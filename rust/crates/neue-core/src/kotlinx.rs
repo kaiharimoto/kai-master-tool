@@ -447,6 +447,33 @@ impl<T: Typed> Typed for std::rc::Rc<T> {
     }
 }
 
+impl<T: Typed> Typed for std::sync::Arc<T> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        T::read(element, config).map(std::sync::Arc::new)
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        (**self).write(config)
+    }
+
+    fn coercible(element: &Element, config: &Config) -> bool {
+        T::coercible(element, config)
+    }
+
+    fn absent() -> Option<Self> {
+        T::absent().map(std::sync::Arc::new)
+    }
+
+    fn is_null(&self) -> bool {
+        (**self).is_null()
+    }
+
+    /// The very same object is equal to itself, as Kotlin's `equals` begins (`this === other`).
+    fn same(&self, other: &Self) -> bool {
+        Self::ptr_eq(self, other) || (**self).same(other)
+    }
+}
+
 /// A `Set`: a list kept in the order first read, each value once. Equal to another as Kotlin's sets are, in any
 /// order (`AbstractSet.equals`): the order is only what it is written in.
 #[derive(Debug, Clone, Default)]

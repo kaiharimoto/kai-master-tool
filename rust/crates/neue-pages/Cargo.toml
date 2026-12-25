@@ -35,6 +35,8 @@ zip = { workspace = true }
 tempfile = { workspace = true }
 sha2 = { workspace = true }
 neue-profile = { workspace = true, features = ["testing"] }
+# A duel on two devices is tried over neue-net's own socket.
+rustix = { version = "1.1", default-features = false, features = ["event", "std"] }
 # The page's pixels are judged by the specimen's comparison in the crate's own tests.
 neue-specimen = { workspace = true }
 # Good files and messages made bad.

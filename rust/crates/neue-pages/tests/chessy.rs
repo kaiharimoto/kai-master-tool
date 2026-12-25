@@ -1,6 +1,7 @@
 //! Chessy in poses that are the same every time, held to Kotlin's studio (`tools/shoot.sh --chessy=stills`): her three sheet
 //! faces turned, talking, blinking and with her hair swung; her twenty moods, one halfway to another, and her head alone; and
-//! each mood's marks in their foil. The bounds were stated before the first comparison and are not widened.
+//! each mood's marks in their foil. The studio draws without a graphics card and samples her pictures whole, so here she is
+//! drawn from them whole; how a window samples them is held in `neue-android`'s `tests/paths.rs`. The bounds were stated before the first comparison and are not widened.
 #![cfg(target_os = "linux")]
 
 use std::path::PathBuf;
@@ -107,6 +108,7 @@ const SIZE: (f32, f32) = (CELL.0 as f32, CELL.1 as f32);
 #[test]
 fn her_poses_are_kotlins() {
     let all = Assets::read().expect("her pictures");
+    all.as_kotlin_asks();
     let own = ChessyMouth::Own;
     let poses = [
         pose((0.0, 0.0), own, 1.0, 0.0),
@@ -131,6 +133,7 @@ fn her_poses_are_kotlins() {
 #[test]
 fn her_moods_are_kotlins() {
     let all = Assets::read().expect("her pictures");
+    all.as_kotlin_asks();
     let rest = pose((0.0, 0.0), ChessyMouth::Own, 1.0, 0.0);
     let one = |what: String, f: &Figure<'_>| (what, drawn(|canvas| figure::draw(canvas, SIZE, &all, f)));
     let mut cells: Vec<_> = Expression::ENTRIES.into_iter().map(|e| one(format!("{e:?}"), &figure(&rest, e))).collect();
@@ -143,6 +146,43 @@ fn her_moods_are_kotlins() {
     cells.push(one("loving to angry".into(), &halfway));
     cells.push(one("her head".into(), &Figure { head: true, ..figure(&rest, Expression::Idle) }));
     holds("chessy-moods.png", SQUARE, &cells);
+}
+
+/// Her at `side` pixels in `worn`, her `times` as large made that small from every one of its pixels.
+fn at_a_size(all: &Assets, worn: Expression, side: usize, times: usize) -> Vec<[f64; 3]> {
+    let wide = side * times;
+    let mut surface = surfaces::raster_n32_premul((wide as i32, wide as i32)).expect("a surface");
+    surface.canvas().clear(Color::WHITE);
+    figure::still(surface.canvas(), wide as f32, all, worn, false);
+    let pixels = surface.peek_pixels().expect("its pixels");
+    let mut out = vec![[0.0; 3]; side * side];
+    for (x, y) in (0..wide).flat_map(|y| (0..wide).map(move |x| (x, y))) {
+        let c = pixels.get_color((x as i32, y as i32));
+        let to = &mut out[y / times * side + x / times];
+        for (sum, one) in to.iter_mut().zip([c.r(), c.g(), c.b()]) {
+            *sum += f64::from(one) / (times * times) as f64;
+        }
+    }
+    out
+}
+
+/// Skia without a graphics card samples a bent picture whole however small it is drawn: her lines broke up, and her mouth was
+/// lost. Held here to her drawn eight times as large and made small from all of it; `neue-android`'s `tests/paths.rs` holds
+/// her to Kotlin's own sampling, where there is GL.
+#[test]
+fn made_small_she_is_whole() {
+    let (ours, whole) = (Assets::read().expect("her pictures"), Assets::read().expect("her pictures"));
+    whole.as_kotlin_asks();
+    for worn in [Expression::Idle, Expression::Found, Expression::Love] {
+        let large = at_a_size(&whole, worn, 104, 8);
+        let far = |all: &Assets| {
+            let small = at_a_size(all, worn, 104, 1);
+            let most = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            small.iter().zip(&large).filter(|(a, b)| most(a, b) > 48.0).count()
+        };
+        let (small, rough) = (far(&ours), far(&whole));
+        assert!(small * 2 < rough, "{worn:?}: {small} of her pixels are far off, and {rough} from her pictures whole");
+    }
 }
 
 #[test]

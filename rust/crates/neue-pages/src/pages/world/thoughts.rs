@@ -262,8 +262,7 @@ impl View<'_> {
 
     /// `ReplyView`: its name, then what it says.
     fn reply(&self, text: &str, width: i32) -> Node {
-        let named = vec![self.mark(14.0), self.kit.label(crate::pages::duel::ai_name(self.app), false)];
-        let name = Node::row(self.px(5.0), Bias::CENTER, named);
+        let name = crate::ai::marked(self.kit, self.app, 14.0, false);
         let said = self.markdown(text, width);
         Node::column(self.px((tokens().grid.unit * 2) as f32), Bias::START, vec![name, said])
     }

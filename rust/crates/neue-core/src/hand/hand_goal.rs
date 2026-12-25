@@ -1,6 +1,7 @@
 //! `core/hand/HandGoal.kt`: a question about the opening hand, kept with the deck.
 
 use crate::deck::deck_groups::DeckGroups;
+use crate::deck::group_sets::GroupSets;
 use crate::kotlin;
 
 /// `Ask`: what a goal asks of one group.
@@ -120,12 +121,16 @@ pub fn upsert(goals: &[HandGoal], goal: &HandGoal) -> Vec<HandGoal> {
     out
 }
 
-/// `HandGoals.pruned`: `goals` asking nothing of a group that is gone.
+/// `HandGoals.pruned`: `goals` asking nothing of a group that is gone. One of another of the deck's `sets` is not: which set is
+/// in use changes nothing of what was asked (B761).
 #[must_use]
-pub fn pruned(goals: &[HandGoal], groups: &DeckGroups) -> Vec<HandGoal> {
+pub fn pruned(goals: &[HandGoal], groups: &DeckGroups, sets: &GroupSets) -> Vec<HandGoal> {
+    // What the list holds for the set in use is as it was when it was last left: `groups` are its own.
+    let used = &sets.current().id;
+    let waits = |id: &str| sets.sets.iter().any(|set| set.id != *used && set.groups.by_id(id).is_some());
     let mut out = goals.to_vec();
     for goal in &mut out {
-        goal.asks.retain(|(id, _)| id == UNGROUPED || groups.by_id(id).is_some());
+        goal.asks.retain(|(id, _)| id == UNGROUPED || groups.by_id(id).is_some() || waits(id));
     }
     out
 }

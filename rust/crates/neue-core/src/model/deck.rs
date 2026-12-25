@@ -15,7 +15,7 @@ pub struct Deck {
 }
 
 /// `DeckSection`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DeckSection {
     /// The Main Deck.
     Main,

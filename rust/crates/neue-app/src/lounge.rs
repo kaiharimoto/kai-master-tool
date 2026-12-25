@@ -142,7 +142,7 @@ impl Behind for Doorman {
     }
 
     fn heard(&self, guest: u64, message: String) {
-        self.house.heard(guest, message);
+        self.house.heard(guest, &message);
     }
 
     fn gone(&self, guest: u64) {

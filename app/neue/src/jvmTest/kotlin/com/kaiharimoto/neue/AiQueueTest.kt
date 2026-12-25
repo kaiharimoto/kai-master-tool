@@ -124,7 +124,7 @@ class AiQueueTest {
         val model = Gated(listOf({ awaitCancellation() }))
         h.connect(model)
         withContext(Dispatchers.Main) { h.ai.submit("Study the whole format") }
-        until("running") { h.ai.running }
+        until("asked") { h.ai.running && model.requests.size == 1 }
         withContext(Dispatchers.Main) {
             h.ai.submit("first thought")
             h.ai.submit("second thought")
