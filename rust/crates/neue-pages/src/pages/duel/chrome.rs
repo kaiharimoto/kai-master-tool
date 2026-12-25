@@ -34,6 +34,9 @@ use crate::shell::Row;
 /// Three lines of the score's block, two without the mark, dp.
 const SCORE_LINES: f32 = 60.0;
 const SCORE_TWO: f32 = 44.0;
+/// A deck's name under the life points of a table for one: at most so many lines, and so far from what is beside it.
+const DECK_LINES: usize = 3;
+const DECK_EDGE: f32 = 8.0;
 /// A chain well tall enough for a link's name on two lines and its keys under it.
 const CHAIN_ROOMY: f32 = 100.0;
 /// The most links the well writes.
@@ -166,10 +169,25 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         };
         // A shorter block grows past its slot away from the table's middle, so the turn and the phases keep their places.
         let grow = (if mark.is_some() { SCORE_LINES } else { SCORE_TWO } - slot.height).max(0.0);
-        let y = if top { slot.top - grow } else { slot.top };
+        // A table for one has no players to tell apart: what is asked there is which deck this is (B189).
+        let deck = v.duels.deck_at(seat).filter(|_| s.solo);
+        let need = if mark.is_some() { SCORE_LINES } else { SCORE_TWO };
+        let y = match (&deck, top) {
+            // Its name takes what lines it needs: the life points keep their place, and it goes on under them.
+            (Some(_), _) => slot.top + slot.height + grow - need,
+            (None, true) => slot.top - grow,
+            (None, false) => slot.top,
+        };
         let lines = if mark.is_none() && grow == 0.0 { 2 } else { 1 };
         let tone = if s.active == seat { kit.colors.ink } else { kit.colors.quiet };
-        let head = unbounded(kit.nu_text(&words::seat_name(s, seat), Role::Label, tone, Some(lines), TextAlign::Left));
+        let words = |name: &str, lines| kit.nu_text(name, Role::Label, tone, Some(lines), TextAlign::Left);
+        let head = match &deck {
+            Some(deck) => {
+                let room = l.log.map_or(l.width, |log| log.left) - slot.left - DECK_EDGE;
+                unbounded(words(deck, DECK_LINES).outside(vec![Modifier::WidthIn(0, kit.px(room.max(slot.width)))]))
+            }
+            None => unbounded(words(&words::seat_name(s, seat), lines)),
+        };
         let points = unbounded(kit.title(&st.lp.to_string(), false));
         let foot = mark.map(|m| unbounded(kit.label(&m, true)));
         let said: Vec<Node> = if top {
@@ -177,9 +195,13 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         } else {
             [Some(points), foot, Some(head)].into_iter().flatten().collect()
         };
-        let along = Along::At(if top { Bias::START } else { Bias::END });
+        let along = Along::At(if top || deck.is_some() { Bias::START } else { Bias::END });
         let does = if aimed(v.duels, s, seat) { "Attack directly" } else { "Change LP" };
-        let mut outside = vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height + grow))];
+        let tall = match &deck {
+            Some(_) => Modifier::HeightIn(kit.px(need), INFINITY),
+            None => Modifier::Height(kit.px(slot.height + grow)),
+        };
+        let mut outside = vec![Modifier::Width(kit.px(slot.width)), tall];
         // The life points of others' duel are read, never changed.
         if !v.duels.looks_on() {
             outside.push(Modifier::Press(Press::new(format!("{SCORE}{seat}")).caption(does)));
