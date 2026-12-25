@@ -49,6 +49,7 @@ class Device:
         self.place = f"{base}/place"
         self.offset, self.engine, self.proc = 0, None, None
         self.arm = f"{base}/{name}/cut"
+        self.wrote = []  # What a person did here since both last met: (path, what it holds now, or None).
 
     def start(self, engine, now):
         self.engine = engine
@@ -84,6 +85,11 @@ class Device:
                 return said
 
     def do(self, now, what, may_end=False, **more):
+        if what in ("deck", "dropdeck"):
+            self.wrote.append((f"decks/{more['id']}.json", None if what == "dropdeck" else {"name": more["name"], "main": more["cards"]}))
+        elif what in ("web", "dropweb"):
+            web = json.loads(more["text"]) if what == "web" else {"id": more["id"]}
+            self.wrote.append((f"webs/{web['id']}.json", {"name": web["name"]} if what == "web" else None))
         self.proc.stdin.write(json.dumps({"do": what, "now": now + self.offset, **more}) + "\n")
         self.proc.stdin.flush()
         said = self.answer(what)
@@ -108,6 +114,7 @@ class Device:
             return None
 
     def write(self, path, held, now):
+        self.wrote.append((path, held))
         at = self.file(path)
         if held is None:
             os.remove(at)
@@ -261,6 +268,7 @@ class Play:
         self.base = f"{args.folder}/fortnight/{pair}-{seed}{'-cuts' if args.cuts else ''}"
         self.now, self.tokens, self.wrong, self.log = T0, 0, [], []
         self.old, self.after, self.taken = {}, [], set()
+        self.ever, self.checks = set(), 0
         self.echoes, self.lists, self.conflicted = 0, [], 0
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
@@ -622,7 +630,27 @@ class Play:
                 self.fault(f"{d.name} ({d.engine}) has more to say: {counts}")
         if base is not None:
             self.judged(base, before[0], before[1], one, strict)
+        self.kept(one)
         self.after.append(normal(one))
+
+    def kept(self, now):
+        """Asked after every meeting, whatever came between: all there ever was is there, but for what a person deleted; and what
+        one device alone wrote since the last is as it wrote it last. Two may have a file of one's, or a deck of one's and a copy."""
+        gone, writers = set(), {}
+        for d in self.devices:
+            for path, held in d.wrote:
+                gone |= {path} if held is None else set()
+                writers.setdefault(path, {}).setdefault(d.name, []).append(held)
+            d.wrote.clear()
+        for path in sorted((self.ever | set(writers)) - gone - set(now)):
+            self.fault(f"{path} is lost")
+        for path, by in writers.items():
+            if path in now and path not in gone and path not in BY_PATH and path != MARKS:
+                want = [mine[-1] for mine in by.values()] if len(by) == 1 else [held for mine in by.values() for held in mine]
+                self.checks += 1
+                if not any(holds(path, now[path], held) for held in want):
+                    self.fault(f"{path} is not as {' or '.join(by)} wrote it last")
+        self.ever = set(now)
 
     # ---- what may have become of each thing
 
@@ -704,6 +732,14 @@ class Play:
             self.fault(f"{key} in {path} is neither device's")
 
 
+def holds(path, now, wrote):
+    """Whether what is there now is what was written: a file to the byte, a deck or a web in what was changed."""
+    if isinstance(wrote, dict):
+        now = json.loads(now)
+        return all(now.get(key, []) == what for key, what in wrote.items())
+    return now == wrote
+
+
 def within(now, other):
     """Whether two entries are one, where a merge writes out what stood for nothing."""
     if not isinstance(now, dict) or not isinstance(other, dict):
@@ -773,7 +809,7 @@ def main():
             count = totals.setdefault(pair, [0, 0])
             count[0] += max(0, len(play.after) - 1)
             count[1] += len(play.wrong)
-            print(f"seed {seed} {pair}: {max(0, len(play.after) - 1)} rounds, {len(play.wrong)} wrong" + (f", settings sent again {play.echoes} times" if play.echoes else ""), flush=True)
+            print(f"seed {seed} {pair}: {max(0, len(play.after) - 1)} rounds, {play.checks} things written, {len(play.wrong)} wrong" + (f", settings sent again {play.echoes} times" if play.echoes else ""), flush=True)
             for what in play.wrong[:8]:
                 print("   ", what[:400], flush=True)
             if pair != "kk":
