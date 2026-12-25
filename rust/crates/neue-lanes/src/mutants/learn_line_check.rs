@@ -72,7 +72,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-line-check",
         file: CHECK,
-        from: "updated_at: e.updated_at.max(now),\n                ..e.clone()\n            };\n            Applied { book: book.with(&proven)",
+        from: "updated_at: (e.updated_at + 1).max(now),\n                ..e.clone()\n            };\n            Applied { book: book.with(&proven)",
         to: "..e.clone()\n            };\n            Applied { book: book.with(&proven)",
         what: "a proof the other devices never hear of",
     },

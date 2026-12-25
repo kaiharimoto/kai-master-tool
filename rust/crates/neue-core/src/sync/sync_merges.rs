@@ -213,12 +213,11 @@ fn by_id(book: &Playbook) -> HashMap<&str, &Play> {
     book.entries.iter().map(|e| (e.id.as_str(), e)).collect()
 }
 
-/// Of two copies of one entry, the one changed since `base`, or [`pick`]'s where both were. A check gone and no time moved is no
-/// edit: a device of 1.2.5 to 1.2.7 swept it away.
+/// Of two copies of one entry, the one changed since `base`, or [`pick`]'s where both were. No time moved is no edit: an older app
+/// that writes the file drops every field it does not know from every entry, and one of 1.2.5 to 1.2.7 swept checks away.
 fn stands(base: Option<&Play>, e: &Play, other: &Play) -> Play {
     let one = takes_theirs(base, e, other).map(|theirs| if theirs { other } else { e });
-    let swept =
-        |one: &Play| base.is_some_and(|was| one.updated_at == was.updated_at && was.checked() && !one.checked());
+    let swept = |one: &Play| base.is_some_and(|was| one.updated_at == was.updated_at);
     match one {
         Some(one) if !swept(one) => one.clone(),
         _ => pick(e, other),
