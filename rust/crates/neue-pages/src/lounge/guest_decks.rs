@@ -48,6 +48,8 @@ const CHECKS_AFTER: i64 = 400;
 const SHORT: f32 = 200.0;
 /// The box what is found runs on in, there.
 const ACROSS: &str = "scroll:across:found";
+/// The box it stands in where there is room for it.
+const FOUND_BOX: &str = "scroll:found";
 /// A window narrower than this has the search under the deck, in dp.
 const BESIDE: f32 = 760.0;
 const PILES: [&str; 3] = ["Main deck", "Extra deck", "Side deck"];
@@ -307,7 +309,7 @@ impl Decks {
         }
         let side = kit.px((wide * 0.4).clamp(320.0, 520.0));
         let deck = super::guest::scrolled(kit, app, "scroll:editor", deck);
-        let find = super::guest::scrolled(kit, app, "scroll:found", find).outside(vec![Modifier::Width(side)]);
+        let find = super::guest::scrolled(kit, app, FOUND_BOX, find).outside(vec![Modifier::Width(side)]);
         Node::row(0, Bias::START, vec![deck.weighted(1.0, true), find]).with(Modifier::FillMaxSize)
     }
 
@@ -470,8 +472,19 @@ impl Decks {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
+    /// The same as [`Self::takes`], what another search finds shown from its start.
+    pub(super) fn finds(&mut self, app: &mut App, client: &mut Client, input: &Input<'_>) -> bool {
+        let query = |decks: &Self| decks.editing.as_ref().map(|e| e.query.clone());
+        let was = query(self);
+        let took = self.takes(app, client, input);
+        if query(self) != was {
+            app.scrolls.retain(|name, _| name != ACROSS && name != FOUND_BOX);
+        }
+        took
+    }
+
     /// An input, while a field of it has the keys. Whether it was the field's.
-    pub(super) fn takes(&mut self, app: &App, client: &mut Client, input: &Input<'_>) -> bool {
+    fn takes(&mut self, app: &App, client: &mut Client, input: &Input<'_>) -> bool {
         let Some(mut writing) = self.writing.take() else { return false };
         let wrote = writing.takes(input);
         let said = writing.field.text().to_string();

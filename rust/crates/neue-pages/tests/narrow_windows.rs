@@ -245,9 +245,10 @@ fn which_hand_is_asked_about_is_read_over_how_far_the_session_has_come() {
 
 #[test]
 fn what_is_looked_for_to_put_on_a_list_has_room_on_an_upright_tablet() {
-    for letters in [1.0, 1.3] {
+    // At 900 dp the search by itself has its three panes, and one that adds to a list has not the room.
+    for (wide, letters) in [(800, 1.0), (800, 1.3), (900, 1.0)] {
         let mut scene = scene("building", "studio-list");
-        let placed = upright(&mut scene, 800, letters);
+        let placed = upright(&mut scene, wide, letters);
         let field = placed.press_at("studio:query").expect("the search");
         assert!(field[2] - field[0] > 300.0, "letters {letters}: {field:?}");
     }
@@ -296,6 +297,8 @@ fn what_stands_at_the_taskbar_s_right_end_is_never_pushed_off_it() {
             for name in names {
                 let [now, then] = [&small, &large].map(|placed| placed.press_at(name).expect(name));
                 let enough = if *name == "world:ai" { 40.0 } else { then[2] - then[0] - 1.0 };
+                // Saying little, Ai's cell is no wider than what it says: the apps have the rest.
+                assert!(*name != "world:ai" || now[2] - now[0] < 236.0, "{shot}, letters {letters}: {now:?}");
                 assert!(now[2] <= 800.0 && now[2] - now[0] >= enough, "{shot}, letters {letters}: {now:?}, {then:?}");
             }
         }

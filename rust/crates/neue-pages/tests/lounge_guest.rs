@@ -1379,6 +1379,12 @@ fn what_a_search_finds_is_taken_with_the_keyboard_up_on_a_phone_s_side() {
         let at = b.hands.page.whole(name).expect(name);
         assert!(at[3] <= foot && at[3] - at[1] >= 44.0 && at[2] - at[0] >= 60.0, "{name}: {at:?}");
     }
+    // Another search begins at the first of what it finds.
+    b.hands.app.scrolls.insert("scroll:across:found".into(), 300.0);
+    b.hands.lay_out();
+    assert_eq!(b.hands.app.scrolled("scroll:across:found"), 300);
+    b.types(" ");
+    assert_eq!(b.hands.app.scrolled("scroll:across:found"), 0);
     b.click("decks:take:0");
     b.hands.app.ime = 0;
     b.hands.lay_out();

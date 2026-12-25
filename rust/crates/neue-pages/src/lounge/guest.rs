@@ -860,7 +860,7 @@ impl Page for GuestPage {
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let took = Self::with(app, |guest, app, client| {
-            guest.takes(&input) || guest.decks.takes(app, client, &input) || guest.lobby.takes(client, &input)
+            guest.takes(&input) || guest.decks.finds(app, client, &input) || guest.lobby.takes(client, &input)
         });
         if took {
             return Outcome::done();
