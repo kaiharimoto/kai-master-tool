@@ -492,6 +492,10 @@ impl Routed {
 const GUIDE_MOVED: &str = "A guide changed while syncing. Your edits are safe. Sync again to include them.";
 
 impl SyncLocal for Items<'_> {
+    fn app(&self) -> Option<&str> {
+        Some(&self.version)
+    }
+
     fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
         let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
         let mut all = self.everything()?;

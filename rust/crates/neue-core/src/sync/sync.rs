@@ -81,6 +81,9 @@ kotlinx_class! {
         "items" => pub items: Map<String, Version> = Map::default(),
         /// The shape's version.
         "format" => pub format: i32 = FORMAT,
+        /// Which version of the app wrote it. Rust's own: the Kotlin app passes over it and writes none, so a list without one is
+        /// that app's.
+        "app" => pub app: Option<String> = None,
     }
 }
 
@@ -236,6 +239,11 @@ pub trait SyncStore {
 
 /// `SyncLocal`: this device's side of a sync.
 pub trait SyncLocal {
+    /// Which version of the app this is, for the other devices to show; none where nobody is told.
+    fn app(&self) -> Option<&str> {
+        None
+    }
+
     /// `snapshot()`: every item this device holds, by path.
     ///
     /// # Errors
@@ -425,6 +433,17 @@ pub fn latest(manifests: &[Manifest]) -> HashMap<String, Version> {
     out
 }
 
+/// Another device, as its own list tells of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Runs {
+    /// Its name.
+    pub name: String,
+    /// Which version of the app wrote the list; none for the Kotlin app, which does not say.
+    pub app: Option<String>,
+    /// When the list last changed.
+    pub at: i64,
+}
+
 /// `SyncReport`: what one sync did, for the line under Sync now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SyncReport {
@@ -446,6 +465,8 @@ pub struct SyncReport {
     pub at: i64,
     /// The other devices that have synced, by name.
     pub devices: Vec<String>,
+    /// What each of them runs, a device named once.
+    pub runs: Vec<Runs>,
     /// The originals kept of a guide two edits met in.
     pub recoveries: Vec<String>,
     /// The other devices that hold the agreed book, marks and suggestions, by the book's path.

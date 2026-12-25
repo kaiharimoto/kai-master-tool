@@ -547,8 +547,14 @@ fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
         let mut pair = Pair::new();
         // As the app itself after the switch: a preview touches no place of Kotlin's.
         pair.desk.switched = true;
-        let list =
-            Manifest { device: id.into(), name: "Tablet".into(), at: now(), items: Map::default(), format: FORMAT };
+        let list = Manifest {
+            device: id.into(),
+            name: "Tablet".into(),
+            at: now(),
+            items: Map::default(),
+            format: FORMAT,
+            app: None,
+        };
         let place = pair.place();
         let whole = encode(&list).expect("words");
         place.write(&format!("devices/{id}.json"), whole.as_bytes()).expect("sent");
@@ -921,7 +927,8 @@ fn newer(pair: &Pair, items: &[(&str, &str)]) {
         Version { hash, at: now(), device: "rs-newer".into(), deleted: false, guide: None }
     };
     let held = items.iter().map(|(path, text)| ((*path).to_string(), version(text))).collect();
-    let manifest = Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1 };
+    let manifest =
+        Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1, app: None };
     place.write("devices/rs-newer.json", encode(&manifest).expect("words").as_bytes()).expect("sent");
 }
 
@@ -937,6 +944,68 @@ fn said(pair: &Pair, path: &str) -> HashMap<String, Option<String>> {
         held.map(|held| (m.device, held))
     };
     names.iter().filter_map(of).collect()
+}
+
+/// Kotlin's list says no version and this app's does, so the line under Sync now tells which device still runs the older app.
+#[test]
+fn the_page_says_what_every_other_device_runs() {
+    use neue_core::kotlinx::Map;
+    use neue_core::sync::sync::{FORMAT, Manifest, encode};
+    let mut pair = Pair::new();
+    // As the apps themselves after the switch: a preview touches no place of Kotlin's.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    let place = pair.place();
+    let list = |id: &str, name: &str, at: i64, app: Option<&str>| {
+        let app = app.map(str::to_string);
+        let list = Manifest { device: id.into(), name: name.into(), at, items: Map::default(), format: FORMAT, app };
+        encode(&list).expect("words")
+    };
+    // 3 December 2026, 12:00 UTC; and a day of the year before.
+    let (then, long_ago) = (1_796_299_200_000, 1_764_763_200_000);
+    let kotlin = list("dkotlin0001", "Old phone", then, None);
+    assert!(!kotlin.contains("app"), "as the Kotlin app writes it: {kotlin}");
+    place.write("devices/dkotlin0001.json", kotlin.as_bytes()).expect("sent");
+    // An older list of the same device a folder's program left, and one that names no version but something else.
+    place
+        .write("devices/dkotlin0001 (1).json", list("dkotlin0001", "Its old name", long_ago, None).as_bytes())
+        .expect("left");
+    let strange = list("dstrange001", "Shelf", long_ago, Some("press here\nto win"));
+    place.write("devices/dstrange001.json", strange.as_bytes()).expect("sent");
+    pair.settle();
+    let line = |device: &Device| {
+        let done = pair_sync(device, &place);
+        super::centre::describe(&device.app.borrow(), &done)
+    };
+    let said = line(&pair.desk);
+    let end = format!(
+        "With Old phone (the older app, last changed 3 Dec), Shelf (the older app, last changed 3 Dec 2025), {} ({}).",
+        pair.phone.name, pair.phone.version
+    );
+    let others = |line: &str| {
+        let list = line.split_once(" With ").expect("others").1.trim_end_matches('.').to_string();
+        let mut all: Vec<String> = list.split("), ").map(|one| one.trim_end_matches(')').to_string()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(others(&said), others(&format!(" {end}")), "{said}");
+    // Brought up to date, it says so though nothing else changed, once.
+    pair.phone.version = "9.9.9".into();
+    pair_sync(&pair.phone, &place);
+    let was = place.read("devices/dkotlin0001.json").expect("read");
+    let said = line(&pair.desk);
+    assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
+    let stamp = |place: &FolderPlace| {
+        let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");
+        place.list("devices").expect("listed").iter().map(of).collect::<Vec<_>>()
+    };
+    let before = stamp(&place);
+    pair_sync(&pair.phone, &place);
+    assert_eq!(stamp(&place), before, "the list is written once and not at every sync");
+}
+
+fn pair_sync(device: &Device, place: &FolderPlace) -> SyncReport {
+    device.sync(place).expect("synced")
 }
 
 #[test]
