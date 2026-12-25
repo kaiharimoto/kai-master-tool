@@ -261,3 +261,34 @@ The build grew by about 3 GB.
 The whole list went to r713, whose pages they are.
 
 No. 112 as it was built is `docs/rust/handoff/cover-between-turns.patch`; its first lines say what it applies to and what it leaves out.
+
+# The second stranger: something new that is stored (25 December)
+
+**What was built**, by the pages as r713 had mended them (`fd1f80543`): the stored half of no. 80, the decisions of a guide's review that later
+ones took the place of. A setting, `reviewHistory` (20; 0 to 100), which syncs and which Ai can set; the history itself, a key of
+`guides/<deck>.notes.json`; seven tests; two old documents; three questions of our own in two lanes. No page, no CSV, no errata. It is
+`docs/rust/handoff/review-history.patch`. **Every kept answer agreed at the end**, with no Kotlin in the tree.
+
+| Step | Took |
+| --- | --- |
+| The script, and reading the code (the pages were known) | 1 and 1 min |
+| `--words` of `stored-docs`, with its build | 9 min |
+| Tests that failed, then the stored half | 3 min |
+| Where it is saved, the old documents, six test files | 4 min |
+| The whole of `parity`: refused after a build of 9 min; then 1 min with four lanes differing | 10 min |
+| `--write` of six lanes | seconds |
+| `tools`, twice, and its answers | 7 min |
+| `coverage`, `stale`, `rest_law`; clippy over the workspace | 1 and 3 min |
+| The whole of `parity` again, agreeing | 7 min |
+
+**Where somebody could have been hurt**
+
+- **"An older build skips what it does not know" is not true of everything.** A decision of a review is read strictly: a field put into one makes
+  every older build take that decision for one it cannot read. The pages would have led me to put it there; a comment in the reader stopped me.
+  By a search, not studied, two more readers are strict: `ai/swarm/swarm_book.rs` and the remote's `LAST_MINUTES` in `neue-ai/src/remote/desk.rs`.
+- **What an older build's sync makes of a new key** is not said. It joins objects key by key, and of two lists that both changed takes one whole.
+  So the history is an object by passage and by time, and two devices' decisions both stay, whichever build joins them.
+- **No page says how to try a new document on an older build.** `xtask kept` asks the other way round. Mine is held by the reader, which did not change.
+
+**The kept answers with no Kotlin**: they can be changed, by the page alone, but for one thing. A question written into a lane's file by hand
+makes the whole run refuse at its start, since the manifest no longer fits; `--write --lane` of that lane first puts it right.
