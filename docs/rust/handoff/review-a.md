@@ -34,6 +34,8 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 
 Read on 25 December, each with the lead's answer sent:
 
+- **rust-work/r67b-apps** at `1166ea7fd`, Back on Android in both apps (B1158, B1182): yes by reading, on a green emulator run. Mended on the way:
+  the last Back ended the Rust app's activity, and Android 16's Back keys were all spent. For Kotlin: `aa533a2de` with `ae4252858`.
 - **release-prep/installs** at `c08e5255a`, the crash copy (B996) in both apps: yes, after one fault was mended (a deck Auto save had just
   written was copied by the next crash, in Rust). A second crash takes the first copy's place in the offer; both files stay.
 - **r76b** `a66bfcf98`, `e8a210603`: yes. The note as the app opens cannot come to somebody with nothing newer: 1,129 stored texts and every
