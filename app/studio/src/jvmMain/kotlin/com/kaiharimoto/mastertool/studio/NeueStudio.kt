@@ -120,6 +120,7 @@ import com.kaiharimoto.neue.ai.previewVoice
 import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.art.ArtCropping
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.duel.TableNet
 import com.kaiharimoto.neue.duel.Replay
 import com.kaiharimoto.neue.duel.dice.DiceCarry
 import com.kaiharimoto.neue.duel.dice.RESTING
@@ -2798,6 +2799,7 @@ private var studioDrills: List<Judged>? = null
 
 /** The duel as the guest's seat is sent it over the network, its own view only (`--duel-net=guest`); [peer] is who hosts it. */
 private fun studioGuest(h: NeueHolders, peer: String) {
+    studioLinked(h)
     val g = h.duel.game!!
     val u = DuelHost.update(g, 1, 0, g.header.seed, h.duel.catalog)
     h.duel.role = Duels.NetRole.GUEST
@@ -2809,6 +2811,13 @@ private fun studioGuest(h: NeueHolders, peer: String) {
     h.duel.bottom = 1
 }
 
+/** The other device is there, as far as the table's words go: with no network under it the peer would read as gone. */
+private fun studioLinked(h: NeueHolders) {
+    h.duel.network = object : TableNet by h.duel.network {
+        override val linked: Boolean get() = true
+    }
+}
+
 /** A table of two devices with no network under it (`--duel-net`): what its row and New duel say of it. */
 private fun studioNet(h: NeueHolders, how: String, peer: String) {
     if (how == "guest") return studioGuest(h, peer)
@@ -2818,6 +2827,7 @@ private fun studioNet(h: NeueHolders, how: String, peer: String) {
         "host" -> { d.netCode = "K7Q2-M9XA-3FBCP"; d.netStatus = "Waiting for someone to join"; d.setupOpen = true }
         "join" -> { d.netStatus = "Joining\u2026"; d.setupOpen = true }
         else -> {
+            studioLinked(h)
             d.peer = peer
             d.netStatus = "Playing $peer over the network"
             val g = d.game!!
