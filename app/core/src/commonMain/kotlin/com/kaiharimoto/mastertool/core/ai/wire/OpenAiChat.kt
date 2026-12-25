@@ -444,7 +444,7 @@ class OpenAiChatBackend(
             endpoint.headers.forEach { (k, v) -> header(k, v) }
         }
         val text = response.bodyAsText()
-        if (!response.status.isSuccess()) error(OpenAiWire.errorMessage(response.status.value, text))
+        if (!response.status.isSuccess()) throw NoList(response.status.value, OpenAiWire.errorMessage(response.status.value, text))
         OpenAiWire.modelIds(text)
     }
 

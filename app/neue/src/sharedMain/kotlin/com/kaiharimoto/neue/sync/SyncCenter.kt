@@ -389,13 +389,14 @@ class SyncCenter(private val h: NeueHolders) {
             val store = WebDavStore(http, url, user, password)
             val failed = runCatching { store.test() }.exceptionOrNull()
             withContext(Dispatchers.Main) {
-                if (failed == null) {
-                    SecretStore.put(WEBDAV_KEY, password)
+                // A password that cannot be kept is no server set up: the place before it goes on (B1012).
+                val why = if (failed != null) failed.message ?: "The server could not be reached." else SecretStore.keep(WEBDAV_KEY, password)
+                if (why == null) {
                     update { it.copy(service = SyncPrefs.WEBDAV, webdavUrl = url.trim(), webdavUser = user.trim()) }
                     problem = null
                     syncNow()
                 }
-                done(failed?.let { it.message ?: "The server could not be reached." })
+                done(why)
             }
         }
     }
@@ -445,7 +446,7 @@ class SyncCenter(private val h: NeueHolders) {
                 val code = CloudSignIn.codeFrom(query, state).getOrThrow()
                 val t = CloudSignIn.exchange(http, cloud, code, verifier, h.deps.now())
                 val account = CloudSignIn.account(http, cloud, t.access)
-                SecretStore.put(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), t.copy(account = account)))
+                SecretStore.keep(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), t.copy(account = account)))?.let { throw SyncException(it) }
                 withContext(Dispatchers.Main) { update { it.copy(service = cloud.id, account = account) } }
                 problem = null
                 syncNow()

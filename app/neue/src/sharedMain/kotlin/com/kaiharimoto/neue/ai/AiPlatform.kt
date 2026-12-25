@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.mcp.McpReply
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import java.io.File
@@ -15,10 +16,20 @@ import java.io.File
 expect object SecretStore {
     fun get(key: String): String?
     fun put(key: String, value: String)
+
+    /** [put], for whoever says that it is kept: null once it is, else why not in words, with nothing said elsewhere ([unkept]). */
+    fun keep(key: String, value: String): String?
     fun remove(key: String)
 
     /** Every value kept: none may stand in what the app writes down or shows ([Withheld]). None when they cannot be read. */
     fun values(): Collection<String>
+}
+
+/** Why a key was not kept, for the person: the reason itself goes to the log, as it may name a folder of theirs. */
+internal fun unkept(why: Throwable): String {
+    DiagnosticLog.event("a key was not kept: ${DiagnosticLog.fault(why)}")
+    val unread = why.message.orEmpty().startsWith("The keys file could not be read")
+    return if (unread) "The keys file could not be read. Nothing was written over it." else "The keys file could not be written."
 }
 
 /** A finished command: its exit code and what it printed. */

@@ -67,7 +67,7 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
             Field(passcode, { passcode = it.take(128); passcodeSaid = null }, Modifier.widthIn(min = 160.dp, max = 240.dp),
                 placeholder = if (lounge.hasPasscode) "Set · type to change" else "None yet", secret = true, dense = true, onSubmit = set)
             Action("Save", set, enabled = passcode.isNotEmpty(), reason = "Type a passcode first")
-            passcodeSaid?.let { Words(it, quiet = true) }
+            passcodeSaid?.takeIf { !lounge.passcodeUnkept }?.let { Words(it, quiet = true) }
         }
     }
 
