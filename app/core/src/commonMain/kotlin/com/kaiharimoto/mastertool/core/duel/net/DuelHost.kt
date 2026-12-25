@@ -126,7 +126,8 @@ object DuelHost {
         fun take(ref: Int) {
             val (of, i) = DuelMirror.nameOf(ref) ?: return
             if (deck == null || problem != null || ref in named) return
-            val code = deck.getOrNull(i)?.takeIf { of == seat }
+            // Before the roll is decided a Deck answers nothing, as it tells nothing: what is missing would be the hand.
+            val code = deck.getOrNull(i)?.takeIf { of == seat && !s.beforeTurnOne }
             val held = s.seats.getOrNull(seat)?.deck.orEmpty().filter { it !in named.values && s.cards.getValue(it).code == code }
             val copy = held.minWithOrNull(compareBy({ !s.seen[it].isNullOrEmpty() }, { it }))
             if (copy == null) problem = NOT_THERE else named[ref] = copy
