@@ -16,6 +16,7 @@ use skia_safe::textlayout::TextAlign;
 use super::Studies;
 use crate::ai::context::labelled;
 use crate::ai::lazy::Lazy;
+use crate::shell::choosing::{self, Choice};
 use crate::shell::{After, App, Dialog};
 use crate::study::monitor::{Monitor, Seen, Written};
 
@@ -87,6 +88,7 @@ fn reading(kit: &Kit, app: &App, m: &Monitor, beside: Option<&(Image, String)>) 
         Modifier::Named(READING.into()),
         Modifier::VerticalScrolled(kit.px(crate::builder::SCROLL_REACH), app.scrolled(READING)),
         Modifier::Padding(0, kit.px(6.0), 0, 0),
+        choosing::chooses(kit, app, format!("{READING}:words:{}", r.at)),
     ]);
     pane(over, text)
 }
@@ -113,23 +115,23 @@ fn picture(kit: &Kit, image: &Image, caption: &str) -> Node {
     })
 }
 
-fn writing(kit: &Kit, m: &Monitor, list: &Rc<Lazy>) -> Node {
+fn writing(kit: &Kit, app: &App, m: &Monitor, list: &Rc<Lazy>) -> Node {
     let over = vec![kit.label("Writing", false)];
     if m.written.is_empty() {
         let none = "Nothing written yet. Notes, playbook entries and the guide appear here as they are written.";
         return pane(over, kit.words(none, false, true));
     }
-    let (kit, list, all) = (kit.clone(), Rc::clone(list), m.written.clone());
+    let (kit, list, all, chosen) = (kit.clone(), Rc::clone(list), m.written.clone(), app.builder.chosen.clone());
     let under = Node::build((Bias::START, Bias::START), move |within| {
         let between = kit.px(tokens().grid.line as f32);
         let size = (within.max_width, within.max_height);
-        list.fitted((&kit, WRITING), size, (all.len(), between), |i| one(&kit, &all[i]))
+        list.fitted((&kit, WRITING), size, (all.len(), between), |i| one(&kit, chosen.as_ref(), &all[i]))
     });
     pane(over, under)
 }
 
 /// Something written: what it is over its words.
-fn one(kit: &Kit, w: &Written) -> Node {
+fn one(kit: &Kit, chosen: Option<&Choice>, w: &Written) -> Node {
     let from = &w.place;
     let label = match w.kind.as_str() {
         "notes" => format!("Notes \u{b7} {from}"),
@@ -142,7 +144,8 @@ fn one(kit: &Kit, w: &Written) -> Node {
     if !kotlin::is_blank(&w.title) {
         parts.push(title(kit, &w.title));
     }
-    parts.push(kit.words(&w.text, false, false));
+    let name = format!("{WRITING}:words:{}:{}:{}", w.at, w.place, w.title);
+    parts.push(kit.words(&w.text, false, false).outside(vec![choosing::chooses_of(kit, chosen, name)]));
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
 }
 
@@ -174,7 +177,7 @@ impl Dialog for Watched {
             self.list.to(m.written.len().saturating_sub(1));
         }
         self.followed.set((self.followed.get().0, m.turned.1));
-        let (left, right) = (reading(kit, app, m, drawn(m, &self.picture).as_ref()), writing(kit, m, &self.list));
+        let (left, right) = (reading(kit, app, m, drawn(m, &self.picture).as_ref()), writing(kit, app, m, &self.list));
         let most = |pane: Node, dp| pane.outside(vec![Modifier::HeightIn(0, kit.px(dp))]);
         let panes = if room >= kit.px(720.0) {
             let sides = vec![left.weighted(1.0, true), right.weighted(1.0, true)];

@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 18:25 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 24 December at 23:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
@@ -24,6 +24,16 @@ out of reach; the image `emscripten/emsdk:4.0.23` on Docker's registry holds it 
 
 **`usability/first-deck`** at `14b7a9319`: read in both apps, no fault. It waits for the end of the rewrite; the lead has what its
 merge must mind.
+
+**r64b-studying**: `39f7bb6b6` yes. `110433e9a` (input methods) not yet: a word begun in one field ends in the next one that has the
+keys. Its builder (session_01Sk61mPrgGJ64LtPkd3Pfbu) has how to see it.
+
+**r76b**: `307b130d4` yes (no phone timed). `da2b260ee`, Chessy's small copies, is being read.
+
+**Ai's writing tools** were given every small mistake at once: 3,887 tried, 3,258 noticed, 498 past, 131 never reached. Most of the 498
+are words and limits. Those that could lose something of the person's are held now by `tests/tools_keep.rs` and the tests in
+`src/tools/files.rs`. Not held, since no test can come between: a guide or its suggestions changed by another while a tool writes, and
+the deck changed while a lesson is kept.
 
 **The tests of merged pages**, `review/a-tests`: `tools/mistakes/pages.py` (its README has how). The lead has all of it up to
 `5dd93ae26`; `e75d8983d` adds five for the guide's reader.

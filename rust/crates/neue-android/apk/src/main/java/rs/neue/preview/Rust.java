@@ -66,6 +66,9 @@ final class Rust {
      */
     static native String scanOffer(String text);
 
+    /** The words of a deck file, whichever encoding it was saved in ({@code DeckFile.text}). */
+    static native String words(byte[] bytes);
+
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
 
@@ -111,11 +114,20 @@ final class Rust {
     /** Whether the person removed the system's animations ({@code ANIMATOR_DURATION_SCALE} of nought). */
     static native void still(boolean still);
 
+    /** Android wants memory back, by {@code ComponentCallbacks2}'s level. */
+    static native void trim(int level);
+
     /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
     static native void reading(boolean on);
 
+    /** The device is on a network, another than before or the first. */
+    static native void network();
+
+    /** How large the display is, in pixels: the most a window may have, and its panel as it is held; and its dots an inch. */
+    static native void size(int wide, int tall, int panelWide, int panelTall, int dpi);
+
     /** How the screen may turn before the settings are read ({@code applyOrientation(null)}): the device's own way. */
-    static native String firstWay(float smallestWidthDp);
+    static native String firstWay();
 
     /** The sensors listen anew ({@link Tilt}). */
     static native void tiltBegins();

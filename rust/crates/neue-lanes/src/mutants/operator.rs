@@ -348,9 +348,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-inbox",
         file: INBOX,
-        from: "self.kept.front().is_some_and(|m| cursor < m.id.wrapping_sub(1))",
-        to: "self.kept.front().is_some_and(|m| cursor < m.id)",
-        what: "a message just before the oldest taken for one missed",
+        from: "is_ok_and(|kept| kept < self.newest.wrapping_sub(cursor))",
+        to: "is_ok_and(|kept| kept <= self.newest.wrapping_sub(cursor))",
+        what: "messages said to be let go when every one is kept",
     },
     Mutant {
         lane: "operator-inbox",

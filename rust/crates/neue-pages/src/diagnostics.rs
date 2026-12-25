@@ -6,7 +6,9 @@ use neue_core::ai::trace::run_trace::{self, RunTrace};
 use neue_core::kotlin;
 use neue_core::stored::generated::AiPrefs;
 use neue_store::diagnostics as store;
+use neue_store::secrets::Secrets;
 
+use crate::ai::AiState;
 use crate::library;
 use crate::menus::Ask;
 use crate::shell::{App, Held};
@@ -54,9 +56,12 @@ pub fn save(app: &mut App) {
         ai: app.settings().ai.clone(),
     };
     let name = format!("neue-diagnostics-{}.zip", minute(here).replace(' ', "-").replace(':', ""));
+    // Every key the app keeps is withheld from the file: with none of them at hand there is no store of them.
+    let kept = app.with(|ai: &mut AiState, _| ai.secrets.clone());
     let begun = Work::begin("the diagnostics file", app.waker.clone(), move |_, tell| {
+        let secrets = kept.as_ref().map(Secrets::values).unwrap_or_default();
         let about = page.about(&store::runs(&folder));
-        tell.say((name, store::zip(&folder, &about, &store::scrub(&folder))));
+        tell.say((name, store::zip(&folder, &about, &store::scrub(&folder), &secrets)));
     });
     match begun {
         Ok(work) => app.with(|diagnostics: &mut Diagnostics, _| diagnostics.work = Some(work)),

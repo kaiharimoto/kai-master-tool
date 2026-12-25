@@ -13,12 +13,13 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
+use neue_profile::names_settled;
 use rusqlite::Connection;
 
 use crate::check::{DATABASE, Snapshot};
@@ -222,9 +223,9 @@ fn full(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::FileTooLarge)
 }
 
-/// `from` copied to `to`, its folder made. A database is on the disk before this answers; thousands of small files each waited
-/// for would take minutes, and one that a power cut takes is told by [`SUMS`]. The copy keeps the time it was last changed, by
-/// which sync tells the newer of two, and may be written whether or not the first may.
+/// `from` copied to `to`, its folder made. It is not waited for: thousands of files are, many at once, by [`settled`], before anything
+/// counts on them. The copy keeps the time it was last changed, by which sync tells the newer of two, and may be written whether or
+/// not the first may.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder)?;
@@ -240,7 +241,7 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
         written.set_modified(changed)?;
         moment();
     }
-    if from.to_string_lossy().contains(DATABASE) { written.sync_all() } else { Ok(()) }
+    Ok(())
 }
 
 /// `path` made one that its owner may write.
@@ -267,21 +268,56 @@ fn put_over(new: &Path, to: &Path) -> io::Result<()> {
         writable(to)?;
     }
     fs::rename(new, to)?;
+    names_settled(to)?;
     moment();
     Ok(())
 }
 
-/// `files` on the disk, and the folders they lie in, where a system lets a folder be waited for.
-fn settled<'a>(files: impl Iterator<Item = &'a PathBuf>) -> io::Result<()> {
-    let mut folders = std::collections::BTreeSet::new();
-    for file in files {
-        fs::File::options().write(true).open(file)?.sync_all()?;
-        folders.extend(file.parent());
-    }
+/// How many files are waited for at once: a disk takes many together in little more time than one.
+const AT_ONCE: usize = 16;
+
+/// How long the first start waits for the person's files in the copy, with no window yet. A slow disk with many could take longer than
+/// the 120 seconds after which the operator's update puts the old app back, at every try. By then the system has written most of what
+/// it was given by itself; the library and the sums are waited for whatever it takes.
+const WAITS: Duration = Duration::from_secs(45);
+
+/// `files` on the disk, with every folder on the way to each from `within`, that one too, where a system lets a folder be waited for.
+/// Without the folders a power cut leaves a file with no name, and without the files a name with nothing in it.
+fn settled(within: &Path, files: &[&Path]) -> io::Result<()> {
+    settled_by(within, files, None)
+}
+
+/// [`settled`], which waits for no more files once it is `until`.
+fn settled_by(within: &Path, files: &[&Path], until: Option<Instant>) -> io::Result<()> {
+    let late = || until.is_some_and(|until| Instant::now() >= until);
+    std::thread::scope(|scope| {
+        let some = files.chunks(files.len().div_ceil(AT_ONCE).max(1)).map(|some| {
+            scope.spawn(|| {
+                some.iter()
+                    .take_while(|_| !late())
+                    .try_for_each(|file| fs::File::options().write(true).open(file).and_then(|file| file.sync_all()))
+            })
+        });
+        let all: Vec<_> = some.collect();
+        all.into_iter()
+            .try_for_each(|one| one.join().unwrap_or_else(|_| Err(io::Error::other("a file was not waited for"))))
+    })?;
     #[cfg(unix)]
-    for folder in folders {
-        fs::File::open(folder)?.sync_all()?;
+    {
+        let mut folders = std::collections::BTreeSet::new();
+        for file in files {
+            // Android's library lies in a folder beside this one.
+            let inside = file.starts_with(within);
+            let up = file.ancestors().skip(1);
+            folders.extend(up.take_while(|folder| inside && folder.starts_with(within)));
+            folders.extend(file.parent());
+        }
+        for folder in folders {
+            neue_profile::folder_settled(folder)?;
+        }
     }
+    #[cfg(not(unix))]
+    let _ = within;
     Ok(())
 }
 
@@ -417,7 +453,9 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str) -> Result<Copied, Stops> {
         let mut next = 2;
         while folder.join(&place).try_exists().map_err(said)? {
             let there = folder.join(&place);
-            if read(&there.join(DATABASE)).is_ok_and(|kept| kept == (version, everything.clone()))
+            // One whose sums are gone would not go back, whatever else is in it.
+            if fs::read_to_string(there.join(SUMS)).ok() == sums(&there).ok()
+                && read(&there.join(DATABASE)).is_ok_and(|kept| kept == (version, everything.clone()))
                 && same_files(&there.join(FILES), &part.join(FILES)).unwrap_or(false)
             {
                 fs::remove_dir_all(&part).map_err(said)?;
@@ -427,9 +465,12 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str) -> Result<Copied, Stops> {
             place = format!("{KEPT}{from}-{next}");
             next += 1;
         }
-        sum_up(&part)?;
+        // All of it is on the disk before it has the name of a whole copy, and the name before anybody goes by it: once this app has been
+        // here, no start after this one makes another.
+        sum_up(folder, &part)?;
         moment();
         fs::rename(&part, folder.join(&place)).map_err(said)?;
+        names_settled(&part).map_err(said)?;
         moment();
         Ok(Copied { place, version, held: everything, files, links })
     });
@@ -454,10 +495,17 @@ fn sums(kept: &Path) -> Result<String, Stops> {
     Ok(out)
 }
 
-/// [`SUMS`] written, and on the disk.
-fn sum_up(kept: &Path) -> Result<(), Stops> {
+/// [`SUMS`] written of the copy at `kept` in `folder`, and everything in it on the disk.
+fn sum_up(folder: &Path, kept: &Path) -> Result<(), Stops> {
     let file = kept.join(SUMS);
-    let written = fs::write(&file, sums(kept)?).and_then(|()| settled(std::iter::once(&file)));
+    let mut all = Vec::new();
+    if kept.join(FILES).exists() {
+        all.extend(files_in(&kept.join(FILES))?.iter().map(|path| kept.join(FILES).join(path)));
+    }
+    let all: Vec<&Path> = all.iter().map(PathBuf::as_path).collect();
+    let written = fs::write(&file, sums(kept)?)
+        .and_then(|()| settled_by(folder, &all, Some(Instant::now() + WAITS)))
+        .and_then(|()| settled(folder, &[&kept.join(DATABASE), &file]));
     written.map_err(|error| if full(&error) { Stops::NoRoom(0) } else { refused(kept, &file, &error) })
 }
 
@@ -593,7 +641,11 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str) -> Result<Back, Stops> 
     let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
     let ready = all(folder, &new)
         .and_then(|()| new.iter().zip(&puts).try_for_each(|((_, new), (_, to))| paused(folder, to, new)))
-        .and_then(|()| settled(new.iter().map(|(_, new)| new)).map_err(|error| refused(folder, folder, &error)));
+        // The library's folder with them: a journal that was removed, and whose removal is lost, would be played into the library put there.
+        .and_then(|()| {
+            let waited = settled(folder, &paths(&new)).and_then(|()| names_settled(&database));
+            waited.map_err(|error| refused(folder, folder, &error))
+        });
     let clear = || {
         for (_, new) in &new {
             let _ = fs::remove_file(new);
@@ -604,7 +656,7 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str) -> Result<Back, Stops> 
         return Err(why);
     }
     for path in out.iter().rev() {
-        if let Err(error) = fs::remove_file(path) {
+        if let Err(error) = fs::remove_file(path).and_then(|()| names_settled(path)) {
             let why = refused(folder, path, &error);
             let undone = undo(home, aside.as_deref(), &[], &stood);
             clear();
@@ -618,6 +670,7 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str) -> Result<Back, Stops> 
                 // A log left beside another database is read into it, so it goes first. It is among what was set aside.
                 for path in lies_beside.iter().filter(|path| path.exists()) {
                     fs::remove_file(path)?;
+                    names_settled(path)?;
                     moment();
                 }
             }
@@ -633,10 +686,14 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str) -> Result<Back, Stops> 
             });
         }
     }
-    let put: Vec<_> = puts.iter().map(|(_, to)| to.clone()).collect();
-    settled(put.iter()).map_err(|error| Stops::Midway(error.to_string()))?;
+    settled(folder, &paths(&puts)).map_err(|error| Stops::Midway(error.to_string()))?;
     let since = files_in(folder)?.iter().filter(|file| files.binary_search(file).is_err()).count();
     Ok(Back { put: puts.len(), aside, since })
+}
+
+/// Where each of `pairs` goes.
+fn paths(pairs: &[(PathBuf, PathBuf)]) -> Vec<&Path> {
+    pairs.iter().map(|(_, to)| to.as_path()).collect()
 }
 
 /// Where `to` is a Heavy Swarm campaign's log, `new`, which is to take its place, given a line that pauses it (`SwarmFiles.
@@ -675,8 +732,8 @@ fn set_aside(home: Home<'_>, stood: &[PathBuf]) -> Result<String, Stops> {
     let inside = |path: &PathBuf| part.join(home.name(path));
     let copies: Vec<_> = stood.iter().map(|path| (path.clone(), inside(path))).collect();
     let moved = all(folder, &copies)
-        .and_then(|()| settled(copies.iter().map(|(_, to)| to)).map_err(said))
-        .and_then(|()| fs::rename(&part, folder.join(&name)).map_err(said));
+        .and_then(|()| settled(folder, &paths(&copies)).map_err(said))
+        .and_then(|()| fs::rename(&part, folder.join(&name)).and_then(|()| names_settled(&part)).map_err(said));
     moment();
     moved.map(|()| name).inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
@@ -705,6 +762,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
         }
         let new = beside(path, ".putting");
         copy(&from, &new)?;
+        settled(folder, &[&new])?;
         put_over(&new, path)?;
     }
     Ok(())

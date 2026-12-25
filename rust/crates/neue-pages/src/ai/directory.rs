@@ -50,7 +50,7 @@ const SESSIONS: &str = "ai/sessions";
 const PAUSE: u64 = 140;
 
 /// The file a conversation is kept in.
-fn file(id: &str) -> String {
+pub(super) fn file(id: &str) -> String {
     format!("{SESSIONS}/{}.json", ai_memory::safe_id(id))
 }
 

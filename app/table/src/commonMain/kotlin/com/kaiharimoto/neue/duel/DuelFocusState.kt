@@ -23,6 +23,8 @@ class DuelFocusState(private val d: Duels) {
     var lastInput by mutableStateOf(Duels.Input.POINTER)
     /** A card picked up by the keys (Shift Enter), put down where Enter is pressed next. */
     var picked by mutableStateOf<Int?>(null)
+    /** The person was shown its face as they picked it up: a card of their own open Deck, which may be shut since. */
+    var pickedShown = false
     /** The verb highlighted in the verb strip opened by Enter; null while the strip is the pointer's (or shut). */
     var verbCursor by mutableStateOf<Int?>(null)
     /** The table as last drawn (set by `DuelTable`): the focus's grid is read off its shape. */

@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::exam::author_exam;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
@@ -14,6 +15,7 @@ use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_core::operator::{operator_log, operator_prefs_view, unattended};
 use neue_host::Host;
+use neue_pages::ai::hands;
 use neue_pages::lounge;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Waker};
@@ -34,7 +36,7 @@ const ENDS: Duration = Duration::from_mins(1);
 type Does = Box<dyn FnOnce(&mut Host) + Send>;
 
 enum Question {
-    Live(SyncSender<String>),
+    Live(Runs, SyncSender<String>),
     Prefs(SyncSender<String>),
     Shot(bool, Option<ShotBox>, SyncSender<Result<Shot, String>>),
     Tree(bool, SyncSender<Result<SightNode, String>>),
@@ -100,8 +102,8 @@ impl Window {
     /// # Errors
     ///
     /// The window did not answer in time, here as in every one below.
-    pub fn live(&self) -> Result<String, String> {
-        self.ask(LIVE, Question::Live)
+    pub fn live(&self, runs: Runs) -> Result<String, String> {
+        self.ask(LIVE, |tell| Question::Live(runs, tell))
     }
 
     /// `prefsJson()`.
@@ -188,7 +190,7 @@ impl Window {
             }
             // Whoever asked may have gone; then there is nobody to tell.
             match question {
-                Question::Live(tell) => drop(tell.send(live(host, &about()))),
+                Question::Live(runs, tell) => drop(tell.send(live(host, &about(), &runs))),
                 Question::Prefs(tell) => drop(tell.send(prefs(&host.app))),
                 Question::Shot(phone, crop, tell) => drop(tell.send(of(host, phone, |host| shot(host, crop)))),
                 Question::Tree(phone, tell) => drop(tell.send(of(host, phone, tree))),
@@ -244,12 +246,45 @@ fn minutes(ms: i64) -> String {
     if m < 60 { format!("{m} min") } else { format!("{} h {} min", m / 60, m % 60) }
 }
 
-/// `OperatorStatus.live(h)`: a connection by its provider, label, model and nothing more. What Ai, its crews, Heavy Swarm, and
-/// an update by Claude are doing is said once each of them is here.
-fn live(host: &Host, about: &About) -> String {
+/// What of the crews is at work now, read before the window is asked.
+#[derive(Debug, Clone, Default)]
+pub struct Runs {
+    /// The crews that work or ask, by their conversations.
+    pub crews: Vec<(String, CrewSnapshot)>,
+    /// Whether Heavy Swarm runs in the app.
+    pub swarms: bool,
+}
+
+impl Runs {
+    fn words(&self, heavy: bool) -> String {
+        let mut out = String::new();
+        if self.crews.is_empty() {
+            out.push_str("Crews running now: none\n");
+        }
+        for (conversation, crew) in &self.crews {
+            let asks = crew.asking.as_ref().map(|asks| format!("; its budget asks: {asks}")).unwrap_or_default();
+            let limit = crew.limit.as_ref().map(|limit| format!("; {limit}")).unwrap_or_default();
+            out.push_str(&format!("Crew {conversation}: {} at work{asks}{limit}\n", crew.active().count()));
+            for t in crew.active() {
+                let also = |words: &str| {
+                    if kotlin::is_blank(words) { String::new() } else { format!(" \u{b7} {words}") }
+                };
+                let asks = t.waiting_on.as_ref().map(|on| format!(" \u{b7} asks: {on}")).unwrap_or_default();
+                let (state, model, progress) = (t.state.word(), also(&t.model), also(&t.progress));
+                out.push_str(&format!("  - {} ({}) {state} \u{b7} {}{model}{asks}{progress}\n", t.id, t.role, t.lane));
+            }
+        }
+        let (on, holder) = (if heavy { "on" } else { "off" }, if self.swarms { ", its holder running" } else { "" });
+        out + &format!("Heavy Swarm: {on}{holder}\n")
+    }
+}
+
+/// `OperatorStatus.live(h)`: a connection by its provider, label, model and nothing more. `runs` is the crews' part.
+fn live(host: &Host, about: &About, runs: &Runs) -> String {
     let settings = host.app.settings();
     let page = host.shell.page().title();
     let menu = if host.app.menu.is_some() { " \u{b7} a menu is open" } else { "" };
+    let setup = if hands::setting_up(&host.app) { " \u{b7} Ai's setup is open" } else { "" };
     let folder = host.app.folder.as_ref().map(neue_profile::DataRoot::describe).unwrap_or_default();
     // How the last update ended, as its script and the version it put here wrote it.
     let log = format!("{}/{}", operator_log::FOLDER, unattended::LOG);
@@ -260,7 +295,7 @@ fn live(host: &Host, about: &About) -> String {
     let or = |words: &str, none: &str| if kotlin::is_blank(words) { none.to_string() } else { words.to_string() };
     let mut out = format!(
         "App: {} {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nLast update: {last} \u{b7} Keep Neue running: \
-         {}\nPage in view: {page}{menu}\n\nAi: {}, named {}, effort {}\n",
+         {}\nPage in view: {page}{menu}{setup}\n\nAi: {}, named {}, effort {}\n",
         neue_core::edition::NAME,
         about.version,
         about.system,
@@ -279,11 +314,12 @@ fn live(host: &Host, about: &About) -> String {
         let (label, model) = (or(&c.label, "(no label)"), or(&c.model, "the provider's default"));
         out.push_str(&format!("- {}: {} \u{b7} {label} \u{b7} model {model}{panel}\n", c.id, c.provider));
     }
+    out.push_str(&format!("Agents' routes: {}\n\n", kotlinx::encode(&ai.routes, &Config::DEFAULT).unwrap_or_default()));
+    out.push_str(&runs.words(ai.heavy_swarm));
     let lounge = if lounge::center::is_open(&host.app) { "open" } else { "closed" };
     let tunnel = about.tunnel.as_ref().map(|doors| format!("runs for {}", doors.join(", ")));
     let tunnel = tunnel.as_deref().unwrap_or("is not running");
     out.push_str(&format!("Lounge: {lounge} \u{b7} the tunnel {tunnel}\n"));
-    out.push_str("Ai's runs, crews and campaigns: not told here yet (desk_runs reads the crews' own files)\n");
     out
 }
 

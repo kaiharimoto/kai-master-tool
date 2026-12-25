@@ -9,12 +9,18 @@ import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.CrewTools
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import java.util.concurrent.ConcurrentHashMap
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
+import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import kotlinx.coroutines.flow.Flow
+import com.kaiharimoto.neue.platform.Heard
+import com.kaiharimoto.neue.platform.Voice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +69,7 @@ import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -512,12 +519,25 @@ class AiState(internal val h: NeueHolders) {
     internal var voiceJob: Job? = null
     internal var speakJob: Job? = null
 
+    /** What reads an answer aloud, and whether there is a voice to: a test hands its own. */
+    internal var says: suspend (String, Float) -> Unit = { words, rate -> Voice.speak(words, rate) }
+    internal var speaks: () -> Boolean = { Voice.canSpeak }
+
+    /** What fetches the speech model: a test hands its own. */
+    internal var fetches: suspend (VoiceModel, (Long) -> Unit) -> Result<Unit> = { model, told -> Voice.download(model, told) }
+
+    /** A test's own ear, in place of this computer's; null: [Voice], asked first whether it can listen and has its model. */
+    internal var ear: ((VoiceModel, String) -> Flow<Heard>)? = null
+
     /**
      * The model asked for by the duel's push-to-talk (1.0.87): the same dialog, in the duel's words, and once it is
      * here nothing starts listening — the key was let go long ago — it is only read in, ready for the next hold.
      */
     var voiceForDuel by mutableStateOf(false)
         internal set
+
+    /** It was talk mode that asked for the model: a yes goes on with it, and any other way out leaves it off (B348). */
+    internal var voiceForTalk = false
 
     // ---- pictures (1.0.55) -----------------------------------------------------
 
@@ -664,6 +684,9 @@ class AiState(internal val h: NeueHolders) {
             emptyList()
         }
         val style = listOfNotNull(guideWritingStyle(current.mode, deckId))
+        if (guide.isNotEmpty()) gave(current.id, KnowledgeReach.of("guide:$deckId"))
+        if (style.isNotEmpty()) gave(current.id, KnowledgeReach.of("deck:$deckId"))
+        if (scope != null && scopeChanged) gave(current.id, KnowledgeReach.of(scope.resource))
         val context = PromptBuilder.context(revoiced + renamed + host.situation(duel = secret) + guide + style, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
         // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
         // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
@@ -1005,9 +1028,28 @@ class AiState(internal val h: NeueHolders) {
         // Marked at once, so a spawn that follows sees it; its record's mark is written off the frame thread.
         if (crews.here) {
             crews.reviews.markHere(s.id)
+            gave(s.id, KnowledgeReach.BEGINNING)
             scope.launch(Dispatchers.IO) { runCatching { crews.reviews.begunHere(s.id) } }
         }
         return s
+    }
+
+    /**
+     * What of Ai's knowledge was put in front of a conversation and is not yet weighed for writes that wait there: its answer
+     * begins with that ([weighGiven]), before it can write anything itself.
+     */
+    private val given = ArrayList<Pair<String, KnowledgeReach>>()
+
+    internal fun gave(conversation: String, reach: KnowledgeReach) {
+        if (crews.here) synchronized(given) { given += conversation to reach }
+    }
+
+    /** What [conversation] was given and rests on a write that waits taints its root ([CrewReviews.launder]). */
+    internal suspend fun weighGiven(conversation: String) {
+        val now = synchronized(given) { given.filter { it.first == conversation } }
+        if (now.isEmpty()) return
+        withContext(Dispatchers.IO) { now.map { it.second }.distinct().forEach { crews.reviews.launder(conversation, CrewEntry.ROOT, it) } }
+        synchronized(given) { given.removeAll(now) }
     }
 
     /** The instructions a conversation starts with, frozen for its length. */

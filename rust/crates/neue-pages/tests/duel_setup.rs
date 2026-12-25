@@ -163,8 +163,7 @@ fn the_places_and_the_code() {
         ("tm", "Shuffle and draw"),
         ("l", "Where"),
     ]);
-    t.click("duel:setup:where:3");
-    assert!(t.note().contains("\u{201c}The Lounge\u{201d}"), "{}", t.note());
+    assert!(!t.window.has("duel:setup:where:3"), "no Lounge where no door can be opened");
     t.window.is_set(&[("tm", "On this screen")]);
     t.click("duel:setup:where:1");
     t.window.is_set(&[

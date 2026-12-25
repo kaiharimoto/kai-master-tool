@@ -21,6 +21,9 @@ cp "$built/neue-guest.js" "$page/guest.js"
 # The script names the module it loads.
 sed -i.bak 's/neue[-_]guest\.wasm/guest.wasm/g' "$page/guest.js" && rm "$page/guest.js.bak"
 cp "$built/neue_guest.wasm" "$page/guest.wasm"
+# How long it is unpacked, for the page to say how much of it has come.
+sed -i.bak "s/data-long=\"0\"/data-long=\"$(wc -c < "$page/guest.wasm" | tr -d ' ')\"/" "$page/index.html" && rm "$page/index.html.bak"
+grep -q 'data-long="[1-9]' "$page/index.html" || { echo "The page does not know how long it is"; exit 1; }
 sent=$(cat "$page"/* | gzip -9 | wc -c)
 echo "The page: $(cat "$page"/* | wc -c) bytes, $sent as sent"
 # No more than Kotlin's page (docs/rust/LOUNGE-PAGE.md).

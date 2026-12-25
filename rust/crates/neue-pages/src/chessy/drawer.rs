@@ -189,7 +189,7 @@ fn tile(
     let ink = kit.colors.ink;
     let edge = if looked { border(ink, kit.px(2.0)) } else { border(kit.colors.ink12, kit.density.ceil() as i32) };
     let inner = side - kit.px(8.0) * 2;
-    let faces = if owned { out.prints.of(kit, app, item, all.map(Rc::as_ref)) } else { Faces::default() };
+    let faces = if owned { out.prints.of(kit, app, item, all) } else { Faces::default() };
     let (model, rest) = (model(Solid::Gift(item.kind)), rest_of(item.kind));
     let pose = Pose {
         at: (inner as f32 / 2.0, inner as f32 / 2.0),

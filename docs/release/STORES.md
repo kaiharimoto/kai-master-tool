@@ -14,7 +14,7 @@ another thing's own id.
 | The format is ported, and nothing in the app opens the file yet | 2 |
 | The Rust app opens these | 73 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 3 |
+| This device's own workings, nothing to move | 4 |
 
 ## The Rust app cannot read these yet
 
@@ -72,7 +72,7 @@ another thing's own id.
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/lines.txt` | Lines typed lately at the table | `neue-pages/src/pages/duel/spotlight.rs` |
@@ -128,4 +128,5 @@ another thing's own id.
 | --- | --- |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
+| `operator/tunnel.txt` | Which tunnel program the app began, so that the next start can end one left running |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |

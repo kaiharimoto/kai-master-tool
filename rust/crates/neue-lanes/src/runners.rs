@@ -32,6 +32,7 @@ use neue_core::update::AppVersion;
 use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
 use neue_core::ydk::base45 as b45;
 use neue_core::ydk::deck_exports;
+use neue_core::ydk::deck_file;
 use neue_core::ydk::deck_qr::{self, DeckQrParts, DeckRead, Miniz, Offer, Zlib};
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 use neue_parity::{double_bits, from_hex, to_hex};
@@ -272,6 +273,12 @@ pub fn ydk(input: &Value) -> Value {
         }
         other => panic!("no op {other:?}"),
     }
+}
+
+/// `deck-file`: `DeckFile.text` and `DeckFile.refusal`.
+pub fn deck_file(input: &Value) -> Value {
+    let words = deck_file::text(&from_hex(text(input, "bytes")).expect("hexadecimal"));
+    json!({ "refusal": deck_file::refusal(text(input, "file"), &ydk_codec::parse(&words)), "text": words })
 }
 
 /// `ydke`: `YdkeCodec.encode` and `YdkeCodec.decode`.

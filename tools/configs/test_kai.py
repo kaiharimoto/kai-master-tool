@@ -167,6 +167,23 @@ class ObserveTest(unittest.TestCase):
         self.assertTrue(any("kai's desk reads persona" in e for e in errors(written)))
 
 
+    def test_the_rust_apps_reading_says_as_much(self):
+        status = ("App: Neue Master Tool 9.9.9 on windows (Windows 11 Home)\n"
+                  "Running for: 5 min · process private 3 MB, working set 4 MB · 12 frames in the last minute, software\n"
+                  "Page in view: Duel\n")
+        cfg = kai.load()
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "status.txt").write_text(status)
+            saved, kai.LIST = kai.LIST, pathlib.Path(d) / "kai.json"
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(0, kai.cmd_observe(cfg, ["--status", f"{d}/status.txt"]))
+                o = json.loads(kai.LIST.read_text())["observed"]
+            finally:
+                kai.LIST = saved
+        self.assertEqual(("Windows 11 Home", "software", "Duel"), (o["os"], o["renderer"], o["page"]))
+
+
 class SeedTest(unittest.TestCase):
     def test_the_deck_and_preferences_are_merged_into_the_apps_database(self):
         with tempfile.TemporaryDirectory() as d, contextlib.closing(

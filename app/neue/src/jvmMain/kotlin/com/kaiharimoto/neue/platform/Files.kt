@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,7 @@ class NeueFileAccess : DeckFileAccess {
         // Windows ignores the filter; a pattern in the name field is what it reads.
         val file = SystemDialogs.open("Import deck", { name -> name.endsWith(".ydk", true) || name.endsWith(".ydkx", true) }, "*.ydk;*.ydkx")
             ?: return null
-        return withContext(Dispatchers.IO) { runCatching { ImportedFile(file.name, file.readText()) }.getOrNull() }
+        return withContext(Dispatchers.IO) { runCatching { ImportedFile(file.name, DeckFile.text(file.readBytes())) }.getOrNull() }
     }
 
     override suspend fun exportDeck(suggestedName: String, content: String): Boolean {
