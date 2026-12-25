@@ -8,8 +8,8 @@ use neue_kit::tokens::Colors;
 use skia_safe::canvas::SaveLayerRec;
 use skia_safe::gradient_shader::{Flags, GradientShaderColors};
 use skia_safe::{
-    BlendMode, Canvas, ClipOp, Color, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, Point, RRect, Rect,
-    TileMode, color_filters, gradient_shader,
+    BlendMode, Canvas, ClipOp, Color, IRect, Image, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, Point,
+    RRect, Rect, RoundOut, TileMode, color_filters, gradient_shader, surfaces,
 };
 
 use super::pen::{at, faded, filled, line, sized};
@@ -156,6 +156,101 @@ pub(super) fn caret(canvas: &Canvas, place: Rect) {
 /// Her aura (`chessyAura`) round what `draws` draws in a box `size` pixels at the canvas' corner, at `t` seconds: two copies of
 /// her in violet and pink that slip to either side and now and then tear, over a glow that breathes, then she herself.
 pub(super) fn aura(canvas: &Canvas, (w, h): (f32, f32), t: f32, draws: &dyn Fn(&Canvas)) {
+    glow(canvas, (w, h), t);
+    for ghost in ghosts((w, h), t) {
+        let saved = canvas.save();
+        canvas.save_layer(&SaveLayerRec::default().bounds(&ghost.round).paint(&ghost.paint));
+        canvas.translate((ghost.off, 0.0));
+        if let Some(tear) = ghost.tear {
+            canvas.clip_rect(tear, ClipOp::Intersect, true);
+        }
+        draws(canvas);
+        canvas.restore_to_count(saved);
+    }
+    draws(canvas);
+}
+
+/// The same round `her`, drawn already as she stands on the screen: her copies slip by whole pixels of it.
+pub(super) fn aura_of(canvas: &Canvas, (w, h): (f32, f32), t: f32, her: &Printed) {
+    glow(canvas, (w, h), t);
+    let on = canvas.local_to_device_as_3x3();
+    let (left, top) = her.at;
+    for ghost in ghosts((w, h), t) {
+        let saved = canvas.save();
+        canvas.clip_rect(ghost.round, ClipOp::Intersect, false);
+        if let Some(tear) = ghost.tear {
+            canvas.clip_rect(tear.with_offset((ghost.off, 0.0)), ClipOp::Intersect, true);
+        }
+        let by = on.map_vector((ghost.off, 0.0));
+        canvas.reset_matrix();
+        canvas.draw_image(&her.image, (left as f32 + by.x.round(), top as f32 + by.y.round()), Some(&ghost.paint));
+        canvas.restore_to_count(saved);
+    }
+    canvas.save();
+    canvas.reset_matrix();
+    canvas.draw_image(&her.image, (left as f32, top as f32), None);
+    canvas.restore();
+}
+
+/// Her as she stands on the screen, and where its corner is there, in pixels.
+pub(super) struct Printed {
+    pub image: Image,
+    pub at: (i32, i32),
+}
+
+impl Printed {
+    /// What `draws` draws in a box `size` pixels at the corner of `canvas`, as large as anything of it is on the screen and a
+    /// little beyond, for her copies to slip into it. None where it is not drawn pixel by pixel in memory, or is seen aslant.
+    pub fn of(canvas: &Canvas, (w, h): (f32, f32), draws: &dyn Fn(&Canvas)) -> Option<Self> {
+        let on = canvas.local_to_device_as_3x3();
+        if canvas.peek_pixels().is_none() || on.has_perspective() {
+            return None;
+        }
+        // Her marks stand out round her.
+        let around = Rect::new(-w * 0.5, -w * 0.5, w * 1.5, h + w * 0.5);
+        let slips = (w * SLIPS).ceil() as i32;
+        let seen = canvas.device_clip_bounds()?.with_outset((slips, slips));
+        let within: IRect = on.map_rect(around).0.round_out();
+        let place = IRect::intersect(&within, &seen)?;
+        let mut surface = surfaces::raster_n32_premul(place.size())?;
+        surface.canvas().translate((-place.left, -place.top)).concat(&on);
+        draws(surface.canvas());
+        Some(Printed { image: surface.image_snapshot(), at: (place.left, place.top) })
+    }
+}
+
+/// The farthest a copy of her slips, a part of her width.
+const SLIPS: f32 = 0.082;
+
+/// A copy of her in one colour: how it is put down, how far to the side, what of it is seen while it tears, and where at all.
+struct Ghost {
+    paint: Paint,
+    off: f32,
+    tear: Option<Rect>,
+    round: Rect,
+}
+
+fn ghosts((w, h): (f32, f32), t: f32) -> [Ghost; 2] {
+    let slot = (t * 12.0).floor() as i32;
+    [(0, VIOLET, 1.0f32), (1, PINK, -1.0)].map(|(i, tint, way)| {
+        let tears = hash(slot, 40 + i) < 0.45;
+        let mut paint = Paint::default();
+        paint.set_alpha_f(if tears { 0.9 } else { 0.62 });
+        paint.set_color_filter(color_filters::blend(tint, BlendMode::SrcIn));
+        Ghost {
+            paint,
+            off: way * w * (0.022 + hash(slot, 50 + i) * if tears { 0.06 } else { 0.022 }),
+            tear: tears.then(|| {
+                let top = hash(slot, 60 + i) * 0.75 * h;
+                sized(0.0, top, w, (0.12 + hash(slot, 70 + i) * 0.3) * h)
+            }),
+            round: Rect::new(-w * 0.2, -w * 0.2, w * 1.2, h + w * 0.2),
+        }
+    })
+}
+
+/// The glow behind her, breathing.
+fn glow(canvas: &Canvas, (w, h): (f32, f32), t: f32) {
     let breath = 0.75 + 0.25 * (t * 2.4).sin();
     let radius = w.min(h) * 0.62;
     let middle = Point::new(w / 2.0, h / 2.0);
@@ -171,26 +266,6 @@ pub(super) fn aura(canvas: &Canvas, (w, h): (f32, f32), t: f32, draws: &dyn Fn(&
         None,
     ));
     canvas.draw_circle(middle, radius, &glow);
-    let slot = (t * 12.0).floor() as i32;
-    for (i, tint, way) in [(0, VIOLET, 1.0f32), (1, PINK, -1.0)] {
-        let tears = hash(slot, 40 + i) < 0.45;
-        let off = way * w * (0.022 + hash(slot, 50 + i) * if tears { 0.06 } else { 0.022 });
-        let mut paint = Paint::default();
-        paint.set_alpha_f(if tears { 0.9 } else { 0.62 });
-        paint.set_color_filter(color_filters::blend(tint, BlendMode::SrcIn));
-        let round = Rect::new(-w * 0.2, -w * 0.2, w * 1.2, h + w * 0.2);
-        let saved = canvas.save();
-        canvas.save_layer(&SaveLayerRec::default().bounds(&round).paint(&paint));
-        canvas.translate((off, 0.0));
-        if tears {
-            let top = hash(slot, 60 + i) * 0.75 * h;
-            let tall = (0.12 + hash(slot, 70 + i) * 0.3) * h;
-            canvas.clip_rect(sized(0.0, top, w, tall), ClipOp::Intersect, true);
-        }
-        draws(canvas);
-        canvas.restore_to_count(saved);
-    }
-    draws(canvas);
 }
 
 /// The paw's toes: where each sits, in dp from the touch, and how it leans.

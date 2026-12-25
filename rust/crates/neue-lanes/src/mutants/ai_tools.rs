@@ -698,7 +698,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-evidence",
         file: EVIDENCE,
-        from: "                let starts = |mark: &str| kotlin::trim_start(&r.content).starts_with(mark);",
+        from: "                let starts = |mark: &str| kotlin::trim_start(content).starts_with(mark);",
         to: "                let starts = |mark: &str| r.content.starts_with(mark);",
         what: "the review queue's mark found only at the very start",
     },

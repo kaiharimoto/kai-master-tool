@@ -12,6 +12,8 @@ use desk::{SECRET, http, now, on, parsed, rpc, text};
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::standing::{NoneRuns, Standing};
 use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::crew::crew_fold::{self, CrewSnapshot};
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
@@ -74,6 +76,14 @@ impl CrewWrites for Writes {
     }
 }
 
+/// The log of a crew with one task at work.
+const SPAWNED: &str = concat!(
+    r#"{"seq":1,"at":1000,"task":"root","kind":"spawned","from":"t1","text":"Count","role":"scout","parent":"root","lane":"api:c"}"#,
+    "\n",
+    r#"{"seq":2,"at":1100,"task":"t1","kind":"started"}"#,
+    "\n"
+);
+
 /// Crews of the test's own, and what was asked of them in order.
 #[derive(Default)]
 struct Crew {
@@ -93,6 +103,13 @@ impl Crew {
 impl CrewRuns for Crew {
     fn working(&self) -> Vec<String> {
         self.at_work.lock().expect("held").clone()
+    }
+    fn running(&self) -> Vec<(String, CrewSnapshot)> {
+        let crew = crew_fold::fold(&crew_log::read(SPAWNED), true);
+        self.working().into_iter().map(|id| (id, crew.clone())).collect()
+    }
+    fn swarms(&self) -> bool {
+        false
     }
     fn has(&self, conversation: &str) -> bool {
         conversation == "open"
@@ -1245,7 +1262,11 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     assert!(said.contains("under 'look-only'") && !said.contains("reads nothing"), "{said}");
     h.crew.told();
     assert_eq!(h.no(names::CREW, r#"{"op":"start","brief":"nobody"}"#), "Not started: Set up a connection first.");
-    *h.crew.at_work.lock().expect("held") = vec!["c7".to_string()];
+    // A campaign's units are in nobody's view, and one is at work all night.
+    *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string()];
+    h.ok(names::CREW, r#"{"op":"start","brief":"Look"}"#);
+    h.crew.told();
+    *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string(), "c7".to_string()];
     let why = h.no(names::CREW, r#"{"op":"start","brief":"Look"}"#);
     assert!(why.starts_with("Not started: a crew is working (c7)"), "{why}");
     assert_eq!(h.crew.told(), Vec::<String>::new());
@@ -1413,8 +1434,17 @@ fn what_acts_waits_until_it_reads() {
         }
         assert_eq!(h.theme(), NeueTheme::Paper);
         h.ok(names::NOTE, r#"{"text":"a word"}"#);
+        // How the last update ended is what the launch's own thread tells last, and it is refused as everything is.
+        h.write("operator/update.log", "alive 1.2.3\n");
         h.host.app.update_settings(|s| s.operator = OperatorPrefs { port: i32::from(free()), ..on() });
         h.center.apply(&h.host.app.settings().operator.clone());
+        // It has ended before a file is moved: between two moves it would find none, and take the inbox for empty.
+        let refused = || h.says.lock().expect("the log").iter().any(|l| l.contains("a message was not kept"));
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        while !refused() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(refused(), "{name}: the launch never told how the update ended");
         h.center.tell(operator_inbox::CRASH, "made up", &[]);
         let tools = Tools::new(Arc::clone(&h.center) as Arc<dyn Desk>, Arc::default());
         let read = desk::ask(&tools, names::INBOX, "{}");
@@ -1861,4 +1891,25 @@ fn a_restart_that_waits_ends_as_the_server_closes() {
     assert!(why.contains("was turned off while it waited") && began.elapsed() < Duration::from_secs(20), "{why}");
     shuts.join().expect("shut");
     assert!(h.host.leaves.is_none());
+}
+
+/// What runs in the app is said to run, by `desk_status` and by `desk_runs`, whose own files say only that a task never ended.
+#[test]
+fn a_crew_at_work_is_told_as_one_and_one_that_was_left_is_not() {
+    let mut h = Seat::new();
+    h.write("ai/crews/c1/log-1000.jsonl", SPAWNED);
+    let asks = |h: &mut Seat, tool: &str, input: &str| {
+        let (tool, input) = (tool.to_string(), input.to_string());
+        h.while_open(move |center| {
+            let tools = Tools::new(Arc::clone(center) as Arc<dyn Desk>, Arc::default());
+            let call = called(&tool, parsed(&input));
+            tools.call(&call, &here()).content
+        })
+    };
+    let (status, runs) = (asks(&mut h, names::STATUS, "{}"), asks(&mut h, names::RUNS, r#"{"id":"c1"}"#));
+    assert!(status.contains("Crews running now: none\nHeavy Swarm: off\n"), "{status}");
+    h.crew.at_work.lock().expect("held").push("c1".to_string());
+    let (status, live) = (asks(&mut h, names::STATUS, "{}"), asks(&mut h, names::RUNS, r#"{"id":"c1"}"#));
+    assert!(status.contains("Crew c1: 1 at work\n  - t1 (scout) waiting its turn \u{b7} api:c\n"), "{status}");
+    assert!(runs != live && live.contains("waiting its turn"), "{runs}\n{live}");
 }

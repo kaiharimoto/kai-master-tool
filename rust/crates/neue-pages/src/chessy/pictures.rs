@@ -2,16 +2,18 @@
 //! keeps them in and copied nowhere. They are decoded off the window's thread, since seventy-odd of them would hold the first
 //! frame she shows.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::rc::Rc;
 
 use neue_core::ai::chessy::chessy_pack::{ChessyPack, ChessyParts, Pic};
 use skia_safe::{
-    AlphaType, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, SamplingOptions, TileMode, images,
+    AlphaType, BlendMode, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Rect, SamplingOptions,
+    TileMode, images, surfaces,
 };
 
+use super::copies::Copies;
 use super::mesh::Mesh;
 use crate::shell::Waker;
 use crate::work::{Came, Work};
@@ -134,18 +136,73 @@ fn points(file: &[u8]) -> Option<Points> {
     Some((width, height, out))
 }
 
-/// A picture as she is drawn with it: its paint, made once, so the same picture drawn every frame makes nothing new.
-fn paint((width, height, points): &Points) -> Option<Paint> {
+/// How many steps a halving of her size has: a window drawn out asks for new copies this often, and no oftener.
+pub(super) const STEPS: f32 = 8.0;
+
+/// How much of a halving larger the copies are that a graphics card is asked for, so that what is drawn of them is sharper: Skia's
+/// own (`fSharpenMipmappedTextures`).
+const SHARPER: f32 = 0.5;
+
+/// A picture as she is drawn with it, and smaller copies of it: she is drawn far smaller than her pictures, and plain linear
+/// sampling would shimmer.
+fn image((width, height, points): &Points) -> Option<Image> {
     let (width, height) = (*width as i32, *height as i32);
     let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
     let image: Image = images::raster_from_data(&info, Data::new_copy(points), width as usize * 4)?;
-    // Smaller copies of it: she is drawn far smaller than her pictures, and plain linear sampling would shimmer.
-    let image = image.with_default_mipmaps().unwrap_or(image);
-    let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear);
-    let shader = image.to_shader((TileMode::Clamp, TileMode::Clamp), sampling, None)?;
+    Some(image.with_default_mipmaps().unwrap_or(image))
+}
+
+/// A picture made ready for one size: its paint, and what a point of the picture is times to be one of the paint's.
+#[derive(Clone)]
+pub struct Sized {
+    /// The picture, or its smaller copy.
+    pub image: Image,
+    /// The same as a paint.
+    pub paint: Paint,
+    /// Across and down.
+    pub by: (f32, f32),
+    /// Whether the clear parts of it may be left out: not where a graphics card is to choose among its mipmaps for Kotlin's sake.
+    pub cut: bool,
+}
+
+/// `image` as it is sampled `halved` times over, a part of a time too, as the graphics card samples it for Kotlin's window: the two
+/// of its smaller copies nearest that, one laid over the other by how near each is (`MipmapMode.LINEAR`).
+///
+/// The card sees at each pixel how far a bent picture is made smaller. Drawn without one, Skia never looks at the triangles and
+/// took the picture whole: her lines broke up, and a thin one, her mouth, was lost.
+fn smaller(image: &Image, halved: f32) -> Option<Image> {
+    let part = halved.fract();
+    let side = |long: i32, times: f32| ((long as f32 / times.floor().exp2()) as i32).max(1);
+    let nearest = SamplingOptions::new(FilterMode::Linear, MipmapMode::Nearest);
+    let copy = |times: f32| {
+        let mut on = surfaces::raster_n32_premul((side(image.width(), times), side(image.height(), times)))?;
+        let mut paint = Paint::default();
+        paint.set_blend_mode(BlendMode::Src);
+        let whole = Rect::from_iwh(on.width(), on.height());
+        on.canvas().draw_image_rect_with_sampling_options(image, None, whole, nearest, &paint);
+        Some(on.image_snapshot())
+    };
+    let (near, far) = (copy(halved)?, copy(halved + 1.0)?);
+    let mut on = surfaces::raster_n32_premul(near.dimensions())?;
+    let whole = Rect::from_iwh(on.width(), on.height());
+    for (of, much, how) in [(&near, 1.0 - part, BlendMode::Src), (&far, part, BlendMode::Plus)] {
+        let mut paint = Paint::default();
+        paint.set_alpha_f(much).set_blend_mode(how);
+        on.canvas().draw_image_rect_with_sampling_options(of, None, whole, FilterMode::Linear, &paint);
+    }
+    Some(on.image_snapshot())
+}
+
+fn sized(image: &Image, halved: f32) -> Option<(Sized, usize)> {
+    let of = if halved > 0.0 { smaller(image, halved)? } else { image.clone() };
+    let taken = if halved > 0.0 { of.width() as usize * of.height() as usize * 4 } else { 0 };
+    let by = (of.width() as f32 / image.width() as f32, of.height() as f32 / image.height() as f32);
+    let sampling =
+        SamplingOptions::new(FilterMode::Linear, if halved > 0.0 { MipmapMode::None } else { MipmapMode::Linear });
+    let shader = of.to_shader((TileMode::Clamp, TileMode::Clamp), sampling, None)?;
     let mut paint = Paint::default();
     paint.set_anti_alias(true).set_shader(shader);
-    Some(paint)
+    Some((Sized { image: of, paint, by, cut: true }, taken))
 }
 
 /// `ChessyAssets`: her pack, her mood parts, her pictures, and the grids they are bent by.
@@ -154,8 +211,14 @@ pub struct Assets {
     pub pack: ChessyPack,
     /// Her moods' parts.
     pub parts: Option<ChessyParts>,
-    paints: HashMap<String, Paint>,
+    images: HashMap<String, Image>,
+    /// Made once a size, so the same picture drawn every frame makes nothing new.
+    sizes: RefCell<Copies>,
     meshes: RefCell<HashMap<(String, i32), Rc<Mesh>>>,
+    /// How much smaller again she is put down than she is drawn.
+    again: Cell<f32>,
+    /// Whether her pictures are sampled as Kotlin asks, at any size.
+    whole: Cell<bool>,
 }
 
 impl Assets {
@@ -163,8 +226,16 @@ impl Assets {
         let pack = ChessyPack::read(PACK).ok()?;
         // Without her mood parts she still wears the Grin, the Fangs and the Tongue whole.
         let parts = ChessyParts::read(PARTS).ok();
-        let sheets = points.iter().filter_map(|(name, p)| Some(((*name).to_string(), paint(p)?))).collect();
-        Some(Assets { pack, parts, paints: sheets, meshes: RefCell::default() })
+        let sheets = points.iter().filter_map(|(name, p)| Some(((*name).to_string(), image(p)?))).collect();
+        Some(Assets {
+            pack,
+            parts,
+            images: sheets,
+            sizes: RefCell::default(),
+            meshes: RefCell::default(),
+            again: Cell::new(1.0),
+            whole: Cell::new(false),
+        })
     }
 
     /// All of it now, on this thread: for a picture of her, never for a window.
@@ -172,8 +243,54 @@ impl Assets {
         Assets::of(&FILES.iter().filter_map(|(name, file)| Some((*name, points(file)?))).collect::<Vec<_>>())
     }
 
-    pub(super) fn paint(&self, p: &Pic) -> Option<&Paint> {
-        self.paints.get(&p.file)
+    /// What `draws` draws of her is kept to be put down `scale` times its size, and is drawn from pictures made for that.
+    pub(super) fn put_down_at<T>(&self, scale: f32, draws: impl FnOnce() -> T) -> T {
+        let before = self.again.replace(scale);
+        let made = draws();
+        self.again.set(before);
+        made
+    }
+
+    /// Her pictures sampled as Kotlin asks for it, whole and by their mipmaps (`ChessyMesh.jvm.kt`): with a graphics card that is
+    /// Kotlin's window, and without one it is Kotlin's studio, rough. To hold her to either, and for nothing a person sees.
+    pub fn as_kotlin_asks(&self) {
+        self.whole.set(true);
+    }
+
+    /// `p` as it is drawn at `scale` of the screen's pixels to one of the sheet's.
+    pub(super) fn sized(&self, p: &Pic, scale: f32) -> Option<Sized> {
+        let scale = scale * self.again.get();
+        let step = if scale > 0.0 && !self.whole.get() {
+            (((1.0 / scale).log2() - SHARPER) * STEPS).round().max(0.0) as i32
+        } else {
+            0
+        };
+        let cut = !self.whole.get();
+        self.sizes.borrow_mut().of((p.file.clone(), step), || {
+            let (made, taken) = sized(self.images.get(&p.file)?, step as f32 / STEPS)?;
+            Some((Sized { cut, ..made }, taken))
+        })
+    }
+
+    /// The window was painted at `time`, on the clock its inputs are on: what no painting needs of her copies goes.
+    pub(super) fn painted(&self, time: i64) {
+        self.sizes.borrow_mut().painted(time);
+    }
+
+    /// How many copies of her pictures there are, and what they take in bytes.
+    #[must_use]
+    pub fn copies(&self) -> (usize, usize) {
+        self.sizes.borrow().held()
+    }
+
+    /// When her copies are to be let go of, unless she is drawn before ([`Assets::rest`]).
+    pub(super) fn rests_at(&self) -> Option<i64> {
+        self.sizes.borrow().go_at()
+    }
+
+    /// Her copies let go of, where she has not been drawn for a while at `time`.
+    pub(super) fn rest(&self, time: i64) {
+        self.sizes.borrow_mut().rest(time);
     }
 
     /// `p`'s grid with cells of `cell` sheet pixels, made once a size of cell.
@@ -246,6 +363,42 @@ impl Pictures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_copy_is_made_from_the_whole_picture() {
+        // Lines a pixel wide, every other one ink.
+        let line = |x: usize| if x.is_multiple_of(2) { [0, 0, 0, 255] } else { [255; 4] };
+        let points = (0..256 * 64).flat_map(|at| line(at % 256)).collect();
+        let lined = image(&(256, 64, points)).expect("a picture");
+        for step in 8..40 {
+            let (made, taken) = sized(&lined, step as f32 / STEPS).expect("a copy");
+            let small = smaller(&lined, step as f32 / STEPS).expect("a copy");
+            let (wide, high) = (small.width(), small.height());
+            assert_eq!(made.by, (wide as f32 / 256.0, high as f32 / 64.0));
+            assert_eq!(taken, (wide * high * 4) as usize);
+            let pixels = small.peek_pixels().expect("its pixels");
+            for x in 0..wide {
+                let colour = pixels.get_color((x, high / 2));
+                assert!((124..=131).contains(&colour.r()) && colour.a() >= 254, "{colour:?} at {x}, step {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_size_makes_its_copies_once_and_one_put_down_smaller_shares_them() {
+        let all = Assets::read().expect("her pictures");
+        let every = |scale: f32| {
+            for (file, _) in FILES {
+                let p = Pic { file: (*file).to_string(), x: 0, y: 0, w: 1, h: 1 };
+                all.sized(&p, scale).expect("one of hers");
+            }
+            all.sizes.borrow().held()
+        };
+        let once = every(0.2);
+        assert_eq!(once.0, FILES.len());
+        assert_eq!((every(0.2), every(0.201)), (once, once));
+        assert_eq!(all.put_down_at(0.5, || every(0.4)), once, "drawn at twice the size and put down at half");
+    }
 
     #[test]
     fn every_picture_her_pack_names_is_here_and_no_other() {

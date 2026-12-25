@@ -48,6 +48,9 @@ grep -E "^parity:|negative" "$L/parity.log"
 echo "on another system's maths: $(grep -E '^parity:' "$L/ulp.log")"
 cargo xtask deps > "$L/deps.log" 2>&1 || fail "deps (see $L/deps.log)"
 tail -1 "$L/deps.log"
+# Two and a half minutes after the first time, which builds everything the Lounge's page is made of.
+cargo xtask guest > "$L/guest.log" 2>&1 || fail "guest: the app is in the Lounge's page (see $L/guest.log)"
+tail -1 "$L/guest.log"
 { cargo run --quiet --locked --release --package neue-pages --example builder_page -- "$L/pages" && cargo xtask builder-page --candidate "$L/pages"; } > "$L/builder.log" 2>&1 || fail "builder-page (see $L/builder.log)"
 tail -3 "$L/builder.log"
 for lane in "$@"; do

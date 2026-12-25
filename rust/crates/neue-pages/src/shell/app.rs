@@ -18,6 +18,7 @@ use neue_profile::DataRoot;
 use neue_store::Database;
 
 use super::ambient::Ambient;
+use super::choosing;
 use super::dialog::{self, After, Dialog, Stands};
 use super::menu::{self, Menu};
 use super::meter::FrameMeter;
@@ -70,10 +71,19 @@ impl Work {
     }
 }
 
+/// What a window with no way to a model says. Each hands its own over as it opens its data folder (`neue_runs::talk::answers`), so
+/// this is said only where that could not be used.
+pub(crate) const UNREACHED: &str = "Ai cannot work in this window: the app's data folder could not be used as it opened. Close the \
+                                    app and open it again.";
+
 /// The words for something of the Kotlin app's that is not here yet.
 pub(crate) fn not_here(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
 }
+
+/// The same of a key, which is kept in that folder.
+pub(crate) const UNKEPT: &str = "Nothing was saved: the app's data folder could not be used as it opened. Close the app and open it \
+                                 again.";
 
 /// A press from its going down to its coming up, on the clock the inputs are on.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -97,7 +107,7 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
-    /// Whoever can reach a model for a page; none in a version that holds nobody who can.
+    /// Whoever can reach a model for a page; none where the data folder could not be used as the window opened, and for a scene.
     pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
@@ -361,7 +371,7 @@ impl App {
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
     /// changed any.
-    pub(super) fn follow_builder(&mut self) -> bool {
+    pub(crate) fn follow_builder(&mut self) -> bool {
         if self.builder.prefs == Preferences::of(&self.settings, self.builder.prefs.search_effects) {
             return false;
         }
@@ -537,9 +547,16 @@ impl App {
         first
     }
 
+    /// Why nothing here can reach a model, said before anything a person could mend: the window was given no way to one, since
+    /// it has no folder. None in a window that opened as it should.
+    pub(crate) fn unreached(&self) -> Option<String> {
+        (self.folder.is_none() && self.models.is_none()).then(|| UNREACHED.to_string())
+    }
+
     /// Says that `what` is one of the Kotlin app's that has not been brought over yet.
     pub fn missing(&mut self, what: &str) {
-        self.note(not_here(what));
+        // A friend in a browser has no other app to go to.
+        self.note(if self.guest { format!("{what} is not on the Lounge's page.") } else { not_here(what) });
     }
 
     /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
@@ -609,6 +626,7 @@ impl App {
     pub fn close_dialog(&mut self) -> bool {
         let closed = self.dialogs.pop();
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+        choosing::shut(self, self.dialogs.len());
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
     }
 
@@ -627,8 +645,20 @@ impl App {
         self.dialogs.iter_mut().rev().find_map(|dialog| (dialog.as_mut() as &mut dyn Any).downcast_mut())
     }
 
+    /// The dialog on top, where it is a `D`, with the app beside it.
+    pub(crate) fn with_top<D: Dialog>(&mut self, does: impl FnOnce(&mut D, &mut App)) {
+        let Some(mut top) = self.dialogs.pop_if(|top| (&**top as &dyn Any).is::<D>()) else { return };
+        if let Some(own) = (&mut *top as &mut dyn Any).downcast_mut() {
+            does(own, self);
+        }
+        self.dialogs.push(top);
+    }
+
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
     pub(crate) fn shut<T: Dialog>(&mut self) {
+        if let Some(at) = self.dialogs.iter().position(|dialog| (dialog.as_ref() as &dyn Any).is::<T>()) {
+            choosing::shut(self, at);
+        }
         self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
         // One that closes itself is off the list while it is asked.
         self.shut = Some(TypeId::of::<T>());
@@ -642,7 +672,7 @@ impl App {
     }
 
     /// The newest dialog, changed with the app beside it; it closes when `change` says so. None when no dialog is open.
-    pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
+    pub(crate) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
         (self.shut, self.finished) = (None, false);
@@ -653,6 +683,7 @@ impl App {
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
         } else {
             self.scrolls.remove(&dialog::scroll(at));
+            choosing::shut(self, at);
         }
         Some(said)
     }
@@ -666,6 +697,7 @@ impl App {
             changed |= dialog.settle(self, drawn);
             if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
                 self.scrolls.remove(&dialog::scroll(open.len()));
+                choosing::shut(self, open.len());
                 changed = true;
             } else {
                 open.push(dialog);

@@ -6,6 +6,7 @@
 //! Her gifts' colours are her art, and Neue UI's law names this file for them.
 
 use std::f64::consts::PI;
+use std::rc::Rc;
 
 use neue_core::ai::chessy::gifts::gift_meshes::{Face, GiftMat, GiftModel, GiftTex, newell};
 use neue_core::ai::chessy::takeover::rnd;
@@ -15,6 +16,7 @@ use skia_safe::canvas::SaveLayerRec;
 use skia_safe::{BlendMode, Canvas, ClipOp, Color, Matrix, Paint, PaintJoin, Path, Picture, Point, color_filters};
 
 use super::pen::{Pen, at, filled, line, sized, through};
+use super::prints::Photograph;
 use crate::foil;
 use crate::reader::drawing;
 
@@ -189,6 +191,17 @@ pub(super) struct Pose {
 pub(super) struct Printed {
     pub picture: Picture,
     pub size: (f32, f32),
+    /// The photograph she is in, which is recorded again for how small it is laid.
+    pub photograph: Option<Rc<Photograph>>,
+}
+
+/// How much smaller than it is a picture is laid by `lies`, the way it is the smallest: where a graphics card's mipmap comes from.
+fn laid_at(lies: &Matrix) -> f32 {
+    let by = lies.invert().map(|back| {
+        let along = |x: f32, y: f32| back.map_vector((x, y)).length();
+        along(1.0, 0.0).max(along(0.0, 1.0))
+    });
+    by.filter(|by| by.is_finite() && *by > 0.0).map_or(1.0, |by| 1.0 / by)
 }
 
 /// A face as it is seen: how near, whose part, its normal, and whether through the stone.
@@ -330,7 +343,8 @@ fn laid(pen: &Pen<'_>, corners: &[Point], printed: &Printed) {
     let (across, down) = (*right - *corner, *under - *corner);
     let (w, h) = printed.size;
     let lies = Matrix::new_all(across.x / w, down.x / h, corner.x, across.y / w, down.y / h, corner.y, 0.0, 0.0, 1.0);
-    pen.canvas.draw_picture(&printed.picture, Some(&lies), None);
+    let again = printed.photograph.as_ref().and_then(|photograph| photograph.laid(laid_at(&lies)));
+    pen.canvas.draw_picture(again.as_ref().unwrap_or(&printed.picture), Some(&lies), None);
 }
 
 /// The card's foil sparkles: two stars that come and go on its face.

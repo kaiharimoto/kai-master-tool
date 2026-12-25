@@ -103,6 +103,23 @@ fn the_clock_runs_only_this_desks_schedules_each_a_new_conversation() {
     assert_ne!(one(&room, "mine").last_conversation, conversation, "a new conversation for each run");
 }
 
+/// B753: a yes goes with the schedule it was to. The same one brought back by a sync, not a word of it changed, asks again;
+/// and the yes to another stays.
+#[test]
+fn a_deleted_schedule_that_comes_back_runs_only_after_a_new_yes() {
+    let room = Room::new();
+    let (gone, stays) = (schedule(&room, "gone", None), schedule(&room, "stays", None));
+    put(&room, &[gone.clone(), stays.clone()], &[&gone, &stays]);
+    let kept = room.crews.schedules();
+    kept.delete("gone").expect("deleted");
+    assert_eq!(kept.standing(), [(stays.clone(), true)]);
+    room.put(&format!("../{PATH}"), &schedules::write(&[gone, stays]).expect("written"));
+    let here: Vec<(String, bool)> = kept.standing().into_iter().map(|(s, here)| (s.id, here)).collect();
+    assert_eq!(here, [("gone".to_string(), false), ("stays".to_string(), true)]);
+    assert!(kept.confirm_again("gone", &|_| true).expect("kept"));
+    assert!(kept.standing().iter().all(|(_, here)| *here));
+}
+
 /// One due while its last crew still works is skipped, and said; with Ai off, nothing runs at all.
 #[test]
 fn a_run_is_skipped_while_the_last_still_works_and_none_runs_with_ai_off() {

@@ -16,6 +16,7 @@ use super::{FULL, MORE, PLACE, UPDATE, WORK};
 use crate::ai::{face, hands};
 use crate::art_library;
 use crate::operator;
+use crate::pages::world;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
 const NARROW: f32 = 1500.0;
@@ -165,7 +166,8 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
             Press::new(UPDATE).tip("A newer build is ready: read what changed and install it", None).caption("Update");
         after.push(kit.action("Update", UPDATES).pressing(press));
     }
-    if hands::enabled(app) {
+    // Down in the World's app on screen, the face is not here too.
+    if hands::enabled(app) && (page.id() != PageId::World || world::face_home(app)) {
         after.push(badge(kit, app, BADGE_PHONE));
     }
     let tip = "Everything else: import, export, save, search, rotate, updates";

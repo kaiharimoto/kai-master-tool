@@ -74,7 +74,8 @@ impl Sound<'_> {
         drop(turn);
         match self.line.fate.load(Ordering::SeqCst) {
             KEPT => self.files.convert(self.deck, self.id),
-            DISCARDED => self.files.drop_deck(self.deck),
+            // This one's alone: the deck may be back by now, and another of it being recorded.
+            DISCARDED => _ = self.files.delete(self.deck, self.id, false),
             _ => {}
         }
     }

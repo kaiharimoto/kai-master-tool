@@ -39,9 +39,27 @@ fn dollars(s: &Usage) -> String {
     s.cost_usd.map(|usd| format!(" \u{b7} ${}", fixed(usd, 2))).unwrap_or_default()
 }
 
+/// A crew's run as its log's place says it: what is in the log is read only of those that are told.
+pub(super) struct CrewLog {
+    conversation: String,
+    pub(super) file: Found,
+    pub(super) started: i64,
+    live: bool,
+}
+
+impl CrewLog {
+    fn read(self, files: &Files) -> CrewRun {
+        let entries = crew_log::read(&files.text(&self.file.rel).unwrap_or_default());
+        let snapshot = crew_fold::fold(&entries, self.live);
+        CrewRun { conversation: self.conversation, file: self.file, started: self.started, snapshot }
+    }
+}
+
 impl Tools {
+    /// Every run there is a log of, or `conversation`'s, the newest first. A campaign leaves one a unit, thousands in a month, so
+    /// none is read here.
     #[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin reads the names.
-    pub(super) fn crews(&self, files: &Files, conversation: Option<&str>) -> Vec<CrewRun> {
+    pub(super) fn crew_logs(&self, files: &Files, conversation: Option<&str>) -> Vec<CrewLog> {
         let live = self.desk.live_crews();
         let mut out = Vec::new();
         for folder in files.inside(&format!("ai/{}", crew_log::FOLDER)) {
@@ -52,24 +70,47 @@ impl Tools {
             logs.retain(|f| !f.folder && f.name().starts_with("log") && f.name().ends_with(".jsonl"));
             let newest = logs.iter().map(stamp_of).max();
             for file in logs {
-                let entries = crew_log::read(&files.text(&file.rel).unwrap_or_default());
                 let started = stamp_of(&file);
                 // Only the newest run of a crew the app runs now is live; an older one's unended task stopped with its launch.
                 let live = Some(started) == newest && live.iter().any(|c| c == folder.name());
-                let snapshot = crew_fold::fold(&entries, live);
-                out.push(CrewRun { conversation: folder.name().to_string(), file, started, snapshot });
+                out.push(CrewLog { conversation: folder.name().to_string(), file, started, live });
             }
         }
         out.sort_by_key(|r| std::cmp::Reverse(r.started));
         out
     }
 
-    /// `lastEnds(n)`: the last tasks to end anywhere, with their reasons.
+    /// The runs `of` those logs.
+    pub(super) fn crews(
+        &self,
+        files: &Files,
+        conversation: Option<&str>,
+        of: impl Fn(&CrewLog) -> bool,
+    ) -> Vec<CrewRun> {
+        self.crew_logs(files, conversation).into_iter().filter(of).map(|log| log.read(files)).collect()
+    }
+
+    /// `lastEnds(n)`: the last tasks to end anywhere, with their reasons. A task's end is in its log by the time the log was last
+    /// written, so once `n` ends are later than that of the next one, no more are read.
     pub(super) fn last_ends(&self, files: &Files, n: usize) -> String {
-        let crews = self.crews(files, None);
+        let mut logs: Vec<(usize, CrewLog)> = self.crew_logs(files, None).into_iter().enumerate().collect();
+        logs.sort_by_key(|(_, log)| std::cmp::Reverse(log.file.changed));
+        let mut crews: Vec<(usize, CrewRun)> = Vec::new();
+        let mut latest: Vec<i64> = Vec::new();
+        for (at, log) in logs {
+            if n.checked_sub(1).and_then(|last| latest.get(last)).is_some_and(|end| *end > log.file.changed) {
+                break;
+            }
+            let run = log.read(files);
+            latest.extend(run.snapshot.tasks.iter().filter(|t| t.state.ended()).map(|t| t.ended_at.unwrap_or(0)));
+            latest.sort_unstable_by_key(|end| std::cmp::Reverse(*end));
+            latest.truncate(n);
+            crews.push((at, run));
+        }
+        crews.sort_by_key(|(at, _)| *at);
         let mut ends: Vec<_> = crews
             .iter()
-            .flat_map(|r| r.snapshot.tasks.iter().filter(|t| t.state.ended()).map(move |t| (r, t)))
+            .flat_map(|(_, r)| r.snapshot.tasks.iter().filter(|t| t.state.ended()).map(move |t| (r, t)))
             .collect();
         ends.sort_by_key(|(_, t)| std::cmp::Reverse(t.ended_at.unwrap_or(0)));
         let lines: Vec<String> = ends
@@ -96,7 +137,7 @@ impl Tools {
             }
             let mut out = String::new();
             if of("crew") {
-                let runs = self.crews(&files, Some(id));
+                let runs = self.crews(&files, Some(id), |_| true);
                 match runs.first() {
                     Some(newest) if brief => {
                         out.push_str(&format!("{}\n", runs_brief::crew(id, &newest.snapshot, now)));
@@ -121,23 +162,20 @@ impl Tools {
         }
         if brief && of("crew") {
             // The crews that are working, a block each; then the last five ends.
-            let mut seen: Vec<String> = Vec::new();
-            let mut blocks = Vec::new();
-            for r in self.crews(&files, None) {
-                if seen.contains(&r.conversation) {
-                    continue;
-                }
-                if r.snapshot.tasks.iter().any(|t| !t.state.ended()) {
-                    blocks.push(runs_brief::crew(&r.conversation, &r.snapshot, now));
-                }
-                seen.push(r.conversation);
-            }
+            let at_work = |r: &CrewRun| r.snapshot.tasks.iter().any(|t| !t.state.ended());
+            let live = self.crews(&files, None, |log| log.live).into_iter().filter(at_work);
+            let blocks: Vec<String> = live.map(|r| runs_brief::crew(&r.conversation, &r.snapshot, now)).collect();
             let working = if blocks.is_empty() { "No crew is working.".to_string() } else { blocks.join("\n") };
             return Ok(format!("{working}\nEnds lately:\n{}", self.last_ends(&files, 5)));
         }
         let mut out = String::new();
         if of("crew") {
-            let lines: String = self.crews(&files, None).iter().take(20).map(|r| self.crew_line(r)).collect();
+            let lines: String = self
+                .crew_logs(&files, None)
+                .into_iter()
+                .take(20)
+                .map(|log| self.crew_line(&log.read(&files)))
+                .collect();
             out.push_str(&format!("Crews (ai/crews/), newest first:\n{}", or_none(&lines)));
         }
         if of("campaign") {

@@ -2,8 +2,11 @@
 //! word and a third all of one text, Shift goes on from where the choosing began, and `Ctrl C` copies. A right-click, or a finger
 //! held still, opens a menu of what to do with them, on the word there when nothing was chosen under it.
 //!
-//! One thing is chosen in the window at a time, and a press anywhere else lets it go.
+//! One thing is chosen in the window at a time, and a press anywhere else lets it go. What was chosen before something came over it
+//! waits until that is gone: `Ctrl C` is then for what stands over it. What a field is then told by the keys is newer than what is
+//! chosen beside it, and lets it go; so does shutting the dialog it is in, or turning its page.
 
+use neue_core::model::card::CardId;
 use neue_kit::choosing::{Choosing, Spot};
 use neue_kit::kit::Kit;
 use neue_kit::layout::Modifier;
@@ -13,6 +16,7 @@ use super::editing::DOUBLE_MS;
 use super::field::Field;
 use super::menu::{Menu, Row};
 use super::page::Drawn;
+use crate::ai::WORDS;
 use crate::menus::Ask;
 
 /// What is chosen, and the press that chooses it.
@@ -26,7 +30,19 @@ struct Chosen {
     /// The words, as they were when they were chosen: their box may since have scrolled out of sight.
     words: String,
     press: Press,
+    /// What stood over the page as it was chosen.
+    over: Over,
 }
+
+/// How many dialogs, the card opened large, and whether the palette.
+type Over = (usize, Option<CardId>, bool);
+
+fn over(app: &App) -> Over {
+    (app.dialogs().count(), app.desk.viewing, app.palette.is_some())
+}
+
+/// What is chosen in the window, as whatever draws words is handed it: the box it is in, and from where to where.
+pub type Choice = (String, (Spot, Spot));
 
 #[derive(Default)]
 struct Press {
@@ -65,17 +81,36 @@ impl Chosen {
     }
 }
 
-/// What makes the words of a box ones to choose, the box called `name`: a name no other box has while it is on show.
+/// What makes the words of a box ones to choose, the box called `name`: a name no other box has while it is on show, and one of
+/// its own for each words it says in turn.
 pub fn chooses(kit: &Kit, app: &App, name: String) -> Modifier {
-    let chosen = app.held::<Chosen>().filter(|on| on.name == name).and_then(Chosen::range);
+    chooses_of(kit, app.builder.chosen.as_ref(), name)
+}
+
+/// The same for what is drawn without the app at hand, `chosen` what the builder was last told is ([`BuilderState::chosen`]).
+///
+/// [`BuilderState::chosen`]: crate::builder::BuilderState::chosen
+pub fn chooses_of(kit: &Kit, chosen: Option<&Choice>, name: String) -> Modifier {
+    let chosen = chosen.filter(|(on, _)| *on == name).map(|(_, range)| *range);
     Modifier::Chosen(Choosing { name, chosen, colour: kit.colors.selection })
+}
+
+/// What is chosen changed by `does`, and whatever draws words told.
+fn changes<R>(app: &mut App, does: impl FnOnce(&mut Chosen) -> R) -> R {
+    let over = over(app);
+    app.with(|on: &mut Chosen, app| {
+        on.over = over;
+        let done = does(on);
+        app.builder.chosen = on.range().map(|range| (on.name.clone(), range));
+        done
+    })
 }
 
 /// A press of the first button at `at`. Whether it is on words to choose.
 pub(super) fn pressed(app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), shift: bool, time: i64) -> bool {
     let Some(name) = drawn.placed.chooses_at(at.0, at.1) else { return false };
     let Some(spot) = drawn.placed.spot(name, at.0, at.1) else { return false };
-    app.with(|on: &mut Chosen, _| {
+    changes(app, |on| {
         let here = on.name == name;
         let was = &on.press;
         let again =
@@ -103,7 +138,7 @@ pub(super) fn pressed(app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), shift: b
 pub(super) fn dragged(app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<bool> {
     let held = |on: &Chosen| on.press.held;
     app.held::<Chosen>().filter(|on| held(on))?;
-    app.with(|on: &mut Chosen, _| {
+    changes(app, |on| {
         // A double-click's hand is seldom still: its word stays chosen.
         let to = drawn.placed.spot(&on.name, at.0, at.1).filter(|_| on.press.times == 1);
         let from = on.from;
@@ -120,15 +155,38 @@ pub(super) fn released(app: &mut App) -> bool {
 /// What is chosen let go. Whether anything was.
 pub(super) fn let_go(app: &mut App) -> bool {
     app.held::<Chosen>().is_some_and(|on| on.range().is_some())
-        && app.with(|on: &mut Chosen, _| {
+        && changes(app, |on| {
             *on = Chosen::default();
             true
         })
 }
 
-/// What is chosen copied. Whether anything was.
+/// The field that has the keys was written in, or its caret moved, by them: that is newer than what is chosen where the field
+/// stands. Whether anything was let go.
+pub(super) fn written(app: &mut App) -> bool {
+    let over = over(app);
+    app.held::<Chosen>().is_some_and(|on| on.over == over) && let_go(app)
+}
+
+/// The dialog `at` from the first is shut: what was chosen in it, or in one over it, is gone with it.
+pub(super) fn shut(app: &mut App, at: usize) {
+    if app.held::<Chosen>().is_some_and(|on| on.over.0 > at) {
+        let_go(app);
+    }
+}
+
+/// Another page is on show: what was chosen on the last one is out of sight. Ai's panel stands beside them all.
+pub(super) fn turned(app: &mut App) {
+    if app.held::<Chosen>().is_some_and(|on| !on.name.starts_with(WORDS)) {
+        let_go(app);
+    }
+}
+
+/// What is chosen copied, unless something has come over it since. Whether anything was.
 pub(super) fn copy(app: &mut App) -> bool {
-    let Some(text) = app.held::<Chosen>().map(|on| on.words.clone()).filter(|words| !words.is_empty()) else {
+    let over = over(app);
+    let chosen = app.held::<Chosen>().filter(|on| on.over == over).map(|on| on.words.clone());
+    let Some(text) = chosen.filter(|words| !words.is_empty()) else {
         return false;
     };
     app.asked.push(Ask::Copy { text, said: String::new() });
@@ -142,7 +200,7 @@ pub(super) fn menu(app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
     let texts = drawn.placed.words_in(name).unwrap_or_default();
     let last = texts.last().map(|words| Spot { text: texts.len() - 1, byte: words.len() }).unwrap_or_default();
     let every = drawn.placed.words_between(name, (Spot::default(), last));
-    app.with(|on: &mut Chosen, _| {
+    changes(app, |on| {
         let under = on.name == name && on.range().is_some_and(|(from, to)| (from..=to).contains(&spot));
         if !under {
             on.name = name.to_string();
@@ -152,7 +210,7 @@ pub(super) fn menu(app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
     });
     let name = name.to_string();
     let all = Row::new("all", "Select all", move |app: &mut App| {
-        app.with(|on: &mut Chosen, _| {
+        changes(app, |on| {
             (on.name, on.words) = (name.clone(), every.clone());
             (on.from, on.to) = (Spot::default(), last);
         });

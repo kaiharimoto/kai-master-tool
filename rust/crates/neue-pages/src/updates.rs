@@ -20,7 +20,7 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::installers;
 use crate::menus::Ask;
-use crate::shell::{After, App, Dialog, Held};
+use crate::shell::{After, App, Dialog, Held, choosing};
 
 /// This repository (`REPOSITORY`).
 const REPOSITORY: &str = "https://github.com/kaiharimoto/kai-master-tool";
@@ -366,6 +366,7 @@ impl Dialog for Newer {
         let notes = if kotlin::is_blank(notes) { "No notes for this release." } else { notes };
         let words = kit.nu_text(notes, Role::Text, kit.colors.ink, None, TextAlign::Left);
         let words = words
+            .outside(vec![choosing::chooses(kit, app, format!("{NOTES}:words"))])
             .outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(NOTES))])
             .named(NOTES)
             .outside(vec![Modifier::FillMaxWidth, Modifier::HeightIn(0, kit.px(NOTES_TALL))]);

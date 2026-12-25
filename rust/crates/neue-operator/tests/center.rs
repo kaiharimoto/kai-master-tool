@@ -621,7 +621,9 @@ fn a_window_that_does_not_answer_is_said_to_be_busy() {
     let place = Place::new();
     let window = place.window.clone();
     let began = std::time::Instant::now();
-    assert!(window.live().is_err_and(|why| why.contains("did not answer in 3 s")));
+    assert!(
+        window.live(neue_operator::window::Runs::default()).is_err_and(|why| why.contains("did not answer in 3 s"))
+    );
     assert!(began.elapsed() < Duration::from_secs(5));
     // And it is not answered late: what nobody waits for is let go of.
     let mut host = host(&place);

@@ -323,7 +323,7 @@ private fun enterOnFocus(h: TableHost) {
             else h.note("Walk to the monster it goes under, then Enter. Esc to stop.")
         }
         picked != null -> {
-            val intent = if (picked in s.cards) DuelDrop.intent(s, picked, spotAt(d, focus, picked), d.catalog, actor = d.dragActor()) else DuelDrop.NONE
+            val intent = if (picked in s.cards) DuelDrop.intent(s, picked, spotAt(d, focus, picked), d.catalog, actor = d.dragActor(), unseen = !d.pickedShown && !d.shows(picked)) else DuelDrop.NONE
             when {
                 picked !in s.cards -> d.picked = null
                 intent.none -> h.note("Nothing to do with it there")
@@ -366,6 +366,7 @@ private fun pickFocus(h: TableHost) {
         return
     }
     d.verbStrip = false
+    d.pickedShown = d.shows(uid)
     d.picked = if (d.picked == uid) null else uid
 }
 
@@ -383,11 +384,11 @@ private fun placeByKey(h: TableHost, uid: Int, kind: ZoneKind, index: Int) {
         return
     }
     if (s.placeOf(uid) is Place.Zone) {
-        val intent = DuelDrop.intent(s, uid, DropSpot.Zone(Place.Zone(seat, kind, index)), d.catalog)
+        val intent = DuelDrop.intent(s, uid, DropSpot.Zone(Place.Zone(seat, kind, index)), d.catalog, unseen = !d.shows(uid))
         if (intent.none) h.note("Nothing to do with it there") else d.act(intent.actions, seat)
         return
     }
-    val wants = DuelVerbs.zoneKind(s, seat, uid, DuelVerbs.default(s, seat, uid, d.catalog), d.catalog)
+    val wants = DuelVerbs.zoneKind(s, seat, uid, DuelVerbs.defaultTo(s, seat, uid, d.catalog, d.reads(uid)), d.catalog)
     val k = if (kind == ZoneKind.MONSTER && wants == ZoneKind.SPELL) ZoneKind.SPELL else kind
     d.verb(uid, DuelVerb.DEFAULT, zone = Place.Zone(seat, k, index))
 }

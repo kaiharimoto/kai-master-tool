@@ -5,6 +5,7 @@
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::sync::mpsc::{Receiver, channel};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_net::table::{self, MAX, Open, Says, Socket};
@@ -97,6 +98,29 @@ fn a_link_let_go_of_closes_and_hears_no_more() {
     say(&guest, "too late");
     assert!(next(&guest_hears).is_err());
     assert!(host_hears.recv_timeout(SOON).is_err(), "not what came after it, nor its own end");
+}
+
+/// A message that comes a few bytes at a time, with longer between them than what waits takes between two looks, is whole.
+#[test]
+fn a_message_that_comes_slowly_is_heard_whole() {
+    let (mut socket, (_host, heard), _table) = stranger();
+    let words = "a table far away";
+    let mut all = u32::try_from(words.len()).expect("short").to_be_bytes().to_vec();
+    all.extend(words.as_bytes());
+    for part in all.chunks(3) {
+        thread::sleep(Duration::from_millis(300));
+        socket.write_all(part).expect("written");
+    }
+    assert_eq!(next(&heard).as_deref(), Ok(words));
+    assert!(heard.try_recv().is_err());
+}
+
+/// The other side says nothing and never goes: a link let go of ends here all the same, and leaves nobody waiting.
+#[test]
+fn a_link_let_go_of_ends_though_the_other_side_says_nothing() {
+    let (_silent, (host, heard), _table) = stranger();
+    drop(host);
+    assert_eq!(heard.recv_timeout(SOON), Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
 }
 
 #[test]

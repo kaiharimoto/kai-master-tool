@@ -4,6 +4,7 @@
 mod common;
 
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_pages::builder::Form;
@@ -317,51 +318,102 @@ fn a_code_with_no_deck_in_it_asks_nothing() {
     assert!(!window.hands.app.dialog_open() && builder.dirty && builder.deck_id.as_deref() == Some("a"));
 }
 
-/// Four files dropped together with Auto save off are one question, and none of them is lost by its answer (B871).
+/// Files called `names`, a deck in each, dropped together.
+fn dropped(window: &mut Window, names: &[&str]) {
+    for name in names {
+        window.hands.app.given(&format!("{name}.ydk"), b"#main\n900000001\n900000002\n");
+    }
+    window.settled();
+}
+
+/// Four files dropped together on an empty builder with Auto save off: the first is on it, and three wait.
+fn three_waiting() -> Window {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.update_settings(|s| s.auto_save_on = false);
+    dropped(&mut window, &["One", "Two", "Three", "Four"]);
+    let waits = "3 are waiting: each is saved before the next, and the last stays open.";
+    assert!(window.mentions(waits), "{:?}", window.said());
+    window
+}
+
+fn names(window: &Window) -> Vec<String> {
+    let mut names: Vec<_> = window.kept().into_iter().map(|d| d.entry.name).collect();
+    names.sort();
+    names
+}
+
+/// Files dropped together are one question, and none of them is lost by its answer (B871).
 #[test]
 fn several_files_dropped_together_are_asked_about_once_and_all_come() {
-    let dropped = || {
-        let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
-        window.hands.app.update_settings(|s| s.auto_save_on = false);
-        for name in ["One", "Two", "Three", "Four"] {
-            window.hands.app.given(&format!("{name}.ydk"), b"#main\n900000001\n900000002\n");
-        }
-        window.settled();
-        assert!(
-            window.mentions("3 are waiting: each is saved before the next, and the last stays open."),
-            "{:?}",
-            window.said()
-        );
-        window
-    };
-    let kept = |window: &Window| {
-        let mut names: Vec<_> = window.kept().into_iter().map(|d| d.entry.name).collect();
-        names.sort();
-        names
-    };
-    for (answer, first) in [("unsaved:save", true), ("unsaved:discard", false)] {
-        let mut window = dropped();
+    let all = ["One", "Three", "Two"];
+    for (answer, kept) in [("unsaved:save", &all[..]), ("unsaved:discard", &all[1..])] {
+        let mut window = three_waiting();
         window.click(answer);
         window.settled();
         assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Four", "{answer}");
-        let all = if first { vec!["One", "Three", "Two"] } else { vec!["Three", "Two"] };
-        assert_eq!(kept(&window), all, "{answer}: only what the person let go of is gone");
+        assert_eq!(names(&window), kept, "{answer}: only what the person let go of is gone");
     }
     // Put away, the first stays on the builder and it is said that the others did not come.
-    let mut window = dropped();
+    let mut window = three_waiting();
     window.key("escape");
     window.settled();
-    assert!(window.hands.app.builder.name == "One" && kept(&window).is_empty());
-    assert!(window.mentions("3 decks were not taken in."), "{:?}", window.said());
-    // The library refusing partway leaves the question up with the rest in it, and they come once it takes them.
-    let mut window = dropped();
+    assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "One" && names(&window).is_empty());
+    assert_eq!(said(&window), "3 decks were not taken in. \u{201c}One\u{201d} is on the builder");
+}
+
+/// The library refusing partway leaves the question up, of the deck that stands there now, with the rest in it; they come once it
+/// takes them.
+#[test]
+fn files_that_wait_come_once_the_library_takes_the_one_before() {
+    let mut window = three_waiting();
     refuses(&window, "on");
     window.click("unsaved:discard");
     window.settled();
     assert!(window.hands.app.dialog_open() && window.hands.app.builder.name == "Two");
+    assert!(window.mentions("\u{201c}Two\u{201d} has never been saved."), "{:?}", window.said());
     refuses(&window, "off");
     window.click("unsaved:save");
     window.settled();
     assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Four");
-    assert_eq!(kept(&window), ["Three", "Two"]);
+    assert_eq!(names(&window), ["Three", "Two"]);
+}
+
+/// A deck that arrives while files wait answers their question, and one opened from the library takes their turn: either way it is
+/// said that they did not come.
+#[test]
+fn files_that_wait_give_way_to_another_deck_and_it_is_said() {
+    let mut window = three_waiting();
+    let deck = cards(&window, 0..3);
+    window.hands.app.builder.adopt(deck, "Another", None);
+    window.settled();
+    assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Another");
+    assert_eq!(said(&window), "3 decks were not taken in. \u{201c}Another\u{201d} is on the builder");
+
+    let mut window = three_waiting();
+    neue_pages::imports::scanned(&mut window.hands.app, "#main\n900000001\n");
+    window.settled();
+    assert!(window.hands.app.dialog_open() && !window.mentions("are waiting"), "{:?}", window.said());
+    assert_eq!(said(&window), "3 decks were not taken in. \u{201c}One\u{201d} is on the builder");
+}
+
+/// What was open as the files dropped is closed by the page turned to, and the first Escape after that is the question's.
+#[test]
+fn the_first_escape_closes_the_question_whatever_was_open_as_the_files_dropped() {
+    for open in ["nothing", "a menu", "the palette"] {
+        let mut window = changed(false);
+        assert!(library::keep_standing(&mut window.hands.app));
+        match open {
+            "a menu" => window.right_click("decks:row:b"),
+            "the palette" => drop(window.hands.dispatch(Input::Chosen(DeskAction::Palette))),
+            _ => {}
+        }
+        window.settled();
+        assert_eq!(window.hands.app.menu.is_some() || window.hands.app.palette.is_some(), open != "nothing", "{open}");
+        dropped(&mut window, &["One", "Two", "Three"]);
+        let app = &window.hands.app;
+        assert!(app.dialog_open() && app.menu.is_none() && app.palette.is_none(), "{open}");
+        window.key("escape");
+        window.settled();
+        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "One", "{open}");
+    }
 }

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The Rust app's Lounge end to end (docs/rust/LOUNGE-PAGE.md): its door opened with the built page (tools/lounge/page.sh) over a
-# made-up library, and two friends and a watcher in Chromium. It passes when the friends' duel was played, neither was told a
+# made-up library, and two friends and a watcher in Chromium, or in ENGINE=firefox or webkit. It passes when the friends' duel was played, neither was told a
 # card of the other's, and a page whose connection was cut came back to its seat by itself. Pictures land in shots/lounge-rust.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 page="${CARGO_TARGET_DIR:-$root/rust/target}/lounge-page"
-shots="$root/shots/lounge-rust"
+shots="$root/shots/lounge-rust${ENGINE:+-$ENGINE}"
 log="$shots/harness.log"
 mkdir -p "$shots"
 test -f "$page/index.html" || { echo "No page at $page: run tools/lounge/page.sh first"; exit 1; }

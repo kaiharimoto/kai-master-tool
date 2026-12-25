@@ -1,4 +1,4 @@
-// Two friends and a watcher at the Rust app's Lounge, each in a Chromium of their own (tools/lounge/walk-rust.sh):
+// Two friends and a watcher at the Rust app's Lounge, each in a browser of their own (tools/lounge/walk-rust.sh): Chromium, or $ENGINE.
 //
 //   node walk-rust.js <url> <shots dir> <Rin's cards, by spaces> <Ash's cards>
 //
@@ -7,7 +7,7 @@
 // shown, and the watcher is told both hands. The two decks share no card, so a passcode says whose it is.
 // The clicks are where the page draws things at 1280 by 800.
 'use strict';
-const { chromium } = require('playwright');
+const engine = process.env.ENGINE || 'chromium', browsers = require('playwright');
 const [url, shots, rins, ashs] = process.argv.slice(2);
 const code = ids => {
   const all = Buffer.alloc(ids.length * 4);
@@ -17,7 +17,7 @@ const code = ids => {
 const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await browsers[engine].launch();
   const wait = ms => new Promise(done => setTimeout(done, ms));
   const comes = async (nick, cards) => {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })).newPage();

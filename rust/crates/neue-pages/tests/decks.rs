@@ -364,6 +364,51 @@ fn a_tag_over_the_list_keeps_to_its_decks_until_it_is_pressed_again() {
     assert_eq!((shelf.names(), shelf.hands.shell.page()), (vec!["Lantern Parade".to_string()], PageId::Decks));
 }
 
+#[test]
+fn a_deck_whose_cards_or_whose_pool_changed_is_tagged_anew() {
+    let mut shelf = tagged();
+    let tags = |shelf: &Shelf| -> Vec<Vec<String>> {
+        let library = shelf.hands.app.held::<Library>().expect("the library");
+        (0..3).map(|at| library.tags(at).to_vec()).collect()
+    };
+    assert_eq!(tags(&shelf), [["Monster-heavy"], ["Spell-heavy"], ["Spell-heavy"]]);
+    let monster = shelf.deck("a").entry.deck;
+    let changed = StoredDeck {
+        entry: neue_core::model::deck::DeckEntry { deck: monster, ..shelf.deck("c").entry },
+        extended: None,
+    };
+    decks::put(shelf.hands.app.library.as_ref().expect("a library"), &changed).expect("a deck kept");
+    neue_pages::library::reread(&mut shelf.hands.app);
+    assert_eq!(tags(&shelf), [["Monster-heavy"], ["Spell-heavy"], ["Monster-heavy"]]);
+    // As many cards, every one of them a trap.
+    let mut cards = shelf.hands.app.builder.cards.cards().to_vec();
+    for card in &mut cards {
+        card.type_name = "Trap Card".into();
+    }
+    shelf.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    neue_pages::library::reread(&mut shelf.hands.app);
+    assert_eq!(tags(&shelf), [["Trap-heavy"], ["Trap-heavy"], ["Trap-heavy"]]);
+}
+
+/// Three hundred decks, ten of them on the page: how high each stands is measured once, not at every key and turn of the wheel.
+#[test]
+fn a_long_library_is_measured_once() {
+    let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {
+        let main = ids(hands, &[0]);
+        let deck = |n: i64| {
+            stored(&format!("d{n}"), &format!("Deck {n}"), Deck { main: main.clone(), ..Deck::default() }, NOW - n)
+        };
+        (0..300).map(deck).collect()
+    });
+    let heights = |shelf: &Shelf| shelf.hands.app.held::<Library>().expect("the library").heights();
+    let once = heights(&shelf);
+    assert!((300..=600).contains(&once), "each of them: {once}");
+    for _ in 0..3 {
+        shelf.hands.lay_out();
+    }
+    assert_eq!(heights(&shelf), once);
+}
+
 // ---- opening one -----------------------------------------------------------------------------------------------------
 
 #[test]
@@ -772,6 +817,53 @@ fn everything_on_a_narrow_phone_s_page_stands_inside_it() {
     assert!(lying.has("decks:more:a") && lying.says("3 decks"));
     let narrow = Shelf::new(Form::Desk, (560, 700), 1.0);
     assert!(narrow.says("3 decks") && narrow.has("decks:new") && narrow.has("decks:import"));
+}
+
+/// A guide written over months is read whole to count its chapters. Many of them are counted away from the window, which wakes
+/// the page once they are, and one is not read again until it changes.
+#[test]
+fn many_guides_are_counted_away_from_the_window_and_once() {
+    let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {
+        let main = ids(hands, &[0]);
+        let deck = |i: i64| {
+            stored(
+                &format!("d{i}"),
+                &format!("Marsh Choir {i}"),
+                Deck { main: main.clone(), ..Deck::default() },
+                NOW - i,
+            )
+        };
+        (0..9).map(deck).collect()
+    });
+    let book = |chapters: usize| {
+        let of: Vec<String> = (0..chapters).map(|n| format!(r#"{{"id":"c{n}","title":"One"}}"#)).collect();
+        format!(r#"{{"title":"A guide","chapters":[{}]}}"#, of.join(","))
+    };
+    let root = shelf.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/guides").expect("made");
+    for i in 0..9 {
+        root.write(&format!("ai/guides/d{i}.book.json"), book(i + 1).as_bytes()).expect("written");
+    }
+    let opened = |shelf: &mut Shelf| {
+        shelf.hands.app.go(PageId::Builder, None);
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.app.go(PageId::Decks, None);
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+    };
+    opened(&mut shelf);
+    let begun = std::time::Instant::now();
+    while !shelf.says("Guide \u{b7} 9 chapters") {
+        assert!(begun.elapsed() < std::time::Duration::from_mins(1), "{:?}", shelf.said());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+    }
+    assert!(shelf.says("Guide \u{b7} 1 chapter") && shelf.says("Guide \u{b7} 5 chapters"));
+    // The next time they stand there at once, and one written since is counted again.
+    root.write("ai/guides/d4.book.json", book(12).as_bytes()).expect("written");
+    opened(&mut shelf);
+    assert!(shelf.says("Guide \u{b7} 9 chapters") && shelf.says("Guide \u{b7} 12 chapters"), "{:?}", shelf.said());
 }
 
 #[test]

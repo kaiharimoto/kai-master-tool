@@ -388,7 +388,7 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     if let Some(o) = roll.filter(|_| v.duels.dice_carry.is_none()) {
         for seat in (0..2).filter(|seat| o.waits_on(*seat) && v.duels.may_roll(v.app, *seat, v.scene.both)) {
             if let Some(at) = rest_box(stage, seat) {
-                rest_marks(kit, out, at, seat == l.bottom || !l.two_sided);
+                rest_marks(kit, out, at, seat, seat == l.bottom || !l.two_sided);
             }
         }
     }
@@ -414,12 +414,13 @@ pub(super) fn come_to_rest(v: &View<'_>) -> Vec<Slot> {
 
 /// `RestMarks`: the resting dice asking to be thrown: crop marks round them, and a caption toward the middle of the table,
 /// where the hand is not.
-fn rest_marks(kit: &Kit, out: &mut Layers<'_>, at: Slot, above: bool) {
+fn rest_marks(kit: &Kit, out: &mut Layers<'_>, at: Slot, seat: i32, above: bool) {
     let round = at.inflated(MARK_PAD);
     let least = kit.px(round.width).min(kit.px(round.height)) as f32;
     let arm = (MARK_ARM * kit.density).min(least / 3.0);
     let marks = Modifier::Draw(crop(kit, arm, MARK_LINE));
-    out.put(DICE_Z, (round.left, round.top), boxed(kit, round, Vec::new()).with(marks));
+    let named = boxed(kit, round, Vec::new()).with(marks).outside(vec![Modifier::Named(format!("duel:dice:{seat}"))]);
+    out.put(DICE_Z, (round.left, round.top), named);
     let (width, height) = CAPTION;
     let top = if above { round.top - height } else { round.bottom() };
     let at = Slot { left: round.center_x() - width / 2.0, top, width, height };

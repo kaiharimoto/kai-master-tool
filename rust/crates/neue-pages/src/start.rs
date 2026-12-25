@@ -154,6 +154,9 @@ impl Held for Waits {
 
 /// After an input: the setup back, once Ai's has the window no more. Whether it came.
 pub(crate) fn follow(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if hands::setting_up(app) || app.held::<Waits>().is_none_or(|waits| waits.0.is_none()) {
         return false;
     }

@@ -28,11 +28,16 @@ use crate::chessy::pictures::Pictures;
 use crate::chessy::stage::{self, Waves};
 use crate::desk::{Button, Input, Outcome};
 use crate::fingers::{FingerPhase, LONG_PRESS_MS};
+use crate::pages::world;
 use crate::shell::{App, Drawn, Held, IDLE_AFTER_MS};
 use crate::tools::{Host, Talk, Worked};
 
 /// The face at the box, pressed: a hand on it.
 pub(super) const FACE: &str = "ai:face";
+/// The face on the World's desktop, pressed.
+pub(crate) const IN_THE_WORLD: &str = "world:avatar";
+/// What the places of all of them are found by.
+const SPOTS: &str = "spot:face.";
 /// How long after one tap another makes two of them (Compose's `doubleTapTimeoutMillis`).
 const TWICE_MS: i64 = 300;
 /// How long a mouse is held for a long press (a desktop's `longPressTimeoutMillis`).
@@ -52,10 +57,12 @@ pub(crate) enum At {
     Strip,
     /// A conversation with nothing in it.
     Greeting,
+    /// The World's desktop, where Ai is at work, or its cell on the taskbar while it is kept at home.
+    World,
 }
 
 impl At {
-    const ALL: [At; 4] = [At::Bar, At::Log, At::Strip, At::Greeting];
+    const ALL: [At; 5] = [At::Bar, At::Log, At::Strip, At::Greeting, At::World];
 
     /// What it is found by once it is laid out.
     fn name(self) -> &'static str {
@@ -64,6 +71,7 @@ impl At {
             At::Log => "spot:face.log",
             At::Strip => "spot:face.strip",
             At::Greeting => "spot:face.greeting",
+            At::World => "spot:face.world",
         }
     }
 }
@@ -109,10 +117,12 @@ pub struct Faces {
     /// Whether an empty conversation has had its wink (`greeted`).
     greeted: bool,
     hand: Hand,
+    /// Where the mouse was last over the face on the World's desktop, and whether a button of it is down.
+    passes: (Option<f32>, bool),
     /// Each made as it is first drawn, in the order of [`At::ALL`].
-    at: [RefCell<Option<Assistant>>; 4],
+    at: [RefCell<Option<Assistant>>; 5],
     /// Which of them are laid out.
-    shown: [bool; 4],
+    shown: [bool; 5],
     name: Name,
     /// When one of them was last stepped: none is woken for again within a frame of it, so that they step together.
     beat: i64,
@@ -173,6 +183,9 @@ fn seed(app: &App, at: At) -> i32 {
 
 /// `AiBadge`, `height` dp high at `at`, answering `press`.
 pub(crate) fn badge(kit: &Kit, app: &App, at: At, height: f32, press: &str) -> Node {
+    if crate::GUESTS_ALONE {
+        return Node::space();
+    }
     let ways = (super::hands::open(app), app.settings().ai.connection().is_some(), app.builder.form.phone());
     let press = Press::new(press);
     live(app, at, assistant::in_badge(height), |face| assistant::badge(kit, face, app.assistant(), height, ways, press))
@@ -187,6 +200,11 @@ pub(super) fn at_the_box(kit: &Kit, app: &App, size: f32) -> Node {
 /// The face of an empty conversation, `size` dp wide.
 pub(super) fn greets(kit: &Kit, app: &App, size: f32) -> Node {
     live(app, At::Greeting, size, |face| face.node(kit, app.assistant()))
+}
+
+/// The face on the World's desktop, `size` dp wide.
+pub(crate) fn in_the_world(kit: &Kit, app: &App, size: f32) -> Node {
+    live(app, At::World, size, |face| face.node(kit, app.assistant()))
 }
 
 /// Chessy's name as an empty conversation meets her, `most` pixels wide at the most (`ChessyGlitchName`).
@@ -243,7 +261,17 @@ pub fn mark(kit: &Kit, app: &App, size: f32, name: &str) -> Node {
 /// Before the window's own hands answer `input`: what a hand does to the face at the box, which it answers whatever else the
 /// same hand does (`avatarHand`, which only looks on). Held on Chessy, she comes out to play.
 pub(crate) fn hand(app: &mut App, drawn: &Drawn<'_>, input: &Input<'_>, time: i64) {
-    if app.held::<Faces>().is_none_or(|faces| !faces.shown[At::Strip as usize]) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    let shown = |at: At| app.held::<Faces>().is_some_and(|faces| faces.shown[at as usize]);
+    let (strip, world) = (shown(At::Strip), shown(At::World));
+    if world {
+        // What stands over the window is what is pressed there, and not this.
+        let over = |x, y| drawn.placed.pressed(x, y).is_some_and(|(press, _)| press.name == IN_THE_WORLD);
+        app.with(|faces: &mut Faces, _| faces.passed(input, over, drawn.density, time));
+    }
+    if !strip {
         return;
     }
     let covered = stage::covers(app);
@@ -306,6 +334,27 @@ impl Faces {
 
     fn answers(&mut self, said: Reaction, now: f64) {
         self.touched(said.face, said.seconds, said.line.to_string(), now);
+    }
+
+    /// What the mouse does to the face on the World's desktop: with no button down, back and forth over it is petting.
+    fn passed(&mut self, input: &Input<'_>, over: impl Fn(f32, f32) -> bool, density: f32, time: i64) {
+        let (was, down) = &mut self.passes;
+        match *input {
+            Input::Pressed(..) => *down = true,
+            Input::Released(..) | Input::Lost => *down = false,
+            Input::Left => *was = None,
+            Input::Moved(x, y) => {
+                let now = over(x, y).then_some(x / density);
+                let by = std::mem::replace(was, now).zip(now).map_or(0.0, |(was, now)| now - was);
+                if by == 0.0 || *down {
+                    return;
+                }
+                if let Some(said) = self.play.stroke(by, seconds(time), self.mood.sleeping()) {
+                    self.answers(said, seconds(time));
+                }
+            }
+            _ => {}
+        }
     }
 
     /// The hand moved, to `x` dp across, `here` on the face or off it: back and forth is petting.
@@ -448,6 +497,9 @@ fn beside(app: &mut App, drawn: &Drawn<'_>, worked: Vec<Worked>, time: i64) -> b
 /// After an input at `time` is answered: what happened since is taken in, the mood read, and the faces on show stepped, their
 /// eyes on the pointer at `pointer`.
 pub(crate) fn follow(app: &mut App, drawn: &Drawn<'_>, pointer: Option<(f32, f32)>, time: i64) -> Outcome {
+    if crate::GUESTS_ALONE {
+        return Outcome::default();
+    }
     let now = seconds(time);
     let passed = app.held::<AiState>().is_some_and(|ai| !ai.passed.is_empty());
     let passed = if passed { app.with(|ai: &mut AiState, _| std::mem::take(&mut ai.passed)) } else { Vec::new() };
@@ -548,8 +600,11 @@ impl Faces {
         let ends = self.ends.iter().copied().filter(|_| !self.rested).chain(line);
         self.next = ends.map(|at| (at * 1_000.0).ceil() as i64).min();
         let worn = self.worn.unwrap_or(Expression::Idle);
+        // On the World's desktop it wears its work's, unless it answers a hand.
+        let working = if self.line.is_some() || chessy(app) { None } else { world::wears(app) };
         for (at, face) in At::ALL.into_iter().zip(&mut self.at) {
             let Some(face) = face.get_mut().as_mut().filter(|_| self.shown[at as usize]) else { continue };
+            let worn = working.filter(|_| at == At::World).unwrap_or(worn);
             outcome.redraw |= face.follow(app);
             if let Some(ai) = app.held::<AiState>() {
                 let words = Some(ai.live.written.as_str()).filter(|words| !words.is_empty());
@@ -574,6 +629,9 @@ impl Faces {
 
 /// When the next of the faces' ticks is due: none while none of them is laid out, or at rest once each has settled.
 pub(crate) fn wakes(app: &App, time: i64) -> Option<i64> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     let faces = app.held::<Faces>().filter(|faces| !faces.held && faces.shown.contains(&true))?;
     if !super::hands::enabled(app) {
         return None;
@@ -596,6 +654,9 @@ pub(crate) fn wakes(app: &App, time: i64) -> Option<i64> {
 
 /// After the window is laid out: which of the faces are there, and where. Whether it is to be laid out again.
 pub(crate) fn settle(app: &mut App, drawn: &Drawn<'_>) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if !super::hands::enabled(app) {
         return false;
     }
@@ -603,8 +664,9 @@ pub(crate) fn settle(app: &mut App, drawn: &Drawn<'_>) -> bool {
     // Under what covers the whole window none of them is seen, so none of them moves.
     let covered = super::hands::setting_up(app) || app.wholly_covered();
     app.with(|faces: &mut Faces, _| {
+        let spots = drawn.placed.wholes(SPOTS);
         for (at, face) in At::ALL.into_iter().zip(&mut faces.at) {
-            let stands = drawn.placed.whole(at.name()).filter(|_| !covered);
+            let stands = spots.iter().find(|(name, _)| name == at.name()).map(|(_, r)| *r).filter(|_| !covered);
             faces.shown[at as usize] = stands.is_some();
             if let (Some(face), Some([x, y, right, foot])) = (face.get_mut(), stands) {
                 let (width, height) = ((right - x) as i32, (foot - y) as i32);

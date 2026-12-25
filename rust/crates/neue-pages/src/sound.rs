@@ -230,8 +230,11 @@ impl Sound {
     /// read stops.
     pub fn speak(&self, text: &str, rate: f32, waker: Waker) -> Option<Reading> {
         let voice = self.voice.clone().filter(|voice| voice.can_speak())?;
-        let text = text.to_string();
-        let work = Work::begin("reading aloud", waker, move |asked, _| voice.speak(&text, rate, &|| !asked.stopped()));
+        let (text, mut leaving) = (text.to_string(), self.mic.leaving());
+        let work = Work::begin("reading aloud", waker, move |asked, _| {
+            leaving.wait();
+            voice.speak(&text, rate, &|| !asked.stopped());
+        });
         work.ok().map(Reading)
     }
 

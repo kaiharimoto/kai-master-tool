@@ -12,6 +12,9 @@ import com.kaiharimoto.neue.versions.forgetVersions
  * where the next save would bring it back.
  */
 suspend fun NeueHolders.deckGone(id: String) {
+    // Before any file of it goes, what would write one again: the study of a course for it, its exam, a run of its playbook (B342).
+    ai.courses.deckGone(id)
+    if (playbookSeriesStarted) playbookSeries.deckGone(id)
     // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
     ai.forgetDeckLearning(id)
     // Its Shootout trials too (1.1.2), and its goldfish's targets and results (Phase D step 4).

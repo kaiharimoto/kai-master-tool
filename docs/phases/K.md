@@ -439,3 +439,23 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   (`AiChat.kt` `CrewReviewRows`: Good, Not good beside Keep and Undo), the advisor's journal rows (`SwarmJournalDialog.kt`
   `EntryRow`: Good, Not good beside Undo, Keep and Agree), and the phone's waiting changes (`RemotePanel.kt` `Reviews`:
   Good, Not good beside Keep and Undo).
+
+## 9. In the Rust app
+
+What this file says of the connection is as true there: the same tools, contract, laws and files. Where it names Kotlin's own parts:
+
+| Here | There (`rust/crates/`) |
+| --- | --- |
+| `core/operator/`, `core/ai/operator/` | `neue-core/src/operator/`, `neue-core/src/ai/operator/` |
+| `neue/operator/`: `OperatorCenter`, `OperatorServer`, `OperatorHost`, `OperatorOperate` | `neue-operator/src/`: `center.rs`, `server.rs`, `tools/`, `operate/` |
+| `AiClaudeTools.kt`, `AiClaudeTurns.kt` | `neue-pages/src/tools/claude.rs`, `neue-pages/src/ai/claude.rs`, `neue-operator/src/channel.rs` |
+| `OperatorRun`, `ClaudeLine` | `tools::Operator`, `Caller::claude_line` |
+| `OperatorSettings.kt`, `OperatorBadge.kt` | `neue-pages/src/pages/settings/operator.rs`, `neue-pages/src/operator.rs` |
+| `OperatorLawTest`, `OperatorChannelLawTest` | `neue-operator/tests/law.rs` |
+
+- **Until the switch** (`docs/rust/R8.md`) the preview has a port (47619), a name (`neue-desk-preview`) and a folder of its own, so both apps
+  can be on at once.
+- **`desk_tree`** is the page's own list of presses and words, not Java's accessibility: `text` where Kotlin says `label`, and beside each
+  press its caption, its tip and why it is off.
+- **`desk_status`** has no heap or JVM in its line of memory.
+- **`tools/rewrite/operator-walk.sh`** walks both apps as they really run and lays their answers side by side.
