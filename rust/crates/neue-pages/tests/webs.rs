@@ -904,3 +904,27 @@ fn every_deck_of_a_large_library_can_be_brought_into_a_web() {
     let offered = window.menu().iter().filter(|row| row.contains("Made-up deck")).count();
     assert_eq!(offered, 45);
 }
+
+/// The list ran past the window's foot, and the webs there could not be opened (B82).
+#[test]
+fn every_web_of_a_long_list_can_be_opened() {
+    let mut window = Window::desk(PageId::Format);
+    let made: Vec<String> = window
+        .hands
+        .app
+        .with(|webs: &mut Webs, app| (0..40).map(|i| webs.create(app, &format!("Made-up web {i}"))).collect());
+    window.settled();
+    let list = window.hands.app.held::<Webs>().expect("them").library().webs.last().expect("one").id.clone();
+    assert!(made.contains(&list));
+    // The one made last is open: another is, so that the click is what opens it.
+    let first = window.hands.app.held::<Webs>().expect("them").library().webs[0].id.clone();
+    window.click(&format!("format:web:{first}"));
+    assert_ne!(window.web().id, list);
+    window.hands.app.scrolls.insert("scroll:format:webs".to_string(), 100_000.0);
+    window.hands.lay_out();
+    let row = format!("format:web:{list}");
+    let r = window.hands.page.press_at(&row).expect("its row");
+    assert!(r[3] - r[1] > 30.0 && r[3] <= window.hands.size.1 as f32, "in sight: {r:?}");
+    window.click(&row);
+    assert_eq!(window.web().id, list);
+}

@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -124,6 +125,32 @@ class WorldsTest {
         assertTrue("line 2" in run.record.err, run.record.err)
         assertTrue(withContext(Dispatchers.Main) { w.write("../escape.js", "x") }.isFailure)
         assertTrue(withContext(Dispatchers.Main) { w.run("missing.js", null, null) }.isFailure)
+    }
+
+    /** A picture renamed was read as words and written so, and the original deleted (B634); what is typed goes along (B659). */
+    @Test
+    fun aRenamedFileIsTheSameToTheByte() = runBlocking {
+        val w = worlds()
+        withContext(Dispatchers.Main) { w.create("Made-up", null) }
+        settle()
+        suspend fun renamed(from: String, to: String) = withContext(Dispatchers.Main) { w.rename(from, to) }
+        val files = File(w.openRoot!!, "files").apply { mkdirs() }
+        val picture = ByteArray(4_096) { (it * 31).toByte() }
+        File(files, "plot.png").writeBytes(picture)
+        assertTrue(renamed("plot.png", "kept/plot-2.png").isSuccess)
+        assertContentEquals(picture, File(files, "kept/plot-2.png").readBytes())
+        assertFalse(File(files, "plot.png").exists())
+        File(files, "a.txt").writeText("a")
+        File(files, "b.txt").writeText("b")
+        assertTrue(renamed("a.txt", "b.txt").isFailure, "never over another, listed yet or not")
+        assertEquals("b", File(files, "b.txt").readText())
+        assertTrue(renamed("nothing.txt", "c.txt").isFailure)
+        withContext(Dispatchers.Main) { w.openHere("a.txt") }
+        settle()
+        withContext(Dispatchers.Main) { w.personEdited("typed and not kept") }
+        assertTrue(renamed("a.txt", "d.txt").isSuccess)
+        assertEquals("typed and not kept", w.editorText)
+        assertEquals("d.txt", w.editorPath)
     }
 
     @Test

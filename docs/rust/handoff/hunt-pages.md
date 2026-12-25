@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B368 (to B369, then ask the lead).
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B368, B369, then B950 to B969.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -11,7 +11,7 @@
   with the kit it is handed. On `rust-work/r713`, `pool_header`'s own `for_touch` can go when the two meet. The
   menus of choices are the second improvement pair's; in Rust a menu is never wider than 320 dp, so only Kotlin's opens so wide.
 - **Two worktrees must not share a `target` folder**: cargo gives their crates one name, and one is linked with the other's.
-- **Listed and open**: B311 to B313 in both apps, and what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
+- **Listed and open**: B311 and B312 in both apps, and what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
 - **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
   window sizes, with odd deck names. Nothing stopped the app. In the last 2,400 of them, after every step, the open deck, the webs and their decks were
   the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
@@ -133,3 +133,5 @@
   tap of a finger does, on the window's chrome and in dialogs: Android was not tried with them.
 - **Linking all of `neue-pages`' tests at once fills the disk** here (some 190 binaries). Eight files at a time, each lot's deleted after.
 - **B301, B302 and B317** (the lead's ask, 25 December) are mended in both, Kotlin's in a commit of its own, `PageWidthTest`; improve-a reads them. B310 was B535 and done.
+- **Open in both, on the pages** (the lead's ask, 25 December): B82, B88, B313 and B634 are mended, and B83 in Rust, alone wrong; B659, B627 and B658 were already, under other numbers.
+  Left, by what they cost: B12 (its file was `rust-work/r67c`'s that day), B601, B602, B15, B312, B311, B341 with B325, B328 (the lead's to say).

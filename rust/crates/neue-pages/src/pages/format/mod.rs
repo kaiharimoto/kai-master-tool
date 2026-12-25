@@ -58,6 +58,8 @@ const MINE: &str = "format:mine:";
 const MORE: &str = "format:more:";
 /// The tiles' scrolling box.
 const GRID: &str = "scroll:format";
+/// The list of webs' own.
+const LISTS: &str = "scroll:format:webs";
 
 /// The shares offered for a deck, in percent of the field.
 const SHARES: [i32; 9] = [5, 10, 15, 20, 25, 30, 35, 40, 50];
@@ -560,9 +562,14 @@ impl Sheet<'_> {
         }));
         let (across, down) = (self.px(16.0), self.px(20.0));
         Node::column(self.px(2.0), Bias::START, lines)
-            .with(Modifier::Width(self.px(LIST)))
-            .with(Modifier::FillMaxHeight)
             .with(Modifier::Padding(across, down, across, down))
+            .outside(vec![
+                Modifier::Width(self.px(LIST)),
+                Modifier::FillMaxHeight,
+                // A web past the window's foot could not be opened (B82).
+                Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(LISTS)),
+            ])
+            .named(LISTS)
     }
 
     /// The open web: its name and notes, what can be done to it, and what it shows, `width` pixels wide.

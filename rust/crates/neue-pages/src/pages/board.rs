@@ -81,7 +81,8 @@ pub(super) fn arrangement(app: &App) -> GroupArrangement {
     GroupArrangement::ENTRIES.iter().copied().find(|a| a.name() == kept).unwrap_or(GroupArrangement::Fitted)
 }
 
-/// What stands in a card's corner: its limit by the list the builder checks against.
+/// What stands in a card's corner by the list the builder checks against (`NeueCard(limits = state.limits)`): a day's own, and
+/// none in Genesys. The deck sided may be another than the builder's, so neither its faults nor points are said (B83).
 pub(super) fn corner(app: &App, id: CardId) -> Option<Corner> {
     app.builder.limited(app.builder.cards.by_id(id)?)
 }
