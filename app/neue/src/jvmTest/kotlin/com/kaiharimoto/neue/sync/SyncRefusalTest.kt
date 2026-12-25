@@ -471,6 +471,29 @@ class SyncRefusalTest {
         Unit
     }
 
+    /** B1081: a link in a folder leads where no sync may go. The folder it is in keeps its name, and what the link leads to is whole. */
+    @Test
+    fun aFolderWithALinkInItKeepsItsName() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val outside = Files.createTempDirectory("outside").toFile()
+        File(outside, "empty").mkdirs()
+        val folder = File(Platform.dataDir, "world/$id/files/notes").also { it.mkdirs() }
+        val link = File(folder, "link")
+        assumeTrue("this system makes no links", runCatching { Files.createSymbolicLink(link.toPath(), outside.toPath()) }.isSuccess)
+        newer.put("world/$id/files/notes", "a file")
+        newer.put("world/$id/files/z.md", "after it")
+        stay(here, newer, "world/$id/files/notes", "world/$id/files/z.md")
+        assertTrue(Files.isSymbolicLink(link.toPath()), "the link went")
+        assertTrue(File(outside, "empty").isDirectory, "a folder outside the data folder was deleted")
+        link.delete()
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        outside.deleteRecursively()
+        Unit
+    }
+
     @Test
     fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
         val store = Store()
