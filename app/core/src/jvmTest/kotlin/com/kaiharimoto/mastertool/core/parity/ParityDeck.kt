@@ -392,6 +392,8 @@ internal object ParityDeck {
             Triple("out of the extra deck to the side", deck(emptyList(), extra = listOf(6)), deck(emptyList(), side = listOf(6))),
             Triple("to the main deck", deck(emptyList(), side = listOf(11)), deck(listOf(11))),
             Triple("three different", Deck(), deck(listOf(10, 11, 12))),
+            // Named in the order they stood in before, whatever order they stand in after.
+            Triple("two more, and turned about", deck(listOf(10, 11)), deck(listOf(11, 11, 10, 10))),
             Triple("split two ways", deck(listOf(2, 2)), deck(emptyList(), extra = listOf(2), side = listOf(2))),
             Triple("out and in", deck(listOf(10, 11)), deck(listOf(12))),
             Triple("the last card out", deck(listOf(10)), Deck()),
