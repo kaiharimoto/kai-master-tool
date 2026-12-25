@@ -106,8 +106,10 @@
   answer in a conversation whose swarm is over is lost at closing, and closing does not wait for the crews' own log.
 - **B1080's last two roads** (reviewer A's and critic A's finds): a deck opened before or during Ai's exam is the page's once the exam is over
   and the page is on its setup, in both apps. The first is joined (`8432f05d4`, `761286b3d`); critic A reads the second.
-- **On `hunt/ai`** at `8b62b061f`: yes to B478 and B479's mends and to B480, once `rest_law` names their waits. **B481: not yet**. An entry that took
-  the id of a Keep that never landed is written down as kept by the advisor; the probe is told to hunt/ai.
+- **Passed on `hunt/ai`**: B478 and B479's mends, B480, and B481 with B482 as three pairs and `ee4dcc752`, run at `281b2c8c7`. B1159 is what is left.
+- **B1150** and B1180 mended in both apps on `review/b`, *Is it better?* with them; critic A reads them.
+- **Passed on `rust-work/r76b`**: B752 (`5f54589c8b`), run.
+- **Passed on `rust-work/r712`**: `120b19c32`, `5fa95bfa1`, `066ca2bcf`, `d38b98afd`, run; the browser's page is CI's to compile.
 - **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
 - **Told, still open** (B950): three sentences send to Settings to download the voice model, in both apps, and the row there only chooses it.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
