@@ -40,6 +40,13 @@ cd app && NEUE_PARITY_OUT="$PWD/../../parity-fresh" ./gradlew -Pmastertool.andro
 With `NEUE_PARITY_WRITE` or `NEUE_PARITY_OUT` set the test always runs: Gradle never takes it as up to date or from
 its cache, because a skipped test writes nothing. Setting both is refused.
 
+## `duel-evening/`
+
+Twelve whole duels, a line each: who won, how, in which turn, after how many cues and moves, the print of the log, and every
+move a seat was refused. `DuelEveningTest` (`app/core/src/jvmTest/.../core/duel/`) plays them and writes the file with
+`NEUE_PARITY_WRITE=1`; `rust/crates/neue-core/tests/duel_evening.rs` plays them again and has to write the same lines. Both play
+any number more when told to: the head of each says how.
+
 ## `takes/`
 
 A second of a made-up talk, recorded by each app for the other to make a video of (`docs/present/RECORDING.md`). `kotlin/` is written
