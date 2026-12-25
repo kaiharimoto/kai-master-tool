@@ -51,11 +51,16 @@ struct Device {
     version: String,
     /// Whether it is the app itself, after the switch.
     switched: bool,
+    /// Whether it names files as Windows does.
+    windows: bool,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
 }
 
 impl Window for Device {
+    fn windows(&self) -> bool {
+        self.windows
+    }
     fn here(&self) -> Result<Here, SyncError> {
         let here = window::here(&mut self.app.borrow_mut());
         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
@@ -95,7 +100,16 @@ impl Device {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let app = RefCell::new(app(&root));
-        Device { name, dir, root, app, version: "1".into(), switched: false, meanwhile: RefCell::default() }
+        Device {
+            name,
+            dir,
+            root,
+            app,
+            version: "1".into(),
+            switched: false,
+            windows: false,
+            meanwhile: RefCell::default(),
+        }
     }
 
     /// Closed and opened again, as it is on the disk.
@@ -779,6 +793,34 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
             !device.dir.path().join("outside.txt").exists() && !device.dir.path().join("data/outside.txt").exists()
         );
     }
+}
+
+/// Written on a Mac, such a file stopped every sync on the PC: kept aside there, it is no deletion, and the rest goes on (B572).
+#[test]
+fn a_file_windows_has_no_name_for_stops_nothing_there_and_is_not_deleted_on_the_mac() {
+    let odd = ["world/w/files/con.js", "ai/what?.md", "world/w/files/lpt1/x.js", "world/w/files/a."];
+    let mut pair = Pair::new();
+    pair.desk.windows = true;
+    let items: Vec<(&str, &str)> =
+        odd.iter().map(|path| (*path, "made up")).chain([("ai/MEMORY.md", "- kept")]).collect();
+    newer(&pair, &items);
+    for _ in 0..3 {
+        pair.sync(&pair.desk);
+        if !cfg!(windows) {
+            pair.sync(&pair.phone);
+        }
+    }
+    let hash = neue_core::sync::sha256::hex(b"made up");
+    for path in odd {
+        assert!(pair.desk.read(path).is_none(), "{path}");
+        if !cfg!(windows) {
+            assert_eq!(pair.phone.read(path).as_deref(), Some("made up"), "{path}");
+        }
+        let said = said(&pair, path);
+        assert!(said.len() > 1 && said.values().all(|held| held.as_deref() == Some(&hash)), "{path}: {said:?}");
+    }
+    assert_eq!(pair.desk.read("ai/MEMORY.md").as_deref(), Some("- kept"));
+    assert!(pair.sync(&pair.desk).nothing());
 }
 
 #[test]

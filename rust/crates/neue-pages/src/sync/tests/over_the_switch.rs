@@ -67,6 +67,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     let root = DataRoot::open_at(&own).expect("a data folder");
     copy(&at.join("desk"), &own, (KOTLIN, neue_store::FILE));
     let desk = Device {
+        windows: false,
         name: "Desk",
         app: RefCell::new(app(&root)),
         dir,

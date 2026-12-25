@@ -2611,6 +2611,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "backup-paths",
         file: PATHS,
+        from: "part.split('.').next().unwrap_or(part).trim_end_matches(' ')",
+        to: "part.trim_end_matches(' ')",
+        what: "a file called con.js written on Windows, which has none",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "            || part.ends_with(['.', ' '])\n",
+        to: "",
+        what: "a name that ends in a dot written on Windows, which leaves the dot out",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
         from: "!(parts.len() >= 2 && parts[1] == \"takes\")",
         to: "!(parts.len() > 2 && parts[1] == \"takes\")",
         what: "a take's folder named alone taken as no take",
