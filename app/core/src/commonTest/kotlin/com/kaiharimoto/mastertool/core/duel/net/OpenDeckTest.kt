@@ -134,6 +134,28 @@ class OpenDeckTest {
         }
     }
 
+    /** Numbers go by the decklist, which the guest wrote: before the roll, which of them lie in the Deck is their opening hand. */
+    @Test
+    fun aNumberBesideANamedCardSaysNothingOfWhereItLies() {
+        val t = table()
+        val told = t.told(1)
+        val s = t.game.state
+        val takes = toHand(1, DuelMirror.nameRef(1, 0))
+        val before = t.copy(game = t.game.copy(state = s.copy(opening = Opening())))
+        val own = s.cards.values.filter { it.owner == 1 }.map { it.uid }
+        assertEquals(20, own.size)
+        fun refusals(of: RoomTable, uids: List<Int>) = uids.flatMap { n ->
+            val other = DuelAction.Move(n, Place.Pile(1, PileKind.GY))
+            listOf(of.asks(1, takes, other, deck = told).refused, of.asks(1, other, takes, deck = told).refused)
+        }.toSet()
+        assertEquals(setOf<String?>("That card is no longer in the deck"), refusals(before, own))
+        assertEquals(setOf<String?>("That card is not one you can see"), refusals(t, s.seats[1].deck), "and in the duel, as any card not theirs to see")
+        // One they were shown there is known to them: that alone is said to be in the Deck.
+        val top = s.seats[1].deck[0]
+        val shown = t.copy(game = t.game.copy(state = s.copy(seen = s.seen + (top to setOf(1)))))
+        assertEquals(setOf<String?>(DuelHost.ONE_AT_A_TIME), refusals(shown, listOf(top)))
+    }
+
     /** A card known to lie among the others would move up when one above it is taken, and not when one below it is. */
     @Test
     fun aDeckWithACardKnownInItsMiddleIsShuffledFirst() {
