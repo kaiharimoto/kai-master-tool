@@ -1043,7 +1043,7 @@ fn a_page_of_another_version_is_fetched_anew_by_joining_again() {
     let mut b = come_in(&mut t, &door, DESK);
     let hi = lounge_wire::encode(&LoungeWire::Hi(Hi { nick: "Mira".into(), token: None, proto: 1 })).unwrap();
     let Some((id, _)) = &b.socket else { panic!("no socket") };
-    door.house().heard(*id, hi);
+    door.house().heard(*id, &hi);
     b.runs(&mut t);
     assert!(b.says("another version of the Lounge") && b.says("Join again"), "{:?}", b.said());
     b.click("guest:again");
