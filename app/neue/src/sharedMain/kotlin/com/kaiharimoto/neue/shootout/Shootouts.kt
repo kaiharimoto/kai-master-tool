@@ -791,7 +791,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     internal fun setTrust(settings: TrustSettings, then: () -> Unit) = amend(then) { it.copy(trust = settings) }
 
     private fun amend(then: () -> Unit = {}, change: (ShootoutLog) -> ShootoutLog) {
-        val r = run
+        val r = run ?: teach.sat?.takeIf(::isOf)
         scope.launch {
             val next = if (r != null) {
                 fitting.withLock { r.amend(change) }
@@ -1066,7 +1066,8 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
      * from all of them. Under way, the change waits for the answer being fitted.
      */
     private fun rewrite(failed: String, after: () -> Unit = {}, change: (ShootoutLog) -> ShootoutLog) {
-        val r = run
+        // Ai's exam holds the hands as they were when it began, and writes them again with each answer (B1180).
+        val r = run ?: teach.sat?.takeIf(::isOf)
         scope.launch {
             try {
                 val next = if (r != null) {
@@ -1080,7 +1081,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
                 save(next, r)
                 if (r != null && run === r) settled = fitting.withLock { withContext(Dispatchers.Default) { r.settled() } }
                 val b = bench
-                if (view == View.RESULTS && r == null && b != null) {
+                if (view == View.RESULTS && run == null && b != null) {
                     results = withContext(Dispatchers.Default) { ShootoutRun(b, log ?: next).results() }
                 }
                 teach.readProgress()
@@ -1177,6 +1178,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** A deck deleted: its trials go with it. */
     fun forgetDeck(id: String) {
         teach.forgetDeck(id)
+        ablation.forgetDeck(id)
         scope.launch {
             withContext(Dispatchers.IO) { File(dataDir, ShootoutPaths.folder(id)).deleteRecursively() }
             if (deckId == id || readDeck == id || h.builder.deckId == id) {

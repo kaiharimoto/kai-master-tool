@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.shootout.model.Answer
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.shootout.store.StoredTrial
+import com.kaiharimoto.mastertool.core.shootout.teach.JudgeAblation
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.neue.shootout.ShootoutTeach
@@ -164,19 +165,8 @@ class ShootoutDeckTest {
     }
 
     /** Deck a's exam on as many [hands], each request of it in [asked], [before] done first; Ai answers once [then] lets it. */
-    private fun anExam(before: suspend (NeueHolders) -> Unit = {}, hands: Int = 1, stays: Boolean = true, asked: MutableList<TurnRequest> = mutableListOf(), then: suspend (NeueHolders, Shootouts, CompletableDeferred<Unit>) -> Unit) = on("a") { h, s ->
-        val go = CompletableDeferred<Unit>()
-        val conn = AiConnection("c-judge", "anthropic", model = "scripted")
-        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
-        val verdict = buildJsonObject { put("answer", JsonPrimitive("3")); put("sure", JsonPrimitive(0.8)); put("why", JsonPrimitive("a made-up reason")) }
-        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
-            override val runsOwnLoop = false
-            override fun turn(request: TurnRequest) = flow {
-                asked += request
-                go.await()
-                emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("j1", "shootout_judge", verdict))), usage = Usage(1, 1)))
-            }
-        }
+    private fun anExam(before: suspend (NeueHolders) -> Unit = {}, hands: Int = 1, erased: Int = 0, stays: Boolean = true, asked: MutableList<TurnRequest> = mutableListOf(), then: suspend (NeueHolders, Shootouts, CompletableDeferred<Unit>) -> Unit) = on("a") { h, s ->
+        val go = h.judge(asked)
         s.read(null)
         s.teach.begin(ShootoutTeach.Mode.CALIBRATION)
         for (n in 1..hands) {
@@ -195,7 +185,24 @@ class ShootoutDeckTest {
         assertEquals(stays, file.isFile)
         if (!stays) return@on
         val kept = ShootoutCodec.decode(file.readText())!!.trials
-        assertEquals(List(hands) { StoredTrial.PERSON } + List(hands) { StoredTrial.AI }, kept.map { it.judge }, "Ai's answers are with the hands they are of")
+        assertEquals(List(hands - erased) { StoredTrial.PERSON } + List(hands - erased) { StoredTrial.AI }, kept.map { it.judge }, "Ai's answers are with the hands they are of")
+    }
+
+    /** A made-up model that judges every hand it is [asked] about, once what is given back lets it. */
+    private fun NeueHolders.judge(asked: MutableList<TurnRequest>): CompletableDeferred<Unit> {
+        val go = CompletableDeferred<Unit>()
+        val conn = AiConnection("c-judge", "anthropic", model = "scripted")
+        neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val verdict = buildJsonObject { put("answer", JsonPrimitive("3")); put("sure", JsonPrimitive(0.8)); put("why", JsonPrimitive("a made-up reason")) }
+        ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow {
+                asked += request
+                go.await()
+                emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("j1", "shootout_judge", verdict))), usage = Usage(1, 1)))
+            }
+        }
+        return go
     }
 
     /** The page stays deck a's until the exam is over, and is deck b's once it is on its setup. */
@@ -234,6 +241,23 @@ class ShootoutDeckTest {
         }
     }
 
+    /** B1180: a hand erased while Ai sits its exam stays erased, with the page never away or come back to. */
+    @Test
+    fun aHandErasedDuringAnExamStaysErased() {
+        for (away in listOf(false, true)) anExam(hands = 3, erased = 1) { _, s, go ->
+            s.toSetup()
+            if (away) for (deck in listOf("b", "a")) {
+                s.chooseDeck(deck)
+                until("deck $deck") { !s.loading && s.readDeck == deck }
+            }
+            s.erase(s.log!!.trials.last())
+            until("it erased") { s.log!!.trials.size == 2 }
+            go.complete(Unit)
+            until("the exam's end") { !s.teach.examRunning }
+            assertEquals(4, s.log!!.trials.size)
+        }
+    }
+
     /** The deck deleted while it is sat, nothing of the exam writes its hands again. */
     @Test
     fun aDeckDeletedDuringItsExamStaysGone() = anExam(stays = false) { _, s, go ->
@@ -259,6 +283,45 @@ class ShootoutDeckTest {
         assertEquals("b", s.readDeck)
         assertTrue(s.log!!.trials.isEmpty())
         assertEquals(2, asked.size)
+        for (request in asked) assertTrue("Deck a" in request.toString() && "Deck b" !in request.toString(), "$request")
+    }
+
+    /**
+     * *Is it better?* goes on when another deck is chosen (B1150): Ai is told of the deck its hands are of, and its runs are kept in
+     * that deck's file, never the other's beside them.
+     */
+    @Test
+    fun anotherDeckChosenLeavesIsItBetterToGoOn() = on("a") { h, s ->
+        s.read(null)
+        s.start()
+        until("a hand") { !s.thinking && s.proposal != null }
+        s.answer(Answer.LEAN_WIN)
+        until("it kept") { !s.thinking && s.sessionAnswers == 1 }
+        s.stop()
+        until("the results") { !s.thinking && s.results != null }
+        val file = File(s.dataDir, ShootoutPaths.file("a", null))
+        val one = ShootoutCodec.decode(file.readText())!!
+        val hands = (0 until 20).flatMap { i -> (i + 1 until 20).map { j -> listOf(i, j) } }.map { two -> (two + (0 until 20).filter { it !in two }.take(3)).map { pool[it].id.value } }
+        val trials = hands.distinctBy { it.toSet() }.take(60).mapIndexed { i, hand -> one.trials.single().copy(id = "t$i", at = 1_000L + i, hand = hand) }
+        file.writeText(ShootoutCodec.encode(one.copy(trials = trials)))
+        fun runs(deck: String) = File(s.dataDir, ShootoutPaths.ablation(deck, null))
+        val others = JudgeAblation.encode(JudgeAblation.Log(deck = "b", runs = listOf(JudgeAblation.Run("theirs", 1))))
+        runs("b").apply { parentFile.mkdirs() }.writeText(others)
+        s.read(null)
+        val asked = mutableListOf<TurnRequest>()
+        val go = h.judge(asked)
+        assertNull(s.ablation.problem())
+        s.ablation.run()
+        until("the first question") { asked.isNotEmpty() }
+        s.chooseDeck("b")
+        until("the other deck") { !s.loading && s.readDeck == "b" && s.ablation.log?.deck == "b" }
+        assertTrue(s.ablation.running, "it goes on")
+        go.complete(Unit)
+        until("its end") { !s.ablation.running }
+        assertEquals("b", s.ablation.log?.deck)
+        assertEquals(others, runs("b").readText())
+        val kept = JudgeAblation.decode(runs("a").readText())!!
+        assertEquals("a" to listOf(JudgeAblation.HANDS * JudgeAblation.Variant.entries.size), kept.deck to kept.runs.map { it.said.size })
         for (request in asked) assertTrue("Deck a" in request.toString() && "Deck b" !in request.toString(), "$request")
     }
 

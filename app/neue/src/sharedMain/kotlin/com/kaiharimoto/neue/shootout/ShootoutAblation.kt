@@ -86,6 +86,7 @@ class ShootoutAblation internal constructor(private val s: Shootouts, private va
         val id = "a" + h.deps.now().toString(36)
         // Another deck may be chosen while it runs: what Ai is handed, and the file, stay this one's.
         val told = s.teach.told()
+        of = deck
         trouble = null
         done = 0 to held.size * Variant.entries.size
         job = s.scope.launch {
@@ -145,6 +146,14 @@ class ShootoutAblation internal constructor(private val s: Shootouts, private va
     /** The run under way stopped: what it has is kept. */
     fun stop() {
         job?.cancel()
+    }
+
+    /** The deck of the run under way, or of the last. */
+    private var of: String? = null
+
+    /** The deck [id] is gone: a run on its hands would write its file again. */
+    internal fun forgetDeck(id: String) {
+        if (of == id) stop()
     }
 
     private suspend fun save(deck: String, opponent: String?, run: JudgeAblation.Run) {
