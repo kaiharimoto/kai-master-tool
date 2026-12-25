@@ -172,16 +172,18 @@ object DuelToolScenes {
     )
 
     /** The same duel's replay, kept and reviewed while it goes on: with Ai at its other seat, and without (B437). */
-    private fun midway(name: String, game: DuelGame, change: (DuelPrefs) -> DuelPrefs = { it }) = Scene(
+    private fun midway(name: String, game: DuelGame, first: List<Call> = emptyList(), change: (DuelPrefs) -> DuelPrefs = { it }) = Scene(
         name, decks, "deck-lanterns", session = chat(), settings = table(change),
         files = mapOf(
             current(game), "duel/replays/r1.json" to DuelCodec.encode(dealt().record().copy(name = "Kept in the middle", saved = BEGAN)),
             "duel/coach/r1.json" to ReviewCodec.encode(ReviewBook("r1", version = "v0", strength = "fast", at = BEGAN + DAY, played = BEGAN, decisions = listOf(judged(4, Mark.BLUNDER)))),
         ),
-        calls = listOf(call("duel_review", "replay" to "r1"), call("drill", "kind" to "mistake", "action" to "next")),
+        calls = first + listOf(call("duel_review", "replay" to "r1"), call("drill", "kind" to "mistake", "action" to "next")),
     )
     private val still = listOf(
         midway("a review of the duel Ai plays", dealt()) { it.copy(aiPlays = true) }, midway("a review of a duel Ai has no seat in", dealt()),
+        // Ai's seat turned off in the middle: the duel's own record says that Ai held one.
+        midway("a review of a duel Ai played in till now", dealt(), listOf(act("s h1"))),
         midway("a review with one player's table in play", dealt(solo = true, first = 0)) { it.copy(aiPlays = true) },
     )
 

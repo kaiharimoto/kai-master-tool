@@ -1,8 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai
 
 import com.kaiharimoto.mastertool.core.ai.brain.BrainItems
-import com.kaiharimoto.mastertool.core.ai.brain.BrainState
-import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainView
+import com.kaiharimoto.mastertool.core.ai.brain.MatchupCheck
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepAnswers
 import com.kaiharimoto.mastertool.core.ai.code.Admit
 import com.kaiharimoto.mastertool.core.ai.code.Mutants
@@ -17,11 +16,11 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.DeckSkills
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepGates
+import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.core.present.GuideProfile
 import com.kaiharimoto.mastertool.core.present.Themes
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -157,5 +156,32 @@ class SmallFaultsTest {
         val source = Evidence.sources(turns).single().content
         for (n in 61..64) assertFalse("$n%" in source, source)
         assertTrue("65%" in source && "in 3 days" in source, source)
+    }
+
+    /** B436: a name that states a rate is told without its numbers, and what a check says an entry claims is no proof of it. */
+    @Test
+    fun namesAndClaimsProveNothing() {
+        val names = listOf("Lantern Cup, about 62% ours", "62% ours", "Round 2", "3 in 4 of them")
+        assertEquals(
+            "Lantern Cup, about ##% ours: Round 2, 62%; ##% ours; # in # of them",
+            Evidence.unproved("Lantern Cup, about 62% ours: Round 2, 62%; 62% ours; 3 in 4 of them", names),
+        )
+        val turns = listOf(
+            ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("a", "brain_check", JsonObject(emptyMap())))),
+            ChatTurn(Role.USER, listOf(Part.ToolResult("a", "brain_check", "matchup-1: contradicted — claims 62 %, but won 2 of 10 (6 %–51 %)"))),
+        )
+        val source = Evidence.sources(turns).single().content
+        assertFalse("62" in source, source)
+        assertTrue("2 of 10 (6 %–51 %)" in source, source)
+    }
+
+    /** B435, B697: a matchup's claim is said back as it was made. */
+    @Test
+    fun aClaimIsSaidBackAsItWasMade() {
+        val games = List(20) { TestGame("g$it", 1L, "d", "lamps", "Lamps", TestGame.FIRST, result = if (it < 6) TestGame.WIN else TestGame.LOSS, source = TestGame.SOURCE_PERSON) }
+        for (n in 1..99) {
+            val p = Play("matchup-1", Play.Kind.MATCHUP, "We win $n% of these", against = "Lamps")
+            assertTrue(MatchupCheck.read(p, games)!!.why.startsWith("claims $n %"), MatchupCheck.read(p, games)!!.why)
+        }
     }
 }

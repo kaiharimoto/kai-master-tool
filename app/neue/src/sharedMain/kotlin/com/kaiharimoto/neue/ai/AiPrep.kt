@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.duel.coach.MisplayDrills
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.Backtest
@@ -125,7 +126,17 @@ internal class AiPrep(private val h: NeueHolders) {
             if (plans.isNotEmpty()) appendLine("Drills: ${plans.size} plans drilled, ${plans.count { it.value.box >= Drill.TOP_BOX }} known.")
             if (mistakes.isNotEmpty()) appendLine("Drills from mistakes: ${mistakes.size} drilled, ${mistakes.count { it.value.box >= Drill.TOP_BOX }} known.")
         }
-        return ok(text.trim(), "Read the Prep page")
+        return ok(nobodys(text.trim(), doc.games), "Read the Prep page")
+    }
+
+    /** [text] with no number in a name anybody gave: an event's, a web's, a deck's or an opponent's proves none (B436). */
+    private suspend fun nobodys(text: String, games: List<TestGame>): String {
+        val decks = webs.library.deckIds + prep.doc.events.mapNotNull { it.deckId }
+        return Evidence.unproved(
+            text,
+            prep.doc.events.map { it.name } + webs.library.webs.map { it.name } + decks.mapNotNull { deck(it)?.entry?.name } +
+                games.flatMap { listOf(it.opponentName, it.opponent) },
+        )
     }
 
     private suspend fun setEvent(i: JsonObject): MetaAnswer {
@@ -219,7 +230,7 @@ internal class AiPrep(private val h: NeueHolders) {
             if (risk.isNotEmpty()) appendLine("\nTime risk: three games of these run past ${Policy.ROUND_MINUTES} minutes; an unfinished match is a loss for both.")
             appendLine("\n" + ledgerWords(read, prep.doc.sources))
         }
-        return ok(text.trim(), "Read the matchup table")
+        return ok(nobodys(text.trim(), games), "Read the matchup table")
     }
 
     private suspend fun expected(eventId: String?): MetaAnswer {
@@ -264,7 +275,7 @@ internal class AiPrep(private val h: NeueHolders) {
                     "top cuts, which over-represent strong decks — say so, or ask the person what the event's field looks like.",
             )
         }
-        return ok(text, "Expected match win ${(total * 100).roundToInt()}%")
+        return ok(nobodys(text, read.games), "Expected match win ${(total * 100).roundToInt()}%")
     }
 
     private suspend fun drill(i: JsonObject): MetaAnswer {

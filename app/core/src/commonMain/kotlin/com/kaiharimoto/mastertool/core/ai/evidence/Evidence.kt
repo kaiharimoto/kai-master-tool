@@ -250,6 +250,7 @@ object Evidence {
                             r.content.trimStart().startsWith("{\"private_writing_style\":true"))) emptyList()
                     else if (name == "reader_guide") listOf(Source(name, input, BookStyle.withoutPreference(r.content)))
                     else if (name == "prep_state") listOf(Source(name, input, workedOut(r.content)))
+                    else if (name == "brain_check") listOf(Source(name, input, CLAIMS.replace(r.content, "claims a rate")))
                     else listOf(Source(name, input, r.content))
                 } + t.personWords.map { Source(PERSON, "", it) }
                 t.role == Role.USER && t.personText.isNotBlank() -> listOf(Source(PERSON, "", t.personText))
@@ -264,6 +265,17 @@ object Evidence {
      */
     fun workedOut(content: String): String =
         content.substringAfterLast("\nCountdown:\n", "").lineSequence().filterNot { it.startsWith("At the event: ") }.joinToString("\n")
+
+    /** The rate an entry claims, said back by the check that judges it: the entry's own word, and no proof of it (B436). */
+    private val CLAIMS = Regex("claims \\d{1,3} %")
+
+    /**
+     * [text] with the numbers taken out of those of [names] that state a rate (B436): a cup called "about 62% ours" would
+     * else prove one, wherever the answer of a check names it. A name with no rate in it stands as it is.
+     */
+    fun unproved(text: String, names: Collection<String>): String =
+        names.filter { Numbers.values(it).isNotEmpty() }.distinct().sortedByDescending { it.length }
+            .fold(text) { said, name -> said.replace(name, name.map { if (it.isDigit()) '#' else it }.joinToString("")) }
 
     /**
      * The lines of a seminar's answer the person said, and nothing they did: a line that is a line of speech from its first
