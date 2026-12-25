@@ -12,9 +12,9 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 7 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 75 |
+| The Rust app opens these | 76 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 3 |
+| This device's own workings, nothing to move | 4 |
 
 ## The Rust app cannot read these yet
 
@@ -104,7 +104,8 @@ another thing's own id.
 | `lab/` | Trials of Ai's own workings | `neue-pages/src/lab/files.rs` |
 | `backups/*.nmtbackup` | Backups, the version last seen, and the one a backup is owed from | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
-| `sync/state.json, seen.json, place.txt, copies.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
+| `sync/state.json, seen.json, place.txt, copies.txt, folders.json` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
+| `sync/kept/` | The older of two versions of a file that two devices changed | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |
@@ -128,6 +129,7 @@ another thing's own id.
 
 | Path | What it holds |
 | --- | --- |
+| `neue.open` | Where a second start asks the open app for its window |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |

@@ -12,6 +12,9 @@ use neue_core::operator::operator_inbox::{
 use neue_core::operator::operator_log::FOLDER;
 use neue_profile::DataRoot;
 
+/// How often one who waits is looked for: whether they are still there.
+const LOOK: Duration = Duration::from_secs(1);
+
 /// Where a failure is said: the app's log.
 pub type Says = Box<dyn Fn(&str) + Send + Sync>;
 
@@ -214,11 +217,21 @@ impl Inbox {
         self.of(|kept| kept.everything(now))
     }
 
-    /// `wait(cursor, ms, limit)`: what came after `cursor`, waited for as long as `within`, and no longer than `over` is unsaid.
-    pub fn wait(&self, cursor: i64, within: Duration, limit: usize, over: &AtomicBool) -> Vec<InboxMessage> {
+    /// `wait(cursor, ms, limit)`: what came after `cursor`, waited for as long as `within`, and no longer than `over` is unsaid
+    /// and whoever waits is not `gone`. One who is gone is given nothing: what came would be kept as read by nobody.
+    pub fn wait(
+        &self,
+        cursor: i64,
+        within: Duration,
+        limit: usize,
+        (over, gone): (&AtomicBool, &dyn Fn() -> bool),
+    ) -> Vec<InboxMessage> {
         let until = Instant::now() + within;
         let mut kept = self.held();
         loop {
+            if gone() {
+                return Vec::new();
+            }
             if let Some(came) = kept.as_mut().and_then(|kept| kept.look(cursor, limit)) {
                 return came;
             }
@@ -226,7 +239,7 @@ impl Inbox {
             if left.is_zero() || over.load(Ordering::SeqCst) {
                 return Vec::new();
             }
-            kept = self.posted.wait_timeout(kept, left).unwrap_or_else(PoisonError::into_inner).0;
+            kept = self.posted.wait_timeout(kept, left.min(LOOK)).unwrap_or_else(PoisonError::into_inner).0;
         }
     }
 

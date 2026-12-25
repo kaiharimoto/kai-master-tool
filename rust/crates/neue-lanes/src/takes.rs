@@ -119,10 +119,10 @@ fn take_of(input: &Value) -> Take {
 
 fn frames(input: &Value) -> Value {
     let t = take_of(input);
-    let walk = render_plan::walk(&t, t.fps, Cursor::new(0, 0)).expect("frames a second");
+    let walk = render_plan::walk(&t, t.fps, Cursor::new(0, 0));
     let mut out = Vec::new();
     for f in walk {
-        let alone = render_plan::frame(&t, f.n, t.fps).expect("frames a second");
+        let alone = render_plan::frame(&t, f.n, t.fps);
         assert_eq!(f, alone, "a frame walked to is the frame replayed alone");
         out.push(format!("{} {} {} {} {}", f.n, f.at_ms, f.since_move(), f.since_overview(), state_line(&f.state)));
     }
@@ -132,7 +132,7 @@ fn frames(input: &Value) -> Value {
 fn odd(input: &Value) -> Value {
     let t = take_of(input);
     let start = Cursor::new(int(input, "slide"), int(input, "step"));
-    let walk = render_plan::walk(&t, 60, start).expect("frames a second");
+    let walk = render_plan::walk(&t, 60, start);
     let state = |at: i64| state_line(&take::state_at(&t.events, at, start));
     json!({
         "walk": walk.map(|f| format!("{} {}", f.n, state_line(&f.state))).collect::<Vec<_>>(),
@@ -145,19 +145,17 @@ fn arithmetic(length: &str) -> Value {
     let v = wholes(length);
     let (ms, fps) = (v[0], narrow(v[1]));
     let t = Take { duration_ms: ms, ..Take::new("t", "p") };
-    let all = |xs: Vec<Result<i64, neue_core::present::Thrown>>| {
-        let made: Result<Vec<String>, _> = xs.into_iter().map(|x| x.map(|n| n.to_string())).collect();
-        answered(made.map(|xs| json!(xs)))
-    };
-    let walks = render_plan::walk(&t, fps, Cursor::new(0, 0)).map(|w| json!(w.take(3).count()));
+    let ok = |v: Value| json!({ "ok": v });
+    let all = |xs: Vec<i64>| ok(json!(xs.iter().map(i64::to_string).collect::<Vec<_>>()));
+    let walks = render_plan::walk(&t, fps, Cursor::new(0, 0)).take(3).count();
     json!({
         "frames": take::frames(ms, fps),
         "planned": render_plan::frames(&t, fps),
         "ms": all([0, 1, 29, 100_000, -3].map(|n| take::ms_of(n, fps)).into()),
         "samples": all([0, 1, 29, 1_000_000, i32::MAX].map(|n| render_plan::samples_through(n, fps, 48_000)).into()),
-        "length": answered(render_plan::length_ms(90, fps).map(|n| json!(n))),
-        "one": answered(render_plan::frame(&t, 3, fps).map(|f| json!(f.at_ms))),
-        "walks": answered(walks),
+        "length": ok(json!(render_plan::length_ms(90, fps))),
+        "one": ok(json!(render_plan::frame(&t, 3, fps).at_ms)),
+        "walks": ok(json!(walks)),
     })
 }
 
@@ -392,7 +390,7 @@ fn headers_read(input: &Value) -> Value {
         json!(format!("{} {} {} {} {} {}", i.rate, i.channels, i.data_start, i.data_bytes, i.frames(), i.duration_ms()))
     };
     let own = i64::try_from(head.len()).expect("a short head");
-    json!([own, 1_000_044, 0, 451].map(|n| answered(wav::read(&head, n).map(|i| i.map_or(Value::Null, info)))).to_vec())
+    json!([own, 1_000_044, 0, 451].map(|n| json!({ "ok": wav::read(&head, n).map_or(Value::Null, info) })).to_vec())
 }
 
 /// `take-media`: the camera's picture and names, the encoder and its pixels, a sound's header, and a take judged.

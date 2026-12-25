@@ -462,7 +462,7 @@ pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> N
         (0, 0) => format!("Legal in {words}. Click to choose what it is checked against"),
         (0, 1) => format!("Legal in {words}, with a note. Click to read"),
         (0, notes) => format!("Legal in {words}, with {notes} notes. Click to read"),
-        (1, _) => format!("An issue stop this deck being played in {words}. Click to read them"),
+        (1, _) => format!("An issue stops this deck being played in {words}. Click to read them"),
         (issues, _) => format!("{issues} issues stop this deck being played in {words}. Click to read them"),
     };
     let (words, tag) = state.standing();

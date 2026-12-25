@@ -448,10 +448,10 @@ object VersionCompare {
     fun answers(run: MapperRun, ask: CompareAsk): List<HandAnswer?> {
         val ok = BooleanArray(run.traits.size) { ask.passes(run.traits[it]) }
         return run.dealt.map { p ->
-            if (p < 0) null else {
-                val part = run.parts[p]
+            // A hand a damaged run does not hold was never reached either.
+            run.parts.getOrNull(p)?.let { part ->
                 when {
-                    part.ends.any { ok[it] } -> HandAnswer.YES
+                    part.ends.any { e -> ok.getOrElse(e) { false } } -> HandAnswer.YES
                     !part.complete -> HandAnswer.UNDECIDED
                     else -> HandAnswer.NO
                 }

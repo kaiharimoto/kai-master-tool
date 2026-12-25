@@ -30,7 +30,7 @@ fn the_documents_are_kotlin_s() {
     let made = std::mem::take(&mut framed.app.asked);
     let kept: Vec<_> = made
         .into_iter()
-        .filter_map(|ask| if let Ask::KeepDocument { name, bytes } = ask { Some((name, bytes)) } else { None })
+        .filter_map(|ask| if let Ask::KeepDocument { name, bytes, .. } = ask { Some((name, bytes)) } else { None })
         .collect();
     assert_eq!(kept.len(), 2);
     for ((name, bytes), theirs) in kept.iter().zip(["notes", "report"]) {

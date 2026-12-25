@@ -165,7 +165,20 @@ fn the_models_are_read_live() {
         asked.starts_with("GET /v1/models HTTP/1.1\r\n") && asked.to_ascii_lowercase().contains("bearer made-up-key")
     );
     let why = one.models().expect_err("refused");
-    assert_eq!(unreachable::of(&at, &why), "HTTP 401: bad [a key, withheld]");
+    let said = unreachable::key_tried(&at, &why);
+    assert_eq!(said, "That key did not work: HTTP 401: bad [a key, withheld]");
+    // Google refuses with a 400, its error in a list of one.
+    let refused = r#"[{"error":{"code":400,"message":"API key not valid."}}]"#;
+    let (at, _asked) = server(vec![answer("400 Bad Request", refused)]);
+    let why = backend(&at, &Stop::new()).models().expect_err("refused");
+    assert_eq!(unreachable::key_tried(&at, &why), "That key did not work: HTTP 400: API key not valid.");
+    // Down, and gone: the key was not tried (B1013).
+    let (at, _asked) = server(vec![answer("503 Service Unavailable", "{\"error\":\"Overloaded\"}")]);
+    let one = backend(&at, &Stop::new());
+    let down = |one: &OpenAiBackend| unreachable::key_tried(&at, &one.models().expect_err("down"));
+    assert_eq!(down(&one), "Could not reach 127.0.0.1: HTTP 503: Overloaded");
+    let gone = "Could not connect to 127.0.0.1: the network did not answer. Check the connection and try again.";
+    assert_eq!(down(&backend("http://127.0.0.1:9/v1", &Stop::new())), gone);
     assert!(!format!("{one:?}").contains(KEY));
 }
 
@@ -267,4 +280,23 @@ fn a_call_with_no_id_is_given_one_of_its_own() {
     let ids: Vec<&str> = turn.tool_uses().iter().map(|u| u.id.as_str()).collect();
     assert!(ids.len() == 2 && ids[0] != ids[1], "{ids:?}");
     assert!(ids.iter().all(|id| id.starts_with("call_") && id.len() > 12), "when the app was opened is in it: {ids:?}");
+}
+
+/// B407: a server that says `"error": null` beside each piece had its whole answer thrown away.
+#[test]
+fn an_error_that_is_null_is_none() {
+    let (at, _asked) = server(vec![answer("200 OK", &HELLO.replace("{\"choices\"", "{\"error\":null,\"choices\""))]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { turn: Some(turn), stop, .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!((turn.text().as_str(), *stop), ("Hello", StopReason::End));
+}
+
+/// B406: a server that hangs up just after a tool's name has asked for nothing yet.
+#[test]
+fn a_call_cut_off_after_its_name_is_not_run_with_nothing() {
+    let half = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"undo\",\"arguments\":\"\"}}]}}]}\n\n";
+    let (at, _asked) = server(vec![answer("200 OK", half)]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { turn: Some(turn), .. }) = all.last() else { panic!("{all:?}") };
+    assert!(turn.tool_uses().iter().all(|call| !call.input.is_empty()), "{turn:?}");
 }

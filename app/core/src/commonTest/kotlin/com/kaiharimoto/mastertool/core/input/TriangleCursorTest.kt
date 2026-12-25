@@ -118,4 +118,13 @@ class TriangleCursorTest {
         val m = TriangleCursor.focusMark()
         assertEquals(TriangleCursor.FOCUS_W, m[2], "it points right, at the control")
     }
+
+    /** B44: a tip never stands over a field being typed in. */
+    @Test
+    fun aTipIsNotSaidOverTextBeingTyped() {
+        val field = CursorTarget(CursorMode.TEXT, CursorBox(0f, 0f, 80f, 24f))
+        assertEquals("Edit", TriangleCursor.caption(CursorMode.TEXT, field, null, "Find a card")?.text)
+        assertNull(TriangleCursor.caption(CursorMode.TEXT, field.copy(focused = true), null, "Find a card"))
+        assertEquals("Find a card", TriangleCursor.caption(CursorMode.TEXT, field.copy(readOnly = true), null, "Find a card")?.text)
+    }
 }

@@ -266,13 +266,13 @@ object Providers {
         return usable.firstOrNull()
     }
 
-    /** What a model list offers for chat: embeddings, speech, images and moderation left out. */
+    /** What a model list offers for chat: embeddings, speech, live voice, images and moderation left out. */
     fun chatModels(listed: List<String>): List<String> = listed.filterNot { id ->
         val m = id.lowercase()
         NOT_CHAT.any { it in m }
     }.distinct()
 
-    private val NOT_CHAT = listOf("embed", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe", "realtime", "search-preview", "davinci", "babbage")
+    private val NOT_CHAT = listOf("embed", "whisper", "tts", "dall-e", "moderation", "image", "audio", "transcribe", "realtime", "-live", "search-preview", "davinci", "babbage")
 
     /** How to install a CLI on [os], as a command to copy. */
     fun install(provider: Provider, os: DesktopOs): List<String> = when (provider.wire) {

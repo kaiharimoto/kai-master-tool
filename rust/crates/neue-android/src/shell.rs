@@ -566,13 +566,16 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
     named(host);
-    updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::fetched_by(
+        &mut host.app,
+        Arc::new(|| neue_net::releases::newest().map_err(|why| neue_net::releases::said(&why))),
+    );
     if neue_core::edition::SWITCHED {
         // The app itself installs its own updates; no APK of the preview's is ever published.
         updates::installers_by(
             &mut host.app,
             Arc::new(|url, from, on_piece| {
-                neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+                neue_net::releases::installer(url, from, on_piece).map_err(|why| neue_net::releases::said(&why))
             }),
         );
     }
@@ -963,7 +966,7 @@ impl Shell {
     /// What a finger pressed on the companion or the window, said; a field pressed asks for the keyboard again.
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
-            say(TOUCH, &format!("pressed {name}"));
+            say_walk(TOUCH, || format!("pressed {name}"));
             if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
                 self.typing = None;
             }
@@ -1330,19 +1333,9 @@ impl Shell {
                         }
                     }
                 }
-                Found::Pool(ended) => {
+                Found::Pool(ended, fresh) => {
                     say(NET, &format!("the card pool: {}", ended.said));
-                    if ended.changed
-                        && let Some(root) = &self.root
-                    {
-                        match builder::reload_pool_in(&mut self.host.app.builder, root) {
-                            Ok(()) => {
-                                say(NET, &format!("the pool read again: {} cards", self.host.app.builder.cards.size()));
-                            }
-                            Err(why) => say(NET, &format!("the pool was not read again: {why}")),
-                        }
-                    }
-                    self.host.pool_ended(&ended);
+                    self.host.pool_ended(&ended, fresh);
                 }
             }
         }

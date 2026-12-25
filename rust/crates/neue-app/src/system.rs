@@ -201,7 +201,7 @@ impl System for Desk {
     }
 
     fn keep(&mut self, name: &str, from: PathBuf) {
-        let what = Saves::Document;
+        let what = Saves::Document(0);
         let dialog = AsyncFileDialog::new().set_title(what.title(name)).set_file_name(name).save_file();
         let offered = name.to_string();
         self.wait(dialog, move |path| {

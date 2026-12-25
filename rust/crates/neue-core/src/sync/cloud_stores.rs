@@ -23,23 +23,25 @@ const API: &str = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD: &str = "https://www.googleapis.com/upload/drive/v3/files";
 
 /// `CloudErrors.explain(label, code, body, doing)`: the service's own reason read from its answer.
-///
-/// # Errors
-///
-/// Its reasons are not in the shape Google gives them, where Kotlin throws.
-pub fn explain(label: &str, code: i32, body: &str, doing: &str) -> Result<String, SyncError> {
+/// What is not in the shape Google gives it is passed over (B150).
+#[must_use]
+pub fn explain(label: &str, code: i32, body: &str, doing: &str) -> String {
     let root = json_object(body).unwrap_or_default();
     let none = Object::default();
     let error = root.get("error").and_then(Element::as_object).unwrap_or(&none);
     let mut reasons: Vec<&str> = Vec::new();
-    for e in items(error, "errors")?.iter().chain(items(error, "details")?) {
-        reasons.extend(field(object(e)?, "reason")?);
+    let list = |key: &str| match error.get(key) {
+        Some(Element::Array(items)) => items.as_slice(),
+        _ => &[],
+    };
+    for e in list("errors").iter().chain(list("details")) {
+        reasons.extend(e.as_object().and_then(|e| content(e.get("reason"))));
     }
-    reasons.extend(field(error, "status")?);
-    let message = field(error, "message")?.filter(|m| !kotlin::is_blank(m));
+    reasons.extend(content(error.get("status")));
+    let message = content(error.get("message")).filter(|m| !kotlin::is_blank(m));
     let said = |any: &[&str]| reasons.iter().any(|r| any.contains(r));
     let colon = message.map_or_else(|| ".".to_string(), |m| format!(": {m}"));
-    Ok(if said(&["accessNotConfigured", "SERVICE_DISABLED"]) {
+    if said(&["accessNotConfigured", "SERVICE_DISABLED"]) {
         let project = message.and_then(|m| Regex::new(r"project (\d+)", false).find(m));
         let project = project.map(|p| format!("?project={}", p.group(1))).unwrap_or_default();
         format!(
@@ -61,7 +63,15 @@ pub fn explain(label: &str, code: i32, body: &str, doing: &str) -> Result<String
         format!("{label} would not let the app {doing}{colon} Signing in again in Settings › Sync may help.")
     } else {
         format!("{label} could not {doing} ({code}){colon}")
-    })
+    }
+}
+
+/// `(e as? JsonPrimitive)?.content`.
+fn content(e: Option<&Element>) -> Option<&str> {
+    match e? {
+        Element::Primitive { content, .. } => Some(content),
+        _ => None,
+    }
 }
 
 /// What gives a current access token, a new one when the last has run out.
@@ -94,7 +104,7 @@ impl<'a> GoogleDriveStore<'a> {
     }
 
     fn check(&self, r: &Answer, doing: &str) -> Result<(), SyncError> {
-        if r.ok() { Ok(()) } else { Err(SyncError::Said(explain(self.cloud.label, r.status, &r.text(), doing)?)) }
+        if r.ok() { Ok(()) } else { Err(SyncError::Said(explain(self.cloud.label, r.status, &r.text(), doing))) }
     }
 
     /// `deviceStamps()`: a stamp for each device's manifest, asked for alone between whole syncs; none when one has none.
@@ -203,8 +213,10 @@ impl SyncStore for GoogleDriveStore<'_> {
     }
 
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        let known = self.index(|ids| ids.get(name).cloned())?;
+        // Forgotten once the names are read, since reading them brings the mark of what is written over (B150).
         self.sums.borrow_mut().remove(name);
-        if let Some(known) = self.index(|ids| ids.get(name).cloned())? {
+        if let Some(known) = known {
             let request = Request::new("PATCH", format!("{UPLOAD}/{known}?uploadType=media"))
                 .with("application/octet-stream", bytes.to_vec());
             return self.check(&self.call(request)?, "save a file");

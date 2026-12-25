@@ -788,8 +788,11 @@ fn a_duplicate_s_versions_say_where_it_came_from() {
         shelf.says("Duplicated from \u{201c}Lantern Parade\u{201d} at its v1: its games at that list count here too."),
         "{said:?}"
     );
-    // Its print is its source's, so Kotlin finds its parent in itself.
-    assert!(shelf.says("From v1: no change by card"), "{said:?}");
+    // Its print is its source's, and so its own parent's (B74).
+    assert!(
+        shelf.says("The list it was duplicated as.") && !said.iter().any(|s| s.contains("no change by card")),
+        "{said:?}"
+    );
     shelf.click("versions:close");
     assert!(!shelf.hands.app.dialog_open());
     // A copy of the copy came from the copy, not from where that came from.
@@ -1154,14 +1157,14 @@ fn a_deck_past_one_code_shows_them_all_at_once_numbered_in_the_grid_that_fits() 
     // The dialog is the grid's width and 48 dp more, its actions ending there.
     let done = shelf.hands.page.press_at("qr:done").expect("Done").map(|v| v as i32);
     assert_eq!(done[2] - one[0], 3 * 496 + 2 * 16 + 48);
-    // A phone's grid is two across with each held to the least a code is, 200 dp, as Kotlin's is: wider than the dialog.
+    // A phone's grid is as many across as leave each what a camera reads: two were squeezed into its 280 dp (B73).
     let mut shelf = Shelf::with(Form::Phone { tall: true }, (720, 1560), 2.0, noisy);
     shelf.hands.tap(shelf.at("decks:more:n"));
     shelf.hands.tap(shelf.at("menu:deck:export"));
     shelf.hands.tap(shelf.at("menu:export:qr"));
     assert!(shelf.says("Done") && shelf.says("Copy the YDKe code"), "{:?}", shelf.said());
     let (one, two) = (stands(&shelf, "1 of 3"), stands(&shelf, "2 of 3"));
-    assert!(two[0] - one[0] == 432 && one[1] == two[1], "{one:?} {two:?}");
+    assert!(two[0] == one[0] && two[1] - one[1] >= 400, "one under the other: {one:?} {two:?}");
 }
 
 #[test]
@@ -1665,4 +1668,71 @@ fn a_deck_changed_long_ago_is_dated_where_the_device_is() {
     shelf.hands.lay_out();
     assert!(says(&shelf, "2026-08-23") && !says(&shelf, "2026-08-22"));
     assert!(says(&shelf, "5m ago"), "how long ago is no day");
+}
+
+/// Sixty decks, every second one with five tags, in a window of `form`.
+fn sixty(form: Form, size: (i32, i32), density: f32, letters: f32) -> Shelf {
+    let mut shelf = Shelf::with(form, size, density, |hands| {
+        let (a, b, x) = (ids(hands, &[0]), ids(hands, &[1]), ids(hands, &[2, 3]));
+        (0..60)
+            .map(|n| {
+                let deck = if n % 2 == 0 {
+                    let main = a.iter().cycle().take(6).chain(b.iter().cycle().take(6)).copied().collect();
+                    Deck { main, extra: vec![x[0], x[0], x[1], x[1]], ..Deck::default() }
+                } else {
+                    Deck { main: a.clone(), ..Deck::default() }
+                };
+                stored(&format!("d{n}"), &format!("Deck {n}"), deck, NOW - n)
+            })
+            .collect()
+    });
+    let mut cards = shelf.hands.app.builder.cards.cards().to_vec();
+    cards[0].archetype = Some("Made-up archetype".into());
+    cards[1].archetype = Some("Made-up others".into());
+    cards[2].frame_type = "fusion".into();
+    cards[3].frame_type = "xyz".into();
+    shelf.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    neue_pages::library::reread(&mut shelf.hands.app);
+    shelf.hands.app.font_scale = letters;
+    shelf.hands.lay_out();
+    shelf
+}
+
+/// The rows out of sight are only their height, so it has to be the one they are drawn at (B958; critic A's).
+#[test]
+fn a_row_stands_where_it_stands_however_far_the_list_is_scrolled() {
+    let mut bad = Vec::new();
+    for (form, size, density) in [
+        (Form::Phone { tall: true }, (720, 1560), 2.0),
+        (Form::Phone { tall: false }, (1560, 720), 2.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Desk, (1000, 720), 1.0),
+        (Form::Desk, (1300, 900), 1.0),
+        (Form::Desk, (1920, 1080), 1.0),
+    ] {
+        for letters in [1.0_f32, 1.3] {
+            let mut shelf = sixty(form, size, density, letters);
+            let lists = shelf.hands.page.targets("scroll:");
+            let list = lists.into_iter().find(|(name, _)| name.contains("decks")).expect("a list").0;
+            let most = shelf.hands.page.scroll(&list).expect("scrolls").1;
+            let mut stood = std::collections::BTreeMap::new();
+            let mut worst = 0;
+            for by in (0..=most).step_by(300) {
+                shelf.hands.app.scrolls.insert(list.clone(), by as f32);
+                shelf.hands.lay_out();
+                let now = shelf.hands.page.scroll(&list).expect("scrolls").1;
+                for n in 0..60 {
+                    if let Some(row) = shelf.hands.page.whole(&format!("decks:row:d{n}")) {
+                        let y = row[1] as i32 + by.min(now);
+                        worst = worst.max((y - *stood.entry(n).or_insert(y)).abs());
+                    }
+                }
+            }
+            assert_eq!(stood.len(), 60, "every row was seen");
+            if worst > 1 {
+                bad.push((format!("{form:?} {size:?} {letters}"), worst));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
 }

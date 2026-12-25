@@ -284,4 +284,21 @@ class JsRuntimeTest {
         assertTrue("no OCG banlists are kept yet" in go("ygo.banlist('2025-05-01', 'ocg')").err)
         assertTrue("no TCG list was in force then" in go("ygo.legal(null, '1999-01-01')").err)
     }
+
+    /** Stop is read at every ask of the app's, not once in ten thousand steps between them (B666). */
+    @Test
+    fun aScriptOfHeavyCallsStopsAtTheNextOne() {
+        var pressed = false
+        var asked = 0
+        val slow = object : WorldHost by host {
+            override fun cardNamed(name: String): Card? {
+                asked++
+                pressed = true
+                return host.cardNamed(name)
+            }
+        }
+        val r = JsRuntime().run("for (var i = 0; i < 50; i++) { try { ygo.card('Starter') } catch (e) {} }", "test.js", WorldApi(slow), stop = { pressed })
+        assertEquals("Stopped.", r.err)
+        assertEquals(1, asked)
+    }
 }

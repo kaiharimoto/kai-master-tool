@@ -34,8 +34,7 @@ fn refuses(played: &Played<'_>, on: bool) {
 
 /// Whether the deck there holds anything that is not saved.
 fn owes(played: &Played<'_>) -> bool {
-    let state = &played.app.builder;
-    state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0)
+    played.app.builder.unkept()
 }
 
 impl<'a> Played<'a> {

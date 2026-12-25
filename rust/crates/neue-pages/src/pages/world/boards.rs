@@ -565,7 +565,8 @@ impl Paints<'_> {
 
     fn face(&self, card: &Card, at: usize, (width, height): (i32, i32)) -> Node {
         let slot = Slot::Pinned(at, card.id.0);
-        let face = faces::face(self.kit, &self.app.faces, slot, card, width, height, Shown::default());
+        let shown = Shown { corner: self.app.builder.listed(card), ..Shown::default() };
+        let face = faces::face(self.kit, &self.app.faces, slot, card, width, height, shown);
         face.pressing(Press::new(format!("{}{}", super::CARD, card.id.0)).caption("Open"))
     }
 
@@ -620,7 +621,7 @@ impl Paints<'_> {
             verb: e.label.clone(),
         };
         let edges: Vec<reader_guide::Edge> = graph.edges.iter().map(edge).collect();
-        let (mut rows, hubs) = EngineLayout::of(&edges).map(|l| (l.rows, l.hubs)).unwrap_or_default();
+        let EngineLayout { mut rows, hubs, .. } = EngineLayout::of(&edges);
         // What no edge reaches stands on a row of its own at the foot.
         let ids = graph.nodes.iter().map(|n| n.id.clone());
         let loose: Vec<String> = ids.filter(|id| !rows.iter().flatten().any(|there| there == id)).collect();

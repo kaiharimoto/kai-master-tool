@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
 import com.kaiharimoto.mastertool.core.shootout.bench.Fatigue
 import com.kaiharimoto.mastertool.core.shootout.bench.PatternSorter
@@ -344,18 +345,20 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     fun chooseOpponent(id: String?) = prepare(deckId, id)
 
     /**
-     * The page opened, or something it stands on saved: what follows the builder is read afresh, and a deck chosen by hand is
-     * when its cards, its groups or its plans are no longer the ones read (B128). Never under a session's feet.
+     * The page opened, or something it stands on saved: the deck — the builder's, or one chosen by hand — is read afresh when it
+     * is another, or its cards, its groups, its plans or the pool are no longer the ones read (B128). When nothing has changed nothing is
+     * put away, the results on the page least of all (B129). Never under a session's feet.
      */
     fun follow() {
         if (running || versus.running || loading) return
-        if (deckId == null || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
-        val (deck, opponent) = deckId!! to opponentId
+        val deck = deckId ?: h.builder.deckId
+        if (deck == null || deck != readDeck || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
+        val (chosen, opponent) = deckId to opponentId
         scope.launch {
             val now = runCatching { gathered(withContext(Dispatchers.IO) { h.deps.deckRepository.all() }, deck, opponent) }.getOrNull()
             // The page may have gone on to another deck, or a session begun, while this was read.
-            if (now?.print == dealtFrom || deckId != deck || opponentId != opponent || running || versus.running || loading) return@launch
-            prepare(deck, opponent, shows = true)
+            if (now?.print == dealtFrom || deckId != chosen || opponentId != opponent || running || versus.running || loading) return@launch
+            prepare(chosen, opponent, shows = true)
         }
     }
 
@@ -363,6 +366,8 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     private data class DealtFrom(
         val name: String, val deck: Deck, val groups: DeckGroups, val opponent: Opponent?, val mine: Map<Turn, SidePlan>, val theirs: Map<Turn, SidePlan>,
         val others: List<OpponentChoice>, val sidingTarget: String?,
+        /** The pool it was read with: by it an artwork is known for its card. */
+        val pool: CardIndex,
     )
 
     private var dealtFrom: DealtFrom? = null
@@ -395,7 +400,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         return Gathered(
             DealtFrom(
                 me.entry.name, myDeck, groups, them?.let { Opponent(it.entry.id, it.entry.name, h.webs.deckOf(it, state)) }, mine, theirs,
-                others.map { OpponentChoice(it.entry.id, it.entry.name) }, target,
+                others.map { OpponentChoice(it.entry.id, it.entry.name) }, target, state.index,
             ),
         )
     }
@@ -421,7 +426,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         // Where hands are there and none of them can be read, nothing is dealt that would be written over them ([prepare] says it).
         val kept = withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) }
         val log = (kept ?: ShootoutLog(deck = deck, opponent = them?.id)).copy(opponentName = them?.name)
-        val index = h.builder.index
+        val index = from.pool
         // Ai's reading of the deck (S4.3): where the ratings start, when there is one.
         val priors = deckReading.read(deck, them?.id)
         deckReading.priors = priors
@@ -765,10 +770,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** The person's note on a trial, kept beside the trials. */
     internal fun addNote(note: TrialNote) = amend { it.copy(notes = it.notes + note) }
 
-    /** The gate's settings for this matchup. */
-    internal fun setTrust(settings: TrustSettings) = amend { it.copy(trust = settings) }
+    /** The gate's settings for this matchup; [then] once they stand in the log, which is not yet as this returns. */
+    internal fun setTrust(settings: TrustSettings, then: () -> Unit) = amend(then) { it.copy(trust = settings) }
 
-    private fun amend(change: (ShootoutLog) -> ShootoutLog) {
+    private fun amend(then: () -> Unit = {}, change: (ShootoutLog) -> ShootoutLog) {
         val r = run
         scope.launch {
             val next = if (r != null) {
@@ -778,6 +783,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
                 log?.let(change) ?: return@launch
             }
             log = next
+            then()
             try {
                 save(next, r)
             } catch (e: Exception) {

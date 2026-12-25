@@ -65,7 +65,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-sleep",
         file: GATE,
-        from: "} else if !s.sources.iter().any(|x| said(&x.ref_)) {",
+        from: "} else if !s.sources.iter().any(|x| brain_items::said_by_person(&x.ref_)) {",
         to: "} else if s.sources.is_empty() {",
         what: "the person's words no longer said to be theirs",
     },
@@ -608,5 +608,19 @@ pub const MUTANTS: &[Mutant] = &[
         from: "pub const PLAYBOOK_BUDGET: i32 = 6_000;",
         to: "pub const PLAYBOOK_BUDGET: i32 = 3_000;",
         what: "a cue that carries half the playbook",
+    },
+    Mutant {
+        lane: "ai-sleep",
+        file: ANSWERS,
+        from: "1 => \" 1 ask was not answered and counts neither way.\".to_string(),",
+        to: "1 => \" 1 asks were not answered and count neither way.\".to_string(),",
+        what: "one ask counted as many",
+    },
+    Mutant {
+        lane: "ai-sleep",
+        file: GATE,
+        from: "let to = now.map_or(\"said\", BrainState::word)",
+        to: "let to = now.map_or(\"null\", BrainState::word)",
+        what: "an entry with no record said to be null",
     },
 ];

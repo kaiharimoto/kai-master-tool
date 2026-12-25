@@ -52,7 +52,7 @@ this small circle stays still with reduced motion and otherwise pulses until the
     animation:guide-cover-pulse 4.5s cubic-bezier(.3642,0,.6358,1) infinite;
   }
 }
-.illustration:has(> #guide-component[data-art-painted])::before { display:none }
+.illustration:has(> #guide-component[data-art-painted])::before { display:none; animation:none }
 ```
 
 Call `window.guideArtworkReady?.()` inside the component when the selected image has decoded

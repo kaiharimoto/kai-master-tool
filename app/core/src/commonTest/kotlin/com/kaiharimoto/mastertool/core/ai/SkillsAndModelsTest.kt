@@ -66,6 +66,10 @@ class MemoryReviewTest {
         assertEquals("skills/side-against-snake-eye/SKILL.md", path)
         assertTrue(Skills.isPath(path))
         assertFalse(Skills.isPath("USER.md") || Skills.isPath("guides/d1.md"))
+        // B54: a file with no folder of its own is no skill, since nothing names it.
+        assertFalse(Skills.isPath("skills/SKILL.md"))
+        assertFalse(Skills.isPath("skills//SKILL.md"))
+        assertTrue(Skills.isPath("skills/a/SKILL.md"))
         val v1 = com.kaiharimoto.mastertool.core.ai.skills.Skill("side-against-snake-eye", "Siding against Snake-Eye.", "1. Read the web.\n2. Bring Droll.").render()
         val v2 = v1.replace("Bring Droll.", "Bring Ash.")
         val review = com.kaiharimoto.mastertool.core.ai.memory.MemoryReview

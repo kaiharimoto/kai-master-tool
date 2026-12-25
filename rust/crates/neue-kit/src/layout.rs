@@ -1081,6 +1081,11 @@ impl Placed {
         self.presses().into_iter().rev().find(|(_, r)| over(r)).filter(|(press, _)| !press.hands)
     }
 
+    /// The first box or press called `name`, with what it holds.
+    pub fn part(&self, name: &str) -> Option<&Placed> {
+        if self.called(name) { Some(self) } else { self.children.iter().find_map(|child| child.part(name)) }
+    }
+
     /// Where the thing to press called `name` is drawn.
     pub fn press_at(&self, name: &str) -> Option<[f32; 4]> {
         self.presses().into_iter().find(|(press, _)| press.name == name).map(|(_, r)| r)
@@ -1180,7 +1185,8 @@ impl Placed {
     }
 
     /// The caret on the page in every box named `scroll:…` round it that scrolls down, the innermost first: where a field
-    /// being written stands in what each holds.
+    /// being written stands in what each holds. Of two carets, as with a dialog's field over one that keeps its own, the one in
+    /// front.
     pub fn caret_in(&self) -> Vec<CaretIn> {
         self.caret_within(None).map(|(_, boxes)| boxes).unwrap_or_default()
     }
@@ -1194,7 +1200,8 @@ impl Placed {
         });
         // A box's name is for the scroll it is round, not for one further in.
         let inner = if self.scrolled.is_some() { None } else { name };
-        let (caret, mut boxes) = own.or_else(|| self.children.iter().find_map(|child| child.caret_within(inner)))?;
+        let (caret, mut boxes) =
+            own.or_else(|| self.children.iter().rev().find_map(|child| child.caret_within(inner)))?;
         if let (Some(name), Some((at, most))) = (name, self.scrolled)
             // One that scrolls sideways holds nothing taller than itself.
             && most == self.children.first().map_or(0, |held| (held.bounds.height - self.bounds.height).max(0))

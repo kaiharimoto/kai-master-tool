@@ -47,7 +47,10 @@ object GuideBudget {
             "what it had left is in its report, and the next Fine Tuning run on this deck carries on from there."
 
     /** 20000 as "20,000". */
-    fun grouped(n: Int): String = n.toString().reversed().chunked(3).joinToString(",").reversed()
+    fun grouped(n: Int): String = grouped(n.toLong())
+
+    /** [n] in threes, its sign before them (B50). */
+    fun grouped(n: Long): String = (if (n < 0) "-" else "") + n.toString().removePrefix("-").reversed().chunked(3).joinToString(",").reversed()
 }
 
 /**

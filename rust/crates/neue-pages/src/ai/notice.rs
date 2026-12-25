@@ -40,9 +40,14 @@ pub fn last_answer(app: &App) -> Option<String> {
     last_line(app.held::<AiState>()?.session()?)
 }
 
+/// `AiSession.answer()`: Ai's last words since anybody spoke to it: none where its answer had none, never the answer before that.
+pub(super) fn answer(session: &AiSession) -> Option<String> {
+    let since = session.turns.iter().rev().take_while(|t| t.role == Role::Assistant || t.is_tool_results());
+    since.filter(|t| t.role == Role::Assistant).map(ChatTurn::text).find(|words| !kotlin::is_blank(words))
+}
+
 fn last_line(session: &AiSession) -> Option<String> {
-    let answers = |turn: &&ChatTurn| turn.role == Role::Assistant && !kotlin::is_blank(&turn.text());
-    session.turns.iter().rev().find(answers).map(|turn| first_line(&turn.text()))
+    answer(session).map(|words| first_line(&words))
 }
 
 /// `AiState.firstLine(text)`: a reply's first line in plain words, with no markdown and no card's brackets.

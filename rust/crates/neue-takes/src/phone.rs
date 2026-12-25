@@ -462,8 +462,7 @@ impl Video for Pulled {
         self.frames += 1;
         self.give(Waits::Picture(Arc::clone(pixels)), wanted)?;
         let Some(sound) = &mut self.sound else { return Ok(()) };
-        let through =
-            render_plan::samples_through(n, self.fps, sound.rate()).map_err(|_| "it has no frames a second")?;
+        let through = render_plan::samples_through(n, self.fps, sound.rate());
         let samples = sound.take(through).map_err(|why| format!("The sound: {why}"))?;
         self.give(Waits::Sound(samples.iter().flat_map(|sample| sample.to_le_bytes()).collect()), wanted)
     }

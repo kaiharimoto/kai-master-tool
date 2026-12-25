@@ -43,12 +43,14 @@
 {"name":"enabled PALETTE","input":{"op":"enabled","action":"PALETTE","pages":[0,8,32,128,1024,2048,4096],"with":[0,2,64,256,512,8192,4],"toggles":[1,16]},"expect":{"enabled":"1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"}},
 {"name":"enabled HELP","input":{"op":"enabled","action":"HELP","pages":[0,8,32,128,1024,2048,4096],"with":[0,2,64,256,512,8192,4],"toggles":[1,16]},"expect":{"enabled":"1111111100001111111111110000111111110000111111111111000011111111000011111111111100001111111100001111111111110000111111110000111111111111000011111111000011111111111100001111111100001111111111110000"}},
 {"name":"echo constants","input":{"op":"echoConstants"},"expect":{"echoMs":25}},
-{"name":"echo: one press arriving twice","input":{"op":"echo","window":null,"presses":[["SAVE",1000],["SAVE",1005],["SAVE",1035],["UNDO",1050],["REDO",1051]]},"expect":{"admitted":[true,false,true,true,true]}},
-{"name":"echo: the echo's edge","input":{"op":"echo","window":null,"presses":[["SAVE",0],["SAVE",24],["SAVE",49],["SAVE",74]]},"expect":{"admitted":[true,false,true,true]}},
-{"name":"echo: time going back","input":{"op":"echo","window":null,"presses":[["SAVE",100],["SAVE",99],["SAVE",99]]},"expect":{"admitted":[true,true,false]}},
-{"name":"echo: the first press at the Long's ends","input":{"op":"echo","window":null,"presses":[["SAVE",-9223372036854775808],["SAVE",-9223372036854775805],["UNDO",9223372036854775807],["UNDO",-9223372036854775808]]},"expect":{"admitted":[true,false,true,false]}},
-{"name":"echo: a wrap that lands in the window","input":{"op":"echo","window":null,"presses":[["ZEN",9223372036854775802],["ZEN",-9223372036854775803]]},"expect":{"admitted":[true,false]}},
-{"name":"echo: a longer window","input":{"op":"echo","window":100,"presses":[["SAVE",0],["SAVE",99],["SAVE",199],["SAVE",299]]},"expect":{"admitted":[true,false,true,true]}},
-{"name":"echo: no window at all","input":{"op":"echo","window":0,"presses":[["SAVE",0],["SAVE",0]]},"expect":{"admitted":[true,true]}},
-{"name":"echo: a negative window","input":{"op":"echo","window":-10,"presses":[["SAVE",0],["SAVE",0],["SAVE",-5]]},"expect":{"admitted":[true,true,true]}}
+{"name":"echo: one press arriving twice","input":{"op":"echo","window":null,"presses":[["SAVE",1000,false],["SAVE",1005,true],["SAVE",1035,false],["UNDO",1050,true],["REDO",1051,false]]},"expect":{"admitted":[true,false,true,true,true]}},
+{"name":"echo: the echo's edge","input":{"op":"echo","window":null,"presses":[["SAVE",0,false],["SAVE",24,true],["SAVE",49,false],["SAVE",74,true]]},"expect":{"admitted":[true,false,true,true]}},
+{"name":"echo: time going back","input":{"op":"echo","window":null,"presses":[["SAVE",100,false],["SAVE",99,true],["SAVE",99,false]]},"expect":{"admitted":[true,true,false]}},
+{"name":"echo: the first press at the Long's ends","input":{"op":"echo","window":null,"presses":[["SAVE",-9223372036854775808,false],["SAVE",-9223372036854775805,true],["UNDO",9223372036854775807,false],["UNDO",-9223372036854775808,true]]},"expect":{"admitted":[true,false,true,false]}},
+{"name":"echo: a wrap that lands in the window","input":{"op":"echo","window":null,"presses":[["ZEN",9223372036854775802,false],["ZEN",-9223372036854775803,true]]},"expect":{"admitted":[true,false]}},
+{"name":"echo: a longer window","input":{"op":"echo","window":100,"presses":[["SAVE",0,false],["SAVE",99,true],["SAVE",199,false],["SAVE",299,true]]},"expect":{"admitted":[true,false,true,true]}},
+{"name":"echo: no window at all","input":{"op":"echo","window":0,"presses":[["SAVE",0,false],["SAVE",0,true]]},"expect":{"admitted":[true,true]}},
+{"name":"echo: a negative window","input":{"op":"echo","window":-10,"presses":[["SAVE",0,false],["SAVE",0,true],["SAVE",-5,false]]},"expect":{"admitted":[true,true,true]}},
+{"name":"echo: one press arriving twice, by one way alone","input":{"op":"echo","window":null,"presses":[["SAVE",1000,false],["SAVE",1005,false],["SAVE",1035,false],["UNDO",1050,false],["REDO",1051,false]]},"expect":{"admitted":[true,true,true,true,true]}},
+{"name":"echo: the echo's edge, by one way alone","input":{"op":"echo","window":null,"presses":[["SAVE",0,false],["SAVE",24,false],["SAVE",49,false],["SAVE",74,false]]},"expect":{"admitted":[true,true,true,true]}}
 ]}

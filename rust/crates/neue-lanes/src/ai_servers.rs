@@ -1,7 +1,7 @@
 //! R6.7a's second lanes, in the shapes `ParityAiServers.kt` wrote Kotlin's answers: `ai-library`, `ai-mcp` and `ai-cli`.
 
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Reasoning, Role, StopReason, ToolResult, ToolUse};
+use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Reasoning, Role, ToolResult, ToolUse};
 use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
 use neue_core::ai::cli::codex::{self, CodexRun, CodexStream};
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
@@ -12,6 +12,7 @@ use neue_core::ai::library::library_search::{self, LibraryQuery};
 use neue_core::ai::library::library_sections::{self, Block};
 use neue_core::ai::library::{FileStat, LibraryFiles, LibraryReader};
 use neue_core::ai::mcp::mcp_server_core::{self as mcp, McpIcon, McpReply, McpServerCore, ServerWords, Step};
+use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::tool_spec::{SchemaBuilder, ToolGroup, ToolSpec};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
@@ -431,11 +432,13 @@ fn heard(e: &BackendEvent) -> String {
         BackendEvent::Status(t) => format!("is {t}"),
         BackendEvent::Session(id) => format!("session {id}"),
         BackendEvent::Finished { stop, turn, usage: used, text, served } => {
-            assert!(turn.is_none() && *stop == StopReason::End, "the app keeps its own turns");
-            format!("finished END null {} [{served}] {text}", or_null(used.as_ref().map(usage)))
+            assert!(turn.is_none(), "the app keeps its own turns");
+            format!("finished {} null {} [{served}] {text}", stop.name(), or_null(used.as_ref().map(usage)))
         }
         BackendEvent::Failed { message, auth, retryable } => format!("failed {auth} {retryable} {message}"),
         BackendEvent::Delivered(_) => "delivered".to_string(),
+        BackendEvent::Taken(left) => format!("taken but {left}"),
+        BackendEvent::Spent(u) => format!("spent {}", usage(u)),
     }
 }
 
@@ -447,9 +450,12 @@ fn turn(w: &[&str]) -> ChatTurn {
         "A" => (Role::Assistant, vec![Part::Reasoning(Reasoning { text: "hm".to_string() }), said()]),
         "AA" => (Role::Assistant, vec![said(), said()]),
         "T" => (Role::User, vec![Part::ToolResult(ToolResult::new("t", "look", w[1]))]),
+        "S" | "K" => (Role::User, vec![said()]),
+        "Q" | "QK" => (Role::User, queued::turn(&[Queued { text: w[1].to_string() }], 0).parts),
         _ => (Role::User, vec![seen(w[1])]),
     };
-    ChatTurn::new(role, parts, 0)
+    let by = if w[0] == "S" { "app:crew" } else { "" }.to_string();
+    ChatTurn { by, taken: w[0].ends_with('K'), ..ChatTurn::new(role, parts, 0) }
 }
 
 fn web(w: CliWeb) -> String {
@@ -466,6 +472,26 @@ fn web_held(input: &Value) -> Value {
         }
     }
     json!(out)
+}
+
+/// What is carried into a conversation begun again, what was never heard, and what is marked as taken.
+fn carry(input: &Value) -> Value {
+    let history: Vec<ChatTurn> = steps(input, "history").iter().map(|w| turn(w)).collect();
+    let mut said = vec![cli::carried(&history, text(input, "message"), count(text(input, "cap")))];
+    said.extend(cli::unheard(&history).iter().map(|t| t.text()));
+    for left in 0..3 {
+        let mut marked = history.clone();
+        cli::taken(&mut marked, left);
+        said.push(marked.iter().map(|t| if t.taken { 't' } else { '-' }).collect());
+    }
+    let mut placed = history;
+    cli::answered(&mut placed, ChatTurn::new(Role::Assistant, vec![Part::of_text("so far")], 0));
+    let brief = |t: &ChatTurn| {
+        let first = |s: &str| s.chars().take(6).collect::<String>();
+        format!("{}/{}", first(kotlin::trim(&t.text())), first(&t.person_text()))
+    };
+    said.push(placed.iter().map(brief).collect::<Vec<_>>().join(" "));
+    json!(said)
 }
 
 /// `ai-cli`.
@@ -516,14 +542,21 @@ pub fn ai_cli(input: &Value) -> Value {
                 let told = many(s.line(line).iter().map(heard));
                 out.push(told + if s.begun() { " begun" } else { "" });
             }
-            out.push(format!("{} {}", or_null(s.finished().map(heard)), s.model_served()));
+            let used = or_null(s.used().map(usage));
+            out.push(format!(
+                "{} {} used {used} steps {} turnings {}",
+                or_null(s.finished().map(heard)),
+                s.model_served(),
+                s.steps(),
+                s.turnings()
+            ));
             json!(out)
         }
         "codex" => {
             let mut s = CodexStream::default();
             let lines = words(input, "lines");
             let mut out: Vec<String> = lines.iter().map(|l| many(s.line(l).iter().map(heard))).collect();
-            out.push(or_null(s.finished().as_ref().map(heard)));
+            out.push(format!("{} steps {}", or_null(s.finished().as_ref().map(heard)), s.steps()));
             json!(out)
         }
         "claude-login" => words(input, "of").iter().map(|t| or_null(claude::logged_in(t))).collect(),
@@ -557,10 +590,7 @@ pub fn ai_cli(input: &Value) -> Value {
             out.extend([claude::TOOL_WAIT_MS.to_string(), cli::CAP.to_string(), cli::summarise(None)]);
             json!(out)
         }
-        "carry" => {
-            let history: Vec<ChatTurn> = steps(input, "history").iter().map(|w| turn(w)).collect();
-            json!([cli::carried(&history, text(input, "message"), count(text(input, "cap")))])
-        }
+        "carry" => carry(input),
         op => panic!("no such question {op}"),
     }
 }

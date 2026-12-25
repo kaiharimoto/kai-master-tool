@@ -392,6 +392,8 @@ internal object ParityDeck {
             Triple("out of the extra deck to the side", deck(emptyList(), extra = listOf(6)), deck(emptyList(), side = listOf(6))),
             Triple("to the main deck", deck(emptyList(), side = listOf(11)), deck(listOf(11))),
             Triple("three different", Deck(), deck(listOf(10, 11, 12))),
+            // Named in the order they stood in before, whatever order they stand in after.
+            Triple("two more, and turned about", deck(listOf(10, 11)), deck(listOf(11, 11, 10, 10))),
             Triple("split two ways", deck(listOf(2, 2)), deck(emptyList(), extra = listOf(2), side = listOf(2))),
             Triple("out and in", deck(listOf(10, 11)), deck(listOf(12))),
             Triple("the last card out", deck(listOf(10)), Deck()),
@@ -464,6 +466,7 @@ internal object ParityDeck {
         Combo(id = "c3", name = "Made-up Third", needs = listOf("Made-up Ash")),
         Combo(id = "c4", name = "Made-up Fourth", needs = listOf("Made-up Twin"), steps = listOf("Made-up Twinkle summon")),
         Combo(id = "c5", name = "Made-up Fifth", needs = listOf("\u001cMade-up Padded"), steps = listOf("then MADE-UP \u00c9LAN")),
+        Combo(id = "c0", name = "Made-up Inside", steps = listOf("Summon Made-up Twinkle, premade-up twin")),
         Combo(id = "c6", name = "Made-up Sixth", steps = listOf("activate MADE-UP \u039f\u0394\u039f\u03a3 now")),
     ) + (7..12).map { Combo(id = "c$it", name = "Made-up Line $it", needs = listOf("Made-up Speaker")) }
 

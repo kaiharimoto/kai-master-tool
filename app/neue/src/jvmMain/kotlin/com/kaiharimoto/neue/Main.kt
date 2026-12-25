@@ -27,6 +27,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.DeckRepository
@@ -56,6 +57,7 @@ import com.kaiharimoto.neue.platform.ClassArchiveCare
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.InstanceLock
+import com.kaiharimoto.neue.platform.SecondStart
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
@@ -78,6 +80,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import javax.imageio.ImageIO
 import kotlin.system.exitProcess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -98,13 +101,17 @@ fun main() {
     // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
     // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
     // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.
-    if (!InstanceLock.take(Platform.dataDir)) {
-        System.err.println("Neue Master Tool is still open on ${Platform.dataDir} after ${InstanceLock.WAIT_MS / 1000} s: this start leaves.")
+    // Beside an app that stays open it asks for that one's window, and says so itself where nobody answers (B24).
+    var shown = false
+    if (!InstanceLock.take(Platform.dataDir) { SecondStart.ask(Platform.dataDir, Platform.version).also { shown = it } }) {
+        System.err.println("Neue Master Tool is open on ${Platform.dataDir}: this start leaves.")
+        if (!shown) SecondStart.say()
         exitProcess(0)
     }
     if (Platform.os == DesktopOs.MAC) MacChrome.prepare()
     // What the app does, written down as it goes: the record of an end the app could not catch (1.1.60).
     DiagnosticLog.started()
+    SecondStart.listen(Platform.dataDir, Platform.version)
     // The crash journal (Phase K, `K.md` §3½): the last run's end if it never said "closed", and the runtime's own reports of
     // a native crash, adopted from where it puts them (the working folder, else the temporary one), off the start's path.
     Background.thread("the crash journal") {
@@ -138,8 +145,16 @@ fun main() {
     }
     // The library opened and the settings read, waited for a few seconds and no longer (B156): past them a window says so.
     val opening = Opening({ buildDependencies() }) { it.preferencesRepository.loadNeue() }
-    val opened = opening.within(Opening.LIMIT_MS)
-    if (opened == null) DiagnosticLog.event("the library is held by another program: the window waits for it")
+    // Any other failure is said in a window too, never an app that ends without a word (B1087).
+    var unopened: Throwable? = null
+    val opened = try {
+        opening.within(Opening.LIMIT_MS)
+    } catch (e: Throwable) {
+        unopened = e
+        keepUnopened(e)
+        null
+    }
+    if (opened == null && unopened == null) DiagnosticLog.event("the library is held by another program: the window waits for it")
     // What draws the window, the person's choice (docs/PERFORMANCE.md §1), set before the first window: Skiko reads it once.
     val renderer = opened?.read?.renderer ?: Renderer.AUTO
     Renderer.properties(renderer, Platform.os).forEach { (key, value) -> System.setProperty(key, value) }
@@ -153,12 +168,14 @@ fun main() {
     application {
         // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
         DeskLaunch.closeApp = {
+            SecondStart.stop()
             DeskLaunch.beforeExit?.invoke()
             exitApplication()
         }
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
+            SecondStart.stop()
             DeskLaunch.quitting()
             exitApplication()
         }
@@ -173,21 +190,54 @@ fun main() {
         ) {
             val shown = report
             var library by remember { mutableStateOf(opened) }
+            var fault by remember { mutableStateOf(unopened) }
+            val failed = fault
             val here = library
             if (shown != null) {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(900.dp, 640.dp))) {
                     CrashReport(shown) { report = null }
                 }
+            } else if (failed != null) {
+                Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(760.dp, 520.dp))) {
+                    val backups = remember { File(Platform.dataDir, "backups") }
+                    LibraryUnopened(
+                        libraryFile.absolutePath, backups.absolutePath,
+                        backed = remember { backups.list().orEmpty().any { it.endsWith(".nmtbackup") } },
+                        why = failed.message ?: failed::class.simpleName.orEmpty(),
+                    )
+                }
             } else if (here == null) {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(720.dp, 320.dp))) {
                     LibraryHeld(Platform.dataDir.absolutePath)
                 }
-                LaunchedEffect(Unit) { library = withContext(Dispatchers.IO) { opening.patiently() } }
+                LaunchedEffect(Unit) {
+                    try {
+                        library = withContext(Dispatchers.IO) { opening.patiently() }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        keepUnopened(e)
+                        fault = e
+                    }
+                }
             } else {
                 MainWindow(here.made, previousCrash.takeIf { loop == null }, quit)
             }
         }
     }
+}
+
+/** The library's own file. */
+private val libraryFile: File get() = File(Platform.dataDir, DatabaseFactory.DATABASE_NAME)
+
+/**
+ * A library that could not be opened, kept in the crash journal (B1087), where three within an update's hour still put the build
+ * before back. It names no run: the app stays open behind its window, so it is no crash at start ([crashLoopTrace]), whose
+ * report would stand in that window's place, and it leaves no crash.txt, whose note would say the app had closed.
+ */
+private fun keepUnopened(error: Throwable) {
+    DiagnosticLog.event("the library could not be opened, and a window says so: ${DiagnosticLog.fault(error)}")
+    CrashJournalWriter.caught(Platform.dataDir, error, Platform.version, Platform.systemLine(), "", DiagnosticLog.lastLines(CrashJournal.LOG_LINES))
 }
 
 /**
@@ -258,6 +308,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         }
     }
     LaunchedEffect(windowState) {
+        // Nothing of where it stands before the settings are read: the place it was left at would be the one it opens at (B573).
+        snapshotFlow { h.neue.ready }.first { it }
         snapshotFlow { Triple(windowState.position, windowState.size, windowState.placement) }
             .collectLatest { (position, size, placement) ->
                 delay(600)
@@ -521,7 +573,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
 /** Theme-free on purpose: this must render when the thing that broke was the theme. */
 private fun buildDependencies(): AppDependencies {
     val database = DatabaseFactory.create(
-        NeueDatabaseDriverFactory(File(Platform.dataDir, DatabaseFactory.DATABASE_NAME).absolutePath),
+        NeueDatabaseDriverFactory(libraryFile.absolutePath),
     )
     // One client for both: the tablet's update checker below is present and never asked, so it
     // shares the pool's rather than building one of its own at launch (1.0.92).

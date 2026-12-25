@@ -172,7 +172,7 @@ impl Palette {
             ];
             cells.extend(row.hint.as_ref().map(|hint| kit.label(hint, true)));
             let is = Is::a(What::Item).called(format!("{}, {}", row.label, row.group)).place(i, self.rows.len());
-            let caption = if row.group == "Cards" { "Add" } else { "Run" };
+            let caption = if row.alt.is_some() { "Add" } else { "Run" };
             out.push(Node::row(kit.px(16.0), Bias::CENTER, cells).is(is).outside(vec![
                 Modifier::FillMaxWidth,
                 Modifier::HeightIn(line, INFINITY),

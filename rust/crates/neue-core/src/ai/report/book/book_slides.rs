@@ -390,13 +390,21 @@ impl<'p, 'a> Deck<'p, 'a> {
             return;
         }
         let flow = self.flow;
+        let updated = flow.label_piece(&format!("Updated {}", self.updated), 1);
+        // With none, the day it was updated stands alone under the last slide's words (B167).
+        if self.book.sources.is_empty() {
+            if self.book.chapters.is_empty() {
+                self.slide(None, "");
+            }
+            self.put(&Item::one(updated).gap(Gap::Two), None, None);
+            return;
+        }
         self.slide(None, "Sources");
         self.place(&flow.label_piece("Sources", 1), 1);
         for source in &self.book.sources {
             self.put(&Item::one(flow.words_piece(source, 1, false)).gap(Gap::None), Some("Sources"), None);
         }
         if !kotlin::is_blank(self.updated) {
-            let updated = flow.label_piece(&format!("Updated {}", self.updated), 1);
             self.put(&Item::one(updated), Some("Sources"), None);
         }
     }

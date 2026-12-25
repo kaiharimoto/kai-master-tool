@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.TunnelToken
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.NeueHolders
@@ -54,6 +55,7 @@ class LoungeCenter(private val h: NeueHolders) {
                 if (b.index.cards.isEmpty()) null
                 else LoungeLegality(rules.words(), mark = Triple(rules, b.index, b.today)) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
             },
+            cards = { h.duel.cardIndex?.let { it::byId } },
         )
     }
 
@@ -89,24 +91,41 @@ class LoungeCenter(private val h: NeueHolders) {
 
     fun update(change: (LoungePrefs) -> LoungePrefs) = h.neue.update { it.copy(lounge = change(it.lounge)) }
 
+    /** The last passcode could not be kept, and [problem] says so (B1012). */
+    val passcodeUnkept: Boolean get() = problem?.startsWith(UNKEPT) == true
+
     /** The passcode friends type: kept as its hash; the problem in words, or null. */
     fun setPasscode(passcode: String): String? {
         if (passcode.length < LoungeAuth.MIN_LENGTH) return "At least ${LoungeAuth.MIN_LENGTH} characters: it stands between the internet and this computer"
         val salt = ByteArray(16).also(SecureRandom()::nextBytes)
         scope.launch(Dispatchers.Default) {
             val hash = LoungeAuth.hash(passcode, salt)
-            SecretStore.put(PASSCODE, hash)
-            launch(Dispatchers.Main) { hasPasscode = true }
+            val why = SecretStore.keep(PASSCODE, hash)
+            launch(Dispatchers.Main) {
+                if (why == null) {
+                    hasPasscode = true
+                    if (passcodeUnkept) problem = null
+                } else {
+                    // The setup has gone on by now, so it is said in a note too; the passcode before it, if any, works still.
+                    problem = "$UNKEPT: $why"
+                    h.neue.note = Note(problem!!, lastsMs = 10_000)
+                }
+            }
         }
         return null
     }
 
-    /** Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. */
-    fun setTunnelToken(token: String) {
+    /**
+     * Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets; why it
+     * was not, or null. Nothing pasted changes nothing: Enter in the empty field took the kept one away (B221).
+     */
+    fun setTunnelToken(token: String): String? {
+        if (token.isBlank()) return null
         // Whatever was pasted, the token alone: Windows' line is `cloudflared.exe service install eyJ…` (Phase K).
-        val t = if (token.isBlank()) "" else TunnelToken.extract(token)
-        if (t.isEmpty()) SecretStore.remove(TUNNEL) else SecretStore.put(TUNNEL, t)
-        hasTunnelToken = t.isNotEmpty()
+        val t = TunnelToken.extract(token)
+        val why = if (t.isEmpty()) SecretStore.drop(TUNNEL) else SecretStore.keep(TUNNEL, t)
+        if (why == null) hasTunnelToken = t.isNotEmpty()
+        return why
     }
 
     fun openLounge() {
@@ -210,9 +229,12 @@ class LoungeCenter(private val h: NeueHolders) {
         session = host.open(out = { w -> c.hear(w) })
         client = c
         host.hostJoin(session, prefs.nick)
+        // A friend's page asks for its list as it comes in; this window's was never asked for (B213).
+        session.hear(LoungeWire.Decks)
     }
 
     companion object {
+        const val UNKEPT = "The passcode could not be kept"
         const val PASSCODE = "lounge:passcode"
         const val TUNNEL = "lounge:tunnel"
         private const val CHECK_MS = 10_000L

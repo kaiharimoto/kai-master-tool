@@ -245,3 +245,37 @@ pub fn opens(actions: &[DuelAction], setting: &str) -> bool {
     let battle_or_phase = table.iter().any(|a| matches!(a, DuelAction::Attack(_) | DuelAction::Phase(_)));
     activation || ((setting == SUMMONS || setting == FULL) && summon) || (setting == FULL && battle_or_phase)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A part this version does not know is passed over, JSON or not, as kotlinx passes over it; one it knows is not, nor
+    /// one whose brackets or quotes do not close.
+    #[test]
+    fn a_greeting_is_read_past_a_part_it_does_not_know() {
+        let plain = decode(r#"{"t":"hello","name":"Rin"}"#).expect("a greeting");
+        let past = |part: &str| decode(&format!(r#"{{"t":"hello","later":{part},"name":"Rin"}}"#));
+        for part in ["{1 2 [,,:] \"}\" \\}", "[1,,]", r#"{"a":[1 2],"b":{"c" 3}}"#] {
+            assert_eq!(past(part).map(|w| encode(&w)), Some(encode(&plain)), "{part}");
+        }
+        for part in ["{1 2", "[1 2}", r#"["a]"#, r#"{"\x"}"#, r#"{"b":[}"]"]}"#, "}", ","] {
+            assert!(past(part).is_none(), "{part}");
+        }
+        assert!(decode(r#"{"t":"hello","name":{1 2}}"#).is_none(), "a part it knows");
+        // However many it passes over, the next is read as deep as the first.
+        let many = r#""x":{"a":[1 2]},"#.repeat(1_200);
+        assert!(decode(&format!(r#"{{"t":"hello",{many}"later":[[[1]]],"name":"Rin"}}"#)).is_some());
+        assert!(decode(r#"{"name":"Rin","later":{1 2},"t":"hello"}"#).is_none(), "read as a tree, where all is JSON");
+    }
+
+    /// However deep it goes and however late it fails, no part of it is passed over twice.
+    #[test]
+    fn a_deep_part_that_is_no_json_takes_no_time() {
+        let deep = 400;
+        let part = format!("{}[1 2{}]{}", r#"{"a":"#.repeat(deep), ",[]".repeat(100_000), " :}".repeat(deep));
+        let began = std::time::Instant::now();
+        assert!(decode(&format!(r#"{{"t":"hello","later":{part},"name":"Rin"}}"#)).is_some());
+        assert!(began.elapsed().as_secs() < 5);
+    }
+}

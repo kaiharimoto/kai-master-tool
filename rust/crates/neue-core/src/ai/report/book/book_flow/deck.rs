@@ -179,16 +179,11 @@ impl<'a> BookFlow<'a> {
     }
 
     /// How the cards find each other: rows down the page, an arrow from a card to each it finds, and what each does in words.
-    ///
-    /// A web Kotlin counts the routes of until its stack runs out has no picture here, its words alone.
     pub(super) fn engine(&self, whole: &'a Block, b: &Engine) -> Vec<Item<'a>> {
         if b.edges.is_empty() {
             return Vec::new();
         }
-        let mut out = Vec::new();
-        if let Ok(layout) = EngineLayout::of(&b.edges) {
-            out.push(Item::new(self.graphs(b, &layout)).of(whole));
-        }
+        let mut out = vec![Item::new(self.graphs(b, &EngineLayout::of(&b.edges))).of(whole)];
         let said: Vec<String> = b
             .edges
             .iter()

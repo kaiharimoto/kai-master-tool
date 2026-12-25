@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.core.ai.memory.ProfileCoverage
 import com.kaiharimoto.mastertool.core.ai.report.GuideDoc
 import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.SessionQuestions
+import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.report.book.BookReview
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.WriteBrief
@@ -428,11 +429,11 @@ internal fun AiState.completeTuning() {
     notice = null
     stop()
     sayFilled()
-    endReport = lastReport?.takeIf { r -> ended != null && ended.mode in AiSession.DECK_MODES && r.at >= ended.createdAt }
+    val report = lastReport?.takeIf { r -> ended != null && ended.mode in AiSession.DECK_MODES && r.at >= ended.createdAt }
     lastReport = null
     val before = tuneBefore ?: snapshot()
     tuneBefore = null
-    offerReview(before)
+    offerReview(before, report)
     val connection = prefs.connection
     session = if (connection != null) begin(connection) else null
 }
@@ -458,7 +459,7 @@ private fun AiState.sayFilled() {
     notice = words
 }
 
-private fun AiState.offerReview(was: Map<String, String?>) {
+private fun AiState.offerReview(was: Map<String, String?>, report: SessionReport? = null) {
     val (before, after) = bothRead(was, snapshot())
     // A book is JSON, not entries: its change is told a chapter at a time, and undone the same way (BookReview).
     val books = (before.keys + after.keys).filter(::isBook).distinct().mapNotNull { path ->
@@ -466,10 +467,30 @@ private fun AiState.offerReview(was: Map<String, String?>) {
         MemoryChange(path, added, removed).takeUnless { it.isEmpty }
     }
     val changes = MemoryReview.diff(before.filterKeys { !isBook(it) }, after.filterKeys { !isBook(it) }) + books
-    if (changes.isNotEmpty()) {
-        reviewBefore = before
-        review = changes
-    }
+    if (changes.isEmpty() && report == null) return
+    // One still before the person waits under this one: a study's is marked read by then, and its Undo is nowhere else (B732).
+    if (review != null || endReport != null) reviewsUnder.addLast(ReviewUnder(reviewBefore, review, endReport))
+    reviewBefore = before
+    review = changes.ifEmpty { null }
+    endReport = report
+}
+
+/** A review not yet answered: what was there, what changed, and the report over it. */
+internal class ReviewUnder(val before: Map<String, String?>, val changes: List<MemoryChange>?, val report: SessionReport?)
+
+/** The review before the person is answered: the one under it, if any, is before them again. */
+private fun AiState.nextReview() {
+    val under = reviewsUnder.removeLastOrNull()
+    review = under?.changes
+    reviewBefore = under?.before ?: emptyMap()
+    endReport = under?.report
+}
+
+/** The deck whose files are [its] is gone: a review of those alone goes too, since its Undo would write them again. */
+internal fun AiState.dropReviewsOf(its: Set<String>) {
+    fun List<MemoryChange>?.only() = this != null && all { it.path in its }
+    reviewsUnder.removeAll { it.changes.only() }
+    if (review.only()) nextReview()
 }
 
 /**
@@ -477,17 +498,13 @@ private fun AiState.offerReview(was: Map<String, String?>) {
  * Keep or Undo all as Fine Tuning's. A review already waiting is not replaced; the study's is offered on its next opening.
  */
 internal fun AiState.offerCourseReview(before: Map<String, String?>, changes: List<MemoryChange>): Boolean {
-    if (review != null) return false
+    if (review != null || endReport != null) return false
     reviewBefore = before
     review = changes
     return true
 }
 
-fun AiState.keepReview() {
-    review = null
-    reviewBefore = emptyMap()
-    endReport = null
-}
+fun AiState.keepReview() = nextReview()
 
 /**
  * One entry of the review put back (Phase W, W.1b): an entry [added] taken out of [path], or a removed one returned, and
@@ -509,7 +526,7 @@ fun AiState.undoEntry(path: String, entry: String, added: Boolean) {
     val left = review.orEmpty().map { c ->
         if (c.path != path) c else c.copy(added = if (added) c.added - entry else c.added, removed = if (added) c.removed else c.removed - entry)
     }.filterNot { it.isEmpty }
-    review = left.ifEmpty { null }
+    if (left.isEmpty() && endReport == null) nextReview() else review = left.ifEmpty { null }
 }
 
 /**
@@ -535,9 +552,7 @@ fun AiState.undoReview() {
         review = listed.filter { it.path in left }
         return
     }
-    review = null
-    reviewBefore = emptyMap()
-    endReport = null
+    nextReview()
 }
 
 /** What the review lists of one file taken back. */

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
@@ -117,6 +118,8 @@ internal fun logFinishedDuel(h: NeueHolders) {
     val mine = g.header.seats.getOrNull(me) ?: return
     val theirs = g.header.seats.getOrNull(1 - me) ?: return
     val deckId = mine.deckId ?: return
+    // One deck in both the person's hands is nobody's win: it would count as a loss, or a win, of the deck against itself (B705).
+    if (!aiSat && theirs.deckId == deckId) return
     val foeName = theirs.deckName
     // First or second from who really had turn 1 — the dice's winner's choice when the roll decided it (Phase C; before,
     // seat 0 was always logged as going first).
@@ -443,7 +446,7 @@ internal fun DuelAiDialog(h: NeueHolders) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
                             Words(combo.name)
-                            Words("${combo.steps.size} steps · needs ${combo.needs.joinToString().ifBlank { "nothing" }}" +
+                            Words("${HandWords.steps(combo.steps.size)} · needs ${combo.needs.joinToString().ifBlank { "nothing" }}" +
                                     if (missing.isNotEmpty()) " · not in hand: ${missing.joinToString()}" else "", quiet = true, maxLines = 2)
                         }
                         Action("Run", {
@@ -477,7 +480,7 @@ internal fun DuelAiDialog(h: NeueHolders) {
                                 if (next == null) { neue.note = Note(DuelCombos.HELD); return@launch }
                                 book = next
                                 name = ""
-                                neue.note = Note("Kept “${combo.name}”: ${steps.size} steps")
+                                neue.note = Note("Kept “${combo.name}”: ${HandWords.steps(steps.size)}")
                             }
                         })
                     }

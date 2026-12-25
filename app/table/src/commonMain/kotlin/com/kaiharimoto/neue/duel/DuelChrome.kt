@@ -219,7 +219,7 @@ private fun aimed(duels: Duels, s: DuelState, seat: Int): Boolean {
 @Composable
 fun AttackBand(duels: Duels, s: DuelState, l: DuelLayout, attacker: Int) {
     val hand = l.pile(l.bottom, PileKind.HAND) ?: l.field
-    val name = s.cards[attacker]?.let { duels.catalog.nameOf(it) } ?: return
+    val name = duels.nameShown(s, attacker) ?: return
     Row(
         // Over the near hand on the ground held for it, with no edge (NEUE-UI §6.9): the words, then the way out.
         Modifier.zIndex(BAND_Z).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)

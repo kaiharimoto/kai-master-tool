@@ -102,7 +102,7 @@ class LoungeServer(
     private val verifying = Semaphore(VERIFYING)
     /** Passcode checks waiting for [verifying]: past [WAITING] the door says it is busy rather than queue them. */
     private val waiting = AtomicInteger()
-    @Volatile private var poolBody: Pair<Int, ByteArray>? = null
+    @Volatile private var poolBody: Packed? = null
     private val packed = ConcurrentHashMap<String, Packed>()
     /** The remote's connections through this door, throttled (2026-12). Asked under its own lock. */
     private val remoteGate = DoorThrottle()
@@ -134,10 +134,13 @@ class LoungeServer(
                 get("/api/me") { call.respond(if (signedIn(call)) HttpStatusCode.NoContent else HttpStatusCode.Unauthorized) }
                 get("/cards.json") {
                     if (!signedIn(call)) return@get call.respond(HttpStatusCode.Unauthorized)
-                    val body = withContext(Dispatchers.Default) { cardsBody() }
-                    call.response.header(HttpHeaders.ContentEncoding, "gzip")
+                    val p = withContext(Dispatchers.Default) { cardsBody() }
+                    // Asked again at every visit, and answered "unchanged" by its tag: the cards are megabytes (B881).
                     call.response.header(HttpHeaders.CacheControl, "private, no-cache")
-                    call.respondBytes(body, ContentType.Application.Json)
+                    call.response.header(HttpHeaders.ETag, p.tag)
+                    if (has(call, p.tag)) return@get call.respond(HttpStatusCode.NotModified)
+                    call.response.header(HttpHeaders.ContentEncoding, "gzip")
+                    call.respondBytes(p.gzip, ContentType.Application.Json)
                 }
                 get("/art/{size}/{name}") { art(call) }
                 webSocket("/ws") {
@@ -355,7 +358,7 @@ class LoungeServer(
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.response.header(HttpHeaders.ETag, p.tag)
         call.response.header(HttpHeaders.Vary, HttpHeaders.AcceptEncoding)
-        if (call.request.header(HttpHeaders.IfNoneMatch) == p.tag) return call.respond(HttpStatusCode.NotModified)
+        if (has(call, p.tag)) return call.respond(HttpStatusCode.NotModified)
         val gzip = call.request.header(HttpHeaders.AcceptEncoding)?.contains("gzip") == true && path.substringAfterLast('.') in COMPRESS
         if (gzip) {
             call.response.header(HttpHeaders.ContentEncoding, "gzip")
@@ -365,19 +368,21 @@ class LoungeServer(
         }
     }
 
+    /** Whether the browser has what goes by [tag] already. One a tunnel packed again on the way is named weakly, `W/` before it. */
+    private fun has(call: ApplicationCall, tag: String): Boolean = call.request.headers.getAll(HttpHeaders.IfNoneMatch).orEmpty()
+        .flatMap { it.split(',') }.map { it.trim() }.any { it == "*" || it.removePrefix("W/") == tag }
+
     private fun tagOf(bytes: ByteArray): String =
         "\"" + MessageDigest.getInstance("SHA-256").digest(bytes).take(12).joinToString("") { "%02x".format(it) } + "\""
 
     /** Every card, as the page builds its index from: gzipped once a pool, art addressed to this server. */
-    private fun cardsBody(): ByteArray {
+    private fun cardsBody(): Packed {
         val cards = pool()
         val key = cards.size * 31 + (cards.firstOrNull()?.id?.value ?: 0)
-        poolBody?.takeIf { it.first == key }?.let { return it.second }
+        poolBody?.takeIf { it.of == key }?.let { return it }
         val shaped = cards.map { c -> c.copy(imageUrl = "/art/f/${c.id.value}.jpg", imageUrlSmall = "/art/s/${c.id.value}.jpg") }
-        val text = POOL_JSON.encodeToString(ListSerializer(Card.serializer()), shaped)
-        val bytes = gzipOf(text.encodeToByteArray())
-        poolBody = key to bytes
-        return bytes
+        val bytes = POOL_JSON.encodeToString(ListSerializer(Card.serializer()), shaped).encodeToByteArray()
+        return Packed(key, tagOf(bytes), gzipOf(bytes)).also { poolBody = it }
     }
 
     private suspend fun art(call: ApplicationCall) {

@@ -257,7 +257,7 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                                         .fillMaxWidth()
                                         .heightIn(min = line)
                                         .onPointer(PointerEventType.Enter) { highlighted = i }
-                                        .cursorPointer(caption = if (row.group == "Cards") "Add" else "Run", showsWords = true)
+                                        .cursorPointer(caption = if (row.alt != null) "Add" else "Run", showsWords = true)
                                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run(row, false) },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),

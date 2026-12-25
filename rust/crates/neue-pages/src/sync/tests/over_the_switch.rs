@@ -18,7 +18,7 @@ use super::*;
 /// The Kotlin app's database, by its own name.
 const KOTLIN: &str = "kai_master_tool.db";
 
-fn copy(from: &Path, to: &Path, (was, name): (&str, &str)) {
+pub(super) fn copy(from: &Path, to: &Path, (was, name): (&str, &str)) {
     std::fs::create_dir_all(to).expect("a folder");
     for entry in std::fs::read_dir(from).expect("a folder").map(|entry| entry.expect("a file")) {
         let own = entry.file_name().into_string().expect("a name");
@@ -67,6 +67,8 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     let root = DataRoot::open_at(&own).expect("a data folder");
     copy(&at.join("desk"), &own, (KOTLIN, neue_store::FILE));
     let desk = Device {
+        windows: false,
+        folds: false,
         name: "Desk",
         app: RefCell::new(app(&root)),
         dir,
@@ -74,6 +76,8 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
         version: "2.0.0".into(),
         switched: false,
         meanwhile: None.into(),
+        unmarkable: false.into(),
+        marked_alone: false.into(),
     };
     let kept = desk.app.borrow().settings().sync.clone();
     let folder = at.join("place");

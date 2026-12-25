@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.pages
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.kit.Label
@@ -35,7 +39,7 @@ fun PageHeader(
     subtitle: String? = null,
     /** A line in Label after the subject in the bar (board `03-settings`: `Stored on this computer · v1.2`). */
     detail: String? = null,
-    /** The page's width under which its subject and actions stand on it: more for a page with more to say in the bar. */
+    /** The page's width under which its subject and actions stand on it: more for a page with more to say in the bar, and as the letters are larger. */
     barRoom: Dp = 600.dp,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -43,7 +47,7 @@ fun PageHeader(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // A phone (v1.3.5), and a phone lying down: 800 wide but 320 tall, where the desk's header took a third of the
         // height and a filling field in an unwrapped row left Import and New deck no width (the red team, 2026-10).
-        if (phone || maxWidth < barRoom) {
+        if (phone || maxWidth < barRoom * LocalDensity.current.fontScale) {
             Column(
                 Modifier.fillMaxWidth().padding(start = NuGrid.phoneMargin, end = NuGrid.phoneMargin, top = NuGrid.unit * 3, bottom = NuGrid.unit * 3),
                 verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
@@ -68,6 +72,33 @@ fun PageHeader(
         ) {
             Title(subtitle ?: title, Modifier.weight(1f))
             actions()
+        }
+    }
+}
+
+/**
+ * [start] at one end of a line and [end] at the other, each a row [gap] apart, [middle] in what they leave; where they do not
+ * both fit, [end] has a line of its own under it, so that the last of a row's controls are never without a width.
+ */
+@Composable
+fun EndsOrLines(gap: Dp, start: @Composable RowScope.() -> Unit, middle: @Composable () -> Unit = {}, end: @Composable RowScope.() -> Unit) {
+    val part: @Composable (@Composable RowScope.() -> Unit) -> Unit = { words ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap), content = words)
+    }
+    Layout(contents = listOf({ part(start) }, { Box { middle() } }, { part(end) }), modifier = Modifier.fillMaxWidth()) { (first, between, last), room ->
+        val apart = gap.roundToPx()
+        val free = Constraints(maxWidth = room.maxWidth)
+        val whole = first.first().maxIntrinsicWidth(Constraints.Infinity) + last.first().maxIntrinsicWidth(Constraints.Infinity) + 2 * apart <= room.maxWidth
+        val a = first.first().measure(free)
+        val c = last.first().measure(free)
+        val left = (room.maxWidth - a.width - (if (whole) c.width + apart else 0) - apart).coerceAtLeast(0)
+        val b = between.first().measure(Constraints(minWidth = left, maxWidth = left))
+        val line = maxOf(a.height, b.height, if (whole) c.height else 0)
+        val under = if (whole) 0 else NuGrid.unit.roundToPx() + c.height
+        layout(room.maxWidth, line + under) {
+            a.place(0, Alignment.CenterVertically.align(a.height, line))
+            b.place(a.width + apart, Alignment.CenterVertically.align(b.height, line))
+            c.place(room.maxWidth - c.width, if (whole) Alignment.CenterVertically.align(c.height, line) else line + NuGrid.unit.roundToPx())
         }
     }
 }

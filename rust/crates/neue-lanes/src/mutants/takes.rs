@@ -231,6 +231,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "take-log",
         file: LOG,
+        from: "if unchanged && !slide_changed {",
+        to: "if unchanged {",
+        what: "the pen's lines lost at a change of slide",
+    },
+    Mutant {
+        lane: "take-log",
+        file: LOG,
         from: "&& same_stroke(&now[whole.len()][..last.len()], last)",
         to: "",
         what: "a stroke changed taken for one that grows",
@@ -700,8 +707,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "take-media",
         file: SOUND,
-        from: ".wrapping_add(size & 1)",
-        to: "",
+        from: "try_from(size + (size & 1))",
+        to: "try_from(size)",
         what: "a chunk of odd length not padded",
     },
     Mutant {
@@ -719,11 +726,11 @@ pub const MUTANTS: &[Mutant] = &[
         what: "sound that is not PCM read as it",
     },
     Mutant {
-        lane: "take-media",
-        file: SOUND,
-        from: "wrapping_add(size.max(0))",
-        to: "wrapping_add(size)",
-        what: "a chunk past an Int read backwards",
+        lane: "take-log",
+        file: TAKE,
+        from: "if fps > 0 { fps } else { 30 }",
+        to: "fps.max(1)",
+        what: "a take of no frames a second drawn at one",
     },
     Mutant {
         lane: "take-media",
