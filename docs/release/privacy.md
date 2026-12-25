@@ -90,7 +90,12 @@ newest on 25 December, begin without a yes. Take this paragraph out when both ar
 
 Waiting for kai:
 
-1. Under *By itself, from the first start*, "Nothing about you or your decks is sent with these" says too much: the same list says that YGOPRODeck can tell which
-   cards were looked at. Proposed: "They see your internet address, as any website does, and nothing else about you."
-2. The only contact is a public issue. A private address is needed (K13).
-3. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
+1. The only contact is a public issue. A private address is needed (K13).
+2. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
+
+**Said since the first of these went up** (25 December, on kai's word): what the app asks for by itself "[doesn't] include your name or your deck lists, but YGOPRODeck can tell which
+cards you looked at". It is so in 1.3.6 and in what 1.3.7 is made from: the card list, small pictures by their card's number and one at a time, two public lists of Yugipedia's and GitHub's
+releases, each with the app's name and version or nothing. A new request that begins by itself makes that sentence be read again.
+
+**labrynth.info/privacy.html is a copy**, in kai's repository for that site (`privacy.html` on its `main`), of the same text word for word; only the link at its head differs, since the page
+before it there is kai's guide. When the page here changes, so does that one, on kai's word.

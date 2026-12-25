@@ -1267,3 +1267,6 @@ decisions are at the top of each section, each with its date (UTC).
 - **Work goes in commits of its own, never inside a merge commit**: a reader cannot see it there, and a join cannot take it.
 - **Two failures of Ai's long runs under load** (25 December, on the next base): a Keep left at "keeping" by an app ended in that moment is B481, mended and with its reader; a round's
   tokens missing from the traces is B1152, being looked for.
+- **Both privacy pages say the same** (25 December, 22:27 UTC, on kai's word): the sentence that nothing about a person or their decks is sent is now "These requests don't include your name
+  or your deck lists, but YGOPRODeck can tell which cards you looked at", read against the code of 1.3.6 and 1.3.7 first (`3d3e84bed` on `main`, that file alone), and labrynth.info's copy has
+  the same text (`cf87508` in its own repository, that file alone). The sync release goes out joined with it: `b0ce4a1f0`, whose tree differs from the one tested by the website's file alone.
