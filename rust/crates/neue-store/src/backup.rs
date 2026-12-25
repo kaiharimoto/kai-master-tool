@@ -7,7 +7,7 @@
 //! the line that pauses it already in it, and first of its files, so that a restore cut off anywhere never leaves one that runs.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read as _, Write as _};
 
 use neue_core::ai::course::course;
@@ -515,7 +515,7 @@ struct System<'a> {
 /// [`restore_work`] on `system`.
 fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, mut system: System<'_>) -> Restored {
     let mut done = Restored::default();
-    put_logs(root, backup, now, &mut system, &mut done);
+    let unpaused = put_logs(root, backup, now, &mut system, &mut done);
     for (name, data) in backup.entries() {
         if done.full {
             break;
@@ -539,6 +539,9 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
             },
             // Its log went first.
             paths::Route::AiCampaign if log_of(name).is_some() => {}
+            paths::Route::AiCampaign if campaign_of(name).is_some_and(|id| unpaused.contains(id)) => {
+                done.refused(name, false);
+            }
             paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign => {
                 let data =
                     if route == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) };
@@ -556,14 +559,27 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
     done
 }
 
+/// The campaign's folder the entry `name` of a backup is in.
+fn campaign_of(name: &str) -> Option<&str> {
+    name.strip_prefix("ai/")?.strip_prefix(swarm_paths::ROOT)?.strip_prefix('/')?.split('/').next()
+}
+
 /// The campaign whose log the entry `name` of a backup is.
 fn log_of(name: &str) -> Option<&str> {
     swarm_paths::campaign_of_log(name.strip_prefix("ai/")?)
 }
 
 /// The logs of a backup's Heavy Swarm campaigns put back, each waiting, paused, for the person's Go on
-/// (`SwarmFiles.paused`). One that came without its log, and has none here, is given one that says no more than that.
-fn put_logs(root: &DataRoot, backup: &Backup, now: i64, system: &mut System<'_>, done: &mut Restored) {
+/// (`SwarmFiles.paused`). One that came without its log, and has none here, is given one that says no more than that. Those whose
+/// log was not put back are told: nothing else of them may be either, for one with no pause in its log runs, and spends.
+fn put_logs<'a>(
+    root: &DataRoot,
+    backup: &'a Backup,
+    now: i64,
+    system: &mut System<'_>,
+    done: &mut Restored,
+) -> HashSet<&'a str> {
+    let mut unpaused = HashSet::new();
     let campaigns = |name: &str| paths::route(name) == paths::Route::AiCampaign;
     for (name, data) in backup.entries().filter(|(name, _)| campaigns(name)) {
         let own = log_of(name).is_some();
@@ -571,17 +587,18 @@ fn put_logs(root: &DataRoot, backup: &Backup, now: i64, system: &mut System<'_>,
         if !own && !name.ends_with("/campaign.json") {
             continue;
         }
-        let Some(id) = name.split('/').nth(2) else { continue };
+        let Some(id) = campaign_of(name) else { continue };
         let log = format!("ai/{}/{id}/log.jsonl", swarm_paths::ROOT);
         if !own && (backup.get(&log).is_some() || root.read(&log).is_ok()) {
             continue;
         }
         // It is said where the rest are put back.
         if in_the_way(root, &log, system.windows, system.names).is_some() {
+            unpaused.insert(id);
             continue;
         }
         if done.full {
-            return;
+            break;
         }
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
         match campaign_log::paused(&was, now, campaign_log::RESTORED) {
@@ -590,11 +607,18 @@ fn put_logs(root: &DataRoot, backup: &Backup, now: i64, system: &mut System<'_>,
                     system.names.made(&log);
                     done.files += usize::from(own);
                 }
-                Err(why) => done.refused(&log, why.is_full()),
+                Err(why) => {
+                    unpaused.insert(id);
+                    done.refused(&log, why.is_full());
+                }
             },
-            Err(why) => done.left.push((name.to_string(), format!("its campaign could not be paused: {}", why.what))),
+            Err(_) => {
+                unpaused.insert(id);
+                done.refused(&log, false);
+            }
         }
     }
+    unpaused
 }
 
 /// Whether it was saved: not over a deck here whose groups do not read, which would be lost, nor where its own cannot be kept.
@@ -1169,6 +1193,44 @@ mod tests {
             let room = Room { left: 30, entry: 10, entries: 9 };
             assert!(matches!(read_within(&whole[..list], room), Err(ReadError::TooMuch)));
         }
+    }
+
+    /// A campaign with no log runs, and spends: one whose log could not be put back is left out whole.
+    #[test]
+    fn a_campaign_whose_log_is_not_put_back_is_left_out_whole() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        root.create_dir("ai/swarm/c3/log.jsonl").expect("in the way");
+        let entries: [(&str, &[u8]); 9] = [
+            ("ai/swarm/c1/campaign.json", b"{}"),
+            ("ai/swarm/c1/journal.jsonl", b"{}"),
+            ("ai/swarm/c1/log.jsonl", b""),
+            ("ai/swarm/c2/campaign.json", b"{}"),
+            ("ai/swarm/c3/campaign.json", b"{}"),
+            ("ai/swarm/c3/log.jsonl", b""),
+            ("ai/swarm/c4/campaign.json", b"{}"),
+            ("ai/swarm/gates-d1/gates.jsonl", b"{}"),
+            ("manifest.json", br#"{"format":1}"#),
+        ];
+        let backup = read(&zipped(&entries)).expect("one");
+        let puts: Puts<'_> = &mut |name, data| {
+            let refused = Refusal::Io { path: name.to_string(), error: "Access is denied. (os error 5)".into() };
+            if ["ai/swarm/c1/log.jsonl", "ai/swarm/c4/log.jsonl"].contains(&name) {
+                Err(refused)
+            } else {
+                put(&root, name, data)
+            }
+        };
+        let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
+        assert_eq!(
+            under(&dir.path().join("data/ai")),
+            ["swarm/c2/campaign.json", "swarm/c2/log.jsonl", "swarm/gates-d1/gates.jsonl"]
+        );
+        let mut left = done.unwritten();
+        left.sort_unstable();
+        let all = ["c1/campaign.json", "c1/journal.jsonl", "c1/log.jsonl", "c3/campaign.json", "c3/log.jsonl"];
+        let all = all.into_iter().chain(["c4/campaign.json", "c4/log.jsonl"]).map(|name| format!("ai/swarm/{name}"));
+        assert_eq!(left, all.collect::<Vec<_>>());
     }
 
     /// Every file under `dir`, by its path from there.
