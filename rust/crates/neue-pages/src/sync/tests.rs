@@ -54,6 +54,8 @@ struct Device {
     meanwhile: RefCell<Option<Doing>>,
     /// Its library cannot be marked, or the app is ended before it is.
     unmarkable: std::cell::Cell<bool>,
+    /// The app is ended once its library is marked, before what was agreed is written.
+    marked_alone: std::cell::Cell<bool>,
 }
 
 impl Window for Device {
@@ -77,7 +79,8 @@ impl Window for Device {
         if self.unmarkable.get() {
             return Err(SyncError::said("ended here"));
         }
-        window::mark_again(&self.app.borrow(), was, next)
+        let marked = window::mark_again(&self.app.borrow(), was, next)?;
+        if self.marked_alone.get() { Err(SyncError::said("ended here")) } else { Ok(marked) }
     }
 }
 
@@ -108,6 +111,7 @@ impl Device {
             switched: false,
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
+            marked_alone: std::cell::Cell::new(false),
         }
     }
 
@@ -527,6 +531,29 @@ fn what_came_in_a_sync_that_was_cut_off_is_not_taken_for_an_edit_made_here() {
         }
     }
     panic!("it never ends");
+}
+
+/// So it is where the next sync ends with the library marked and nothing written down yet, and the one after it.
+#[test]
+fn what_came_before_a_cut_is_known_though_the_library_was_marked_anew() {
+    let pair = Pair::new();
+    let desk_has = |name: &str| ["a", "b"].iter().for_each(|id| pair.desk.deck(id, &format!("{id} {name}"), &[1]));
+    desk_has("one");
+    pair.settle();
+    pair.phone.marked_alone.set(true);
+    for name in ["two", "three", "four"] {
+        desk_has(name);
+        pair.sync(&pair.desk);
+        if name == "four" {
+            pair.phone.marked_alone.set(false);
+            assert_eq!(pair.sync(&pair.phone).copies, 0, "{:?}", pair.phone.decks());
+        } else {
+            assert!(pair.phone.sync(&pair.place()).is_err());
+            assert!(pair.phone.decks().contains(&format!("a {name}")), "it came");
+        }
+    }
+    pair.settle();
+    assert_eq!(pair.phone.decks().len(), 2);
 }
 
 /// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.

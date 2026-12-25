@@ -217,7 +217,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "return !markFile.exists() || own != null && own in markFile.readTextOrNull().orEmpty().lines()",
             "else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)",
             "placeFile.readTextOrNull() == where && asideFile.readTextOrNull().orEmpty().lines().containsAll(aside()) && marked()",
-            "val held = markFile.exists() && holds(where) && library.mark() == was",
+            "val held = holds(where) && library.mark() == was",
             "if (held) files.write(markFile.name, \"$was\\n$next\") else files.write(placeFile.name, \"\")",
             "if (library.mark() == was) library.mark(next)",
             "if (!held) {",

@@ -157,6 +157,22 @@ pub(crate) fn took(root: &DataRoot, mark: &str, path: &str, version: &Version) {
     }
 }
 
+/// What came for the library marked `was` written down for the mark it is to have too, before it has it: ended with the one and without the
+/// state, it is still known for what came.
+fn carry_over(root: &DataRoot, was: &str, next: &str) -> Result<(), neue_profile::Refusal> {
+    let lines = text(root, TAKEN).unwrap_or_default();
+    let ours =
+        lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == was);
+    let mut again = String::new();
+    for taken in ours {
+        if let Ok(line) = sync::encode(&SyncState { device: next.to_string(), ..taken }) {
+            again.push('\n');
+            again.push_str(&line);
+        }
+    }
+    if again.is_empty() { Ok(()) } else { root.append(TAKEN, format!("{again}\n").as_bytes()) }
+}
+
 /// The sync ended, and what it agreed is written down whole.
 pub(crate) fn settled(root: &DataRoot) {
     if root.size(TAKEN).is_ok() {
@@ -200,6 +216,9 @@ pub(crate) fn write(
     begun
         .and_then(|()| if held { root.write(MARKED, both.as_bytes()) } else { root.write(PLACE, b"") })
         .map_err(unwritten)?;
+    if held {
+        carry_over(root, was, next).map_err(unwritten)?;
+    }
     // Another library than the sync began with is not marked, and what was agreed is not its.
     again()?;
     let kept = root
