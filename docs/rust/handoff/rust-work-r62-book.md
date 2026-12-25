@@ -325,4 +325,9 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 - **Worse than 1.3.6, second**: `k` changed on the desk and sent; the tablet sends another change, then sets `k` later still and has not
   sent it as the desk syncs first. The desk's merge is stamped with the time it was made, later than the tablet's change, and the desk's
   `k` stands. Where the tablet syncs first it is right.
-- Not played: decks and other whole files, the playbook, the ledger and Shootout, cuts, an older app beside this one.
+- These two are B1006 and B1007.
+- **An older app beside this one, whole files and cuts**: two devices, each with either engine, 300 plays for each pair of a deck, a file
+  that is one thing (`SOUL.md`), settings, Prep and memory, with syncs cut off and without: 12,000. Nothing written is gone in a mixed pair, or with
+  ours on both, that two of 1.3.6 kept. Every version of a deck and of a whole file is there with ours on both (300 of 300, in the file, a copy or put
+  aside); with two of 1.3.6 a deck's was gone in 18 of 300 and a whole file's in 171, and with one of each in 18 and in 91 or 101.
+- Not played: a deck deleted, the playbook, the ledger and Shootout, three devices of two versions.
