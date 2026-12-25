@@ -56,7 +56,8 @@ where both halves lie; no test has met that last case. **A way back that was ask
 old decks never go over new work.
 
 **Both have a window** where they take longer than a second (`neue_host::waiting`), and on Android a page. On a desk, closing it stops at the next
-file: what was copied is removed, the folder is as it was to the last byte, and the next start begins again. The files' last step, each in its
+file: what was copied is removed, the folder is as it was but for `operator/quit`, which says as after any quit that nothing is to start Neue again by itself, and the next
+start begins again. The files' last step, each in its
 place, is not stopped. On Android nothing on the page stops it.
 
 Each file's SHA-256 is kept in `sums.txt` beside the copy, and nothing is put back from a copy that no longer matches it. 1.2 GB in 10,100 files

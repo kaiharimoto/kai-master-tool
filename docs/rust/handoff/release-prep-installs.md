@@ -28,7 +28,7 @@ Nothing here is released, and no workflow was started.
   the same. That is not measured.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
-  and finds the folder as it was. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a
+  and finds the folder as it was. A screen reader is told its three lines at a desk; on Android it is not, yet. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a
   phone's activity may go and come by itself while the copy runs.
 - Past about 6,000 files on a slow disk the operator's update, which waits 120 seconds, puts the old app back: day 1's is kai's own press.
 

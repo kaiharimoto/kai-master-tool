@@ -157,10 +157,9 @@ impl std::fmt::Display for Stops {
                 bytes.div_ceil(1_000_000)
             ),
             Self::Io(why) => write!(f, "Your data could not be opened, so nothing was changed: {why}"),
-            Self::Asked => write!(
-                f,
-                "It was stopped before it was done, so nothing was changed. Open Neue again and it begins anew."
-            ),
+            Self::Asked => {
+                write!(f, "It was stopped before it was done. Nothing is lost: open Neue again and it begins anew.")
+            }
             Self::Midway(why) => {
                 write!(f, "Your data is only partly put back: {why}. Open Neue again and it goes on. Nothing is lost.")
             }
