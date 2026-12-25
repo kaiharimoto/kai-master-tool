@@ -693,6 +693,11 @@ pub fn day(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// The day a moment is where the person is (`AppDependencies.day`, B142); `zone` as [`ago`] has it.
+pub fn day_of(at: i64, zone: fn(i64) -> i64) -> String {
+    day(at.saturating_add(zone(at)))
+}
+
 /// How long ago (`ago`): `just now`, `5m ago`, `3h ago`, `2d ago`, then the day where the
 /// device is; `zone` says how far that is ahead of UTC at a moment.
 pub fn ago(at: i64, now: i64, zone: fn(i64) -> i64) -> String {
@@ -738,6 +743,7 @@ mod tests {
         assert_eq!(civil(20_802), (2026, 12, 15));
         assert_eq!(civil(-1), (1969, 12, 31));
         assert_eq!((day(0), day(-1)), ("1970-01-01".to_string(), "1969-12-31".to_string()));
+        assert_eq!((day_of(0, |_| -1), day_of(-1, |_| 1)), (day(-1), day(0)));
     }
 
     #[test]

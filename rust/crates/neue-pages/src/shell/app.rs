@@ -529,6 +529,17 @@ impl App {
         field::beside(self) || ruled || read || judged || written || presented || taken || found
     }
 
+    /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):
+    /// whether it is another.
+    pub fn turn_day(&mut self) -> bool {
+        let day = crate::library::day_of(crate::library::now(), self.zone);
+        let turned = self.builder.today != day;
+        if turned {
+            self.builder.today = day;
+        }
+        turned
+    }
+
     /// Says `words` in a passing note (`neue.note`).
     pub fn note(&mut self, words: impl Into<String>) {
         self.notes.say(Note::new(words));

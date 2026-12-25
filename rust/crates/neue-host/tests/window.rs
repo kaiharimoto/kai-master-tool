@@ -52,6 +52,20 @@ fn press(host: &mut Host, action: DeskAction) {
     assert!(host.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt)).handled, "{chord:?}");
 }
 
+/// The day a card's date is read against is the person's, and turns under an app left open (B142).
+#[test]
+fn the_day_is_the_person_s_and_turns_while_the_app_is_open() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    for zone in [(|_| 36 * 3_600_000) as fn(i64) -> i64, |_| -36 * 3_600_000] {
+        host.app.zone = zone;
+        host.tick();
+        let now = neue_pages::library::now();
+        assert_eq!(host.app.builder.today, neue_pages::library::day(now + zone(now)));
+    }
+    assert!(host.take_redraw(), "what is drawn may be of the day before");
+}
+
 /// The frame meter from the palette: it asks for every frame while it stands, writes what they took in the corner, and the
 /// window sleeps again once it is put away.
 #[test]
