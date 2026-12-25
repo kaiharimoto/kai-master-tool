@@ -409,18 +409,20 @@ impl Asks {
             Answer::Ended {
                 ask: what::CREATE_DOCUMENT,
                 outcome: ended @ (outcome::DONE | outcome::FAILED),
-                name: at,
+                name: document,
                 text,
             } => {
-                let name = Some(std::mem::take(&mut self.exporting)).filter(|name| !name.is_empty());
-                let name = name.unwrap_or_else(|| "The deck".to_string());
-                let how = if ended == outcome::DONE {
-                    format!("done: {} ({})", given(&at, "a file"), given(&text, "written"))
+                // The name the document has, which the person may have changed in the picker, is the log's.
+                let done = ended == outcome::DONE;
+                let how = if done {
+                    format!("done: {} ({})", given(&document, "a file"), given(&text, "written"))
                 } else {
                     format!("failed: {text}")
                 };
                 say(ASK, &format!("{}: {how}", source(what::CREATE_DOCUMENT)));
-                let wrote = if ended == outcome::DONE { Ok(()) } else { Err(text) };
+                let name = Some(std::mem::take(&mut self.exporting)).filter(|name| !name.is_empty());
+                let name = name.unwrap_or_else(|| "The deck".to_string());
+                let wrote = if done { Ok(()) } else { Err(text) };
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
             }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {

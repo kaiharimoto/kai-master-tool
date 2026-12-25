@@ -220,23 +220,18 @@ pub fn sections(wikitext: &str) -> Vec<Section> {
     out
 }
 
-/// `HEADING.matchEntire(line)`, whose pattern looks back at its first group: `(={1,6})\s*(.+?)\s*\1`. The marks on each
-/// side, as many as leave a title of one character or more on one line, and the title between.
+/// `HEADING.matchEntire(line)`, whose pattern looks back at its first group: `(={1,6})\s*([\s\S]+?)\s*\1`. The marks on
+/// each side, as many as leave a title of one character or more, and the title between, which may hold a template
+/// written over several lines.
 fn heading(line: &str) -> Option<(usize, String)> {
     let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\u{B}' | '\u{C}' | '\r');
-    let ends_line = |c: char| matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}');
     let marks = |s: &mut dyn Iterator<Item = char>| s.take_while(|c| *c == '=').count();
     let most = marks(&mut line.chars()).min(marks(&mut line.chars().rev())).min(6);
-    (1..=most).rev().filter(|n| line.len() > 2 * n).find_map(|n| {
-        let middle = &line[n..line.len() - n];
-        let title = middle.trim_matches(space);
-        if title.is_empty() {
-            // Only space between the marks: the last of it that `.` takes is the title.
-            middle.chars().rev().find(|c| !ends_line(*c)).map(|c| (n, c.to_string()))
-        } else {
-            (!title.contains(ends_line)).then(|| (n, title.to_string()))
-        }
-    })
+    let level = (1..=most).rev().find(|n| line.len() > 2 * n)?;
+    let middle = &line[level..line.len() - level];
+    let title = middle.trim_matches(space);
+    // With only space between the marks the title is none: Kotlin's is the last of it, which every reader trims.
+    Some((level, title.to_string()))
 }
 
 fn strip_comments(s: &str) -> String {

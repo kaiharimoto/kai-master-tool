@@ -410,13 +410,13 @@ impl Dialog for AiVsAi {
         let most = if cost.capped() { "" } else { " at most" };
         let spends =
             format!("\u{2248} {} tokens{most} \u{b7} stops at {}", tokens(cost.estimate), tokens(self.budget()));
-        let line = |words: &str| super::table::line_of(kit, words, false, true, 1);
+        let phone = app.builder.form.phone();
+        let line = |words: &str| {
+            if phone { kit.words(words, false, true) } else { super::table::line_of(kit, words, false, true, 1) }
+        };
         let end = kit.px((sizes().grid.unit * 2) as f32);
         let words = vec![line(&spends), line(&prices::words(ai_match::dollars(&cost, &prices)))];
-        let words = Node::column(0, Bias::START, words).with(Modifier::Padding(0, 0, end, 0));
-        // In the middle of the row, whose actions stand at its top.
-        let words =
-            Node::stack((Bias::START, Bias::CENTER), vec![words]).with(Modifier::HeightIn(kit.line(), INFINITY));
+        let words = Node::column(0, Bias::START, words);
         let why = self.problems(app).into_iter().next();
         let primary = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
         let start = if self.pairs > 0 && self.blank.is_some() {
@@ -424,11 +424,17 @@ impl Dialog for AiVsAi {
         } else {
             "Start the match".to_string()
         };
-        let row = vec![
-            words.weighted(1.0, false),
-            kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL)),
-            kit.action(&start, primary).pressing(Press::new(START).unless(why.is_some(), why.as_deref())),
-        ];
+        let cancel = kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL));
+        let start = kit.action(&start, primary).pressing(Press::new(START).unless(why.is_some(), why.as_deref()));
+        if phone {
+            // A line of its own over the two words, in as many lines as it needs: never cut.
+            return vec![words.with(Modifier::FillMaxWidth), cancel, start];
+        }
+        let words = words.with(Modifier::Padding(0, 0, end, 0));
+        // In the middle of the row, whose actions stand at its top.
+        let words =
+            Node::stack((Bias::START, Bias::CENTER), vec![words]).with(Modifier::HeightIn(kit.line(), INFINITY));
+        let row = vec![words.weighted(1.0, false), cancel, start];
         // One row, whose words give way before its actions do.
         vec![Node::row_along(kit.px(8.0), Along::At(Bias::END), Bias::START, row).with(Modifier::FillMaxWidth)]
     }

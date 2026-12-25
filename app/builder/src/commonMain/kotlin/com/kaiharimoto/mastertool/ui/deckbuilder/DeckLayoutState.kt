@@ -39,8 +39,9 @@ class DeckLayoutState(
 
     private var saveJob: Job? = null
 
-    /** Whether the user has touched the layout since launch. */
-    private var edited = false
+    /** Whether the stored layout is being read, and what was changed meanwhile: done again over it once it is there (B573). */
+    private var reading = false
+    private val early = mutableListOf<(UiPreferences) -> UiPreferences>()
 
     /**
      * Survives the composition the debounced [saveJob] cannot: a save that is
@@ -51,6 +52,7 @@ class DeckLayoutState(
     private val flushScope = Background.scope("the layout")
 
     fun start(onLoaded: (UiPreferences) -> Unit = {}) {
+        reading = true
         scope.launch {
             val stored = repository.load()
             // A document written by an older build keeps its own row widths
@@ -59,12 +61,13 @@ class DeckLayoutState(
             val current = stored.migrated()
             // The read races the user's first inputs. A divider dragged while
             // the database was still opening must not snap back when the stored
-            // document finally arrives — whatever the user did wins.
-            if (!edited) {
-                preferences = current
-                onLoaded(preferences)
-                if (current != stored) scheduleSave(0L)
-            }
+            // document finally arrives — whatever the user did wins, and the
+            // rest is as it was kept.
+            preferences = early.fold(current) { now, change -> change(now).sanitised() }
+            early.clear()
+            reading = false
+            onLoaded(preferences)
+            if (preferences != stored) scheduleSave(0L)
         }
     }
 
@@ -75,8 +78,12 @@ class DeckLayoutState(
      * happen to the process.
      */
     fun update(debounce: Boolean = false, transform: (UiPreferences) -> UiPreferences) {
-        edited = true
         preferences = transform(preferences).sanitised()
+        // Not read yet, this is a new app's: written now it would stand in place of the person's.
+        if (reading) {
+            early += transform
+            return
+        }
         scheduleSave(if (debounce) SAVE_DEBOUNCE_MS else 0L)
     }
 

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
+use neue_core::search::card_index::CardIndex;
 use neue_host::kept::{keep, kept_as};
 use neue_host::pool::{Ended, Steps};
 use neue_pages::art_library::Library;
@@ -38,8 +39,8 @@ pub enum Found {
     Missed(i32),
     /// How far the pool's update has got.
     Step(PoolProgress),
-    /// The pool's update in the preview's folder is over, and how.
-    Pool(Ended),
+    /// The pool's update in the preview's folder is over, and how, with the pool where it is another one now, read and ready.
+    Pool(Ended, Option<Arc<CardIndex>>),
     /// What asking after the pool said; none where the pool here could not be read.
     Checked(Option<PoolCheck>),
     /// The person asked for this in Settings.
@@ -88,7 +89,7 @@ pub fn start_pool(root: Arc<DataRoot>, force: bool) {
         let mut connection = match neue_store::open(&root) {
             Ok(connection) => connection,
             Err(why) => {
-                return tell(Found::Pool(Ended::failed(format!("the database cannot be used: {why}"))));
+                return tell(Found::Pool(Ended::failed(format!("the database cannot be used: {why}")), None));
             }
         };
         let mut last = String::new();
@@ -111,10 +112,22 @@ pub fn start_pool(root: Arc<DataRoot>, force: bool) {
             pool_sync::DEFAULT_MAX_AGE_MS,
             &mut on_progress,
         );
-        tell(Found::Pool(Ended::of(result, force, now())));
+        let ended = Ended::of(result, force, now());
+        let read = || match neue_host::builder::pool_in(&root) {
+            Ok(fresh) => {
+                say(NET, &format!("the pool read again: {} cards", fresh.size()));
+                Some(fresh)
+            }
+            Err(why) => {
+                say(NET, &format!("the pool was not read again: {why}"));
+                None
+            }
+        };
+        let fresh = ended.changed.then(read).flatten();
+        tell(Found::Pool(ended, fresh));
     });
     if let Err(why) = spawned {
-        tell(Found::Pool(Ended::failed(format!("the pool's thread did not start: {why}"))));
+        tell(Found::Pool(Ended::failed(format!("the pool's thread did not start: {why}")), None));
     }
 }
 

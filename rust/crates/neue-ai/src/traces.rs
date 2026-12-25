@@ -182,6 +182,7 @@ impl Tracing {
                     tracer.round(usage);
                 }
             }
+            BackendEvent::Spent(usage) => tracer.round(usage),
             BackendEvent::Failed { message, .. } => tracer.failed(message),
             _ => {}
         });

@@ -5,8 +5,13 @@
 # not a stop by the person: nothing is told, and what the activity had is handed to the one made next.
 killed_and_back() {
   sleep 3
-  adb shell am kill "$pkg"
-  sleep 2
+  # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
+  local tries
+  for tries in 1 2 3; do
+    adb shell am kill "$pkg"
+    sleep 2
+    alive || break
+  done
   if alive; then fail "$1: the process outlived am kill"; return 1; fi
   fresh "before-$1"
   adb shell am start -W -n "$activity" > /dev/null 2>&1
@@ -250,23 +255,40 @@ wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little
 seen = collections.Counter(raw[at:at + 3] for at in range(len(raw) - wide * tall * 4, len(raw) - 3, 4 * 97))
 print("#" + seen.most_common(1)[0][0].hex())'
 }
-[ "$form" = tablet ] || { rotate landscape; turned "phone lying down" "Landscape lays it down again"; }
-sleep 2
-was=$(shown)
-shot 60-lying
-adb shell input keyevent KEYCODE_HOME
-if killed_and_back killed-lying; then
+# as_it_was <the killed walk's name> <the picture's> <words>: put away, killed, opened again, and its paper asked of Android.
+as_it_was() {
+  local was now
+  was=$(shown)
+  adb shell input keyevent KEYCODE_HOME
+  killed_and_back "$1" || return 0
   sleep 3
   now=$(shown)
-  shot 61-killed-lying
+  shot "$2"
   if [ -n "$was" ] && [ "$now" = "$was" ]; then
-    pass "opened again lying down, Android shows its paper as it did: $now"
+    pass "opened again $3, Android shows its paper as it did: $now"
   else
-    fail "opened again lying down, Android shows its paper as ${now:-nothing}, ${was:-nothing} before"
+    fail "opened again $3, Android shows its paper as ${now:-nothing}, ${was:-nothing} before"
     # Whose layer lies over it, and what Android thinks it is still doing.
-    adb shell dumpsys SurfaceFlinger > "$out/grey-layers.txt" 2>&1
-    adb shell dumpsys window > "$out/grey-window.txt" 2>&1
+    adb shell dumpsys SurfaceFlinger > "$out/grey-$1-layers.txt" 2>&1
+    adb shell dumpsys window > "$out/grey-$1-window.txt" 2>&1
+    adb shell dumpsys input_method > "$out/grey-$1-keyboard.txt" 2>&1
   fi
-fi
+}
+[ "$form" = tablet ] || { rotate landscape; turned "phone lying down" "Landscape lays it down again"; }
+sleep 2
+shot 60-lying
+as_it_was killed-lying 61-killed-lying "lying down"
 [ "$form" = tablet ] || { rotate auto; turned "phone upright" "Auto stands it up again"; rotate portrait; }
 sleep 2
+
+# 20m. The same with the keyboard up as it is put away. In the day of 51775152998 the screen stood grey after both ends, and before
+# each a message was half written; no walk had ended the app so, and none was grey.
+[ -n "$(centre ai:box)" ] || tap_name ai:badge
+sleep 2
+tap_name ai:box
+sleep 2
+adb shell input text 'Half'
+sleep 1
+if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then pass "the keyboard is up"; else fail "no keyboard is up: what follows proves nothing"; fi
+as_it_was killed-typing 62-killed-typing "with the keyboard up as it left"
+put_ai_away

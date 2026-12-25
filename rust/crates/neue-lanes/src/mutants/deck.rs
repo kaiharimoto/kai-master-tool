@@ -646,13 +646,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-marks",
         file: GROUP_MARKS,
-        from: "        taken.push(unique);",
-        to: "        taken.push(shown.encode_utf16().collect());",
-        what: "the marks taken compared as shown, so halves of two emoji collide",
-    },
-    Mutant {
-        lane: "deck-marks",
-        file: GROUP_MARKS,
         from: "            Some((_, kept)) => *kept = shown,",
         to: "            Some(_) => {}",
         what: "an id given twice keeping its first mark",

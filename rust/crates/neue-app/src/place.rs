@@ -12,6 +12,8 @@ use winit::window::{Window, WindowAttributes};
 /// How large the window opens the first time, and the smallest it is made, in dp.
 const FIRST: (f64, f64) = (1440.0, 900.0);
 const LEAST: (f64, f64) = (1024.0, 680.0);
+/// What of a screen's height is the system's own, in dp: its bar and the window's.
+const BARS: f64 = 80.0;
 /// The largest it is opened, in dp: past any screen, and a size every system can be asked for.
 const MOST: f64 = 16_384.0;
 
@@ -29,13 +31,23 @@ pub struct Screen {
     pub scale: f64,
 }
 
-/// The screens there are now.
-pub fn screens(event_loop: &ActiveEventLoop) -> Vec<Screen> {
-    let one = |screen: winit::monitor::MonitorHandle| {
+impl From<MonitorHandle> for Screen {
+    fn from(screen: MonitorHandle) -> Self {
         let (at, size) = (screen.position(), screen.size());
         Screen { at: (at.x, at.y), size: (size.width, size.height), scale: screen.scale_factor() }
-    };
-    event_loop.available_monitors().map(one).collect()
+    }
+}
+
+impl Screen {
+    /// Its size in dp.
+    fn room(&self) -> (f64, f64) {
+        (f64::from(self.size.0) / self.scale, f64::from(self.size.1) / self.scale)
+    }
+}
+
+/// The screens there are now, the system's own first one before the others.
+pub fn screens(event_loop: &ActiveEventLoop) -> (Option<Screen>, Vec<Screen>) {
+    (event_loop.primary_monitor().map(Screen::from), event_loop.available_monitors().map(Screen::from).collect())
 }
 
 /// How much of a window's bar has to stand on a screen for it to be taken hold of, in dp: across and down.
@@ -57,21 +69,46 @@ fn reachable(kept: &WindowBounds, screens: &[Screen]) -> bool {
     screens.is_empty() || screens.iter().any(within)
 }
 
-/// The size to open at: the one kept, no smaller than the least.
-fn size(kept: Option<&WindowBounds>) -> (f64, f64) {
-    let Some(kept) = kept else { return FIRST };
+/// The least a window is made on `screen`: never more than it has room for (`WindowPlace.least`).
+fn least(screen: Option<&Screen>) -> (f64, f64) {
+    let Some((width, height)) = screen.map(Screen::room) else { return LEAST };
+    (LEAST.0.min(width), LEAST.1.min(height - BARS))
+}
+
+/// Where a window of the usual size stands the first time, its corner in the middle of `screen`; none where it has not the room.
+fn middle(screen: &Screen) -> Option<(f64, f64)> {
+    let (width, height) = screen.room();
+    let (x, y) = (f64::from(screen.at.0) / screen.scale, f64::from(screen.at.1) / screen.scale);
+    let spare = (width - FIRST.0, height - BARS - FIRST.1);
+    (spare.0 >= 0.0 && spare.1 >= 0.0).then_some((x + spare.0 / 2.0, y + spare.1 / 2.0))
+}
+
+/// The size kept, no smaller than the least.
+fn size(kept: &WindowBounds) -> (f64, f64) {
     let within = |n: f32, least: f64| if n.is_nan() { least } else { f64::from(n).clamp(least, MOST) };
     (within(kept.width, LEAST.0), within(kept.height, LEAST.1))
 }
 
-/// `window` opened where the last one was left while that is on one of `screens`, or where the system puts it.
-pub fn placed(window: WindowAttributes, kept: Option<&WindowBounds>, screens: &[Screen]) -> WindowAttributes {
-    let (width, height) = size(kept);
-    let window = window
-        .with_min_inner_size(LogicalSize::new(LEAST.0, LEAST.1))
-        .with_inner_size(LogicalSize::new(width, height))
-        .with_maximized(kept.is_some_and(|kept| kept.maximised));
-    match kept.filter(|kept| kept.x.is_finite() && kept.y.is_finite() && reachable(kept, screens)) {
+/// `window` opened where the last one was left while that is on one of `screens`, or where the system puts it. The first time it
+/// is as large as usual, in the middle of the system's `first` screen, and over all of one that has not the room
+/// (`WindowPlace.opening`): a window that hangs off its screen has *Next* where nobody sees it.
+pub fn placed(
+    window: WindowAttributes,
+    kept: Option<&WindowBounds>,
+    (first, screens): (Option<Screen>, &[Screen]),
+) -> WindowAttributes {
+    let least = least(first.as_ref());
+    let window = window.with_min_inner_size(LogicalSize::new(least.0, least.1));
+    let opens = |(width, height): (f64, f64)| window.clone().with_inner_size(LogicalSize::new(width, height));
+    let Some(kept) = kept else {
+        let Some(screen) = first else { return opens(FIRST) };
+        return match middle(&screen) {
+            Some((x, y)) => opens(FIRST).with_position(LogicalPosition::new(x, y)),
+            None => opens(least).with_maximized(true),
+        };
+    };
+    let window = opens(size(kept)).with_maximized(kept.maximised);
+    match Some(kept).filter(|kept| kept.x.is_finite() && kept.y.is_finite() && reachable(kept, screens)) {
         Some(kept) => window.with_position(LogicalPosition::new(kept.x, kept.y)),
         None => window,
     }
@@ -112,13 +149,15 @@ mod tests {
 
     #[test]
     fn a_window_opens_where_the_last_one_was_left_and_no_smaller_than_the_least() {
-        assert_eq!(size(None), FIRST);
-        assert_eq!(size(Some(&kept(1600.0, 1000.0))), (1600.0, 1000.0));
-        assert_eq!(size(Some(&kept(200.0, 1000.0))), (1024.0, 1000.0));
-        assert_eq!(size(Some(&kept(f32::NAN, -5.0))), LEAST);
-        assert_eq!(size(Some(&kept(f32::INFINITY, 900.0))), (MOST, 900.0));
-        let opened =
-            placed(Window::default_attributes(), Some(&WindowBounds { maximised: true, ..kept(1100.0, 700.0) }), &[]);
+        assert_eq!(size(&kept(1600.0, 1000.0)), (1600.0, 1000.0));
+        assert_eq!(size(&kept(200.0, 1000.0)), (1024.0, 1000.0));
+        assert_eq!(size(&kept(f32::NAN, -5.0)), LEAST);
+        assert_eq!(size(&kept(f32::INFINITY, 900.0)), (MOST, 900.0));
+        let opened = placed(
+            Window::default_attributes(),
+            Some(&WindowBounds { maximised: true, ..kept(1100.0, 700.0) }),
+            (None, &[]),
+        );
         assert_eq!(
             opened.position,
             Some(Position::Logical(LogicalPosition::new(-300.0, 40.0))),
@@ -126,11 +165,38 @@ mod tests {
         );
         assert_eq!(opened.inner_size, Some(Size::Logical(LogicalSize::new(1100.0, 700.0))));
         assert!(opened.maximized);
-        let first = placed(Window::default_attributes(), None, &[]);
+        let first = placed(Window::default_attributes(), None, (None, &[]));
         assert!(first.position.is_none() && !first.maximized, "the system's own place");
         assert_eq!(first.min_inner_size, Some(Size::Logical(LogicalSize::new(1024.0, 680.0))));
         let nowhere = WindowBounds { x: f32::NAN, ..kept(1100.0, 700.0) };
-        assert!(placed(Window::default_attributes(), Some(&nowhere), &[]).position.is_none());
+        assert!(placed(Window::default_attributes(), Some(&nowhere), (None, &[])).position.is_none());
+    }
+
+    /// Kotlin's `WindowPlaceTest.theFirstWindowIsNoLargerThanItsScreen`, at each screen's own scale.
+    #[test]
+    fn the_first_window_is_no_larger_than_its_screen() {
+        let on = |size: (u32, u32), scale: f64| {
+            let opened = placed(Window::default_attributes(), None, (Some(Screen { at: (0, 0), size, scale }), &[]));
+            let dp = |size: Option<Size>| match size {
+                Some(Size::Logical(size)) => (size.width, size.height),
+                other => panic!("{other:?}"),
+            };
+            let at = opened.position.map(|at| match at {
+                Position::Logical(at) => (at.x, at.y),
+                Position::Physical(_) => panic!("in dp"),
+            });
+            (dp(opened.inner_size), opened.maximized, at, dp(opened.min_inner_size))
+        };
+        assert_eq!(on((1920, 1080), 1.0), (FIRST, false, Some((240.0, 50.0)), LEAST));
+        assert_eq!(on((1440, 980), 1.0), (FIRST, false, Some((0.0, 0.0)), LEAST));
+        assert_eq!(on((3840, 2160), 2.0), (FIRST, false, Some((240.0, 50.0)), LEAST));
+        for small in [(1440, 979), (1439, 1200), (1366, 768)] {
+            assert_eq!(on(small, 1.0), (LEAST, true, None, LEAST), "{small:?}");
+        }
+        assert_eq!(on((1920, 1080), 1.5), ((1024.0, 640.0), true, None, (1024.0, 640.0)));
+        assert_eq!(on((1920, 1080), 2.0), ((960.0, 460.0), true, None, (960.0, 460.0)));
+        let beside = Screen { at: (-1920, 0), size: (1920, 1080), scale: 1.0 };
+        assert_eq!(middle(&beside), Some((-1680.0, 50.0)));
     }
 
     #[test]
@@ -139,7 +205,7 @@ mod tests {
         let left = Screen { at: (-2560, 0), size: (2560, 1440), scale: 2.0 };
         let at = |x: f32, y: f32| WindowBounds { x, y, ..kept(1100.0, 700.0) };
         let opens = |kept: &WindowBounds, screens: &[Screen]| {
-            placed(Window::default_attributes(), Some(kept), screens).position.is_some()
+            placed(Window::default_attributes(), Some(kept), (None, screens)).position.is_some()
         };
         assert!(opens(&at(-1200.0, 40.0), &[main, left]) && !opens(&at(-1200.0, 40.0), &[main]));
         assert!(opens(&at(-1200.0, 40.0), &[]), "a system that names none");
@@ -154,7 +220,7 @@ mod tests {
         assert!(opens(&at(-1200.0, -12.0), &[left]) && !opens(&at(-1200.0, -13.0), &[left]));
         assert!(opens(&at(-1200.0, 708.0), &[left]) && !opens(&at(-1200.0, 709.0), &[left]));
         // Its size is kept wherever it opens.
-        let gone = placed(Window::default_attributes(), Some(&at(9_000.0, 40.0)), &[main]);
+        let gone = placed(Window::default_attributes(), Some(&at(9_000.0, 40.0)), (Some(main), &[main]));
         assert_eq!(gone.inner_size, Some(Size::Logical(LogicalSize::new(1100.0, 700.0))));
     }
 }

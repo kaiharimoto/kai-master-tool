@@ -122,7 +122,7 @@ pub trait Typed: Sized {
 ///
 /// The text is not JSON kotlinx reads under `config`, or not a `T`.
 pub fn decode<T: Typed>(text: &str, config: &Config) -> Result<T, Failure> {
-    let parsed = if config.is_lenient { json::parse_stream(text) } else { json::parse_stream_quoted(text) };
+    let parsed = json::parse_skipping(text, !config.is_lenient);
     let element = parsed.map_err(|error| Failure::new(error.to_string()))?;
     T::read(&element, config)
 }
@@ -164,6 +164,7 @@ pub fn object(element: &Element) -> Result<&Object, Failure> {
 
 fn any_object(element: &Element) -> Result<&Object, Failure> {
     match element {
+        Element::Object(object) if object.is_broken() => Err(Failure::new("a value that is not JSON")),
         Element::Object(object) => Ok(object),
         _ => Err(Failure::new("expected an object")),
     }
@@ -328,7 +329,8 @@ impl Typed for bool {
 ///
 /// # Errors
 ///
-/// A comma is missing somewhere in it, which only a class's own reader lets by.
+/// A comma is missing somewhere in it, which only a class's own reader lets by, or a value in it is no JSON, which that
+/// reader passes over under a key it does not know.
 pub(crate) fn as_tree(element: &Element) -> Result<Element, Failure> {
     Ok(match element {
         Element::Object(object) => {
@@ -345,7 +347,13 @@ pub(crate) fn as_tree(element: &Element) -> Result<Element, Failure> {
 
 /// An object whose reader wants a comma between every two entries.
 fn commas(object: &Object) -> Result<&Object, Failure> {
-    if object.is_loose() { Err(Failure::new("a comma is missing")) } else { Ok(object) }
+    if object.is_broken() {
+        Err(Failure::new("a value that is not JSON"))
+    } else if object.is_loose() {
+        Err(Failure::new("a comma is missing"))
+    } else {
+        Ok(object)
+    }
 }
 
 /// `JsonObject`: whatever object stands there, kept as JSON (a deck's `#ydkx-extended` payload in a backup).

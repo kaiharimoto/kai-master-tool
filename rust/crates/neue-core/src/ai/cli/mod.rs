@@ -95,7 +95,12 @@ pub fn carried(history: &[ChatTurn], message: &str, cap: usize) -> String {
         if turn.is_tool_results() || kotlin::is_blank(&words) {
             continue;
         }
-        let who = if turn.role == Role::User { "Person" } else { "Ai" };
+        // What the supervisor, a schedule or Claude said is by their name, never the person's.
+        let who = match turn.role {
+            Role::User if turn.by.is_empty() => "Person",
+            Role::User => turn.by.as_str(),
+            Role::Assistant => "Ai",
+        };
         let line = format!("{who}: {}", kotlin::trim(&words));
         let long = kotlin::length(&line);
         if size + long > cap {
@@ -113,6 +118,34 @@ pub fn carried(history: &[ChatTurn], message: &str, cap: usize) -> String {
          </earlier_conversation>\n\n{message}",
         kept.join("\n\n")
     )
+}
+
+/// What the person said before the last message that the program never took up: the run was stopped, or ended, before. Its own
+/// conversation may not hold it, so it goes with the next message. One it had begun on ([`taken`]) never does, though Ai had said
+/// no word yet: it may have carried it out.
+#[must_use]
+pub fn unheard(history: &[ChatTurn]) -> Vec<&ChatTurn> {
+    let from = history.iter().rposition(|t| t.role == Role::Assistant).map_or(0, |at| at + 1);
+    let mut said: Vec<&ChatTurn> = history[from..].iter().filter(|t| !t.is_tool_results()).collect();
+    said.pop();
+    said.retain(|t| !t.taken);
+    said
+}
+
+/// What was said in `turns` since Ai's last word, marked as taken up by the program, but for the last `left` of it.
+pub fn taken(turns: &mut [ChatTurn], left: usize) {
+    let since = turns.iter_mut().rev().take_while(|t| t.role != Role::Assistant);
+    for turn in since.filter(|t| !t.is_tool_results()).skip(left) {
+        turn.taken = true;
+    }
+}
+
+/// Ai's `answer` put in its place in `turns`: before the queued words at the end that the program never took up, since it was
+/// said without them. After them, they would pass for heard, and nobody would ever tell the program.
+pub fn answered(turns: &mut Vec<ChatTurn>, answer: ChatTurn) {
+    let unread = |t: &&ChatTurn| t.role == Role::User && !t.is_tool_results() && t.has_queued() && !t.taken;
+    let waiting = turns.iter().rev().take_while(unread).count();
+    turns.insert(turns.len() - waiting, answer);
 }
 
 /// `summarise(input)`: a tool call's input in a few words, for its line in the chat.

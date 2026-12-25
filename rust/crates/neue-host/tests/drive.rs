@@ -278,8 +278,12 @@ fn a_duel_left_in_play_elsewhere_is_kept() {
             .flatten()
             .map(|file| fs::read_to_string(file.expect("a file").path()).expect("words"))
             .collect();
-        assert_eq!(replays.len(), usize::from(here));
-        assert!(replays.iter().all(|r| r.contains("\"elsewhere\"") && r.contains("Left in play on the drive")));
+        let kept = replays.iter().filter(|r| r.contains("\"elsewhere\"") && r.contains("Left in play on the drive"));
+        assert_eq!(kept.count(), usize::from(here));
+        // The other computer dealt its duel over the one left here, and kept that one first (B172).
+        let first = replays.iter().filter(|r| r.contains("\"here\"") && !r.contains("\"elsewhere\""));
+        assert_eq!(first.count(), usize::from(here));
+        assert_eq!(replays.len(), 2 * usize::from(here));
     }
 }
 

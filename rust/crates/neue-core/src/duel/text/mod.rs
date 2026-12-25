@@ -14,6 +14,7 @@ pub mod command;
 pub mod command_help;
 pub mod complete;
 pub mod coverage;
+pub mod hand_words;
 pub mod letters;
 pub mod lookup;
 pub mod name_score;

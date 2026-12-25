@@ -83,7 +83,7 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
     ) {
         // Beside the row's words there is not always room for all three: Make one had no width (B955).
         FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val save = { site.setToken(token); token = "" }
+            val save = { if (site.setToken(token)) token = "" }
             Field(token, { token = it.trim().take(400) }, Modifier.widthIn(min = 160.dp, max = 240.dp),
                 placeholder = if (site.hasToken) "Saved · type to change" else "None yet", secret = true, dense = true, onSubmit = save)
             Action("Save", save, enabled = token.isNotEmpty(), reason = "Type a token first")

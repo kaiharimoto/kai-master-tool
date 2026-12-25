@@ -226,6 +226,13 @@ object Spotlight {
         return (history.filter { it != t } + t).takeLast(HISTORY)
     }
 
+    /**
+     * The box [was] opened again in [mode] with nothing typed for it: what stands in it stays, but a question that was answered
+     * is over, or a "yes" said next would ask it again.
+     */
+    fun reopened(was: State, mode: Mode): State =
+        if (was.mode == Mode.ANSWER) State().copy(mode = mode) else was.copy(mode = mode, answer = null, problem = null)
+
     // ---- keys ---------------------------------------------------------------------------------------
 
     /**
