@@ -622,8 +622,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: HOST,
-        from: "if s.before_turn_one() || duel_results",
-        to: "if false || duel_results",
+        from: "s.before_turn_one() || duel_results",
+        to: "false || duel_results",
         what: "an open Deck told before the roll, when what is missing is the hand",
     },
     Mutant {

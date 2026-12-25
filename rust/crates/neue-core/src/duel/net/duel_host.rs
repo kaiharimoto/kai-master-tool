@@ -241,12 +241,21 @@ const NOT_THERE: &str = "That card is no longer in the deck";
 /// `TAKE_IT_OUT`: why a card is not used where it lies in an open Deck: shown there, its place would be told.
 pub const TAKE_IT_OUT: &str = "Take that card out of your Deck first";
 
+/// `ONE_AT_A_TIME`: why a message that names a card in an open Deck does nothing else inside that Deck: the two together would
+/// tell where the card lay.
+pub const ONE_AT_A_TIME: &str = "Take that card out of your Deck first, and do the rest after it";
+
+/// Whether a Deck tells nothing now, and answers nothing.
+fn silent(s: &DuelState) -> bool {
+    s.before_turn_one() || duel_results::ending(s).is_some()
+}
+
 /// `DuelHost.deck(s, seat, catalog)`: what is in a seat's own Deck, for them alone while it lies open on their screen: its cards
 /// by name, and of one name by passcode, so nothing of its order is in it. None before anybody has chosen who goes first, when
 /// what is missing would tell their hand, and none once the duel is over.
 #[must_use]
 pub fn deck(s: &DuelState, seat: i32, catalog: &dyn DuelCatalog) -> Vec<i32> {
-    if s.before_turn_one() || duel_results::ending(s).is_some() {
+    if silent(s) {
         return Vec::new();
     }
     let Ok(held) = s.seat(seat) else { return Vec::new() };
@@ -284,6 +293,8 @@ struct Resolver<'a> {
     deck: Option<&'a [i32]>,
     /// The cards named out of it, each by the ref that named it.
     named: Vec<(i32, i32)>,
+    /// Some move of the message names one.
+    names: bool,
 }
 
 impl Resolver<'_> {
@@ -310,8 +321,8 @@ impl Resolver<'_> {
         if self.problem.is_some() || self.named.iter().any(|(r, _)| *r == reference) {
             return;
         }
-        // Before the roll is decided a Deck answers nothing, as it tells nothing: what is missing would be the hand.
-        let may = of == self.seat && !self.s.before_turn_one();
+        // A Deck that tells nothing answers nothing: before the roll is decided, what is missing would be the hand.
+        let may = of == self.seat && !silent(self.s);
         let code = usize::try_from(i).ok().and_then(|i| told.get(i)).filter(|_| may);
         let held = self.s.seat(self.seat).ok();
         let copy = held.zip(code).and_then(|(held, code)| {
@@ -339,6 +350,11 @@ impl Resolver<'_> {
             }
             return taken.unwrap_or(reference);
         }
+        let own = |uid: i32| self.names && self.s.seat(self.seat).is_ok_and(|held| held.deck.contains(&uid));
+        if self.names && duel_mirror::deck_of(reference).is_some_and(|(seat, _)| seat == self.seat) || own(reference) {
+            self.refuse(ONE_AT_A_TIME);
+            return reference;
+        }
         if let Some((seat, i)) = duel_mirror::deck_of(reference) {
             let held = self.s.seat(seat).ok().and_then(|x| x.deck.get(usize::try_from(i).ok()?).copied());
             if held.is_none() {
@@ -357,6 +373,9 @@ impl Resolver<'_> {
         let held = self.veiled(reference);
         if held.is_none() {
             self.refuse("That card has moved out of reach");
+        } else if held.is_some_and(|uid| self.names && self.s.seat(self.seat).is_ok_and(|own| own.deck.contains(&uid)))
+        {
+            self.refuse(ONE_AT_A_TIME);
         }
         held.unwrap_or(reference)
     }
@@ -377,6 +396,13 @@ impl Resolver<'_> {
     fn place(&mut self, p: Place) -> Place {
         match p {
             Place::Under(u) => Place::Under(action::Under { host: self.uid(u.host), ..u }),
+            // On its top or at its bottom a card stays there whatever is taken from between.
+            Place::Pile(at) if self.names && at.seat == self.seat && at.kind == PileKind::Deck => {
+                if !matches!(at.at, None | Some(0 | -1)) {
+                    self.refuse(ONE_AT_A_TIME);
+                }
+                p
+            }
             other => other,
         }
     }
@@ -509,7 +535,9 @@ pub fn resolve(
     if actions.len() > MAX_ACTIONS {
         return Err(format!("That is too many moves at once: at most {MAX_ACTIONS}"));
     }
-    let mut reading = Resolver { s, seat, secret, by_veil: None, problem: None, deck, named: Vec::new() };
+    let named = |a: &DuelAction| matches!(a, DuelAction::Move(m) if duel_mirror::name_of(m.uid).is_some());
+    let names = deck.is_some() && actions.iter().any(named);
+    let mut reading = Resolver { s, seat, secret, by_veil: None, problem: None, deck, named: Vec::new(), names };
     let mut active = s.active;
     let mut out: Vec<DuelAction> = actions.iter().map(|a| reading.read(a, &mut active)).collect();
     if let Some(why) = reading.problem {

@@ -269,25 +269,83 @@ fn an_open_deck_says_nothing_of_its_order() {
     assert!(asked > 4_000, "{asked} cards named");
 }
 
-/// Before the opening roll is decided nobody looks at their hand, so a Deck does not say what is missing from it, told or asked.
+/// Two moves in one message, one of them a card named out of the Deck: what the guest sees after both, and what they are
+/// refused with, are the same whatever order the Deck lay in.
 #[test]
-fn a_deck_answers_nothing_before_the_roll() {
+fn a_message_that_names_a_card_says_nothing_of_the_order_by_another_move() {
+    let (mut asked, mut made) = (0, 0);
+    for (k, r) in seeded().iter().enumerate() {
+        let mut dice = Random::new(i64::try_from(k).expect("a seed"));
+        played(r, &mut |t, from| {
+            if from % 29 != 0 {
+                return;
+            }
+            for seat in [0, 1] {
+                let told = duel_host::deck(&t.game.state, seat, &Named);
+                let mut twin = t.clone();
+                let at = usize::try_from(seat).expect("a seat");
+                twin.game.state = Rc::new(shuffled(&t.game.state, at, &mut dice));
+                let hand = Place::Pile(Pile { seat, kind: PileKind::Hand, at: None });
+                let gy = Place::Pile(Pile { seat, kind: PileKind::Gy, at: None });
+                let to = |uid, to| DuelAction::Move(action::Move { uid, to, pos: None, how: None, over: false });
+                let shows = |uid| DuelAction::Reveal(action::Reveal { seat, uids: vec![uid], to: None });
+                let own = t.game.state.seats[at].hand.first().copied();
+                let mut others = vec![to(duel_mirror::deck_ref(seat, 3), gy), shows(duel_mirror::deck_ref(seat, 5))];
+                for place in [None, Some(0), Some(-1), Some(1), Some(5), Some(99)] {
+                    let deck = Place::Pile(Pile { seat, kind: PileKind::Deck, at: place });
+                    others.extend(own.map(|uid| to(uid, deck)));
+                    others.push(to(duel_mirror::name_ref(seat, 1), deck));
+                }
+                for i in (0..told.len()).step_by(5) {
+                    let named = to(duel_mirror::name_ref(seat, i32::try_from(i).expect("a place")), hand);
+                    for other in &others {
+                        for pair in [[named.clone(), other.clone()], [other.clone(), named.clone()]] {
+                            let after = |t: &RoomTable| {
+                                let mut w = Intent::new(1, pair.to_vec(), true);
+                                w.deck = Some(told.clone());
+                                let by = Provenance { by: Provenance::GUEST.into(), ..Provenance::default() };
+                                let done = t.intent(seat, &w, 0, &by, Some(&Named)).expect("an answer");
+                                let seen = done.table.update(Viewer::Seat(seat), 0, &Named).expect("a table");
+                                (done.refused, sent(&seen))
+                            };
+                            let (one, two) = (after(t), after(&twin));
+                            assert_eq!(one, two, "duel {k}, at {from}, seat {seat}: {pair:?}");
+                            asked += 1;
+                            made += usize::from(one.0.is_none());
+                        }
+                    }
+                }
+            }
+        });
+    }
+    assert!(asked > 2_000 && made > 500, "{asked} pairs, {made} made");
+}
+
+/// Before the opening roll is decided nobody looks at their hand, so a Deck does not say what is missing from it, told or
+/// asked; and once the duel is over it says nothing more.
+#[test]
+fn a_deck_answers_nothing_before_the_roll_or_after_the_end() {
     for r in seeded() {
         let mut s = (*DuelGame::of(&r).expect("a duel").state).clone();
         let told = duel_host::deck(&s, 0, &Named);
-        if told.is_empty() {
+        // One player's table has no guest, and no end.
+        if told.is_empty() || s.solo {
             continue;
         }
+        let mut over = s.clone();
+        over.conceded = Some(1);
         s.opening = Some(Opening::default());
-        assert!(duel_host::deck(&s, 0, &Named).is_empty());
         let to = Place::Pile(Pile { seat: 0, kind: PileKind::Hand, at: None });
         let uid = duel_mirror::name_ref(0, 0);
-        let one = |code: i32| {
+        let one = |s: &DuelState, code: i32| {
             let a = [DuelAction::Move(action::Move { uid, to, pos: None, how: None, over: false })];
-            duel_host::resolve(&s, 0, r.header.seed, &a, Some(&[code]))
+            duel_host::resolve(s, 0, r.header.seed, &a, Some(&[code]))
         };
-        assert!(one(told[0]).is_err());
-        assert_eq!(one(told[0]), one(1), "a card that is there is refused as one that is not");
+        for s in [&s, &over] {
+            assert!(duel_host::deck(s, 0, &Named).is_empty());
+            assert!(one(s, told[0]).is_err());
+            assert_eq!(one(s, told[0]), one(s, 1), "a card that is there is refused as one that is not");
+        }
     }
 }
 
