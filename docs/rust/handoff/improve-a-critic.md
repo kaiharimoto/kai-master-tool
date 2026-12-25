@@ -451,4 +451,8 @@ check let go by a clock behind leaves the time as it was, so the proof comes bac
 away after every cut, 0 wrong in 38 rounds). A check that every path ever held and never deleted is still there finds them; with it, seeds 1
 to 4 with cuts lost nothing in kk, rk and mid.
 
+**After that.** Yes to r68a `e3d823d4a` (B815, Rust) and `df5bd0a34` (B817, Kotlin), and to r67c `1ddd82be8` (B890 and B891, both apps; B892 is a
+question of design): both apps' pages are the same byte for byte (10 of 10), and the walk in Chromium asks 7,000 things with no fault
+and notices all 18 it is spoilt with.
+
 Expected: r62-book's mends of B808 and of the fortnight's judge.
