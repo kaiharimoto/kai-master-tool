@@ -55,7 +55,15 @@ class Phone:
         """The box `name`, waited for until it stands with some height."""
         end = time.time() + seconds
         while True:
-            at = self.page()["boxes"].get(name)
+            boxes = self.page()["boxes"]
+            # Chessy takes the page over once, after Ai's fifth answer, and stands over whatever is pressed: skipped, as a person may.
+            skip = boxes.get("chessy:takeover:skip")
+            if skip and skip[3] > skip[1]:
+                self.press((skip[0] + skip[2]) // 2, (skip[1] + skip[3]) // 2)
+                self.wait(3)
+                end = time.time() + seconds
+                continue
+            at = boxes.get(name)
             if at and at[3] > at[1] and at[2] > at[0]:
                 return at
             if time.time() > end:
@@ -281,9 +289,13 @@ class Emulator(Phone):
 
     def ended(self):
         """Ended as Android ends an app out of sight for its memory. Whether it was."""
-        self.shell(f"am kill {self.pkg}")
-        time.sleep(3)
-        return not self.pid()
+        # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
+        for _ in range(3):
+            self.shell(f"am kill {self.pkg}")
+            time.sleep(3)
+            if not self.pid():
+                return True
+        return False
 
     def turned(self, lying):
         # Which way it is held counts only while it does not turn by itself: said each time, as the walk says it just before.
@@ -773,8 +785,9 @@ class Day:
         if lying != "phone lying down":
             self.note(f"- round {n}: Android's own words on the turn: {phone.way()}")
         pool = next((name for name in sorted(phone.page()["boxes"]) if name.startswith("card:pool:")), "card:main:0")
+        # From its middle: a finger that begins at the foot of the screen is Android's own, and puts the app away.
         l, t, r, b = phone.named(pool)
-        phone.swipe((l + r) // 2, b, (l + r) // 2, t)
+        phone.swipe((l + r) // 2, (t + b) // 2, (l + r) // 2, t - (b - t) // 2)
         phone.wait(1)
         phone.turned(False)
         phone.wait(4)

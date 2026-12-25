@@ -5,8 +5,13 @@
 # not a stop by the person: nothing is told, and what the activity had is handed to the one made next.
 killed_and_back() {
   sleep 3
-  adb shell am kill "$pkg"
-  sleep 2
+  # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
+  local tries
+  for tries in 1 2 3; do
+    adb shell am kill "$pkg"
+    sleep 2
+    alive || break
+  done
   if alive; then fail "$1: the process outlived am kill"; return 1; fi
   fresh "before-$1"
   adb shell am start -W -n "$activity" > /dev/null 2>&1
