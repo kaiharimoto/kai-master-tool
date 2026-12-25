@@ -91,6 +91,32 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B400's last piece**, `4cc8ee17f` and `1906802ee`: read, not run, yes.
 - **Built here in Kotlin: B682 to B684**, each with a test that failed first; Rust had them right. B121, B123, B124 and B132 were built here
   by mistake and taken out again: `rust-work/r64b-studying` has them, and reviewer A reads that branch.
-- **Next**: a critic for B682 to B684; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
+- **`rust-work/r68a`'s `81abaa9b7` and `5fe86c2da`** (B172, B649, B661, B655, B628, B9): read, their tests run in both apps, yes. Asked for after
+  it: deleting the presentation that could not be saved leaves `saveProblem` standing, and a sync stops at it until another save.
+- B682 to B684 were read by the lead and are joined.
+- **`rust-work/r712`'s `87a31d8b2`** (B9, B24): read, B24's tests run, yes. B9 was taken out again at `137dec171`, and is to be joined from
+  `87a31d8b2`. **Its `02d6c5943`, `9d1c36dab`, `1257d97aa` and `e9e906a03`**: the code reads right, not yet: `coverage` fails (nine functions no
+  lane asks), and `duel_shots` (eleven pictures to be drawn again, after `rust-work/r64b-studying`'s).
+- **`rust-work/r62-book` at `4b19e1de7`**, as one difference from `f1592b332` (B225, B213, B214, B221, B656, B657, B687, B688, B141, B133, B138,
+  B125, B76, B164, B180, B860, B881, and B103, B104, B106, B211, B654 before them): read, yes; reviewer A read part of it first. Its tests of
+  `:neue` (101) and `:core` pass here, and Rust's. 200,000 webs of cards at random are all laid out. `GuestApp.kt` was read only: the
+  libraries of the browser's page are not on this machine. Two lines asked for: the cards' tag as a tunnel weakens it, and `leaves` guarded.
+- **`rust-work/r64b-studying` at `501890a52`**, as one difference from `208077cec` (B166, B167, B732, B718, B128, B626): read, its tests run in
+  both apps, yes. The browser walk's one fault on a home in the dark is not from it; a guess at its cause was sent to the builder.
+- `rust-work/r62-book` is joined.
+- **`rust-work/r76b`'s `806e93010` and `bc682ea74`** (Chessy's whole pictures let go of after a minute; the longer soak): read, the first's tests
+  run, yes. A takeover played again after that has one frame 65 ms longer here, with no graphics card. The soak was not run.
+- `rust-work/r64b-studying` at `501890a52` is joined.
+- **`rust-work/r712` at `5046b7f9e`** (B24, B9, the phone's duel, the lanes): read, its tests run in both apps, yes for all of it since
+  `87a31d8b2`. A test of a damaged record of what a crew read outside waits in
+  `docs/rust/handoff/tests/crew_outside_damaged.rs`, for the end of `neue-ai/tests/crew_outside.rs`. `MainActivity` was read only.
+- **`hunt/ai`'s B470 at `39f1a1367`**, its own files as one difference from `f1592b332`: read, its tests and every lane run, yes. The rest of
+  that branch was not read here. `docs/rust/handoff/tests/cli_heard.rs` is a test of it for `neue-core/tests/`, to be put there once the
+  branch is joined: it needs `cli::answered`, which is not here yet.
+- **`rust-work/r712`'s `a89169498`** (B9, B24): read, its tests run, yes. The four commits under it (B998, B328, B213, B214) were not read here.
+- **`rust-work/r76b`'s `f5475afa4`** (B1062): read, `neue-store`'s tests run, yes. Asked for: words of its own in the waiting window, a bound
+  on the reading so that an update's start stays under 120 seconds, and plain names alone out of `sums.txt`.
+- Both tests in `docs/rust/handoff/tests/` pass on the branches they were written for, and go in once those are joined. Here they would fail.
+- **Next**: what the lead gives, perhaps the security branch's B1064.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
