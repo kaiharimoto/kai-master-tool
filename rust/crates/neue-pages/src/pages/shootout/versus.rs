@@ -268,13 +268,16 @@ impl Sheet<'_> {
             }
         }
         last.push(self.act_unless("Stop and see the results", PLAIN, STOP, v.thinking, Some("Thinking")));
-        let mut below = if self.lying() { Vec::new() } else { vec![self.reading_strip()] };
+        let mut below = if self.lying() { Vec::new() } else { vec![self.reading_strip(None)] };
         if !self.lying() {
             below.push(self.words(words::question(alone)));
         }
         below.push(self.answer_scale(v.thinking, alone));
         below.push(self.row(6.0, last));
         if self.lying() {
+            if !self.one_hand() {
+                below.push(self.strip_beside(None));
+            }
             below.extend(above.split_off(1));
         }
         self.filled(above, below, room, |size| self.swiped(self.versus_hands(dealt, size), alone))

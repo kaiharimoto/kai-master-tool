@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -301,6 +302,11 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
     var folded by remember(LocalWindowInfo.current.containerSize, s.fatigue != null, s.sessionMs >= ShootoutRun.SESSION_MS, s.teach.lastAnswered != null, s.teach.ask != null) { mutableStateOf(false) }
     val p = s.proposal
     val bench = s.bench
+    // A phone has no room for a note, or for Ai's question, beside a hand to be judged: one thing at a time.
+    if (noteAlone(h, phone)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).verticalScroll(rememberScrollState())) { AskCard(h) }
+        return
+    }
     if (p == null || bench == null) {
         Working(if (s.teach.routing) "${h.ai.name} is judging a hand of a kind it has earned" else "Choosing a hand", modifier = Modifier.padding(32.dp))
         return
@@ -318,12 +324,14 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
             if (!phone) Words(progressWords(s), quiet = true, maxLines = 1)
         }
         if (phone) Words(progressWords(s), quiet = true, maxLines = 2)
-        SessionNotes(h, folded)
+        // Two hands to choose from have no reasons to stand behind, so the note has its own way there.
+        val short = folded && p is Proposal.Rate
+        SessionNotes(h, short)
         val asking = s.asking
         if (asking != null) {
             WhyView(h, asking, bench.alone, phone, Modifier.weight(1f))
         } else {
-            TrialBody(h, p, bench.alone, phone, hint, { hint = it }, folded) { folded = true }
+            TrialBody(h, p, bench.alone, phone, hint, { hint = it }, short) { folded = true }
         }
     }
 }
@@ -362,11 +370,11 @@ private fun TrialLying(h: NeueHolders, p: Proposal, alone: Boolean, opponent: St
     val asking = s.asking
     if (asking != null) {
         val t = asking.trial
-        HandsBeside(s.reading, title, oneHand = true, narrowAsks = false, hands = { WhyHands(h, asking, true, lying = true) }) {
+        HandsBeside(h, title, t.id, oneHand = true, swipes = false, hands = { WhyHands(h, asking, true, lying = true) }) {
             Words(progressWords(s), quiet = true, maxLines = 2)
             SessionNotes(h)
             Title(asking.question, maxLines = 3)
-            Words(givenWords(t, alone))
+            Words(youSaid(t, alone))
             if (t.kind == StoredTrial.RATE) WhyRow(h, asking.tags, asking.decisive, alone, true, s::toggleTag)
             WhyDone(h, asking, true)
         }
@@ -374,7 +382,8 @@ private fun TrialLying(h: NeueHolders, p: Proposal, alone: Boolean, opponent: St
     }
     val theirs = s.theirShown(p)
     HandsBeside(
-        s.reading, title, oneHand = p is Proposal.Rate && theirs == null, narrowAsks = p is Proposal.Compare,
+        h, title, p, oneHand = p is Proposal.Rate && theirs == null, pair = p is Proposal.Compare,
+        said = lastSaid(h, alone, folded = false), swipes = p is Proposal.Rate,
         handsModifier = if (p is Proposal.Rate) Modifier.swipeToAnswer(onHint = setHint, onAnswer = s::answer) else Modifier,
         hands = {
             when (p) {
@@ -385,8 +394,11 @@ private fun TrialLying(h: NeueHolders, p: Proposal, alone: Boolean, opponent: St
             }
             SwipeHint(hint, alone)
         },
+        more = {
+            Words(progressWords(s), quiet = true, maxLines = 2)
+            SessionNotes(h)
+        },
     ) {
-        AskCard(h)
         VerdictBox(h, alone)
         when (p) {
             is Proposal.Rate -> {
@@ -403,10 +415,32 @@ private fun TrialLying(h: NeueHolders, p: Proposal, alone: Boolean, opponent: St
                 }
             }
         }
-        Words(progressWords(s), quiet = true, maxLines = 2)
-        SessionNotes(h)
     }
 }
+
+/** Whether a note, or Ai's question, has a phone's page to itself; the hand after it waits, and no key answers it unseen. */
+internal fun noteAlone(h: NeueHolders, phone: Boolean): Boolean = phone && h.shootout.teach.ask != null && h.shootout.asking == null
+
+/**
+ * What a finger is told where no card is being read: that its note was kept, or the answer it gave, which a swipe says nothing
+ * of, and where a note on it is written while that way is [folded] with the reasons. Null at a mouse, and before any answer.
+ */
+@Composable
+private fun lastSaid(h: NeueHolders, alone: Boolean, folded: Boolean): String? {
+    val s = h.shootout
+    if (!LocalTouchFirst.current) return null
+    if (s.teach.noted) return "Your note is kept with that hand."
+    val t = s.teach.lastAnswered?.let { id -> s.log?.trials?.lastOrNull { it.id == id } } ?: return null
+    return youSaid(t, alone) + if (folded && h.ai.enabled) " Note on the last hand is under Why." else ""
+}
+
+/** The answer kept in [t], in words. */
+private fun youSaid(t: StoredTrial, alone: Boolean): String =
+    if (t.kind == StoredTrial.COMPARE) {
+        if (t.prefer == StoredTrial.LEFT) "You chose the first hand." else "You chose the second hand."
+    } else {
+        Answer.entries.firstOrNull { it.name == t.answer }?.let { "You answered: ${ShootoutWords.label(it, alone)}." } ?: ""
+    }
 
 /** The hands being judged, their answers and keys: the trial itself, under the progress and the banners. */
 @Composable
@@ -426,7 +460,7 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
             SwipeHint(hint, alone)
         }
         AskCard(h)
-        if (h.shootout.teach.ask == null) ReadingStrip(s.reading)
+        if (h.shootout.teach.ask == null) ReadingStrip(s.reading, lastSaid(h, alone, folded), swipes = p is Proposal.Rate)
         VerdictBox(h, alone)
         when (p) {
             is Proposal.Rate -> {
@@ -505,6 +539,8 @@ private fun reasonsMenu(h: NeueHolders, alone: Boolean, at: Offset): MenuSpec {
         listOf(MenuEntry(s.marks.decisive?.let { "Decided by ${s.card(it)?.name ?: it}" } ?: "Tap the card that decided it")) +
             Reasons.tagsFor(alone).map { tag -> MenuEntry(Reasons.words(tag), chosen = tag in s.marks.tags) { s.toggleTag(tag) } } +
             listOfNotNull(MenuEntry("Note on the last hand…", separatorBefore = true) { s.teach.noteOnLast() }.takeIf { h.ai.enabled && s.teach.lastAnswered != null && s.teach.ask == null }),
+        // The card its first line asks for is pressed with the menu open: that press counts.
+        beneath = { at -> s.markable.values.lastOrNull { (box, _) -> box.contains(at) }?.let { (_, id) -> s.markDeciding(id) } },
     )
 }
 
@@ -518,18 +554,11 @@ private fun WhyView(h: NeueHolders, a: Shootouts.WhyAsk, alone: Boolean, phone: 
     val t = a.trial
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp)) {
         Title(a.question, maxLines = 3)
-        Words(givenWords(t, alone))
+        Words(youSaid(t, alone))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { WhyHands(h, a, phone) }
         if (t.kind == StoredTrial.RATE) WhyRow(h, a.tags, a.decisive, alone, phone, s::toggleTag)
         WhyDone(h, a, phone)
     }
-}
-
-/** The answer the surprise question is about. */
-private fun givenWords(t: StoredTrial, alone: Boolean): String = if (t.kind == StoredTrial.COMPARE) {
-    if (t.prefer == StoredTrial.LEFT) "You chose the first hand." else "You chose the second hand."
-} else {
-    Answer.entries.firstOrNull { it.name == t.answer }?.let { "You answered: ${ShootoutWords.label(it, alone)}." } ?: ""
 }
 
 /** The hand the surprise question is about, or a comparison's two by name. */
@@ -919,7 +948,9 @@ private fun HandCardFace(h: NeueHolders, id: Int, width: Dp, mark: String?, deci
     val size = Modifier.size(width, width / CARD_RATIO)
     // A press marks the card that decided the hand (S4.1): the click a mouse makes, the tap a finger makes. Innermost, so
     // its cursor is the one shown; a finger held still reads the card and marks nothing.
-    fun Modifier.marking(): Modifier = if (onMark == null) this else cursorPointer(caption = if (decided) "Unmark" else "Decided it").muClickable { onMark(id) }
+    val place = remember { Any() }
+    if (onMark != null) DisposableEffect(place) { onDispose { s.markable.remove(place) } }
+    fun Modifier.marking(): Modifier = if (onMark == null) this else onGloballyPositioned { s.markable[place] = it.boundsInWindow() to id }.cursorPointer(caption = if (decided) "Unmark" else "Decided it").muClickable { onMark(id) }
     Box {
         if (card == null) {
             Box(size.marking(), contentAlignment = Alignment.Center) { Label(id.toString(), quiet = true) }
@@ -1001,7 +1032,7 @@ internal fun Modifier.swipeToAnswer(onHint: (Answer?) -> Unit, onAnswer: (Answer
 }
 
 @Composable
-internal fun ReadingStrip(card: Card?, lying: Dp? = null) {
+internal fun ReadingStrip(card: Card?, said: String? = null, swipes: Boolean = true, lying: Dp? = null) {
     Box(Modifier.fillMaxWidth().height(lying ?: 56.dp)) {
         if (card != null && lying != null) {
             // All of it, drawn up by a finger, on a phone lying down.
@@ -1019,7 +1050,8 @@ internal fun ReadingStrip(card: Card?, lying: Dp? = null) {
         } else {
             Words(
                 when {
-                    LocalPhone.current -> "Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip."
+                    said != null -> "$said Hold a card to read it."
+                    swipes && LocalPhone.current -> "Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip."
                     LocalTouchFirst.current -> "Hold a card to read it."
                     else -> "Hover a card to read it."
                 },
@@ -1083,6 +1115,9 @@ private fun AiTag(name: String, modifier: Modifier = Modifier) {
     Label(name, modifier)
 }
 
+/** What a key still does while a note has the page: nothing that answers or marks the hand behind it. */
+private val OVER_A_NOTE = setOf(DeskAction.GO_SHOOTOUT, DeskAction.SHOOTOUT_TRUST, DeskAction.SHOOTOUT_STOP, DeskAction.SHOOTOUT_RESULTS)
+
 /** The page's keys (`DeskScope.SHOOTOUT`), and the same actions from the palette and the menus. */
 internal fun runShootout(h: NeueHolders, action: DeskAction) {
     val s = h.shootout
@@ -1090,6 +1125,7 @@ internal fun runShootout(h: NeueHolders, action: DeskAction) {
     if (s.behind != null && action != DeskAction.SHOOTOUT_RESULTS) return
     // The trust panel and the rubric stand over the trial: nothing under them answers (stage 3).
     if ((s.teach.trustOpen || s.teach.rubricOpen) && action != DeskAction.SHOOTOUT_TRUST) return
+    if (h.neue.page == Page.SHOOTOUT && s.view == Shootouts.View.TRIAL && noteAlone(h, h.neue.phone) && action !in OVER_A_NOTE) return
     when (action) {
         DeskAction.SHOOTOUT_ACCEPT -> if (s.running && h.ai.enabled) s.teach.accept()
         DeskAction.SHOOTOUT_DRAW_MINE -> if (s.running) s.drawMine()

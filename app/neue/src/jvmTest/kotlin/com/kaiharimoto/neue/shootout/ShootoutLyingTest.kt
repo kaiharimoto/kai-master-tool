@@ -12,7 +12,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.layout.FormFactor
@@ -20,6 +28,7 @@ import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
+import com.kaiharimoto.mastertool.core.shootout.model.Answer
 import com.kaiharimoto.mastertool.core.shootout.select.Proposal
 import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
@@ -28,6 +37,7 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +49,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -55,16 +66,16 @@ class ShootoutLyingTest {
     )
 
     private fun saved(h: NeueHolders, from: Int): String = runBlocking {
-        val before = h.builder.deckId
         h.builder.newDeck()
         h.builder.setCards(Deck(main = List(40) { CardId(mainIds[(it + from) % mainIds.size]) }))
-        h.builder.save()
-        withTimeout(10_000) { while (h.builder.deckId == null || h.builder.deckId == before) delay(20) }
-        assertNotNull(h.builder.deckId)
+        // Its own word that it is saved: until then a new deck would first be asked about.
+        val saved = CompletableDeferred<String>()
+        h.builder.save { saved.complete(it) }
+        withTimeout(10_000) { saved.await() }
     }
 
     /** The page on a phone's window under the bar and beside the tabs, as [set] leaves it. */
-    private fun page(phone: Lying, against: Boolean, set: (NeueHolders, String, String?) -> Unit, look: (NeueHolders, List<SemanticsNode>) -> Unit) {
+    private fun page(phone: Lying, against: Boolean, set: (NeueHolders, String, String?) -> Unit, look: SkikoComposeUiTest.(NeueHolders, List<SemanticsNode>) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             runSkikoComposeUiTest(phone.size, Density(phone.density)) {
@@ -93,12 +104,20 @@ class ShootoutLyingTest {
                 }
                 mainClock.advanceTimeBy(2_000)
                 waitForIdle()
-                look(h, onAllNodes(SemanticsMatcher("every node") { true }, useUnmergedTree = true).fetchSemanticsNodes())
+                look(h, drawn())
             }
         } finally {
             scope.cancel()
         }
     }
+
+    private fun SkikoComposeUiTest.drawn(): List<SemanticsNode> {
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        return onAllNodes(SemanticsMatcher("every node") { true }, useUnmergedTree = true).fetchSemanticsNodes()
+    }
+
+    private fun List<SemanticsNode>.said(words: String): SemanticsNode? = firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == words } == true }
 
     private fun SemanticsNode.whole() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
 
@@ -154,6 +173,56 @@ class ShootoutLyingTest {
 
     @Test
     fun bothHandsToChooseFromAndTheirsAreOnShow() = trial(against = true, compares = true)
+
+    /** The next hand's answers begin at their top, wherever the last one's column was drawn up to for a reason. */
+    @Test
+    fun theAnswersBeginAtTheirTopWithEachHand() = page(
+        PHONES.first(), against = true, set = { h, mine, opponent -> h.shootout.demo(mine, opponent, 0, Shootouts.View.TRIAL) },
+    ) { h, before ->
+        val s = h.shootout
+        val at = assertNotNull(before.said("Clear win")).whole()
+        onNode(hasScrollAction() and hasAnyDescendant(hasText("Clear win"))).performTouchInput { swipeUp() }
+        assertTrue(drawn().said("Clear win")!!.whole().top < at.top, "drawn up")
+        val last = s.proposal
+        runOnIdle { s.answer(Answer.entries[2]) }
+        val until = System.currentTimeMillis() + 20_000
+        while (s.asking != null || s.thinking || s.proposal === last || s.proposal !is Proposal.Rate) {
+            check(System.currentTimeMillis() < until) { "no other hand to rate" }
+            runOnIdle {
+                if (s.asking != null) s.closeWhy(false) else if (!s.thinking && s.proposal !== last && s.proposal is Proposal.Compare) s.prefer(true)
+            }
+            Thread.sleep(20)
+        }
+        assertEquals(at, drawn().said("Clear win")!!.whole())
+    }
+
+    /** A card read moves no answer, and its words are put away by a press on them. */
+    @Test
+    fun aCardReadLeavesTheAnswersWhereTheyAre() = listOf(false, true).forEach { compares ->
+        listOf(false, true).forEach { against ->
+            page(PHONES[1], against, set = { h, mine, opponent ->
+                for (answers in (if (compares) 20 else 0)..90) {
+                    h.shootout.demo(mine, opponent, answers, Shootouts.View.TRIAL)
+                    if ((h.shootout.proposal is Proposal.Compare) == compares) break
+                }
+            }) { h, before ->
+                val s = h.shootout
+                val words = if (!compares) ShootoutWords.SCALE.map { ShootoutWords.label(it, !against) } else if (against) listOf("← This one", "This one →") else listOf("The upper one", "The lower one")
+                val answers = words.map { assertNotNull(before.said(it)).whole() }
+                assertEquals(!compares, before.any { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { "Swipe right for a win" in it.text } == true }, "a swipe answers no pair")
+                runOnIdle { s.reading = s.card(mainIds[0]) }
+                val reading = drawn()
+                assertEquals(answers, words.map { reading.said(it)!!.whole() }, "against $against, two $compares")
+                val description = s.card(mainIds[0])!!.description.replace('\n', ' ')
+                assertTrue(assertNotNull(reading.said(description)).boundsInRoot.height > 0f, "it is read")
+                if (against && !compares) {
+                    onNodeWithText(description).performClick()
+                    drawn()
+                    assertNull(s.reading)
+                }
+            }
+        }
+    }
 
     /** B1057: the first step of the page is there without drawing the page up, with an opponent chosen and without. */
     @Test

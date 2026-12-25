@@ -52,7 +52,7 @@ const FIELD: &str = "shootout:in:";
 /// The page's scrolling box, whichever of its views has one.
 const BODY: &str = "scroll:shootout";
 /// What is asked of a hand on a phone lying down, beside it.
-const ASKS: &str = "scroll:shootout:asks";
+const ASKS: &str = "scroll:shootout:asks:";
 
 /// The page: what is being written on it, the finger answering a hand, and what is under the pointer.
 #[derive(Default)]
@@ -338,6 +338,11 @@ const KEYS: [DeskAction; 14] = [
 /// `runShootout`: the page's keys, and the same actions from the palette.
 fn keyed(s: &mut Shootouts, app: &mut App, action: DeskAction, answer: Option<Answer>) {
     let running = s.running();
+    // Nothing answers or marks the hand behind a note that has a phone's page.
+    let still = matches!(action, DeskAction::ShootoutStop | DeskAction::ShootoutResults);
+    if trial::note_alone(app, s) && !still {
+        return;
+    }
     let tag = |s: &mut Shootouts, tag: &str| {
         if running && (tag == reasons::BRICKED || s.stand.as_ref().is_some_and(|stand| !stand.alone())) {
             s.toggle_tag(tag);

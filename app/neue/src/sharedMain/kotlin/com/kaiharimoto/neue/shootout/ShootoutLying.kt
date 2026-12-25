@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.shootout
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 
 /*
@@ -46,29 +48,43 @@ private val ANSWER_ROW = 44.dp
 private val READ_LYING = 88.dp
 
 /**
- * [title] over the [hands], and [asks] beside them. The card being read has its words under [oneHand], which the width keeps
- * small, so the answers stay where they are; two hands have the height, and there its words come first while it is read.
+ * [title] over the [hands], and [asks] and [more] beside them, from their top with each hand they are [about]: drawn up for a
+ * reason, they began the next hand with its best answers out of sight. No answer moves while a card is read. Its words stand
+ * under [oneHand], which the width keeps small; under the question of a [pair]; and for theirs over yours over the title,
+ * until they are put away.
  */
 @Composable
 internal fun HandsBeside(
-    reading: Card?, title: String, oneHand: Boolean, narrowAsks: Boolean, handsModifier: Modifier = Modifier,
-    hands: @Composable BoxWithConstraintsScope.() -> Unit, asks: @Composable ColumnScope.() -> Unit,
+    h: NeueHolders, title: String, about: Any?, oneHand: Boolean, pair: Boolean = false, said: String? = null, swipes: Boolean = true,
+    handsModifier: Modifier = Modifier, hands: @Composable BoxWithConstraintsScope.() -> Unit,
+    more: @Composable ColumnScope.() -> Unit = {}, asks: @Composable ColumnScope.() -> Unit,
 ) {
+    val s = h.shootout
+    val reading = s.reading
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 4.dp)) {
-        val beside = if (narrowAsks) maxWidth / 3 else maxWidth * 2 / 5
+        val beside = if (pair) maxWidth / 3 else maxWidth * 2 / 5
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Title(title, maxLines = 2)
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().then(handsModifier), content = hands)
-                if (oneHand) ReadingStrip(reading, READ_LYING)
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Title(title, maxLines = 2)
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().then(handsModifier), content = hands)
+                    if (oneHand) ReadingStrip(reading, said, swipes, READ_LYING)
+                }
+                if (reading != null && !oneHand && !pair) {
+                    Box(Modifier.holdOver().cursorPointer(caption = "Put its words away").muClickable { s.reading = null }) {
+                        ReadingStrip(reading, lying = READ_LYING)
+                    }
+                }
             }
-            Column(
-                Modifier.width(beside).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!oneHand && reading != null) ReadingStrip(reading, READ_LYING)
-                asks()
-                if (!oneHand && reading == null) ReadingStrip(null, READ_LYING)
+            key(about) {
+                Column(
+                    Modifier.width(beside).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    asks()
+                    if (!oneHand) ReadingStrip(if (pair) reading else null, said, swipes, READ_LYING)
+                    more()
+                }
             }
         }
     }

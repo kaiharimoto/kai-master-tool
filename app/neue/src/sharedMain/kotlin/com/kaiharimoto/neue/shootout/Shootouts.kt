@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.shootout.bench.TrialDraws
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryWrite
 import com.kaiharimoto.mastertool.core.data.StoredDeck
@@ -213,6 +214,9 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** What the person has marked on the hand on screen before answering it: reasons, and the card that decided it. */
     var marks by mutableStateOf(TrialMarks.NONE)
         private set
+
+    /** Where the cards that can be marked stand in the window, each by its own place, for a press made over an open menu. */
+    internal val markable = LinkedHashMap<Any, Pair<Rect, Int>>()
 
     /**
      * The surprise question (S4.1): an answer the model gave little chance, asked about before the next hand is shown —

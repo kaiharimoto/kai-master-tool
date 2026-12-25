@@ -217,7 +217,7 @@ impl Sheet<'_> {
         } else {
             strips.push(("Your hand", shown(&t.hand, t.turn_draw)));
         }
-        let (width, gap, apart) = if self.phone { (26.0, 3.0, 12.0) } else { (44.0, 4.0, 24.0) };
+        let (width, gap, apart) = if self.phone { (46.0, 3.0, 12.0) } else { (44.0, 4.0, 24.0) };
         let strips = strips.into_iter().enumerate().map(|(which, (words, cards))| {
             let cards = cards
                 .into_iter()

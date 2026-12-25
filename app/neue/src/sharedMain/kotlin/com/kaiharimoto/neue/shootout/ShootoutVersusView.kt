@@ -270,17 +270,19 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
     if (lyingDown(h)) {
         val theirs = v.theirShown(d)
         HandsBeside(
-            s.reading, ShootoutWords.situation(d.proposal.stratum, bench.opponentName), oneHand = theirs == null, narrowAsks = false,
+            h, ShootoutWords.situation(d.proposal.stratum, bench.opponentName), d, oneHand = theirs == null,
             handsModifier = Modifier.swipeToAnswer(onHint = { hint = it }, onAnswer = v::answer),
             hands = {
                 HandsLying(h, v.myShown(d), theirs, v::drawMine, v::drawTheirs)
                 SwipeHint(hint, bench.alone)
             },
+            more = {
+                Words(progressLine(h), quiet = true, maxLines = 2)
+                if (v.sessionMs >= VersusRun.SESSION_MS) Words("Ten minutes in: a good place to stop. Every answer is kept.")
+            },
         ) {
             AnswerList(v.thinking, v::answer, bench.alone)
             Action("Stop and see the results", v::stop, Modifier.align(Alignment.End), enabled = !v.thinking, reason = "Thinking")
-            Words(progressLine(h), quiet = true, maxLines = 2)
-            if (v.sessionMs >= VersusRun.SESSION_MS) Words("Ten minutes in: a good place to stop. Every answer is kept.")
         }
         return
     }
