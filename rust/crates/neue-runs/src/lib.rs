@@ -24,6 +24,8 @@ mod evening_tests;
 mod learning;
 pub mod machine;
 mod model;
+#[cfg(test)]
+mod read_back_tests;
 mod scores;
 pub mod seats;
 #[cfg(test)]

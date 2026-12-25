@@ -9,6 +9,7 @@ use std::task::Poll;
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
@@ -100,6 +101,11 @@ pub trait Crews {
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String>;
     /// `reviews.outsideOf`: what a task read from outside the app, and what it was handed by those that did.
     fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String>;
+    /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it. Its record
+    /// says more where it is kept: see the crews' own.
+    fn held_to_keep(&self, app: &App, conversation: &str) -> bool {
+        self.profile_of(conversation).is_some() || !self.outside_of(app, conversation, crew_log::ROOT).is_empty()
+    }
     /// `reviews.taint`, `inherit` and `launder`, as a tool that answered calls for ([`Read`]): what its answer is to say of a
     /// write it read that waits for the person, or nothing.
     ///

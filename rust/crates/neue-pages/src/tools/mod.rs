@@ -61,7 +61,7 @@ pub(crate) use files::{known as known_file, read as read_file, soul, unknown, un
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
-pub(crate) use policy::scope;
+pub(crate) use policy::{SWARM, scope};
 pub(crate) use webs::fold_into_web;
 
 use std::collections::VecDeque;
