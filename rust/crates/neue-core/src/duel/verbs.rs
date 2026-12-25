@@ -675,7 +675,7 @@ pub fn offered(
             if p.kind != PileKind::Banished {
                 list.extend([V::Banish, V::BanishDown]);
             }
-            if p.kind != PileKind::Deck && kind != CardKind::ExtraMonster {
+            if p.kind != PileKind::Deck {
                 list.extend([V::DeckTop, V::DeckBottom, V::DeckShuffle]);
             }
             if p.kind != PileKind::Extra && extra {

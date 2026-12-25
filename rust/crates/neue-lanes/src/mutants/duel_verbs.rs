@@ -54,13 +54,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-verbs",
         file: VERBS,
-        from: "if p.kind != PileKind::Deck && kind != CardKind::ExtraMonster {",
-        to: "if p.kind != PileKind::Deck {",
-        what: "an Extra Deck monster offered the Deck",
-    },
-    Mutant {
-        lane: "duel-verbs",
-        file: VERBS,
         from: "if p.kind != PileKind::Extra && extra {",
         to: "if extra {",
         what: "an Extra Deck card offered the Extra Deck",
@@ -282,5 +275,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: "list.retain(|v| !card.extra_deck || ",
         to: "list.retain(|v| card.extra_deck || ",
         what: "four rows that send an Extra Deck monster to the same place",
+    },
+    Mutant {
+        lane: "duel-selection",
+        file: SELECTION,
+        from: "if mixed && extra(u) && own.contains(&DuelVerb::Extra) {",
+        to: "if false && mixed && extra(u) && own.contains(&DuelVerb::Extra) {",
+        what: "an Extra Deck monster taking the others' rows away",
     },
 ];
