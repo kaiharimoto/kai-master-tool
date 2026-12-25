@@ -22,17 +22,32 @@ skip() { say "Not tried: $*"; }
 shot() { adb exec-out screencap -p > "$pictures/$1.png" 2> /dev/null; }
 alive() { [ -n "$(adb shell pidof "$id" 2> /dev/null | tr -d '\r')" ]; }
 front() { adb shell dumpsys activity activities 2> /dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -1; }
-# The screen's own words and where they stand, a node a line.
-screen() {
+# The screen's own words and where they stand, a node a line. An emulator just begun is slow, and Android says over everything that
+# its home screen does not answer (run 51838869589, where nothing could be set up under it): that is waited out, as a person does.
+looked() {
   adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
   adb shell cat /sdcard/neue-ui.xml 2> /dev/null | tr -d '\r' | sed 's/<node/\n<node/g'
+}
+middle() {
+  sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+    awk '{ if ($4 > $2) printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
+}
+screen() {
+  local seen at
+  for _ in 1 2 3 4; do
+    seen=$(looked)
+    grep -q "responding" <<< "$seen" || break
+    at=$(grep -E 'text="Wait"' <<< "$seen" | head -1 | middle)
+    # shellcheck disable=SC2086 # Two numbers.
+    [ -n "$at" ] && adb shell input tap $at
+    sleep 5
+  done
+  echo "$seen"
 }
 # The middle of the first node whose words are one of <words|words>, whatever its letters' case, or that and the dots of what opens
 # more: `x y`.
 where() {
-  screen | grep -iE "(text|content-desc)=\"($1)(…|\.\.\.)?\"" | head -1 |
-    sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
-    awk '{ if ($4 > $2) printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
+  screen | grep -iE "(text|content-desc)=\"($1)(…|\.\.\.)?\"" | head -1 | middle
 }
 # press <words|words> [<how many times to look, a page further down each after the third>]
 press() {
@@ -62,6 +77,7 @@ pinned() { adb shell dumpsys shortcut 2> /dev/null | tr -d '\r' | grep -E "Short
 adb wait-for-device
 [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] ||
   { echo "This is no emulator: nothing was done to it."; exit 2; }
+adb shell settings put global hide_error_dialogs 1
 echo "### What Android keeps of the Kotlin app" >> "$report"
 adb uninstall "$id" > /dev/null 2>&1 || true
 adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed"; exit 1; }
@@ -164,20 +180,28 @@ if [ "$folder" = no ]; then skip "the folder lent to sync, which was not chosen"
 elif [ -n "$(lent)" ]; then say "The folder lent to sync is lent still"
 else fail "the folder lent to sync is lent no more"; fi
 
-# The old app over the new one, as a person opens an APK: what Android tells them.
+# The old app over the new one, as a person opens an APK, from the Files app: what Android tells them.
 adb root > /dev/null; adb wait-for-device; sleep 2
 adb push "$kotlin" /sdcard/Download/old.apk > /dev/null
-adb shell am start --grant-read-uri-permission -a android.intent.action.VIEW \
-  -d content://com.android.externalstorage.documents/document/primary%3ADownload%2Fold.apk -t application/vnd.android.package-archive > /dev/null 2>&1
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/old.apk > /dev/null 2>&1
+for files in com.google.android.documentsui com.android.documentsui; do adb shell appops set "$files" REQUEST_INSTALL_PACKAGES allow > /dev/null 2>&1; done
+adb shell am start -a android.intent.action.VIEW_DOWNLOADS > /dev/null 2>&1
 sleep 5
-press "Update|Install|Update anyway" 4 > /dev/null
-sleep 8
+pressed=no
+if press "old.apk" 4; then
+  shot 11a-pressed
+  press "Package installer|Just once" 1 > /dev/null
+  press "Update|Install|Update anyway" 4 && pressed=yes
+  sleep 8
+fi
 shot 11-the-old-one-again
 said=$(screen | grep -oE 'text="[^"]+"' | sed 's/^text="//; s/"$//' | paste -sd'|' | cut -c1-300)
-if adb shell dumpsys package "$id" | tr -d '\r' | grep -E "versionName=$(basename "$rust" | sed -n 's/.*-\([0-9.]*\)\.apk/\1/p')" > /dev/null; then
-  say "The old APK opened from the Files app: the new app stays, and the screen says: ${said:-nothing}"
-else
+if ! adb shell dumpsys package "$id" | tr -d '\r' | grep -E "versionName=$(basename "$rust" | sed -n 's/.*-\([0-9.]*\)\.apk/\1/p')" > /dev/null; then
   fail "the old APK went over the new one"
+elif [ "$pressed" = no ]; then
+  skip "the old APK opened from the Files app; the screen says: ${said:-nothing}"
+else
+  say "The old APK opened from the Files app: the new app stays, and the screen says: ${said:-nothing}"
 fi
 
 # A phone with no room left as the new app is first opened: it says how much it needs, changes nothing, and opens once there is room.
