@@ -36,6 +36,23 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "neue_net::tunnel (one that was left)",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt",
+        &[
+            "private val left by lazy { LeftTunnel(File(Platform.dataDir, \"operator/tunnel.txt\")) }",
+            "left.end()",
+            "left.write(p.toHandle())",
+        ],
+    ),
+    (
+        "neue_app::left_tunnel",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LeftTunnel.kt",
+        &[
+            "return said(p) == was && p.destroy()",
+            "return if (began == null || program == null) null else \"${p.pid()}\\n$began\\n$program\"",
+        ],
+    ),
+    (
         "neue_net::tunnel (who wants it)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/tunnel/TunnelHolder.kt",
         &[
@@ -330,6 +347,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt",
         &[
             "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
+            "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
             "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",

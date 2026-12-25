@@ -151,3 +151,33 @@ fn what_is_typed_in_the_message_is_none_of_the_page_s() {
     assert_eq!(draft(&w), words);
     assert!(w.hands.app.desk.viewing.is_none() && !w.hands.app.builder.search_focused);
 }
+
+/// The search asked for by its key while the panel had them, or while what is behind More stands with none: the keys are the search's
+/// alone, and nothing typed after it goes to the message.
+#[test]
+fn the_search_asked_for_by_its_key_takes_the_keys_from_the_panel() {
+    for more in [false, true] {
+        let (mut w, _) = open(WIDE);
+        w.click("ai:box");
+        if more {
+            w.click("ai:more");
+            w.key("escape");
+            w.key("slash");
+        } else {
+            w.hands.dispatch(Input::Key("f", true, false, false));
+        }
+        w.hands.lay_out();
+        assert!(w.hands.app.builder.search_focused, "behind More: {more}");
+        w.typed("lantern");
+        assert_eq!((w.hands.app.builder.query.as_str(), draft(&w).as_str()), ("lantern", ""), "behind More: {more}");
+        assert_eq!(w.has("ai:directory:back"), more, "nothing behind More is put away for it");
+        if more {
+            w.click("ai:directory:back");
+        }
+        // And back: a press in the box takes them from the search.
+        w.click("ai:box");
+        assert!(!w.hands.app.builder.search_focused);
+        w.typed("hello");
+        assert_eq!((w.hands.app.builder.query.as_str(), draft(&w).as_str()), ("lantern", "hello"));
+    }
+}

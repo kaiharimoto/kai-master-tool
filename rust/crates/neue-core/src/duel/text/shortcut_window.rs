@@ -501,9 +501,9 @@ pub fn last_words(
 #[must_use]
 pub fn zone_label(z: &Zone, seat: i32) -> String {
     let base = match z.kind {
-        ZoneKind::Monster => format!("M{}", z.index + 1),
-        ZoneKind::Spell => format!("S{}", z.index + 1),
-        ZoneKind::Emz => format!("E{}", z.index + 1),
+        ZoneKind::Monster => format!("M{}", z.index.wrapping_add(1)),
+        ZoneKind::Spell => format!("S{}", z.index.wrapping_add(1)),
+        ZoneKind::Emz => format!("E{}", z.index.wrapping_add(1)),
         ZoneKind::Field => "FZ".to_string(),
     };
     if z.seat != seat && z.kind != ZoneKind::Emz { format!("their {base}") } else { base }
@@ -513,8 +513,8 @@ pub fn zone_label(z: &Zone, seat: i32) -> String {
 #[must_use]
 pub fn zone_key(z: &Zone) -> String {
     match z.kind {
-        ZoneKind::Monster => (z.index + 1).to_string(),
-        ZoneKind::Spell => format!("Shift {}", z.index + 1),
+        ZoneKind::Monster => (z.index.wrapping_add(1)).to_string(),
+        ZoneKind::Spell => format!("Shift {}", z.index.wrapping_add(1)),
         ZoneKind::Emz => if z.index == 0 { "6" } else { "7" }.to_string(),
         ZoneKind::Field => "0".to_string(),
     }

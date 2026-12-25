@@ -16,6 +16,7 @@ use std::time::Duration;
 use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{ChatTurn, Part, Role, ToolResult, ToolUse, Usage};
+use neue_core::ai::cli::CliWeb;
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::claims;
 use neue_core::ai::crew::crew_engine::Outcome;
@@ -299,7 +300,7 @@ impl Crews {
     /// One that is waited for could not be written: its calls must not run, or taken up again it would run them twice.
     fn keep(&self, task: &Task, file: &str, turns: &[ChatTurn], era: u64, durable: bool) -> Result<(), String> {
         let shared = &self.0;
-        if shared.era.load(Ordering::SeqCst) != era || held(&shared.full).contains(file) {
+        if shared.era.load(Ordering::SeqCst) != era || held(&shared.full).contains(file) || shared.is_gone(file) {
             return Ok(());
         }
         let text = kotlinx::encode(&turns.to_vec(), &JSON).map_err(|why| why.what)?;
@@ -313,7 +314,7 @@ impl Crews {
         let done = Arc::new(Mutex::new(Ok(())));
         let how = done.clone();
         let write = move || {
-            if keep.era.load(Ordering::SeqCst) == era {
+            if keep.era.load(Ordering::SeqCst) == era && !keep.is_gone(&to) {
                 *held(&how) = keep.files.write(&to, Some(&text));
             }
         };
@@ -346,16 +347,20 @@ impl Crews {
         tool_tiers::offered(&own, &prefs, Some(judged_on)).into_iter().filter(|spec| open(spec)).cloned().collect()
     }
 
-    /// Whether the provider's own web is open to it: only where the mode allows the web at all, and under a profile only where
-    /// its outward tier allows it without asking.
-    fn provider_web(&self, mode: &str, conversation: &str, judged_on: &AiConnection) -> bool {
+    /// Whether the provider's own web is in its hands: its connection `on` has one, the `offered` hold a web tool, and under a
+    /// profile its outward tier allows it without asking.
+    fn provider_web(
+        &self,
+        offered: &[ToolSpec],
+        conversation: &str,
+        (on, judged_on): (&AiConnection, &AiConnection),
+    ) -> bool {
         let prefs = self.0.app.prefs();
-        let barred = ai_tools::barred_in(mode);
         let open = self.profile_of(conversation).map_or_else(
             || tool_tiers::server_web(&prefs, Some(judged_on)),
             |profile| profile.server_web(&prefs, Some(judged_on)),
         );
-        open && !barred.iter().any(|name| name == "web_search" || name == "web_fetch")
+        CliWeb::in_hands(&on.provider, &offered.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), open)
     }
 
     /// `run(w, conversation, …)`: one agent's work to its report.
@@ -372,9 +377,9 @@ impl Crews {
         let who = (conversation, work.task.as_str());
         let by = CrewRun::new(who, &work.role, &agent.mode, Some(agent.judged_on.clone()), task.stop.clone());
         let offered = self.offers(&work.role, &agent.mode, conversation, &agent.judged_on);
-        let server_web = self.provider_web(&agent.mode, conversation, &agent.judged_on);
-        // The provider's own web never passes through the app: a task offered it is tainted from its start.
-        if server_web {
+        let server_web = self.provider_web(&offered, conversation, (on, &agent.judged_on));
+        // The provider's own web never passes through the app: a task that has it is tainted from its start.
+        if server_web || CliWeb::by_itself(&on.model) {
             shared.reviews.outside().taint(conversation, &work.task, &[taint::PROVIDER_WEB.to_string()])?;
         }
         let answers = Arc::new(Answers {
@@ -479,6 +484,13 @@ impl Crews {
                     if !kotlin::is_blank(&words) {
                         came.report = words;
                         task.draft(&came.report)?;
+                    }
+                }
+                AgentEvent::ToolSeen { name, summary } => {
+                    let outside = self.0.reviews.outside();
+                    if let Err(why) = outside.provider_ran(conversation, &task.work.task, &name, &summary) {
+                        came.failed = Some(why);
+                        return Err(Stopped);
                     }
                 }
                 AgentEvent::Round { usage, served, .. } => {

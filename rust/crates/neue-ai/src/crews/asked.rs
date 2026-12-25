@@ -325,10 +325,22 @@ impl Crews {
     /// each, and going on by themselves when its profile says so.
     pub fn restore(&self, conversation: &str) {
         let crew = self.of(conversation);
-        if self.profile_of(conversation).is_some_and(|profile| profile.resume) {
-            for task in crew.snapshot().tasks.iter().filter(|t| t.state == TaskState::Stopped && t.resumable) {
+        let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
+        let cut_off = self.root_cut_off(conversation);
+        if goes_on && cut_off == Some(true) {
+            // Before its agents go on, which may be done in a moment.
+            crew.taken_up(true);
+        }
+        let mut stopped = crew.snapshot().tasks;
+        stopped.retain(|t| t.state == TaskState::Stopped && t.resumable);
+        if goes_on {
+            for task in &stopped {
                 let _ = self.resume(conversation, &task.id);
             }
+        }
+        // One that waits for the person's Go on is not over, though its root had answered.
+        if cut_off == Some(false) && (goes_on || stopped.is_empty()) {
+            crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
         if !crew.is_over() {
@@ -640,6 +652,31 @@ impl Crews {
         let files = self.0.files.clone();
         self.0.keeper.put(move || files.remove_folder(crew_log::FOLDER));
         self.0.app.changed();
+    }
+
+    /// The conversation deleted, and its crew with it: its agents stopped, and its logs and transcripts gone from the disk behind
+    /// whatever of theirs is being written, but for the writes that wait for the person's Keep. Waited for.
+    ///
+    /// # Errors
+    ///
+    /// What waits could not be written down: its record stays whole.
+    pub fn delete(&self, conversation: &str) -> Result<(), String> {
+        held(&self.0.gone).insert(folder(conversation), conversation.to_string());
+        if let Some(open) = held(&self.0.open).remove(conversation) {
+            open.crew.close();
+            open.crew.cancel_all();
+        }
+        held(&self.0.shown).remove(conversation);
+        let (shared, of) = (self.0.clone(), conversation.to_string());
+        let went = Arc::new(Mutex::new(Ok(())));
+        let how = went.clone();
+        self.0.keeper.done(move || {
+            *held(&how) = shared.reviews.gone(&of);
+            // The other devices' own runs of it are a conversation's that is gone too.
+            shared.files.remove_folder(&crew_history::dir(&of));
+        });
+        self.0.app.changed();
+        std::mem::replace(&mut *held(&went), Ok(()))
     }
 
     /// `forgetCrew(conversation)`: an ended crew let go of. Its log stays, and [`Self::of`] reads it again if asked.

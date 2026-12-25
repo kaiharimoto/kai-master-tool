@@ -321,6 +321,7 @@ internal object EveryStore {
         put("updates/class-archive-off", "", hand)
         put("operator/update.log", "2026-12-01 a made-up update\n", hand)
         put("operator/keep-running.xml", "<made-up/>", hand)
+        put("operator/tunnel.txt", "999999999\n2026-12-01T10:00:00Z\n/made/up/cloudflared", hand)
         put("neue.lock", "", hand)
     }
 

@@ -8,8 +8,8 @@ reader reads it (AT-SPI). Nothing in the program knows that it is walked.
 
     tools/rewrite/window-walk.py --out <folder> [--only step,step] [--keep]
 
-It needs: the program and the seeder built (`cargo build -p neue-app -p neue-host --bin neue-preview --example seeded` in
-rust/), and Xvfb, openbox, xdotool, xclip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
+It needs: the seeder and the program built (in rust/, `cargo build -p neue-host --example seeded`, and then alone, or it opens no folder
+but a temporary one, `cargo build -p neue-app --bin neue-preview`), and Xvfb, openbox, xdotool, xclip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
 bindings, GTK 3's, and the desktop portal with its GTK half. Its data folder is new and holds made-up cards alone.
 """
 
@@ -22,6 +22,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from urllib.parse import quote
@@ -98,19 +99,32 @@ class Thing:
 
 
 class Walk:
+    # Whether a screen reader is on, by which the page is waited for.
+    listened = True
+
     def __init__(self, out):
         self.out, self.app, self.log = out, None, open(out / "program.txt", "ab")
-        self.data = out / "data"
+        # Where a build made for tests keeps to: it opens no folder outside the system's own for what passes.
+        self.data = pathlib.Path(tempfile.mkdtemp(prefix="neue-walk-")) / "data"
 
     # ---- the program ------------------------------------------------------------------------------------------------------
 
     def start(self, folder=None, words=(), more=None):
         env = dict(os.environ, NEUE_RS_DATA_DIR=str(folder or self.data)) | (more or {})
         # No network at all: a room of its own with none in it, so nobody is asked for a made-up card's picture.
-        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-root-user", "--net"]
+        # As itself: one that took itself for root would look for the person's folder in root's home, and may not.
+        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-current-user", "--net"]
         self.app = subprocess.Popen([*alone, PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
         wait("the window", self.window, 60)
-        wait("the page", lambda: len(self.things()) > 3, 30)
+        if self.listened:
+            wait("the page", lambda: len(self.things()) > 3, 30)
+            # Nothing after it would mean anything.
+            for thing in self.things():
+                if thing.name.startswith("Nothing you do here will be kept"):
+                    self.picture("not-kept")
+                    self.app.kill()
+                    print(f"the program opened no folder of its own: {thing.name}", flush=True)
+                    sys.exit(1)
         self.front()
 
     def window(self):
@@ -265,7 +279,7 @@ class Walk:
 
 def first_start(w):
     """A folder with nothing in it: the window opens, says what there is to set up, and closes."""
-    w.start(w.out / "nothing")
+    w.start(w.data.parent / "nothing")
     wait("its first words", lambda: any("Neue" in t.name or "Set" in t.name for t in w.things()))
     w.picture("first-start")
     w.close()
@@ -608,8 +622,8 @@ STEPS = [
 ]
 
 
-def reader_on():
-    """A screen reader said to be on, so that what it reads is there."""
+def reader_on(reads=True):
+    """A screen reader said to be on, so that what it reads is there; or to be off again."""
     import gi
 
     gi.require_version("Atspi", "2.0")
@@ -617,7 +631,7 @@ def reader_on():
 
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     for name in ["IsEnabled", "ScreenReaderEnabled"]:
-        on = GLib.Variant("(ssv)", ("org.a11y.Status", name, GLib.Variant("b", True)))
+        on = GLib.Variant("(ssv)", ("org.a11y.Status", name, GLib.Variant("b", reads)))
         bus.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties", "Set", on, None, 0, -1, None)
 
 

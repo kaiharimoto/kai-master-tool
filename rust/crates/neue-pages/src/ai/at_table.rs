@@ -166,5 +166,5 @@ pub(crate) fn opened(app: &App, said: &Said) -> bool {
 pub(crate) fn question(kit: &Kit, app: &App, width: i32) -> Option<Node> {
     let ai = app.held::<AiState>()?;
     let ask = ai.asks.as_ref()?;
-    Some(talk(kit, app, ai, width, |talk| talk.asks(ask, !app.builder.form.touch())))
+    Some(talk(kit, app, ai, width, |talk| talk.asks(ask, kit.has_keys())))
 }

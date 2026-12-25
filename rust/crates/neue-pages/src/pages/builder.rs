@@ -413,10 +413,12 @@ impl Page for Builder {
                 lists::turn(app);
                 return Outcome::done();
             }
-            // The search is the builder's wherever it is asked for.
+            // The search is the builder's wherever it is asked for. Asked for there, nothing else is put away (`focusSearch`).
             DeskAction::FocusSearch => {
                 app.builder.filling.let_go();
-                app.go(PageId::Builder, None);
+                if app.page() != PageId::Builder {
+                    app.go(PageId::Builder, None);
+                }
             }
             _ => {}
         }

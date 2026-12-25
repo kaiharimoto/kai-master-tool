@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
+import com.kaiharimoto.mastertool.core.model.Deck
 
 /**
  * The host's side of a networked duel, pure: what a guest's intent comes to on the real table, and what
@@ -298,6 +299,9 @@ object DuelMirror {
     private const val DECK_BASE = 2_000_000
     private const val DECK_SPAN = 100_000
 
+    /** The most of everything on one table: two of the largest decks that are opened, and room for tokens, counters and chains. */
+    private const val MOST = 2L * Deck.MOST + 200
+
     /** A deck's card by its place: the guest cannot see which card it is, only where. */
     fun deckRef(seat: Int, index: Int): Int = -(DECK_BASE + seat * DECK_SPAN + index)
 
@@ -305,6 +309,23 @@ object DuelMirror {
         val n = -ref - DECK_BASE
         if (ref >= 0 || n < 0 || n >= DECK_SPAN * 2) return null
         return n / DECK_SPAN to n % DECK_SPAN
+    }
+
+    /** Why [v] is no table to draw, or null for one that is: it has two seats, and no more on it than a duel has. */
+    fun refusal(v: DuelView): String? {
+        val whole = v.seats.size == 2 && v.seats.all { it.deck >= 0 && it.deckKnown.size <= it.deck } && things(v) <= MOST
+        return if (whole) null else "The host sent a table that cannot be drawn."
+    }
+
+    /** How much there is on [v] to draw: every card and place, what lies under it and on it, and every link, arrow and lock. */
+    private fun things(v: DuelView): Long {
+        fun card(c: ViewCard): Long = 1L + c.counters.size + c.under.sumOf(::card)
+        fun places(all: List<ViewCard?>): Long = all.sumOf { it?.let(::card) ?: 1L }
+        return places(v.emz) + v.seats.sumOf { s ->
+            s.deck + s.deckKnown.values.sumOf { card(it) - 1 } + places(s.monsters) + places(s.spells) + places(listOfNotNull(s.field)) +
+                listOf(s.hand, s.extra, s.gy, s.banished).sumOf(::places)
+        } + v.chain.sumOf { 1L + it.targets.size } + v.arrows.sumOf { 1L + it.to.size } + v.locks.size + v.resolved.size + v.attacks.size +
+            v.chance.size + v.thinking.size
     }
 
     fun state(v: DuelView, names: List<String> = emptyList()): DuelState {
