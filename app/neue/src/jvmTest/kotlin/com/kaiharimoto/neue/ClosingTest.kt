@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.neue.perf.keepForRestart
+import com.kaiharimoto.neue.perf.restartedNote
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,12 +17,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The app closed in the moment before Auto save comes to a changed deck (B702): the deck is kept, by whichever way out. */
@@ -49,6 +53,7 @@ class ClosingTest {
     @Test
     fun aDeckChangedAsTheAppClosesIsKeptWhereAutoSaveOwesIt() {
         for (auto in listOf(true, false)) onTheWindow { h ->
+            h.recoveryRoot = Files.createTempDirectory("closing").toFile()
             h.neue.update { it.copy(autoSave = auto) }
             open(h)
             h.builder.setCards(deck(12580477))
@@ -69,6 +74,54 @@ class ClosingTest {
         h.ai.commit(AiSession("s-closing", turns = turns))
         h.closing()
         assertEquals("There are three.", assertNotNull(h.ai.files.loadSession("s-closing")).turns.last().text)
+    }
+
+    private fun copies(h: NeueHolders) = File(h.recoveryRoot, "recovered").listFiles().orEmpty().toList()
+
+    /** B996: with Auto save off the change is in a file beside the library, once, and the next start names it and opens it. */
+    @Test
+    fun aChangeNobodySavedIsCopiedAsTheAppClosesAndOfferedAtTheNextStart() {
+        val data = Files.createTempDirectory("closing").toFile()
+        onTheWindow { h ->
+            h.recoveryRoot = data
+            h.neue.update { it.copy(autoSave = false) }
+            open(h)
+            h.builder.setCards(deck(12580477))
+            h.closing()
+            assertEquals(1, copies(h).size)
+            h.closing()
+            h.keepForRestart(data, "9.9 GB")
+            assertEquals(1, copies(h).size)
+        }
+        val copy = File(data, "recovered").listFiles()!!.single()
+        onTheWindow { h ->
+            val note = assertNotNull(h.restartedNote(data))
+            assertTrue("Your unsaved deck was kept as ${copy.name} in the recovered folder." in note.message, note.message)
+            assertEquals("Open", note.action)
+            note.onAction()
+            withTimeout(10_000) { while (h.builder.deck != deck(12580477)) delay(10) }
+            assertEquals("Lantern Parade", h.builder.deckName)
+            assertNull(h.builder.deckId, "beside the deck it was made from, never over it")
+            assertNull(h.restartedNote(data), "said once")
+        }
+    }
+
+    /** Only opened, or changed and changed back: the library has it as it stands. */
+    @Test
+    fun aDeckThatIsAsTheLibraryHasItLeavesNoCopy() = onTheWindow { h ->
+        h.recoveryRoot = Files.createTempDirectory("closing").toFile()
+        h.neue.update { it.copy(autoSave = false) }
+        open(h)
+        h.closing()
+        h.builder.setCards(deck(12580477))
+        h.builder.setCards(deck(14558127, 27204311))
+        assertTrue(h.builder.dirty)
+        h.closing()
+        assertTrue(copies(h).isEmpty())
+        assertNull(h.restartedNote(h.recoveryRoot))
+        h.builder.rename("Lantern Parade Two")
+        h.closing()
+        assertEquals(1, copies(h).size, "its name is a change too")
     }
 
     @Test
@@ -96,13 +149,41 @@ class ClosingTest {
                 val begun = System.nanoTime()
                 h.closing(limitMs = 300)
                 val took = (System.nanoTime() - begun) / 1_000_000
-                assertTrue(took in 250..5_000, "$took ms")
+                // Three quarters of the time are the deck's own, and the rest its copy's.
+                assertTrue(took in 200..5_000, "$took ms")
                 assertTrue(h.builder.dirty, "what was not written is not said to be saved")
                 held.countDown()
             }
         } finally {
             held.countDown()
             thread.shutdown()
+        }
+    }
+
+    /** Nor does it lose the change, whichever way Auto save stands: the copy is written within the same limit (B996). */
+    @Test
+    fun aLibraryThatIsHeldLosesNoChange() {
+        for (auto in listOf(true, false)) {
+            val thread = Executors.newSingleThreadExecutor()
+            val held = CountDownLatch(1)
+            try {
+                onTheWindow(library = thread.asCoroutineDispatcher()) { h ->
+                    h.recoveryRoot = Files.createTempDirectory("closing").toFile()
+                    h.neue.update { it.copy(autoSave = auto) }
+                    open(h)
+                    h.builder.setCards(deck(12580477))
+                    thread.execute { held.await() }
+                    val begun = System.nanoTime()
+                    h.closing(limitMs = 1_000)
+                    val took = (System.nanoTime() - begun) / 1_000_000
+                    assertTrue(took < 5_000, "$took ms")
+                    assertEquals(1, copies(h).size, "Auto save $auto")
+                    held.countDown()
+                }
+            } finally {
+                held.countDown()
+                thread.shutdown()
+            }
         }
     }
 

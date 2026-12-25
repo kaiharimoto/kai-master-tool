@@ -67,6 +67,10 @@ import com.kaiharimoto.neue.kit.TextFocus
 import com.kaiharimoto.neue.platform.Diagnostics
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.prep.Prep
+import com.kaiharimoto.neue.perf.Recovery
+import com.kaiharimoto.neue.perf.keptAs
+import com.kaiharimoto.neue.perf.leaveWord
+import com.kaiharimoto.neue.perf.recovery
 import com.kaiharimoto.neue.present.Presentations
 import com.kaiharimoto.neue.shot.DeckShots
 import com.kaiharimoto.neue.sync.SyncCenter
@@ -86,6 +90,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -381,16 +386,29 @@ class NeueHolders(
 
     private val closingScope = Background.scope("closing", Dispatchers.IO)
 
+    /** Where a deck nobody saved is copied as the app closes: the data folder, or a test's own. */
+    internal var recoveryRoot: java.io.File
+        get() = recoveryAt ?: Platform.dataDir
+        set(value) { recoveryAt = value }
+    private var recoveryAt: java.io.File? = null
+
+    /** The deck copied last ([Recovery]), so the same one is copied once, however often the app is told to go. */
+    @Volatile
+    internal var copied: Recovery? = null
+
     /**
      * The app closing, by whichever way out (B702): everything that waits is written, the deck Auto save still owes with it,
      * and the writes are waited for, since the process ends right after. For [limitMs] at most: a library another program holds
      * never keeps the window open. On the window's own thread. Asked twice, the second finds nothing owed.
+     *
+     * A deck Auto save does not keep, or that could not be saved in time, is copied beside the library, and the next start
+     * names it and offers it (B996). None of one the library has as it stands, changed and changed back or not.
      */
     fun closing(limitMs: Long = CLOSING_MS) {
         val until = System.nanoTime() + limitMs * 1_000_000
         // False where one was still being written when the time was up, or could not be.
-        fun waited(jobs: List<Job>): Boolean {
-            val left = (until - System.nanoTime()) / 1_000_000
+        fun waited(jobs: List<Job>, spareMs: Long = 0): Boolean {
+            val left = (until - System.nanoTime()) / 1_000_000 - spareMs
             runBlocking { withTimeoutOrNull(left.coerceAtLeast(1)) { jobs.joinAll() } }
             return jobs.all { it.isCompleted && !it.isCancelled }
         }
@@ -400,12 +418,33 @@ class NeueHolders(
         flushSeminar()
         keepUnsent()
         builder.owed()?.let { owed ->
-            if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+            // A quarter of the time is left for a copy.
+            if (waited(listOf(closingScope.launch { owed.write() }), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
-        // Ai's last words, which its answer may have said a moment ago (B478).
-        if (aiHolder.isInitialized() && !waited(listOf(ai.flushSaves(closingScope)))) DiagnosticLog.event("closing: a conversation was not saved in time")
+        val copy = copyUnsaved(limitMs / 2)
+        // Ai's last words, which its answer may have said a moment ago (B478), beside the copy; a quarter of the time is left for the settings.
+        if (aiHolder.isInitialized() && !waited(listOf(ai.flushSaves(closingScope)), limitMs / 4)) DiagnosticLog.event("closing: a conversation was not saved in time")
         // After the deck: a deck saved for the first time keeps its covers in the settings.
         if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
+        if (copy != null && !waited(listOf(copy))) DiagnosticLog.event("closing: the unsaved deck was not copied in time")
+    }
+
+    /** The copy [closing] makes, begun; null when nothing is unsaved. The library has [askMs] to say it has the deck, and is asked only where Auto save has not just failed on it. */
+    private fun copyUnsaved(askMs: Long): Job? {
+        if (!builder.unkept()) return null
+        val recovery = recovery()
+        if (recovery.isCopied(copied)) return null
+        val asKept = builder.asKept().takeUnless { neue.prefs.autoSave }
+        val data = recoveryRoot
+        return closingScope.launch {
+            // Apart, since a library that is held cannot be told to stop.
+            val asked = asKept?.let { closingScope.async { runCatching { it() }.getOrDefault(false) } }
+            if (asked != null && withTimeoutOrNull(askMs) { asked.await() } == true) return@launch
+            recovery.write(data)?.let { file ->
+                copied = recovery
+                leaveWord(data, keptAs(file.name))
+            }
+        }
     }
 
     /** What is typed in the World's editor and not saved, written now (B324). */
