@@ -146,7 +146,14 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Padding(px(grid.margin), px(grid.margin), px(grid.unit * 2), px(grid.line)),
     ]);
     let inside = match drawer {
-        Drawer::Card => rails::inspector(v, wide, None),
+        // A long text runs past a phone's foot: the drawer is scrolled to its end (B1033).
+        Drawer::Card => rails::inspector(v, wide, None)
+            .outside(vec![
+                Modifier::Named(rails::READ.into()),
+                Modifier::FillMaxWidth,
+                Modifier::VerticalScrolled(0, v.app.scrolled(rails::READ)),
+            ])
+            .weighted(1.0, true),
         Drawer::Log => {
             let head =
                 neue_kit::layout::measure(&header, neue_kit::layout::Constraints::up_to(wide, height)).bounds.height;
