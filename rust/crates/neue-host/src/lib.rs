@@ -230,6 +230,8 @@ pub struct Host {
     looked: Instant,
     /// The data folder held again, where the drive it was held on went away.
     hold: Option<neue_profile::lock::Hold>,
+    /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
+    copied: Option<guard::Copied>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -331,6 +333,7 @@ impl Host {
             seen: None,
             looked: Instant::now(),
             hold: None,
+            copied: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -1313,12 +1316,13 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
-    /// desktop loses a deck changed within Auto save's second and a half of the close.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. One it does
+    /// not, or that could not be saved, is copied beside the library.
     pub fn closing(&mut self) {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
+        self.copy_unsaved();
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);

@@ -130,6 +130,9 @@ fn over_the_line_and_in_use_the_person_is_told_with_a_button() {
     desk.press("shell:note");
     assert!(desk.host.start_again(&mut desk.guard, || memory(9_000)));
     assert!(!desk.host.start_again(&mut desk.guard, unread), "once");
+    // It closes after that, and makes no second copy, nor says less than was said.
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.closing();
     let kept = desk.root.files("recovered").expect("the folder");
     let [copy] = &kept[..] else { panic!("{kept:?}") };
     assert!(copy.starts_with("recovered/Lantern Parade   2 20"), "{copy}");
