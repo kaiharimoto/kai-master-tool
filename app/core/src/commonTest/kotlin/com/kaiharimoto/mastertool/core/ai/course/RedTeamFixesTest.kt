@@ -88,6 +88,37 @@ class RedTeamFixesTest {
         ).forEach { assertFalse(BrowseGuard.loginPage(it, hasPassword = false), it) }
     }
 
+    /** One rule for an address, whether it is a link's or the study's own (B10). */
+    @Test
+    fun anAddressThatDoesSomethingIsNotOpened() {
+        val at = "https://metafy.gg"
+        listOf(
+            "$at/logout", "$at/users/sign_out", "$at/cart/add?id=1", "$at/x?add-to-cart=12", "$at/x?wc-ajax=add_to_cart", "$at/checkout.php", "$at/Order-Now", "$at/buyNow", "$at/x?action=delete",
+            "$at/x?do=log-out", "$at/%6cogout", "$at/%256cogout", "$at/x%2fcart", "$at/cart;x=1/2", "$at/#/checkout", "$at/#!/x?do=buy", "$at/posts/3/like", "$at/thread/3/post", "$at/u/joe/follow",
+            "$start/buy", "$start/..;/x", "$start/..%2f..%2fx", "$start/%252e%252e/x", "https://checkout.metafy.gg/x", "$at/login", "$at/subscribe/monthly", "$at/cancel-subscription",
+        ).forEach {
+            val why = assertNotNull(BrowseGuard.openRefusal(it, course), it)
+            assertEquals(why, BrowseGuard.clickRefusal(PageElement(1, "a", "Next chapter", it), course), it)
+        }
+        // A title is not what it holds, nor where somebody came from what they ask for.
+        listOf(
+            "$start/chapter-3", "$start/how-to-order-your-lines", "$start/ordering-your-end-board", "$start/follow-up-plays", "$at/post/123-a-plan", "$start/2?utm_source=share&ref=order", "$start/2?lesson=2&t=90",
+            "$start/3#order", "$start/tips", "https://www.duelingbook.com/replay?id=1-11",
+        ).forEach { assertNull(BrowseGuard.openRefusal(it, course), it) }
+        // Where the person said that the course is stands for itself.
+        val orders = Course("o", "$at/orders/guide")
+        assertNull(BrowseGuard.openRefusal("$at/orders/guide/2", orders))
+        assertNotNull(BrowseGuard.openRefusal("$at/orders/guide/2/cancel", orders))
+    }
+
+    @Test
+    fun aGuideThatIsAWholeSiteIsThePagesItsListNames() {
+        val whole = Course("w", "https://joe.example/", chapters = listOf(Chapter(1, "A", "https://joe.example/going-first"), Chapter(2, "B", "https://joe.example/?p=2")))
+        listOf("https://joe.example/going-first", "https://www.joe.example/Going-First/#top", "https://joe.example/?p=2").forEach { assertTrue(BrowseGuard.inGuide(it, whole), it) }
+        listOf("https://joe.example/", "https://joe.example/members", "https://joe.example/?p=3", "https://joe.example/going-first/x", "https://joe.example/going-first?x=1").forEach { assertFalse(BrowseGuard.inGuide(it, whole), it) }
+        assertNotNull(BrowseGuard.clickRefusal(PageElement(1, "a", "Comprar", "https://joe.example/members"), whole))
+    }
+
     // ---- 2. the course ---------------------------------------------------------------------
 
     @Test

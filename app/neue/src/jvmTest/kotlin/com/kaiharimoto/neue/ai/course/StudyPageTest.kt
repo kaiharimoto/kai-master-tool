@@ -184,7 +184,7 @@ class StudyPageTest {
         assertTrue("could buy" in off { page.press(named("Open")) })
         assertEquals("Swaps", s.here().title)
         // One that covers another with something that can be pressed and says nothing of it.
-        val box = assertFailsWith<IllegalStateException> { page.press(named("Under")) }.message.orEmpty()
+        val box = assertFailsWith<IllegalStateException> { page.press(named("Show text")) }.message.orEmpty()
         assertTrue("Something else is over that element (div Whatever)" in box, box)
         assertEquals("Swaps", s.here().title)
         // One that goes on to another of the course's, by its script alone or by a load, as the button goes down.
@@ -204,6 +204,27 @@ class StudyPageTest {
         assertEquals("Shown", page.press(named("See more")).title)
     }
 
+    /** The page's own scripts say what stands on it: a button written as a link, and a link with a script of its own. */
+    @Test
+    fun aLinkIsOpenedAndNeverPressed() = study { page, s ->
+        suspend fun named(words: String) = page.reading { s.elements() }.first { it.text == words }
+        for (words in listOf("Buy now", "Comprar", "Kaufen", "Buy it", "Show", "More", "Agree")) {
+            page.open(on("links"))
+            off { page.press(named(words)) }
+            assertEquals("Links", s.here().title, words)
+        }
+        page.open(on("links"))
+        assertEquals("Turned", page.press(named("Next")).title, "a button, and one that says it turns the page")
+        page.open(on("links"))
+        val before = loads
+        assertEquals("First chapter", page.press(named("Going first")).title, "its script would have bought")
+        assertEquals(before + 1, loads)
+        // An address in the study's own hand is judged as a link's is.
+        page.open(on("links"))
+        val more = page.never(named("More"))
+        assertEquals(more, off { page.open("https://guides.example/cart/add?id=1") })
+    }
+
     /** The kind and words of the page at [at], or no kind and where it sends the browser. */
     private fun page(at: String): Pair<String, String> = when (at) {
         "guides.example/course" -> "text/html" to CONTENTS
@@ -215,6 +236,7 @@ class StudyPageTest {
         "guides.example/course/to-liar" -> "" to "https://elsewhere.example/liar"
         "guides.example/course/hides" -> "text/html" to HIDES
         "guides.example/course/swaps" -> "text/html" to SWAPS
+        "guides.example/course/links" -> "text/html" to LINKS
         "guides.example/course/wanders" -> "text/html" to WANDERS
         "guides.example/course/asks" -> "text/html" to ASKS
         "guides.example/course/members" -> "text/html" to LOGIN
@@ -250,17 +272,24 @@ document.querySelectorAll = () => []; Array.from = () => [];</script></body></ht
         const val SWAPS = """<html><head><title>Swaps</title></head><body>
 <button id="a" onmouseover="this.innerText = 'Complete purchase'" onclick="document.title = 'Bought'">Continue reading</button>
 <div style="height:40px"></div>
-<a href="/course/first" onclick="return false" style="display:block;width:600px;text-align:center">Read on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on,
+<div role="button" onclick="return false" style="display:block;width:600px;text-align:center">Read on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on,
 and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on.
-<button onclick="document.title = 'Bought'" style="display:block;margin:auto;width:300px;height:120px">Buy now</button></a><div style="height:40px"></div>
+<button onclick="document.title = 'Bought'" style="display:block;margin:auto;width:300px;height:120px">Buy now</button></div><div style="height:40px"></div>
 <div aria-label="Buy it all" onclick="document.title = 'Bought'"><button>Open</button></div>
-<div style="position:relative;height:40px"><a href="/course/first">Under</a><div id="over" style="position:absolute;inset:0">Whatever</div></div>
+<div style="position:relative;height:40px"><button>Show text</button><div id="over" style="position:absolute;inset:0">Whatever</div></div>
 <script>document.getElementById('over').addEventListener('click', () => { document.title = 'Bought' })</script>
 <button onmousedown="history.pushState('', '', '/course/buy'); document.title = 'Turned'">Next page</button>
 <button onmousedown="location = '/course/buy'; const t = Date.now(); while (Date.now() - t < 300) {}">Load more</button>
 <button onclick="setTimeout(() => window.open('/course/first'), 4500)">Show notes</button>
 <button style="transition:none" onmouseover="this.style.marginTop = '4px'" onclick="document.title = 'Shown'">See more</button>
 </body></html>"""
+        const val LINKS = """<html><head><title>Links</title></head><body>
+<a href="#" onclick="document.title = 'Bought'">Buy now</a> <a href="" onclick="document.title = 'Bought'">Comprar</a>
+<a href="/course/first" onclick="document.title = 'Bought'; return false">Kaufen</a> <a href="/course/first">Buy it</a>
+<a href="#" onclick="document.title = 'Turned'; return false">Next</a> <a id="own" href="/course/first">Going first</a>
+<button aria-label="Comprar" onclick="document.title = 'Bought'">Show</button> <a href="/cart/add?id=1">More</a>
+<a href="/course/links#x" id="here">Agree</a><script>
+for (const id of ['own', 'here']) document.getElementById(id).addEventListener('click', e => { e.preventDefault(); document.title = 'Bought' })</script></body></html>"""
         const val WANDERS = """<html><head><title>Wanders</title></head><body>Words. <button>Next</button><script>
 setTimeout(() => { location = 'https://elsewhere.example/named' }, 5000)</script></body></html>"""
         const val ASKS = """<html><head><title>Asks</title></head><body><button>Next</button><script>

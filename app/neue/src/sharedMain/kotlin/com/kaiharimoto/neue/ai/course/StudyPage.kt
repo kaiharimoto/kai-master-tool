@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai.course
 
 import com.kaiharimoto.mastertool.core.ai.course.BrowseGuard
+import com.kaiharimoto.mastertool.core.ai.course.Chapters
 import com.kaiharimoto.mastertool.core.ai.course.Course
 import com.kaiharimoto.mastertool.core.ai.course.DbReplays
 import com.kaiharimoto.mastertool.core.ai.course.PageElement
@@ -48,10 +49,11 @@ internal class StudyPage(
     fun never(e: PageElement, heard: Boolean = false): String? =
         BrowseGuard.clickRefusal(e, course, heard) ?: CourseStudies.HELD_OUT.takeIf { e.href.isNotBlank() && heldOut(e.href) }
 
-    /** [e] pressed, when it and everything the press would reach may be, on a page the study may be on; where that came to. */
+    /** [e] pressed, or opened by its address where it is a link, when it and everything the press would reach may be, on a page the study may be on; where that came to. */
     suspend fun press(e: PageElement): WebSurface.Loaded {
         now()
         never(e)?.let { throw OffCourse(it) }
+        if (BrowseGuard.isLink(e)) return open(Chapters.absolute(e.href, course.start) ?: e.href)
         pace.paced {
             s.press(e.ref) { all ->
                 val here = s.here().url
