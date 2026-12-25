@@ -126,6 +126,27 @@ class ShootoutDeckTest {
         assertEquals(Shootouts.View.RESULTS, s.view)
     }
 
+    /** B1080: a deck opened in the builder while hands are dealt is the page's once it is on its setup again, and not before. */
+    @Test
+    fun aDeckOpenedWhileHandsAreDealtIsThePagesOnItsSetup() = on("a") { h, s ->
+        s.read(null)
+        s.start()
+        until("a hand") { !s.thinking && s.proposal != null }
+        h.builder.load("b")
+        until("the other deck") { h.builder.deckId == "b" }
+        s.follow()
+        assertTrue(s.running, "nothing under its feet")
+        assertEquals("a", s.deckNamed)
+        s.stop()
+        until("the results") { !s.thinking && s.results != null }
+        assertEquals("a" to "a", s.readDeck to s.deckNamed)
+        s.toggleResults()
+        until("the other deck's bench") { !s.loading && s.readDeck == "b" }
+        assertEquals("b", s.deckNamed)
+        assertNull(s.results)
+        assertEquals(Shootouts.View.SETUP, s.view)
+    }
+
     private fun File.hands() = ShootoutCodec.decode(readText())!!.trials.map { it.id }
 
     /** B681: the hands another device judged, put in the file by a sync while a session goes on here, are kept and counted. */
