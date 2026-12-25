@@ -1,0 +1,56 @@
+From e13063e6d8d18f2a30363a0e573a818c43e68986 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 15:53:58 +0000
+Subject: [PATCH 2/2] Edit a deck in a test once its loading has ended, and
+ wait for a message after the card pool has said its own
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mU96LpUd3SBkd3R9Ck
+---
+ .../com/kaiharimoto/neue/KeptBeforeAnotherTest.kt    | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/KeptBeforeAnotherTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/KeptBeforeAnotherTest.kt
+index b05592463..72a1f9e38 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/KeptBeforeAnotherTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/KeptBeforeAnotherTest.kt
+@@ -33,6 +33,7 @@ import kotlinx.serialization.json.add
+ import kotlinx.serialization.json.buildJsonObject
+ import kotlinx.serialization.json.put
+ import kotlinx.serialization.json.putJsonArray
++import kotlinx.coroutines.CompletableDeferred
+ import kotlinx.coroutines.CoroutineDispatcher
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+@@ -66,12 +67,18 @@ class KeptBeforeAnotherTest {
+             h.deps.deckRepository.save(a, "First", cards(LANTERN, MARSH), null)
+             h.deps.deckRepository.save(b, "Second", cards(REED), null)
+         }
+-        h.builder.load(a)
+-        until { h.builder.deckId == a && !h.builder.dirty }
++        // Told by the load itself: its id stands here a moment before the rest of it does, and an edit made between is put away.
++        val there = CompletableDeferred<Unit>()
++        h.builder.load(a) { there.complete(Unit) }
++        runBlocking { withTimeout(10_000) { there.await() } }
++        poolSaid(h)
+         h.builder.setCards(cards(LANTERN))
+         return h
+     }
+ 
++    /** The pool has said it could not be reached, as it always does here: said later, it takes the place of the words a test waits for. */
++    private fun poolSaid(h: NeueHolders) = until { h.builder.toast != null }
++
+     private fun until(what: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!what()) delay(10) } }
+ 
+     private fun stored(h: NeueHolders, id: String): StoredDeck? = runBlocking { h.deps.deckRepository.byId(id) }
+@@ -132,6 +139,7 @@ class KeptBeforeAnotherTest {
+     fun aFileWithNoDeckInItTakesNobodysPlaceAndSaysWhy() {
+         val page = ImportedFile("page.ydk", "<!DOCTYPE html>\n<html>Not found</html>\n")
+         val h = TestHolders.make(scope, picked = page)
++        poolSaid(h)
+         h.neue.update(persist = false) { it.copy(autoSave = false) }
+         h.builder.adoptDeck(cards(LANTERN, MARSH), "Never saved")
+         until { h.builder.deckName == "Never saved" }
+-- 
+2.43.0
+
