@@ -106,4 +106,6 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - `hunt/duel`'s `7e107c188` and `371e1da12`: **yes**, but for B149, taken from `rust-work/r64b`. The wrong ports of `train-loop` were not run to the end.
 - Kotlin's tests that failed now and then: `PresentOpsTest` (no print is waited for until the pictures are agreed to), `DeckGoneTest` (a web made before the webs were read was put away), `WindowHandoverTest`
   (eight frames were over before the change was told). Mended in the tests, `bfd7494d4`, `0640e7365` and the commit before this note. The app has the second one too, in its first moment: `Webs.load` and `Prep.load`.
+- Two tests that failed on GitHub's Mac: `ai_lessons` pressed "Teach it more" while the teaching notes were still being read (the button moves down as they come; with the reading slowed by 40 ms it failed here the same way), and
+  `keyboard` looked for "Ctrl K" where a Mac says ⌘. Both mended in the tests (`notes_read` in `common/ai.rs`), not yet seen on a Mac. `Webs.load` and `Prep.load` are row B995, left open.
 - **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
