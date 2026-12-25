@@ -639,3 +639,15 @@ copy is passed by, and a `sums.txt` that does not read keeps its place on the li
   itself is damage now (`adopt::unread`). The dialog says that nothing was changed, and where to make room.
 - With only just enough room the app opens on a full disk, and nothing says that the disk is full until something cannot be saved. What each page
   does then was not looked at here.
+
+## The Kotlin release of 25 December over 1.3.6, with a second device left on 1.3.6
+
+The real 1.3.6 from its `.deb` and the app of `67f6facd0`, on a virtual Linux screen, syncing by one folder; every store, 202 decks, 2,800 files.
+Nothing was lost, doubled or deleted that nobody deleted: over the update, a second start, edits and deletions from each side in turn, the same
+things changed on both, both open at once, the shared folder away and back, 1.3.6 put back and the new one over it again, the second device
+updated and a third joining empty. The first sync after the update was done 5.2 seconds after the start.
+
+- What two devices changed at once came to one deck copy, both lines of a guide, and a conversation and a replay in `sync/kept`.
+- *Not tried*: Windows, the Mac, a phone, Google Drive, WebDAV and the installer. The changes were written into the closed app's data and not
+  made by hand in its window, and Ai was not at work.
+- The scripts were for this once and are not kept. The folder came from `stores.sh --home`, grown by `year.py`'s words.
