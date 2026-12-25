@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
+use common::steps::{Asked, LOWER, Plays, Steps, by_fingers, difference, number, place};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::deck::DeckSection;
 use neue_pages::library;
@@ -351,5 +351,5 @@ fn hands_are_judged_as_on_kotlin_s_page() {
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("shootout");
     // A hand's cards are small under what else is said over them, in both apps (B1053).
-    by_fingers(&asked, &["shootout:card:"], |script| Played::of(&asked, script));
+    by_fingers(&asked, &[("shootout:card:", LOWER)], |script| Played::of(&asked, script));
 }

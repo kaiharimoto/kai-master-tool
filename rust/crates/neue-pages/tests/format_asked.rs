@@ -7,7 +7,7 @@
 mod common;
 
 use common::said;
-use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
+use common::steps::{Asked, LOWER, Plays, Steps, by_fingers, difference, number, place};
 use neue_core::kotlinx;
 use neue_core::model::deck::DeckSection;
 use neue_core::stored::generated::{DeckWeb, PrepDoc, TestGame, WebLibrary};
@@ -236,5 +236,5 @@ fn a_field_is_kept_as_on_kotlin_s_page() {
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("format");
     // Lower than a finger is given in both apps (B1053).
-    by_fingers(&asked, &["format:name "], |script| Played::of(&asked, script));
+    by_fingers(&asked, &[("format:name ", LOWER)], |script| Played::of(&asked, script));
 }
