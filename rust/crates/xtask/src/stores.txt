@@ -215,7 +215,7 @@ shootout/*/ | Hands judged, rubrics, readings and card against card | opened | n
   core/shootout/store/ShootoutLog.kt : */*.*.*.json .ablation.json .priors.json .rubric.md alone.json
   neue/shootout/ShootoutAblation.kt : @ShootoutPaths.ablation(deck, opponent
   neue/shootout/ShootoutReading.kt : @ShootoutPaths.priors(deck, opponent
-  neue/shootout/ShootoutVersus.kt : @ShootoutPaths.versusFolder(deck
+  neue/shootout/ShootoutVersus.kt : @ShootoutPaths.versusFolder(deck @file
   neue/shootout/Shootouts.kt : @ShootoutPaths.file(me.entry.id, them.entry.id @ShootoutPaths.folder(deck @ShootoutPaths.folder(id @ShootoutPaths.rubric(deck, opponent @ShootoutPaths.rubric(t.deck, t.opponent @path
   neue/versions/VersionsWiring.kt : @ShootoutPaths.folder(from @ShootoutPaths.folder(to
   neue/backup/BackupCenter.kt : @ShootoutPaths.FOLDER
