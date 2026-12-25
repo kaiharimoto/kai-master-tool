@@ -433,6 +433,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/swarm/check_backoff.rs", "check_backoff"),
     ("ai/swarm/effects_plan.rs", "effects_plan"),
     ("ai/swarm/failover.rs", "failover"),
+    ("ai/swarm/failover.rs", "for_review"),
     ("ai/swarm/gap_board.rs", "gap_board"),
     ("ai/swarm/plan_admit.rs", "plan_admit"),
     ("ai/swarm/progress_chapter.rs", "progress_chapter"),
@@ -2522,11 +2523,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
     ("ai/swarm/campaign_log.rs", "RESTORED", "neue-store's backup pauses a restored campaign for it"),
     ("ai/swarm/campaign_log.rs", "paused", "neue-store's backup and way back put a campaign's log back through it"),
-    (
-        "ai/swarm/campaign_log.rs",
-        "entry",
-        "every line neue-ai's campaigns write begins as one, and a restored campaign's pause",
-    ),
+    ("ai/swarm/campaign_log.rs", "REVIEW_WAITS", "for_review::turn answers with it"),
+    ("ai/swarm/campaign_log.rs", "REVIEW_OVER", "for_review::turn answers with it"),
+    ("ai/swarm/failover.rs", "MOST", "for_review::full counts to it"),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
     (
         "backup/paths.rs",
