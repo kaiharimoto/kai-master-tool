@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.neue.opened
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
@@ -100,8 +101,7 @@ class OperatorDecisionsTest {
         law(call(OperatorTools.SET_PREFS, """{"patch":{"duel":{"aiStrength":"max"}}}"""), "duel.aiStrength")
         // Adding the card kai declined, on the deck open in the builder.
         h.deps.deckRepository.save(deck, "Deck L", Deck(emptyList(), emptyList(), emptyList()))
-        h.builder.load(deck)
-        withTimeout(5_000) { while (h.builder.deckId != deck) delay(10) }
+        h.builder.opened(deck)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) } }
         withTimeout(10_000) { while (withContext(Dispatchers.Main) { h.builder.index.size } == 0) delay(20) }
         law(call(OperatorTools.AI_TOOL, """{"tool":"edit_deck","input":{"ops":[{"op":"add","card":"Ash Blossom & Joyous Spring"}]}}"""), "ai/proposals/$deck.json p1")
@@ -167,8 +167,7 @@ class OperatorDecisionsTest {
         val book = "proposals/$deck.json"
         write("ai/$book", ProposalCodec.encode(ProposalBook(deck)))
         h.deps.deckRepository.save(deck, "Deck U", Deck(emptyList(), emptyList(), emptyList()))
-        h.builder.load(deck)
-        withTimeout(5_000) { while (h.builder.deckId != deck) delay(10) }
+        h.builder.opened(deck)
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) } }
         withContext(Dispatchers.Main) { h.builder.setCards(Deck(listOf(CardId(27204311)), emptyList(), emptyList()), "kai's own") }
 

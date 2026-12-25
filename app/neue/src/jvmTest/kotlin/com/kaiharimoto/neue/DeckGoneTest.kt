@@ -73,8 +73,7 @@ class DeckGoneTest {
     }
 
     private suspend fun open(h: NeueHolders, id: String) {
-        h.builder.load(id)
-        until("$id opened") { h.builder.deckId == id }
+        h.builder.opened(id)
     }
 
     /** The site as it is with [deck]'s guide up, before the holders read it. */
