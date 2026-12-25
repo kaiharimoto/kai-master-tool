@@ -66,4 +66,4 @@ pub fn one_maker(decides: &[RouteStep], connections: &[AiConnection]) -> bool {
 }
 
 /// `StartOrders.ONE_MAKER`: said on the card when [`one_maker`].
-pub const ONE_MAKER: &str = "Every advisor here is of one maker, so a draft written from outside sources waits for you: an outside-sourced draft needs two advisors of different makers.";
+pub const ONE_MAKER: &str = "Every advisor here is of one maker, so what reads from outside the app will wait for you: it takes two advisors of different makers to keep it.";

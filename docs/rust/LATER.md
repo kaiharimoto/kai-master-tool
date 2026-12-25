@@ -11,28 +11,22 @@ code or its test is there, not that I saw it work. Faults have [their own list](
 
 ## Open: nobody has it, or nobody has said so
 
-Most serious first, by the numbers they were first given. Closed since: 1 to 6, 9, 10, 11, 14, 16, 17, 20 and 21.
-On 24 December the lead gave 7 and 8 to `hunt/duel`, 13 to `hunt/platform`, 12 to `rust-work/r64b-studying` and 19 to
-`rust-work/r67c`.
+Most serious first, by the numbers they were first given. Closed since: 1 to 12, 14, 16, 17 and 19 to 21.
+On 24 December the lead gave 13 to `hunt/platform`.
 
 | | What | Said in | What it would take | Week? |
 | --- | --- | --- | --- | --- |
-| 7 | **Duels save on the window's own thread**, the whole log at each move: 11 ms at 1,000 entries (`neue-pages/src/pages/duel/duels.rs` `save`; B203's second half). R7.3c wanted it measured before R8. | R7.3c, "Differences" | Small to middling: written on a thread, the newest last, and owed as the app closes | Yes |
-| 8 | **Searching the pool holds the window** for 45 to 58 ms (B515's second half), more on a phone. | `handoff/hunt-platform.md` | Middling: the search on a thread of its own | Yes |
-| 12 | *Drawing* and *Memory at rest* in Settings say they are not here, and have nothing to choose. R8 is to take the two rows away. | R7.1b; REMAINING | Minutes: `neue-pages/src/pages/settings/rows.rs:659-668` and its list | Yes |
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
 | 15 | A picture dragged in from a web browser as a link is not taken for a card's own art. Kotlin takes it (`Pictures.jvm.kt`). | R7.2a | Not possible yet: the window's library (winit 0.30) hands on files alone, on every system. Copied and pasted, or saved and dropped, it is taken | Yes |
 | 18 | A script of a World whose one step is long goes on after Stop until the engine looks again. Kotlin's too. | R7.6b | Large: the engine in a process of its own | Yes |
-| 19 | The crash's trace cannot be picked out by dragging, nor most words that are no answer of Ai's. They are copied whole. | R7.1b; `handoff/rust-work-r710d.md` | Middling, in the kit | Yes |
 
 **Tests that are owed**, none of which stops the week:
 
 - A stop during a summary and a slash command, by the names Kotlin's `AiQueueTest` has (`handoff/rust-work-r713.md`).
 - The full disk that ends the four threads which fetch pictures (R7.2c). Tickets, kept sessions, a let-go phone's nonces, a pairing's
   place and a closed server, in the phone's remote (R6.7f).
-- The logic of the builder that R3 lists without a lane. It is pinned (`neue-lanes/tests/builder_pins.rs`, `decks_pins.rs`) and
-  held by pictures, not asked case by case. The same for `neue_pages::phone` (R5).
-- Mistakes planted in review that nobody has read again: 865 in Ai's tools (R6.7c), some 816 in the Mapper's pages (R7.5) and those of
+- `neue_pages::phone`, the logic of the builder on a phone (R5), pinned and held by pictures, not asked case by case.
+- Mistakes planted in review that nobody has read again: some 816 in the Mapper's pages (R7.5) and those of
   R7.8c, where none was planted at all in the pages themselves.
 
 ## Being built
@@ -43,7 +37,6 @@ trip of every store. What is left:
 
 | What | Whose | Week? |
 | --- | --- | --- |
-| The last places that say "not in this version yet", the two rows of Settings with them (12), and speaking at the duel's table | `rust-work/r64b-studying` | Yes, said |
 | The first setup's step for the Lounge | `usability/practice` | Yes, said |
 
 ## Decided
@@ -75,7 +68,7 @@ trip of every store. What is left:
 | R1, R2: the banlists fetched and kept; `HtmlText`, `Yugipedia` | `neue-pages/src/banlists.rs`, `neue-core/src/cards/banlist_store.rs`, `neue-core/src/ai/web/html_text.rs`, `neue-core/src/ai/rules/yugipedia.rs` |
 | R4: `replay/`, `record/`, `text/`, `ai/`, `net/`, `lounge/`, `match/`, `coach/`, `voice/`, the dice's stage, `train/`, `TrainingExport` | their folders in `neue-core/src/duel/`, `neue-core/src/duel/dice/stage.rs`, `neue-core/src/duel/mapper/training_export.rs` |
 | R4: `PlaybookOrder`, `LineHints`, `FieldProfile`, the library of effects | `neue-core/src/duel/search/playbook_order.rs`, `neue-core/src/ai/playbook/line_hints.rs`, `neue-core/src/ai/meta/field_profile.rs`, `neue-pages/src/effects/` |
-| R4, R8's 2a: the ladder's, puzzles', Mapper's and suites' files read | puzzles, boards and suites: `neue-pages/src/mapper/`; the ladder's with `rust-work/r713` |
+| R4, R8's 2a: the ladder's, puzzles', Mapper's and suites' files read | puzzles, boards and suites: `neue-pages/src/mapper/`; the ladder's: `neue-pages/src/ai/ladder.rs` |
 | R2: a Heavy Swarm campaign left out of a restored backup | `neue-store/src/backup.rs` `put_logs`, with its test |
 | R2: a backup made by Rust, restored by Kotlin, by hand only | `tools/rewrite/backup.sh` |
 | R2: that every shape `OldDataTest` holds is read | `neue-store/tests/old_shapes.rs` |

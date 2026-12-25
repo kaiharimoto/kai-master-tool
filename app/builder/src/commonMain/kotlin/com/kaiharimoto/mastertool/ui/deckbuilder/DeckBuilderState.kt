@@ -48,6 +48,7 @@ import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.search.SearchScope
 import com.kaiharimoto.mastertool.core.web.WebCodec
 import com.kaiharimoto.mastertool.core.ydk.DeckCodes
+import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.core.ydk.DeckRead
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
@@ -687,8 +688,10 @@ class DeckBuilderState(
         return true
     }
 
+    /** Every copy of [card] out of [section], whatever picture it is in, as [copiesIn] counts them (B762). */
     fun removeAllCopies(card: Card, section: DeckSection) {
-        val remaining = deck[section].filterNot { it == card.id }
+        val gone = canonicalOf(card.id)
+        val remaining = deck[section].filterNot { canonicalOf(it) == gone }
         if (remaining.size == deck[section].size) return
 
         val token = pushUndo(deck)
@@ -806,7 +809,7 @@ class DeckBuilderState(
         groups = stored.groups
         groupSets = stored.sets
         lens = stored.lens
-        goals = stored.goals.pruned(stored.groups)
+        goals = stored.goals.pruned(stored.groups, stored.sets)
         isolatedKey = null
         editingGoal = null
         // A draft is about the cards in front of you. Loading, importing or
@@ -918,7 +921,15 @@ class DeckBuilderState(
         // An ask against a role that no longer exists would read as "at least
         // one of nothing" and report zero forever, with nothing on screen to
         // explain why.
-        goals = goals.pruned(next)
+        goals = goals.pruned(next, groupSets)
+    }
+
+    /** Deletes a group and frees its cards; the note's Undo brings it back, and takes back nothing edited since (B760). */
+    fun deleteGroup(id: String) {
+        val group = groups.byId(id) ?: return
+        updateGroups { it.remove(id) }
+        val token = UndoToken(editSerial)
+        showToast("Deleted ${group.name.ifBlank { "the group" }}. Its cards stay in the deck", undo = { undoIfCurrent(token) })
     }
 
     // ---- the sets of groups ------------------------------------------------
@@ -1372,7 +1383,10 @@ class DeckBuilderState(
                 web(file.content)
                 return@launch
             }
-            adopt(YdkCodec.parse(file.content), file.name.substringBeforeLast('.').ifBlank { "Imported Deck" })
+            val read = YdkCodec.parse(file.content)
+            read.document.deck.tooMany()?.let { return@launch showToast(it) }
+            val refusal = DeckFile.refusal(file.name, read)
+            if (refusal != null) showToast(refusal) else adopt(read, file.name.substringBeforeLast('.').ifBlank { "Imported Deck" })
         }
     }
 
@@ -1394,6 +1408,7 @@ class DeckBuilderState(
         scope.launch {
             val text = read() ?: return@launch
             val found = DeckCodes.read(text, zlib)
+            found?.parsed?.document?.deck?.tooMany()?.let { return@launch showToast(it) }
             if (found == null) {
                 showToast("That code holds no deck.")
             } else {

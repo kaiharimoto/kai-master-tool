@@ -76,6 +76,8 @@ class LoungeHost(
     private val now: () -> Long = { Duels.now() },
     /** A finished duel's record, kept with kai's (kind `lounge`). */
     private val record: (DuelResult) -> Unit = {},
+    /** Something kai alone is told, at this computer. */
+    private val tell: (String) -> Unit = {},
     /** Ai's players, on kai's connection (L5); null while Ai is off on kai's computer. */
     private val ai: () -> LoungeAiPlayers? = { null },
     /** kai's rules for a legal deck (the builder's), or null when nothing is checked. */
@@ -90,6 +92,8 @@ class LoungeHost(
     private val sessions = LinkedHashMap<String, Session>()
     private val seen = HashMap<String, LoungeWire.Seated>()
     private val sentTo = HashMap<String, Int>()
+    /** The last move each member asked for that was answered, on the table they are at. */
+    private val heard = HashMap<String, Int>()
     private val dirty = HashSet<String>()
     private var members: List<KeptMember> = emptyList()
     /** Who has no connection any more, and since when: after [AWAY_MS] they leave, and their place and name are free. */
@@ -166,7 +170,7 @@ class LoungeHost(
         when (w) {
             is LoungeWire.Create -> act(s, LoungeAsk.Create(me, "r${++roomCount}-${(random.nextInt() ushr 8).toString(36)}", w.name))
             is LoungeWire.Enter -> act(s, LoungeAsk.Enter(me, w.room))
-            is LoungeWire.Sit -> act(s, LoungeAsk.Sit(me, w.seat, now()))
+            is LoungeWire.Sit -> act(s, LoungeAsk.Sit(me, w.seat, now(), w.room))
             LoungeWire.Stand -> act(s, LoungeAsk.Stand(me))
             is LoungeWire.Ready -> ready(s, me, w.deck)
             is LoungeWire.Swap -> act(s, w.yes?.let { LoungeAsk.AnswerSwap(me, it) } ?: LoungeAsk.AskSwap(me))
@@ -200,6 +204,8 @@ class LoungeHost(
         val id = known?.id ?: "m" + (random.nextLong() ushr 1).toString(36)
         val token = w.token?.takeIf { known != null } ?: ((random.nextLong() ushr 1).toString(36) + (random.nextLong() ushr 1).toString(36))
         val nick = w.nick.ifBlank { known?.nick.orEmpty() }
+        // A seat whose time ran out this moment is let go before anyone is back in it.
+        change(LoungeAsk.Tick(now()))
         when (val r = LoungeRules.apply(lounge, LoungeAsk.Join(id, nick))) {
             is LoungeResult.No -> { s.send(LoungeWire.Refused(r.why)); return }
             is LoungeResult.Ok -> lounge = r.lounge
@@ -454,13 +460,16 @@ class LoungeHost(
     }
 
     private fun table(s: Session, me: String, w: Wire) {
-        val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "Sit down to play"))); return }
-        val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "No duel is on at this table yet: both players get ready"))); return }
+        // Answered, whichever way: a move refused here can be asked again.
+        val asked = (w as? Wire.Intent)?.seq ?: 0
+        if (asked > 0) heard[me] = asked
+        val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "Sit down to play"))); return }
+        val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "No duel is on at this table yet: both players get ready"))); return }
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
-        if (room.id in aiMoving && w !is Wire.SetWindows) { s.send(LoungeWire.Table(Wire.Refused((w as? Wire.Intent)?.seq ?: 0, "A moment: ${ai()?.name ?: "Ai"} is moving"))); return }
+        if (room.id in aiMoving && w !is Wire.SetWindows) { s.send(LoungeWire.Table(Wire.Refused(asked, "A moment: ${ai()?.name ?: "Ai"} is moving"))); return }
         when (w) {
             is Wire.Intent -> {
-                val made = t.intent(seat, w, now(), Provenance(by = Provenance.GUEST))
+                val made = t.intent(seat, w, now(), Provenance(by = Provenance.GUEST), catalog())
                 made.refused?.let { why -> s.send(LoungeWire.Table(Wire.Refused(w.seq, why))) }
                 tables[room.id] = made.table
             }
@@ -537,7 +546,7 @@ class LoungeHost(
                 }
                 is RoomAiTurn.Next.Cue -> {
                     players.unavailable()?.let { why -> aiStop(roomId, "${players.name} stops here: $why"); return }
-                    aiCue(roomId, next, players, memo)
+                    if (!aiCue(roomId, next, players, memo)) return
                 }
             }
         }
@@ -559,14 +568,22 @@ class LoungeHost(
         return true
     }
 
-    private suspend fun aiCue(roomId: String, cue: RoomAiTurn.Next.Cue, players: LoungeAiPlayers, memo: RoomAiMemo) {
-        val room = lounge.room(roomId) ?: return
-        val start = tables[roomId] ?: return
+    /** One cue; false where Ai cannot go on. */
+    private suspend fun aiCue(roomId: String, cue: RoomAiTurn.Next.Cue, players: LoungeAiPlayers, memo: RoomAiMemo): Boolean {
+        val room = lounge.room(roomId) ?: return false
+        val start = tables[roomId] ?: return false
         val seat = cue.seat
-        val player = aiPlayers.getOrPut(roomId to seat) {
+        val player = aiPlayers[roomId to seat] ?: run {
             val across = room.seats.getOrNull(1 - seat)
             val against = across?.member?.let { lounge.member(it)?.nick }
-            players.player(seat, start.game.header.seats.getOrNull(seat)?.name ?: players.name, room.seats[seat].deckName, against, libraryOf(room, seat), room.aiStrength)
+            runCatching {
+                players.player(seat, start.game.header.seats.getOrNull(seat)?.name ?: players.name, room.seats[seat].deckName, against, libraryOf(room, seat), room.aiStrength)
+            }.getOrElse { e ->
+                val why = "Ai stopped: its connection cannot be used now."
+                if (aiStopped[roomId] != why) tell("Ai could not play in the Lounge: ${e.message ?: e::class.simpleName}")
+                aiStop(roomId, why)
+                return false
+            }.also { aiPlayers[roomId to seat] = it }
         }
         val rules = players.rules
         // What Ai studied of kai's library deck at this seat, and only this seat's: never the other's.
@@ -594,28 +611,17 @@ class LoungeHost(
         table.beginCue(seat, cue.kind)
         val from = start.game.cursor
         val text = MatchPrompt.cue(table, seat, cue.kind, ++aiCues, memo.read[seat])
-        val spent = { player.spentInCue.let { it.read + it.output } }
-        var came: CueResult? = null
-        try {
-            came = withTimeoutOrNull(rules.cueMillis) { player.cue(text, tools) }
-        } finally {
-            // However it ended, its time run out or its duel let go of: every request answered counts against the day.
-            players.spent(came?.tokens ?: spent())
-        }
-        val result = came ?: CueResult(spent(), "no answer in ${rules.cueMillis / 1000} s")
+        val came = withTimeoutOrNull(rules.cueMillis) { player.cue(text, tools) }
+        val result = came?.let { it.copy(failed = it.failed?.let(LoungeMeter::whyNot)) }
+            // What it spent before its time ran out is its own to count.
+            ?: player.spentInCue.let { CueResult(it.read + it.output, "no answer in ${rules.cueMillis / 1000} s") }
         table.endCue()
-        val now = tables[roomId] ?: return
-        val after = RoomAiTurn.after(start.game, now.game, RoomAiTurn.Cued(seat, cue.kind, table.movesSince(from, seat), if (came == null) result.failed else came.failed?.let(::whyNot), result.tokens), memo, rules)
+        val now = tables[roomId] ?: return false
+        val after = RoomAiTurn.after(start.game, now.game, RoomAiTurn.Cued(seat, cue.kind, table.movesSince(from, seat), result.failed, result.tokens), memo, rules)
         aiMemo[roomId] = after.memo
         after.table?.let { aiTable(roomId, it) }
+        return true
     }
-
-    /**
-     * Why a session gave no answer, as a room is told it: one of a few reasons of the app's own, never the provider's words,
-     * which are in the traces.
-     */
-    private fun whyNot(failed: String): String =
-        if (failed.trimEnd('.').equals(SILENT, ignoreCase = true)) SILENT else "the provider could not answer"
 
     /** Ai stops at [roomId], saying [why] in its log once. */
     private fun aiStop(roomId: String, why: String) {
@@ -625,6 +631,8 @@ class LoungeHost(
             t.game.act(listOf(DuelAction.Note(why)), null, now(), by = Provenance(Provenance.TABLE)).takeIf { it.ok }?.let { tables[roomId] = t.copy(game = it.game) }
             dirty += roomId
         }
+        // Told at once. The room's loop, which this is said from, is still going, so nothing begins it again.
+        push()
     }
 
     /** Ai let go at [roomId]: its loop, its players, what it remembered. */
@@ -663,7 +671,10 @@ class LoungeHost(
         sendTalk(room.id)
         scope.launch {
             val answer = runCatching {
-                val talker = talkers.getOrPut(key) { players.talker(room.name, if (to != null) m.nick else null, room.aiStrength) }
+                val talker = talkers[key] ?: runCatching { players.talker(room.name, if (to != null) m.nick else null, room.aiStrength) }.getOrElse { e ->
+                    tell("Ai could not answer in the Lounge: ${e.message ?: e::class.simpleName}")
+                    return@runCatching "(No answer: its connection cannot be used now.)"
+                }.also { talkers[key] = it }
                 val sight = if (to != null && seat != null) seat else Viewer.PUBLIC
                 val cue = LoungeTalk.cue(m.nick, text, tables[room.id]?.game, sight, catalog())
                 val duel = tables[room.id]?.game?.header?.id
@@ -672,15 +683,9 @@ class LoungeHost(
                     val holds = to != null && lounge.room(room.id)?.seated(to) == seat && tables[room.id]?.game?.header?.id == duel
                     talkTool(room.id, if (holds) sight else Viewer.PUBLIC, players, call)
                 }
-                var came: Pair<String?, CueResult>? = null
-                try {
-                    came = withTimeoutOrNull(players.rules.cueMillis) { talker.ask(cue, tools) { words -> stream(key, words) } }
-                } finally {
-                    // As a seat's cue does: every request answered counts, however the question ended.
-                    players.spent(came?.second?.tokens ?: talker.spentInAsk)
-                }
-                val (reply, result) = came ?: (null to CueResult(failed = "no answer in time"))
-                reply?.trim()?.takeIf { it.isNotEmpty() } ?: "(No answer: ${if (came == null) result.failed else result.failed?.let(::whyNot) ?: "it said nothing"}.)"
+                val came = withTimeoutOrNull(players.rules.cueMillis) { talker.ask(cue, tools) { words -> stream(key, words) } }
+                val why = if (came == null) "no answer in time" else came.second.failed?.let(LoungeMeter::whyNot) ?: "it said nothing"
+                came?.first?.trim()?.takeIf { it.isNotEmpty() } ?: "(No answer: $why.)"
             }.getOrElse { e -> if (e is CancellationException) throw e else "(No answer: something went wrong.)" }
             answering -= key
             streams.remove(key)
@@ -775,6 +780,7 @@ class LoungeHost(
                 // What was said here lately, so no one walks into a silent room.
                 s.send(LoungeWire.Chat(room?.id, chats[room?.id.orEmpty()]?.toList().orEmpty()))
                 sentTo.remove(m.id)
+                heard.remove(m.id)
                 room?.id?.let { dirty += it }
             }
         }
@@ -788,7 +794,7 @@ class LoungeHost(
             lounge.members.filter { it.room == roomId && it.online }.forEach { m ->
                 val s = sessions[m.id] ?: return@forEach
                 val viewer = room.seated(m.id)?.let { Viewer.Seat(it) } ?: Viewer.Watcher(room.publicOnly)
-                s.send(LoungeWire.Table(t.update(viewer, sentTo[m.id] ?: 0, catalog())))
+                s.send(LoungeWire.Table(t.update(viewer, sentTo[m.id] ?: 0, catalog()).copy(heard = heard[m.id] ?: 0)))
                 sentTo[m.id] = t.game.cursor
             }
         }
@@ -893,7 +899,6 @@ class LoungeHost(
         const val CHAT_KEEP = 60
         /** The least time between two sends of an answer being written: four a second. */
         const val STREAM_MS = 250L
-        const val SILENT = "the model stopped without an answer"
         /** Who the table's own lines in a room are from. */
         const val TABLE = "table"
         private val json = Json { ignoreUnknownKeys = true }

@@ -70,7 +70,8 @@ impl Crews {
     fn carry_on(&self, session: &AiSession, how: Answered) -> Option<String> {
         let (app, conversation) = (&self.0.app, session.id.as_str());
         let Some(crew) = self.budgeted(conversation) else { return Some(core::DONE.to_string()) };
-        if app.panel_is(conversation) == Panel::Elsewhere {
+        // One refused as it began is over before the window has said that its conversation is the panel's: it ended in its error.
+        if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
         let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();
@@ -118,6 +119,14 @@ impl Crews {
         }
     }
 
+    /// Whether a conversation stands in the middle of an answer: its last turn is words or results nobody answered yet, or calls
+    /// nobody ran. None for one that is not kept.
+    pub(super) fn root_cut_off(&self, conversation: &str) -> Option<bool> {
+        let session = self.0.app.session(conversation)?;
+        let last = session.turns.last()?;
+        Some(last.role != Role::Assistant || !last.tool_uses().is_empty())
+    }
+
     /// `resumeRoot(conversation)`: a crew taken up again after the app closed under it: its root's own answer was cut off too.
     /// Cued to carry on when its profile goes on by itself and its conversation is the panel's and idle; else Claude is told,
     /// and it waits for the conversation to be opened.
@@ -126,9 +135,7 @@ impl Crews {
         if !self.profile_of(conversation).is_some_and(|profile| profile.sanitised().resume) {
             return;
         }
-        let Some(last) = app.session(conversation).and_then(|session| session.turns.last().cloned()) else { return };
-        // Cut off in the middle of an answer: the last turn is words or results nobody answered yet.
-        if last.role == Role::Assistant && last.tool_uses().is_empty() {
+        if self.root_cut_off(conversation) != Some(true) {
             return;
         }
         if app.panel_is(conversation) != Panel::Idle {

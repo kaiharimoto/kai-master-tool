@@ -60,7 +60,7 @@ fn ask_of(a: &Value) -> LoungeAsk {
         "leave" => LoungeAsk::Leave { id: w(1) },
         "create" => LoungeAsk::Create { by: w(1), room_id: w(2), name: w(3) },
         "enter" => LoungeAsk::Enter { by: w(1), room: maybe(&a[2]) },
-        "sit" => LoungeAsk::Sit { by: w(1), seat: small(&a[2]), now: whole(&a[3]) },
+        "sit" => LoungeAsk::Sit { by: w(1), seat: small(&a[2]), now: whole(&a[3]), room: maybe(&a[4]) },
         "stand" => LoungeAsk::Stand { by: w(1) },
         "ready" => LoungeAsk::Ready { by: w(1), deck: w(2), deck_name: w(3) },
         "ask-swap" => LoungeAsk::AskSwap { by: w(1) },
@@ -100,14 +100,18 @@ fn asks(input: &Value) -> Value {
                 json!(if all { t } else { short(&t) })
             }
         };
-        let room = |r: &Room| format!("{}:{}:{}:{}", r.id, r.can_start(), r.siding(), said(r.seated("m1")));
+        let room = |r: &Room| {
+            let open = said(r.open("m1"));
+            format!("{}:{}:{}:{}:{}:{open}", r.id, r.can_start(), r.siding(), said(r.seated("m1")), r.barred("m1"))
+        };
         let rooms: Vec<String> = l.rooms.iter().map(room).collect();
         let seat = |m: &str| said(l.seat_of(m).map(|(r, i)| format!("{}/{i}", r.id)));
         let seats = ["host", "m1", "m2", "m3"].map(seat);
         let nick = said(l.member("m2").map(|m| m.nick.clone()));
         let none = said(l.room(None).map(|r| r.id.clone()));
         let named = said(l.room(Some("r1")).map(|r| r.name.clone()));
-        json!([answer, format!("{} {} {nick} {none} {named}", rooms.join(" "), seats.join(" "))])
+        let leaving = said(l.room(Some("r1")).and_then(|r| r.leaving("m1")));
+        json!([answer, format!("{} {} {nick} {none} {named} {leaving}", rooms.join(" "), seats.join(" "))])
     };
     list(input, "asks").iter().map(one).collect()
 }
@@ -358,7 +362,7 @@ fn session(input: &Value) -> Result<Value, Thrown> {
                 let w = duel_wire::decode(step[2].as_str().expect("a message")).expect("an intent");
                 let Wire::Intent(w) = w else { panic!("no intent") };
                 let person = Provenance { eyes: Some("both".to_string()), ..Provenance::default() };
-                t.intent(seat, &w, 50 + k, &if k % 3 == 0 { ai(Some(seat)) } else { person })?
+                t.intent(seat, &w, 50 + k, &if k % 3 == 0 { ai(Some(seat)) } else { person }, None)?
             }
             "windows" => fine(t.set_windows(seat, step[2].as_str().expect("a setting"))),
             "ask" => fine(t.ask_take_back(seat)),

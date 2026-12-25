@@ -291,6 +291,13 @@ fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
     root.write(name, data)
 }
 
+/// Whether `name` cannot be put back for what is here: a file stands where a folder of it would, or a folder where it would.
+/// One such entry never stops the rest from coming back.
+fn in_the_way(root: &DataRoot, name: &str) -> bool {
+    let is = |path: &str, dir: bool| root.file_path(path).is_ok_and(|at| if dir { at.is_dir() } else { at.is_file() });
+    is(name, true) || name.match_indices('/').any(|(at, _)| is(&name[..at], false))
+}
+
 /// `BackupCenter.restore`, after the "Before restoring" backup the caller makes with [`write`]: every entry put back
 /// by its name at `now`, nothing made since deleted. For a folder nobody has open: an app that holds the settings documents
 /// itself puts back [`restore_work`] away from its window, and [`restore_settings`] on it.
@@ -319,6 +326,9 @@ pub fn restore_work(
     put_logs(root, backup, now, &mut done)?;
     for (name, data) in backup.entries() {
         match paths::route(name) {
+            paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign if in_the_way(root, name) => {
+                done.left.push((name.to_string(), "something else of its name is here".to_string()));
+            }
             paths::Route::Deck => match text(data).and_then(backup::deck) {
                 Some(deck) if save_deck(connection, &deck, now)? => done.decks += 1,
                 Some(_) => {
@@ -353,9 +363,17 @@ fn put_logs(root: &DataRoot, backup: &Backup, now: i64, done: &mut Restored) -> 
     let campaigns = |name: &str| paths::route(name) == paths::Route::AiCampaign;
     for (name, data) in backup.entries().filter(|(name, _)| campaigns(name)) {
         let own = log_of(name).is_some();
+        // A folder beside the campaigns, as a deck's gates have, is none.
+        if !own && !name.ends_with("/campaign.json") {
+            continue;
+        }
         let Some(id) = name.split('/').nth(2) else { continue };
         let log = format!("ai/{}/{id}/log.jsonl", swarm_paths::ROOT);
         if !own && (backup.get(&log).is_some() || root.read(&log).is_ok()) {
+            continue;
+        }
+        // It is said where the rest are put back.
+        if in_the_way(root, &log) {
             continue;
         }
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
@@ -734,6 +752,9 @@ mod tests {
             ("ai/swarm/c1/gates.jsonl", "{\"n\":2}\n"),
             ("ai/swarm/c1/log.jsonl", log.as_str()),
             ("ai/swarm/c2/campaign.json", "{\"id\":\"c2\"}"),
+            // No campaign: what its gates said of a deck, and what the person kept by hand.
+            ("ai/swarm/gates-d1/gates.jsonl", "{\"n\":3}\n"),
+            ("ai/swarm/hand-d1/journal.jsonl", "{\"n\":4}\n"),
         ];
         for (name, text) in kept.iter().chain(&[("ai/swarm/c1/drafts/d.json", "{}"), ("ai/swarm/desk-id", "desk-1")]) {
             put(&from_root, name, text.as_bytes()).expect("written");
@@ -760,6 +781,45 @@ mod tests {
             assert_eq!(campaign_log::fold(&all, &|_| String::new()).state, campaign::PAUSED, "{id}");
         }
         assert!(to_root.read("ai/swarm/c1/drafts/d.json").is_err() && to_root.read("ai/swarm/desk-id").is_err());
+        for none in ["gates-d1", "hand-d1"] {
+            assert!(
+                to_root.read(&format!("ai/swarm/{none}/log.jsonl")).is_err(),
+                "{none} is no campaign, and has no log"
+            );
+        }
+    }
+
+    #[test]
+    fn a_log_here_is_kept_when_the_backup_has_the_campaign_without_one() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let here = campaign_log::paused("", 5, "the person's own").expect("a line");
+        put(&root, "ai/swarm/c1/log.jsonl", here.as_bytes()).expect("written");
+        let bytes = zipped(&[("ai/swarm/c1/campaign.json", b"{}"), ("manifest.json", br#"{"format":1}"#)]);
+        restore(&connection, &root, &read(&bytes).expect("one"), 900).expect("restored");
+        assert_eq!(root.read("ai/swarm/c1/log.jsonl").expect("its log"), here.as_bytes());
+    }
+
+    /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.
+    #[test]
+    fn a_campaign_waits_already_when_the_restore_stops_at_its_first_file() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let begun = campaign_log::line(&campaign_log::entry(1, 5, campaign_log::kinds::RESUMED, "")).expect("a line");
+        // No system takes a name this long, so the disk refuses the first file that is put back.
+        let first = format!("ai/decks/{}.md", "d".repeat(300));
+        let entries: [(&str, &[u8]); 4] = [
+            (&first, b"what Ai kept"),
+            ("ai/swarm/c1/campaign.json", b"{}"),
+            ("ai/swarm/c1/log.jsonl", begun.as_bytes()),
+            ("manifest.json", br#"{"format":1}"#),
+        ];
+        let stopped = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 900);
+        assert!(matches!(stopped, Err(RestoreError::Wall(_))), "the restore stops there");
+        assert!(root.read("ai/swarm/c1/campaign.json").is_err(), "nothing after it was put back");
+        let log = root.read("ai/swarm/c1/log.jsonl").expect("its log is down");
+        let all = campaign_log::read(Some(&String::from_utf8_lossy(&log)));
+        assert_eq!(campaign_log::fold(&all, &|_| String::new()).state, campaign::PAUSED);
     }
 
     /// Every file under `dir`, by its path from there.

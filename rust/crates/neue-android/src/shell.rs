@@ -5,7 +5,6 @@
 //! with Skia on GLES when something drawn changed, and saves a changed deck as the activity leaves the screen, as
 //! Kotlin's `MainActivity.onStop` does.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -17,12 +16,13 @@ use android_activity::input::{
     Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction,
     TextInputState, TextSpan, ToolType,
 };
+use android_activity::ndk::configuration::{Keyboard, KeysHidden};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
-use neue_core::model::deck::DeckSection;
 use neue_core::motion::lean_pose::LeanPose;
 use neue_devices::sound::SystemSpeaker;
 use neue_host::companion::Matches;
+use neue_host::waiting::{self, LOOKS, SHOWN_AFTER};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
@@ -37,6 +37,7 @@ use neue_pages::{backups, effects, start, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 use neue_store::start::Began;
+use neue_store::watch::{Far, Watch};
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -56,8 +57,9 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
+use crate::turns::Turns;
 use crate::work::{System, Work};
-use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
+use crate::{crashes, keys, named, platform, remote_keys, takes, text, voice, ways};
 
 /// The version it was packaged as (`build.gradle.kts`), which an update is held against; the workspace's own where it was not.
 const VERSION: &str = match option_env!("NEUE_VERSION") {
@@ -70,7 +72,10 @@ const SEED: &str = "seed";
 /// How the sensors are asked for the light on the cards alone (`Tilt.java`).
 const LIGHT: &str = "light";
 
-/// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
+/// How long the loop sleeps at most with nothing owed. Whatever Java or a thread has to say wakes it, as it does a desk's.
+const NAP: Duration = Duration::from_mins(1);
+
+/// The same before there is a window, where a thread's end is asked after.
 const IDLE: Duration = Duration::from_secs(1);
 
 /// The most characters a layout's line holds: well under where the device's log cuts a line.
@@ -166,6 +171,7 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
     reader: Reader,
@@ -189,7 +195,6 @@ pub fn run(app: &AndroidApp) {
         say(START, "a crash from last time waits to be shown: the builder does not start");
         return;
     }
-    let Some(Opened { root, began, waited }) = opened(app) else { return };
     let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
@@ -197,6 +202,7 @@ pub fn run(app: &AndroidApp) {
             return;
         }
     };
+    let Some(Opened { root, began, mut waited }) = opened(app, &fonts) else { return };
     let loaded = builder::own(root.as_deref());
     if let Some(said) = &loaded.said {
         say(START, said);
@@ -235,8 +241,8 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
-    given(&mut host, root.as_ref());
     backups::began(&mut host.app, &began);
+    given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
@@ -245,7 +251,7 @@ pub fn run(app: &AndroidApp) {
         host,
         root,
         asks,
-        gl: None,
+        gl: waited.gl.take(),
         target: None,
         surfaces: 0,
         frames: 0,
@@ -257,6 +263,7 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
         keyboard: -1,
@@ -269,7 +276,19 @@ pub fn run(app: &AndroidApp) {
     app.enable_motion_axis(Axis::Vscroll);
     shell.caught_up(&waited);
     while !shell.gone {
-        let timeout = shell.next_look();
+        // What waits is heard before the time that went by is acted on, with no frame drawn between: after a slow one the second tap
+        // of a double-tap is here already, and a tick first would open the card for the first alone.
+        let mut heard = false;
+        app.poll_events(Some(Duration::ZERO), |event| {
+            heard |= !matches!(event, PollEvent::Timeout);
+            shell.event(event);
+        });
+        if shell.gone {
+            break;
+        }
+        // What was heard is answered at once, and not after a sleep.
+        let next = shell.next_look();
+        let timeout = if heard { Duration::ZERO } else { next };
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
@@ -278,7 +297,7 @@ pub fn run(app: &AndroidApp) {
 }
 
 /// What the system said while the data was being kept, as it stood at the end.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Waited {
     /// There is a window to draw in.
     window: bool,
@@ -286,6 +305,8 @@ struct Waited {
     focused: bool,
     /// The activity is in sight.
     in_sight: bool,
+    /// What the page over a long copy was drawn with, which the app goes on with.
+    gl: Option<Gl>,
 }
 
 /// The app does not open over data that could not be: with nothing in it, it would look like every deck lost. The person is told
@@ -310,7 +331,7 @@ struct Opened {
 
 /// The app's own folder, opened, and what the Kotlin app left there kept before a byte of it is written. What cannot be kept is not
 /// opened: the window says why, and that nothing done in it is kept. None where the activity went meanwhile.
-fn opened(app: &AndroidApp) -> Option<Opened> {
+fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     let files = app.internal_data_path();
     // Inside the app's own files: checked by the data wall's Android rules.
     let root = match &files {
@@ -329,7 +350,7 @@ fn opened(app: &AndroidApp) -> Option<Opened> {
     let mut waited = Waited::default();
     let mut began = Began::AsEver;
     let root = match root {
-        Ok(root) => kept_first(app, &root, &mut waited)?.map(|did| {
+        Ok(root) => kept_first(app, &root, fonts, &mut waited)?.map(|did| {
             began = did;
             Arc::new(root)
         }),
@@ -351,25 +372,31 @@ fn opened(app: &AndroidApp) -> Option<Opened> {
 /// The first start's work on a folder taken over, done once in the life of a process and tried again until it is
 /// ([`neue_store::start::begin_once`]): an activity made anew finds the data open, or is told again why it is not. The copy can take
 /// longer than Android lets an app say nothing, so it is made on a thread of its own, and what the system says meanwhile is heard here
-/// and kept in `waited`. None where the activity went, which is said once the data is kept.
-fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<Result<Began, String>> {
+/// and kept in `waited`. One that takes longer than a moment has a page ([`Copying`]). None where the activity went, which is said once
+/// the data is kept.
+fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Waited) -> Option<Result<Began, String>> {
     static DONE: Mutex<bool> = Mutex::new(false);
     if !root.taken() {
         return Some(Ok(Began::AsEver));
     }
     let mut gone = false;
     let (tell, ended) = mpsc::channel();
-    let kept = root.clone();
+    let (kept, watch) = (root.clone(), Watch::default());
+    let mut page = Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None };
     let run = move || {
         // The activity may be gone; the data is kept all the same.
-        let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE).map_err(|why| why.to_string()));
+        let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE, &watch).map_err(|why| why.to_string()));
         platform::wake();
     };
     if let Err(why) = std::thread::Builder::new().name("the first start".into()).spawn(run) {
         return Some(Err(why.to_string()));
     }
     loop {
-        match ended.try_recv() {
+        let came = ended.try_recv();
+        if !matches!(came, Err(mpsc::TryRecvError::Empty)) {
+            page.ends(waited);
+        }
+        match came {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
                 return (!gone).then_some(began);
@@ -379,11 +406,15 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<
             }
             Err(mpsc::TryRecvError::Empty) => {}
         }
-        app.poll_events(Some(IDLE), |event| {
+        page.shows(app, waited);
+        app.poll_events(Some(LOOKS), |event| {
             let PollEvent::Main(main) = event else { return };
             match main {
                 MainEvent::InitWindow { .. } => waited.window = true,
-                MainEvent::TerminateWindow { .. } => waited.window = false,
+                MainEvent::TerminateWindow { .. } => {
+                    waited.window = false;
+                    page.ends(waited);
+                }
                 MainEvent::GainedFocus => waited.focused = true,
                 MainEvent::LostFocus => waited.focused = false,
                 MainEvent::Start => waited.in_sight = true,
@@ -392,6 +423,71 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<
                 _ => {}
             }
         });
+    }
+}
+
+/// How far the copy was, the window's size and its insets, as its page was drawn.
+type Drew = (Far, (i32, i32), (i32, i32, i32, i32));
+
+/// The page over a copy that takes longer than a moment ([`neue_host::waiting`]), in the activity's own window.
+struct Copying<'a> {
+    fonts: &'a Fonts,
+    watch: Watch,
+    since: Instant,
+    target: Option<Target>,
+    drawn: Option<Drew>,
+}
+
+impl Copying<'_> {
+    /// Drawn where there is a window and it says something else than it did. What cannot be drawn is said in the log, and the copy
+    /// goes on.
+    fn shows(&mut self, app: &AndroidApp, waited: &mut Waited) {
+        if !waited.window || self.since.elapsed() < SHOWN_AFTER {
+            return;
+        }
+        if let Err(why) = self.draws(app, waited) {
+            say(SURFACE, &format!("the page over the copy was not drawn: {why}"));
+            self.ends(waited);
+            // Tried again in a while, not at each look.
+            self.since = Instant::now();
+        }
+    }
+
+    fn draws(&mut self, app: &AndroidApp, waited: &mut Waited) -> Result<(), String> {
+        if self.target.is_none() {
+            let window = app.native_window().ok_or("there is no window")?;
+            let target = if let Some(gl) = waited.gl.as_mut() {
+                gl.target(window)?
+            } else {
+                let (gl, target) = Gl::new(window)?;
+                waited.gl = Some(gl);
+                target
+            };
+            say(START, "the copy takes a while: its page is shown");
+            self.target = Some(target);
+            self.drawn = None;
+        }
+        let (Some(gl), Some(target)) = (waited.gl.as_mut(), self.target.as_mut()) else { return Ok(()) };
+        gl.resize(target)?;
+        let now = (self.watch.far(), target.size, insets());
+        if self.drawn == Some(now) {
+            return Ok(());
+        }
+        let density = app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0);
+        let words = waiting::words(now.0, false);
+        waiting::paint(target.skia.canvas(), self.fonts, (target.size, density), now.2, &words);
+        gl.present(target)?;
+        self.drawn = Some(now);
+        Ok(())
+    }
+
+    /// Its surface let go, before the window goes or the app takes it.
+    fn ends(&mut self, waited: &mut Waited) {
+        if let (Some(gl), Some(target)) = (waited.gl.as_mut(), self.target.take())
+            && let Err(why) = gl.end(target)
+        {
+            say(SURFACE, &format!("the page over the copy did not end: {why}"));
+        }
     }
 }
 
@@ -443,6 +539,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
         let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
+        if neue_pages::saved_keys::looked_at(&mut host.app, &secrets) {
+            say(START, "the saved keys cannot be read: nothing is written over them");
+        }
         if let Some(said) = neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone()) {
             say(START, &said);
         }
@@ -485,6 +584,12 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
 
 /// The system's text size and the device's name, and whether its animations were removed, once Java said them.
 fn named(host: &mut Host) {
+    if let Some(form) = handed::form() {
+        host.set_device(form);
+    }
+    if handed::take_network() {
+        host.network_back();
+    }
     if let Some(still) = handed::take_still() {
         host.keep_still(still);
     }
@@ -552,13 +657,14 @@ impl Shell {
     /// How long the loop may sleep: until a hold or a save is owed, else a while.
     fn next_look(&mut self) -> Duration {
         let wake = self.host.tick();
+        handed::MISSES.store(self.host.misses_pictures(), Ordering::SeqCst);
         if self.host.take_redraw() {
             self.owed = true;
         }
         if self.owed && self.target.is_some() {
             return Duration::ZERO;
         }
-        wake.map_or(IDLE, |at| at.saturating_duration_since(Instant::now()).min(IDLE))
+        wake.map_or(NAP, |at| at.saturating_duration_since(Instant::now()).min(NAP))
     }
 
     fn event(&mut self, event: PollEvent<'_>) {
@@ -609,7 +715,7 @@ impl Shell {
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
-            MainEvent::LowMemory => say(LIFE, "memory is low"),
+            // Among them that memory is low: how low is its level's to say ([`Shell::short_of_memory`]).
             _ => {}
         }
     }
@@ -617,6 +723,8 @@ impl Shell {
     /// What came before there was a shell to hear it ([`Waited`]).
     fn caught_up(&mut self, waited: &Waited) {
         if waited.in_sight {
+            // An answer told of by a process the system has ended since is seen now.
+            self.work.sight(true);
             neue_pages::present::takes::in_sight(&mut self.host.app);
         }
         if waited.focused {
@@ -742,6 +850,12 @@ impl Shell {
     fn measure(&mut self) -> Option<(i32, i32)> {
         let size = self.target.as_ref()?.size;
         self.density = self.app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0);
+        // `hasHardwareKeyboard`: one with letters, and not folded away.
+        let (kind, folded) = (self.app.config().keyboard(), self.app.config().keys_hidden());
+        let keyboard = kind == Keyboard::Qwerty && folded == KeysHidden::No;
+        if std::mem::replace(&mut self.host.app.keyboard, keyboard) != keyboard {
+            self.host.invalidate();
+        }
         let (left, top, right, bottom) = insets();
         let (width, height) = ((size.0 - left - right).max(1), (size.1 - top - bottom).max(1));
         // `FormFactor` from the window as Kotlin reads it, in dp: a touch screen.
@@ -1079,8 +1193,11 @@ impl Shell {
         if self.target.is_some() && self.host.window().is_some() {
             let (look, _) = self.host.app.look();
             let look = self.host.companion.as_ref().map_or(look, |open| open.look(look));
-            let screen =
-                Screen { way: self.host.orientation(), paper: look == Look::Light, on: self.host.keeps_screen_on() };
+            let screen = Screen {
+                way: self.turns.way(self.host.turn_asked(), self.host.orientation()),
+                paper: look == Look::Light,
+                on: self.host.keeps_screen_on(),
+            };
             if self.screen != Some(screen) {
                 self.screen = Some(screen);
                 say(SCREEN, &format!("asked for: {}", screen.words()));
@@ -1141,6 +1258,7 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        self.short_of_memory();
         self.follow_companion();
         self.work.follow(&mut self.host.app);
         self.follow_keys();
@@ -1167,6 +1285,19 @@ impl Shell {
         }
     }
 
+    /// Android wants memory back: what is kept only to be quicker is let go of.
+    fn short_of_memory(&mut self) {
+        let Some(short) = handed::take_short() else { return };
+        let resident = || neue_host::health::Memory::read_proc().resident.unwrap_or_default();
+        let before = resident();
+        self.host.short_of_memory(short == crate::short::Short::Some);
+        // The context is current while there is a surface; without one it holds nothing by now ([`Gl::end`]).
+        if let (Some(gl), Some(_)) = (self.gl.as_mut(), self.target.as_ref()) {
+            gl.skia.free_gpu_resources();
+        }
+        say(LIFE, &format!("memory is low: {short:?} let go of, {before} MB, now {} MB", resident()));
+    }
+
     /// `TalkBack` come or gone, and what it asked done.
     fn follow_reader(&mut self) {
         match self.reader.follow(&self.app) {
@@ -1188,6 +1319,7 @@ impl Shell {
         for found in fetch::take() {
             match found {
                 Found::Picture(passcode, image) => self.host.picture(passcode, image),
+                Found::Missed(passcode) => self.host.picture_missed(passcode),
                 Found::Step(step) => self.host.pool_step(&step),
                 Found::Checked(check) => self.host.pool_checked(check),
                 Found::Asked(job) => {
@@ -1306,66 +1438,18 @@ impl Shell {
             return;
         }
         let Some(laid) = self.host.laid() else { return };
-        let page = &laid.placed;
-        let mut names: BTreeSet<String> = BTreeSet::new();
-        let mut parts = Vec::new();
-        for prefix in [
-            "field:",
-            "dock:",
-            "action:",
-            "ai:",
-            "menu:",
-            "pool",
-            "wheel:",
-            "pane:",
-            "card:",
-            "c:",
-            "s:",
-            "shell:",
-            "prep:",
-            "place:",
-            "present:",
-            "presentnew:",
-        ] {
-            let pressed = page.presses().into_iter().filter(|(press, _)| press.name.starts_with(prefix));
-            let pressed = pressed.map(|(press, r)| (press.name.clone(), r));
-            for (name, r) in page.targets(prefix).into_iter().chain(pressed) {
-                if names.insert(name.clone()) {
-                    parts.push(format!(
-                        "{name}={},{},{},{}",
-                        r[0] as i32 + left,
-                        r[1] as i32 + top,
-                        r[2] as i32 + left,
-                        r[3] as i32 + top
-                    ));
-                }
-            }
-        }
-        let answer = neue_pages::ai::notice::last_answer(&self.host.app).and_then(|line| spoken::answer(page, &line));
-        parts.extend(spoken::on(page).into_iter().chain(answer).map(|(name, r)| {
-            let [l, t, r, b] = r.map(|at| at as i32);
-            format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top)
-        }));
-        // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
-        let state = &self.host.app.builder;
-        let (results, _) = state.results();
-        let mut addable: Vec<usize> = page
-            .targets("card:pool:")
+        let size = laid.size;
+        let parts: Vec<String> = named::on(&self.host)
             .into_iter()
-            .filter_map(|(name, _)| name.strip_prefix("card:pool:")?.parse::<usize>().ok())
-            .filter(|row| {
-                results
-                    .get(*row)
-                    .is_some_and(|card| card.required_section() == DeckSection::Main && state.remaining(card) > 0)
-            })
+            .map(|(name, [l, t, r, b])| format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top))
             .collect();
-        addable.sort_unstable();
-        let addable: Vec<String> = addable.iter().map(ToString::to_string).collect();
+        let state = &self.host.app.builder;
+        let addable: Vec<String> = named::addable(&self.host).iter().map(ToString::to_string).collect();
         let ends = format!(
             "form {} page {}x{} at {},{}; keyboard {}; addable={}",
             state.form.name(),
-            laid.size.0,
-            laid.size.1,
+            size.0,
+            size.1,
             left,
             top,
             self.host.app.ime,

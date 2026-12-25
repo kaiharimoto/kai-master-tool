@@ -6,33 +6,39 @@
 //! is; its numbers and its moments are left out.
 #![allow(clippy::disallowed_types)] // The server is the test's own.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_ai::crews::agent::CrewRun;
+use neue_ai::crews::asked::Studied;
 use neue_ai::talks::Talks;
 use neue_core::ai::asked::Asked;
-use neue_core::ai::chat::Usage;
+use neue_core::ai::chat::{MODE_STUDY, MODE_WRITE, Usage};
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_log::{self, ALIVE, CrewEntry};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::study_claims;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
+use neue_net::live::Stop;
 use neue_pages::ai::AiState;
 use neue_pages::ai::crews::Engine;
+use neue_pages::ai::hands;
 use neue_pages::ai::setup::secret_name;
 use neue_pages::desk::{Button, Input};
 use neue_pages::library::{self, day};
+use neue_pages::shootout::Shootouts;
 use neue_profile::{DataRoot, Scratch};
 use neue_store::decks::{self, StoredDeck};
 use neue_store::secrets::Secrets;
@@ -71,18 +77,23 @@ struct Scene {
     /// What each model was asked, by its rule's name.
     asked: Mutex<BTreeMap<String, Vec<Value>>>,
     crew: Mutex<String>,
+    /// The conversations begun beside the crew's, in their order: their ids have none.
+    beside: Mutex<Vec<String>>,
     cut: AtomicBool,
     over: AtomicBool,
 }
 
 impl Scene {
     fn text(&self, raw: &str) -> Value {
+        said::plain(&mut said::Same::new(day(library::now()), Vec::new()), &Value::String(self.named(raw)))
+    }
+
+    /// The conversations' own ids said the same whenever this runs.
+    fn named(&self, raw: &str) -> String {
         let crew = self.crew.lock().unwrap().clone();
         let raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
-        // The day of the week it is told: another tomorrow.
-        let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-        let raw = days.iter().fold(raw, |raw, day| raw.replace(&format!("({day})"), "(<weekday>)"));
-        said::plain(&mut said::Same::new(day(library::now()), Vec::new()), &Value::String(raw))
+        let beside = self.beside.lock().unwrap();
+        beside.iter().zip(1..).fold(raw, |raw, (id, n)| raw.replace(id, &format!("<beside {n}>")))
     }
 
     fn plain(&self, value: &Value) -> Value {
@@ -235,6 +246,14 @@ struct Room {
     scene: Arc<Scene>,
     questions: Vec<Value>,
     rows: HashSet<String>,
+    /// What the person starts beside the crew, the next first, and what stood in the panel as each began.
+    beside: VecDeque<Value>,
+    stood: Arc<Mutex<Vec<Value>>>,
+    due_at: Option<Instant>,
+    /// The course's studies that go on.
+    courses: Arc<AtomicUsize>,
+    /// The deck is chosen on Shootout's page, and read once it stands there.
+    reads: bool,
 }
 
 impl Room {
@@ -242,7 +261,8 @@ impl Room {
         let folder = again.is_none().then(|| DataRoot::scratch().expect("a folder"));
         let root = again.or(folder.as_ref().map(Scratch::root)).expect("a folder").clone();
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
-        host.set_window(1400, 900, 1.0);
+        // Tall enough that a whole dialog is there to be pressed.
+        host.set_window(1400, 2400, 1.0);
         let priced = scene.given["priced"] == true;
         let (provider, model) = if priced { ("openai", PRICED) } else { ("custom", "made-up") };
         let connection =
@@ -254,6 +274,7 @@ impl Room {
             s.ai.enabled = true;
             s.ai.panel_open = true;
             s.ai.fact_check = false;
+            s.ai.study_as_crew = scene.given["crews"] == true;
             s.ai.active = Some(connection.id.clone());
             s.ai.connections = vec![connection];
         });
@@ -273,7 +294,100 @@ impl Room {
             runs.crews().bound(CrewBounds { stall_ms, ..CrewBounds::default() });
         }
         let scene = Arc::clone(scene);
-        Room { host, runs, root, _folder: folder, scene, questions: Vec::new(), rows: HashSet::new() }
+        let beside = list(&scene.given, "beside").iter().cloned().collect();
+        Room {
+            host,
+            runs,
+            root,
+            _folder: folder,
+            scene,
+            questions: Vec::new(),
+            rows: HashSet::new(),
+            beside,
+            stood: Arc::default(),
+            due_at: None,
+            courses: Arc::default(),
+            reads: false,
+        }
+    }
+
+    /// What is next beside the crew begun, once it is due.
+    fn starts(&mut self) {
+        let Some(next) = self.beside.front().cloned() else { return };
+        let due = if next["over"] == true {
+            self.is_still()
+        } else {
+            counted(&next["at"]).is_none_or(|(who, n)| self.scene.times(&who) >= n)
+        };
+        // A moment after, when whoever was asked goes by the answer.
+        if !due || self.due_at.get_or_insert_with(Instant::now).elapsed() < Duration::from_millis(400) {
+            return;
+        }
+        self.due_at = None;
+        self.beside.pop_front();
+        let before = self.ai(|ai| ai.wrong().map(String::from));
+        let before = self.scene.plain(&json!(before));
+        match word(&next, "does") {
+            does @ ("study" | "write") => {
+                hands::teach(&mut self.host.app, Some(if does == "study" { MODE_STUDY } else { MODE_WRITE }));
+                // Opened by no press, so the window is told to look again.
+                self.host.set_window(1400, 2399, 1.0);
+                self.host.set_window(1400, 2400, 1.0);
+                self.press("ai:tune:intensity:0");
+                self.press("ai:tune:start");
+                let id = self.ai(|ai| ai.session().map(|s| s.id.clone())).filter(|id| *id != self.crew());
+                let other = id.is_some();
+                self.scene.beside.lock().unwrap().extend(id);
+                self.stood.lock().unwrap().push(json!([does, other, before]));
+            }
+            "read" => {
+                self.reads = true;
+                self.host.app.with(|s: &mut Shootouts, app| s.choose_deck(app, Some("lantern-deck".into())));
+            }
+            "course" => self.studies_a_course(counted(&next["until"]).expect("until when")),
+            other => panic!("nobody does {other}"),
+        }
+    }
+
+    fn studies_a_course(&self, (who, n): (String, usize)) {
+        let (crews, scene) = (self.runs.crews().clone(), Arc::clone(&self.scene));
+        let (stood, courses) = (Arc::clone(&self.stood), Arc::clone(&self.courses));
+        courses.fetch_add(1, Ordering::SeqCst);
+        begun(move || {
+            let profile = study_claims::profile("lantern-deck", "made-up");
+            let waits = Arc::clone(&scene);
+            let body = move |_: &CrewRun| {
+                waits.waits(|| waits.times(&who) >= n);
+                thread::sleep(Duration::from_millis(400));
+                Ok(())
+            };
+            let claims = study_claims::study("lantern-deck");
+            let ran = crews.study_task(("made-up", &profile), claims, "Study Made up", body, &Stop::new());
+            let why = match ran {
+                Studied::Ran => None,
+                Studied::Refused(why) | Studied::Failed(why) => Some(why),
+                Studied::Stopped => Some("stopped".to_string()),
+            };
+            stood.lock().unwrap().push(json!(["course", scene.plain(&json!(why))]));
+            courses.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
+
+    /// Whether Shootout reads the deck, or is about to.
+    fn reading(&mut self) -> bool {
+        if self.reads && self.host.app.held::<Shootouts>().is_some_and(|s| s.stand.is_some()) {
+            self.reads = false;
+            self.host.app.with(|s: &mut Shootouts, app| s.ask_to_read(app));
+        }
+        let shows = |s: &Shootouts| s.is_reading();
+        // Its answer is heard by its own page alone, which is not the one on show.
+        self.reads || self.host.app.held::<Shootouts>().is_some_and(shows)
+    }
+
+    /// Whether the crew and the panel are at rest.
+    fn is_still(&self) -> bool {
+        let id = self.crew();
+        !self.ai(AiState::running) && self.runs.crews().budgeted(&id).is_none() && self.stands().active().count() == 0
     }
 
     /// Until `done`, what the person is asked meanwhile answered as the scene says, no when it says nothing.
@@ -326,7 +440,11 @@ impl Room {
 
     /// What is called `name` pressed, as the pointer presses it.
     fn press(&mut self, name: &str) {
-        let r = self.host.lay_out().and_then(|laid| laid.placed.press_at(name)).unwrap_or_else(|| panic!("no {name}"));
+        let laid = self.host.lay_out().expect("a page");
+        let r = laid.placed.press_at(name).unwrap_or_else(|| {
+            let there: Vec<&str> = laid.placed.presses().iter().map(|(press, _)| press.name.as_str()).collect();
+            panic!("no {name} in {}: {there:?}", self.scene.given["name"])
+        });
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
@@ -341,10 +459,9 @@ impl Room {
 
     fn rests(&mut self) {
         self.settle("at rest", |room| {
-            let id = room.crew();
-            !room.ai(AiState::running)
-                && room.runs.crews().budgeted(&id).is_none()
-                && room.stands().active().count() == 0
+            room.starts();
+            let reads = room.reading();
+            room.beside.is_empty() && !reads && room.courses.load(Ordering::SeqCst) == 0 && room.is_still()
         });
         self.ticks(400);
     }
@@ -357,8 +474,24 @@ impl Room {
         }
     }
 
-    fn log(&self) -> BTreeMap<String, Vec<Value>> {
-        let folder = format!("ai/crews/{}", self.crew());
+    /// The logs of the crews beside this one, by what each is called.
+    fn others(&self) -> Value {
+        let own = self.crew();
+        let mut out = serde_json::Map::new();
+        let mut names = self.root.list("ai/crews").unwrap_or_default();
+        names.sort();
+        for name in names.into_iter().filter(|name| *name != own) {
+            let log = self.log(&name);
+            if !log.is_empty() {
+                let said = said::Same::new(day(library::now()), Vec::new()).text(&self.scene.named(&name));
+                out.insert(said, json!(log));
+            }
+        }
+        Value::Object(out)
+    }
+
+    fn log(&self, crew: &str) -> BTreeMap<String, Vec<Value>> {
+        let folder = format!("ai/crews/{crew}");
         let mut files: Vec<String> = walked(&self.root, &folder);
         files.retain(|f| f.rsplit('/').next().is_some_and(|name| name.starts_with("log-")));
         let mut out = BTreeMap::<String, Vec<Value>>::new();
@@ -388,7 +521,6 @@ impl Room {
 
     /// Ai's files but the traces and the crew's own log, which are told above.
     fn left(&self) -> Value {
-        let crew = self.crew();
         let mut names = said::Same::new(day(library::now()), Vec::new());
         let mut out = serde_json::Map::new();
         for file in walked(&self.root, "ai") {
@@ -400,7 +532,7 @@ impl Room {
                 continue;
             }
             let text = String::from_utf8(self.root.read(&file).expect("a file")).expect("text");
-            out.insert(names.text(&file.replace(&crew, "<crew>")), self.scene.text(&text));
+            out.insert(names.text(&self.scene.named(&file)), self.scene.text(&text));
         }
         Value::Object(out)
     }
@@ -466,12 +598,20 @@ fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
         given: given.clone(),
         asked: Mutex::default(),
         crew: Mutex::default(),
+        beside: Mutex::default(),
         cut: AtomicBool::new(false),
         over: AtomicBool::new(false),
     });
     let at = scene.server();
     let mut room = Room::opens(&scene, &at, cards, None);
     let profile: RunProfile = said::stored(&given["profile"].to_string());
+    if room.beside.front().is_some_and(|next| next["at"].is_null() && next["over"].is_null()) {
+        room.settle("a course begun", |room| {
+            room.starts();
+            room.courses.load(Ordering::SeqCst) > 0
+        });
+        room.ticks(400);
+    }
     let (window, brief) = (room.runs.window().clone(), word(given, "brief").to_string());
     begun(move || window.begin(&brief, &profile).expect("begun"));
     room.settle("begun", |room| {
@@ -510,10 +650,14 @@ fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
     room.rests();
     let (plan, problem) = room.ai(|ai| (ai.plan().to_vec(), ai.wrong().map(String::from)));
     let mut out = json!({
-        "name": given["name"], "asked": *scene.asked.lock().unwrap(), "log": room.log(), "crew": shown(&scene, &room.stands()),
+        "name": given["name"], "asked": *scene.asked.lock().unwrap(), "log": room.log(&room.crew()), "crew": shown(&scene, &room.stands()),
         "asks": room.questions, "plan": scene.plain(&json!(plan)), "problem": scene.plain(&json!(problem)),
         "writes": room.writes(),
     });
+    if !given["beside"].is_null() {
+        out["beside"] = Value::Array(room.stood.lock().unwrap().clone());
+        out["others"] = room.others();
+    }
     let mut then = Vec::new();
     for t in list(given, "then") {
         let n = i32::try_from(t[1].as_i64().expect("a number")).expect("a number");

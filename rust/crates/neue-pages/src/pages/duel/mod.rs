@@ -64,6 +64,7 @@ pub mod replays;
 pub mod reviews;
 pub(crate) use reviews::version_of;
 pub(crate) mod room;
+mod saves;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
@@ -232,6 +233,7 @@ impl Duel {
     /// Something done to the table with the page's own hands, and what follows from it said and set right.
     fn on_table<R>(&mut self, app: &mut App, does: impl FnOnce(&mut Self, &mut App, &mut Duels) -> R) -> R {
         app.with(|duels: &mut Duels, app| {
+            duels.finds_the_voice(app);
             let answer = does(self, app, duels);
             self.after(app, duels);
             answer
@@ -246,6 +248,7 @@ impl Duel {
             duels.poke_the_search(app, false);
         }
         duels.mind_the_voice();
+        duels.hear_the_saves();
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
         if !duels.effects.reading() {
@@ -254,9 +257,6 @@ impl Duel {
         words.extend(duels.problem.take());
         if !words.is_empty() {
             app.note(words.join(" "));
-        }
-        if let Some(what) = duels.later.take() {
-            app.missing(what);
         }
         // The box has the keys while it is open.
         if duels.spot.open.is_some() {
@@ -895,7 +895,7 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
-        let mut changed = log::follow(app, drawn, &mut self.read);
+        let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));
@@ -1100,6 +1100,13 @@ pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {
         let known = state.cards.values().map(|c| (c.code, pool.info(c.code))).collect();
         Some((state, std::rc::Rc::new(Named(known)) as _))
     })
+}
+
+/// Words of Ai's from the duel's own conversation as the person may read them: its hidden cards "a card".
+pub(crate) fn as_the_log_says(app: &mut App, words: String) -> String {
+    let Some((state, catalog)) = seen_by_both(app) else { return words };
+    let seat = app.settings().duel.ai_seat;
+    neue_core::duel::ai::secrets::redact(&words, &state, 1 - seat, seat, catalog.as_ref()).text
 }
 
 /// A table, and what its cards are called.

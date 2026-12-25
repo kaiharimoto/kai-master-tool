@@ -15,6 +15,8 @@ use crate::kotlin;
 pub const MOST: usize = 20;
 /// The fewest words of a sentence that is looked at.
 const WORDS: usize = 8;
+/// The most words of one: comparing two takes room by the words of the one times those of the other.
+const LONGEST: usize = 200;
 /// How much of the longer sentence the two must have in common, word for word and in order. Less would take two sentences
 /// that begin alike and end apart.
 const ALIKE: f64 = 0.8;
@@ -133,6 +135,26 @@ pub fn of(book: &GuideBook) -> List {
     let more = out.len().saturating_sub(MOST);
     out.truncate(MOST);
     List { found: out, more }
+}
+
+/// The list as the outline carries it: what it is, so that nobody takes it for a list of faults, and then each finding.
+/// Nothing where the guide says nothing over.
+#[must_use]
+pub fn listed(book: &GuideBook) -> String {
+    let List { found, more } = of(book);
+    if found.is_empty() {
+        return String::new();
+    }
+    let mut lines = vec![
+        "Said in two places (found by code: some are meant to be, a rule said again where it is needed. Read both before you \
+         change either):"
+            .to_string(),
+    ];
+    lines.extend(found.iter().map(|again| format!("- {}", words(again))));
+    if more > 0 {
+        lines.push(format!("- and {more} more."));
+    }
+    lines.join("\n")
 }
 
 /// A finding in words, both places named and both sentences quoted, so that a reader can judge it without opening either.
@@ -261,7 +283,7 @@ fn sentences(chapters: &[&Chapter]) -> Vec<Sentence> {
     let mut out = Vec::new();
     for (chapter, said) in written {
         let words = split(&said.words);
-        if words.len() < WORDS {
+        if !(WORDS..=LONGEST).contains(&words.len()) {
             continue;
         }
         let low: Vec<String> = words.iter().map(|w| kotlin::lowercase(w.text)).collect();

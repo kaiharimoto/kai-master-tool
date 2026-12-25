@@ -477,3 +477,17 @@ fn a_chapter_half_said_before_is_one_line_and_not_its_sentences() {
     assert!(line.starts_with("\u{201c}Chapter 1\u{201d} says \u{201c}"), "{line}");
     assert!(line.contains(", and \u{201c}Chapter 0\u{201d} had said \u{201c}"), "{line}");
 }
+
+/// The outline's part: what the list is, each finding in words, and how many more; nothing of a guide that says nothing over. A
+/// sentence longer than any is written is not compared.
+#[test]
+fn the_outline_carries_it_as_a_list_and_never_as_a_verdict() {
+    let two = |one: &str, other: &str| book(&[vec![one.to_string()], vec![other.to_string()]]);
+    let listed = said_again::listed(&two(WHOLE[0], WHOLE[0]));
+    assert!(listed.starts_with("Said in two places (found by code: some are meant to be"), "{listed}");
+    assert_eq!(listed.lines().count(), 2, "{listed}");
+    assert!(listed.contains(&format!("- \u{201c}Chapter 1\u{201d} says \u{201c}{}", WHOLE[0])), "{listed}");
+    assert_eq!(said_again::listed(&two(WHOLE[0], WHOLE[1])), "");
+    let long = "moss and reeds ".repeat(20_000);
+    assert_eq!(said_again::listed(&two(&long, &long)), "");
+}

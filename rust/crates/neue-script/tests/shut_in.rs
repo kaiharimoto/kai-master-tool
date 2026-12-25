@@ -97,7 +97,8 @@ fn promises_without_end_are_ended() {
 #[test]
 fn memory_is_blamed_only_when_there_is_none_left() {
     let small = Limits { heap_mb: 32, steps: 5_000_000, ..Limits::default() };
-    let keeps = "var kept = new Uint8Array(24000000);\n";
+    // In small pieces: a Mac may hand out a large one a third larger than was asked, and the engine counts what it was handed.
+    let keeps = "for (var kept = [], i = 0; i < 2400; i++) kept.push(new Uint8Array(10000));\n";
     for (code, words) in [
         ("nope();", "ReferenceError: nope is not defined (test.js, line 2)"),
         ("while (true) {}", "Stopped: past 5 million steps. Fewer trials, or a cheaper loop."),
@@ -120,7 +121,9 @@ fn memory_is_blamed_only_when_there_is_none_left() {
 fn a_script_goes_deep_and_not_through_the_floor() {
     let code = "var most = 0; function f(n) { most = n; f(n + 1); } try { f(1); } catch (e) {} most";
     let most: u32 = bound(code, Limits::default()).value.expect("how deep").parse().expect("a number");
-    assert!(most > 10_000, "{most}");
+    // As deep as the engine may be let go where Windows' compiler makes it (`STACK`).
+    let least = if cfg!(target_env = "msvc") { 3_000 } else { 10_000 };
+    assert!(most > least, "{most}");
 }
 
 #[test]
@@ -328,10 +331,18 @@ fn the_words_of_an_error_are_cut() {
 }
 
 /// The app `slug` with `view` as the body of its `view(s)`, drawn once.
+/// What an app comes to in the second a call has. A busy computer may take longer over what is asked here, which is no answer to it:
+/// it is asked again, four times at most.
+fn in_time<T>(asks: impl Fn() -> AppCall<T>) -> AppCall<T> {
+    let late = |call: &AppCall<T>| matches!(call, AppCall::Failed(f) if f.error.starts_with("Stopped: past 1 second"));
+    (0..3).map(|_| asks()).find(|call| !late(call)).unwrap_or_else(asks)
+}
+
 fn drawn(slug: &str, view: &str) -> AppCall<UiTree> {
     let source =
         format!("function init() {{ return {{}}; }}\nfunction view(s) {{ {view} }}\nfunction on(s, e) {{ return s; }}");
-    JsApp::default().view(&AppCode { slug: slug.to_string(), version: 1, source }, "{}", &host(library()))
+    let app = AppCode { slug: slug.to_string(), version: 1, source };
+    in_time(|| JsApp::default().view(&app, "{}", &host(library())))
 }
 
 /// What an app prints is kept out of the engine, whose memory is what is bounded: each line has its first letters alone.
@@ -380,7 +391,7 @@ fn a_screen_far_too_large_is_refused_before_it_is_read() {
     let parts = "return { t: 'col', c: new Array(1000001).fill(0) };";
     assert_eq!(failed(drawn("parts", parts)).error, "the screen is more than 1000 thousand parts. Show less at once.");
     let state = format!("{BIG} return {{ t: big('x', 30000000) }};");
-    let why = failed(JsApp::default().on(&app("state", &state), "{}", &press(), &host(library())));
+    let why = failed(in_time(|| JsApp::default().on(&app("state", &state), "{}", &press(), &host(library()))));
     assert!(why.error.starts_with("the state would be 29296 KB;"), "{}", why.error);
     assert!(matches!(drawn("fits", "return { t: 'col', c: new Array(900000).fill(0) };"), AppCall::Ok { .. }));
 }

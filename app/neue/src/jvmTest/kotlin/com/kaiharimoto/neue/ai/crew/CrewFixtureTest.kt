@@ -5,6 +5,9 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
+import com.kaiharimoto.mastertool.core.ai.crew.StudyClaims
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.TuneIntensity
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.ai.Usage
@@ -14,6 +17,7 @@ import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.ai.secretKey
+import com.kaiharimoto.neue.ai.startTuning
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.tools.DeckToolScenes
@@ -26,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -86,9 +91,6 @@ class CrewFixtureTest {
         assertEquals(file.readText().length, now.length, HOW)
     }
 
-    /** The day of the week a crew is told: another tomorrow. */
-    private val DAY = Regex("\\((Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\\)")
-
     private inner class Play(val scene: JsonObject) {
         val rules = scene.getValue("rules").jsonArray.map { it.jsonObject }
         /** What each model was asked, by its rule's name. */
@@ -101,10 +103,66 @@ class CrewFixtureTest {
         @Volatile var isCut = false
         @Volatile var crew = ""
 
+        /** What the person starts beside the crew, the first of it next, and what stood in the panel as each began. */
+        val beside = ArrayDeque(scene["beside"]?.jsonArray.orEmpty().map { it.jsonObject })
+        val stood = ArrayList<JsonElement>()
+        @Volatile var courses = 0
+        var dueAt = 0L
+        /** The conversations begun beside the crew's, in their order: their ids have none. */
+        val begun = CopyOnWriteArrayList<String>()
+        fun named(raw: String) = begun.foldIndexed(if (crew.isEmpty()) raw else raw.replace(crew, "<crew>")) { i, text, id -> text.replace(id, "<beside ${i + 1}>") }
+
+        fun starts(h: NeueHolders, scope: CoroutineScope) {
+            val next = beside.firstOrNull() ?: return
+            val due = when {
+                next["over"] != null -> h.ai.crews.budgeted(crew) == null && !h.ai.running && h.ai.crews.of(crew).snapshot().active.isEmpty()
+                next["at"] != null -> times(counted(next.str("at")))
+                else -> true
+            }
+            if (!due) return
+            // A moment after, when whoever was asked goes by the answer.
+            if (dueAt == 0L) dueAt = System.nanoTime()
+            if (System.nanoTime() - dueAt < 400_000_000L) return
+            dueAt = 0L
+            beside.removeFirst()
+            val before = h.ai.problem?.let { text(it.first) } ?: JsonNull
+            when (next.str("does")) {
+                "study" -> h.ai.startTuning(AiSession.MODE_STUDY, TuneIntensity.QUICK)
+                "write" -> h.ai.startTuning(AiSession.MODE_WRITE, TuneIntensity.QUICK)
+                "read" -> { reads = true; h.shootout.chooseDeck("lantern-deck") }
+                "course" -> {
+                    courses++
+                    scope.launch {
+                        val why = h.ai.crews.studyTask("made-up", StudyClaims.profile("lantern-deck", "made-up"), StudyClaims.study("lantern-deck"), "Study Made up") {
+                            while (!times(counted(next.str("until")))) delay(5)
+                            delay(400)
+                        }
+                        stood.add(JsonArray(listOf(JsonPrimitive("course"), why?.let(::text) ?: JsonNull)))
+                        courses--
+                    }
+                }
+            }
+            h.ai.session?.id?.takeIf { next.str("does") in setOf("study", "write") && it != crew }?.let(begun::add)
+            if (next.str("does") in setOf("study", "write")) stood.add(JsonArray(listOf(next.getValue("does"), JsonPrimitive(h.ai.session?.id != crew), before)))
+        }
+        /** The deck is chosen on Shootout's page, and read once it stands there. */
+        var reads = false
+
+        fun reading(h: NeueHolders): Boolean {
+            if (reads && h.shootout.bench != null) {
+                reads = false
+                h.shootout.deckReading.ask()
+            }
+            return reads || (scene["beside"] != null && "\"read\"" in "${scene["beside"]}" && h.shootout.deckReading.asking)
+        }
+
+        /** Whether all that was started beside it is over too. */
+        fun still(h: NeueHolders) = beside.isEmpty() && courses == 0 && !reading(h)
+
         fun counted(words: String) = words.substringBefore(':') to words.substringAfter(':').toInt()
         fun times(of: Pair<String, Int>) = asked[of.first].orEmpty().size >= of.second
 
-        fun text(raw: String): JsonElement = Said(whole, false).element((if (crew.isEmpty()) raw else raw.replace(crew, "<crew>")).replace(DAY, "(<weekday>)"))
+        fun text(raw: String): JsonElement = Said(whole, false).element(named(raw))
         fun plain(e: JsonElement): JsonElement = when (e) {
             is JsonObject -> JsonObject(TreeMap<String, JsonElement>().apply { e.forEach { (k, v) -> put(k, plain(v)) } })
             is JsonArray -> JsonArray(e.map(::plain))
@@ -123,6 +181,10 @@ class CrewFixtureTest {
             try {
                 runBlocking {
                     var (scope, h) = opens(server.address.port)
+                    if (beside.firstOrNull()?.let { it["at"] == null && it["over"] == null } == true) {
+                        settle(h) { starts(h, scope); courses > 0 }
+                        delay(400)
+                    }
                     val profile = Json.decodeFromJsonElement(RunProfile.serializer(), scene.getValue("profile"))
                     val id = withContext(Dispatchers.Main) { h.ai.startCrew(scene.str("brief"), profile) } ?: error("not begun")
                     crew = id
@@ -148,9 +210,12 @@ class CrewFixtureTest {
                         // Longer than the moment before a cue.
                         delay(2_500)
                     }
-                    settle(h) { !h.ai.running && h.ai.crews.budgeted(id) == null && h.ai.crews.of(id).snapshot().active.isEmpty() }
+                    settle(h) { starts(h, scope); still(h) && !h.ai.running && h.ai.crews.budgeted(id) == null && h.ai.crews.of(id).snapshot().active.isEmpty() }
                     delay(400)
                     val log = logged(id)
+                    val others = File(data, "ai/crews").listFiles().orEmpty().filter { it.isDirectory && it.name != id }
+                        .map { d -> Said(whole, false).text(named(d.name)) to logged(d.name).groupByTo(TreeMap(), ::whose) }.filter { it.second.isNotEmpty() }
+                        .sortedBy { it.first }
                     out.append("{\"name\":${scene["name"]},\n\"asked\":{\n")
                     out.append(asked.toSortedMap().entries.joinToString(",\n") { (who, all) -> "\"$who\":[\n${all.joinToString(",\n")}\n]" })
                     out.append("\n},\n\"log\":{\n")
@@ -158,6 +223,10 @@ class CrewFixtureTest {
                     out.append("\n},\n\"crew\":${shown(h.ai.crews.of(id).snapshot())},\n\"asks\":${JsonArray(questions)},\n")
                     out.append("\"plan\":${JsonArray(h.ai.todos.map(::text))},\n\"problem\":${h.ai.problem?.let { text(it.first) } ?: JsonNull},\n")
                     out.append("\"writes\":${writes(h, id)}")
+                    if (scene["beside"] != null) {
+                        out.append(",\n\"beside\":${JsonArray(stood)},\n\"others\":{\n")
+                        out.append(others.joinToString(",\n") { (name, by) -> "\"$name\":${JsonObject(by.mapValues { (_, all) -> JsonArray(all.map(::line)) })}" }).append("\n}")
+                    }
                     val then = scene["then"]?.jsonArray.orEmpty().map { it.jsonArray }.map { t ->
                         val n = t[1].jsonPrimitive.int
                         val why = withContext(Dispatchers.Main) { if (t[0].jsonPrimitive.content == "keep") h.ai.crews.reviews.keep(id, n) else h.ai.crews.reviews.undo(id, n) }
@@ -185,7 +254,7 @@ class CrewFixtureTest {
         fun opens(port: Int): Pair<CoroutineScope, NeueHolders> {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val connection = AiConnection("made-up", if (priced) "openai" else "custom", label = "Paper Lamp", model = if (priced) PRICED else "made-up", baseUrl = "http://127.0.0.1:$port/v1")
-            val settings = NeuePreferences(ai = AiPrefs(enabled = true, connections = listOf(connection), active = connection.id, factCheck = false))
+            val settings = NeuePreferences(ai = AiPrefs(enabled = true, connections = listOf(connection), active = connection.id, factCheck = false, studyAsCrew = scene["crews"]?.jsonPrimitive?.booleanOrNull == true))
             fun of(vararg n: Int) = n.map { DeckToolScenes.cards[it - 1].id }
             val deck = Deck(main = of(1, 1, 1, 2, 2, 13, 4, 6), extra = of(8), side = emptyList<CardId>())
             val h = TestHolders.make(scope, cards = DeckToolScenes.cards, fill = { decks, preferences ->
@@ -261,7 +330,7 @@ class CrewFixtureTest {
             File(root, "ai").walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") }.forEach { f ->
                 val name = f.relativeTo(root).invariantSeparatorsPath
                 if (name.startsWith("ai/traces/") || f.name.startsWith("log-")) return@forEach
-                out[names.text(name.replace(crew, "<crew>"))] = text(f.readText())
+                out[names.text(named(name))] = text(f.readText())
             }
             return out
         }

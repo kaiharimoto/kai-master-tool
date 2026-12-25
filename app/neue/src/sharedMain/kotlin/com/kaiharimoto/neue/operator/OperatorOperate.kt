@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
+import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.mastertool.core.operator.DecisionLaw
 import com.kaiharimoto.neue.ai.answerClaude
 import com.kaiharimoto.neue.Page
@@ -100,6 +101,9 @@ class OperatorOperate(
         runCatching { requestsFile.parentFile.mkdirs(); requestsFile.appendText(line + "\n") }
         return out
     }
+
+    /** The crews a new conversation would stop: a campaign's units are in no view, and go on (B812). */
+    private fun inTheWay(): List<String> = h.ai.crews.working.filterNot { it.startsWith(Swarms.PREFIX) }
 
     /** [text] less every key the app holds: what is kept here, in memory or on the disk, is kept so. */
     private fun withheld(text: String): String = OperatorKeys.withheld(text, h.operator.secrets())
@@ -366,7 +370,7 @@ class OperatorOperate(
                         ?: return@onMain Operated("Not started: ${read.refusal}" + if (preset == RunProfile.STUDY) " Open the deck in the builder first." else "", true)
                     if (ai.running) return@onMain Operated("Ai is answering in the panel now: start the crew when it has finished.", true)
                     // A new crew's start opens a new conversation, which stops the one in view (REDTEAM R1): never while a crew works.
-                    ai.crews.working.takeIf { it.isNotEmpty() }?.let { w ->
+                    inTheWay().takeIf { it.isNotEmpty() }?.let { w ->
                         return@onMain Operated("Not started: a crew is working (${w.joinToString()}), and starting another would stop it. Wait for its end (desk_wait), or stop it first.", true)
                     }
                     val id = OperatorActing.asOperator { ai.startCrew(brief, profile, by = ASKER) }
@@ -516,8 +520,8 @@ class OperatorOperate(
         return onMain {
             val ai = h.ai
             if (ai.running) return@onMain Operated(OperatorCodes.say(OperatorCodes.BUSY, "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak."), true)
-            if (fresh && ai.crews.working.isNotEmpty()) {
-                return@onMain Operated("Not said: a crew is working (${ai.crews.working.joinToString()}), and a new conversation would stop it.", true)
+            if (fresh && inTheWay().isNotEmpty()) {
+                return@onMain Operated("Not said: a crew is working (${inTheWay().joinToString()}), and a new conversation would stop it.", true)
             }
             val open = ai.session
             if (!fresh) {

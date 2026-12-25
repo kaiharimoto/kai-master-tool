@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::net::asked::{self, Asked};
 use neue_core::duel::net::duel_host::{self, How, LOOKS};
 use neue_core::duel::net::duel_mirror;
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, Line, Refused, Rejected, TakeBack, Update, Welcome, Wire};
@@ -89,8 +90,9 @@ pub enum Role {
 enum Told {
     /// A guest at the door, or why no more will come.
     Guest(Result<(Socket, String), String>),
-    /// A message, or a link's end.
-    Message(Result<String, String>),
+    /// A message, read where it arrived: one of eight megabytes would hold the window. None for what is no message; or a
+    /// link's end.
+    Message(Result<Option<Box<Wire>>, String>),
     /// Whoever is on the link has had its time to say who it is.
     Late,
 }
@@ -154,7 +156,10 @@ pub struct Net {
     token: Option<String>,
     joined: Option<i32>,
     sent_to: usize,
-    seq: i32,
+    /// What this guest asked and was not answered.
+    pub(super) asks: Asked,
+    /// The guest's last move that was answered, made or refused, on this link.
+    heard: i32,
     host_asked: bool,
     /// The guest's own duel is being dealt: not another one put in its place.
     dealing: bool,
@@ -199,7 +204,8 @@ impl Default for Net {
             token: None,
             joined: None,
             sent_to: 0,
-            seq: 0,
+            asks: Asked::default(),
+            heard: 0,
             host_asked: false,
             dealing: false,
             sat: false,
@@ -260,7 +266,12 @@ impl Net {
     fn heard_from(&mut self, app: &App, socket: Socket) -> Result<(u64, Says), String> {
         let network = self.network.ok_or("There is no network here")?;
         let (number, mut tell) = self.teller(app);
-        let says = (network.talk)(socket, Box::new(move |message| tell(Told::Message(message))))?;
+        let says = (network.talk)(
+            socket,
+            Box::new(move |message| {
+                tell(Told::Message(message.map(|text| duel_wire::decode(&text).map(Box::new))));
+            }),
+        )?;
         Ok((number, says))
     }
 
@@ -601,6 +612,7 @@ impl Duels {
         self.net.peer = Some(peer);
         self.net.sat = true;
         self.net.sent_to = 0;
+        self.net.heard = 0;
         let host_name = self.net.host_seat.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let token = self.net.guest_token.clone().unwrap_or_default();
         self.net.say(&Wire::Welcome(Welcome { seat: 1, token, host_name, proto: duel_wire::PROTO }));
@@ -609,11 +621,18 @@ impl Duels {
 
     /// The guest's moves made, or why not.
     fn guest_moves(&mut self, app: &App, intent: &Intent) -> Result<(), String> {
+        self.net.heard = intent.seq;
         let Some(g) = &self.game else { return Ok(()) };
         if !self.is_theirs(g) {
             return Err("The host has put another duel on the table".into());
         }
         let actions = duel_host::resolve(&g.state, 1, g.header.seed, &intent.actions())?;
+        let late = duel_host::late(g, 1, &actions, intent.seen).map_err(|thrown| thrown.what.to_string())?;
+        if let Some(why) = late {
+            return Err(why.into());
+        }
+        let actions =
+            duel_host::settle(&g.state, 1, actions, &self.pool(app)).map_err(|thrown| thrown.what.to_string())?;
         self.before(app, &actions);
         let Some(g) = &self.game else { return Ok(()) };
         // The guest's own move, written as the guest's: the log keeps whose seat was whose.
@@ -683,7 +702,7 @@ impl Duels {
         let cursor = g.cursor;
         match sent {
             Ok(update) => {
-                self.net.say(&Wire::Update(update));
+                self.net.say(&Wire::Update(Update { heard: Some(self.net.heard), ..update }));
                 self.net.sent_to = cursor;
             }
             Err(thrown) => self.unsaid.push(format!("The other player was not sent the table: {}", thrown.what)),
@@ -822,6 +841,7 @@ impl Duels {
             return true;
         }
         self.net.joined = Some(table.secret);
+        self.net.asks.again();
         if self.net.token.is_none() {
             let kept = self.store.read(&token_path(table.secret), |text| Some(kotlin::trim(text).to_string()));
             self.net.token = if let Kept::Read(token) = kept { Some(token) } else { None };
@@ -841,6 +861,7 @@ impl Duels {
     }
 
     fn guest_hears(&mut self, wire: Wire) {
+        self.net.asks.hears(&wire);
         match wire {
             Wire::Welcome(welcome) => {
                 if let Some(secret) = self.net.joined
@@ -898,9 +919,12 @@ impl Duels {
             self.problem = Some("Not connected to the table".into());
             return false;
         }
-        self.net.seq = self.net.seq.wrapping_add(1);
-        let force = std::mem::take(&mut self.net.force_next);
-        self.net.say(&Wire::Intent(Intent::new(self.net.seq, actions.to_vec(), force)));
+        let Some(intent) = self.net.asks.intent(actions, self.net.force_next) else {
+            self.problem = Some(asked::ON_ITS_WAY.into());
+            return false;
+        };
+        self.net.force_next = false;
+        self.net.say(&Wire::Intent(intent));
         true
     }
 
@@ -993,9 +1017,11 @@ impl Duels {
         if self.net.role == Some(Role::Host) && !std::mem::take(&mut self.net.greeted) {
             return;
         }
-        self.says(match self.net.role {
-            Some(Role::Host) => format!("{} left. They can join again with the same code.", self.net.them()),
-            _ => "The table closed. Join again with the same code to sit back down.".into(),
+        self.says(if self.net.role == Some(Role::Host) {
+            format!("{} left. They can join again with the same code.", self.net.them())
+        } else {
+            let lost = if self.net.asks.waiting() { asked::MAY_BE_LOST } else { "" };
+            format!("The table closed. Join again with the same code to sit back down.{lost}")
         });
     }
 
@@ -1013,14 +1039,14 @@ impl Duels {
                         self.guest_arrived(app, came);
                     }
                 }
-                Told::Message(Ok(text)) if of_link => match duel_wire::decode(&text) {
-                    Some(wire) if self.net.guest() => self.guest_hears(wire),
+                Told::Message(Ok(wire)) if of_link => match wire {
+                    Some(wire) if self.net.guest() => self.guest_hears(*wire),
                     Some(wire) => self.host_hears(app, &wire),
                     // What is no message says nothing.
                     None => {}
                 },
-                Told::Message(Ok(text)) if of_door => {
-                    if let Some(wire) = duel_wire::decode(&text) {
+                Told::Message(Ok(wire)) if of_door => {
+                    if let Some(wire) = wire {
                         self.at_the_door(app, &wire);
                     }
                 }

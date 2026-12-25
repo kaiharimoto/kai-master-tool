@@ -15,23 +15,23 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "40c994ffc01f65e04b8f48bfd4cce48193ec940fc00ea21b88ac1a515eb54363"),
+    ("tools (policy, mod)", "AiHost.kt", "edd6d49f1c7df1916aeb99617045e5e243ba98612e318d1ce301cca62c6d94af"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "45055262f71d8feb773adecfce155b08ef85a4630415e813f072be6f16e4c3ee",
+        "4d869d6b783a93bbcc77c64943a6d72908205cab46e061eca6e393687431d0d9",
     ),
-    ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
+    ("tools::webs", "AiWebs.kt", "95b88072931a198e6104aaa1164ab319934e58409cd682f114be526a8452c8e4"),
     ("study::shelf", "course/ReplayShelf.kt", "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "e5fd6d6c73277d0a11ff4975c7139403b18721ac2eac211f0b947da6f568c05e",
+        "69843b518d86cd758804753eecaac03ded3b44d43d8bf59782036f787863d6d0",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
     ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
-    ("study::exams", "course/CourseExams.kt", "518da3220cf7b4d022779ec6c7d879f10525ddf1a7e2b539ae983c32c15bc326"),
+    ("study::exams", "course/CourseExams.kt", "e83da9072592f3e3f252bfd7ea08053a3c06615b8785ba156c35f62a776006cb"),
     ("study::shelf (play)", "course/ReplayPlay.kt", "249d54ea2a7b9252d4d285655ca460762f7be0d292e0fb9ecb0eb148dfbf0714"),
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
@@ -47,11 +47,11 @@ const PINS: &[(&str, &str, &str)] = &[
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
-    ("ai::playbook_series", "PlaybookSeries.kt", "320a2b978d7a7b49714593483d6526ca0650accb2ee2668bfe32aadf71565604"),
+    ("ai::playbook_series", "PlaybookSeries.kt", "a7ee504ee536cb98d12b2431aff34b2292eba3fe8cf4ebd57bc6947598ba53c9"),
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "1b96a9651e9fa50f4846199d4d70f85ff1f48e67ff2b21ad1ce56907b94ba6b3",
+        "61dc3416797135473ae5034af83f1f1aca31bac66ca5c78bdef430e141cce7ce",
     ),
     (
         "seminars::wave",
@@ -97,7 +97,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::shootout, shootout::asks",
         "AiShootout.kt",
-        "deed696afe9da8d6111d322524e0b681529213454fd4c0668320759e4f89e06c",
+        "fcb9cae2f73ad506557cc6eab3f87ba1b468469a571b267def3377b5fecc8d75",
     ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),

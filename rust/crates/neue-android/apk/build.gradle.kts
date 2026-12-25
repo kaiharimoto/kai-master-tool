@@ -25,6 +25,8 @@ val sceneAssets = layout.buildDirectory.dir("sceneAssets")
 // switch's trial on an emulator, and one day the release. Nothing else passes it: such a build
 // opens the Kotlin app's own data (neue-profile's `switched`).
 val takesOver = providers.gradleProperty("neueTakesOver").orNull
+// The preview by another version, for the walk that puts one release over another (tools/rewrite/update-walk-android.py).
+val previews = providers.gradleProperty("neuePreview").orNull
 val kotlinKeys = Properties().apply { repository.resolve("app/gradle.properties").inputStream().use { load(it) } }
 
 android {
@@ -39,6 +41,12 @@ android {
         targetSdk = 36
         versionCode = 60001
         versionName = "0.0.0-r5"
+        if (previews != null) {
+            val (major, minor, patch) = previews.split('.').map(String::toInt)
+            check(takesOver == null && major == 0) { "neuePreview is for the preview alone, below 1.0.0" }
+            versionCode = 60001 + minor * 100 + patch
+            versionName = previews
+        }
         ndk { abiFilters += abis }
         // Where the browser hands back to the app (neue_core::edition).
         manifestPlaceholders["backTo"] = if (takesOver != null) "neuemastertool" else "neue-rust-preview"
@@ -79,7 +87,14 @@ android {
 
     // The Rust library keeps the names of the workspace's own functions, which `keepOwnNames` below left in it and which the
     // plugin's strip would take out: a crash's frames are named on the device by them.
-    packaging { jniLibs { keepDebugSymbols += "**/libneue_android.so" } }
+    // Packed small: laid in whole, the two libraries made a download of 173 MB where the Kotlin APK's is 35 (docs/release/SLOW.md).
+    // The phone unpacks its own as it installs, and takes less room in all than both laid in whole.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libneue_android.so"
+        }
+    }
 
     sourceSets["main"].jniLibs.srcDir(rustLibs)
     // The Kotlin APK's own icon, from its own resources.
@@ -137,7 +152,7 @@ val cargoNdk by tasks.registering(Exec::class) {
         .firstOrNull { dir -> dir.listFiles().orEmpty().any { it.name.startsWith("libclang.") } }
         ?.let { environment("LIBCLANG_PATH", it.absolutePath) }
     // What the app calls itself, and holds a newer version against.
-    takesOver?.let { environment("NEUE_VERSION", it) }
+    (takesOver ?: previews)?.let { environment("NEUE_VERSION", it) }
     commandLine(
         listOf("cargo", "ndk", "--platform", "26", "--output-dir", rustLibs.get().asFile.absolutePath) +
             abis.flatMap { listOf("--target", it) } +

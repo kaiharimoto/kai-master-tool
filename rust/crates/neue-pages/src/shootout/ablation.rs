@@ -10,7 +10,7 @@ use neue_core::shootout::teach::judge_ablation::{self, AblationLog, HANDS, Run, 
 use super::asks::{Asked, Hand, Said, Sat, brief, judge, sat_before};
 use super::{Shootouts, then, to_change, why, worker};
 use crate::library::base36;
-use crate::shell::{App, not_here};
+use crate::shell::{App, UNREACHED};
 
 /// What stands in the way of a run is said of it by this.
 const WHAT: &str = "Is it better?";
@@ -75,7 +75,7 @@ impl Shootouts {
             return app.note(why);
         }
         if app.models.is_none() {
-            return app.note(not_here("Judging your Shootout hands again"));
+            return app.note(UNREACHED);
         }
         let (Some((deck, opponent)), Some(held)) = (self.target(app), judge_ablation::pick(self.trials(), HANDS))
         else {

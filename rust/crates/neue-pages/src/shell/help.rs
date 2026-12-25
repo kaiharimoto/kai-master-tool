@@ -43,7 +43,8 @@ impl Dialog for Help {
 
     fn describes(&self, app: &App) -> Option<String> {
         Some(if app.builder.form.touch() {
-            "What a finger does to a card, and the rest of the tablet's gestures.".to_string()
+            let also = if app.keyboard { " A keyboard's shortcuts are below." } else { "" };
+            format!("What a finger does to a card, and the rest of the tablet's gestures.{also}")
         } else {
             let palette = keys(DeskAction::Palette).unwrap_or_default();
             format!(
@@ -69,7 +70,8 @@ impl Dialog for Help {
         if touch {
             tables.push(card_gestures(kit, form, room));
             tables.push(kit.words(desk_words::TOUCH_FOOTER, false, true));
-        } else {
+        }
+        if kit.has_keys() {
             tables.push(shortcuts(kit, room, hands::enabled(app)));
         }
         let rows = |of: &[(&'static str, &'static str, &'static str)]| -> Vec<Line> {

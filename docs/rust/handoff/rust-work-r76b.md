@@ -225,7 +225,8 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 
 ## Ai's face on Android
 
-In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended, and the walk has to say so**: no device ran it.
+In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended**: in run 51663019638 pictures 39 and 40 show it whole
+on the phone and on the tablet (the lead's reading).
 
 - **What it is**: Skia draws a curved path on GL by tessellating it. The emulator's log names the programs the app linked, and those
   of the tessellator are the only ones for a path (`resolveLevel_and_idx`, `p01`, `p23`, `curveType`, then `fillBounds`,
@@ -236,8 +237,92 @@ In the walk's pictures (run 51645647711) every one of its faces was blank. **Men
   words already show with there.
 - **`neue-android/tests/paths.rs`** draws the twenty faces, and the window with a foiled deck, charts and Chessy, by Mesa's GL in memory
   and without GL, and compares them. It needs `libegl1` and `libegl-mesa0`; `NEUE_GL=must` makes a machine without them fail.
-- **Seen on the way, not touched**: made small on a desk, Chessy's picture is rough and can lose her mouth, since without GL no
-  smaller copies of it are drawn from.
+
+## Pictures made small on the desk
+
+- **What it was**: Kotlin's window is drawn by the graphics card, which sees at each pixel how small Chessy's bent picture is and takes
+  the mipmap for it. The Rust desk draws without a card, and there Skia does not look at the triangles: it sampled her pictures whole,
+  so her lines broke up and her mouth went. A scale on the shader changes nothing (tried).
+- **The mend** (`chessy/pictures.rs`): each picture she wears has a smaller copy for the size she is drawn at, the two mipmaps nearest
+  it mixed as a card mixes them, with Skia's own half step sharper. A new copy each eighth of a halving.
+- **Held to Kotlin's own sampling drawn by GL** (`neue-android/tests/paths.rs`), eight moods at six sizes from 104 to 330: 4 to 11 pixels
+  differ by more than 48. Without the mend, 3,532 at 104.
+- **What it costs**: the twenty-eight pictures of one mood take 0.3 MB at 132 pixels, 4.7 MB at 600 and 18.8 MB at 1,000. The first
+  frame at a size takes 5, 30 and 160 ms in a debug build, those after it make nothing.
+- **How long they are kept** (`chessy/copies.rs`, after reviewer A): never let go of while a painting is under way; after it, down to
+  twice the most one painting needed in the last sixty to a hundred and twenty; and all of them five seconds after she was last drawn,
+  on one wake that paints nothing. Her pictures themselves stay, as Kotlin's do.
+- **The studio's fixtures are rough too**, since Kotlin's studio draws without a card. `Assets::as_kotlin_asks` samples as Kotlin asks,
+  for the tests alone, so they hold her shape to those pictures with their bounds as they were.
+- **Every other picture was right already**: cards, the back, the viewer, zen, the Lounge and slides are put down flat with the part
+  drawn named, and Skia then uses no mipmap, with a card or without. The sampling asked for is Kotlin's in each (`FilterQuality`), and a
+  detailed picture at six card widths differs by 25 levels at the most, at no pixel by 48 (`paths.rs`). Read in the code: each place's quality.
+- **One of ours mended**: a person's own large picture was cut to 813 pixels wide from a few of its pixels (`faces::held`), since a named
+  part leaves its mipmaps out there too. It is made from all of them now.
+- **Not done**: during the takeover's and the crew's short changes of size only the takeover's corner asks for copies of that size.
+
+### What is bent or turned besides her
+
+Each drawn by GL as Kotlin's window samples it and without a card, 1920 by 1080, with made-up art full of thin lines; a pixel differs
+where a channel is more than 48 off. The comparison was a scratch test and is not kept.
+
+- **One differed: the photograph among her gifts.** She was drawn in it for its own size, then laid about a quarter of it in the drawer and
+  a third in the room. It is drawn again for how small it is laid (`prints::Photograph`): the drawer went from 82 pixels to 3, and in the
+  room the 82 round it are gone.
+- **The rest is the same**: the leaning deck in foil 2 pixels, zen 3, a card shown large and turned 0, dice 12, and her room outside
+  the photograph 62, which are the ends of a hairline and edges of shapes. Only Chessy is drawn by triangles; dice, toys and the other
+  gifts are shapes; a card is one picture put down whole. Coins are shapes too, read in the code. A gift that is a card was not drawn.
+- **In the ordinary suite**: `made_small_she_is_whole` (`tests/chessy.rs`) and `she_is_whole_in_a_photograph_laid_small` (`prints.rs`).
+
+### What a frame costs with no graphics card
+
+**Skia was never told to use the processor's fast instructions** (`SkGraphics::Init`), so every page drew the slow way (SSE2) on a
+machine that has AVX2. `Fonts::new` asks for them now. With and without, `foil_speed`, milliseconds a frame on this four-core machine,
+optimised without `lto`:
+
+| | 3840 × 2160 | 1920 × 1080 |
+| --- | --- | --- |
+| Deep zen, in foil | 117, now 69 | 35, now 23 |
+| Deep zen, plain | 75, now 43 | 23, now 13 |
+| The deck in foil under a moving pointer | 68, now 57 | 22, now 18 |
+
+**What it moves**, each picture the comparisons draw taken with and without it (instrumentation since removed); no bound was
+widened, and none was passed:
+
+- `foil/`: chosen, deck, lit, lit-classic, shown, shown-art, shown-ink, shown-tipped and shown-turned by 4 levels of 255 at the most, at 46
+  pixels by more than 2; classic, dense, outlined, phone, phone-wide and shown-phone by 1. `printed` does not move.
+- `zen/`: deep-foil by the same 4; deep, dense, drags, groups, groups-ink, groups-wide, moved and phone by 1.
+- `ai/`, all by 1: takeover-tall-light-34.5 and -43.8, takeover-wide-dark-43.8, takeover-wide-light-6.6, -8.7, -31.9 and -34.5, and her
+  room's parts.
+- `building/`, all by 1: group-chosen, group-edit, group-new, lean, lean-dark, lean-edge, sets.
+- `reader/`, all by 1, thirty-one of seventy-seven: at-cards, -checklist, -choice, -claim, -engine, -formula, -ledger, -lookup, -matrix, -note,
+  -table, -term; contents-lying; cover, -dark, -lying, -material, -phone; edit-cover, edit-phone; editor-home, -home-custom, -home-dark,
+  -style, -tagline, -text-phone, -title; marked-phone; suggest-cover, -lying, -outline-phone.
+- **No other compared picture moves**, but where words tell the time: the clock in the World's bar, seen in `effects/` to change between two
+  runs of the same build. `world/` has it and other small words that changed, and `format/` one line of them; those were taken for the
+  same and not run twice.
+- **Android's** arm64 Skia has one set of instructions, NEON, and nothing to choose among: the call changes nothing there (read from the
+  archive's symbols). **The Lounge's page** could not be measured here, neither its pictures nor its size.
+
+How it is on a processor without AVX2 was not tried: there Skia keeps to what it did before.
+
+**Her room** (`tests/chessy_speed.rs`), the middle frame of ninety and the one a tenth from the slowest:
+
+| | 3840 × 2160 | 1920 × 1080 |
+| --- | --- | --- |
+| As it was | 500 and 641 | 143 and 172 |
+| Drawn once for her and her two copies, and again only when she has moved; what is clear of her pictures left out | 130 and 290 | 34 and 105 |
+| With Skia's fast instructions | 100 and 225 | 26 and 61 |
+| The page under her room not painted | 41 and 106 | 11 and 38 |
+| The drawer over it | 460, now 100 | 146, now 36 |
+| A gift out | 532, now 113 | 167, now 42 |
+
+- **The same pixels but for one thing**: her two copies slip by whole pixels, where they slipped by parts of one, so their outlines
+  differ: under 0.5 % of her box by more than 32 levels (`drawn_once_for_her_and_her_aura…`, `chessy/mod.rs`). Leaving out what is clear
+  changes no pixel (`mesh.rs`). Only where pixels are drawn in memory: a phone's GL, and the takeover, draw her three times as before.
+- One picture of her is kept while her room is open, at most the window's size and a little more.
+- **What is left at 4K** is the glow behind her and, while she moves, her triangles. Skia's objects may not go to another thread as this
+  crate has them, so sharing the work among cores was not tried.
 
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 

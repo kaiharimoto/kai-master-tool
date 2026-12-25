@@ -320,7 +320,10 @@ impl Host {
             return no(format!("{name} is not one of a {}'s tools.", role.name));
         }
         // One deck for the checks and the tool alike: a write naming none, or "open", is given the one it is judged on.
-        self.with_deck(app, name, &mut j.input);
+        match &agent.unit {
+            Some(unit) => given_deck(spec, &mut j.input, unit.deck()),
+            None => self.with_deck(app, name, &mut j.input),
+        }
         let input = &j.input;
         // An agent of Ai's code runs only the packages its recipe names, of the open deck.
         if role.name.starts_with(agent_recipe::PREFIX) && name == "code_run" {
@@ -738,6 +741,15 @@ impl Host {
             Some("guide") => Some(vec![format!("deck:{}", deck.unwrap_or_default())]),
             _ => scope_targets::of(name, input, deck.as_deref(), web_in_view(app).as_deref()),
         }
+    }
+}
+
+/// A unit's deck put in wherever a tool takes one and was named none, or the open one: it studies one deck all night, whatever
+/// the person opens meanwhile.
+fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
+    let takes = matches!(spec.schema.get("properties"), Some(Element::Object(of)) if of.get("deck_id").is_some());
+    if takes && given(input, "deck_id").is_none_or(|d| d.is_empty() || d == "open") {
+        input.put("deck_id", Element::string(deck));
     }
 }
 

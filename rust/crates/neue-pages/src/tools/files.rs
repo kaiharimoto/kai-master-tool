@@ -190,3 +190,79 @@ pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
 
 /// The effects' folder.
 const EFFECTS: &str = "effects";
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+    use neue_profile::Scratch;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+
+    fn app() -> (Scratch, App) {
+        let folder = DataRoot::scratch().expect("a folder");
+        let state = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(state, Faces::new());
+        app.folder = Some(folder.root().clone());
+        (folder, app)
+    }
+
+    /// Whoever forgets to ask whether a file was read is still refused: what they made of nothing is never put over it, not even
+    /// once it can be read again, until they have.
+    #[test]
+    fn what_was_made_of_a_file_that_did_not_read_is_never_put_over_it() {
+        let (folder, app) = app();
+        write(&app, "MEMORY.md", "- the person's").expect("kept");
+        let at = |name: &str| folder.root().file_path(name).expect("a place");
+        std::fs::rename(at("ai/MEMORY.md"), at("ai/aside")).expect("aside");
+        std::fs::create_dir(at("ai/MEMORY.md")).expect("held");
+        assert_eq!(read(&app, "MEMORY.md"), None);
+        std::fs::remove_dir(at("ai/MEMORY.md")).expect("let go");
+        std::fs::rename(at("ai/aside"), at("ai/MEMORY.md")).expect("back");
+        assert_eq!(write(&app, "MEMORY.md", "- made of nothing"), Err(unread("MEMORY.md")));
+        assert_eq!(read(&app, "MEMORY.md").as_deref(), Some("- the person's"));
+        write(&app, "MEMORY.md", "- the person's, and one more").expect("it was read since");
+    }
+
+    /// A copy takes what it has none of, and keeps its own; and a deck that is its own copy is left alone.
+    #[test]
+    fn what_a_deck_carries_to_its_copy_goes_over_nothing_of_the_copys() {
+        let (_folder, app) = app();
+        for (path, text) in
+            [("guides/a.md", "- of a"), ("guides/a.book.json", "a's book"), ("guides/b.book.json", "b's own")]
+        {
+            write(&app, path, text).expect("kept");
+        }
+        carry_learning(&app, "a", "b");
+        carry_learning(&app, "a", "a");
+        let says = |path: &str| read(&app, path).unwrap_or_default();
+        assert_eq!((says("guides/b.md"), says("guides/b.book.json")), ("- of a".into(), "b's own".into()));
+        assert_eq!((says("guides/a.md"), says("guides/a.book.json")), ("- of a".into(), "a's book".into()));
+    }
+
+    /// Everything kept of a deck goes with it, wherever it stands, and nothing of another's.
+    #[test]
+    fn a_deck_deleted_takes_all_that_is_its_own_and_nothing_of_anothers() {
+        let (folder, _app) = app();
+        let root = folder.root();
+        let of = |deck: &str| -> Vec<String> {
+            let ours = deck_learning::paths(deck, &[]).into_iter().map(|path| format!("{FOLDER}/{path}"));
+            let mut all: Vec<String> = ours.chain(deck_learning::outside(deck)).collect();
+            all.push(format!("{EFFECTS}/{}", goldfish_result::path(deck)));
+            all.extend(deck_learning::folders(deck).iter().map(|dir| format!("{FOLDER}/{dir}/deep/one.json")));
+            all.push(format!("{}/one.wav", seminar::audio_dir(deck)));
+            all.push(format!("{EFFECTS}/{}/library/one.json", mapper_files::deck(deck)));
+            all
+        };
+        let (gone, stays) = (of("deck-1"), of("deck-10"));
+        for path in gone.iter().chain(&stays) {
+            root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+            root.write(path, b"kept").expect("written");
+        }
+        forget_deck(root, "deck-1");
+        let there = |paths: &[String]| paths.iter().filter(|path| root.size(path).is_ok()).count();
+        assert_eq!((there(&gone), there(&stays)), (0, stays.len()));
+    }
+}

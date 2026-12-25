@@ -177,7 +177,7 @@ impl DuelLayout {
     /// `far`: the seat across from it.
     #[must_use]
     pub fn far(&self) -> i32 {
-        1 - self.bottom
+        1_i32.wrapping_sub(self.bottom)
     }
 
     /// `phasesCompact`: the column is too short for every phase, and shows the one now, Next phase and End turn.
@@ -430,7 +430,7 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     let slack = at_least(height - asked.tall(c, far_scale, far_hand), 0.0);
     let mut y = if two_sided && far_hand { 0.0 } else { margin + slack };
     let mut spots = Vec::with_capacity(32);
-    let (near, far) = (bottom, 1 - bottom);
+    let (near, far) = (bottom, 1_i32.wrapping_sub(bottom));
     let field_top;
     if two_sided {
         let fch = c * far_scale * CARD_RATIO;

@@ -63,7 +63,7 @@ const SHARP: usize = 160 * 1024 * 1024;
 
 /// Where a face is drawn, as Compose keeps a box's state from one frame to the next: a pool cell by its card (the grid's
 /// key), a deck cell by its section, its card and which copy of it it is (`key(id, copy)`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slot {
     /// A pool cell, by passcode.
     Pool(i32),
@@ -134,7 +134,7 @@ pub struct Faces {
     /// made in.
     decodes: RefCell<HashMap<i32, (Image, bool, u64)>>,
     /// Each box drawn: its reach, and the decode it shows.
-    reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    reach: RefCell<HashMap<Slot, (i32, Option<Shows>)>>,
     /// The cards on screen when this window was last drawn, and the other window's, while there is one.
     on: HashSet<i32>,
     beside: HashSet<i32>,
@@ -142,6 +142,10 @@ pub struct Faces {
     /// requests a composition starts at once do.
     frame: Cell<u64>,
     failed: HashSet<i32>,
+    /// Those of them that failed on the way, with no network to say, which may be had once it is back (B792); and those of these
+    /// asked for once more, whose names stand until they are here.
+    missed: HashSet<i32>,
+    again: HashSet<i32>,
     /// The one card shown alone, its whole original by its passcode (`ArtLibrary`'s file), as its file decodes.
     whole: Option<(i32, Image)>,
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
@@ -182,7 +186,7 @@ pub struct Faces {
 /// The boxes one window draws its cards in, and the cards it has on screen.
 #[derive(Default)]
 pub(crate) struct Boxes {
-    reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    reach: RefCell<HashMap<Slot, (i32, Option<Shows>)>>,
     lights: Rc<Lights>,
 }
 
@@ -200,10 +204,30 @@ pub fn whole(passcode: i32) -> i32 {
 
 /// A picture's file, PNG or JPEG, decoded to pixels: on any thread, so a window decodes off its own.
 pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
-    let image = Image::from_encoded(Data::new_copy(encoded))
-        .ok_or_else(|| format!("the picture of {passcode} does not decode"))?;
-    // Decoded now, once, rather than at every draw of a lazy picture.
-    image.make_raster_image(None, None).ok_or_else(|| format!("the picture of {passcode} has no pixels"))
+    pixels(encoded).ok_or_else(|| format!("the picture of {passcode} does not decode"))
+}
+
+/// The most pixels a file of `bytes` may say it holds: as many as a talk's picture may, whatever the file's size, and of a
+/// large file, more, for a camera's photograph is large on disk too.
+fn most_pixels(bytes: usize) -> i64 {
+    /// The most a picture in a talk may have.
+    const ANY: i64 = 24_000_000;
+    /// The most of any picture: twice a large camera's.
+    const MOST: i64 = 200_000_000;
+    /// What a pixel of a photograph or of a large screenshot takes at the least: a part of a byte.
+    const A_BYTE: i64 = 64;
+    i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
+}
+
+/// A picture's file as pixels, now and once, rather than at every draw of a lazy picture. None for what is no picture, and
+/// for one that says it is far larger than its file could be: its size is read off its first bytes, before any pixel.
+pub fn pixels(encoded: &[u8]) -> Option<Image> {
+    let image = Image::from_encoded(Data::new_copy(encoded))?;
+    let size = i64::from(image.width()) * i64::from(image.height());
+    if size > most_pixels(encoded.len()) {
+        return None;
+    }
+    image.make_raster_image(None, None)
 }
 
 /// `picture` drawn whole in the middle of its box, as large as it fits (`ContentScale.Fit`).
@@ -249,6 +273,8 @@ impl Faces {
     /// The picture for `passcode`, decoded ([`decode`]).
     pub fn put(&mut self, passcode: i32, image: Image) {
         self.failed.remove(&passcode);
+        self.missed.remove(&passcode);
+        self.again.remove(&passcode);
         self.decodes.get_mut().remove(&passcode);
         self.lights.forget(passcode);
         Self::forget_shown(self.reach.get_mut(), |p| p == passcode);
@@ -259,9 +285,39 @@ impl Faces {
     /// The picture for `passcode` failed (`AsyncImagePainter.State.Error`): its face is its name, until it is drawn
     /// again after it was not.
     pub fn fail(&mut self, passcode: i32) {
+        self.missed.remove(&passcode);
+        self.again.remove(&passcode);
         if !self.originals.contains_key(&passcode) {
             self.failed.insert(passcode);
         }
+    }
+
+    /// The same, where nobody answered: another time it may be had.
+    pub fn miss(&mut self, passcode: i32) {
+        self.fail(passcode);
+        if self.failed.contains(&passcode) {
+            self.missed.insert(passcode);
+        }
+    }
+
+    /// Whether a card on screen is its name for want of a network, and is not being asked for once more.
+    pub fn missing(&self) -> bool {
+        self.missed.iter().any(|p| self.to_ask_again(*p))
+    }
+
+    fn to_ask_again(&self, passcode: i32) -> bool {
+        !self.again.contains(&passcode) && (self.on.contains(&passcode) || self.beside.contains(&passcode))
+    }
+
+    /// Those are to be asked for once more as the page is next laid out, their names standing meanwhile.
+    pub fn ask_again(&mut self) {
+        let again: Vec<i32> = self.missed.iter().copied().filter(|p| self.to_ask_again(*p)).collect();
+        self.again.extend(again);
+    }
+
+    /// Whether the picture for `passcode` failed and is not to be asked for.
+    pub fn given_up(&self, passcode: i32) -> bool {
+        self.failed(passcode) && !self.again.contains(&passcode)
     }
 
     /// The whole original for the card shown alone: only the last one asked for is held, a picture of over a megabyte.
@@ -478,18 +534,23 @@ impl Faces {
             }
         }
         library.decodes(wanted);
+        self.keep_sharp(SHARP);
+    }
+
+    /// No more than `most` bytes of the originals' decodes kept, beside those drawn now.
+    fn keep_sharp(&mut self, most: usize) {
         // What was drawn longest ago goes first, and nothing drawn in this frame or the one before.
         let (sharp, now) = (self.sharp.get_mut(), self.frame.get());
         let size = |image: &Image| image.image_info().compute_min_byte_size();
         let mut held: usize = sharp.values().flatten().map(|(_, image, _)| size(image)).sum();
-        if held <= SHARP {
+        if held <= most {
             return;
         }
         let mut old: Vec<(u64, i32, i32)> =
             sharp.iter().flat_map(|(p, made)| made.iter().map(|(width, _, at)| (*at, *p, *width))).collect();
         old.sort_unstable();
         for (at, passcode, width) in old {
-            if held <= SHARP || at + 1 >= now {
+            if held <= most || at + 1 >= now {
                 break;
             }
             if self.needed.contains(&passcode) || self.posed.contains(&passcode) {
@@ -536,8 +597,8 @@ impl Faces {
     }
 
     /// The decodes the boxes show of the pictures `gone` names, let go.
-    fn forget_shown(boxes: &mut [(Slot, i32, Option<Shows>)], gone: impl Fn(i32) -> bool) {
-        for shown in boxes.iter_mut().map(|b| &mut b.2) {
+    fn forget_shown(boxes: &mut HashMap<Slot, (i32, Option<Shows>)>, gone: impl Fn(i32) -> bool) {
+        for (_, shown) in boxes.values_mut() {
             if shown.as_ref().is_some_and(|(p, ..)| gone(*p)) {
                 *shown = None;
             }
@@ -573,27 +634,54 @@ impl Faces {
                 || (*p < 0 && on_screen.contains(&whole(*p)))
                 || wanted.contains(&Some(*p))
         });
-        if self.originals.len() > KEPT {
-            let mut old: Vec<(u64, i32)> = self
-                .originals
-                .keys()
-                // One of the person's own is not asked for again, so it is kept.
-                .filter(|p| **p >= 0 && !on_screen.contains(p) && !self.waited(**p))
-                .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
-                .collect();
-            old.sort_unstable();
-            let gone: HashSet<i32> = old.iter().take(self.originals.len() - KEPT).map(|(_, p)| *p).collect();
-            self.originals.retain(|p, _| !gone.contains(p));
-            self.seen.retain(|p, _| !gone.contains(p));
-            self.decodes.get_mut().retain(|p, _| !gone.contains(p));
-            Self::forget_shown(self.reach.get_mut(), |p| gone.contains(&p));
-        }
+        self.missed.retain(|p| self.failed.contains(p));
+        self.again.retain(|p| self.missed.contains(p));
+        self.keep_small(KEPT);
         order
+    }
+
+    /// No more than `most` small renders kept, those drawn now and waited for among them however many they are.
+    fn keep_small(&mut self, most: usize) {
+        if self.originals.len() <= most {
+            return;
+        }
+        let on_screen = |p: &i32| self.on.contains(p) || self.beside.contains(p);
+        let mut old: Vec<(u64, i32)> = self
+            .originals
+            .keys()
+            // One of the person's own is not asked for again, so it is kept.
+            .filter(|p| **p >= 0 && !on_screen(p) && !self.waited(**p))
+            .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
+            .collect();
+        old.sort_unstable();
+        let gone: HashSet<i32> = old.iter().take(self.originals.len() - most).map(|(_, p)| *p).collect();
+        self.originals.retain(|p, _| !gone.contains(p));
+        self.seen.retain(|p, _| !gone.contains(p));
+        self.decodes.get_mut().retain(|p, _| !gone.contains(p));
+        Self::forget_shown(self.reach.get_mut(), |p| gone.contains(&p));
+    }
+
+    /// The system wants memory back (Coil's `onTrimMemory`): `some` of it, and half of what is kept beside what is drawn is let go;
+    /// else all of that. What is let go is read off the disk again when it is next drawn.
+    pub fn let_go(&mut self, some: bool) {
+        let sharp = self
+            .sharp
+            .get_mut()
+            .values()
+            .flatten()
+            .map(|(_, image, _)| image.image_info().compute_min_byte_size())
+            .sum::<usize>();
+        let (small, sharp) = if some { (self.originals.len() / 2, sharp / 2) } else { (0, 0) };
+        self.keep_small(small);
+        self.keep_sharp(sharp);
+        if !some && self.wanted.is_none() && self.whole.as_ref().is_some_and(|(p, _)| !self.on.contains(p)) {
+            self.whole = None;
+        }
     }
 
     /// The widest `slot` has been drawn, in `DecodeSize`'s steps.
     fn reached(&self, slot: Slot) -> i32 {
-        self.reach.borrow().iter().find(|(s, ..)| *s == slot).map_or(0, |(_, reach, _)| *reach)
+        self.reach.borrow().get(&slot).map_or(0, |(reach, _)| *reach)
     }
 
     /// The bitmap Coil hands a card drawn `drawn` pixels wide in `slot`: the box keeps the decode it shows while it asks
@@ -611,15 +699,12 @@ impl Faces {
         // The box's reach grows as it is drawn, picture or not, so a picture that arrives later is decoded for the
         // widest the box has been (`onSizeChanged`).
         let mut boxes = self.reach.borrow_mut();
-        let at = boxes.iter().position(|(s, ..)| *s == slot).unwrap_or_else(|| {
-            boxes.push((slot, 0, None));
-            boxes.len() - 1
-        });
-        let reach = decode::width(drawn, boxes[at].1, 0);
-        boxes[at].1 = reach;
+        let (reached, shows) = boxes.entry(slot).or_default();
+        let reach = decode::width(drawn, *reached, 0);
+        *reached = reach;
         let original = self.originals.get(&passcode)?;
         let asked = decode::width(reach, 0, decode::SMALL_WIDTH);
-        if let Some((p, w, image)) = &boxes[at].2
+        if let Some((p, w, image)) = shows
             && (*p, *w) == (passcode, asked)
         {
             return Some(image.clone());
@@ -638,7 +723,7 @@ impl Faces {
                 image
             }
         };
-        boxes[at].2 = Some((passcode, asked, image.clone()));
+        *shows = Some((passcode, asked, image.clone()));
         Some(image)
     }
 }
@@ -658,15 +743,9 @@ fn scaled(original: &Image, width: i32, height: i32) -> Option<Image> {
 fn sampled(original: &Image, width: i32, height: i32, sampling: SamplingOptions) -> Option<Image> {
     let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None)?;
-    let src = skia_safe::Rect::from_iwh(original.width(), original.height());
     let dst = skia_safe::Rect::from_iwh(width, height);
-    surface.canvas().draw_image_rect_with_sampling_options(
-        original,
-        Some((&src, SrcRectConstraint::Strict)),
-        dst,
-        sampling,
-        &Paint::default(),
-    );
+    // No part of it is named: held strictly to one, Skia leaves a picture's smaller copies out.
+    surface.canvas().draw_image_rect_with_sampling_options(original, None, dst, sampling, &Paint::default());
     Some(surface.image_snapshot())
 }
 
@@ -1273,6 +1352,59 @@ mod tests {
         surfaces::raster(&info, None, None).expect("a surface").image_snapshot()
     }
 
+    /// Short of memory, half of what is kept goes and then all of it, the longest unseen first; what is drawn now stays, and so does
+    /// the person's own, which nobody would fetch again.
+    #[test]
+    fn what_is_not_drawn_is_let_go_of_when_the_system_wants_memory() {
+        let mut faces = Faces::new();
+        faces.originals.insert(whole(9), picture());
+        for card in 1..=20 {
+            faces.put(card, picture());
+            faces.decoded(Slot::Pool(card), card, 40);
+            faces.settle();
+        }
+        // Drawn now.
+        faces.frame();
+        for card in [1, 2] {
+            faces.decoded(Slot::Pool(card), card, 40);
+        }
+        faces.settle();
+        let here = |faces: &Faces| (1..=20).filter(|card| faces.has(*card)).collect::<Vec<_>>();
+        faces.let_go(true);
+        let half = here(&faces);
+        assert!(half.len() == 9 && half.starts_with(&[1, 2]) && half.ends_with(&[19, 20]), "{half:?}");
+        faces.let_go(false);
+        assert_eq!(here(&faces), [1, 2]);
+        assert!(faces.has(whole(9)), "one that is not asked for again");
+        let held =
+            faces.decodes.borrow().len() + faces.reach.borrow().values().filter(|(_, shows)| shows.is_some()).count();
+        assert_eq!(held, 4, "nor is one held by the box that drew it");
+    }
+
+    /// So do the originals' decodes, the most of what is held, and the one card shown alone once it is shown no more.
+    #[test]
+    fn the_originals_are_let_go_of_when_the_system_wants_memory() {
+        let mut faces = Faces::new();
+        for card in 1..=20 {
+            faces.frame();
+            faces.put_sharp(card, 200, Some(picture()));
+        }
+        faces.put_whole(3, picture());
+        let here = |faces: &Faces| (1..=20).filter(|card| faces.has_sharp(*card)).collect::<Vec<_>>();
+        faces.let_go(true);
+        assert_eq!(here(&faces), (11..=20).collect::<Vec<_>>(), "half, the longest unseen first");
+        assert!(faces.has_whole(3));
+        // The card shown alone is drawn, and stays.
+        faces.decoded(Slot::Shown, 3, 40);
+        faces.settle();
+        faces.let_go(false);
+        assert_eq!(here(&faces), [19, 20], "this frame's and the one's before");
+        assert!(faces.has_whole(3));
+        faces.settle();
+        faces.let_go(false);
+        assert!(!faces.has_whole(3));
+    }
+
     #[test]
     fn a_large_picture_of_the_persons_own_is_held_no_wider_than_an_original() {
         use super::{Image, ORIGINAL_WIDTH, held};
@@ -1303,6 +1435,26 @@ mod tests {
 
     fn blank(width: i32, height: i32) -> Option<skia_safe::Image> {
         surfaces::raster_n32_premul((width, height)).map(|mut surface| surface.image_snapshot())
+    }
+
+    #[test]
+    fn a_persons_own_large_picture_is_made_smaller_from_all_of_it() {
+        // Lines a pixel wide, every other one ink: from a few of its pixels alone they would be bars.
+        let (wide, high) = (super::ORIGINAL_WIDTH * 5, 40);
+        let mut surface = surfaces::raster_n32_premul((wide, high)).expect("a surface");
+        surface.canvas().clear(skia_safe::Color::WHITE);
+        for x in (0..wide).step_by(2) {
+            surface
+                .canvas()
+                .draw_rect(skia_safe::Rect::from_xywh(x as f32, 0.0, 1.0, high as f32), &skia_safe::Paint::default());
+        }
+        let made = super::held(surface.image_snapshot());
+        assert_eq!((made.width(), made.height()), (super::ORIGINAL_WIDTH, 8));
+        let pixels = made.peek_pixels().expect("its pixels");
+        for x in 1..super::ORIGINAL_WIDTH - 1 {
+            let red = pixels.get_color((x, 4)).r();
+            assert!((120..=136).contains(&red), "{red} at {x}");
+        }
     }
 
     #[test]

@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::voice::voice_model::VoiceModel;
+use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::stored::generated::NeueTheme;
 use neue_host::{Host, builder, seed};
@@ -406,6 +408,29 @@ fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
     assert_eq!(on_disk(&mut host), "print(2);");
 }
 
+/// Auto save turned on over a deck with changes saves it a moment later, and not only once it is changed again.
+#[test]
+fn auto_save_turned_on_saves_what_was_not_saved() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.update_settings(|s| s.auto_save_on = false);
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    let changed = host.app.builder.deck.clone();
+    host.dispatch(Input::Tick);
+    std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
+    host.tick();
+    assert!(host.app.builder.dirty, "not asked for yet");
+    host.app.update_settings(|s| s.auto_save_on = true);
+    host.dispatch(Input::Tick);
+    let wake = host.tick().expect("a save is owed");
+    assert!(host.app.builder.dirty && wake > Instant::now(), "a moment later, not at once");
+    std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
+    host.tick();
+    assert!(!host.app.builder.dirty, "Auto save wrote it");
+    assert_eq!(open(&root).app.builder.deck, changed);
+}
+
 /// Closed at once, a changed deck is there next time while Auto save is on, and as it was while it is off.
 #[test]
 fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
@@ -420,5 +445,35 @@ fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
         host.closing();
         let now = open(&root).app.builder.deck;
         assert_eq!(now, if auto { changed } else { was }, "Auto save {auto}");
+    }
+}
+
+/// The last move of a duel is in its file as the app closes, and as a phone puts it out of sight, though it is written away from
+/// the window.
+#[test]
+fn a_duels_last_move_is_kept_as_the_app_closes() {
+    for closes in [true, false] {
+        let (dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.away = Some(host.app.waker.clone());
+        let main: Vec<i32> = host.app.builder.cards.cards().iter().map(|c| c.id.0).cycle().take(40).collect();
+        let seat = SeatSetup { name: "One".into(), main, ..SeatSetup::default() };
+        let header = DuelHeader { id: "made-up".into(), seats: vec![seat.clone(), seat], ..DuelHeader::default() };
+        let log = host.app.with(|d: &mut Duels, app| {
+            d.start(app, &header);
+            for _ in 0..30 {
+                let lp = DuelAction::Lp(action::Lp { seat: 0, delta: -10, set: None });
+                assert!(d.act(app, &[lp], Some(0)));
+            }
+            DuelCodec::encode(&d.game.as_ref().expect("a duel").record("", None, None, 0)).expect("a log")
+        });
+        if closes {
+            host.closing();
+        } else {
+            host.out_of_sight();
+        }
+        let kept = root.read("duel/current.json").expect("kept");
+        assert_eq!(String::from_utf8(kept).expect("words"), log);
+        drop(dir);
     }
 }

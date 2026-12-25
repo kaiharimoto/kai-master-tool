@@ -65,6 +65,22 @@ const SHOWING: &[(&str, &str)] = &[
     ("neue-host/src/crash.rs", "entries"),
     // The Android log's line names the newest entry's kind.
     ("neue-android/src/crashes.rs", "journal_said"),
+    // The restarts the memory guard itself made: its own kind and no other.
+    ("neue-host/src/guard.rs", "new"),
+    ("neue-operator/src/tools/records.rs", "entries"),
+    // Claude's list shows every entry, and says the memory guard's apart from the crashes.
+    ("neue-operator/src/tools/records.rs", "crash_list"),
+    // Whether a file of a data folder reads.
+    ("neue-store/src/files.rs", "lines"),
+];
+
+/// The readers that count what `crash_journal::crashes` leaves of the entries, by whose row above they are held.
+const LEFT: &[(&str, &str)] = &[
+    ("neue-app/src/versions.rs", "puts_back"),
+    ("neue-core/src/operator/operator_digest.rs", "health"),
+    ("neue-operator/src/center.rs", "tell_launch"),
+    ("neue-operator/src/tools/records.rs", "digest"),
+    ("neue-operator/src/tools/records.rs", "measures"),
 ];
 
 const VERSION: &str = "1.2.18";
@@ -215,12 +231,33 @@ fn every_reader_there_is_is_on_the_list() {
     let mut listed: Vec<(String, String)> = COUNTING
         .iter()
         .map(|(file, name, _)| (*file, *name))
-        .chain(SHOWING.iter().copied())
+        .chain(SHOWING.iter().chain(LEFT).copied())
         .map(|(file, name)| (file.to_string(), name.to_string()))
         .collect();
     found.sort();
     listed.sort();
-    assert_eq!(found, listed, "a reader of the crash journal in neither COUNTING nor SHOWING, or one that is gone");
+    assert_eq!(
+        found, listed,
+        "a reader of the crash journal in none of COUNTING, LEFT and SHOWING, or one that is gone"
+    );
+}
+
+/// Each of [`LEFT`] reads the entries through `crashes` alone.
+#[test]
+fn what_counts_what_is_left_asks_for_nothing_else() {
+    for (file, name) in LEFT {
+        let text = fs::read_to_string(crates().join(file)).expect("a source");
+        let from = text
+            .lines()
+            .position(|line| line.contains(&format!("fn {name}(")))
+            .unwrap_or_else(|| panic!("{file} has no {name}"));
+        let deep = text.lines().nth(from).map_or(0, |line| line.len() - kotlin::trim_start(line).len());
+        let ends = format!("{}}}", " ".repeat(deep));
+        let body = text.lines().skip(from).take_while(|line| *line != ends).collect::<Vec<_>>().join("\n");
+        let all = body.matches("entries(&").count() + body.matches("crash::entries(").count();
+        let wrapped = body.matches("crashes(Self::entries(&").count();
+        assert!(body.contains("crashes(") && all == wrapped, "{file}'s {name}:\n{body}");
+    }
 }
 
 #[test]

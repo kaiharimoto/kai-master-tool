@@ -27,6 +27,14 @@ pub fn on_screen(worlds: &Worlds) -> Option<AppRef> {
     desk.window(desk.front.as_deref()?).filter(|w| !w.minimised)?.app_ref()
 }
 
+/// `worldFaceHome`: whether the bar's face is home, and not down in the app on screen.
+pub(crate) fn face_home(app: &App) -> bool {
+    let Some(worlds) = app.held::<Worlds>() else { return true };
+    let avatar = &worlds.desk.avatar;
+    let on_screen = on_screen(worlds).map(|app| app.key());
+    avatar.asleep() || !app.settings().world.avatar || avatar.at().is_none_or(|at| on_screen.as_deref() != Some(at))
+}
+
 /// Whether the launcher is the phone's page: asked for, or with nothing else to show.
 pub(super) fn launching(worlds: &Worlds) -> bool {
     !worlds.desk.phone_switcher && (worlds.desk.launcher_open || on_screen(worlds).is_none())

@@ -2,6 +2,8 @@
 //! claimed, and what is written down of what they read and wrote. The crews run in R6.7d; until one is given, a conversation
 //! has none.
 
+use std::fmt::Debug;
+use std::sync::Arc;
 use std::task::Poll;
 
 use neue_core::ai::chat::ChatTurn;
@@ -9,6 +11,8 @@ use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::App;
@@ -28,6 +32,8 @@ pub struct Agent {
     pub connection: Option<AiConnection>,
     /// Its own conversation so far, which proves its numbers.
     pub turns: Vec<ChatTurn>,
+    /// The Heavy Swarm unit it is at work for; none for every other agent, and for a unit's that has ended.
+    pub unit: Option<Arc<dyn Unit>>,
 }
 
 impl Agent {
@@ -35,6 +41,35 @@ impl Agent {
     pub fn label(&self) -> String {
         format!("{}, a {}", self.task, self.role.name)
     }
+}
+
+/// A Heavy Swarm unit at work (`SwarmUnit`), as the learning tools answer it: what it writes and checks goes into its draft, and it
+/// reads what is kept with its own draft on top. Of a campaign, only this is within a tool's reach.
+pub trait Unit: Send + Sync + Debug {
+    /// `deck`: the one it studies.
+    fn deck(&self) -> &str;
+    /// `overlay(stored)`.
+    fn overlay(&self, stored: &Playbook) -> Playbook;
+    /// `saw(ids, stored)`: the entries it was shown.
+    fn saw(&self, ids: &[String], stored: &Playbook);
+    /// `drafted(stored, after, changed, evidence)`: its write, `after` its overlay with the write in it.
+    ///
+    /// # Errors
+    ///
+    /// It has ended, or its draft could not be written: it stands as it was.
+    fn drafted(
+        &self,
+        stored: &Playbook,
+        after: &Playbook,
+        changed: &[String],
+        evidence: &[Source],
+    ) -> Result<(), String>;
+    /// `ran(p, ok, verdict, words, check, at)`: a check that ran on its entry, `verdict` one word of what came of it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::drafted`]'s.
+    fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String>;
 }
 
 /// What a write may change, as text just before it ran: a file's name and what it said, none where there was none.

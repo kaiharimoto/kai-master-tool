@@ -149,8 +149,8 @@ impl Seal for Keystore {
     }
 
     // Another is made as the next is shut (`Keys.shut`), so there is nothing to begin.
-    fn lost(&self) -> bool {
-        platform::keystore_lost()
+    fn lost(&self, kept: &[u8]) -> bool {
+        platform::keystore_lost(kept)
     }
 }
 

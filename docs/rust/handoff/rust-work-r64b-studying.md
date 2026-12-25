@@ -261,3 +261,67 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   same lane). The fourth, `goes_on` in `hears.rs` not looking at what waits in the lane, changes nothing: what goes on there
   stops every later one of the lane by itself.
 - **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.
+- **"Not in this version yet"** (on the base `5c349adf5`): what is left of the list in `neue-pages/tests/not_here_yet.rs` is
+  another session's. Where a window was given nothing at all it says so in other words (`shell::app::no_model`). Settings'
+  *Drawing* and *Memory at rest* are gone. `tests/every_action.rs` holds that no key but Ai's voice is said to be for later.
+- **A gap found by it**: the key of Editor Suggestions (`GUIDE_EDITOR`) did nothing; it turns the mode on and off now.
+- **Voice at the table reached nobody**: both shells give a table its network before the pages their sound, and the first makes
+  `Duels`, whose ear was taken only then. `Duels::finds_the_voice` looks for it whenever the table is used.
+- **What the shells hand the pages** is a list with a reason, held both ways, in `neue-pages/tests/seams.rs`: a new way in that
+  neither shell gives fails there. Read from it: a series with the brain and without said nowhere how far it was (Test scores
+  says it now), and one trainer was given twice. No other way in is given by tests alone and wanted by the app.
+- **Kotlin's own**: nothing calls `BrainPairsRunner.stop()`, so a series the person stops says that it "ended", there and here.
+- **The real window walked** (`tools/rewrite/window-walk.py`, its README says how): nineteen steps on Linux. It found B780 to
+  B783, all mended: an input method (`neue-host/src/compose.rs`, drawn by `Kit::making`), a field's words and caret for a screen
+  reader (`neue-host/src/reader.rs`), a field with no name, and zen's corner left behind for a reader.
+- **Not run by anybody yet**: `window-walk.ps1` (no Windows here) and `window-walk.yml`, which waits in `tools/rewrite/` for the
+  lead. No Mac walk.
+- **Android's composing region today**: `GameTextInput` hands the whole text, half-made words in it, and the field takes all of it as
+  Kotlin's does, so a search runs on half a word there. Only the builder's search and the companion underline it.
+- **Ten minutes at the window** (`tools/rewrite/ten-minutes.py`): 360 presses over 14,000 cards with pictures and 300 decks, drawn on
+  the processor, four cores of a cloud machine, a release build *without* link-time optimisation (the shipping one needs more memory
+  than there is here). Milliseconds from the press until its frame is handed over, the middle and the one 19 in 20 are under; one run
+  each, so take a tenth either way.
+
+  | | 1920 by 1080, before | after | 3840 by 2160, before | after |
+  | --- | --- | --- | --- | --- |
+  | Builder | 16 / 50 | 13 / 49 | 39 / 149 | 28 / 136 |
+  | Decks | 27 / 36 | 14 / 22 | 45 / 53 | 21 / 38 |
+  | Duel | 12 / 17 | 9 / 15 | 29 / 50 | 17 / 41 |
+  | Settings | 7 / 18 | 4 / 7 | 21 / 31 | 8 / 16 |
+  | All | 15 / 37 | 12 / 34 | 35 / 107 | 21 / 91 |
+  | The worst | 76 | 61 | 188 | 180 |
+
+  Mended: B784, B785, B786. **Still slow**, by where the time goes:
+  - *Whatever makes the deck's cards another size* (K, Shift K, F11, a card added) or another ground (Ctrl Shift I, paper and ink), and the first look at the Builder after
+    a long while elsewhere): 40 to 55 ms, 115 to 165 at 4K, nearly all of it the foil of every card shaded anew, on one core.
+    Shared over the cores now (below); what is left is mostly Skia's, drawing each card on one core.
+  - *Opening Decks*, 40 ms, before anything is drawn: the tags of three hundred decks the first time, and a guide's file looked for
+    beside each, every time. The guides' could be kept until one is written.
+  - *Filters opened* (F), *a card let go of* and *a letter in the search*, 15 to 35 ms before drawing: the page laid out and its words shaped.
+  - *The wheel over the pool*, up to 100 ms at 4K when a row of new pictures comes in: opened and shaded in that frame.
+  - Not in the numbers: how long a press waits for the window, and what a screen reader is told after each frame (one was on).
+- **The foil shaded by several cores** (`neue-foil/src/helpers.rs`): a card's foil is cut in strips of rows, whoever asked takes them
+  like the rest and waits only for strips the others took. The helpers sleep on a channel, with no clock; with whoever asks they are one
+  fewer than the cores, eight at most, two on Android. Under 8,000 pixels it is done alone. Three at it do a card in half the time. A card's empty middle
+  is passed over by runs, which is a fifth less for one alone. To the byte the same, in every kind at three densities.
+  With Skia's `graphics::init` put in for the measuring (it is r76b's, not here), one run each, before and after this alone:
+  1920 by 1080, Builder 12 / 48 and 12 / 42, the worst 58 and 52; 3840 by 2160, Builder 26 / 112 and 24 / 107, the Duel's
+  19 in 20 41 and 29, all pages' 79 and 66, the worst 164 and 132. Only four cores were there to try, so eight is a guess.
+- **Guides' files on Decks**: the folder is listed once and only the books there are opened, not one looked for beside every deck.
+  Decks from Shootout: 40 to 22 ms, 48 to 30 at 4K.
+- **Filters the first time**: the monster types of fourteen thousand cards were sorted to list some twenty-five; each is asked about
+  once now, 22 ms before drawing where it was 27 to 38. **A letter in the search** has nothing to mend: 6 ms before drawing, 25 to
+  draw, and only the cards that were not in the list before are shaded.
+- **Long use** (`tools/rewrite/long-use.py`, the real window on Linux, drawn on the processor, 14,000 cards with pictures): 36 things done two
+  hundred times each, a whole book fifty. Every page and most dialogs, the panes, the looks, zen, another deck of three hundred, searches never
+  made before, window sizes, a duel begun and given up; and with a year's made-up data (`--data`) the World's programs, a replay, a
+  presentation, Ai's conversations and Chessy's room. **Nothing goes on growing**: 85 to 115 MB at the start, at most 60 more after ten rounds,
+  and the second half of the rounds adds nothing to speak of. Threads and open files stay as they were (15 to 19, and 17).
+  - The most held is after searches: some 300 MB, reached after ninety of them, where the cache of pictures is full (`faces::KEPT`, 400,
+    as Kotlin's). It is bounded by a test already; the heights of Decks' rows are now too.
+  - *Not to be fooled by*: what Linux calls private counts the program's own file too when no other copy of it runs, 55 MB that
+    come and go. The script counts only what was asked for.
+  - Found by it: B788, the search's words that went to Ai's box.
+  - Not done: Windows and a Mac, where memory is given back otherwise; a graphics chip's own memory; hours of doing nothing and
+    crews (`r710a-sync`'s); webs, an event and slides with cards on them, which the made-up folder does not have.

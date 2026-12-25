@@ -17,6 +17,10 @@ import com.kaiharimoto.mastertool.core.ai.ScheduleTools
 import com.kaiharimoto.mastertool.core.ai.chessy.SlashCommand
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
+import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import kotlinx.coroutines.flow.Flow
+import com.kaiharimoto.neue.platform.Heard
+import com.kaiharimoto.neue.platform.Voice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -515,12 +519,25 @@ class AiState(internal val h: NeueHolders) {
     internal var voiceJob: Job? = null
     internal var speakJob: Job? = null
 
+    /** What reads an answer aloud, and whether there is a voice to: a test hands its own. */
+    internal var says: suspend (String, Float) -> Unit = { words, rate -> Voice.speak(words, rate) }
+    internal var speaks: () -> Boolean = { Voice.canSpeak }
+
+    /** What fetches the speech model: a test hands its own. */
+    internal var fetches: suspend (VoiceModel, (Long) -> Unit) -> Result<Unit> = { model, told -> Voice.download(model, told) }
+
+    /** A test's own ear, in place of this computer's; null: [Voice], asked first whether it can listen and has its model. */
+    internal var ear: ((VoiceModel, String) -> Flow<Heard>)? = null
+
     /**
      * The model asked for by the duel's push-to-talk (1.0.87): the same dialog, in the duel's words, and once it is
      * here nothing starts listening — the key was let go long ago — it is only read in, ready for the next hold.
      */
     var voiceForDuel by mutableStateOf(false)
         internal set
+
+    /** It was talk mode that asked for the model: a yes goes on with it, and any other way out leaves it off (B348). */
+    internal var voiceForTalk = false
 
     // ---- pictures (1.0.55) -----------------------------------------------------
 
@@ -990,6 +1007,8 @@ class AiState(internal val h: NeueHolders) {
         crews.reviews.delete(id)
         // A save already on its way would bring the file back: the deletion goes in after it.
         if (saves.has(id)) saves.put(id, null)
+        // Nobody works on for a conversation that is gone, and nobody would see what it spends (B458).
+        if (crews.here) crews.stop(id)
         if (session?.id == id) session = null
         sessionsRevision++
     }

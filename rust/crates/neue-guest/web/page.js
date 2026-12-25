@@ -9,9 +9,11 @@
   const density = () => Math.min(devicePixelRatio || 1, 2.625);
   const say = new TextEncoder(), read = new TextDecoder();
   let guest = null, socket = null, held = false, ended = false, due = 0, timer = 0, field = false;
+  // What the page waits for before it tries the door again, and whether a finger is being lifted.
+  let waiting = 0, lifting = false, raises = null;
 
   const stop = why => {
-    ended = true;
+    ended = true; window.stopped = true;
     loading.textContent = why;
     loading.hidden = false;
   };
@@ -48,12 +50,22 @@
         .then(bytes => { fetching--; gives(id, new Uint8Array(bytes)); next(); });
     }
   };
+  // How long ago the page last ran before it was put to sleep, for half a minute after it woke, else nothing. A tab that is only
+  // hidden still beats once a minute. `fresh` says that the socket was opened since.
+  let beat = Date.now(), asleep = 0, woke = 0, fresh = true;
+  const slept = () => {
+    const at = Date.now();
+    if (at - beat > 90000) { asleep = beat; woke = at; fresh = false; }
+    beat = at;
+    return at - woke < 30000 ? at - asleep : 0;
+  };
   const open = () => {
+    fresh = true;
     if (socket) { const old = socket; socket = null; old.close(); }
     const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     mine.onopen = () => { if (mine === socket) tell({ is: 'opened' }); };
     mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
-    mine.onclose = () => { if (mine === socket) { socket = null; tell({ is: 'closed' }); } };
+    mine.onclose = () => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept() }); } };
   };
   const does = {
     me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
@@ -64,8 +76,9 @@
     open,
     send: a => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(a.text); },
     shut: () => { if (socket) { const old = socket; socket = null; old.close(); } },
+    reload: () => location.reload(),
     keep: a => kept.put(a.name, a.kept),
-    wait: a => setTimeout(() => tell({ is: 'time' }), a.ms),
+    wait: a => { clearTimeout(waiting); waiting = setTimeout(soon, a.ms); },
     keys: a => { held = a.on; },
     copy: a => { if (navigator.clipboard) navigator.clipboard.writeText(a.text).catch(() => {}); },
     picture: a => { pictures.push(a.id); next(); },
@@ -94,9 +107,20 @@
       // A passcode is no word for a phone's keyboard to learn.
       const kind = a.hides ? 'password' : 'text';
       if (typed.type !== kind) typed.type = kind;
-      if (field) { if (typed.value !== a.says) typed.value = a.says; typed.focus({ preventScroll: true }); } else typed.blur();
+      if (!field) { raises = null; typed.blur(); return; }
+      if (typed.value !== a.says) typed.value = a.says;
+      // Safari takes the end of a touch for a tap, which comes after the pointer is up.
+      if (lifting) raises = raised; else typed.focus({ preventScroll: true });
     },
   };
+  // A phone opens its keyboard for a tap alone, and only as a field takes the keys: one that has them lets go of them first.
+  const raised = () => {
+    raises = null;
+    if (document.activeElement === typed) typed.blur();
+    typed.focus({ preventScroll: true });
+  };
+  // Tried at once when the page is looked at again or the line is back: a timer in a tab put away hardly runs.
+  const soon = () => { if (waiting) { clearTimeout(waiting); waiting = 0; tell({ is: 'time' }); } };
   const answers = () => {
     const at = guest._asks(), long = guest._long();
     for (const ask of JSON.parse(read.decode(guest.HEAPU8.slice(at, at + long)))) does[ask.do](ask);
@@ -121,10 +145,12 @@
   };
   const size = () => {
     const d = density(), view = window.visualViewport;
-    const width = innerWidth, height = touch && view ? Math.round(view.height) : innerHeight;
+    const width = innerWidth, height = innerHeight;
+    // A soft keyboard stands over the page and leaves it its size; what is less than one is the browser's own bars.
+    const over = touch && view ? Math.round(height - view.offsetTop - view.height * view.scale) : 0;
     canvas.width = Math.round(width * d); canvas.height = Math.round(height * d);
     canvas.style.width = `${width}px`; canvas.style.height = `${height}px`;
-    return { width: canvas.width, height: canvas.height, density: d, touch };
+    return { width: canvas.width, height: canvas.height, density: d, touch, ime: over > 80 ? Math.round(over * d) : 0 };
   };
 
   // ---- the hands ----
@@ -143,7 +169,12 @@
       if (!touch) canvas.focus({ preventScroll: true });
       pointer('down', 'down')(e);
     });
-    canvas.addEventListener('pointerup', pointer('up', 'up'));
+    canvas.addEventListener('pointerup', e => {
+      lifting = touch && e.pointerType === 'touch';
+      pointer('up', 'up')(e);
+      lifting = false;
+    });
+    canvas.addEventListener('touchend', () => { if (raises) raises(); });
     canvas.addEventListener('pointercancel', pointer('lost', 'gone'));
     canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') tell({ is: 'left' }); });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -169,6 +200,16 @@
       const text = e.clipboardData && e.clipboardData.getData('text');
       if (field && text && e.target !== typed) { e.preventDefault(); tell({ is: 'typed', text }); }
     });
+    // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds.
+    setInterval(slept, 5000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      const ago = slept();
+      if (socket && ago > 0 && !fresh) { does.shut(); tell({ is: 'closed', ago }); }
+      soon();
+    });
+    addEventListener('pageshow', soon);
+    addEventListener('online', soon);
     addEventListener('blur', () => tell({ is: 'lost' }));
     addEventListener('beforeunload', e => { if (held) { e.preventDefault(); e.returnValue = ''; } });
     addEventListener('resize', () => tell({ is: 'size', ...size() }));
@@ -176,11 +217,44 @@
   };
 
   // ---- opened ----
-  if (typeof WebAssembly !== 'object') { stop('This browser is too old for the Lounge. Open it in a current Chrome, Edge, Firefox or Safari.'); return; }
+  // The page has said why it cannot run here (index.html).
+  if (window.stopped) return;
   const fails = () => stop('The Lounge could not start. Reload the page to try again.');
+  // How much of the page is here. The door sends it packed, so its whole length is written into the page as it is built.
+  const whole = Number(document.body.dataset.long) || 0;
+  let here = 0, shown = -1;
+  const comes = long => {
+    here += long;
+    const part = Math.min(100, Math.floor(100 * here / whole));
+    if (whole && part !== shown && !ended) { shown = part; loading.textContent = part < 100 ? `The Lounge is loading, ${part} %` : 'The Lounge is starting'; }
+  };
+  const counted = answer => {
+    if (!answer.ok || !answer.body || typeof ReadableStream !== 'function') return answer;
+    const reads = answer.body.getReader();
+    const body = new ReadableStream({
+      pull: to => reads.read().then(({ done, value }) => { if (done) to.close(); else { comes(value.length); to.enqueue(value); } }),
+      cancel: why => reads.cancel(why),
+    });
+    return new Response(body, { status: answer.status, headers: answer.headers });
+  };
   window.Module = {
     onAbort: () => { if (!guest) fails(); },
+    instantiateWasm: (imports, takes) => {
+      fetch('guest.wasm').then(counted).then(answer => {
+        if (!answer.ok) throw new Error(`the door said ${answer.status}`);
+        // A door between that names it something else is no reason to give up: its bytes are read whole.
+        if (WebAssembly.instantiateStreaming && /^application\/wasm\b/i.test(answer.headers.get('Content-Type') || '')) return WebAssembly.instantiateStreaming(answer, imports);
+        return answer.arrayBuffer().then(bytes => WebAssembly.instantiate(bytes, imports));
+      }).then(made => takes(made.instance, made.module)).catch(e => {
+        console.error(e);
+        // What a phone with too little free says, in every engine's own words.
+        if (e instanceof RangeError || /memory/i.test(String(e))) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
+        else fails();
+      });
+      return {};
+    },
     onRuntimeInitialized() {
+      window.opened = true;
       guest = window.Module;
       loading.hidden = true;
       const day = new Date(), two = n => String(n).padStart(2, '0');

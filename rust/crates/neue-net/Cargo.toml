@@ -20,9 +20,14 @@ aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sy
 base64 = "0.23"
 # The system's own trust, for the door a phone's desk named (`door_relay`), as `ureq` asks it for everything else.
 rustls-platform-verifier = "0.7"
+# A quiet connection asked after by the system (`alive`), which the standard library cannot say. `all` is how often and how
+# many times.
+socket2 = { version = "0.6", features = ["all"] }
 # HTTPS with rustls (its default provider, aws-lc) and the system's own certificate store, so a machine's trusted roots
 # are the ones used: no bundled roots (Mozilla's list is under a data licence).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+# Waits for a socket to have something to read (`line::waits`), on every system.
+rustix = { version = "1.1", default-features = false, features = ["event", "std"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]

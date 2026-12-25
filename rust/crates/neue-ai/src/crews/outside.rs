@@ -9,6 +9,7 @@ use neue_core::ai::crew::crew_log::{FOLDER, ROOT};
 use neue_core::ai::crew::taint;
 use neue_core::ai::crew::unwatched::{self, Unwatched};
 use neue_core::ai::memory::ai_memory;
+use neue_core::ai::web::one_line;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
 
@@ -244,6 +245,20 @@ impl Outside {
             told(conversation, sources);
         }
         done
+    }
+
+    /// `providerRan(conversation, task, name, summary)`: `task`'s provider ran `name` on its own side, or a command-line app a
+    /// tool of its own. What it read there never passes through the app, so where it may have read outside the task is marked.
+    ///
+    /// # Errors
+    ///
+    /// As `taint`'s.
+    pub fn provider_ran(&self, conversation: &str, task: &str, name: &str, summary: &str) -> Result<(), String> {
+        if !taint::provider_reads(name) {
+            return Ok(());
+        }
+        let source = format!("{}: {name} {summary}", taint::PROVIDER_WEB);
+        self.taint(conversation, task, &[one_line::of(&source, one_line::MAX, false)])
     }
 
     /// `more` put under `key`: in the record, or kept until it can be.

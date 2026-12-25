@@ -52,7 +52,7 @@ const SESSIONS: &str = "ai/sessions";
 const PAUSE: u64 = 140;
 
 /// The file a conversation is kept in.
-fn file(id: &str) -> String {
+pub(super) fn file(id: &str) -> String {
     format!("{SESSIONS}/{}.json", ai_memory::safe_id(id))
 }
 
@@ -60,6 +60,11 @@ fn file(id: &str) -> String {
 pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
     let text = String::from_utf8(root.read(&file(id)).ok()?).ok()?;
     kotlinx::decode(&text, &SESSION_JSON).ok()
+}
+
+/// Whether a conversation is kept.
+pub(super) fn is_kept(root: &DataRoot, id: &str) -> bool {
+    root.file_path(&file(id)).is_ok_and(|at| at.exists())
 }
 
 /// A conversation kept as Kotlin keeps it.
@@ -481,13 +486,14 @@ fn hit(line: &Summary, query: &Query, whole: impl FnOnce() -> Option<AiSession>)
     Some(Summary { excerpt: Some(query.excerpt(&words)), ..line.clone() })
 }
 
-/// The conversation called `id` deleted, and the pictures it was sent. Whether it could be.
+/// The conversation called `id` deleted, with the pictures it was sent and what other devices told of its crews; what its crew
+/// left here is the crews' own to let go of, but for the writes that wait. Whether it could be.
 pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
-    let pictures = root.files(&format!("ai/images/{}", ai_memory::safe_id(id))).unwrap_or_default();
+    let of = |folder: &str| root.files(&format!("ai/{folder}/{}", ai_memory::safe_id(id))).unwrap_or_default();
     let gone = root.remove_file(&file(id)).is_ok();
     if gone {
-        for picture in pictures {
-            let _ = root.remove_file(&picture);
+        for left in ["images", "crewhistory"].into_iter().flat_map(of) {
+            let _ = root.remove_file(&left);
         }
     }
     gone

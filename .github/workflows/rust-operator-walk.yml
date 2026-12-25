@@ -1,0 +1,97 @@
+# Claude at your desk, walked on Windows and both Macs in the Rust preview as it really runs (tools/rewrite/operator-walk.py): every
+# tool, its door through a pretend tunnel, a turn with Ai on a pretend model, a second start on the same folder, a restart, Keep Neue
+# running made and taken away again, and an update whose installer the system refuses. On Linux the walk is run by hand, beside Kotlin's.
+#
+# It runs by hand, and on a push that touches the walk itself. It releases nothing and leads nowhere: GitHub, the model and the tunnel are the walk's own.
+name: Walk the operator on Windows and the Macs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - .github/workflows/rust-operator-walk.yml
+      - tools/rewrite/operator-walk.py
+      - tools/rewrite/walk_pretends.py
+      - tools/rewrite/walk_systems.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-operator-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    name: Walk (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-2022 }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    # The Intel Mac builds the app for an hour and more.
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+
+      - name: Where Windows keeps libclang
+        if: matrix.name == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      # As it is released, but for its version: 0.0.0, which every release is newer than.
+      - name: Build the preview
+        working-directory: rust
+        run: cargo build --locked --release --package neue-app
+
+      - name: Walk it
+        timeout-minutes: 20
+        env:
+          NEUE_THROWAWAY: '1'
+          PYTHONUTF8: '1'
+        run: |
+          python=python3; exe=rust/target/release/neue-preview
+          if [ "${{ matrix.name }}" = windows ]; then python=python; exe="$exe.exe"; fi
+          set -o pipefail
+          "$python" tools/rewrite/operator-walk.py --rust "$exe" --keep walked --show 2>&1 | tee walk.txt
+          { echo "## ${{ matrix.name }}"; echo '```'; cat walk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # Twelve hours of its calls, one after another, and what it held as they went by.
+      - name: A night of it, unhurried
+        timeout-minutes: 30
+        env:
+          NEUE_THROWAWAY: '1'
+          PYTHONUTF8: '1'
+        run: |
+          python=python3; exe=rust/target/release/neue-preview
+          if [ "${{ matrix.name }}" = windows ]; then python=python; exe="$exe.exe"; fi
+          set -o pipefail
+          "$python" tools/rewrite/operator-night.py --rust "$exe" --faster 50 2>&1 | tee night.txt
+          { echo "## A night on ${{ matrix.name }}"; echo '```'; cat night.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # What it was asked and what it said, and its data folder without its keys: all of it made up.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walked-${{ matrix.name }}
+          path: |
+            walk.txt
+            night.txt
+            walked/rust/said.txt
+            walked/rust/answers.json
+            walked/rust/data
+          if-no-files-found: ignore
+          retention-days: 7

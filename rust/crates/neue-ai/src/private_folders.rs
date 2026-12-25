@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::ai::crew::routes::SEEN_PATH;
 use neue_core::ai::crew::schedules::CONFIRMED_PATH;
+use neue_core::ai::unsent::UNSENT_PATH;
 
 use crate::crews::schedules::DESK_FILE;
 use crate::remote::desk::LAST_MINUTES;
@@ -24,8 +25,8 @@ pub const CLI_RUN: &str = "cli-run";
 /// `CliRun.OLD_FOLDER`: where they ran until 1.0.98, inside Ai's folder.
 pub const OLD_CLI_RUN: &str = "ai/run";
 /// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
-/// they last chose and saw. Kotlin deletes these with the rest, and a schedule never runs again.
-pub const KEPT_IN_RUN: [&str; 4] = [DESK_FILE, CONFIRMED_PATH, LAST_MINUTES, SEEN_PATH];
+/// they last chose and saw, and what is half written to Ai. Kotlin deletes these with the rest, and a schedule never runs again.
+pub const KEPT_IN_RUN: [&str; 5] = [DESK_FILE, CONFIRMED_PATH, LAST_MINUTES, SEEN_PATH, UNSENT_PATH];
 
 /// `OwnerOnly.apply(f)`: `path` is its owner's alone to read and write, as far as the file system can say so. Never an
 /// error: whether it is now.
@@ -98,7 +99,6 @@ mod mode {
 
 /// `SecretFiles.file(data, name)`: the keys' file under `data`, moved there from its place before 1.0.99 the first time it
 /// is asked for.
-#[must_use]
 pub fn secrets_file(data: &Path, name: &str) -> PathBuf {
     let folder = data.join(SECRETS);
     let made = fs::create_dir_all(&folder).is_ok();

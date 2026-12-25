@@ -397,6 +397,7 @@ fn agent(of: &Value) -> Agent {
         mode: text(of, "mode").into(),
         connection: of["connection"].as_str().map(stored::<AiConnection>),
         turns: Vec::new(),
+        unit: None,
     }
 }
 
@@ -644,7 +645,7 @@ fn held(name: &str) {
                 ours["web"] = asked_for.into();
             }
             let tool = text(call, "tool");
-            let waits = text(&ours, "content") == format!("{tool} is not in this version of the app yet.");
+            let waits = text(&ours, "content") == format!("Nothing here answers {tool}.");
             if waits && NOT_YET.contains(&tool) {
                 waiting.insert(tool.to_string());
                 continue;

@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.hand
 
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.GroupSets
 import com.kaiharimoto.mastertool.core.model.CardId
 
 /**
@@ -61,9 +62,15 @@ data class HandGoal(
 
     fun ask(groupId: String): Ask = asks[groupId] ?: Ask.ANY
 
-    /** Drops asks about groups that no longer exist, so a deleted role cannot haunt it. */
-    fun pruned(groups: DeckGroups): HandGoal =
-        copy(asks = asks.filterKeys { it == UNGROUPED || groups.byId(it) != null })
+    /**
+     * Drops asks about groups that no longer exist, so a deleted role cannot haunt it. One of another of the deck's [sets]
+     * exists: which set is in use changes nothing of what was asked (B761).
+     */
+    fun pruned(groups: DeckGroups, sets: GroupSets = GroupSets.PLAIN): HandGoal {
+        // What the list holds for the set in use is as it was when it was last left: [groups] are its own.
+        val waiting = sets.sets.filter { it.id != sets.current.id }
+        return copy(asks = asks.filterKeys { id -> id == UNGROUPED || groups.byId(id) != null || waiting.any { it.groups.byId(id) != null } })
+    }
 
     companion object {
         /**
@@ -101,8 +108,8 @@ data class HandGoals(val goals: List<HandGoal> = emptyList()) {
 
     fun remove(id: String): HandGoals = HandGoals(goals.filterNot { it.id == id })
 
-    fun pruned(groups: DeckGroups): HandGoals =
-        HandGoals(goals.map { it.pruned(groups) })
+    fun pruned(groups: DeckGroups, sets: GroupSets = GroupSets.PLAIN): HandGoals =
+        HandGoals(goals.map { it.pruned(groups, sets) })
 
     companion object {
         val EMPTY = HandGoals()

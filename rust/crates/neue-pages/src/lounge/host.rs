@@ -53,6 +53,8 @@ const AWAY_MS: i64 = 3 * 60_000;
 const ENDS_MS: i64 = 10_000;
 /// The most guests whose tokens are kept, for coming back to their decks.
 const KNOWN: usize = 200;
+/// How long the order they were last here in waits to be written.
+const STALE_MS: i64 = 60_000;
 /// Where they are kept.
 const MEMBERS: &str = "members.json";
 /// Why Ai is at no table.
@@ -127,9 +129,13 @@ pub struct LoungeHost {
     seen: HashMap<String, Seated>,
     /// How much of the log each was sent.
     sent_to: HashMap<String, usize>,
+    /// The last move each member asked for that was answered, at the table they are at.
+    heard: HashMap<String, i32>,
     /// The rooms whose table changed since everyone was told.
     dirty: BTreeSet<String>,
     known: Vec<Known>,
+    /// Since when they stand in another order, or a name in it is another, than the file has: nothing anybody waits for.
+    stale: Option<i64>,
     /// The file of them is there and is not one this version reads: it is left as it is.
     unread: bool,
     chats: HashMap<String, VecDeque<Said>>,
@@ -216,8 +222,10 @@ impl LoungeHost {
             sessions: Vec::new(),
             seen: HashMap::new(),
             sent_to: HashMap::new(),
+            heard: HashMap::new(),
             dirty: BTreeSet::new(),
             known,
+            stale: None,
             unread,
             chats: HashMap::new(),
             decks: HashMap::new(),
@@ -273,6 +281,9 @@ impl LoungeHost {
 
     /// `shutdown()`: everyone told, and every room's duel kept.
     pub fn close(&mut self, around: &Around<'_>) {
+        if self.stale.is_some() {
+            self.write_known();
+        }
         let rooms: Vec<String> = self.lounge.rooms.iter().map(|r| r.id.clone()).collect();
         self.close_ai(around);
         for room in rooms {
@@ -296,6 +307,9 @@ impl LoungeHost {
 
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
     pub fn tick(&mut self, around: &Around<'_>) {
+        if self.stale.is_some_and(|since| around.now.saturating_sub(since) >= STALE_MS) {
+            self.write_known();
+        }
         let was = self.lounge.clone();
         self.change(&LoungeAsk::Tick { now: around.now });
         let late = |since: &i64| around.now.saturating_sub(*since) >= AWAY_MS;
@@ -335,7 +349,9 @@ impl LoungeHost {
                 self.act(session, &LoungeAsk::Create { by, room_id, name: w.name });
             }
             LoungeWire::Enter(w) => drop(self.act(session, &LoungeAsk::Enter { by, room: w.room })),
-            LoungeWire::Sit(w) => drop(self.act(session, &LoungeAsk::Sit { by, seat: w.seat, now: around.now })),
+            LoungeWire::Sit(w) => {
+                self.act(session, &LoungeAsk::Sit { by, seat: w.seat, now: around.now, room: w.room });
+            }
             LoungeWire::Stand => drop(self.act(session, &LoungeAsk::Stand { by })),
             LoungeWire::Ready(w) => self.ready(session, &me, &w.deck, around),
             LoungeWire::Swap(w) => {
@@ -413,6 +429,8 @@ impl LoungeHost {
         if back.is_none() && !self.room_for_another() {
             return self.send(session, refused("The Lounge keeps no more guests. Ask kai to let someone go."));
         }
+        // A seat whose time ran out this moment is let go before anyone is back in it.
+        self.change(&LoungeAsk::Tick { now: around.now });
         if !self.act(session, &LoungeAsk::Join { id: id.clone(), nick, host: false }) {
             return;
         }
@@ -432,7 +450,13 @@ impl LoungeHost {
         let nick = self.lounge.member(&id).map(|m| m.nick.clone()).unwrap_or_default();
         self.known.retain(|k| k.id != id);
         self.known.push(Known { id: id.clone(), nick, token: hex_text(&token) });
-        self.write_known();
+        // Someone new is written down before they are told their token. That someone is back is not worth the disk each time
+        // they say hi, as often as they like.
+        if back.is_some() {
+            self.stale = self.stale.or(Some(around.now));
+        } else {
+            self.write_known();
+        }
         self.send(session, LoungeWire::Welcome(Welcome { you: id, token, proto: lounge_wire::PROTO }));
     }
 
@@ -461,6 +485,7 @@ impl LoungeHost {
         self.sessions.retain(|(_, m)| m != id);
         self.seen.remove(id);
         self.sent_to.remove(id);
+        self.heard.remove(id);
         self.away.insert(id.to_string(), around.now);
         self.change(&LoungeAsk::Drop { id: id.into(), now: around.now });
     }
@@ -803,24 +828,28 @@ impl LoungeHost {
     }
 
     fn table(&mut self, session: u64, me: &str, wire: Wire, around: &Around<'_>) {
+        // Answered, whichever way: a move refused here can be asked again.
+        let number = if let Wire::Intent(w) = &wire { w.seq } else { 0 };
+        if number > 0 {
+            self.heard.insert(me.to_string(), number);
+        }
         let Some((room, seat)) = self.lounge.seat_of(me).map(|(room, seat)| (room.clone(), seat)) else {
-            return self.send(session, no_move(0, "Sit down to play"));
+            return self.send(session, no_move(number, "Sit down to play"));
         };
         let Some(t) = self.tables.get(&room.id) else {
             let why = "No duel is on at this table yet: both players get ready";
-            return self.send(session, no_move(0, why));
+            return self.send(session, no_move(number, why));
         };
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
         if self.ai_moving(&room.id) && !matches!(wire, Wire::SetWindows(_)) {
-            let seq = if let Wire::Intent(w) = &wire { w.seq } else { 0 };
             let name = around.ai.as_ref().map_or("Ai", |players| players.name());
-            return self.send(session, no_move(seq, format!("A moment: {name} is moving")));
+            return self.send(session, no_move(number, format!("A moment: {name} is moving")));
         }
         let seat = i32::try_from(seat).unwrap_or(0);
         let next = match wire {
             Wire::Intent(w) => {
                 let by = Provenance { by: Provenance::GUEST.into(), ..Provenance::default() };
-                match t.intent(seat, &w, around.now, &by) {
+                match t.intent(seat, &w, around.now, &by, Some(around.catalog)) {
                     Ok(made) => {
                         if let Some(why) = made.refused {
                             self.send(session, no_move(w.seq, why));
@@ -903,6 +932,7 @@ impl LoungeHost {
             let lines = said.map(|said| said.iter().cloned().collect()).unwrap_or_default();
             self.send(session, LoungeWire::Chat(Chat { room, lines }));
             self.sent_to.remove(&id);
+            self.heard.remove(&id);
         }
         for room_id in std::mem::take(&mut self.dirty) {
             self.send_table(&room_id, around);
@@ -921,7 +951,9 @@ impl LoungeHost {
                 None => Viewer::Watcher { public_only: room.public_only },
             };
             let from = self.sent_to.get(id).copied().unwrap_or(0);
-            updates.push((*session, id.clone(), t.update(viewer, from, around.catalog)));
+            let heard = Some(self.heard.get(id).copied().unwrap_or(0));
+            let update = t.update(viewer, from, around.catalog).map(|u| duel_wire::Update { heard, ..u });
+            updates.push((*session, id.clone(), update));
         }
         let cursor = t.game.cursor;
         for (session, id, update) in updates {
@@ -1043,6 +1075,7 @@ impl LoungeHost {
     }
 
     fn write_known(&mut self) {
+        self.stale = None;
         if self.unread {
             return;
         }

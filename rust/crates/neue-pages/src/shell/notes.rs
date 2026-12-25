@@ -26,12 +26,13 @@ pub struct Note {
     action: Option<(String, Deed)>,
     /// None for one that stands until it is answered.
     lasts: Option<i64>,
+    stays: bool,
 }
 
 impl Note {
     /// A note that says `words` for six seconds.
     pub fn new(words: impl Into<String>) -> Self {
-        Note { words: words.into(), action: None, lasts: Some(LASTS_MS) }
+        Note { words: words.into(), action: None, lasts: Some(LASTS_MS), stays: false }
     }
 
     /// With an action beside it, which does `does` and puts the note away.
@@ -56,6 +57,13 @@ impl Note {
         self
     }
 
+    /// Not to be put away by one that is only [`Notes::beside`] it.
+    #[must_use]
+    pub fn staying(mut self) -> Self {
+        self.stays = true;
+        self
+    }
+
     /// Its words.
     pub fn words(&self) -> &str {
         &self.words
@@ -75,6 +83,20 @@ impl Notes {
     pub fn say(&mut self, note: Note) {
         self.own = Some(note);
         self.own_until = None;
+    }
+
+    /// Says `note`, and with it one that is to stay ([`Note::staying`]): the words of both, and the press of the one that stays.
+    pub fn beside(&mut self, note: Note) {
+        match self.own.take().filter(|own| own.stays) {
+            Some(own) => {
+                let (words, lasts) = (
+                    format!("{} {}", own.words, note.words),
+                    own.lasts.zip(note.lasts).map(|(own, more)| own.max(more)),
+                );
+                self.say(Note { words, lasts, ..own });
+            }
+            None => self.say(note),
+        }
     }
 
     /// The window's own note, while it stands.

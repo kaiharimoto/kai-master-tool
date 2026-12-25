@@ -3,6 +3,8 @@ package com.kaiharimoto.neue.operator
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.future.await
 import java.net.http.HttpResponse
 import java.net.http.HttpRequest
 import java.net.http.HttpClient
@@ -203,7 +205,14 @@ class OperatorOperateTest {
         val body = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"${OperatorTools.SET_PREFS}","arguments":{"patch":{"operator":{"on":false}}}}}"""
         val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp")).header("Content-Type", "application/json")
             .header("Authorization", "Bearer $token").POST(HttpRequest.BodyPublishers.ofString(body)).build()
-        val r = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+        // The app's effects follow the switch as it changes (`NeueEffects`), which is before the answer is out.
+        val followed = scope.async(Dispatchers.Main) {
+            while (h.neue.prefs.operator.on) delay(1)
+            h.operator.apply()
+            h.operator.running
+        }
+        val r = HttpClient.newHttpClient().sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+        assertTrue(followed.await(), "it stays open until the answer is out")
         assertEquals(200, r.statusCode(), r.body())
         assertTrue("this server closes now" in r.body(), r.body())
         assertFalse(h.main { neue.prefs.operator.on })
