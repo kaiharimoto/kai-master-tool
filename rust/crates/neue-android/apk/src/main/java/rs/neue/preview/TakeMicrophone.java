@@ -6,8 +6,12 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
+import android.media.AudioRecordingConfiguration;
 import android.media.MediaRecorder;
+import android.os.Build;
+import androidx.annotation.RequiresApi;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -25,6 +29,8 @@ final class TakeMicrophone {
     private final int rate;
     private final Thread thread = new Thread(this::read, "the microphone");
     private volatile boolean running = true;
+    /** What Android tells of who has the microphone, until it is taken back: a recorder released does not take it back by itself. */
+    private volatile AudioManager.AudioRecordingCallback watching;
 
     private TakeMicrophone(long number, String name, AudioRecord record, int rate) {
         this.number = number;
@@ -96,6 +102,9 @@ final class TakeMicrophone {
                 return;
             }
             Takes.tell(number, Takes.OPEN, rate, name);
+            if (Build.VERSION.SDK_INT >= 29) {
+                watch();
+            }
             short[] piece = new short[rate / 25];
             while (running) {
                 int read = record.read(piece, 0, piece.length);
@@ -117,6 +126,47 @@ final class TakeMicrophone {
         }
     }
 
+    /** Android gives an app silence while another has the microphone, and says so (Android 10 on); before, it cannot be known. */
+    @RequiresApi(29)
+    private void watch() {
+        AudioManager.AudioRecordingCallback own = new AudioManager.AudioRecordingCallback() {
+            @Override
+            public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
+                for (AudioRecordingConfiguration config : configs) {
+                    if (config.getClientAudioSessionId() == record.getAudioSessionId()) {
+                        silenced(config);
+                    }
+                }
+            }
+        };
+        record.registerAudioRecordingCallback(Runnable::run, own);
+        watching = own;
+        AudioRecordingConfiguration now = record.getActiveRecordingConfiguration();
+        if (now != null) {
+            silenced(now);
+        }
+    }
+
+    @RequiresApi(29)
+    private void unwatch() {
+        AudioManager.AudioRecordingCallback own = watching;
+        watching = null;
+        if (own != null) {
+            try {
+                record.unregisterAudioRecordingCallback(own);
+            } catch (RuntimeException e) {
+                Say.line(Takes.TAG, "the microphone was watched no more already: " + e);
+            }
+        }
+    }
+
+    @RequiresApi(29)
+    private void silenced(AudioRecordingConfiguration config) {
+        if (running) {
+            Takes.tell(number, Takes.SILENCED, config.isClientSilenced() ? 1 : 0, "");
+        }
+    }
+
     /** The read ends once the recorder stops, and only then is it released: that is waited for on a thread of its own. */
     void close() {
         running = false;
@@ -130,6 +180,9 @@ final class TakeMicrophone {
                 thread.join(1_000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                unwatch();
             }
             record.release();
         }, "the microphone is let go of").start();

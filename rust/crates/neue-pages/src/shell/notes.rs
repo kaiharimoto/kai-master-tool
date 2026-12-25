@@ -97,6 +97,13 @@ impl Notes {
         self.own.as_ref()
     }
 
+    /// Takes the window's own note away where it says `words`: what it said is so no more.
+    pub fn over(&mut self, words: &str) {
+        if self.own.take_if(|own| own.words == words).is_some() {
+            self.own_until = None;
+        }
+    }
+
     /// Takes the window's own note away, handing back what its action does.
     pub(super) fn answer(&mut self) -> Option<Deed> {
         self.own_until = None;

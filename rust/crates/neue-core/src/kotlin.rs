@@ -847,6 +847,13 @@ fn java_decimal(negative: bool, scientific: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// `String.trimIndent()` of what no lane asks any more: a name in the prompt is one line now.
+    #[test]
+    fn an_indent_is_counted_in_any_white_space_and_a_blank_line_inside_stays() {
+        assert_eq!(trim_indent("\n\u{3000}\u{3000}a\n\u{3000}b\n"), "\u{3000}a\nb");
+        assert_eq!(trim_indent("\n  a\n\n   \n  b\n "), "a\n\n \nb");
+    }
+
     #[test]
     fn the_first_128_answer_without_a_table_as_the_tables_do() {
         for unit in 0..128u16 {

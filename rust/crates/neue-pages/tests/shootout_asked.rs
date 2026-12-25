@@ -61,7 +61,16 @@ const KEYS: [(&str, &str, DeskAction); 19] = [
 /// What each dialog's presses begin with.
 const DIALOGS: [&str; 5] = ["trials:", "writeup:", "chooser:", "trust:", "rubric:"];
 /// The values that are a menu's.
-const MENUS: [&str; 5] = ["shootout:deck", "shootout:opponent", "shootout:by-code", "trust:bar", "trust:sure"];
+const MENUS: [&str; 8] = [
+    "shootout:deck",
+    "shootout:opponent",
+    "shootout:hands",
+    "shootout:one",
+    "shootout:by-code",
+    "versus:turn",
+    "trust:bar",
+    "trust:sure",
+];
 
 struct Played<'a> {
     asked: &'a Asked,
@@ -72,7 +81,7 @@ impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let began = asked.all["began"].as_i64().expect("a moment");
         NOW.set(began);
-        let mut on = Steps::of(asked, &script["on"], 6048, ["09", "Shootout"], |app| {
+        let mut on = Steps::of(asked, script, 6048, ["09", "Shootout"], |app| {
             let library = app.library.as_ref().expect("a library");
             for (at, (name, deck, extended)) in asked.decks.iter().enumerate() {
                 passes(1);
@@ -217,7 +226,12 @@ impl Plays for Played<'_> {
             "press" => {
                 let (name, _, at) = self.others()[place(&step[1])].clone();
                 // Two may be called the same, a number and its plot: by where it is.
-                let mut words = self.on.words_at(at);
+                let mut words = if name.starts_with("trials:") {
+                    // Over the page, whose own words are where it stands too.
+                    self.on.words_in(&name)
+                } else {
+                    self.on.words_at(at)
+                };
                 // A mark over a card is beside it in Kotlin, not in it.
                 if name.starts_with("shootout:card:") {
                     words.truncate(1);
@@ -246,7 +260,10 @@ impl Plays for Played<'_> {
             }
             "menu" => {
                 let menus = self.others().into_iter().filter(|(name, ..)| MENUS.contains(&name.as_str()));
-                let name = menus.map(|(name, ..)| name).nth(place(&step[1])).expect("a menu");
+                let mut names = menus.map(|(name, ..)| name);
+                let name = names
+                    .nth(place(&step[1]))
+                    .unwrap_or_else(|| panic!("no such menu, {step}, on {:?}", self.on.words()));
                 self.on.press(&name);
                 let rows = self.on.window.hands.app.menu.as_ref().expect("a menu").rows.len();
                 let said = self.on.menu(place(&step[2]).min(rows - 1));

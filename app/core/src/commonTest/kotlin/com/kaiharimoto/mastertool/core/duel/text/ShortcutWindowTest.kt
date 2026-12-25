@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.ShortcutStep
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.effects.Area
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
+import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
 import com.kaiharimoto.mastertool.core.duel.effects.Dest
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxSamples
@@ -225,6 +226,30 @@ class ShortcutWindowTest {
         val high = ShortcutWindow.place(l, listOf(hand), 220f, table = false, phone = true)
         assertEquals(ShortcutWindow.Band.SHEET_HIGH, high.band)
         assertEquals(0f, ShortcutWindow.overlap(hand, high.slot))
+    }
+
+    /** B616: the sheet lay over the very zones it asked for. */
+    @Test
+    fun onAPhoneTheSheetLeavesTheZonesItAsksForInReach() {
+        val l = DuelLayouter.solve(412f, 700f, true, FormFactor.PHONE, 0)
+        val rows = listOf(ZoneKind.MONSTER, ZoneKind.SPELL).map { kind -> (0..4).mapNotNull { l.zone(Place.Zone(0, kind, it)) } }
+        (rows + listOf(rows.flatten())).forEach { lit ->
+            val p = ShortcutWindow.place(l, lit, 220f, table = true, phone = true)
+            assertTrue(lit.none { ShortcutWindow.overlap(it, p.slot) > 0f }, "${p.band} at ${p.slot.top} covers ${lit.filter { ShortcutWindow.overlap(it, p.slot) > 0f }}")
+            assertTrue(p.slot.top >= 0f && p.slot.bottom <= l.height + 0.01f)
+        }
+    }
+
+    /** B616: the foot said Enter, and Enter did nothing. */
+    @Test
+    fun enterDeclaresWhatTheKeysStandOn() {
+        val d = Decision.Declare(DeclareKind.ATTRIBUTE, listOf("DARK", "EARTH", "LIGHT"))
+        assertEquals(1, ShortcutWindow.declared(d, null, 1))
+        // Typed on, the first that still fits; and nothing where none does.
+        assertEquals(2, ShortcutWindow.declared(d, "li", 0))
+        assertEquals(1, ShortcutWindow.declared(d, "ar", 1))
+        assertEquals(null, ShortcutWindow.declared(d, "zz", 0))
+        assertEquals(listOf(0, 1), ShortcutWindow.offered(d, "ar"))
     }
 
     @Test

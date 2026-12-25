@@ -46,7 +46,9 @@ import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.qr.QrShown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -583,7 +585,15 @@ class NeueState(
     /** What the inspector is showing: the hover, else the selection. */
     val inspected: Card? get() = hovered ?: selection?.card
 
-    private var loaded = false
+    /** Whether the stored settings are being read, and what was changed meanwhile: done again over them once they are there (B573). */
+    private var fetching = false
+    private val early = mutableListOf<(NeuePreferences) -> NeuePreferences>()
+
+    /** They are read once, off the window's thread, which waits on [flush] as the app closes: whoever writes makes the changes to these. */
+    private var stored: Deferred<NeuePreferences>? = null
+
+    /** What a close writes before they are read. The app may go on after it, as a tablet's does. */
+    private var leaving: Job? = null
 
     /** Whether the stored settings have been read: what the builder waits on to know which deck to open. */
     private val loadedSettings: androidx.compose.runtime.MutableState<Boolean> = desktop?.loadedSettings ?: mutableStateOf(false)
@@ -593,12 +603,24 @@ class NeueState(
     private val flushScope = Background.scope("the preferences")
 
     fun start() {
+        if (ready || fetching) return
+        fetching = true
+        val reading = flushScope.async { repository.loadNeue() }
+        stored = reading
         scope.launch {
-            val stored = repository.loadNeue()
-            // Whatever the user changed while the database was opening wins.
-            if (!loaded) prefs = stored
-            loaded = true
+            // Whatever the person changed while the database was opening is changed in what it holds; all else is as it was kept.
+            val kept = reading.await()
+            // An older write lands first, never over the next.
+            do {
+                val last = leaving
+                last?.join()
+            } while (leaving !== last)
+            written = kept
+            prefs = early.fold(kept) { now, change -> change(now).sanitised() }
+            fetching = false
             ready = true
+            if (early.isNotEmpty()) save(debounce = false)
+            early.clear()
         }
     }
 
@@ -607,19 +629,34 @@ class NeueState(
             desktop.update(debounce, persist, transform)
             return
         }
-        loaded = true
         val wasOpen = prefs.ai.enabled && prefs.ai.panelOpen
         prefs = transform(prefs).sanitised()
         if (wasOpen && (!prefs.ai.panelOpen || !prefs.ai.enabled)) {
             builderAiGroups = false
             columnOut = false
         }
+        // Not read yet, these are a new app's: written now they would stand in place of everything the person has set (B573).
+        if (fetching) {
+            early += transform
+            return
+        }
         // A pinch in flight re-fits the deck on every event, and is written once, on release (rec 21).
-        if (!persist) return
+        if (persist) save(debounce)
+    }
+
+    /** The settings as the disk has them: at first a new app's, which nobody asked to be kept. */
+    @Volatile private var written = prefs
+
+    private suspend fun write(last: NeuePreferences) {
+        repository.saveNeue(last)
+        written = last
+    }
+
+    private fun save(debounce: Boolean) {
         saveJob?.cancel()
         saveJob = scope.launch {
             if (debounce) delay(400)
-            KeepTrying.written("settings") { repository.saveNeue(prefs) }
+            KeepTrying.written("settings") { write(prefs) }
         }
     }
 
@@ -629,14 +666,28 @@ class NeueState(
         // Changed meanwhile, it is written again: this one may have landed on the newer.
         do {
             val last = prefs
-            repository.saveNeue(last)
+            write(last)
         } while (prefs !== last)
     }
 
-    /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */
-    fun flush(): Job {
+    /**
+     * The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. Nothing where
+     * nothing was changed: closed before the stored settings are read, what stands here is a new app's (B573).
+     */
+    fun flush(): Job? {
+        val reading = stored
+        if (fetching && reading != null) {
+            if (early.isEmpty()) return null
+            val changes = early.toList()
+            val before = leaving
+            return flushScope.launch {
+                before?.join()
+                repository.saveNeue(changes.fold(reading.await()) { now, change -> change(now).sanitised() })
+            }.also { leaving = it }
+        }
         val last = prefs
-        return flushScope.launch { repository.saveNeue(last) }
+        if (last === written) return null
+        return flushScope.launch { write(last) }
     }
 
     /** Card [card]'s artwork, [by] along from the one showing, wrapping; its own art is stored as no choice. */

@@ -132,6 +132,8 @@ struct Its {
     /// `name()`: what Ai is called here, for the prompt.
     name: Box<dyn Fn() -> String + Send + Sync>,
     state: Mutex<State>,
+    /// Held while a line is opened: the desk lets go of the oldest of more than two that have not shown who they are.
+    opening: Mutex<()>,
     /// Held while the phone is asked to stay awake, or no longer.
     awake: Mutex<()>,
 }
@@ -185,7 +187,15 @@ impl PhoneRemote {
     ) -> Self {
         let desk = files.read(PATH).and_then(|text| kotlinx::decode(&text, &JSON).ok());
         let state = State { seen: Seen { desk, ..Seen::default() }, ..State::default() };
-        Self(Arc::new(Its { keys, files, phone, name, state: Mutex::new(state), awake: Mutex::default() }))
+        Self(Arc::new(Its {
+            keys,
+            files,
+            phone,
+            name,
+            state: Mutex::new(state),
+            opening: Mutex::default(),
+            awake: Mutex::default(),
+        }))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -321,8 +331,13 @@ impl PhoneRemote {
     /// Why it is not, in words, which are the page's note too.
     pub fn connect(&self) -> Result<(), String> {
         let desk = self.seen().desk.ok_or(NOT_PAIRED)?;
-        // The turn is this call's own: of two at once, only the later keeps its line.
+        // The turn is this call's own: of two at once, only the later keeps its line, and how the earlier's ended is
+        // nobody's news.
         let turn = self.let_go(None);
+        let _one = self.0.opening.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.state().turn != turn {
+            return Ok(());
+        }
         let over = Arc::new(AtomicBool::new(false));
         let shown = || -> Shown {
             let own = Arc::downgrade(&self.0);
@@ -370,12 +385,14 @@ impl PhoneRemote {
             }
             Err(why) => {
                 let why = unreachable(&why);
-                self.change(|s| {
-                    if s.turn == turn {
+                let mine = self.change(|s| {
+                    let mine = s.turn == turn;
+                    if mine {
                         s.seen.note = Some(why.clone());
                     }
+                    mine
                 });
-                Err(why)
+                if mine { Err(why) } else { Ok(()) }
             }
         }
     }

@@ -24,6 +24,14 @@ pub fn answer(nonce: &str) -> String {
     format!("neue-desk:{nonce}")
 }
 
+/// `unnamed(words, hostname)`: a check's words for the app's log, which may be sent to somebody: the person's own `hostname` is
+/// not in them.
+#[must_use]
+pub fn unnamed(words: &str, hostname: &str) -> String {
+    let typed = Some(kotlin::trim(hostname).to_string()).filter(|typed| !typed.is_empty());
+    host(hostname).into_iter().chain(typed).fold(words.to_string(), |words, at| words.replace(&at, "your hostname"))
+}
+
 /// `read(status, body, error, nonce, hostname, port)`.
 #[must_use]
 pub fn read(

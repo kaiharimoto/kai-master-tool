@@ -554,7 +554,8 @@ impl Shot {
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
-        if self.name.starts_with("lounge") {
+        // The Table menu names the Lounge, to which every computer has a way.
+        if self.name.starts_with("lounge") || (self.page == "duel" && self.name == "menu") {
             super::lounge::studio(&mut framed.app, self.arg("lounge"));
         }
         if self.says("mapper", "demo") {

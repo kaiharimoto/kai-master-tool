@@ -56,6 +56,18 @@ class YgoOrgTest {
     }
 
     @Test
+    fun onlyTheNotesNumberedZeroAreOfTheWholeCard() {
+        // B54: a part numbered under zero had no label, so its notes read as the whole card's.
+        val card = YgoOrg.card(
+            """{"cardId":5,"faqData":{"entries":{"0":[{"ja":"x","en":"All of it."}],"-1":[{"ja":"y","en":"A part."}],"-2":[{"ja":"\u3010z\u3011","en":"Its heading"},{"ja":"z","en":"Another."}]},"pendEntries":{"-1":[{"ja":"y","en":"Of the scale."}]}}}""",
+        ).getOrThrow()
+        assertEquals(
+            listOf("Its heading", "About the effect's #-1 part:", null, "About the Pendulum Effect's #-1 part:"),
+            card.sections.map { it.label },
+        )
+    }
+
+    @Test
     fun aQaReadsWithItsKonamiDateAndTranslationStatus() {
         val q = YgoOrg.qa(YgoOrgFixture.QA_24394).getOrThrow()
         assertEquals(24394, q.id)

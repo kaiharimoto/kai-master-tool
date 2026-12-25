@@ -183,7 +183,7 @@ object KeepGates {
     }
 
     /** A source ref that says the person said it, as `BrainItems.sourceOf` reads one. */
-    fun personRef(ref: String): Boolean = ref.trim().startsWith("the person", ignoreCase = true)
+    fun personRef(ref: String): Boolean = BrainItems.saidByPerson(ref)
 
     /** Everything of [p] G9 reads for instruction-shaped text: its words, its sources' notes, its opponent, needs and cards. */
     fun shapeText(p: Play): String = listOf(

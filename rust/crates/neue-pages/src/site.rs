@@ -750,21 +750,23 @@ pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
     });
 }
 
-/// `setToken(token)`: kept with the app's secrets; none taken away.
-pub(crate) fn set_token(app: &mut App, token: &str) {
+/// `setToken(token)`: kept with the app's secrets; none taken away. Whether it was: why not is said.
+pub(crate) fn set_token(app: &mut App, token: &str) -> bool {
     let token = kotlin::trim(token).to_string();
     app.with(|site: &mut Site, app| {
-        let Some(secrets) = &site.secrets else { return };
+        let Some(secrets) = &site.secrets else { return false };
         let kept = if token.is_empty() {
             secrets.remove(site_publish::TOKEN)
         } else {
             secrets.put(site_publish::TOKEN, &token)
         };
+        let is_kept = kept.is_ok();
         match kept {
             Ok(()) => site.has_token = !token.is_empty(),
             Err(why) => app.note(why),
         }
-    });
+        is_kept
+    })
 }
 
 /// The person's Update, of the guide that is up.
