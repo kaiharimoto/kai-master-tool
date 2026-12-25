@@ -293,7 +293,10 @@ fun NeueHolders.run(action: DeskAction) {
         } else {
             neue.update { it.copy(poolVisible = !it.poolVisible) }
         }
-        DeskAction.TOGGLE_FILTERS -> neue.update { it.copy(filtersOpen = !it.filtersOpen, poolVisible = true) }
+        DeskAction.TOGGLE_FILTERS -> {
+            neue.update { it.copy(filtersOpen = !it.filtersOpen) }
+            neue.bringPool()
+        }
         DeskAction.NEW_GROUP -> state.startGroupDraft(seed = (neue.selection as? Selection.InDeck)?.card?.id)
         DeskAction.GROUPS -> setGroups(true)
         DeskAction.ADVANCED_SEARCH -> {
@@ -305,7 +308,7 @@ fun NeueHolders.run(action: DeskAction) {
             neue.showList(null)
         } else {
             neue.showList(neue.activeList?.id ?: neue.newList())
-            neue.update { it.copy(poolVisible = true) }
+            neue.bringPool()
         }
         DeskAction.SELECT_LEFT -> moveSelection(StepDirection.LEFT)
         DeskAction.SELECT_RIGHT -> moveSelection(StepDirection.RIGHT)

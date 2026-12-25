@@ -2,7 +2,10 @@ package com.kaiharimoto.neue
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,11 +17,18 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.neue.builder.BuilderPage
 import com.kaiharimoto.neue.builder.PaneLayer
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -48,6 +58,41 @@ class PaneLayerTest {
         onRoot().performTouchInput { click(percentOffset(0.75f, 0.5f)) }
         waitForIdle()
         assertFalse(out, "a press outside the layer put it away")
+    }
+
+    /** Below 1,200 dp the pool is a layer. Its search, its filters and a list are asked for by their keys all the same (B575). */
+    @Test
+    fun whatIsAskedOfThePoolBringsItOutWhereTheWidthMadeItALayer() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val h = TestHolders.make(scope)
+        var wide by mutableStateOf(1_000)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(0.5f)) {
+                NuTheme(NuLook.LIGHT) { Box(Modifier.width(wide.dp).height(800.dp)) { BuilderPage(h.builder, h.neue, h.drag, {}) } }
+            }
+        }
+        waitForIdle()
+        for (action in listOf(DeskAction.FOCUS_SEARCH, DeskAction.TOGGLE_FILTERS, DeskAction.SHOW_LIST)) {
+            for (hidden in listOf(false, true)) {
+                runOnIdle {
+                    h.neue.poolOut = false
+                    h.neue.showList(null)
+                    h.neue.update { it.copy(poolVisible = !hidden) }
+                }
+                waitForIdle()
+                runOnIdle { h.run(action) }
+                waitForIdle()
+                assertTrue(h.neue.poolOut && h.neue.builderPanes?.poolLayer == true, "$action, hidden before: $hidden")
+                if (action == DeskAction.FOCUS_SEARCH) assertTrue(h.neue.searchFocused, "the keys are the search's, hidden before: $hidden")
+            }
+        }
+        // Beside the deck there is nothing to bring out.
+        runOnIdle { wide = 1_920 }
+        waitForIdle()
+        runOnIdle { h.run(DeskAction.FOCUS_SEARCH) }
+        waitForIdle()
+        assertFalse(h.neue.poolOut)
+        scope.cancel()
     }
 
     @Test
