@@ -46,9 +46,8 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let (pad, gap) = (kit.px(12.0), kit.px(8.0));
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
     let rows = if v.duels.spectating() { watcher_rows(v.duels.matches.running()) } else { key_rows() };
-    // Without a keyboard there is no key to name (B123).
-    let keys = kit.has_keys().then(|| key_cheat(kit, v.app.settings().duel.keys_shown, &rows));
-    let keys_high = keys.as_ref().map_or(0, |keys| measure(keys, Constraints::up_to(width, INFINITY)).bounds.height);
+    let keys = key_cheat(kit, v.app.settings().duel.keys_shown, &rows);
+    let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
     let room = tall.map(|t| t - keys_high - 2 * pad);
     let inside = match read {
         Some(inst) => card(v, inst, width - 2 * pad, room),
@@ -74,7 +73,7 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     } else {
         body
     };
-    Node::column(0, Bias::START, std::iter::once(body).chain(keys).collect()).outside(vec![Modifier::Width(width)])
+    Node::column(0, Bias::START, vec![body, keys]).outside(vec![Modifier::Width(width)])
 }
 
 /// `InspectedCard`: the art and the words under it. The words are measured first and the art takes what height they leave.
@@ -249,6 +248,8 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
         vec![kit.section("Keys").weighted(1.0, true), action(kit, KEYS, word, ActionStyle::default(), Some(caption))],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0)]);
+    // Without a key to press, what keys do is nothing to hear.
+    let unheard = kit.touch.then(|| Modifier::Is(Box::new(Is::a(What::Words).called(""))));
     let mut inside = vec![Node::space().with(Modifier::Height(kit.px(12.0))), head];
     if shown {
         let gap = kit.px(8.0);
@@ -272,7 +273,7 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
             kit.px(10.0),
         )]));
     }
-    Node::column(0, Bias::START, inside).outside(vec![Modifier::FillMaxWidth])
+    Node::column(0, Bias::START, inside).outside(unheard.into_iter().chain([Modifier::FillMaxWidth]).collect())
 }
 
 /// `ProposalBar`: the other seat asks to move on, for the turn player to answer.

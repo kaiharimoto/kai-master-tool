@@ -112,7 +112,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::{marks, spotlight} (the table dimmed under the command line's box)",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelTable.kt",
         &[
-            "Box(Modifier.zIndex(81f).offset(slot.left.dp, l.wordTop(slot).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {",
             "val holes = Path().apply { (lit + dest).forEach { addRect(it.rect(4f)) } }",
             "clipPath(holes, clipOp = ClipOp.Difference) { drawRect(c.veil) }",
             "val line = b.rect(5f)",
@@ -750,7 +749,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "DeskAction.DUEL_FOCUS_ACT to \"Act on the focus\", DeskAction.DUEL_PICK to \"Pick up\", DeskAction.DUEL_COORDINATES to \"Coordinates\",",
             "}.let { listOf(ARROWS to \"Walk the table\") + it }",
             "ARROWS to \"Walk the table\",",
-            "if (LocalHardwareKeyboard.current) KeyCheat(h)",
             "Action(if (shown) \"Hide\" else \"Show\", { h.updateDuelPrefs { it.copy(keysShown = !shown) } }, caption = if (shown) \"Hide the keys\" else \"Show the keys\")",
             "rows.chunked(2).forEach { pair ->",
             "if (pair.size == 1) Box(Modifier.weight(1f))",
@@ -911,7 +909,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val last = info.totalItemsCount - 1",
             "val seen = info.visibleItemsInfo.lastOrNull()?.index ?: -1",
-            "val list = key(game.header) { rememberLazyListState(lines.lastIndex.coerceAtLeast(0), 1_000_000) }",
             "if (last >= 0 && (seen < 0 || seen >= last - 3)) list.scrollToItem(last, 1_000_000)",
             "if (talk != null && !live && !own) {",
             "LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {",

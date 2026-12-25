@@ -90,8 +90,6 @@ pub(super) struct Kept {
     talk: Option<Talked>,
     /// How many lines it had when it was last laid out to its end, and how far down that was; none where it stood higher.
     end: Option<(i32, i32)>,
-    /// Another duel's than was laid out last: it opens at its end.
-    fresh: bool,
 }
 
 /// Ai's lines as they were read: of which conversation, on which table, by which seat's eyes, and whether with its thinking.
@@ -202,7 +200,6 @@ impl Kept {
         let of = (game.header.id.clone(), game.header.seed, game.header.created);
         let same = self.of.as_ref().is_some_and(|(h, v, c)| *h == of && *v == viewer && *c == cards);
         if !same {
-            self.fresh |= self.of.as_ref().is_none_or(|(h, ..)| *h != of);
             self.of = Some((of, viewer, cards));
             self.known = Known::default();
             let catalog = Cards(self.known.clone());
@@ -447,10 +444,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let heights = v.log.borrow_mut().heights.of(v, &lines, width);
     // A reader at the end goes on to the end of what has come since, at once: laid out where it was, all of the page would be
     // laid out again to take it there ([`follow`]).
-    // One opened part way through a duel stands at its end too, and so does another duel's.
-    let opened = v.log.borrow().fresh || !v.app.scrolls.contains_key(LIST);
     let by = match (v.log.borrow().end, v.app.scrolled(LIST)) {
-        _ if opened => heights.iter().sum(),
         (Some((was, most)), by) if by >= most && count > was && count - was <= FOLLOWS => heights.iter().sum(),
         (_, by) => by,
     };
@@ -714,14 +708,13 @@ pub(super) fn submit(app: &mut App, duels: &mut Duels, writing: &mut Writing) {
 }
 
 /// After the log is laid out again: where lines have come since, a reader who still sees one of its last few goes on to its
-/// end. More of them at once than that stay where they are. Whether the list moved.
+/// end. More of them at once than that, or a log opened with more than it shows, stay where they are. Whether the list moved.
 pub(super) fn follow(
     app: &mut App,
     drawn: &Drawn<'_>,
     (read, kept): (&mut Option<(i32, usize)>, &RefCell<Kept>),
 ) -> bool {
-    let Kept { end, fresh, .. } = &mut *kept.borrow_mut();
-    let opened = std::mem::take(fresh);
+    let end = &mut kept.borrow_mut().end;
     let Some((at, most)) = drawn.placed.scroll(LIST) else {
         (*read, *end) = (None, None);
         app.scrolls.remove(LIST);
@@ -730,7 +723,7 @@ pub(super) fn follow(
     let lines = app.held::<Duels>().map_or(0, |d| d.log_lines.get());
     *end = (at >= most).then_some((lines, most));
     // Laid out at its end already, its scroll is said to be there.
-    if at >= most && (opened || app.scrolled(LIST) < most) {
+    if at >= most && app.scrolled(LIST) < most {
         app.scrolls.insert(LIST.into(), most as f32);
     }
     // So does a reader at the end while an answer is arriving.

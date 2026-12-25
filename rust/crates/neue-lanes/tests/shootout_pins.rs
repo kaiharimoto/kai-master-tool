@@ -40,8 +40,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Working(\"Reading the deck\", modifier = Modifier.padding(32.dp))",
             "Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 32.dp, vertical = 24.dp),",
             "verticalArrangement = Arrangement.spacedBy(20.dp),",
-            "if (!phone && LocalHardwareKeyboard.current) KeysLine(p is Proposal.Compare, alone)",
-            "Field(a.note, s::whyNote, Modifier.widthIn(max = 760.dp).fillMaxWidth(), placeholder =",
             "Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {",
             "Title(bench.opponentName?.let { \"Against $it\" } ?: \"The deck alone\")",
             "\"You are shown an opening hand and who goes first, and say how often a hand like it does what the deck wants: from plays through to bricks. Each hand is chosen for what it would teach, so the ratings settle in far fewer hands than a shuffle would take.\"",

@@ -1135,7 +1135,7 @@ private fun Pings(game: DuelGame, l: DuelLayout, shown: State<List<CardFrame>>) 
         slot?.let { p to it }
     }.forEach { (p, slot) ->
         Box(Modifier.zIndex(80f).offset((slot.left - 5).dp, (slot.top - 5).dp).size((slot.width + 10).dp, (slot.height + 10).dp).border(3.dp, c.ink))
-        Box(Modifier.zIndex(81f).offset(slot.left.dp, l.wordTop(slot).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+        Box(Modifier.zIndex(81f).offset(slot.left.dp, (slot.bottom + 6).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
             Label(when (p.kind) { DuelAction.PING_OK -> "OK?"; DuelAction.PING_NO -> "No"; DuelAction.PING_WAIT -> "Wait"; else -> "Look" })
         }
     }

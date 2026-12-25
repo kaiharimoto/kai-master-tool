@@ -83,8 +83,7 @@ fun DuelInspector(h: TableHost, duels: Duels, game: DuelGame, viewers: Set<Int>,
         } else {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { body(null) }
         }
-        // Without a keyboard there is no key to name (B123).
-        if (LocalHardwareKeyboard.current) KeyCheat(h)
+        KeyCheat(h)
     }
 }
 
