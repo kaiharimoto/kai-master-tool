@@ -508,7 +508,7 @@ pub fn apply(book: &Playbook, id: &str, ran: &str, verdict: &Verdict, check: Opt
             let proven = Play {
                 check: Some(c.clone()),
                 confidence: Confidence::Verified,
-                updated_at: e.updated_at.max(now),
+                updated_at: (e.updated_at + 1).max(now),
                 ..e.clone()
             };
             Applied { book: book.with(&proven), words: format!("Kept on {id}: verified by the engine."), changed: true }
@@ -516,7 +516,7 @@ pub fn apply(book: &Playbook, id: &str, ran: &str, verdict: &Verdict, check: Opt
         Verdict::Undecided { .. } => kept(String::new()),
         _ => match by {
             Some(ENGINE) => {
-                let let_go = Play { check: None, updated_at: e.updated_at.max(now), ..e.clone() };
+                let let_go = Play { check: None, updated_at: (e.updated_at + 1).max(now), ..e.clone() };
                 let words =
                     format!("Its earlier engine check no longer stands and is removed: {id} is no longer verified.");
                 Applied { book: book.with(&let_go), words, changed: true }

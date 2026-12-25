@@ -1,3 +1,21 @@
+# rust-work/r62-book: one device switched and the other not (R8)
+
+- **What it is.** `tools/rewrite/fortnight.sh` (`fortnight.py`, `rename_cut.c`), Kotlin's `FortnightDevice` and `neue-pages/src/sync/tests/fortnight.rs`.
+  What is asked of every round is at the top of `fortnight.py`.
+- **The counts** are in `docs/rust/R8.md`, "One device switched, the other not".
+- **Not touched by B808's mend**: the person's taps, reports and sleep's archive, whose entries never change once written; and an edit to a playbook
+  entry the other device merged away, which still lands on its successor only when it is the later (`SyncMergesTest`). Nor Sleep's own times: it gives a
+  merged entry the latest of the times it had, and its undo goes by that very time, so an entry Sleep reworded with no later time is settled by the
+  fuller copy, as before.
+
+For `BUGS.md`:
+
+| | What | Where | State |
+| --- | --- | --- | --- |
+| B807 | Two Kotlin apps that hold the same settings in another order (the same art choices made in another order on each) send them back and forth at every sync, without end. Nothing is lost. With a Rust app on either side it ends after one pass, so the switch ends it | `SyncedPrefs.kt`: `bytes` puts only the top keys in order, and what arrives equal is not taken in place of what is there | Left as it is, by the lead's word |
+| B808 | What one device alone changed of an entry lost to the other's untouched copy where that had the later time, as one written by a clock that ran ahead has: a playbook's entry, a proof's standing, a suggestion's words, state and pass. A schedule's brief went to the longer writing of the two, and a prediction settled again to whoever merged. Seed 518 | `SyncMerges.kt`, `BookSuggestions.kt`; `sync_merges.rs`, `book_suggestions.rs` | Mended in both, `takesTheirs`: held by `SyncMergesTest` and three lanes. Kotlin's to go out before the last release |
+| B809 | A cloud folder's copy of a device's list ("… (conflicted copy).json", "… 2.json") that stays empty or cut short stopped every sync for good | Rust: `neue-pages/src/sync/copies.rs`, a layer over the place, the engine untouched. After three tries or an hour of the same bytes sync goes on without it and says so once; it is never deleted, and only while the list it is a copy of is there and reads. Remembered in `sync/copies.txt`, this device's alone | Mended in Rust. Open in Kotlin, for B900's release |
+
 # rust-work/r62-book: the data's move in a power cut (R8)
 
 - **What it is.** `tools/rewrite/power-cut.sh` (its reader of traces is `power_cut.py`), `neue-store/tests/power_cut.rs` (the steps, and what each disk must

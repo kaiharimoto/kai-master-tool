@@ -134,10 +134,12 @@ internal object TestHolders {
         stored: Map<String, String> = emptyMap(),
         unread: Unread = Unread.NOWHERE,
         under: (MasterToolDatabase) -> Unit = {},
+        /** Where the database is: in memory, but for a test that ends the app and opens it again on the same file. */
+        file: File? = null,
         /** What is stored before the app opens on it: the last, so that a block after the call is it. */
         fill: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
     ): NeueHolders {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
+        val driver = JdbcSqliteDriver(file?.let { "jdbc:sqlite:${it.path}" } ?: JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         opened(driver)
         val database = DatabaseFactory.create { driver }
         under(database)
