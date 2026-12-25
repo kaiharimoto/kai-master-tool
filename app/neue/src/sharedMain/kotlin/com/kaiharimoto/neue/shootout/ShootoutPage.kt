@@ -230,6 +230,10 @@ private fun SetupView(h: NeueHolders) {
                 },
             )
         }
+        // Lying down a phone shows this much and no more: how to begin is in sight, not two screens under it (B1057).
+        val teaching = h.ai.enabled && s.teachShown
+        val beginsHere = lyingDown(h) && !teaching
+        if (beginsHere) SetupActions(h, false)
         // A first visit sees what it is about to do (Phase G, G.4): a real hand of the deck over the scale it is answered on.
         if (s.log?.trials.isNullOrEmpty()) SetupPreview(h, bench.alone, phone)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -260,12 +264,11 @@ private fun SetupView(h: NeueHolders) {
         AiReadingBlock(h)
         // Teaching Ai (Phase S stage 3) as numbered steps, offered once the person has judged a session's hands for the deck
         // or has taught Ai before (kai's choice, 1.1.8); a first visit is only for rating hands.
-        val teaching = h.ai.enabled && s.teachShown
         LaunchedEffect(teaching, s.log?.trials?.size, s.log?.notes?.size, s.log?.trust, bench, h.ai.name) {
             if (teaching) s.teach.readProgress()
         }
         if (teaching) TeachSetup(h)
-        SetupActions(h, teaching)
+        if (!beginsHere) SetupActions(h, teaching)
         VersusEntry(h)
         Words("About ten minutes is a session. Stop whenever you like: every answer is kept, and the ratings carry over to the next one. The cards are rated per copy, against the card the deck would have dealt instead.", quiet = true)
         if (h.ai.enabled && !teaching) Words(TeachGate.line(s.deckTally, h.ai.name))

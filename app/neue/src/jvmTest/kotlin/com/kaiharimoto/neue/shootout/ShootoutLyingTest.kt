@@ -155,6 +155,17 @@ class ShootoutLyingTest {
     @Test
     fun bothHandsToChooseFromAndTheirsAreOnShow() = trial(against = true, compares = true)
 
+    /** B1057: the first step of the page is there without drawing the page up, with an opponent chosen and without. */
+    @Test
+    fun howToBeginIsInSight() = PHONES.forEach { phone ->
+        listOf(false, true).forEach { against ->
+            page(phone, against, set = { h, mine, opponent -> h.shootout.demo(mine, opponent, 0, Shootouts.View.SETUP) }) { _, nodes ->
+                val begin = nodes.single { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "Begin a session" } == true }
+                shownWhole(begin, phone, "Begin a session ($phone, against $against)")
+            }
+        }
+    }
+
     private companion object {
         val PHONES = listOf(Lying(640, 360, 2f), Lying(800, 360, 2f), Lying(915, 412, 2.625f))
     }
