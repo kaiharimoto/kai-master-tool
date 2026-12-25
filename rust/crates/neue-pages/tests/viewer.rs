@@ -6,10 +6,11 @@ mod common;
 use common::window::Window;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::model::deck::DeckSection;
+use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
-use neue_pages::{questions, viewer};
+use neue_pages::{questions, showcase, viewer};
 
 type Over = (Form, (i32, i32), f32);
 const DESK: Over = (Form::Desk, (1920, 1080), 1.0);
@@ -382,4 +383,30 @@ fn a_question_open_is_counted_again_when_the_deck_is_edited_under_it() {
     w.hands.lay_out();
     assert_ne!(odds(&w), before);
     assert!(odds(&w).starts_with('0'), "{}", odds(&w));
+}
+
+/// Its art alone, a card is drawn several times the window's size, for the art to cover it. Held to the window's size it stood
+/// above it, and on a desk the page was empty (B880, `ShowcaseTest.kt`).
+#[test]
+fn a_cards_art_alone_covers_the_window_whatever_its_shape() {
+    let upright = (Form::Phone { tall: true }, (1080, 2400), 2.625);
+    let lying = (Form::Phone { tall: false }, (2400, 1080), 2.625);
+    for at in [(Form::Desk, (1920, 1080), 1.0), upright, lying] {
+        let mut w = over(at);
+        let id = w.hands.app.builder.deck.main[0];
+        let card = w.hands.app.builder.cards.by_id(id).expect("in the pool").clone();
+        showcase::open(&mut w.hands.app, &card);
+        w.hands.wait(400);
+        w.settled();
+        w.click("showcase:art");
+        let (wide, high) = w.hands.size;
+        let mut surface = skia_safe::surfaces::raster_n32_premul((wide, high)).expect("a surface");
+        w.hands.page.paint(surface.canvas());
+        // It stands in the other look, on that look's paper.
+        let paper = tokens().colors(Look::Dark, false).paper;
+        let pixels = surface.peek_pixels().expect("its pixels");
+        let points = (1..10).flat_map(|i| (1..10).map(move |j| (wide * i / 10, high * j / 10)));
+        let bare: Vec<_> = points.filter(|at| pixels.get_color(*at) == paper).collect();
+        assert_eq!(bare, Vec::new(), "nothing of the card there, of {wide} by {high}");
+    }
 }
