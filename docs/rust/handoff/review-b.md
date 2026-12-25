@@ -85,7 +85,16 @@
 - **Kotlin's `:neue` can be tested here**: `tools/rewrite/neue-tests.sh`, with `ANDROID_HOME` unset; about seven minutes the first time.
 - **The release's notes** passed at `rust-work/r713` `c573310d1`, if `usability/practice`'s `f70259776` and `574c10dce` join.
 - **Passed on `rust-work/r68a`**: `0f7879487` and `af6cdea04` (B1066), `e803e26ec` (B1063, Kotlin).
-- **Next**: two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), when they are on the base.
+- **The release's notes, last**: passed at `rust-work/r713` `ae6ce00f6`, with the lines of B573 (`53dbf2a66`) and B1087 (`736e1ee77`) added by the
+  lead, by reading. They hold only with `a94306e4f` (B1064), `1aa7f9c8c` (B1000) and `736e1ee77` in the build. Android's half was not run.
+- **B1080**: r72a says yes to all three commits. If `shootout.json` meets another's, Kotlin writes it again on the join.
+- **Passed for the next base**: `usability/practice` `7e34e203e` (B947, B949) by reading, with B1031 and B1030; `hunt/pages` `8db92007e` (B950), its
+  eleven test files run; `hunt/duel` `20a17bb3c` (B234 to B237), every lane, Kotlin's fixtures and both apps' touched tests run, and on
+  `51cdb8c2b` 300 of the gate's thousand duels and all its tables by hand. Its wrong ports and the full thousand duels were not run by me.
+- **Passed on `release-prep/security`**: the sample guide (`b7b7642ea`, `2358b0122`) by reading; B416 in Rust (`d1e1ff362`, `c0f91497c`,
+  `e59e26f3c`), run.
+- **Passed on `rust-work/r713`**, for after the release and by reading: which of Kotlin's tests stand aside at the switch (`7f7843ac5`, `2c4fd99a0`).
+- **Told, still open** (B950): three sentences send to Settings to download the voice model, in both apps, and the row there only chooses it.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
