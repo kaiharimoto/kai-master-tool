@@ -33,6 +33,12 @@ data class TakeEvent(
         const val INK_CLEAR = "INK_CLEAR"
         /** A moment the creator marked, for a chapter or a cut. */
         const val MARK = "MARK"
+        /** Another app took the microphone: from here on the take has no sound (B993). */
+        const val MIC_OFF = "MIC_OFF"
+        /** The microphone is this app's again. */
+        const val MIC_ON = "MIC_ON"
+        /** The take ended because the app went out of sight. */
+        const val LEFT = "LEFT"
     }
 }
 
@@ -144,6 +150,21 @@ object TakeTimeline {
     fun slides(events: List<TakeEvent>, start: Int = 0): List<Pair<Long, Int>> {
         val out = arrayListOf(0L to start)
         for (e in events) if (e.kind == TakeEvent.GO && e.slide != out.last().second) out += e.at to e.slide
+        return out
+    }
+
+    /** The parts of a take of [durationMs] with no sound because another app had the microphone, from and to in take ms. */
+    fun silences(events: List<TakeEvent>, durationMs: Long): List<Pair<Long, Long>> {
+        val out = ArrayList<Pair<Long, Long>>()
+        var since: Long? = null
+        for (e in events) when (e.kind) {
+            TakeEvent.MIC_OFF -> if (since == null) since = e.at
+            TakeEvent.MIC_ON -> {
+                since?.let { if (e.at > it) out += it to e.at }
+                since = null
+            }
+        }
+        since?.let { if (durationMs > it) out += it to durationMs }
         return out
     }
 

@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"2f6a986473faf84fdae8d1b14b7ea3a9d86d17eb","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"fa1befa097a3a91742dbd867103f1895bba48595","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -352,7 +352,7 @@
 "sync-merges":{"file":"sync-merges.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncMerges' playbook, ledger, predictions, feedback, brainMarks and brainArchive, and Sync.rule's paths to them","cases":171,"sha256":"f54022ae8e890642dc28c36017a5155b62a4969065524ede59bdc76f0fcfce31"},
 "sync-plan":{"file":"sync-plan.json","kotlin":"com.kaiharimoto.mastertool.core.sync: Sync.rule and latest, Version, Manifest, SyncState, SyncPlan, GuideHistory, ManifestCache, InboundPath.guideDeck","cases":132,"sha256":"368c35a423e1be4905c475e91f7e5288ac2799d33c2f978216ec3a4c8de199ce"},
 "table-cue":{"file":"table-cue.json","kotlin":"core/duel/search/TableCue.kt","cases":163,"sha256":"42299028b273d6517b8139faeab339fb3fee2dc4f9b7e7b0f5cdbd1fe57129b2"},
-"take-log":{"file":"take-log.json","kotlin":"com.kaiharimoto.mastertool.core.present.record: Take, TakeCodec, TakeTimeline, TakeLog, RenderPlan, Chapters, TakePaths, TakeNames, RecordPrefs","cases":168,"sha256":"cc292958547318fbecb013160a34b26f17866eca49546e68a8c7fa0dbde08150"},
+"take-log":{"file":"take-log.json","kotlin":"com.kaiharimoto.mastertool.core.present.record: Take, TakeCodec, TakeTimeline, TakeLog, RenderPlan, Chapters, TakePaths, TakeNames, RecordPrefs","cases":183,"sha256":"c0f6baab194d20d7a5964cf6f4af8ba363be7bd87f0cb5bfbc192dccc3330eb9"},
 "take-media":{"file":"take-media.json","kotlin":"com.kaiharimoto.mastertool.core.present.record: CameraFit, CameraNames, EncoderPick, Yuv420, Wav, SyntheticCamera, TakeRate","cases":57,"sha256":"cafde00c23ad34264a6773d1bea856dd861db54d735c649968b60c8068cc5b1c"},
 "tap-burst":{"file":"tap-burst.json","kotlin":"com.kaiharimoto.mastertool.core.input.TapBurst: press, release, reset, toString; MIN_GAP_MS, SLOP_DP","cases":50,"sha256":"75fa9525676f35dd0cfd47a2e4c520ff6cd1c635007a533739ed841aa9452148"},
 "text-first":{"file":"text-first.json","kotlin":"com.kaiharimoto.mastertool.core.layout.TextFirst","cases":4,"sha256":"a4257f5c2854f09311572929dbbd3c1ff165b1c2c30622d9f8cdacbdc2481984"},
