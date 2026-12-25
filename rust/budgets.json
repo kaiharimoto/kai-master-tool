@@ -18,6 +18,9 @@
     "phoneLayP95Ms": 8,
     "phoneDrawP95Ms": 25,
     "mapHandMs": 4500,
-    "peakMb": 300
+    "peakMb": 300,
+    "kaisMs": 75,
+    "kaisP95Ms": 150,
+    "kaisPeakMb": 250
   }
 }
