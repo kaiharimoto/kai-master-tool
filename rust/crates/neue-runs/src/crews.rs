@@ -69,7 +69,7 @@ pub struct Window {
     beat: Beat,
     root: DataRoot,
     files: Arc<AiFiles>,
-    talks: Talks,
+    pub(crate) talks: Talks,
     models: Models,
     calls: Calls,
     books: BookLock,
