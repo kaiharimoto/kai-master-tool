@@ -1376,8 +1376,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "self.way.iter().any(|m| m.leaned) || end",
-        to: "end",
+        from: ".filter(|_| !self.way.iter().any(|m| m.leaned))",
+        to: "",
         what: "a lucky card a proof",
     },
     Mutant {
@@ -1467,8 +1467,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "None => take_out(&mut inside, step.card) || spend(&mut arrived, step.card, None),",
-        to: "None => take_out(&mut inside, step.card),",
+        from: " || (!owns || !set(true)) && spend(&mut arrived, step.card, None)",
+        to: "",
         what: "a card's arriving no step",
     },
     Mutant {
@@ -1736,5 +1736,33 @@ pub const MUTANTS: &[Mutant] = &[
         from: "Some(Verb::Ritual) => Some(ProcKind::Ritual)",
         to: "Some(Verb::Ritual) => Some(ProcKind::Fusion)",
         what: "a Ritual Summon a Fusion Summon",
+    },
+    Mutant {
+        lane: "line-follow",
+        file: FOLLOW,
+        from: "(!owns || !set(true)) && ",
+        to: "",
+        what: "a card's own Set its coming to the field",
+    },
+    Mutant {
+        lane: "line-follow",
+        file: FOLLOW,
+        from: "            if leaning.leaned {\n                return None;\n            }\n",
+        to: "",
+        what: "a kind of card spent at the turn's end no luck",
+    },
+    Mutant {
+        lane: "line-follow",
+        file: FOLLOW,
+        from: ".chain(&ended)",
+        to: "",
+        what: "a card spent at the turn's end not counted",
+    },
+    Mutant {
+        lane: "goldfish-store",
+        file: BOARD,
+        from: "Self::Unknown(raw) => Ok(as_it_came(raw)),",
+        to: "Self::Unknown(raw) => Ok(Element::Object(raw.clone())),",
+        what: "a condition that is no object stored in a shape of the app's own",
     },
 ];
