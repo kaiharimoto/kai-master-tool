@@ -57,7 +57,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "fun unkept() = dirty && (deckId != null || deck.totalCards > 0 || (deckName.isNotBlank() && deckName != UNTITLED))",
             "keep == KeepFirst.NEVER || !unkept() -> then()",
             "keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { UNTITLED }, by, then)",
-            "else -> scope.launch { if (keepStanding() && mine == requests) then() }",
+            "else -> mine.goes { if (keepStanding() && mine === latest) then() }",
             "fun newDeck(keep: KeepFirst = KeepFirst.ASK) = replace(keep, \"A new deck\") {",
             "= replace(keep, \"Opening another deck\") {",
             "= replace(KeepFirst.ASK, \"Importing a deck\") {",

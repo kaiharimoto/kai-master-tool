@@ -1224,22 +1224,38 @@ class DeckBuilderState(
     fun answer(save: Boolean) {
         val asked = asking ?: return
         asking = null
-        val mine = ++requests
+        val mine = Request().also { latest = it }
         // Saved since it was asked about (Ai may), it is no longer one to let go.
-        if (save || deckId != null) scope.launch { if (keepStanding() && mine == requests) asked.then() } else asked.then()
+        if (save || deckId != null) mine.goes { if (keepStanding() && mine === latest) asked.then() } else asked.then()
     }
 
     /** The deck stays, and nothing takes its place: the question about it is put away, and a deck still on its way is let go. */
     fun stay() {
-        requests++
+        latest = Request()
         asking = null
     }
 
+    /** Another deck asked for here, and what of it is still under way: a save, a reading. */
+    private class Request {
+        var jobs = 0
+    }
+
     /**
-     * How often another deck was asked for here. The one asked for last stands: one whose save or whose reading ends after
-     * a later one was asked for takes nobody's place (B1099: a new deck stood where the deck opened after it was).
+     * The one asked for last stands: one whose save or whose reading ends after a later one was asked for takes nobody's place
+     * (B1099: a new deck stood where the deck opened after it was).
      */
-    private var requests = 0L
+    private var latest = Request()
+
+    private fun Request.goes(does: suspend () -> Unit) {
+        jobs++
+        scope.launch {
+            try {
+                does()
+            } finally {
+                jobs--
+            }
+        }
+    }
 
     /**
      * The one way another deck takes the builder's place (B162, B624): what is here and not saved is saved first, and a deck
@@ -1247,11 +1263,11 @@ class DeckBuilderState(
      * never when the save fails or another was asked for meanwhile. Undo is no way back from it: the next deck opened clears it.
      */
     private fun replace(keep: KeepFirst, by: String, then: () -> Unit) {
-        val mine = ++requests
+        val mine = Request().also { latest = it }
         when {
             keep == KeepFirst.NEVER || !unkept() -> then()
             keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { UNTITLED }, by, then)
-            else -> scope.launch { if (keepStanding() && mine == requests) then() }
+            else -> mine.goes { if (keepStanding() && mine === latest) then() }
         }
     }
 
@@ -1321,6 +1337,10 @@ class DeckBuilderState(
 
     /** An empty deck begun; [keep] says what becomes of the changes not saved yet. */
     fun newDeck(keep: KeepFirst = KeepFirst.ASK) = replace(keep, "A new deck") {
+        begin()
+    }
+
+    private fun begin() {
         asking = null
         afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
@@ -1387,22 +1407,42 @@ class DeckBuilderState(
      */
     fun load(id: String, keep: KeepFirst = KeepFirst.ASK, loaded: () -> Unit = {}) = replace(keep, "Opening another deck") {
         val (serial, named) = editSerial to deckName
-        val mine = requests
-        scope.launch {
-            val stored = deps.deckRepository.byId(id) ?: return@launch
-            if (mine != requests) return@launch
+        val mine = latest
+        mine.goes {
+            val stored = deps.deckRepository.byId(id) ?: return@goes
+            if (mine !== latest) return@goes
             if (keep != KeepFirst.NEVER && (editSerial != serial || deckName != named) && unkept()) {
                 // Edited while the library was read. The same deck, read again, is never put over its own edits; any other waits
                 // until they are saved.
                 if (deckId == id) {
                     loaded()
-                    return@launch
+                    return@goes
                 }
-                if (!keepStanding() || mine != requests) return@launch
+                if (!keepStanding() || mine !== latest) return@goes
             }
             show(stored)
             loaded()
         }
+    }
+
+    /**
+     * The saved deck [id] put here by the app itself, as it opens or once a backup is restored: nobody asked for it, so it
+     * gives way to a deck somebody did, before or since, and to anything here that is not saved.
+     */
+    fun offer(id: String) {
+        if (latest.jobs > 0 || unkept()) return
+        val (mine, stood) = latest to stands()
+        scope.launch {
+            val stored = deps.deckRepository.byId(id) ?: return@launch
+            if (mine === latest && stands() == stood && !unkept()) show(stored)
+        }
+    }
+
+    /** The deck here was deleted, and is never saved again: [next] takes its place, or an empty one until the deck somebody asked for has come. */
+    fun gone(next: String?) = when {
+        latest.jobs > 0 -> begin()
+        next != null -> load(next, KeepFirst.NEVER)
+        else -> newDeck(KeepFirst.NEVER)
     }
 
     private fun show(stored: StoredDeck) {

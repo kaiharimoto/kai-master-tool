@@ -305,7 +305,7 @@ class BackupCenter(private val h: NeueHolders) {
                 }
                 // However it ended, what is here now is read again.
                 h.decksReload++
-                h.builder.deckId?.let { id -> if (!h.builder.dirty) h.builder.load(id) }
+                h.builder.deckId?.let(h.builder::offer)
                 h.ai.bookChanged()
                 h.customArt.reload()
                 h.world.reload()
