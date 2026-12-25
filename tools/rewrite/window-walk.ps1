@@ -24,6 +24,11 @@ public static class Hands {
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr window, uint what, IntPtr w, IntPtr l, uint how, uint ms, out IntPtr said);
+    // Whether the window's own thread hears a message that asks nothing of it, within a second.
+    public static bool Answers(IntPtr window) {
+        IntPtr said; return SendMessageTimeout(window, 0, IntPtr.Zero, IntPtr.Zero, 0, 1000, out said) != IntPtr.Zero;
+    }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint how);
     static void Send(Input one) {
@@ -173,7 +178,8 @@ function Save-Picture([string] $name) {
     finally { $on.Dispose(); $picture.Dispose() }
 }
 
-function Start-Program([string] $folder) {
+# `-Unread`: nothing asks for what is in the window, as on a computer with no screen reader.
+function Start-Program([string] $folder, [switch] $Unread) {
     $env:NEUE_RS_DATA_DIR = $folder
     # What stands on the desk already is put away, and the program has no console of its own: a debug build would open one in front.
     (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -182,9 +188,10 @@ function Start-Program([string] $folder) {
     # Without this its exit code is not kept.
     [void]$script:app.Handle
     $window = Wait-For 'the window' { Get-Window } 60
-    [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30)
+    $script:began = Get-Date
+    if (-not $Unread) { [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30) }
     # Nothing after it would mean anything.
-    foreach ($thing in Get-Things) {
+    foreach ($thing in $(if (-not $Unread) { Get-Things })) {
         if ($thing.Current.Name -like 'Nothing you do here will be kept*') {
             Save-Picture 'not-kept'
             Write-Host "the program opened no folder of its own: $($thing.Current.Name)"
@@ -201,6 +208,56 @@ function Start-Program([string] $folder) {
     Start-Sleep -Milliseconds 700
 }
 
+# Where every thread of the program stands: by Windows' own debugger where it is, and else by what Windows says each waits for.
+function Show-Threads([string] $name) {
+    $script:app.Refresh()
+    $first = @($script:app.Threads | Sort-Object StartTime)[0]
+    $waits = if ($first.ThreadState -eq 'Wait') { ", waiting: $($first.WaitReason)" } else { '' }
+    Write-Host "      its first thread: $($first.ThreadState)$waits, $([int]$first.TotalProcessorTime.TotalMilliseconds) ms of a processor so far"
+    $debugger = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe', 'C:\Program Files\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $debugger) { Write-Host "      Windows' debugger is not here to say more"; return }
+    $to = Join-Path $Out "$name-threads.txt"
+    # Looked at and let go: `-pv` neither stops the program for good nor ends it.
+    & $debugger.FullName -pv -p $script:app.Id -y (Split-Path $Program) -c '.lines; ~*k 60; qd' | Set-Content $to
+    # The first thread is the window's.
+    $lines = [string[]]@(Get-Content $to)
+    $at = [Array]::FindIndex($lines, [Predicate[string]] { param($line) $line -match '^[.# ]+0 +Id:' })
+    if ($at -lt 0) { Write-Host "      the debugger said nothing of it: $($lines | Select-Object -Last 3)"; return }
+    $lines | Select-Object -Skip $at -First 45 | ForEach-Object { Write-Host "      $_" }
+}
+
+# The window watched: when it stops hearing, when it hears again, and where its threads stand while it does not.
+function Watch-Window([string] $name, [double] $seconds) {
+    $window = Get-Window
+    $end = (Get-Date).AddSeconds($seconds)
+    $heard = $true; $since = Get-Date; $looked = 0
+    while ((Get-Date) -lt $end -and -not $script:app.HasExited) {
+        $hears = [Hands]::Answers($window)
+        if ($hears -ne $heard) {
+            Write-Host ("      {0:n1} s after it opened, its window {1}" -f ((Get-Date) - $script:began).TotalSeconds, $(if ($hears) { 'answers again' } else { 'does not answer' }))
+            $heard = $hears; $since = Get-Date
+        }
+        if (-not $hears -and $looked -lt 2 -and ((Get-Date) - $since).TotalSeconds -gt 3 + 25 * $looked) { $looked++; Show-Threads "$name-$looked" }
+        Start-Sleep -Milliseconds 200
+    }
+    Write-Host ("      {0:n1} s after it opened, its window {1}" -f ((Get-Date) - $script:began).TotalSeconds, $(if ($heard) { 'answers' } else { 'still does not answer' }))
+}
+
+# What the program is at when a step fails. A window that does not answer looks as if no key had come.
+function Show-Stuck([string] $name) {
+    if (-not $script:app -or $script:app.HasExited) { return }
+    $was = $script:app.TotalProcessorTime.TotalMilliseconds
+    Start-Sleep -Seconds 1
+    $script:app.Refresh()
+    $took = [int]($script:app.TotalProcessorTime.TotalMilliseconds - $was)
+    $hears = [Hands]::Answers((Get-Window))
+    Write-Host "      its window $(if ($hears) { 'answers' } else { 'does not answer' }), and it took $took ms of a processor in a second"
+    $log = Join-Path $env:NEUE_RS_DATA_DIR 'logs\neue.log'
+    if (Test-Path $log) { Get-Content $log -Tail 12 | ForEach-Object { Write-Host "      | $_" } }
+    Show-Threads $name
+}
+
 function Stop-Program {
     Press-Key 'alt+f4'
     if (-not $script:app.WaitForExit(20000)) {
@@ -214,15 +271,41 @@ function Stop-Program {
     if ($script:app.ExitCode -ne 0) { throw "it ended with $($script:app.ExitCode)" }
 }
 
+$rule = 'Neue window walk'
+$full = (Resolve-Path $Program).Path
+
 $steps = [ordered]@{
+    # A stranger's first start, once with nothing reading the window and once read as Narrator reads it.
+    'unread'       = {
+        Start-Program (Join-Path $folders 'unread') -Unread
+        Watch-Window 'unread' 20
+        Save-Picture 'unread'
+        Press-Key 'escape'
+        Watch-Window 'unread-escape' 5
+        Save-Picture 'unread-escape'
+        $asked = Get-Date
+        [void]$script:app.CloseMainWindow()
+        Watch-Window 'unread-close' 10
+        if (-not $script:app.WaitForExit(180000)) { throw 'it did not close when it was asked to' }
+        Write-Host ("      closed {0:n1} s after it was asked to" -f ((Get-Date) - $asked).TotalSeconds)
+        if (((Get-Date) - $asked).TotalSeconds -gt 12) { throw 'it closed too late' }
+    }
     'first-start'  = {
+        if (-not $script:app.HasExited) { $script:app.Kill(); [void]$script:app.WaitForExit(20000) }
         Start-Program (Join-Path $folders 'nothing')
+        Watch-Window 'first-start' 10
         Save-Picture 'first-start'
         # The setup is put away by a key, so the keys are known to come before one is blamed.
         Press-Key 'escape'
         [void](Get-Shown 'Deck name' 'Edit')
         Write-Host 'ok    the setup put away by Escape'
         Stop-Program
+    }
+    # What the first start left standing is no reason to learn nothing of the rest.
+    'seeded'       = {
+        if (-not $script:app.HasExited) { $script:app.Kill(); [void]$script:app.WaitForExit(20000) }
+        # The first start is a stranger's, network and all. From here on it is shut off, as the Linux walk's is: made-up cards alone.
+        New-NetFirewallRule -DisplayName $rule -Direction Outbound -Program $full -Action Block | Out-Null
         & $Seeder $data
         if ($LASTEXITCODE) { throw 'the made-up folder could not be made' }
         Start-Program $data
@@ -299,12 +382,18 @@ foreach ($name in $steps.Keys) {
     } catch {
         $script:failed += $name
         Write-Host "FAIL  ${name}: $_"
+        try {
+            Show-Stuck $name
+            # How long it lasts: it was two and a half minutes, and then it heard everything at once.
+            if ($name -eq 'first-start' -and -not $script:app.HasExited) { Watch-Window 'after-first-start' 180 }
+        } catch { Write-Host "      nothing said of it: $_" }
         try { Get-Things | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName) $($_.Current.Name)" } | Set-Content (Join-Path $Out "$name.txt") } catch { }
-        if (-not $script:app -or $script:app.HasExited) { Write-Host 'the program is gone, and the walk ends here'; break }
+        if ($name -notin 'unread', 'first-start' -and (-not $script:app -or $script:app.HasExited)) { Write-Host 'the program is gone, and the walk ends here'; break }
     }
     try { Save-Picture "after-$name" } catch { Write-Host "no picture: $_" }
 }
 if ($script:app -and -not $script:app.HasExited) { [void]$script:app.CloseMainWindow(); [void]$script:app.WaitForExit(20000) }
 Remove-Item -Recurse -Force $folders -ErrorAction SilentlyContinue
+Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
 if ($script:failed) { Write-Host "failed: $($script:failed -join ', ')"; exit 1 }
 Write-Host 'the walk is whole'
