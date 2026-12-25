@@ -130,7 +130,8 @@ impl Page {
 impl ApplicationHandler<AppEvent> for Page {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.shown.is_none() {
-            let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
+            // The plain mark: whether Ai is off is written in what is being copied, and has not been read.
+            let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon(false));
             let window = window.with_inner_size(LogicalSize::new(SIZE.0, SIZE.1));
             // Out of sight until the system's accessibility is told of it, as the app's own is.
             self.shown = Shown::open(event_loop, window.with_visible(false));
