@@ -43,6 +43,8 @@ import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -168,6 +170,36 @@ class SwarmOnPathTest {
         h.swarm.judge(c.id, "d1")
         assertEquals(DraftState.KEPT, h.swarm.draft(c.id, "d1")!!.state)
         assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
+    }
+
+    /**
+     * The app ended between a Keep's save and its journal line, and its campaign stopped, or paused, before that draft was looked
+     * at again (B481): its entries are in the playbook, so the journal says who kept them at the next launch, and nobody is asked.
+     */
+    @Test
+    fun aKeepThatLandedIsWrittenDownThoughItsCampaignWasStopped() = runBlocking {
+        for (kind in listOf(CampaignKinds.STOPPED, CampaignKinds.PAUSED)) {
+            val h = TestHolders.make(scope)
+            on(h)
+            val deck = "deck-stopped-" + UUID.randomUUID().toString().take(6)
+            val c = campaign(h, deck)
+            val d = principleDraft(c, deck)
+            val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+            AiLearn(h = h, ai = h.ai).save(applied.book)
+            val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+            h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
+            // One that never landed waits as it did: judging it would ask the advisor.
+            h.swarm.saveDraft(d.copy(id = "d2"))
+            line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING, "Made up."), by = by, undo = applied.undo, items = applied.items))
+            h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, 5, kind) }
+            h.swarm.judgeHandWaiting()
+            withTimeout(20_000) { while (h.swarm.draft(c.id, "d1")!!.state != DraftState.KEPT) delay(20) }
+            val kept = h.swarm.journal(c.id).single { it.outcome == JournalOutcome.KEPT }
+            assertEquals(listOf("Made up."), kept.reasons, kind)
+            assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
+            assertEquals(d.state, h.swarm.draft(c.id, "d2")!!.state, "nobody is asked")
+            assertTrue(h.swarm.journal(c.id).none { it.draft == "d2" })
+        }
     }
 
     /** The app ended between the journal's line and the draft's own (B465): settled by that line, never kept a second time. */
