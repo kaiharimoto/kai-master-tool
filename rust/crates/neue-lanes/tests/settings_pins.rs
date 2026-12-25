@@ -155,7 +155,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Action(b.working ?: \"Back up now\", b::backUpNow, enabled = b.working == null, reason = \"Working\")",
             "Action(\"Export\", b::export, enabled = b.working == null, reason = \"Working\")",
             "Action(\"Restore\", { choosing = true }, enabled = b.working == null, reason = \"Working\")",
-            "description = \"Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first.\",",
+            "description = b.restores,",
             "Action(\"From a file\", { choosing = false; b.restoreFromFile() }, opens = true)",
             "if (list.isEmpty()) Words(\"No backups on this device yet.\", quiet = true)",
             "Words(\"${e.manifest.reason} · ${e.manifest.decks} decks · v${e.manifest.version}\".trim(), quiet = true)",
