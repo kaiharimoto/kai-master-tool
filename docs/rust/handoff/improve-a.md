@@ -112,4 +112,5 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
   drills too, and ask the wider question of Ai's seat. Told: `hunt/ai`'s misses a review whose replay was deleted while the duel goes on; the review's own `duel` closes it.
 - `usability/practice`'s `6405ad4e8`, `6e640a2be` and `a42a44709` (B987, B988, B989): **yes** to each. Told, all older than these: a new kind of model in a family that is preferred would still be recommended (the list says what
   is *not* for chat), and when no preferred name is there the first listed is taken, whatever it is.
+- `usability/practice`'s `f70259776`, `16ed5c939` and `ad4b9242a` (B1030): **yes**. Told: in Kotlin the library's names are read once, so a deck saved later can still be called deleted in a review.
 - **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
