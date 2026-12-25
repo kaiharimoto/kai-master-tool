@@ -13,11 +13,12 @@ import kotlin.coroutines.CoroutineContext
  * newest value only (older ones waiting behind it are dropped, never written after it).
  *
  * [scope] must run on one thread (the app's main one): the waiting saves are kept there, and only
- * [write] goes to [io].
+ * [write] goes to [io]. How each save went is told to [wrote], on [scope]'s thread: null, or why it failed (B1097).
  */
 class LatestWrites<K, V>(
     private val scope: CoroutineScope,
     private val io: CoroutineContext,
+    private val wrote: (K, Throwable?) -> Unit = { _, _ -> },
     private val write: (K, V) -> Unit,
 ) {
     private val waiting = LinkedHashMap<K, V>()
@@ -59,7 +60,7 @@ class LatestWrites<K, V>(
                 val value = waiting.remove(key) as V
                 writing = key to value
                 try {
-                    withContext(io) { runCatching { write(key, value) } }
+                    wrote(key, withContext(io) { runCatching { write(key, value) } }.exceptionOrNull())
                 } finally {
                     writing = null
                 }
