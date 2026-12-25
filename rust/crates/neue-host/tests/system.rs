@@ -183,9 +183,9 @@ fn a_deck_and_its_picture_are_kept_where_the_person_says_and_it_is_said() {
     assert!(says(&mut host, "The picture could not be saved: no room"));
     host.answered(Answer::Saved(Saves::Deck, "c.ydk".into(), Err("no room".into())));
     assert!(says(&mut host, "c.ydk could not be saved: no room"));
-    let named = |chosen: &str| Saves::Picture(0).named("deck.png", chosen);
+    let named = |chosen: &str| Saves::Picture(0).named("deck.png", chosen, |_| false);
     assert_eq!((named("a"), named("a.PNG"), named("a.b")), ("a.png".into(), "a.PNG".into(), "a.b.png".into()));
-    assert_eq!(Saves::Deck.named("a.ydk", "b"), "b", "a deck's file is what the person calls it");
+    assert_eq!(Saves::Deck.named("a.ydk", "b", |_| true), "b", "a deck's file is what the person calls it");
 }
 
 #[test]
@@ -281,9 +281,13 @@ fn a_document_is_kept_where_the_person_says_and_keeps_its_kind() {
     assert!(says(&mut host, "Saved mine.pdf"));
     host.answered(Answer::Saved(Saves::Document, "mine.pdf".into(), Err("no room".into())));
     assert!(says(&mut host, "mine.pdf could not be saved there"));
-    let named = |chosen: &str| Saves::Document.named("a.pdf", chosen);
+    let named = |chosen: &str| Saves::Document.named("a.pdf", chosen, |_| false);
     assert_eq!((named("mine"), named("mine.PDF")), ("mine.pdf".to_string(), "mine.PDF".to_string()));
-    assert_eq!(Saves::Document.named("a", "mine"), "mine");
+    assert_eq!(Saves::Document.named("a", "mine", |_| true), "mine");
+    // The dialog asked about the name as it was typed, never about the one completed here (B88).
+    let there = |name: &str| ["mine.pdf", "mine (2).pdf"].contains(&name);
+    assert_eq!(Saves::Document.named("a.pdf", "mine", there), "mine (3).pdf");
+    assert_eq!(Saves::Document.named("a.pdf", "mine.pdf", there), "mine.pdf", "that one was asked about");
 }
 
 /// A course's copy says in its strip what became of it, and no other document does.
@@ -504,6 +508,8 @@ fn a_card_drawn_from_its_original_asks_for_no_small_picture() {
     loaded.app.builder.deck.main[0] = id;
     let dir = tempfile::tempdir().expect("a folder");
     loaded.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+    // Somebody past the setup's step about the originals, before which none is fetched.
+    loaded.app.update_settings(|s| s.start.seen = "9.0.0".into());
     let (wanted, given) = (Rc::new(RefCell::new(Vec::new())), Rc::new(RefCell::new(None)));
     let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted), Rc::clone(&given)));
     let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, Some(pictures), Box::new(|_| {}));

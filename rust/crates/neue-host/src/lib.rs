@@ -1357,11 +1357,19 @@ impl Host {
     }
 
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,
-    /// as Kotlin's writes them.
-    /// A settings document this
-    /// build cannot read whole is not written over, and that is said.
+    /// as Kotlin's writes them. A settings document this build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
+        // One changed since the last input counts too.
+        self.owed.0 |= self.app.take_unsaved();
         self.keep_owed(true);
+    }
+
+    /// The settings something just changed kept now, and not a moment from now: for whoever is about to say that they are.
+    pub fn keep_changed(&mut self) {
+        self.follow();
+        if self.owed != (false, false) {
+            self.keep_settings();
+        }
     }
 
     /// The library opened anew where its drive went away and is back ([`neue_store::again`]). What is owed may be written to it
@@ -1531,6 +1539,9 @@ impl Host {
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();
+        if open && self.app.turn_day() {
+            self.invalidate();
+        }
         if open && self.app.follow_rules() {
             self.invalidate();
         }

@@ -88,6 +88,7 @@ pub(super) struct Hands {
 }
 
 /// A press on the chrome.
+#[derive(Default)]
 pub(super) struct Down {
     /// What it is on; empty for what is only in the way.
     name: String,
@@ -95,6 +96,11 @@ pub(super) struct Down {
     run: Option<Run>,
     /// What opens a menu under a finger held still: its name, and when it does.
     menu: Option<(String, i64)>,
+    /// When the finger came down, by its own clock.
+    since: i64,
+    /// Why what is under the finger cannot be pressed now, which a tap on it says (`explainsWhenDisabled`): a finger has no
+    /// caption to read it in.
+    why: Option<String>,
 }
 
 /// A finger that may run along a list.
@@ -456,6 +462,12 @@ impl Shell {
             outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
         } else if button == Button::Primary && press.name == hands::EDGE {
             self.hands.edge = Some(at.0);
+        } else if button == Button::Primary && press.off && app.builder.form.touch() {
+            // A mouse on a touch screen has no caption to read it in, as a finger has none.
+            if let Some(why) = press.reason.clone() {
+                app.note(why);
+                outcome.redraw = true;
+            }
         } else if button == Button::Primary && !press.off && press.name.starts_with(HOLD) {
             outcome.with(self.take_hold(app, press.name.clone(), None));
         } else if button == Button::Primary && press.text && !press.off {
@@ -465,7 +477,7 @@ impl Shell {
             outcome.with(self.give_keys(app, drawn, &name));
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
-            self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
+            self.hands.down = Some(Down { name: press.name.clone(), ..Down::default() });
             app.tapped = Tapped { down: time, up: time, at };
             self.hands.came = at;
         }
@@ -660,7 +672,7 @@ impl Shell {
                     // A second finger: what the first was on is not tapped, and no list runs.
                     (self.hands.list, self.hands.rests) = (None, None);
                     if self.hands.down.take().is_some() {
-                        self.hands.down = Some(Down { name: String::new(), run: None, menu: None });
+                        self.hands.down = Some(Down::default());
                     }
                 }
             }
@@ -799,7 +811,9 @@ impl Shell {
         let closed = found.is_some_and(|press| press.name == VEIL) && app.menu.take().is_some();
         let name = found.filter(|press| !closed && !press.off).map_or(String::new(), |press| press.name.clone());
         let opens = opens.filter(|_| !closed);
-        self.hands.down = Some(Down { name, run: Some(run), menu: opens.map(|name| (name, hold)) });
+        let why = found.filter(|press| !closed && press.off).and_then(|press| press.reason.clone());
+        let menu = opens.map(|name| (name, hold));
+        self.hands.down = Some(Down { name, run: Some(run), menu, since: finger.time, why });
         outcome.with(if closed { Outcome::done() } else { Outcome::taken() });
         outcome
     }
@@ -886,7 +900,7 @@ impl Shell {
             let gone = Finger { phase: FingerPhase::Cancelled, ..finger };
             outcome.with(self.shown_mut().input(app, drawn, Input::Finger(gone), time));
             self.hands.page = false;
-            self.hands.down = Some(Down { name: String::new(), run: self.hands.list.take(), menu: None });
+            self.hands.down = Some(Down { run: self.hands.list.take(), ..Down::default() });
         }
         outcome.redraw |= scroll(app, drawn, &list, by);
         outcome.handled = true;
@@ -908,13 +922,13 @@ impl Shell {
             let gone = Finger { id, phase: FingerPhase::Cancelled, x: at.0, y: at.1, time };
             let mut outcome = self.shown_mut().input(app, drawn, Input::Finger(gone), time);
             (self.hands.page, self.hands.list) = (false, None);
-            self.hands.down = Some(Down { name: String::new(), run: None, menu: None });
+            self.hands.down = Some(Down::default());
             outcome.with(self.shown_mut().menu(app, drawn, &name, at));
             return outcome;
         }
         let Some(down) = &mut self.hands.down else { return Outcome::default() };
         let Some((name, _)) = down.menu.take_if(|(_, at)| time >= *at) else { return Outcome::default() };
-        down.name = String::new();
+        (down.name, down.why) = (String::new(), None);
         let at = down.run.as_ref().map_or((0.0, 0.0), |run| run.from);
         self.menu_of(app, drawn, &name, at)
     }
@@ -944,13 +958,24 @@ impl Shell {
             if still && app.menu.is_none() {
                 outcome.redraw |= choosing::let_go(app);
             }
-            if !down.name.is_empty() && down.run.is_some_and(|run| !run.strayed && !run.running) {
+            let at = (finger.x, finger.y);
+            let on = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
+            let field = on.is_some_and(|press| press.text && press.name == down.name);
+            // A thumb that rested on it and lets go pressed nothing (`restingFingerFiresNothing`).
+            let tap = desk_touch::is_tap(down.since, finger.time, 0.0, slop, desk_touch::hold_ms(LONG_PRESS_MS));
+            if still
+                && tap
+                && let Some(why) = down.why
+            {
+                app.note(why);
+                outcome.with(Outcome::done());
+            }
+            if !down.name.is_empty() && still && (tap || field) {
                 if down.name != crate::builder::SEARCH {
                     app.builder.let_go_of_search();
                 }
                 app.tapped.up = finger.time;
-                let at = (finger.x, finger.y);
-                if drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.text && press.name == down.name) {
+                if field {
                     // In a field the caret goes where the finger was.
                     outcome.with(self.give_keys(app, drawn, &down.name));
                     self.press_field(app, drawn, (&down.name, at, time), None);

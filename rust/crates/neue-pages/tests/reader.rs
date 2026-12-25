@@ -8,6 +8,8 @@ use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::book_suggestions::{self, BookSuggestions, writer};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx;
+use neue_core::model::card::{BanStatus, Card};
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
@@ -378,6 +380,22 @@ fn a_line_s_board_goes_a_step_at_a_time_and_its_cards_slide_and_rest() {
     assert!(wakes(&reading).is_some(), "the cards are on their way");
     reading.hands.wait(600);
     assert_eq!(wakes(&reading), None, "they have come");
+}
+
+#[test]
+fn a_forbidden_card_of_a_board_says_so_in_its_corner() {
+    let mut reading = Reading::desk();
+    let state = &mut reading.hands.app.builder;
+    let forbidden = |card: &Card| Card { tcg_ban_status: BanStatus::Forbidden, ..card.clone() };
+    let cards = state.cards.cards().iter().map(forbidden).collect();
+    state.renew_pool(CardIndex::build(cards));
+    // The builder under it has marks of its own, the same wherever the guide is.
+    let mut noughts = |at: &str| {
+        reading.go(at);
+        reading.said().iter().filter(|said| *said == "0").count()
+    };
+    let bare = noughts("lines/formula");
+    assert!(noughts("lines/first") > bare);
 }
 
 #[test]
@@ -1359,6 +1377,17 @@ fn a_title_wanted_is_kept_in_a_pass_and_never_changes_the_guide() {
     reading.click("suggest:keep:rename|start");
     assert!(reading.suggestions().items.is_empty());
     assert_eq!(reading.file(&guide_book::path(&reading.deck)), before);
+}
+
+/// A chapter is struck out as a block is: a reason may be given, and none is asked for (B178).
+#[test]
+fn a_chapter_is_struck_out_without_a_word_as_a_block_is() {
+    let mut reading = marking(Reading::desk());
+    reading.over("start");
+    reading.click("suggest:ask:delete|start");
+    reading.click("suggest:keep:delete|start");
+    let kept = reading.suggestions().items;
+    assert_eq!(kept.iter().map(|s| (s.kind.as_str(), s.text.as_str())).collect::<Vec<_>>(), [("delete", "")]);
 }
 
 #[test]

@@ -604,6 +604,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-marks",
         file: GROUP_MARKS,
+        from: "    (10..=10 + taken.len())",
+        to: "    (10..=10)",
+        what: "the groups past a letter's 36 marks given the same one",
+    },
+    Mutant {
+        lane: "deck-marks",
+        file: GROUP_MARKS,
         from: "        [only] => uppercase(signs(only, 2)),",
         to: "        [only] => uppercase(signs(only, 1)),",
         what: "one word giving one letter",

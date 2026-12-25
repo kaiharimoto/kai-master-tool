@@ -294,7 +294,7 @@ fn the_scope_is_kept_and_a_report_chosen_adds_its_questions() {
         format!(r#"{{"book_sha256":"{}","notes":{{"b":["Test","Count it again"]}}}}"#, sha256::hex_text(&desk.raw()));
     desk.hands.app.with(|books: &mut Books, _| books.picked = Some(("found.json".into(), report.into_bytes())));
     desk.settle();
-    assert!(desk.says("1 findings added for review") && desk.says("Count it again"), "{:?}", desk.said());
+    assert!(desk.says("1 finding added for review") && desk.says("Count it again"), "{:?}", desk.said());
     desk.click("reviews:setup");
     desk.click("reviews:export");
     let Some(Ask::KeepDocument { name, bytes }) = desk.hands.app.asked.pop() else { panic!("nothing to keep") };

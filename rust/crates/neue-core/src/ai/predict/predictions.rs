@@ -93,10 +93,16 @@ pub fn round_target(event: &str, round: i32) -> String {
 /// `Predictions.read(text)`.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<Prediction> {
-    text.filter(|t| !kotlin::is_blank(t))
-        .and_then(|t| kotlinx::decode::<PredictionLog>(t, &JSON).ok())
-        .map(|log| log.predictions)
-        .unwrap_or_default()
+    read_or_none(text).unwrap_or_default()
+}
+
+/// `Predictions.readOrNull(text)`: the same, none for a file that does not read: for whoever goes on to write it with one more.
+#[must_use]
+pub fn read_or_none(text: Option<&str>) -> Option<Vec<Prediction>> {
+    match text {
+        Some(t) if !kotlin::is_blank(t) => kotlinx::decode::<PredictionLog>(t, &JSON).ok().map(|log| log.predictions),
+        _ => Some(Vec::new()),
+    }
 }
 
 /// `Predictions.write(predictions)`.

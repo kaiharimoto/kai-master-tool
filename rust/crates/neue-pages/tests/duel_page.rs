@@ -5,7 +5,7 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
@@ -190,7 +190,7 @@ fn a_ruling_that_cannot_be_written_is_not_shown_as_kept() {
     let mut t = Table::desk();
     t.line("/ruling the dice pick who starts");
     // What it is written through first cannot be made: a folder stands at each name it could have.
-    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}", std::process::id()));
+    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}.tmp", std::process::id()));
     let in_the_way: Vec<_> = (0..4_000).map(beside).collect();
     for at in &in_the_way {
         std::fs::create_dir(at).expect("made");
@@ -228,6 +228,24 @@ fn a_duel_it_cannot_read_is_left_alone_and_said() {
     t.key("d");
     assert_eq!(t.hand(0).len(), 6);
     assert_eq!(std::fs::read_to_string(&path).expect("there"), odd);
+}
+
+/// What a power cut can leave: there is nothing in it to lose, and it keeps no duel from being kept.
+#[test]
+fn a_duel_s_file_of_nothing_is_none() {
+    for nothing in ["", " \n", "\0\0\0"] {
+        let mut t = Table::desk();
+        let path = file(&t, "current.json");
+        std::fs::write(&path, nothing).expect("written");
+        t.opened_again();
+        assert!(t.duel().game.is_none());
+        assert!(!t.note().contains("cannot be read"), "{}", t.note());
+        let dealt = header(&t.window);
+        t.duels(|d, app| d.start(app, &dealt));
+        t.key("d");
+        t.still();
+        assert!(std::fs::read_to_string(&path).expect("there").contains("entries"), "{nothing:?}");
+    }
 }
 
 #[test]
@@ -702,6 +720,31 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
     t.tap_at((20.0, 900.0));
     assert_eq!(t.duel().drawer, None);
     assert_eq!(t.log(), had);
+}
+
+/// What the table waits on lies under an open drawer, whose Close is always there to press, and is there again after it.
+#[test]
+fn a_drawer_stands_over_what_the_table_waits_on() {
+    for over in [false, true] {
+        let mut t = Table::phone();
+        let asked = if over {
+            DuelAction::Concede(Concede { seat: 1 })
+        } else {
+            DuelAction::Propose(Propose { seat: 1, phase: Some(DuelPhase::Battle), end: false })
+        };
+        t.duels(|d, app| assert!(d.act(app, &[asked], Some(1)), "{:?}", d.problem));
+        let words = if over { "Sam conceded: Robin wins the duel." } else { "Go on" };
+        assert!(t.window.says(words), "{:?}", t.window.said());
+        for drawer in [Drawer::Card, Drawer::Log] {
+            t.duels(|d, _| d.drawer = Some(drawer));
+            let at = t.window.at("duel:drawer:close");
+            let press = t.window.hands.page.pressed(at.0, at.1).map(|(p, _)| p.name.clone());
+            assert_eq!(press.as_deref(), Some("duel:drawer:close"), "{words}, {drawer:?}");
+            t.tap("duel:drawer:close");
+            assert_eq!(t.duel().drawer, None, "{words}, {drawer:?}");
+            assert!(t.window.says(words));
+        }
+    }
 }
 
 #[test]

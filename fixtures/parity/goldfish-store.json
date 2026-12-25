@@ -4,7 +4,7 @@
 {"name":"doc/2","input":{"op":"doc","text":""},"expect":"{}"},
 {"name":"doc/3","input":{"op":"doc","text":"null"},"expect":"{}"},
 {"name":"doc/4","input":{"op":"doc","text":"[]"},"expect":"{}"},
-{"name":"doc/5","input":{"op":"doc","text":"{\"version\":3,\"deck\":\"d\",\"glow\":1,\"targets\":[{\"id\":\"a\",\"name\":\"n\",\"deck\":\"d\",\"all\":[{\"t\":\"controls\"},{\"t\":\"later\",\"n\":2},{\"n\":1},7,{\"t\":\"set\",\"n\":\"2\"},{\"t\":\"any-of\"}],\"by\":\"ai\",\"at\":9}]}"},"expect":"{\"version\":3,\"deck\":\"d\",\"targets\":[{\"id\":\"a\",\"name\":\"n\",\"deck\":\"d\",\"all\":[{\"t\":\"controls\"},{\"t\":\"later\",\"n\":2},{\"n\":1},{\"raw\":7},{\"t\":\"set\",\"n\":2},{\"t\":\"any-of\"}],\"by\":\"ai\",\"at\":9}]}"},
+{"name":"doc/5","input":{"op":"doc","text":"{\"version\":3,\"deck\":\"d\",\"glow\":1,\"targets\":[{\"id\":\"a\",\"name\":\"n\",\"deck\":\"d\",\"all\":[{\"t\":\"controls\"},{\"t\":\"later\",\"n\":2},{\"n\":1},7,{\"t\":\"set\",\"n\":\"2\"},{\"t\":\"any-of\"}],\"by\":\"ai\",\"at\":9}]}"},"expect":"{\"version\":3,\"deck\":\"d\",\"targets\":[{\"id\":\"a\",\"name\":\"n\",\"deck\":\"d\",\"all\":[{\"t\":\"controls\"},{\"t\":\"later\",\"n\":2},{\"n\":1},7,{\"t\":\"set\",\"n\":2},{\"t\":\"any-of\"}],\"by\":\"ai\",\"at\":9}]}"},
 {"name":"doc/6","input":{"op":"doc","text":"{\"targets\":[{\"id\":\"a\",\"name\":\"n\"}]}"},"expect":"{}"},
 {"name":"doc/7","input":{"op":"doc","text":"{\"targets\":null}"},"expect":"{}"},
 {"name":"doc/8","input":{"op":"doc","text":"{\"results\":[{\"deck\":\"\",\"library\":\"\",\"target\":{\"id\":\"a\",\"name\":\"n\",\"deck\":\"d\"},\"first\":true,\"hands\":1,\"seed\":1,\"budget\":1,\"reached\":0,\"noLine\":1,\"undecided\":0,\"outcomes\":[{\"index\":0,\"hand\":[1],\"end\":\"LATER\"}]}]}"},"expect":"{}"},

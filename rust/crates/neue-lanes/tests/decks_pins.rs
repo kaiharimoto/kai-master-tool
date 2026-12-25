@@ -44,6 +44,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             ".width(COVER_W * (if (phone) 1 else DeckCovers.MAX) + (if (phone) 0.dp else NuGrid.unit * 2 * (DeckCovers.MAX - 1)))",
             "val standing = listOfNotNull(\"On the builder\".takeIf { current }, \"Default · opens in the Builder\".takeIf { default }).joinToString(\" · \")",
             "Words(stored.entry.name, medium = current, maxLines = 1)",
+            "val fits = all.first().maxIntrinsicWidth(room.maxHeight) <= room.maxWidth",
             "Label(\"$counts · ${ago(stored.entry.updatedAtEpochMs, now)}\", quiet = true)",
             "Label(\"With \" + matched.take(3).joinToString(\", \") + if (matched.size > 3) \" and ${matched.size - 3} more\" else \"\", quiet = true, maxLines = 1)",
         ],

@@ -152,6 +152,10 @@ class LibrarySearchTest {
         val pad = "a ".repeat(LibrarySearch.WINDOW / 2 - 3)
         val text = pad + "straddle " + "b ".repeat(LibrarySearch.WINDOW) + "end"
         assertEquals(1, hits(text, "straddle").size)
+        // Its words may stand anywhere on it, and what is only the end of a word is none.
+        val far = "xneedle " + "y ".repeat(LibrarySearch.WINDOW) + "far apart"
+        assertEquals(listOf(0L), hits("a line\n$far", "xneedle apart").map { it.offset - 7 })
+        assertTrue(hits("q".repeat(LibrarySearch.WINDOW - 20) + "xneedle " + "p".repeat(90), "needle").isEmpty())
         val lines = (1..50_000).joinToString("\n") { if (it == 31_337) "here is the needle" else "line $it" }
         assertEquals(1, hits(lines, "needle").size)
     }

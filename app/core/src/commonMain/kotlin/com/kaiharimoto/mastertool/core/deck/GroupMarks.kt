@@ -49,7 +49,8 @@ object GroupMarks {
      * apart, so the loser becomes BE rather than B2. Only when the word runs out
      * of letters — or when a dozen groups are all called the same thing — does
      * it fall back to a counter, and even then the mark stays two characters
-     * wide so a column of them lines up.
+     * wide so a column of them lines up. Past the 36 marks one letter has that way it counts on, G10, G11: a search with
+     * an end, so a deck of any number of groups gets its marks (B8).
      */
     private fun candidates(name: String, index: Int): Sequence<String> = sequence {
         val base = mark(name)
@@ -62,8 +63,10 @@ object GroupMarks {
         }
 
         val initial = signs(base, 1)
-        // Base 36 so the counter is always one character: G1 … G9, GA, GB.
-        yieldAll(generateSequence(index + 1) { it + 1 }.map { "$initial${it.toString(36).uppercase().last()}" })
+        // Base 36 so the counter is always one character: G1 … G9, GA, GB. One letter has 36 such marks;
+        // past them it counts on, G10, G11: with no end to the marks there is an end to the search (B8).
+        yieldAll((index + 1..index + 36).asSequence().map { "$initial${it.toString(36).uppercase().last()}" })
+        yieldAll(generateSequence(10) { it + 1 }.map { "$initial$it" })
     }
 
     /**

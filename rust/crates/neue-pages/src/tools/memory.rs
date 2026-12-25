@@ -182,7 +182,7 @@ fn prove(
     replaced: Option<&str>,
 ) -> Result<Vec<Proven>, String> {
     let app = &*desk.app;
-    let was = ledger::read(files::known(app, &ledger::path(of))?.as_deref());
+    let was = files::known_as(app, &ledger::path(of), ledger::read_or_none)?;
     // The guide's own deck's print, on the builder or not: a proof made off another deck must still go stale when it changes.
     let printed = if app.builder.deck_id.as_deref() == Some(of) {
         print(&app.builder.cards, &app.builder.deck)

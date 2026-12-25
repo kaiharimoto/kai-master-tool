@@ -5,9 +5,8 @@
 //! that differ only in such halves are two marks. A mark is handed out as text with each half pair as U+FFFD, the
 //! one place a Rust string cannot follow Kotlin's; which marks are taken is decided on Kotlin's units.
 //!
-//! When every candidate of a name is taken, Kotlin's counter never ends: its suffix has 36 values. That takes more
-//! than 37 groups of one initial. Here the counter stops after all 36 and the name keeps its first candidate,
-//! taken or not.
+//! One initial has 36 marks of two characters. Past them the counter goes on, `G10`, `G11`, so the search for a free one
+//! ends whatever number of groups a deck has.
 
 use super::deck_groups::DeckGroup;
 use crate::kotlin;
@@ -87,7 +86,7 @@ fn suffix(n: usize) -> u16 {
 }
 
 /// `candidates(name, index).first { it !in taken }`: the mark itself, then its initial with each later letter of the
-/// name, then its first unit with a counter from the group's place plus one.
+/// name, then its first unit with a counter from the group's place plus one, and past those the same with a number.
 fn first_free(name: &str, index: usize, taken: &[Vec<u16>]) -> Vec<u16> {
     let base = mark_units(name);
     if !taken.contains(&base) {
@@ -110,7 +109,9 @@ fn first_free(name: &str, index: usize, taken: &[Vec<u16>]) -> Vec<u16> {
             return candidate;
         }
     }
-    base
+    let numbered = |n: usize| initial.iter().copied().chain(n.to_string().encode_utf16()).collect::<Vec<u16>>();
+    // Of one more than are taken, one is free.
+    (10..=10 + taken.len()).map(numbered).find(|mark| !taken.contains(mark)).unwrap_or(base)
 }
 
 /// `mark`: one group's mark, before collisions are resolved. `Non-engine` is `NE`, `Starter` is `ST`.

@@ -22,7 +22,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "horizontalArrangement = Arrangement.spacedBy(if (tight) NuGrid.phoneGutter else NuGrid.gutter),",
             "val onEdge = edged || claim?.subject != null",
             "val edgeLimit = if (edged) minOf(width / 3, width - 1136.dp) else width / 3",
-            "claim.subject?.let { Title(it, maxLines = 1) }",
+            "claim.subject?.let { Title(it, if (claim.after != null) Modifier.weight(1f, fill = false) else Modifier, maxLines = 1) }",
             "claim.detail?.let { Label(it, quiet = true) }",
             "Action(if (edged && narrow) \"Update\" else \"Update $update\", onUpdate, primary = true, opens = true, caption = \"Update to $update\")",
             "val label = if (neue.immersive) \"Leave full screen\" else \"Full screen\"",

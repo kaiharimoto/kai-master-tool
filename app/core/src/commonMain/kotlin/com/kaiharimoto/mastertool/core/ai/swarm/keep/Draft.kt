@@ -173,14 +173,17 @@ object WaitFor {
     const val READ = "read"
     /** The deck changed while the check ran: tried again after [RETRY_MS]. */
     const val DECK = "deck"
+    /** Too many drafts wait for the person ([com.kaiharimoto.mastertool.core.ai.swarm.ForReview]): no advisor is asked. */
+    const val REVIEW = "review"
 
     const val RETRY_MS = 30L * 60_000L
 
     /** Whether a draft waiting on [waitFor] since [waitedAt] may be judged again now, given what holds now. */
-    fun ready(waitFor: String, waitedAt: Long, now: Long, engineBusy: Boolean, claimBusy: Boolean, sitting: Boolean): Boolean = when (waitFor) {
+    fun ready(waitFor: String, waitedAt: Long, now: Long, engineBusy: Boolean, claimBusy: Boolean, sitting: Boolean, reviewing: Boolean = false): Boolean = when (waitFor) {
         ENGINE -> !engineBusy
         CLAIM -> !claimBusy
         SITTING -> !sitting
+        REVIEW -> !reviewing
         "" -> true
         else -> now - waitedAt >= RETRY_MS
     }

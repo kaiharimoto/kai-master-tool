@@ -163,7 +163,7 @@ internal fun ReviewCenter(
                         saveReviewChanges(h.ai.files, deckId, baseline, deckPrint, findings = picked.bytes.decodeToString(), deck = deck)
                     }) {
                         showResults("", ReviewFilter.FINDINGS)
-                        "$it findings added for review"
+                        if (it == 1) "1 finding added for review" else "$it findings added for review"
                     }
                 }
             },

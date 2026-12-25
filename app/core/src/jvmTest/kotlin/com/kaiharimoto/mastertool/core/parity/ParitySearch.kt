@@ -467,7 +467,7 @@ internal object ParitySearch {
         MONSTER to "nega cannot be negatedte", MONSTER to "negated",
         MONSTER to "Must be Special Summoned by its own effect.", MONSTER to "must first be special summoned", MONSTER to "can only be special summoned once",
         MONSTER to "can be special summoned", MONSTER to "Cannot be Special Summoned.", MONSTER to "cannot special summoned", MONSTER to "Special Summoned",
-        MONSTER to "special cannot special summoned summon", MONSTER to "must be special summoned. Special Summon 1 monster",
+        MONSTER to "special cannot be special summoned summon", MONSTER to "must be special summoned. Special Summon 1 monster",
         MONSTER to "Create 1 Token.", MONSTER to "Destroy all cards.",
         MONSTER to "(Quick Effect): You can discard this card; negate it.", MONSTER to "Quick Effect: send this card from your hand to the GY",
         MONSTER to "Quick Effect: banish this card from your hand", MONSTER to "Quick Effect: reveal this card in your hand",
@@ -561,7 +561,7 @@ internal object ParitySearch {
     )
 
     private fun cardFilter() = ParityLane(
-        "card-filter", "com.kaiharimoto.mastertool.core.search.CardFilter: matches, activeFacetCount, isActive, cleared, releaseDate, newest; " +
+        "card-filter", "com.kaiharimoto.mastertool.core.search.CardFilter: matches, activeFacetCount, isActive, cleared, releaseDate, newest, ofType; " +
             "MonsterFrame, MonsterAbility, CardSort.apply, CardProperties, LINK_ARROWS",
         buildList {
             add(ParityCase("pool main", buildJsonObject { put("op", "pool"); put("pool", "main") }, buildJsonObject {
@@ -594,6 +594,11 @@ internal object ParitySearch {
                     put("before", facetsJson(f)); put("cleared", clearedJson(f.cleared()))
                 }))
             }
+            add(ParityCase("of type", buildJsonObject { put("op", "ofType") }, buildJsonObject {
+                put("types", buildJsonArray {
+                    main.forEach { c -> val f = CardFilter.ofType(c, Format.OCG); add(buildJsonArray { add(c.id.value); add(f.races.joinToString()); add(f.properties.joinToString()); add(f.format.name) }) }
+                })
+            }))
             orders.forEachIndexed { o, order ->
                 val cards = order.map { id -> main.first { it.id.value == id } }
                 CardSort.entries.forEach { sort ->
@@ -711,6 +716,14 @@ internal object ParitySearch {
         held = o["held"]?.jsonArray?.associate { CardId(it.jsonArray[0].jsonPrimitive.int) to it.jsonArray[1].jsonPrimitive.int } ?: emptyMap(),
     )
 
+    /** An archetype and a text that does or does not name it, each text on a Spell of no archetype. */
+    private val namings = listOf(
+        "Quillfen" to "Send 1 \"Quillfen\" monster", "Quillfen" to "Send 1 quillfen monster", "Quillfen" to "\"Unquillfen\"", "Quillfen" to "\"Quillfen's Nest\"",
+        "Ember Petal" to "1 \"Ember Petal\" monster", "Ember Petal" to "1 \"ember-petal Wisp\"", "Ember Petal" to "\"Ember\" and \"Petal\"", "Ember Petal" to "\"Petal\" Ember Petal \"Wisp\"",
+        "Hollow Moon Rite" to "\"The Hollow Moon Rite\"", "Hollow Moon Rite" to "\"Hollow Moon\" Rite", "The Quiet" to "\"Pot of Quiet\"", "Quiet" to "an open \"Pot of Quiet",
+        "\u2605" to "\"\u2605\" and \"\"", "\u0130nk" to "\"\u0130NK well\"", "\u00c9lan" to "\"\u00e9lan\"",
+    )
+
     private val rooms = listOf(
         """{}""", """{"rules":"TCG","today":"2026-12-15"}""", """{"rules":"OCG","today":"2026-12-15"}""", """{"rules":"Genesys","today":"2026-12-15","pointsLeft":20}""",
         """{"rules":"Genesys","today":"2026-12-15","pointsLeft":0}""", """{"rules":"TCG","today":"2026-12-15","held":[[10002,3],[10017,1],[10025,1],[10001,1],[10022,-1],[10106,3]]}""",
@@ -745,11 +758,19 @@ internal object ParitySearch {
                 add(ParityCase("profile ${card.id.value}", buildJsonObject { put("op", "profile"); put("id", card.id.value) }, buildJsonObject {
                     put("kinds", buildJsonArray { p.kinds.forEach { add(it.name) } }); put("category", p.category.name); put("form", p.form); put("level", nullable(p.level))
                     put("attribute", nullable(p.attribute)); put("race", nullable(p.race)); put("archetype", nullable(p.archetype)); put("shingles", p.shingles.size); put("name", p.name)
+                    put("quoted", buildJsonArray { p.quoted.forEach { add(it) } })
                 }))
             }
             pairs.forEach { (a, b) ->
                 add(ParityCase("score $a $b", buildJsonObject { put("op", "score"); put("a", a); put("b", b) }, buildJsonObject {
                     put("score", likeness(main.first { it.id.value == a }, main.first { it.id.value == b }))
+                }))
+            }
+            namings.forEachIndexed { i, (archetype, text) ->
+                val one = Card(CardId(1), "One", "Effect Monster", "effect", archetype = archetype)
+                val other = Card(CardId(2), "Other", "Spell Card", "spell", text)
+                add(ParityCase("named ${i + 1}", buildJsonObject { put("op", "named"); put("archetype", archetype); put("text", text) }, buildJsonObject {
+                    put("score", likeness(one, other)); put("back", likeness(other, one))
                 }))
             }
             val lines = StringBuilder()

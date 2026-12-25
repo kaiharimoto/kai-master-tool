@@ -151,6 +151,8 @@ pub trait Home: Send + Sync {
     fn login_start_is(&self, on: bool);
     /// `DiagnosticLog.note("heavy-swarm", words)`.
     fn note(&self, words: &str);
+    /// `h.neue.note = Note(words)`: a quiet note to the person.
+    fn tells(&self, words: &str);
     /// What is shown of Heavy Swarm is another.
     fn changed(&self);
 }

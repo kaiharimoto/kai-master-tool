@@ -947,6 +947,41 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- guide-writer --------------------------------------------------------------------------------------------------
     Mutant {
         lane: "guide-writer",
+        file: WRITER,
+        from: "            if same_title(&c.title, title) {\n                Some",
+        to: "            if false {\n                Some",
+        what: "two chapters given one title",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: WRITER,
+        from: "} else if same_title(&c.id, title) {",
+        to: "} else if false {",
+        what: "a chapter given another's id for its title",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: WRITER,
+        from: "is_some_and(|c| same_title(&c.title, title))",
+        to: "is_some_and(|_| false)",
+        what: "a chapter refused the title it already had",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: WRITER,
+        from: "let Some(at) = chapter_at(book, id, id) else",
+        to: "let Some(at) = book.chapters.iter().position(|c| c.id == id || c.titled(id)) else",
+        what: "a chapter removed for a title that is the id asked for",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: WRITER,
+        from: "c.written() && !used.contains(i)",
+        to: "c.written() && !used.contains(i) && !placed.iter().any(|p| p.titled(&c.title))",
+        what: "a chapter left out of the book by an outline that used its title",
+    },
+    Mutant {
+        lane: "guide-writer",
         file: CHECKS,
         from: "    if b.kind == \"copies\" && blank(&b.role) && !b.cards.is_empty() {",
         to: "    if false {",
@@ -1032,8 +1067,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: CHECKS,
-        from: "    with.chapters.retain(|x| (x.id != c.id || blank(&c.id)) && !x.titled(&c.title));\n",
-        to: "",
+        from: "        with.chapters.remove(at);\n",
+        to: "        let _ = at;\n",
         what: "a reference to what the rewrite took out let through",
     },
     Mutant {
@@ -1088,8 +1123,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: WRITER,
-        from: "        .filter(|c| c.written() && !placed",
-        to: "        .filter(|c| !placed",
+        from: ".filter(|(i, c)| c.written() && ",
+        to: ".filter(|(i, _)| ",
         what: "a planned chapter left out of an outline kept",
     },
     Mutant {
@@ -1144,8 +1179,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: WRITER,
-        from: "c.titled(title))\n}",
-        to: "c.title == title)\n}",
+        from: "kotlin::equals_ignore_case(kotlin::trim(a), kotlin::trim(b))",
+        to: "kotlin::trim(a) == kotlin::trim(b)",
         what: "a chapter written twice for its title's case",
     },
     Mutant {
@@ -1221,9 +1256,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: UPGRADE,
-        from: "        return if about.cannons { Err(Failure::new(\"a chapter with no last section\")) } else { Ok(Vec::new()) };",
-        to: "        return Ok(Vec::new());",
-        what: "a planned chapter Kotlin cannot plan answered",
+        from: "            !held.is_empty() && (held",
+        to: "            (held",
+        what: "a chapter titled in no Latin letters found by any name",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: UPGRADE,
+        from: "        return Vec::new();",
+        to: "        return vec![step(\"\", \"\", \"formula\", \"\", \"\")];",
+        what: "a planned chapter given a block with nowhere to stand",
     },
     Mutant {
         lane: "guide-writer",
@@ -1370,6 +1412,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-suggestions",
         file: SUGGEST,
+        from: ".unwrap_or(y.at > x.at)",
+        to: ".map_or(y.at > x.at, |_| y.at > x.at)",
+        what: "words one device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "guide-suggestions",
+        file: SUGGEST,
+        from: "if let Some(theirs) = alone(p) {",
+        to: "if let Some(theirs) = alone(p).filter(|_| p.id.is_empty()) {",
+        what: "a pass one device alone closed left to the clocks",
+    },
+    Mutant {
+        lane: "guide-suggestions",
+        file: SUGGEST,
         from: "        if let Some(missing) = change::made(book, old)? {",
         to: "        if let Some(missing) = change::made(book, old)?.filter(|_| false) {",
         what: "a suggestion cleared on the writer's word",
@@ -1468,8 +1524,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-suggestions",
         file: SUGGEST,
-        from: "    let state = if y.state_at > x.state_at { y } else { x };",
-        to: "    let state = if y.at > x.at { y } else { x };",
+        from: ".unwrap_or(y.state_at > x.state_at)",
+        to: ".unwrap_or(y.at > x.at)",
         what: "a state taken with the words",
     },
     Mutant {
