@@ -132,5 +132,6 @@
 - **Change**: the installers of the Rust app register it for `.ydk` and `.ydkx`: on Windows as one of the programs offered ("Open with"), without
   taking the files from another that has them; on a Mac and Linux by their own lists of types. And a file opened while the app is open goes to
   the window there is, where a person is told today to drop it.
+- **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
 - **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
 - **Size**: M. **Release**: the Rust app, before many people have it.
