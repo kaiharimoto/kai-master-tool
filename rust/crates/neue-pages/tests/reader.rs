@@ -207,6 +207,30 @@ fn the_place_is_kept_when_the_window_and_the_words_change_size() {
     claim(&reading);
 }
 
+/// A link followed in the very step the window changes size stands where the same link does once the size has settled.
+#[test]
+fn a_place_gone_to_as_the_window_changes_size_is_the_place_it_is_at_that_size() {
+    let guide = guide();
+    let sections = guide.chapters.iter().flat_map(|c| c.sections.iter().map(|s| s.id.clone()));
+    let places: Vec<String> = guide.chapters.iter().map(|c| c.id.clone()).chain(sections).collect();
+    assert!(places.len() > 5);
+    let (mut once, mut after) = (Reading::desk(), Reading::desk());
+    for size in [(1_100, 900), (420, 900), (1_920, 1_080), (700, 1_000)] {
+        for place in &places {
+            for reading in [&mut once, &mut after] {
+                reading.hands.size = (1_366, 768);
+                reading.go(&places[0]);
+            }
+            once.hands.size = size;
+            once.go(place);
+            after.hands.size = size;
+            after.settle();
+            after.go(place);
+            assert_eq!(once.down(), after.down(), "{place} at {size:?}");
+        }
+    }
+}
+
 #[test]
 fn only_the_rows_in_sight_are_made() {
     let mut book = guide();
