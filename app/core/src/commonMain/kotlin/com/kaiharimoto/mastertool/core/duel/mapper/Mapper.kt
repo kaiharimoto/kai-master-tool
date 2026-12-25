@@ -97,10 +97,10 @@ data class MapperRun(
     /** The run under the deck's print now ([to]) when it was made under an earlier print of it ([from]); see `BoardLibrary.adopted`. */
     fun adopted(from: Set<String>, to: String): MapperRun = if (deck in from && to.isNotEmpty()) copy(deck = to) else this
 
-    /** How many of the run's hands reach at least one board that [passes]. */
+    /** How many of the run's hands reach at least one board that [passes]; a damaged file may name one it does not hold. */
     fun reaching(passes: (BoardTraits) -> Boolean): Int {
         val ok = BooleanArray(traits.size) { passes(traits[it]) }
-        return parts.sumOf { p -> if (p.ends.any { ok[it] }) p.hands else 0 }
+        return parts.sumOf { p -> if (p.ends.any { ok.getOrElse(it) { false } }) p.hands else 0 }
     }
 
     /** The share of hands reaching at least one board that [passes], and its 95 % range. */

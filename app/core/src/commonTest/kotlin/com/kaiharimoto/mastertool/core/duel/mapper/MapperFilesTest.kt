@@ -29,6 +29,13 @@ class MapperFilesTest {
         assertFalse('/' in MapperPaths.deck("../x").removePrefix("mapper/"))
     }
 
+    /** B685: a damaged file, whose hands name a board it does not hold, closed the app as the page drew. */
+    @Test
+    fun aRunsHandThatNamesABoardItDoesNotHoldReachesNone() {
+        val run = assertNotNull(MapperRun.decode("""{"hands":3,"traits":[{}],"parts":[{"cards":[],"hands":2,"ends":[0]},{"cards":[],"hands":1,"ends":[1,-1]}],"dealt":[0,0,1]}"""))
+        assertEquals(2, run.reaching { true })
+    }
+
     @Test
     fun aStarterTableAndPresetsReadBackAndAnUnreadableFileIsNull() {
         val t = StarterRun(

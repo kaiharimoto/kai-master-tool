@@ -88,6 +88,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`release-prep/security` at `00da3a6e5`** (B49, B50, B55, B59, B78, B100, B644): read as one difference from `21ca28f2c`, yes. Run here once:
   Kotlin's own tests of them in `:core`; Rust's `shootout`, `odd_values`, `stale` and the pins of Shootout, Ai, takes, the Mapper and the
   Lounge. Not run: `:neue`'s tests, the lanes, the wrong ports. `hunt/duel`'s guard `8dda5c96c` is what was asked for.
-- **Next**: that piece of B400; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
+- **B400's last piece**, `4cc8ee17f` and `1906802ee`: read, not run, yes.
+- **Built here in Kotlin: B682 to B685**, each with a test that failed first; Rust had them right. B121, B123, B124 and B132 were built here
+  by mistake and taken out again: `rust-work/r64b-studying` has them, and reviewer A reads that branch.
+- **Next**: a critic for B682 to B685; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
