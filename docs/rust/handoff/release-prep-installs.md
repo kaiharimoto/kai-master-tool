@@ -195,3 +195,7 @@ ports of `store-rows`. What came after is being checked whole.
   setup for two and a half minutes, hears no key and does not close by its cross. That program is a debug build read by UI Automation. The
   release build closed and opened again in the operator's walk (job 160043364798), with nothing reading its window. Not known which of the two
   it is; a person with a screen reader is the second case.
+- **Who asks the app to close** is a table in [INSTALLERS.md](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows): by reading, nobody waits
+  for winit's second window. Open: which of the two Restart Manager sends `WM_CLOSE` to. The switch trial closes the open app by `taskkill` and by an
+  installer; if the app stays there, that is B996.
+- PowerShell can be had here to read a script before Windows does: `apt-get install dotnet-sdk-8.0`, then `dotnet tool install powershell --version 7.4.6`.
