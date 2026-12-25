@@ -185,11 +185,16 @@ fn deck_json(state: &BuilderState, of: &Shown<'_>) -> Object {
     // Checked as the builder checks: the day and list chosen, or Genesys.
     let rules = state.rules();
     let v = validation(state, of.deck);
-    o.put(format!("legal_{}", state.format.name()), Element::literal(v.is_legal().to_string()));
+    // With no pool every card would be one nobody knows, and a good deck told as forty problems (B1014).
+    let waits = state.unjudged_of(of.deck);
+    match waits {
+        Some(waits) => o.put("not_checked_yet", Element::string(waits)),
+        None => o.put(format!("legal_{}", state.format.name()), Element::literal(v.is_legal().to_string())),
+    }
     if !rules.is_default() {
         o.put("checked_against", Element::string(rules.words()));
     }
-    if !v.issues.is_empty() {
+    if waits.is_none() && !v.issues.is_empty() {
         o.put("issues", Element::Array(v.issues.iter().map(|i| Element::string(i.message.as_str())).collect()));
     }
     o.put("main", counted(&state.cards, &of.deck.main));
@@ -286,6 +291,10 @@ fn validate(app: &mut App, kept: bool, id: Option<&str>, format: Option<&str>, a
         Err(why) => return Reply::Threw(why),
     };
     let state = &app.builder;
+    if let Some(waits) = state.unjudged_of(&deck) {
+        let why = format!("\u{201c}{name}\u{201d} is not checked yet: {waits}. Try again once the cards are here.");
+        return Answer::fail(why).into();
+    }
     let named = format.and_then(|w| Format::ENTRIES.iter().find(|f| kotlin::equals_ignore_case(f.name(), w)));
     let f = named.copied().unwrap_or(state.format);
     let day = as_of.map(kotlin::trim).filter(|day| !day.is_empty());
