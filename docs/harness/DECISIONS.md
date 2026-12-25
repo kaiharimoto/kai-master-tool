@@ -1141,3 +1141,7 @@ decisions are at the top of each section, each with its date (UTC).
   Found by reviewer C, who tried to follow the first pages. **Narrowed at 15:35 UTC**: a Kotlin app that still syncs sends settings, webs, Prep and decks back
   without such a field, on every device and with nobody editing (rel-installs, tried with Kotlin's own engine). So no feature that adds one to those four goes
   out until every device of kai's is on the Rust app; the files that refuse an unknown field are named in `docs/rust/R8.md` and gain none until the way back closes.
+- **The Sync page will say which app each device runs, and the Rust app will keep what an older app leaves out** (25 December, 15:40 UTC). The first before 2.0.0:
+  each Rust device writes its version into its own list in the store, and a list without one is a Kotlin app's. The second before the first feature that adds a
+  field to the settings, webs, Prep or decks: a field that comes back missing keeps this device's value. 32-bit phones and Macs before 11 stay on Kotlin for good,
+  so waiting for the last device would be waiting for ever. Both in Rust alone, and neither touches the sync release.
