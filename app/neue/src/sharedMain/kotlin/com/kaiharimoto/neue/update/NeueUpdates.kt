@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.update
 
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
+import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -145,7 +150,7 @@ class NeueUpdates(
             }.getOrElse { error ->
                 downloading = false
                 if (error is NoWayBack) toldNoWayBack = update.versionName
-                message = if (error is NoWayBack) error.message else "Download failed: ${error.message}"
+                message = if (error is NoWayBack) error.message else "Download failed: ${downloadSaid(asset.url, error)}"
                 return@launch
             }
             downloading = false
@@ -210,4 +215,11 @@ class NeueUpdates(
         }
         return sum.digest().joinToString("") { "%02x".format(it) }
     }
+}
+
+/** Why [url] was not downloaded: a network that is away in words (B1011); the disk's reasons and the app's own as they are. */
+internal fun downloadSaid(url: String, why: Throwable): String {
+    val network = why is SocketException || why is UnknownHostException || why is SocketTimeoutException || why is SSLException
+    val said = why.message ?: why::class.simpleName
+    return if (network) Unreachable.say(url, said, why::class.simpleName) else said.orEmpty()
 }

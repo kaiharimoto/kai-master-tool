@@ -4,9 +4,9 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
-use common::steps::{Asked, Plays, Steps, difference, number, parsed, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, parsed, place};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckSection;
 use neue_core::siding::deck_siding::{self, Turn};
@@ -23,7 +23,7 @@ struct Played<'a> {
 
 impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
-        let mut on = Steps::of(asked, &script["on"], 1448, ["03", "Siding"], |_| ());
+        let mut on = Steps::of(asked, script, 1448, ["03", "Siding"], |_| ());
         on.window.hands.app.update_settings(|s| {
             s.siding_theirs = script["theirs"] == true;
             s.siding_view = script["view"].as_str().expect("a view").to_string();
@@ -118,8 +118,7 @@ impl Plays for Played<'_> {
             "copy" => self.on.nth("siding:card:", place(&step[1])),
             "right" => {
                 let name = self.on.presses("siding:card:")[place(&step[1])].clone();
-                self.on.window.right_click(&name);
-                self.on.window.settled();
+                self.on.context(&name);
             }
             "back" => {
                 let mut all = self.on.presses(&format!("siding:out:{}:", step[1]));
@@ -129,7 +128,9 @@ impl Plays for Played<'_> {
             "turn" => self.on.press(&format!("siding:turn:{}", step[1])),
             "to" => self.on.nth("siding:to:", place(&step[1])),
             "write" => {
-                let name = ["siding:note", "siding:why:0", "siding:why:1"][place(&step[1])];
+                // A phone has one turn's plan at a time.
+                let whys = self.on.presses("siding:why:");
+                let name = if step[1] == 0 { "siding:note" } else { &whys[place(&step[1]) - 1] };
                 self.on.write(name, step[2].as_str().expect("words"));
                 self.on.window.key("escape");
             }
@@ -217,4 +218,10 @@ fn a_deck_is_sided_as_kotlin_s_page_sides_it() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("siding");
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

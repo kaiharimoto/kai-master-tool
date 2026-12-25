@@ -389,8 +389,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "material-ground",
         file: TILE,
-        from: "*pixel = if weight <= 0.02 {",
-        to: "*pixel = if weight <= 0.2 {",
+        from: "if weight <= 0.02 {\n                    return",
+        to: "if weight <= 0.2 {\n                    return",
         what: "a dot a fifth over a pixel not drawn there",
     },
     Mutant {

@@ -29,15 +29,21 @@ const PADDING: f32 = 32.0;
 #[must_use]
 pub fn words(far: Far, desk: bool) -> [String; 3] {
     let count = |n: usize| grouped(i64::try_from(n).unwrap_or(i64::MAX));
-    let Far { done, of, back } = far;
-    let title =
-        if back { "Putting back the data that was kept" } else { "Making a copy of your data before the first start" };
+    let Far { done, of, back, again } = far;
+    let title = match (again, back) {
+        (true, _) => "Checking the copy of your data once more",
+        (false, true) => "Putting back the data that was kept",
+        (false, false) => "Making a copy of your data before the first start",
+    };
     let progress = match (done, of) {
         (_, 0) => "Looking through your files".to_string(),
+        (done, of) if done >= of && again => "Almost done".to_string(),
         (done, of) if done >= of => "Checking the copy".to_string(),
         (done, of) => format!("{} of {} {}", count(done), count(of), if of == 1 { "file" } else { "files" }),
     };
     let promise = match (back, desk) {
+        (_, true) if again => "Nothing of yours is changed. Close this window to stop: the next start goes on with it.",
+        (_, false) if again => "Nothing of yours is changed. Keep Neue open until it is done.",
         (true, _) => "What is here now is kept as well.",
         (false, true) => {
             "Nothing of yours is changed meanwhile. Close this window to stop: the half copy is removed, and the next start \
@@ -94,7 +100,7 @@ mod tests {
     use super::*;
 
     fn far(done: usize, of: usize) -> Far {
-        Far { done, of, back: false }
+        Far { done, of, ..Far::default() }
     }
 
     #[test]
@@ -112,6 +118,17 @@ mod tests {
         assert!(words(far(1, 2), true)[2].contains("Close this window to stop"));
         assert!(!words(far(1, 2), false)[2].contains("window"));
         assert!(!words(Far { back: true, ..far(1, 2) }, true)[2].contains("Nothing of yours is changed"));
+    }
+
+    /// A copy looked at again is not the first one made, and nothing half made is thrown away by closing the window.
+    #[test]
+    fn a_copy_looked_at_again_has_words_of_its_own() {
+        for desk in [true, false] {
+            let [title, progress, promise] = words(Far { again: true, ..far(12, 988) }, desk);
+            assert_eq!([&*title, &*progress], ["Checking the copy of your data once more", "12 of 988 files"]);
+            assert!(!promise.contains("half copy") && promise.contains("window") == desk, "{promise}");
+        }
+        assert_eq!(words(Far { again: true, ..far(988, 988) }, true)[1], "Almost done");
     }
 
     #[test]

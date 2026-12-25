@@ -292,7 +292,7 @@ def restarted(app, answers):
 
 def falls(app):
     """Ended by force; the tunnel it leaves running."""
-    app.opened("began its tunnel", lambda: THIS.alive(app.ran()[-1]))
+    app.opened("began its tunnel", lambda: app.tunnel_lives(app.ran()[-1]))
     left = app.ran()[-1]
     THIS.kills(app.pid)
     until = time.monotonic() + 30
@@ -306,10 +306,10 @@ def falls(app):
 def fell(app):
     """Ended by force, it leaves its tunnel running; and its next start ends that one."""
     left = falls(app)
-    if not THIS.alive(left):
+    if not app.tunnel_lives(left):
         fail(f"{app.name}: its tunnel ended with it, so nothing is proved of one that is left")
     app.comes_up()
-    app.opened("ended the tunnel it left", lambda: not THIS.alive(left))
+    app.opened("ended the tunnel it left", lambda: not app.tunnel_lives(left))
 
 
 def kept_running(app, answers):
@@ -319,7 +319,7 @@ def kept_running(app, answers):
     before, left = app.reads("operator/alive.json"), falls(app)
     THIS.looks()
     comes_back(app, before)
-    app.opened("ended the tunnel it left", lambda: not THIS.alive(left))
+    app.opened("ended the tunnel it left", lambda: not app.tunnel_lives(left))
     print(f"{app.name}: ended by force, and opened again by {THIS.ENTRIES[0]}")
 
     before = app.reads("operator/alive.json")

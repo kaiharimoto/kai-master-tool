@@ -1,7 +1,7 @@
 //! The person's guide on their own site (`site.rs`, Settings › Your site): what goes up, what stays, and that nothing does but by
 //! a press, over a made-up GitHub that does wrong what it is told to. No address is reached from here.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -616,10 +616,18 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.key("backspace");
     desk.window.key("backspace");
     desk.window.key("tab");
-    assert!(desk.window.says("Save a token for the repository first (Settings \u{203a} Your site)."));
+    assert!(desk.window.says(
+        "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide)."
+    ));
     desk.window.typed(TOKEN);
     let dots = "\u{2022}".repeat(TOKEN.len());
     assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));
+    // One that cannot be kept stays in its box (B1012).
+    let at = desk.window.dir.path().join("data/secrets");
+    std::fs::write(&at, b"in the way").expect("written");
+    desk.window.key("enter");
+    assert!(desk.window.says(&dots) && desk.window.mentions("The keys file could not be"), "{:?}", desk.window.said());
+    std::fs::remove_file(&at).expect("removed");
     desk.window.key("enter");
     assert!(desk.window.says("Saved \u{b7} type to change") && desk.window.has("settings:site:remove"));
     // A deck with no guide has nothing to put up.

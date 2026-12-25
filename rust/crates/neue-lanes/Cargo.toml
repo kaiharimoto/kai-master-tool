@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# Its tests are all in `tests/`: with one in `src` the hundred thousand lines of the lanes were built a second time for it.
+[lib]
+test = false
+
 [dependencies]
 neue-core = { workspace = true }
 neue-parity = { workspace = true }

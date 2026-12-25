@@ -58,10 +58,13 @@ impl Group for Memory {
             "resolve_cards" => Ok(resolve_cards(desk.app, &tool_spec::objects(i, "cards"))),
             "recall" => {
                 let scope = string("scope").unwrap_or("this");
-                recall(desk, string("query").unwrap_or_default(), scope, int("limit").unwrap_or(8))
+                Ok(recall(desk, string("query").unwrap_or_default(), scope, int("limit").unwrap_or(8)))
             }
             "context_status" => Ok(Answer::ok(context_report(desk), "Checked how full its memory is")),
             "compact" => {
+                if let Some(why) = compact_refusal(desk) {
+                    return Some(Answer::fail(why).into());
+                }
                 desk.talk.compact = Some(string("focus").map(String::from));
                 Ok(Answer::ok(
                     "The start of this conversation will be summarised as soon as this answer is done.",
@@ -406,9 +409,9 @@ fn memory_files(app: &App) -> Vec<(String, String)> {
 }
 
 /// Words found in this conversation, the part summed up too, in every one, or in everything Ai remembers.
-fn recall(desk: &Desk<'_>, query: &str, scope: &str, limit: i32) -> Told {
+fn recall(desk: &Desk<'_>, query: &str, scope: &str, limit: i32) -> Answer {
     if kotlin::is_blank(query) {
-        return Ok(Answer::fail("Say what to find."));
+        return Answer::fail("Say what to find.");
     }
     let limit = usize::try_from(limit.clamp(1, 30)).unwrap_or(1);
     let nothing = |place: &str| format!("Nothing {place} \u{201c}{query}\u{201d}.");
@@ -423,7 +426,7 @@ fn recall(desk: &Desk<'_>, query: &str, scope: &str, limit: i32) -> Told {
                 said.join("\n")
             )
         };
-        return Ok(Answer::ok(said, format!("Recalled \u{201c}{query}\u{201d} from memory")));
+        return Answer::ok(said, format!("Recalled \u{201c}{query}\u{201d} from memory"));
     }
     // A seat's conversation is never read back, stored or open: its reasoning about a hidden hand is its own.
     let current = desk.talk.session.as_ref().filter(|s| chat::readable_by_ai(s));
@@ -431,7 +434,7 @@ fn recall(desk: &Desk<'_>, query: &str, scope: &str, limit: i32) -> Told {
     let mut pool = if scope == "all" { sessions(desk.app) } else { Vec::new() };
     pool.retain(|s| Some(s.id.as_str()) != id);
     pool.extend(current.cloned());
-    let hits = context_windows::recall(&pool, query, limit).ok_or_else(|| "begin 0, end -1, length 0".to_string())?;
+    let hits = context_windows::recall(&pool, query, limit);
     let line = |h: &context_windows::Hit| {
         let who = if h.who == Role::User { "the person" } else { "you" };
         let place = if Some(h.session.as_str()) == id {
@@ -445,7 +448,7 @@ fn recall(desk: &Desk<'_>, query: &str, scope: &str, limit: i32) -> Told {
     let said: Vec<String> = hits.iter().map(line).collect();
     let said = if hits.is_empty() { nothing("found for") } else { said.join("\n") };
     let across = if scope == "all" { " across conversations" } else { "" };
-    Ok(Answer::ok(said, format!("Recalled \u{201c}{query}\u{201d}{across}")))
+    Answer::ok(said, format!("Recalled \u{201c}{query}\u{201d}{across}"))
 }
 
 // ---- skills --------------------------------------------------------------------------------------------------------
@@ -610,7 +613,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
         against: s.against_name.clone().unwrap_or_default(),
     };
     let path = session_report::path(&about);
-    let kept = session_report::read(files::known(app, &path)?.as_deref());
+    let kept = files::known_as(app, &path, session_report::read_or_none)?;
     let all = session_report::add(&kept, report.clone(), None);
     files::write(app, &path, &session_report::write(&all).map_err(|why| why.what)?)?;
     let summary = format!(
@@ -677,6 +680,19 @@ fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
         lines.push(reach(desk, &format!("The guide to {name} (guide)"), MemoryKind::Guide, Some(&of), "guide"));
     }
     lines.into_iter().flatten().collect()
+}
+
+/// `compactRefusal()`: why nothing here can sum up the conversation's start; none when it can.
+fn compact_refusal(desk: &Desk<'_>) -> Option<String> {
+    if desk.talk.session.is_none() {
+        return Some("There is no conversation to summarise.".into());
+    }
+    let Some(connection) = desk.prefs().connection() else {
+        return Some("Nothing can summarise the conversation: no connection is set up.".into());
+    };
+    let by = providers::by_id(Some(&connection.provider))?;
+    matches!(by.wire, Wire::ClaudeCli | Wire::CodexCli)
+        .then(|| format!("{} keeps its own history and compacts it itself: nothing here can.", by.label))
 }
 
 /// `contextReport()`.

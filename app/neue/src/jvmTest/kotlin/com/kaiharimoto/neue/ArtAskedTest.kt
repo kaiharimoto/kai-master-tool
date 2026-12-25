@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalTestApi::class)
 class ArtAskedTest {
     /** The app as it opens with [start] kept, its pool's originals on the made-up server; [then] is told how often that was asked. */
-    private fun opened(start: StartPrefs, steps: List<StartStep> = emptyList(), then: ComposeUiTest.(NeueHolders, AtomicInteger) -> Unit) {
+    private fun opened(start: StartPrefs, steps: List<StartStep> = emptyList(), late: Boolean = false, then: ComposeUiTest.(NeueHolders, AtomicInteger) -> Unit) {
         val asked = AtomicInteger()
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         server.createContext("/") { it.sendResponseHeaders(404, -1); it.close(); asked.incrementAndGet() }
@@ -48,10 +48,16 @@ class ArtAskedTest {
                 waitUntil(timeoutMillis = 20_000) { h.neue.ready }
                 h.neue.update { it.copy(start = start) }
                 h.neue.startSteps = steps
-                scope.launch { h.followArt() }
                 h.art.start()
                 val at = "http://${server.address.hostString}:${server.address.port}"
+                if (late) {
+                    // Let run, looked for something to fetch, and asleep.
+                    scope.launch { h.followArt() }
+                    waitUntil(timeoutMillis = 20_000) { h.art.sweeping }
+                    Thread.sleep(400)
+                }
                 h.art.catalogue(List(5) { Card(CardId(900_000_001 + it), "Made-up $it", "Normal Monster", "normal", imageUrl = "$at/$it.jpg") })
+                if (!late) scope.launch { h.followArt() }
                 setContent { NuTheme(NuLook.LIGHT) { if (h.neue.starting) StartScreen(h) } }
                 then(h, asked)
             }
@@ -120,6 +126,10 @@ class ArtAskedTest {
         goes(asked)
         assertFalse(artUnanswered(h.neue.prefs, version = "1.3.6"))
     }
+
+    /** Let run before the pool was read, the library slept until a card came on screen (B888). */
+    @Test
+    fun cardsThatComeAfterItWasLetRunAreFetched() = opened(seen, late = true) { _, asked -> goes(asked) }
 
     @Test
     fun whoeverUpdatesGoesOnAndIsNotStoppedByLookingAtTheStepsAgain() = opened(seen, listOf(StartStep.LOOK, StartStep.ART)) { h, asked ->

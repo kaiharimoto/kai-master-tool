@@ -38,6 +38,12 @@ fn three_seconds_of(eye: &str) -> (usize, u64, Vec<i64>) {
     let program = Program::at(dir.path()).expect("there");
     let source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
     let camera = Camera::new("Made-up eye", source, Arc::new(|| {})).expect("begun");
+    // The program takes a second or two to begin on a Mac that has not run it before: a take begins with the camera on show.
+    let asked = Instant::now();
+    while camera.picture().is_none() {
+        assert!(asked.elapsed() < Duration::from_mins(1), "no picture came: {:?}", camera.error());
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let file = dir.path().join("camera.frames");
     let before = camera.picture().map_or(0, |picture| picture.number);
     let began = Instant::now();

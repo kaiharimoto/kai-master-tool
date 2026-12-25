@@ -4,6 +4,7 @@
 use neue_ai::{gemini, offers};
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::video::gemini_video;
+use neue_core::ai::wire::unreachable::NoList;
 use neue_core::sync::http::Http;
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_net::live::Stop;
@@ -182,7 +183,7 @@ impl SetupWays for Setup {
         false
     }
 
-    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
+    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, NoList> {
         offers::models(provider, key, base)
     }
 

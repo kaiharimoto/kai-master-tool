@@ -20,6 +20,7 @@ use neue_core::kotlin;
 use neue_core::prep::dates;
 use neue_core::present::present_model::Presentation;
 use neue_core::present::profile_plan::picture_names;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::SyncPrefs;
 use neue_core::sync::cloud_sign_in::{self as sign_in, Cloud, CloudClient, CloudTokens, DRIVE};
 use neue_core::sync::cloud_stores::GoogleDriveStore;
@@ -398,7 +399,12 @@ impl Job {
         let clock = self.clock();
         let access = || {
             let now = clock();
-            let asked = || SyncError::Said(format!("Sign in to {} in Settings \u{203a} Sync.", DRIVE.label));
+            let asked = || {
+                SyncError::Said(format!(
+                    "Sign in to {} in Settings \u{203a} Data & offline \u{203a} Device sync.",
+                    DRIVE.label
+                ))
+            };
             let mut held = held.borrow_mut();
             // One account's token never opens another's place.
             let current = held.as_ref().filter(|t| t.account == self.prefs.account).ok_or_else(asked)?;
@@ -1245,8 +1251,8 @@ pub fn presentation_status(app: &App, p: &Presentation) -> String {
     }
     let prefs = SyncCenter::prefs(app);
     let Some(centre) = app.held::<SyncCenter>().filter(|centre| centre.on(app)) else {
-        let sync = "On this device. Connect both devices in Settings \u{203a} Sync or export a travel copy.";
-        return sync.to_string();
+        let sync = crate::places::to(SettingsTopic::Sync, None, "Sync");
+        return format!("On this device. Connect both devices in {sync} or export a travel copy.");
     };
     if centre.running {
         return "Checking presentations\u{2026}".to_string();
@@ -1281,7 +1287,8 @@ pub fn presentation_status(app: &App, p: &Presentation) -> String {
 pub fn guide_status(app: &App, deck: &str) -> String {
     let p = SyncCenter::prefs(app);
     let Some(centre) = app.held::<SyncCenter>().filter(|centre| centre.on(app)) else {
-        return "On this device. Connect both devices in Settings \u{203a} Sync.".to_string();
+        let sync = crate::places::to(SettingsTopic::Sync, None, "Sync");
+        return format!("On this device. Connect both devices in {sync}.");
     };
     if centre.running {
         return "Checking this guide\u{2026}".to_string();

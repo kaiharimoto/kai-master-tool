@@ -126,6 +126,31 @@ fn a_queued_message_is_the_persons_as_soon_as_it_is_written_while_the_app_is_sil
     assert!(asked.get() < 40, "{}", asked.get());
 }
 
+/// `wordsWrittenMidMessageAreTakenOnlyByTheNextOne`: neither the message under way nor its end has read them; the first one begun
+/// after a tool's answer has. Two of them, with a tool's answer in between: the second is still to be read.
+#[test]
+fn words_written_mid_message_are_taken_only_by_the_next_one() {
+    let call = r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","id":"t","name":"mcp__neue__get_deck","input":{}}]}}"#;
+    let answer =
+        r#"out {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"x"}]}}"#;
+    let told = |plan: &[&str], many: usize| {
+        let mut there: Vec<_> = (0..many).map(|n| Queued { text: format!("Keep three, {n}") }).rev().collect();
+        let events = One::claude(plan).fed(&request("Read the field"), Some(&mut || there.pop().into_iter().collect()));
+        let mark = |e: &BackendEvent| match e {
+            BackendEvent::Taken(left) => Some(format!("but {left}")),
+            BackendEvent::Delivered(_) => Some("written".to_string()),
+            _ => None,
+        };
+        events.iter().filter_map(mark).collect::<Vec<_>>()
+    };
+    let mid = ["line first", INIT, ANSWERS, "line second", "sleep 200", call, "err It broke", "exit 1"];
+    assert_eq!(told(&mid, 1), ["but 0", "written"]);
+    let read = ["line first", INIT, ANSWERS, "line second", "sleep 200", call, answer, ANSWERS, NOTED, DONE];
+    assert_eq!(told(&read, 1), ["but 0", "written", "but 0"]);
+    let two = ["line a", INIT, ANSWERS, "line b", call, answer, "line c", "sleep 200", ANSWERS, "exit 1"];
+    assert_eq!(told(&two, 2), ["but 0", "written", "written", "but 1"]);
+}
+
 /// `aProgramThatEndsWithNoResultEndsTheRunThoughStdinWasOpen`.
 #[test]
 fn a_program_that_ends_with_no_result_ends_the_run_though_its_input_was_open() {
@@ -305,8 +330,8 @@ fn a_lost_conversation_is_begun_again_once_and_only_before_a_word() {
     let mut one = One::claude(&["count runs", "args args", NOTED, lost, "exit 1"]);
     let events = one.turn(&asks);
     assert_eq!(one.app.read("runs"), "x");
-    assert_eq!(events[0], BackendEvent::TextDelta("Noted.".into()));
-    assert_eq!(events.len(), 2);
+    assert_eq!(events[..2], [BackendEvent::Taken(0), BackendEvent::TextDelta("Noted.".into())]);
+    assert_eq!(events.len(), 3);
     assert_eq!(after(&one.args(), "--resume").as_deref(), Some("x"));
 
     asks.resume = Some(" ".into());
@@ -430,13 +455,19 @@ fn codex_is_handed_its_instructions_once_and_its_token_by_its_environment() {
     let _ = one.turn(&asks);
     assert_eq!(one.app.read("heard"), "Read the field");
     assert_eq!(after(&one.args(), "resume").as_deref(), Some("t1"));
-    // One it has lost is not carried over, as it is for Claude Code.
-    let mut one = One::codex(&["count runs", "err No conversation found with session ID: t1", "exit 1"]);
-    assert_eq!(failed(&one.turn(&asks)).0, "No conversation found with session ID: t1");
-    assert_eq!(one.app.read("runs"), "x");
+    // One it has lost, whatever its words for it, is begun again once, with its instructions.
+    let mut one = One::codex(&["count runs", "all heard", "err Made-up words", "exit 1"]);
+    assert_eq!(failed(&one.turn(&asks)).0, "Made-up words");
+    assert_eq!((one.app.read("runs").as_str(), one.app.read("heard").contains("system words")), ("xx", true));
 
-    let refused = r#"out {"type":"turn.failed","error":{"message":"unexpected status 401"}}"#;
-    assert_eq!(failed(&One::codex(&[refused, "exit 1"]).turn(&asks)), ("unexpected status 401", true));
+    // Not one that says why it did not answer.
+    for why in ["unexpected status 401", "You\u{2019}ve hit your usage limit."] {
+        let refused = format!(r#"out {{"type":"turn.failed","error":{{"message":"{why}"}}}}"#);
+        let mut one = One::codex(&["count runs", &refused, "exit 1"]);
+        let limit = why.contains("limit");
+        let said = BackendEvent::Failed { message: why.into(), auth: !limit, retryable: limit };
+        assert_eq!((one.turn(&asks).last(), one.app.read("runs").as_str()), (Some(&said), "x"));
+    }
 }
 
 /// Stopped in every state a run can be in: answered within the second, with no word after it, and nothing left.
@@ -495,6 +526,6 @@ fn it_ends_where_whoever_listens_says() {
         told.push(event);
         if words { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
     });
-    assert_eq!((end, told.len()), (ControlFlow::Break(()), 2));
+    assert_eq!((end, told.len()), (ControlFlow::Break(()), 3));
     eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
 }

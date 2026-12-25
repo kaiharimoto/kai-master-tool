@@ -2,7 +2,7 @@
 //! itself, its name and the brain's switches, and that nothing else of the app writes what is the person's alone.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::ai::{Made, ai, connection, send, window};
 use common::window::Window;
+use neue_core::ai::wire::unreachable::NoList;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use neue_pages::ai::AiState;
@@ -136,7 +137,7 @@ impl Ways for Nothing {
         _: &'static neue_core::ai::providers::providers::Provider,
         _: &str,
         _: Option<&str>,
-    ) -> Result<Vec<String>, String> {
+    ) -> Result<Vec<String>, NoList> {
         Ok(Vec::new())
     }
     fn calls_tools(

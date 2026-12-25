@@ -4,7 +4,7 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::fs;
@@ -12,8 +12,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use common::steps::{Asked, Plays, Steps, difference, number, place};
-use neue_core::input::desk_shortcuts::DeskAction;
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, named_keys, number, place};
+use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::model::deck::DeckSection;
 use neue_pages::library;
 use neue_pages::shell::PageId;
@@ -61,7 +61,16 @@ const KEYS: [(&str, &str, DeskAction); 19] = [
 /// What each dialog's presses begin with.
 const DIALOGS: [&str; 5] = ["trials:", "writeup:", "chooser:", "trust:", "rubric:"];
 /// The values that are a menu's.
-const MENUS: [&str; 5] = ["shootout:deck", "shootout:opponent", "shootout:by-code", "trust:bar", "trust:sure"];
+const MENUS: [&str; 8] = [
+    "shootout:deck",
+    "shootout:opponent",
+    "shootout:hands",
+    "shootout:one",
+    "shootout:by-code",
+    "versus:turn",
+    "trust:bar",
+    "trust:sure",
+];
 
 struct Played<'a> {
     asked: &'a Asked,
@@ -72,7 +81,7 @@ impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let began = asked.all["began"].as_i64().expect("a moment");
         NOW.set(began);
-        let mut on = Steps::of(asked, &script["on"], 6048, ["09", "Shootout"], |app| {
+        let mut on = Steps::of(asked, script, 6048, ["09", "Shootout"], |app| {
             let library = app.library.as_ref().expect("a library");
             for (at, (name, deck, extended)) in asked.decks.iter().enumerate() {
                 passes(1);
@@ -217,7 +226,12 @@ impl Plays for Played<'_> {
             "press" => {
                 let (name, _, at) = self.others()[place(&step[1])].clone();
                 // Two may be called the same, a number and its plot: by where it is.
-                let mut words = self.on.words_at(at);
+                let mut words = if name.starts_with("trials:") {
+                    // Over the page, whose own words are where it stands too.
+                    self.on.words_in(&name)
+                } else {
+                    self.on.words_at(at)
+                };
                 // A mark over a card is beside it in Kotlin, not in it.
                 if name.starts_with("shootout:card:") {
                     words.truncate(1);
@@ -246,7 +260,10 @@ impl Plays for Played<'_> {
             }
             "menu" => {
                 let menus = self.others().into_iter().filter(|(name, ..)| MENUS.contains(&name.as_str()));
-                let name = menus.map(|(name, ..)| name).nth(place(&step[1])).expect("a menu");
+                let mut names = menus.map(|(name, ..)| name);
+                let name = names
+                    .nth(place(&step[1]))
+                    .unwrap_or_else(|| panic!("no such menu, {step}, on {:?}", self.on.words()));
                 self.on.press(&name);
                 let rows = self.on.window.hands.app.menu.as_ref().expect("a menu").rows.len();
                 let said = self.on.menu(place(&step[2]).min(rows - 1));
@@ -310,6 +327,15 @@ impl Plays for Played<'_> {
     }
 }
 
+/// The scripts are read on a Mac as anywhere: every key the app names there is known by its name.
+#[test]
+fn a_mac_s_keys_are_read_by_their_names() {
+    for row in desk_shortcuts::ALL {
+        let written = |mac| format!("Press {} here", desk_shortcuts::kbd(&row.chord, mac));
+        assert_eq!(named_keys(&written(true)), written(false));
+    }
+}
+
 #[test]
 fn hands_are_judged_as_on_kotlin_s_page() {
     let asked = Asked::read("shootout");
@@ -328,4 +354,11 @@ fn hands_are_judged_as_on_kotlin_s_page() {
         hands.into_iter().flat_map(|hand| hand.join().expect("a hand")).collect()
     });
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("shootout");
+    // A hand's cards are small under what else is said over them, in both apps (B1053).
+    by_fingers(&asked, &["shootout:card:"], |script| Played::of(&asked, script));
 }

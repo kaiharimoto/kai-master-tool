@@ -130,6 +130,10 @@ impl Asks for Reason {
         990.0
     }
 
+    fn replaces(&self) -> bool {
+        true
+    }
+
     fn form(&self, kept: &Kept<Self>, app: &App) -> Form {
         let mut form = Form::default();
         form.alone(vec![Hold::Say(self.question.into(), Voice::Medium)]);

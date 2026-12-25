@@ -5,8 +5,13 @@
 # not a stop by the person: nothing is told, and what the activity had is handed to the one made next.
 killed_and_back() {
   sleep 3
-  adb shell am kill "$pkg"
-  sleep 2
+  # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
+  local tries
+  for tries in 1 2 3; do
+    adb shell am kill "$pkg"
+    sleep 2
+    alive || break
+  done
   if alive; then fail "$1: the process outlived am kill"; return 1; fi
   fresh "before-$1"
   adb shell am start -W -n "$activity" > /dev/null 2>&1
@@ -250,23 +255,139 @@ wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little
 seen = collections.Counter(raw[at:at + 3] for at in range(len(raw) - wide * tall * 4, len(raw) - 3, 4 * 97))
 print("#" + seen.most_common(1)[0][0].hex())'
 }
-[ "$form" = tablet ] || { rotate landscape; turned "phone lying down" "Landscape lays it down again"; }
-sleep 2
-was=$(shown)
-shot 60-lying
-adb shell input keyevent KEYCODE_HOME
-if killed_and_back killed-lying; then
+# as_it_was <the killed walk's name> <the picture's> <words>: put away, killed, opened again, and its paper asked of Android.
+as_it_was() {
+  local was now
+  was=$(shown)
+  adb shell input keyevent KEYCODE_HOME
+  killed_and_back "$1" || return 0
   sleep 3
   now=$(shown)
-  shot 61-killed-lying
+  shot "$2"
   if [ -n "$was" ] && [ "$now" = "$was" ]; then
-    pass "opened again lying down, Android shows its paper as it did: $now"
+    pass "opened again $3, Android shows its paper as it did: $now"
   else
-    fail "opened again lying down, Android shows its paper as ${now:-nothing}, ${was:-nothing} before"
+    fail "opened again $3, Android shows its paper as ${now:-nothing}, ${was:-nothing} before"
     # Whose layer lies over it, and what Android thinks it is still doing.
-    adb shell dumpsys SurfaceFlinger > "$out/grey-layers.txt" 2>&1
-    adb shell dumpsys window > "$out/grey-window.txt" 2>&1
+    adb shell dumpsys SurfaceFlinger > "$out/grey-$1-layers.txt" 2>&1
+    adb shell dumpsys window > "$out/grey-$1-window.txt" 2>&1
+    adb shell dumpsys input_method > "$out/grey-$1-keyboard.txt" 2>&1
   fi
-fi
+}
+[ "$form" = tablet ] || { rotate landscape; turned "phone lying down" "Landscape lays it down again"; }
+sleep 2
+shot 60-lying
+as_it_was killed-lying 61-killed-lying "lying down"
 [ "$form" = tablet ] || { rotate auto; turned "phone upright" "Auto stands it up again"; rotate portrait; }
 sleep 2
+
+# 20m. The same with the keyboard up as it is put away. In the day of 51775152998 the screen stood grey after both ends, and before
+# each a message was half written; no walk had ended the app so, and none was grey.
+[ -n "$(centre ai:box)" ] || tap_name ai:badge
+sleep 2
+tap_name ai:box
+sleep 2
+adb shell input text 'Half'
+sleep 1
+if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then pass "the keyboard is up"; else fail "no keyboard is up: what follows proves nothing"; fi
+as_it_was killed-typing 62-killed-typing "with the keyboard up as it left"
+put_ai_away
+
+# 20n. A card's name asked for in a duel, over the soft keyboard, on a phone with Android's larger letters, lying down and then upright
+# (B1060): the field and the way back were under the keyboard, and only a phone has one. The duel and the effect that asks are made up,
+# and put in the app's folder while it is ended (`walk-question`, held to what the app stores by `tests/question.rs`).
+# Where the soft keyboard begins, in pixels of the screen, as the app has it; nothing while it is down.
+keyboard_top() { layout | sed -n 's/.* ends: form .* page [0-9]*x\([0-9]*\) at [0-9]*,\([0-9]*\); keyboard \([1-9][0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 - $3 }'; }
+foot() { layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' | cut -d, -f4; }
+# over_the_keyboard <held> <the picture's>: the keyboard comes, by a tap where the question did not bring it, and both are whole over it,
+# with something of the first name that answers.
+over_the_keyboard() {
+  local name back top least end
+  wait_named duel:shortcut:name 10 || { fail "$1: no field for a name on the page"; shot "$2"; return 1; }
+  [ -n "$(keyboard_top)" ] || tap_name duel:shortcut:name
+  sleep 4
+  # Whole is what a finger needs, 44 dp and 48: less than 40 is cut.
+  least=$(echo "$dpi" | awk '{ printf "%d", 40 * $1 / 160 }')
+  end=$((SECONDS + 10))
+  while :; do
+    top=$(keyboard_top)
+    name=$(foot duel:shortcut:name)
+    back=$(foot duel:shortcut:back)
+    if [ -n "$top" ] && [ "${name:-0}" -gt 0 ] && [ "$name" -le "$top" ] && [ "${back:-0}" -gt 0 ] && [ "$back" -le "$top" ] &&
+      [ "$(tall duel:shortcut:name)" -ge "$least" ] && [ "$(tall duel:shortcut:back)" -ge "$least" ] && [ "$(tall duel:shortcut:declare:0)" -ge 20 ]; then
+      pass "$1: the name's field ends at $name and the way back at $back, with a card's name in sight, over the keyboard from $top"
+      break
+    fi
+    if [ "$SECONDS" -ge "$end" ]; then
+      fail "$1: the name's field ends at ${name:-nothing} ($(tall duel:shortcut:name) tall), the way back at ${back:-nothing} ($(tall duel:shortcut:back) tall), $(tall duel:shortcut:declare:0) of a card's name in sight; the keyboard from ${top:-nowhere}"
+      break
+    fi
+    sleep 1
+  done
+  shot "$2"
+}
+question() {
+  local here preview=files/neue-rs-preview
+  here="$(dirname "$0")/walk-question"
+  # Home first, as a person leaves: what the app has not kept yet is kept then.
+  adb shell input keyevent KEYCODE_HOME
+  sleep 3
+  adb shell am force-stop "$pkg"
+  into_files "$here/current.json" current.json
+  into_files "$here/900000025.json" 900000025.json
+  if ! adb shell run-as "$pkg" sh -c "'mkdir -p $preview/duel $preview/effects && mv files/current.json $preview/duel/current.json && mv files/900000025.json $preview/effects/900000025.json'"; then
+    fail "the made-up duel was not put in the app's folder"
+    return
+  fi
+  adb shell settings put system font_scale 2.0
+  fresh before-question
+  adb shell am start -W -n "$activity" > /dev/null 2>&1
+  cexpect 0 NeueFrame 'frame 1 drawn: ' 30 "opened with a made-up duel in its folder, and larger letters"
+  sleep 3
+  rotate landscape
+  turned "phone lying down" "Landscape lays it down for the question"
+  more duel
+  wait_named duel:card:1 10 || { fail "the made-up duel is not on the table"; shot 63-question; return; }
+  tap_name duel:card:1
+  sleep 2
+  # The second of what may be done with it is its Shortcut.
+  tap_name duel:verb:1
+  wait_named duel:shortcut:enter 10 || { fail "the made-up card's Shortcut asks for no zone"; shot 63-question; return; }
+  tap_name duel:shortcut:enter
+  wait_named duel:shortcut:name 10 || true
+  sleep 4
+  shot 63-question-asked
+  # The keyboard takes two thirds of the screen, and the question's own words with it: they are read first.
+  if [ -z "$(keyboard_top)" ]; then pass "lying down, no keyboard comes over the question unasked"; else fail "lying down, the keyboard comes unasked, over the question"; fi
+  over_the_keyboard "lying down" 63-question-lying || return
+  # Every card of the scene is called "Made-up …", and one of them "Made-up Rafter".
+  adb shell input text 'Rafter'
+  sleep 3
+  if layout | tr ' ' '\n' | grep -q '^duel:shortcut:declare:0=' && ! layout | tr ' ' '\n' | grep -q '^duel:shortcut:declare:1='; then
+    pass "what is typed is in the field: one card is offered"
+  else
+    fail "what is typed is not in the field: $(layout | tr ' ' '\n' | grep -c '^duel:shortcut:declare:') cards are offered, not one"
+  fi
+  over_the_keyboard "lying down, typed in" 64-question-typed
+  # Stood up with the question still asked. The keyboard goes first: More's rows would be under it.
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  rotate auto
+  turned "phone upright" "Auto stands it up with the question still asked"
+  over_the_keyboard "upright" 65-question-upright
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  rotate portrait
+}
+if [ "$form" = tablet ]; then
+  note "- not asked on a tablet, which has room for both: a name over the keyboard"
+else
+  question
+  adb shell settings put system font_scale 1.0
+  # Ended and opened again without them, for what follows.
+  adb shell am force-stop "$pkg"
+  adb shell run-as "$pkg" rm -f files/neue-rs-preview/duel/current.json files/neue-rs-preview/effects/900000025.json
+  fresh after-question
+  adb shell am start -W -n "$activity" > /dev/null 2>&1
+  cexpect 0 NeueFrame 'frame 1 drawn: ' 30 "opened again without the made-up duel"
+fi

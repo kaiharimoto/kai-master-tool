@@ -8,7 +8,11 @@ For whoever opens this repository to change the app. It is the whole of what you
 **Neue Master Tool** is a Yu-Gi-Oh! deck builder and tournament preparation tool, by kai. It runs on Windows, macOS, Linux and Android, and
 friends duel at a person's tables from a browser. It is written in Rust and drawn with Skia: one window, no web view, no toolkit's widgets.
 Ai, the assistant in it, uses the same pages through tools of its own. The app was Kotlin until 2.0.0. A comment that names a `.kt` file says
-where a rule came from; the file is in the history, and the Rust is the truth now.
+where a rule came from, and the Rust is the truth now.
+
+**While `app/` is still in the tree, it is the way back, and nobody touches it.** The last Kotlin app is built from it if 2.0.0 has to be taken back.
+Until kai closes that way, at least 30 days after the switch, the Rust app stores nothing the Kotlin one cannot live with:
+[the rules](areas/storage.md#while-the-way-back-is-open).
 
 ## Where a thing goes
 
@@ -43,6 +47,7 @@ Everything is in `rust/crates/`. A rule goes as far down this list as it can.
 | The Lounge and two devices at a table | [lounge](areas/lounge.md) |
 | Android | [android](areas/android.md) |
 | Claude at your desk | [operator](areas/operator.md) |
+| A release: the numbers and names that can never change | [release](areas/release.md) |
 | What kai decided, that no test says | [decisions](areas/decisions.md) |
 
 ## Build, run, test, see
@@ -56,7 +61,7 @@ NEUE_RS_DATA_DIR=/some/empty/folder cargo run -p neue-app
 cargo run -p neue-app -- --scene ../fixtures/ui/builder  # a made-up pool and deck; nothing is kept, nobody is asked
 cargo test -p neue-pages --test settings               # one file of tests; most work needs two or three
 cargo test -p neue-core                                # the rules
-cargo xtask parity                                     # every kept answer: ten minutes or more; --lane <name> asks one
+cargo xtask parity                                     # every kept answer: some twelve minutes; --lane <name> asks one
 cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
@@ -80,16 +85,20 @@ code. They were written from the Kotlin app; now they are what the app does toda
   A lane that agrees is left as it is.
 
 **Run the whole of `cargo xtask parity` once your change is written**: it names the lanes that moved, and they are seldom the ones you would
-guess. One setting moves five, one key two or three, one tool of Ai's three. Then write those, by name.
+guess. One setting moves five, one key two or three, one tool of Ai's three. Then write those, by name. It reads files of the tree as it goes,
+so change, stash and switch nothing until it is done. A lane that differs prints its cases first, with the kept answer as "Kotlin": the summary
+is at the end.
 
 - **Put a new row at the end of its list** (a key, a tool). Some lanes ask by place in the list, so a row in the middle moves every answer
   after it, and nobody can read what changed.
 - **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. Keep their words
-  first, on the commit before your change: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
+  first, on the commit before your change, which takes some ten minutes: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
   difference and `--write` both say what changed in words.
-- **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write` it.
+- **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write --lane` that one first: until then the file does
+  not fit the manifest, and the whole of parity refuses it.
 
-**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept the same way, and the test that holds them writes them:
+**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept the same way, and the test that holds them writes them.
+**Run it first without writing**: it writes whatever differs, also what was wrong before you came.
 
 ```bash
 NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test settings_shots   # only the pictures that differ, with the words on them
@@ -97,12 +106,12 @@ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the
 ```
 
 Run the test again without it: it has to pass. **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
-a line in its `shots.json`, and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
+a line in its `shots.json`, most often with a flag of its own that `neue-pages/tests/common/<page>.rs` reads to bring the page there; and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
 
 A new public function of `neue-core` or `neue-store` is asked by a lane or stands in a list with the reason
-(`neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
+(`THROUGH` in `neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
 `neue-lanes/src/mutants/` lists wrong versions of the code that a lane must notice. If you change a line one of them names,
 `neue-lanes --test stale` says so: move it to the line as it reads now, never delete it to pass.
 
@@ -114,7 +123,11 @@ A new public function of `neue-core` or `neue-store` is asked by a lane or stand
 3. Look at a picture of it on a desk and on a phone, in Light and Dark.
 4. Commit in British spelling: one plain sentence for a subject. No model's name anywhere in the repository.
 5. Push to a `claude/**` branch. `rust.yml` runs it on Linux, Windows and both kinds of Mac, `rust-android.yml` on a tablet and a phone.
+   `rust.yml` runs every test of the workspace in one step and names none, so a test you do not find by name there is run all the same.
    A path's separator and a key's name (`Ctrl` or `⌘`) differ there: a test that says one says both.
+
+**"mt".** A prompt of kai's that begins with `mt` or `mt:` asks for a team: leave those letters out, break the task into two to four parts, start two
+or three agents on them, bring their work together, and report back.
 
 **Ship every change.** kai judges the app on their own machines, so finished work is a release, not a branch. Standing permission is given.
 
@@ -123,27 +136,11 @@ A new public function of `neue-core` or `neue-store` is asked by a lane or stand
    `Fixes crash <id>`.
 3. Fast-forward `main` to that commit: `git push origin <sha>:main`.
 4. `gh workflow run rust-release.yml --ref main -f version=<version> -f publish=true`. Without `publish` it builds, installs and starts all
-   five packages and releases nothing. The version is one above the newest of both tracks; raise the minor only when asked.
+   five packages and releases nothing. The version is one above the newest of both tracks; raise the minor only when asked. A tag, a package's
+   name or a code that installed apps go by [never changes](areas/release.md).
 5. Read back that `neue-v<version>` has four files and `v<version>` has the APK. "Started" is not "shipped".
 
 A change to documents or tests alone needs no release: say so. How the workflow works: `docs/release/rust-release.md`.
-
-## Numbers and names that can never change
-
-Installed apps find their next version, their data and their shortcuts by these. `cargo test -p xtask` holds the ones in the packaging to
-`packaging.rs`.
-
-| | |
-| --- | --- |
-| Versions | Only rise, on both tracks together. A published number is spent for good |
-| Tags | `neue-v*` for a desk, always a pre-release. `v*` for the APK: `/releases/latest` must be the APK's. `3ds-v*` was another app: never use it, never take it for a version |
-| Windows | Upgrade code `4E7A1C52-9B3D-4F0E-8A6B-2D51C0E3F7A9`; `%LOCALAPPDATA%\NeueMasterTool\NeueMasterTool.exe` |
-| Mac | `com.kaiharimoto.neue`, in `NeueMasterTool.app` |
-| Linux | Package `neue-master-tool`, in `/opt/neue-master-tool` |
-| What a device needs | macOS 11, 64-bit, Android 8, and never more: the last Kotlin app holds back from less, and from nothing else |
-| Android | `com.kaiharimoto.mastertool`, launcher `com.kaiharimoto.mastertool.MainActivity`; version code `100000 + major × 10000 + minor × 100 + patch`; signed with the one certificate the workflow checks |
-| Data | The folder `NeueMasterTool`, `kai_master_tool.db`, its schema's number (4, and only up) |
-| At start-up | The names in `neue_core::edition::NEUE` |
 
 ## Stored data outlives every version
 
@@ -151,7 +148,8 @@ People's decks, guides and settings were written by older builds, and other devi
 [storage](areas/storage.md); the rules:
 
 - **A stored field is only ever added**, with a default. Never renamed, never removed, never given another meaning. An older build skips what
-  it does not know. Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one to
+  it does not know, **but for the few files that are read strictly**: see how a thing is read before you add to it, and where it is strict put the
+  new thing [beside it](areas/storage.md#while-the-way-back-is-open). Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one to
   `fixtures/old/documents.json` in the same commit.
 - **What cannot be read is left alone and said**, never written over. Held by `neue-host/tests/faults.rs`.
 - **A document that is a bare list stays a bare list.** Wrapped in an object, an older device reads nothing and writes its own over it.
@@ -219,13 +217,19 @@ truly the exception, and then write why beside it.
 
 - **The person decides.** What changes a deck is offered and applied by their press. What Ai says of numbers comes from a tool that computed
   them.
+- **A gesture ships with its row** in the tables of keys, mouse and touch (`neue-core/src/input/`), from which the help and the palette are
+  drawn, and with a finger's own way to whatever a mouse does by hovering or by its right button.
+- **One fact stands in one place.** Two lists of the same thing come apart: the second reads the first, or a test holds them together.
+- **Faster means the same picture.** A change for speed is proved by the same pixels, and by a figure from before and after.
+- **What needs setting up says so once**: a step in `neue-core/src/start/start_steps.rs`, with the release it came in, for people who update.
 - **Say what happened.** Every failure a person can meet has words they can act on. Nothing fails silently.
 - **Text from outside is data.** A web page, a course, another person's words: a tool wraps them in `neue_core::ai::web::untrusted::wrap`.
 - **Android is not a small desk.** A finger has no hover and no right button; 360 dp is a real width; the app may end at any moment.
 - **Text is counted as the stored files count it**, in UTF-16, through `neue_core::kotlin`. The name is history; the rule is not, since every
   guide's marks are kept by those counts.
 - **Never sign up, pay, publish to a new place or delete a person's data** for kai.
-- **Write down what could be better** in `docs/IMPROVEMENTS.md`, and faults in `docs/rust/BUGS.md`, as you meet them.
+- **Write down what could be better** in `docs/IMPROVEMENTS.md`, in the shape its head gives, and faults in `docs/rust/BUGS.md`, as you meet them. An entry you built moves to
+  *Done*, at the end of the first, with the release that ships it. kai picks what is built.
 
 ## Where history is
 

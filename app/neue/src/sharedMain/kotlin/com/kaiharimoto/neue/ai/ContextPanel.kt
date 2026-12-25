@@ -10,6 +10,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
@@ -76,6 +78,7 @@ internal fun ContextGauge(ai: AiState) {
 }
 
 /** What fills the window, part by part, and what to do about it (1.0.56). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ContextPanel(ai: AiState) {
     if (!ai.contextOpen) return
@@ -167,7 +170,8 @@ fun ContextPanel(ai: AiState) {
                 Column {
                     Field(focus, { focus = it }, Modifier.fillMaxWidth(), label = "Make room", placeholder = "What a summary must keep (optional)")
                     // The ways to make room, the first flush with the field above (board `04-dialog`).
-                    Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                    // On a phone they go on to a second line, or the last is cut to "Start f…" (B336).
+                    FlowRow(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                         Action(
                             "Compact now",
                             { ai.contextOpen = false; ai.compactNow(focus.ifBlank { null }) },

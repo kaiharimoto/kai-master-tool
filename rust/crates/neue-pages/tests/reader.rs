@@ -1,7 +1,7 @@
 //! The guide's reader pressed as a window presses it, over a made-up guide in a data folder of its own: what each press, key
 //! and turn of the wheel does is what Kotlin's does (`BookReader.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use neue_core::ai::report::book::book_notes;
@@ -1274,6 +1274,42 @@ fn the_cover_s_line_and_the_home_are_written_from_the_cover() {
     let home = book(&reading).home;
     assert!(home.enabled && home.desktop_size == "small", "{home:?}");
     assert!(reading.has("reader:design"), "the cover is gone to, whatever it is called");
+}
+
+#[test]
+fn a_design_and_a_key_tagline_written_in_are_asked_about_before_they_are_let_go() {
+    for make in [Reading::desk, Reading::phone] {
+        let mut reading = writing(make());
+        let before = reading.file(&guide_book::path(&reading.deck));
+        for (opens, first, field, stands) in [
+            ("reader:tagline", "tagline:template:custom", "tagline:caption", "tagline:caption"),
+            ("reader:design", "home:custom", "home:css", "home:css"),
+        ] {
+            // Nothing written, nothing asked.
+            reading.click(opens);
+            reading.key("escape");
+            assert!(!reading.has("editor:save"), "{opens}");
+            reading.click(opens);
+            reading.click(first);
+            reading.click(field);
+            reading.typed("lanterns");
+            for way in ["escape", "editor:cancel"] {
+                if way == "escape" {
+                    reading.key(way);
+                } else {
+                    reading.click(way);
+                }
+                assert!(reading.says("Discard your unsaved changes?"), "{opens} by {way}: {:?}", reading.said());
+                assert!(!reading.has(stands), "nothing is written in while it asks");
+                reading.click("editor:keep");
+                assert!(reading.said().iter().any(|said| said.ends_with("lanterns")), "{opens} by {way}");
+            }
+            reading.key("escape");
+            reading.click("editor:discard");
+            assert!(!reading.has("editor:save") && reading.has(opens), "{opens}");
+        }
+        assert_eq!(reading.file(&guide_book::path(&reading.deck)), before);
+    }
 }
 
 #[test]

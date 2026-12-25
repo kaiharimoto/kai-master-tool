@@ -209,14 +209,30 @@ pub struct Hit {
     pub score: i32,
 }
 
-/// `Recall.search(sessions, query, limit)`: the conversations' own past searched, the turns holding the most of the
-/// query's words first, then the newest. None where Kotlin throws: an excerpt's start past the text's end, which a
-/// text whose lower case is longer than itself can make.
+/// `Recall.placeIn(text, at)`: where the place `at` of `text` in lower case is in `text` itself. A letter may be longer in
+/// lower case (`İ` is two units there), and all after it stands further on.
 #[must_use]
-pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Option<Vec<Hit>> {
+pub fn place_in(text: &str, at: i32) -> i32 {
+    let (mut lower, mut place) = (0, 0);
+    for c in text.chars() {
+        let low: i32 = c.to_lowercase().map(|l| if l.len_utf16() == 2 { 2 } else { 1 }).sum();
+        lower += low;
+        if lower > at {
+            // The second half of a letter beyond the first plane is a place of its own.
+            return if c.len_utf16() == 2 && low == 2 && lower == at + 1 { place + 1 } else { place };
+        }
+        place += if c.len_utf16() == 2 { 2 } else { 1 };
+    }
+    place
+}
+
+/// `Recall.search(sessions, query, limit)`: the conversations' own past searched, the turns holding the most of the
+/// query's words first, then the newest.
+#[must_use]
+pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Vec<Hit> {
     let words = recall_words(query);
     if words.is_empty() {
-        return Some(Vec::new());
+        return Vec::new();
     }
     let mut hits: Vec<Hit> = Vec::new();
     for s in sessions {
@@ -243,13 +259,10 @@ pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Option<Vec<H
                 if found == 0 || found < (i32::try_from(words.len()).unwrap_or(i32::MAX) + 1) / 2 {
                     continue;
                 }
-                let first = at.iter().copied().filter(|a| *a >= 0).min().unwrap_or(0);
+                let first = place_in(&text, at.iter().copied().filter(|a| *a >= 0).min().unwrap_or(0));
                 let units = super::units(&text);
                 let start = usize::try_from((first - 100).max(0)).unwrap_or(0);
                 let end = usize::try_from(first + 260).unwrap_or(0).min(units.len());
-                if start > end {
-                    return None;
-                }
                 let excerpt = super::text_of(&units[start..end]).replace('\n', " ");
                 hits.push(Hit {
                     session: s.id.clone(),
@@ -264,5 +277,5 @@ pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Option<Vec<H
     }
     hits.sort_by(|a, b| b.score.cmp(&a.score).then(b.at.cmp(&a.at)));
     hits.truncate(limit);
-    Some(hits)
+    hits
 }

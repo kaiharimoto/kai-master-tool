@@ -733,11 +733,22 @@ fn standing(input: &Value) -> Value {
         };
         [stands(false, 1.0), stands(false, 2.625), stands(true, 1.0), stands(true, 2.625)]
     };
+    let among: Vec<String> = list(input, "among").iter().filter_map(Value::as_str).map(String::from).collect();
+    let declared: Vec<String> = list(input, "typed")
+        .iter()
+        .map(|typed| {
+            let typed = typed.as_str();
+            let each = (0..among.len()).map(|at| window::declared(&among, typed, at));
+            let each: Vec<String> = each.map(|i| i.map_or("null".into(), |i| i.to_string())).collect();
+            format!("{:?} [{}]", window::offered(&among, typed), each.join(", "))
+        })
+        .collect();
     json!({
         "place": list(input, "place").iter().map(place).collect::<Vec<_>>(),
         "menus": list(input, "menus").iter().map(menus).collect::<Vec<_>>(),
         "beside": list(input, "beside").iter().map(beside).collect::<Vec<_>>(),
         "pairs": list(input, "pairs").iter().map(|p| bits(window::overlap(&slot_in(&p[0]), &slot_in(&p[1])))).collect::<Vec<_>>(),
+        "declared": declared,
     })
 }
 

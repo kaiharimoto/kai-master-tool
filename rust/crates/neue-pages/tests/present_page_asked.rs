@@ -4,13 +4,13 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::steps::{Asked, Plays, Steps, difference, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, place};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::present::{modules, present_codec};
 use neue_pages::menus::Ask;
@@ -70,7 +70,7 @@ fn made(id: &str) -> bool {
 
 impl Played {
     fn of(asked: &Asked, script: &Value) -> Self {
-        let mut on = Steps::of(asked, &script["on"], 3048, ["06", "Present"], |app| {
+        let mut on = Steps::of(asked, script, 3048, ["06", "Present"], |app| {
             let root = app.folder.as_ref().expect("a folder").file_path("present").expect("a folder");
             fs::create_dir_all(&root).expect("a folder");
             for p in asked.all["kept"].as_array().expect("presentations") {
@@ -149,6 +149,17 @@ impl Played {
         let all = self.on.window.hands.page.presses().into_iter();
         let all = all.filter(|(press, _)| press.text && of.iter().any(|of| press.name.starts_with(of)));
         all.map(|(press, _)| press.name.clone()).collect()
+    }
+
+    /// The `at`th row of the menu a press opened, or its last, chosen; not the one that asks the system for a file. What its rows
+    /// say.
+    fn chosen(&mut self, at: usize) -> Option<Value> {
+        let menu = self.on.window.hands.app.menu.as_ref()?;
+        let at = at.min(menu.rows.len() - 1);
+        let file = menu.rows[at].entry.label == "Picture";
+        let said = self.on.menu(if file { at - 1 } else { at });
+        let said = said.as_array().expect("rows").iter().map(|row| row.as_str().expect("words"));
+        Some(said.map(|row| row.trim_start_matches("* ").to_string()).collect::<Vec<_>>().into())
     }
 
     fn away(&mut self) {
@@ -291,7 +302,10 @@ impl Plays for Played {
         match step[0].as_str().expect("a step") {
             "press" => {
                 let (name, _, at) = self.others()[place(&step[1])].clone();
-                let mut words = self.on.words_at(at);
+                // Cut off by a phone's edge, or over what is, it is read by its name; the words of a switch have one name.
+                let alone = self.on.presses(&name).iter().filter(|own| **own == name).count() == 1;
+                let alone = alone && self.on.phone();
+                let mut words = if alone { self.on.words_in(&name) } else { self.on.words_at(at) };
                 if !self.on.window.hands.app.dialog_open() {
                     words.retain(|w| !w.starts_with('['));
                 }
@@ -306,16 +320,11 @@ impl Plays for Played {
                     words.clear();
                 }
                 self.on.press(&name);
-                let rows = self.on.window.hands.app.menu.as_ref().map(|menu| menu.rows.len());
-                let rows = rows.map_or(Value::Null, |rows| {
-                    let at = place(&step[2]).min(rows - 1);
-                    let menu = self.on.window.hands.app.menu.as_ref().expect("a menu");
-                    let file = menu.rows[at].entry.label == "Picture";
-                    let said = self.on.menu(if file { at - 1 } else { at });
-                    let said = said.as_array().expect("rows").iter().map(|row| row.as_str().expect("words"));
-                    said.map(|row| row.trim_start_matches("* ").to_string()).collect::<Vec<_>>().into()
-                });
-                return [vec![words.into(), rows], self.went()].concat().into();
+                let at = place(&step[2]);
+                let rows = self.chosen(at).unwrap_or_default();
+                // On a phone a row of More's opens another menu.
+                let more: Vec<Value> = self.chosen(at % 3).into_iter().collect();
+                return [vec![words.into(), rows], more, self.went()].concat().into();
             }
             "write" => {
                 let name = self.fields()[place(&step[1])].clone();
@@ -367,4 +376,15 @@ fn a_talk_is_made_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("present");
+    // Lower than a finger is given in both apps (B1052, B1053).
+    by_fingers(
+        &asked,
+        &["present:name ", "present:section:", "present:notes:tip ", "present:notes ", "present:prop:"],
+        |script| Played::of(&asked, script),
+    );
 }

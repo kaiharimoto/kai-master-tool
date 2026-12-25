@@ -35,6 +35,8 @@ pub struct MadeUp {
     pub asks: AtomicBool,
     /// Why the microphone would not open.
     pub deaf: Mutex<Option<String>>,
+    /// Another app has the microphone.
+    pub taken: Arc<AtomicBool>,
     /// Which was asked for.
     pub asked: Mutex<Vec<Option<String>>>,
     /// The same of the microphones.
@@ -74,11 +76,15 @@ impl MadeUp {
             return Err(why);
         }
         let (held, mut open, mut loud) = (Held::new(&self.microphones), false, 0);
-        let listened = Arc::clone(&self.listened);
+        let (listened, taken, mut silenced) = (Arc::clone(&self.listened), Arc::clone(&self.taken), false);
         Ok(Box::new(move || {
             let _ = &held;
             std::thread::sleep(Duration::from_millis(5));
             listened.fetch_add(1, Ordering::SeqCst);
+            let now = taken.load(Ordering::SeqCst);
+            if open && std::mem::replace(&mut silenced, now) != now {
+                return Heard::Silenced(now);
+            }
             // Never quite as loud as before, as a voice is.
             loud = 1 - loud;
             if std::mem::replace(&mut open, true) { Heard::Samples(vec![900 - loud; 40]) } else { Heard::Open(8_000) }

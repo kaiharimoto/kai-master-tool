@@ -415,6 +415,8 @@ impl Crews {
         self.keep(task, &file, &start, era, true)?;
         // Its last words were written, and the app ended before its log said so: they are its report. Sent back to the model
         // they would be a conversation that ends in its own words, which a provider refuses.
+        // A turn a provider had only paused (its own web search, cut off in that moment) is not told apart: its half answer is
+        // taken too.
         let done = |last: &&ChatTurn| agent.resumed && last.role == Role::Assistant && last.tool_uses().is_empty();
         if let Some(last) = start.last().filter(done) {
             let report = kotlin::trim(&assumptions::appended(&last.text(), &start)).to_string();

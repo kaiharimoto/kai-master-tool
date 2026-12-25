@@ -1,7 +1,7 @@
 //! Zen in a window, pressed as a person presses it: when it comes and what ends it, whose the pointer is once it has, what a
 //! hand does to the cards, the corner's words, and that none of it asks for a frame while nothing moves or touches the deck.
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use neue_core::motion::zen::ZenPhase;

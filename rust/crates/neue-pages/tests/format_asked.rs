@@ -4,10 +4,10 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use common::said;
-use common::steps::{Asked, Plays, Steps, difference, number, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
 use neue_core::kotlinx;
 use neue_core::model::deck::DeckSection;
 use neue_core::stored::generated::{DeckWeb, PrepDoc, TestGame, WebLibrary};
@@ -34,7 +34,7 @@ impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let doc = said::today(&asked.all["docs"][place(&script["kept"])].to_string());
         let doc: PrepDoc = said::stored(&doc);
-        let mut on = Steps::of(asked, &script["on"], 4048, ["04", "Format"], |app| {
+        let mut on = Steps::of(asked, script, 4048, ["04", "Format"], |app| {
             let library = app.library.as_ref().expect("a library");
             // One after another, as they were saved there.
             for (at, (name, deck, extended)) in (1_000..).zip(&asked.decks) {
@@ -102,19 +102,20 @@ impl<'a> Played<'a> {
         to
     }
 
-    fn press(&mut self, at: usize) -> Value {
+    fn press(&mut self, step: &Value) -> Value {
+        let at = place(&step[1]);
         let name = self.others()[at].0.clone();
         let words = self.on.words_of(&name);
         self.on.press(&name);
+        let menus = if self.on.phone() { self.on.menus(place(&step[2])) } else { Vec::new() };
         let system = self.system();
-        [vec![words.into()], system, self.went()].concat().into()
+        [vec![words.into()], menus, system, self.went()].concat().into()
     }
 
     /// A deck's menu, and the one its share opens.
     fn menu(&mut self, step: &Value) -> Value {
         let name = self.on.presses("format:tile:")[place(&step[1])].clone();
-        self.on.window.right_click(&name);
-        self.on.window.settled();
+        self.on.context(&name);
         let mut told = vec![self.on.menu(place(&step[2]))];
         if self.on.window.hands.app.menu.is_some() {
             told.push(self.on.menu(place(&step[3])));
@@ -179,7 +180,7 @@ impl Plays for Played<'_> {
     fn play(&mut self, step: &Value) -> Value {
         let deck = |at: usize| format!("deck-{}", step[at]);
         match step[0].as_str().expect("a step") {
-            "press" => return self.press(place(&step[1])),
+            "press" => return self.press(step),
             "write" => {
                 let name = ["format:name", "format:notes"][place(&step[1])];
                 self.on.write(name, step[2].as_str().expect("words"));
@@ -229,4 +230,11 @@ fn a_field_is_kept_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("format");
+    // Lower than a finger is given in both apps (B1053).
+    by_fingers(&asked, &["format:name "], |script| Played::of(&asked, script));
 }

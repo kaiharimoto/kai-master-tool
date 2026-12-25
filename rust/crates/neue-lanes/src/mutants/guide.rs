@@ -807,6 +807,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-style",
         file: MATH,
+        from: "const DEPTH: usize = 300;",
+        to: "const DEPTH: usize = 301;",
+        what: "a formula one deeper read",
+    },
+    Mutant {
+        lane: "guide-style",
+        file: MATH,
         from: "        at > 0 && digit(at - 1) && (1..=3).all(|k| digit(at + k)) && !digit(at + 4)",
         to: "        at > 0 && digit(at - 1) && digit(at + 1)",
         what: "a function's parts read as thousands",
@@ -1777,5 +1784,19 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    all.iter().rev().find(|(k, _)| k == id)",
         to: "    all.iter().find(|(k, _)| k == id)",
         what: "the first of two blocks of one id named",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: WRITER,
+        from: "None | Some(Element::Null) => Ok(None),",
+        to: "None => Ok(None),",
+        what: "a chapter named null",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: CHECKS,
+        from: "(major == 1 && (",
+        to: "((",
+        what: "a version before the first said to keep what it cannot read",
     },
 ];
