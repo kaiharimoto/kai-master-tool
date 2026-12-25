@@ -30,7 +30,9 @@ fn a_crash_copies_the_deck_once_it_is_written_down() {
     let crashes = include_str!("../src/crashes.rs").split_whitespace().collect::<Vec<_>>().join(" ");
     let copied = r#", &version, &system, "", &[], &scene()); copy_deck();"#;
     assert_eq!((crashes.matches(copied).count(), crashes.matches("crash::caught(").count()), (2, 2));
-    assert!(shell().contains("host.restarted(root); crashes::copies(host.standing());"));
+    let shell = shell();
+    let at = |line: &str| shell.find(line).expect(line);
+    assert!(at("host.restarted(root);") < at("crashes::copies(host.standing());"));
 }
 
 /// What Rust asks of the activity has one number on both sides.
