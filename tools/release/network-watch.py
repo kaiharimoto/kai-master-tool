@@ -5,8 +5,9 @@
 
 The app is started in a network of its own, where every name is this computer: nothing leaves. Every request is written down and answered
 with made-up cards and one grey picture, so the app goes on as it would. Nobody touches the app: a new folder stands at the first question of the
-setup. Anything asked that is not in ALLOWED below fails, and so does a request with a body, a login, a cookie or a word of the
-computer's name, the person's or their folder's. So does a run in which the list of cards was not asked for: then the watch saw nothing.
+setup. Anything asked that is not in ALLOWED below fails, and so does a request with a body, a header or a word after its "?" that is not
+there, or the computer's name, the person's or their folder's. So does a run in which too little was asked: then the watch saw nothing.
+network-watch-try.py holds this program to that, fault by fault.
 
 --home is a folder kept from another run (a new one is made otherwise), --java gives a Java app the made-up certificate, and --out keeps
 the requests (requests.jsonl), the app's own words and a picture of its window. docs/release/privacy.md tells people what is in ALLOWED: change both
@@ -19,17 +20,32 @@ import urllib.parse
 import zlib
 
 HERE = "10.9.9.1"
-PERSON, COMPUTER = "watched-person", "watched-computer"
+PERSON, COMPUTER, MACHINE = "watched-person", "watched-computer", "5ec0de5ec0de5ec0de5ec0de5ec0de5e"
 
-# Who, what (the path, without what is asked of it), and for what. Every one is a GET.
+NEWER = "99.0.0"
+LISTS = {region: [f"January 2026 Lists ({region})", f"July 2025 Lists ({region})"] for region in ("TCG", "OCG")}
+MORE = "more"
+
+# Who, what (the path), what may stand after its "?" and as what, and for what. Every one is a GET, over TLS. What is not here is refused.
 ALLOWED = [
-    ("db.ygoprodeck.com", r"/api/v7/checkDBVer\.php", "the list of cards, its version"),
-    ("db.ygoprodeck.com", r"/api/v7/cardinfo\.php", "the list of cards"),
-    ("images.ygoprodeck.com", r"/images/cards_small/\d+\.jpg", "a small picture of a card on screen"),
-    ("yugipedia.com", r"/api\.php", "where cards were printed, and the banlists"),
-    ("api.github.com", r"/repos/kaiharimoto/kai-master-tool/(releases|git/matching-refs/tags/neue-(rs-)?v)", "a newer version"),
+    ("db.ygoprodeck.com", r"/api/v7/checkDBVer\.php", {}, "the list of cards, its version"),
+    ("db.ygoprodeck.com", r"/api/v7/cardinfo\.php", {"misc": "yes", "format": "genesys"}, "the list of cards"),
+    ("images.ygoprodeck.com", r"/images/cards_small/\d+\.jpg", {}, "a small picture of a card on screen"),
+    ("yugipedia.com", r"/api\.php", {
+        "action": "query", "format": "json", "list": "categorymembers", "cmtitle": r"Category:(TCG|OCG)[A-Za-z_ &]+", "cmnamespace": "0", "cmlimit": "500",
+        "cmprop": "title", "cmcontinue": MORE, "prop": "revisions", "rvprop": "content",
+        "titles": "|".join(re.escape(title.replace(" ", mark)) for titles in LISTS.values() for title in titles for mark in " _"),
+    }, "where cards were printed, and the banlists"),
+    ("api.github.com", r"/repos/kaiharimoto/kai-master-tool/(releases|git/matching-refs/tags/neue-(rs-)?v)", {"per_page": r"\d+"}, "a newer version"),
+    ("api.github.com", rf"/repos/kaiharimoto/kai-master-tool/releases/tags/neue-(rs-)?v{re.escape(NEWER)}", {}, "what is new in it"),
 ]
-HEADERS = {"host", "accept", "accept-encoding", "accept-charset", "accept-language", "connection", "user-agent", "x-github-api-version", "content-length"}
+SEVERAL = {"titles"}  # one or more of them, with a bar between
+# Each header, and all it may say.
+HEADERS = {
+    "host": r"[a-z0-9.]+(:443)?", "accept": r"\*/\*|(application/(vnd\.github\+)?json,?)+", "accept-encoding": r"[a-z, ]+", "accept-charset": "UTF-8",
+    "connection": "(?i:keep-alive|close)", "x-github-api-version": r"[0-9-]{10}", "content-length": "0",
+    "user-agent": r"ktor-client|neue-preview|NeueMasterTool(/\d+\.\d+\.\d+( \(Yu-Gi-Oh! deck builder; https://github\.com/kaiharimoto/kai-master-tool\))?)?",
+}
 
 FIRST = 900000001
 CARDS = {"data": [{
@@ -49,14 +65,54 @@ def picture(wide=168, high=246):
     return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, high, 8, 0, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b"")
 
 
+def yugipedia(path):
+    """What Yugipedia would say: its answers in two parts, and lists of the shape it keeps, so that what follows a good answer is watched too."""
+    ask = {k: v[0] for k, v in urllib.parse.parse_qs(path.partition("?")[2]).items()}
+    region = "OCG" if "OCG" in ask.get("cmtitle", "") else "TCG"
+    if "titles" in ask:
+        def page(title):
+            of = "OCG" if "OCG" in title else "TCG"
+            start, end = ("January 1, 2026", "") if "2026" in title else ("July 1, 2025", "December 31, 2025")
+            text = f"{{{{Limitation list\n| start_date = {start}\n| end_date = {end}\n| medium = {of}\n| format = Advanced Format\n| forbidden =\nMade-up Card 1\n| limited =\nMade-up Card 2\n}}}}"
+            return {"title": title, "revisions": [{"*": text}]}
+        return {"query": {"pages": {str(n): page(title.replace("_", " ")) for n, title in enumerate(ask["titles"].split("|"), 1)}}}
+    titles = LISTS[region] if "Lists" in ask.get("cmtitle", "") else [card["name"] for card in CARDS["data"]]
+    half = len(titles) // 2
+    part = titles[half:] if "cmcontinue" in ask else titles[:half]
+    said = {"query": {"categorymembers": [{"ns": 0, "title": title} for title in part]}}
+    return said if "cmcontinue" in ask else {"continue": {"cmcontinue": MORE, "continue": "-||"}, **said}
+
+
+def release(track):
+    """A newer version than any: the app may say that it is there, and fetches it only at a press."""
+    files = [f"neue-master-tool-{NEWER}{end}" for end in ("-arm64.dmg", "-x64.dmg", ".deb", ".msi")]
+    at = f"https://github.com/kaiharimoto/kai-master-tool/releases/download/{track}{NEWER}"
+    return {"tag_name": track + NEWER, "name": f"Neue Master Tool {NEWER}", "body": "Made up.", "draft": False, "prerelease": True, "published_at": "2026-12-01T00:00:00Z",
+            "html_url": f"https://github.com/kaiharimoto/kai-master-tool/releases/tag/{track}{NEWER}",
+            "assets": [{"name": name, "size": 1000, "state": "uploaded", "digest": "sha256:" + "0" * 64, "browser_download_url": f"{at}/{name}"} for name in files]}
+
+
+def github(path):
+    track = "neue-rs-v" if "neue-rs-v" in path else "neue-v"
+    if "matching-refs" in path:
+        return [{"ref": f"refs/tags/{track}{NEWER}"}]
+    return release(track) if "/releases/tags/" in path else [release(track)]
+
+
 class Watch:
     def __init__(self, out):
         self.file, self.lock, self.asked = open(out / "requests.jsonl", "w"), threading.Lock(), []
+        self.here = threading.local()  # what this connection has been: a thread each
 
     def say(self, **what):
+        self.here.asked = True
         with self.lock:
             self.asked.append(what)
-            self.file.write(json.dumps(what) + "\n")
+            # What is kept may be shown to anybody: of a header nobody expected its name is enough, and of a body its size.
+            kept = {k: v for k, v in what.items() if k != "body"}
+            if "headers" in kept:
+                kept["headers"] = {k: v if k in HEADERS else "(not kept)" for k, v in kept["headers"].items()}
+            self.file.write(json.dumps(kept) + "\n")
             self.file.flush()
 
 
@@ -66,17 +122,23 @@ def names(watch):
     door.bind((HERE, 53))
     while True:
         ask, who = door.recvfrom(4096)
-        at, parts = 12, []
-        while ask[at]:
-            parts.append(ask[at + 1:at + 1 + ask[at]].decode("ascii", "replace"))
-            at += 1 + ask[at]
-        kind = struct.unpack(">H", ask[at + 1:at + 3])[0]
-        watch.say(name=".".join(parts).lower(), kind=kind)
-        found = kind == 1
-        answer = ask[:2] + b"\x81\x80" + struct.pack(">HHHH", 1, int(found), 0, 0) + ask[12:at + 5]
-        if found:
-            answer += b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + socket.inet_aton(HERE)
+        try:
+            answer = named(watch, ask)
+        except (IndexError, struct.error):
+            watch.say(refused="a packet to the names' door that asks for no name")
+            continue
         door.sendto(answer, who)
+
+
+def named(watch, ask):
+    at, parts = 12, []
+    while ask[at]:
+        parts.append(ask[at + 1:at + 1 + ask[at]].decode("ascii", "replace"))
+        at += 1 + ask[at]
+    kind = struct.unpack(">H", ask[at + 1:at + 3])[0]
+    watch.say(name=".".join(parts).lower(), kind=kind, more=struct.unpack(">H", ask[4:6])[0] != 1)
+    answer = ask[:2] + b"\x81\x80" + struct.pack(">HHHH", 1, int(kind == 1), 0, 0) + ask[12:at + 5]
+    return answer + b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + socket.inet_aton(HERE) if kind == 1 else answer
 
 
 def web(watch, grey):
@@ -87,7 +149,7 @@ def web(watch, grey):
             host = (self.headers.get("host") or "").split(":")[0].lower()
             size = int(self.headers.get("content-length") or 0)
             body = self.rfile.read(size) if size else b""
-            watch.say(method=self.command, host=host, path=self.path, headers={k.lower(): v for k, v in self.headers.items()},
+            watch.say(method=self.command, safe=isinstance(self.connection, ssl.SSLSocket), host=host, path=self.path, headers={k.lower(): v for k, v in self.headers.items()},
                       body=body[:2000].decode("utf-8", "replace"), size=len(body))
             path = self.path.split("?")[0]
             if path.endswith("checkDBVer.php"):
@@ -95,7 +157,9 @@ def web(watch, grey):
             elif path.endswith("cardinfo.php"):
                 self.give(200, "application/json", json.dumps(CARDS).encode())
             elif path.startswith("/repos/"):
-                self.give(200, "application/json", b"[]")
+                self.give(200, "application/json", json.dumps(github(path)).encode())
+            elif host == "yugipedia.com" and path == "/api.php":
+                self.give(200, "application/json", json.dumps(yugipedia(self.path)).encode())
             elif path.endswith(".jpg"):
                 self.give(200, "image/jpeg", grey)
             else:
@@ -111,6 +175,11 @@ def web(watch, grey):
             if self.command != "HEAD":
                 self.wfile.write(body)
 
+        def send_error(self, code, message=None, explain=None):
+            # What this server has no answer for was asked all the same.
+            watch.say(refused=f"{code} {message or explain or 'not HTTP'}: {self.raw_requestline[:80]!r}")
+            super().send_error(code, message, explain)
+
         def log_message(self, *_):
             pass
 
@@ -123,19 +192,26 @@ class Server(http.server.ThreadingHTTPServer):
     def server_bind(self):
         socketserver.TCPServer.server_bind(self)  # without looking its own name up, which would stand among what the app asked
 
+    def __init__(self, at, answers, watch):
+        super().__init__(at, answers)
+        self.watch = watch
+
     def handle_error(self, *_):
-        pass  # a client that hangs up
+        wrong = sys.exc_info()[1]
+        # A client that hangs up after it asked is no fault. One that breaks off before may not trust the made-up authority: after the
+        # greeting that is all there is to see of it.
+        if not isinstance(wrong, (ConnectionError, ssl.SSLEOFError, ssl.SSLZeroReturnError)) or not getattr(self.watch.here, "asked", False):
+            self.watch.say(refused=f"{getattr(self.watch.here, 'name', '')} {wrong!r}".strip())
 
 
 class Safe(Server):
     """HTTPS for any name asked: a certificate is made for each, by an authority made for this run."""
     def __init__(self, at, answers, keys, watch):
-        super().__init__(at, answers)
-        self.keys, self.watch, self.made, self.lock = keys, watch, {}, threading.Lock()
-        self.heard = threading.local()
+        super().__init__(at, answers, watch)
+        self.keys, self.made, self.lock = keys, {}, threading.Lock()
         run("openssl", "genrsa", "-out", keys / "one.key", "2048")
         self.base = self.context("unnamed.invalid")
-        for host in sorted({host for host, _, _ in ALLOWED}):
+        for host in sorted({one[0] for one in ALLOWED}):
             self.context(host)  # before anybody waits for it
         self.base.sni_callback = self.named
 
@@ -145,7 +221,7 @@ class Safe(Server):
                 safe = re.sub(r"[^a-z0-9.-]", "_", name)
                 one = self.keys / safe
                 run("openssl", "req", "-new", "-key", self.keys / "one.key", "-out", f"{one}.csr", "-subj", "/CN=watched")
-                pathlib.Path(f"{one}.ext").write_text(f"subjectAltName=DNS:{safe}\n")
+                pathlib.Path(f"{one}.ext").write_text(f"subjectAltName=DNS:{safe}\nbasicConstraints=CA:FALSE\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n")
                 run("openssl", "x509", "-req", "-in", f"{one}.csr", "-CA", self.keys / "ca.pem", "-CAkey", self.keys / "ca.key", "-CAcreateserial",
                     "-days", "2", "-sha256", "-extfile", f"{one}.ext", "-out", f"{one}.pem")
                 made = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -155,22 +231,24 @@ class Safe(Server):
             return self.made[name]
 
     def named(self, link, name, _):
-        self.heard.name = (name or "").lower()
+        self.watch.here.name = (name or "").lower()
         if name:
             link.context = self.context(name.lower())
 
     def finish_request(self, request, client):
-        self.heard.name = ""
+        self.watch.here.name = ""
         try:
             safe = self.base.wrap_socket(request, server_side=True)
         except (ssl.SSLEOFError, ConnectionError):
-            self.watch.say(left=self.heard.name)  # hung up before it asked for anything: a picture no longer wanted
+            self.watch.say(left=self.watch.here.name)  # hung up before it asked for anything: a picture no longer wanted
             return
         except (ssl.SSLError, OSError) as wrong:
             # A program that does not trust the made-up authority says so: what it wanted is not known, so it is not passed over.
-            self.watch.say(refused=f"{self.heard.name}: {wrong}")
+            self.watch.say(refused=f"{self.watch.here.name}: {wrong}")
             return
         super().finish_request(safe, client)
+        if not getattr(self.watch.here, "asked", False):
+            self.watch.say(left=self.watch.here.name)
 
 
 def run(*what):
@@ -178,14 +256,16 @@ def run(*what):
 
 
 def connections(trace):
-    """Where the app itself tried to go, by the system's own account: what went round the names above."""
+    """Where the app itself tried to go, by the system's own account: what went round the names and the two doors above."""
     gone = collections.Counter()
     for line in open(trace, errors="replace"):
-        m = re.search(r'(?:connect|sendto)\(.*sa_family=AF_INET6?, sin6?_port=htons\((\d+)\).*?"([0-9a-fA-F.:]+)"', line)
-        if m:
-            port, to = m[1], m[2].removeprefix("::ffff:")
-            if not (to.startswith("127.") or to == "::1" or to == HERE and port in ("53", "80", "443")):
-                gone[f"{to} port {port}"] += 1
+        if "io_uring_setup(" in line:
+            gone["a way this watch cannot follow (io_uring)"] += 1
+        # An address is written with its port before it, once for each message of a call that sends several.
+        for port, to in re.findall(r'sin6?_port=htons\((\d+)\).*?"([0-9a-fA-F.:]+)"', line):
+            to, kind = to.removeprefix("::ffff:"), "UDP" if "<UDP" in line else "TCP"
+            if not (to.startswith("127.") or to == "::1" or to == HERE and (kind, port) in (("UDP", "53"), ("TCP", "80"), ("TCP", "443"))):
+                gone[f"{to} {kind} port {port}"] += 1
     return gone
 
 
@@ -195,11 +275,22 @@ def inside(asked):
     run("ip", "link", "set", "lo", "up")
     run("ip", "addr", "add", f"{HERE}/24", "dev", "lo")
     run("ip", "route", "add", "local", "default", "dev", "lo")
-    for file, words in (("resolv.conf", f"nameserver {HERE}\n"), ("nsswitch.conf", "hosts: files dns\n")):
-        (keys / file).write_text(words)
-        run("mount", "--bind", keys / file, f"/etc/{file}")
+    # The computer's own services have a network of their own: nothing here can ask them to go for it.
+    run("mount", "-t", "tmpfs", "tmpfs", "/run")
     socket.sethostname(COMPUTER)
-    run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Network watch", "-keyout", keys / "ca.key", "-out", keys / "ca.pem")
+    home = pathlib.Path(asked.home).resolve()
+    people = [line for line in pathlib.Path("/etc/passwd").read_text().splitlines() if line.split(":")[2:3] != ["0"]]
+    for file, words in (("resolv.conf", f"nameserver {HERE}"), ("nsswitch.conf", "passwd: files\nhosts: files dns"), ("machine-id", MACHINE), ("hostname", COMPUTER),
+                        ("passwd", "\n".join([f"{PERSON}:x:0:0:{PERSON}:{home}:/bin/bash", *people]))):
+        (keys / file).write_text(words + "\n")
+        over = pathlib.Path(f"/etc/{file}").resolve()
+        if not over.exists():
+            if not str(over).startswith("/run/"):
+                continue
+            over.parent.mkdir(parents=True, exist_ok=True)
+            over.touch()
+        run("mount", "--bind", keys / file, over)
+    run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Network watch", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", keys / "ca.key", "-out", keys / "ca.pem")
     roots = keys / "roots.pem"
     system = pathlib.Path("/etc/ssl/certs/ca-certificates.crt")
     roots.write_bytes((system.read_bytes() if system.exists() else b"") + (keys / "ca.pem").read_bytes())
@@ -207,11 +298,11 @@ def inside(asked):
     watch, grey = Watch(out), picture()
     answers = web(watch, grey)
     threading.Thread(target=names, args=(watch,), daemon=True).start()
-    threading.Thread(target=Server((HERE, 80), answers).serve_forever, daemon=True).start()
+    threading.Thread(target=Server((HERE, 80), answers, watch).serve_forever, daemon=True).start()
     threading.Thread(target=Safe((HERE, 443), answers, keys, watch).serve_forever, daemon=True).start()
 
-    env = {k: v for k, v in os.environ.items() if k.lower() not in ("http_proxy", "https_proxy", "all_proxy", "no_proxy", "java_tool_options", "xdg_data_home", "xdg_config_home", "xdg_cache_home")}
-    home = pathlib.Path(asked.home).resolve()
+    env = {k: v for k, v in os.environ.items() if k.lower() not in ("http_proxy", "https_proxy", "all_proxy", "no_proxy", "java_tool_options", "xdg_data_home", "xdg_config_home", "xdg_cache_home", "xdg_runtime_dir",
+                                                                         "dbus_session_bus_address") and not k.startswith("SUDO_")}
     # HOME alone is not enough: the app that ships asks the system whose home it is, as Java does, and would open another folder.
     env.update(XDG_DATA_HOME=str(home / ".local/share"), XDG_CONFIG_HOME=str(home / ".config"), HOME=str(home), USER=PERSON, LOGNAME=PERSON, HOSTNAME=COMPUTER, SSL_CERT_FILE=str(roots), DISPLAY=f":{200 + os.getpid() % 300}")
     if asked.java:
@@ -223,7 +314,7 @@ def inside(asked):
     desk = subprocess.Popen(["openbox"], **quiet)
     began = time.time()
     with open(out / "app.txt", "w") as words:
-        app = subprocess.Popen(["strace", "-f", "-qq", "-e", "trace=connect,sendto", "-o", str(out / "connections.txt"), *asked.app],
+        app = subprocess.Popen(["strace", "-f", "-qq", "-yy", "-v", "-s", "0", "-e", "trace=connect,sendto,sendmsg,sendmmsg,io_uring_setup", "-o", str(out / "connections.txt"), *asked.app],
                                stdout=words, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         while app.poll() is None and time.time() - began < asked.seconds:
             time.sleep(0.5)
@@ -246,11 +337,14 @@ def inside(asked):
 
 def judged(asked, gone, lived, about):
     told, wrong = collections.Counter(), collections.Counter()
-    hosts = {host for host, _, _ in ALLOWED}
+    hosts, seen = {one[0] for one in ALLOWED}, set()
+    home = pathlib.Path(about.home).resolve()
     for one in asked:
         if "name" in one:
             if one["name"] not in hosts:
                 wrong[f"the name {one['name']} was looked up"] += 1
+            elif one["kind"] not in (1, 28, 65) or one["more"]:
+                wrong[f"the name {one['name']} was looked up for something else than its address ({one['kind']})"] += 1
             continue
         if "left" in one:
             (told if one["left"] in hosts else wrong)[f"{one['left'] or 'no name'}, hung up before asking"] += 1
@@ -258,33 +352,42 @@ def judged(asked, gone, lived, about):
         if "refused" in one:
             wrong[f"a request nobody could read: {one['refused']}"] += 1
             continue
-        path = one["path"].split("?")[0]
+        path, _, after = one["path"].partition("?")
         what = f"{one['method']} {one['host']}{re.sub(r'[0-9]{6,}', 'N', path)}"
-        why = next((w for h, p, w in ALLOWED if h == one["host"] and re.fullmatch(p, path)), None) if one["method"] == "GET" else None
-        if why is None:
-            wrong[what] += 1
+        found = next((a for a in ALLOWED if a[0] == one["host"] and re.fullmatch(a[1], path)), None) if one["method"] == "GET" and one["safe"] else None
+        if found is None:
+            wrong[what if one["safe"] else what + ", not over TLS"] += 1
             continue
-        told[f"{what}  ({why})"] += 1
+        told[f"{what}  ({found[3]})"] += 1
+        seen.add(found[3])
         if one["size"]:
             wrong[f"{what} carried {one['size']} bytes"] += 1
-        for more in sorted(set(one["headers"]) - HEADERS):
-            wrong[f"{what} said {more}"] += 1
-        said = urllib.parse.unquote(json.dumps(one)).lower()
-        for word in (PERSON, COMPUTER, str(pathlib.Path(about.home).resolve()).lower()):
+        for name, said in urllib.parse.parse_qsl(after, keep_blank_values=True):
+            if not all(re.fullmatch(found[2].get(name, "(?!)"), part) for part in (said.split("|") if name in SEVERAL else [said])):
+                wrong[f"{what} asked with {name}={said[:60]}"] += 1
+        for name, said in sorted(one["headers"].items()):
+            if not re.fullmatch(HEADERS.get(name, "(?!)"), said):
+                wrong[f"{what} said {name}" + (f": {said[:80]}" if name in HEADERS else "")] += 1
+        said = urllib.parse.unquote_plus(json.dumps(one)).lower()
+        for word in (PERSON, COMPUTER, MACHINE, str(home).lower()):
             if word in said:
                 wrong[f"{what} named the person, their computer or their folder"] += 1
     for to, times in gone.items():
         wrong[f"went to {to}"] += times
     if not lived:
         wrong["the app ended by itself"] += 1
-    if not any("cardinfo" in one.get("path", "") for one in asked) and about.new:
-        wrong["the list of cards was not asked for: this watch saw nothing"] += 1
+    # A run that saw too little says nothing. Of a new folder all of these are asked, and the list of cards is kept.
+    owed = {"a newer version"} | ({"the list of cards, its version", "the list of cards", "where cards were printed, and the banlists"} if about.new else set())
+    for one in sorted(owed - seen):
+        wrong[f"never asked for {one}: this watch saw too little"] += 1
+    if about.new and not any(CARDS["data"][-1]["name"].encode() in file.read_bytes() for file in home.rglob("*") if file.is_file() and not file.is_symlink()):
+        wrong["the list of cards was not kept: this watch saw too little"] += 1
     print(f"In {about.seconds} s, with nobody's yes:")
     for what, times in told.items():
         print(f"  {times:5}  {what}")
     for what, times in wrong.items():
         print(f"  WRONG  {what}, {times} times")
-    print("Nothing else was asked." if not wrong else "Something was asked, or said, that no one had said yes to." if lived else "The app did not stay.")
+    print("Nothing else was asked." if not wrong else "Something was asked, or said, that no one had said yes to, or too little was seen.")
     return 1 if wrong else 0
 
 
