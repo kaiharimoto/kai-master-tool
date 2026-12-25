@@ -21,6 +21,7 @@ use neue_core::ai::agent_loop::{
     self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, ToolRunner, TurnRequest,
 };
 use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
+use neue_core::ai::cli::CliWeb;
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::{study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
@@ -28,7 +29,6 @@ use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::ai::vision::sight;
-use neue_core::ai::web::one_line;
 use neue_core::ai::{advisor, ai_tools, claude_tools, compaction, context_windows, providers::prices, tool_tiers};
 use neue_core::duel::ai::strength;
 use neue_core::kotlin;
@@ -694,6 +694,12 @@ impl Running {
         );
         request.advisor = advisor;
 
+        // A model that searches by itself says nothing of it: its crew's root is marked from its start, as an agent is.
+        if let Some(crews) = crews.as_ref().filter(|_| CliWeb::by_itself(&connection.model)) {
+            let web = [taint::PROVIDER_WEB.to_string()];
+            self.marked(crews.reviews().outside().taint(&session.id, ROOT, &web))?;
+        }
+
         let mode = if session.mode.is_empty() { chat::MODE_CHAT } else { &session.mode };
         self.traced(mode, &session.id, &connection)?;
         let clock = self.shared.traces.clock();
@@ -736,15 +742,8 @@ impl Running {
         match &event {
             // The provider's own web, or a command-line app's own reach, never passes through the app: the root that ran it is
             // tainted by it, as an agent offered the provider's web is from its start.
-            AgentEvent::ToolSeen { name, summary } if taint::provider_reads(name) => {
-                let source = format!("{}: {name} {summary}", taint::PROVIDER_WEB);
-                let source = one_line::of(&source, one_line::MAX, false);
-                if let Err(why) = crews.reviews().outside().taint(session, ROOT, &[source]) {
-                    // What it writes after would be taken for its own: it goes no further.
-                    let message = format!("What it read from outside could not be written down. {why}");
-                    self.shared.event(AgentEvent::Failed { message, auth: false, retryable: true })?;
-                    return ControlFlow::Break(());
-                }
+            AgentEvent::ToolSeen { name, summary } => {
+                self.marked(crews.reviews().outside().provider_ran(session, ROOT, name, summary))?;
             }
             AgentEvent::Round { usage, .. } => spent = Some(usage.clone()),
             _ => {}
@@ -755,6 +754,15 @@ impl Running {
             Some(Err(_)) => ControlFlow::Break(()),
             _ => ControlFlow::Continue(()),
         }
+    }
+
+    /// What its root read from outside is written down; where it could not be, what it writes after would be taken for its own,
+    /// so it goes no further.
+    fn marked(&self, done: Result<(), String>) -> ControlFlow<()> {
+        let Err(why) = done else { return ControlFlow::Continue(()) };
+        let message = format!("What it read from outside could not be written down. {why}");
+        self.shared.event(AgentEvent::Failed { message, auth: false, retryable: true })?;
+        ControlFlow::Break(())
     }
 
     fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {

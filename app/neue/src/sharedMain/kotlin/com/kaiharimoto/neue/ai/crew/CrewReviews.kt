@@ -7,6 +7,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.KnowledgeReach
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
 import java.util.concurrent.ConcurrentHashMap
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
@@ -199,6 +200,14 @@ class CrewReviews(private val ai: AiState) {
         } finally {
             runCatching { onTaint?.invoke(conversation, sources) }
         }
+    }
+
+    /**
+     * [task]'s provider ran [name] on its own side, or a command-line app a tool of its own (`ToolSeen`): what it read there never
+     * passes through the app, so where it may have read outside ([Taint.providerReads]) the task is marked by it.
+     */
+    fun providerRan(conversation: String, task: String, name: String, summary: String) {
+        if (Taint.providerReads(name)) taint(conversation, task, listOf(OneLine.of("${Taint.PROVIDER_WEB}: $name $summary")))
     }
 
     /** [more] put under [key]: in the record, or kept until it can be. What refuses to be written is thrown, and kept. */
