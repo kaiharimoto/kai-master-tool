@@ -200,9 +200,12 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
             val x = hue * size.width
             drawRect(Color.Black, Offset(x - 2f, 0f), Size(4f, size.height))
         }
-        var hex by remember(current) { mutableStateOf(current?.takeUnless { it.startsWith("@") } ?: SlideColor.toHex(argb)) }
+        // What is typed stands as it was typed while the colour is the one it made: written over as soon as it read as one, a
+        // colour of six figures turned into another at its third.
+        var typed by remember { mutableStateOf<Pair<String?, String>?>(null) }
+        val hex = typed?.takeIf { it.first == current }?.second ?: current?.takeUnless { it.startsWith("@") } ?: SlideColor.toHex(argb)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(hex, { v -> hex = v; SlideColor.hex(v)?.let { pick(SlideColor.toHex(it)) } }, Modifier.weight(1f), placeholder = "#RRGGBB", dense = true)
+            Field(hex, { v -> SlideColor.hex(v)?.let { pick(SlideColor.toHex(it)) }; typed = current to v }, Modifier.weight(1f), placeholder = "#RRGGBB", dense = true)
             Action("Done", close)
         }
     }
