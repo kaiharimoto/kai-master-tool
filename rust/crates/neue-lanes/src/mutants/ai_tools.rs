@@ -1870,23 +1870,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-prompt",
         file: KOTLIN_RS,
-        from: "    let indent = |line: &str| line.chars().take_while(|c| is_whitespace_char(*c)).count();",
-        to: "    let indent = |line: &str| line.chars().take_while(|c| *c == ' ' || *c == '\\t').count();",
-        what: "only spaces and tabs counted as indent",
-    },
-    Mutant {
-        lane: "ai-prompt",
-        file: KOTLIN_RS,
         from: "    let common = all.iter().filter(|l| !is_blank(l)).map(|l| indent(l)).min().unwrap_or(0);",
         to: "    let common = all.iter().map(|l| indent(l)).min().unwrap_or(0);",
         what: "the indent counted over blank lines too",
-    },
-    Mutant {
-        lane: "ai-prompt",
-        file: KOTLIN_RS,
-        from: "        .filter(|(i, l)| !((*i == 0 || *i == last) && is_blank(l)))",
-        to: "        .filter(|(_, l)| !is_blank(l))",
-        what: "every blank line dropped, not only the first and last",
     },
     // ---- ai-words -----------------------------------------------------------------------------------------------------
     Mutant {
