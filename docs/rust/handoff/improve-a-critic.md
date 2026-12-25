@@ -491,4 +491,7 @@ three lanes and the viewer's tests in Rust.
 **B814 again.** Yes to all of it, with `b579a34bd` and `e54aeda7c`: a campaign's crews are cleared unit by unit, and one stays while a
 draft of its unit waits. Its tests pass and four planted mistakes were each caught.
 
+**r67c's.** Yes to B12, B22, B158, B159 (`2f1425adb`, `cabcaedd3`) and B894 (`6d3ea3e2e`, `94903431f`). One should: the prose pass
+refuses a title that another chapter has even where the pass left it alone. Kotlin's tests and five lanes pass; the walk not run.
+
 Expected: r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
