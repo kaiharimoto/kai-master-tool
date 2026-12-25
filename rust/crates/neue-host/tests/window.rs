@@ -484,6 +484,8 @@ fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
         );
         let decks = next.app.builder.deck_id.clone();
         click(&mut next, "shell:note");
+        next.tick();
+        assert!(root.read("operator/guard-restart.txt").is_err(), "answered, and let go of");
         assert_eq!(next.app.builder.deck, changed);
         assert!(copy.starts_with(&format!("recovered/{} 20", next.app.builder.name)), "{copy}");
         assert!(
