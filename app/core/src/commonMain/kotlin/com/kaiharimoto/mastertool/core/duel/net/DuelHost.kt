@@ -126,13 +126,14 @@ object DuelHost {
                 is DuelAction.Attack -> a.copy(seat = seat, attacker = uid(a.attacker), target = a.target?.let(::uid))
                 is DuelAction.Keep -> a.copy(uid = uid(a.uid))
                 is DuelAction.Negate -> a.copy(seat = seat)
-                is DuelAction.Token -> a.copy(seat = seat, name = clip(a.name))
+                // Its number is the host's to give, and a lock's.
+                is DuelAction.Token -> a.copy(seat = seat, name = clip(a.name), uid = null)
                 // Life points (the red team, 2026-10): a manual table deals the other player damage by an amount, so a
                 // change to theirs stands; set outright, theirs would be a duel won by typing 0. A seat sets only its own.
                 is DuelAction.Lp -> a.also { if (it.set != null && it.seat != seat) refuse(NOT_YOUR_LP) }
                 is DuelAction.Propose -> a.copy(seat = seat)
                 is DuelAction.Decline -> a.copy(seat = seat)
-                is DuelAction.Lock -> a.copy(seat = seat, text = clip(a.text), until = clip(a.until))
+                is DuelAction.Lock -> a.copy(seat = seat, text = clip(a.text), until = clip(a.until), id = null)
                 // The turn player moves the phase; the other player asks (Propose).
                 is DuelAction.Phase, DuelAction.EndTurn -> a.also {
                     if (active != seat) refuse("It is not your turn: ask them to move on")

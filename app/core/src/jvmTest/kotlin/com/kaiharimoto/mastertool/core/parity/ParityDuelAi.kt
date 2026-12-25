@@ -452,6 +452,17 @@ internal object ParityDuelAi {
                     )
                 }, pool = cards))
             }
+            // A copy of the one's hidden card where the other sees it, in their hand, Set, in their Deck, and open to both.
+            val copied = T.leak
+            for ((name, moves) in listOf(
+                "drawn" to listOf(DuelAction.Draw(0, 9)), "Set" to listOf(DuelAction.Draw(0, 6), DuelAction.Move(T.uid(0, 1), T.zone(0, ZoneKind.MONSTER, 4), CardPosition.FACE_DOWN_DEF, "set")),
+                "in the GY" to (0..9).map { DuelAction.Move(T.uid(0, it), Place.Pile(0, PileKind.GY)) },
+            )) add(W.atTable("what a copy of the other seat's says: $name", copied.plus("laid to leak, $name", *moves.toTypedArray()), (0..1).flatMap { other ->
+                listOf(
+                    ParityDuelText.Ask("names", other, (0..1).map { a -> line { put("ai", a) } }) { s, l -> T.words(Secrets.names(s, other, l.jsonObject.int("ai"), catalog)) },
+                    ParityDuelText.Ask("redact", other, said.map { JsonPrimitive(it) }) { s, l -> Secrets.redact(l.string, s, other, 1 - other, catalog).let { r -> buildJsonObject { put("text", r.text); if (r.changed) put("hidden", T.words(r.hidden)) } } },
+                )
+            }, pool = rich))
             val names = SHORTS.values.map { it.name } + rich.values.map { it.name } + listOf(" - x", "a - ", " , b", "One, Two & Three of the Four", "ONE OF THE Two", "Hero - Alone", "Heroic - Alone")
             add(ParityCase("a name's short form", buildJsonObject { put("op", "head"); put("names", T.words(names)) }, JsonArray(names.map { W.text(Secrets.head(it)) })))
             val sets = listOf(
@@ -469,7 +480,7 @@ internal object ParityDuelAi {
             }, T.words((0..text.length).map { Secrets.Redactor(pools.sortedByDescending { n -> n.length }).arriving(text.take(it)) })))
             // Cards everyone reads whose names hold a hidden one, or are several of it.
             val hidden = listOf("Old Marsh Fox Queen", "Marsh Fox", "Reed")
-            val open = listOf("Marsh Foxes", "Marsh Fox Queen", "Fox", "Queen of the MARSH FOX", "Reedy Pool", "The Reeds of Marsh Fox", "marsh fox queen's Guard", "Marsh Foxy")
+            val open = listOf("Marsh Fox", "REED", "Marsh Foxes", "Marsh Fox Queen", "Fox", "Queen of the MARSH FOX", "Reedy Pool", "The Reeds of Marsh Fox", "marsh fox queen's Guard", "Marsh Foxy")
             add(ParityCase("cards everyone reads that hold a hidden name", buildJsonObject { put("op", "over"); put("names", T.words(hidden)); put("seen", T.words(open)) }, T.words(Secrets.over(hidden, open))))
             val told = listOf(
                 "two Marsh Foxes", "Two MARSH FOXE and a Reede; reeds", "[[Marsh Fox Queen]] and [[Marsh Fox]]: old marsh fox queen.", "Marsh Fox Queens, marsh fox queenly, Marsh Fox Queen Marsh Fox",
@@ -578,11 +589,25 @@ internal object ParityDuelAi {
         return g
     }
 
+    /** Cards brought to the field with each word a summon has, and none: out of a hand, a Deck, a GY and an Extra Deck, face-up and Set. */
+    private fun unsaid(): DuelGame {
+        val g = game(T.hands)
+        val s = g.state
+        val zones = listOf(T.zone(0, ZoneKind.MONSTER, 1), T.zone(0, ZoneKind.EMZ, 0), T.zone(0, ZoneKind.SPELL, 2))
+        val gy = Place.Pile(0, PileKind.GY); val hand = Place.Pile(0, PileKind.HAND)
+        var at = g
+        for (u in s.seats[0].deck.distinctBy { s.cards.getValue(it).code } + s.seats[0].extra.take(2)) for (from in listOf(hand, gy, null)) for ((k, how) in listOf(null, "normal", "tribute", "special").withIndex()) {
+            val moves = listOfNotNull(from?.let { DuelAction.Move(u, it) }, DuelAction.Move(u, zones[k % zones.size], if (k == 3 && from == gy) CardPosition.FACE_DOWN_DEF else CardPosition.FACE_UP_ATK, how), DuelAction.Move(u, Place.Pile(0, if (s.cards.getValue(u).extraDeck) PileKind.EXTRA else PileKind.DECK, 0)))
+            for (m in moves) at = at.act(listOf(m), 0, 9L).game
+        }
+        return at
+    }
+
     private fun combos(): ParityLane = ParityLane(
         "duel-combos",
         "ComboRecorder.steps, knew, command, needs; ComboRunner.redacted, reach",
         buildList {
-            for ((name, text) in logs + listOf("groups a Shortcut made" to recordText(tagged()), "moves of every kind" to recordText(everyKind()))) {
+            for ((name, text) in logs + listOf("groups a Shortcut made" to recordText(tagged()), "moves of every kind" to recordText(everyKind()), "summons that say no kind" to recordText(unsaid()))) {
                 val n = read(text).cursor
                 val spans = listOf(0 to n, n / 3 to n, n / 2 to n / 2 + 5).filter { it.first <= it.second && it.second <= n }.distinct()
                 val asks = spans.map { (a, b) -> line { put("from", a); put("to", b) } }

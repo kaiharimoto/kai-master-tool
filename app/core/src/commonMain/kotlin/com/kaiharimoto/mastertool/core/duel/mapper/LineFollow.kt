@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxWalk
 import com.kaiharimoto.mastertool.core.duel.effects.Op
 import com.kaiharimoto.mastertool.core.duel.effects.Pick
 import com.kaiharimoto.mastertool.core.duel.effects.Proc
+import com.kaiharimoto.mastertool.core.duel.effects.ProcKind
 import com.kaiharimoto.mastertool.core.duel.effects.Rel
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.BoardCheck
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.EndBoard
@@ -113,9 +114,12 @@ internal class LineFollow(
 
     private class Stop : RuntimeException()
 
+    /** A card a move brought to the field: how it was summoned, when it was, and the card whose effect brought it. */
+    private class Arrival(val card: Int, val kind: ProcKind?, val by: Int?)
+
     /** A way to make a move: the table after, the move, what was activated inside it and brought in, and what of the fodder it spent. */
     private class Leaf(
-        val table: FxTable, val step: LineStep, val inside: List<Int>, val arrived: List<Int>,
+        val table: FxTable, val step: LineStep, val inside: List<Int>, val arrived: List<Arrival>,
         val leaned: Boolean = false, val spare: Set<Int> = emptySet(),
     )
 
@@ -178,7 +182,8 @@ internal class LineFollow(
         for (m in MapMoves.distinct(t, seat, open = false, ordered = ordered)) {
             if (m is FxMove.Phase) continue
             val own = cardOf(t, m)
-            val fill = f < MOST_FILLERS && filler(t, m, i, pending)
+            // A card that Fusion or Ritual Summons is activated first, and its step is made as that resolves.
+            val fill = f < MOST_FILLERS && (filler(t, m, i, pending) || (own == want && m is FxMove.Activate && steps[i].verb.let { it == LineRead.Verb.FUSION || it == LineRead.Verb.RITUAL }))
             // Only the step's own card moves, or what lets a step's move resolve: never a card the line does not play.
             if (!fill && own != want) continue
             for (leaf in leaves(t, seat, m)) {
@@ -280,19 +285,19 @@ internal class LineFollow(
         val s = steps[i]
         fun ownMove(ok: Boolean): Boolean {
             // The card's own summon or activation is this step's: its arrival speaks for no later step.
-            if (ok) arrived.remove(s.card)
+            if (ok) arrived.spend(s.card, null)
             return ok
         }
         val made = when (s.verb) {
             null -> when {
                 own == s.card && !(m is FxMove.NormalSummon && m.set) -> ownMove(true)
                 inside.remove(s.card) -> true
-                else -> arrived.remove(s.card)
+                else -> arrived.spend(s.card, null)
             }
             LineRead.Verb.NORMAL_SUMMON -> ownMove(m is FxMove.NormalSummon && !m.set && own == s.card)
             LineRead.Verb.SET -> ownMove(m is FxMove.NormalSummon && m.set && own == s.card)
             LineRead.Verb.LINK, LineRead.Verb.SYNCHRO, LineRead.Verb.XYZ -> ownMove(m is FxMove.Procedure && own == s.card && kind(t, m) == s.verb)
-            LineRead.Verb.FUSION, LineRead.Verb.RITUAL -> arrived.remove(s.card)
+            LineRead.Verb.FUSION, LineRead.Verb.RITUAL -> arrived.spend(s.card, s.verb)
             // Its effect activated: its own activation, or one inside the move (a trigger on a summon) — never its arrival.
             LineRead.Verb.ACTIVATE -> if (own == s.card && m is FxMove.Activate) ownMove(true) else inside.remove(s.card)
         }
@@ -301,8 +306,8 @@ internal class LineFollow(
         while (k < steps.size) {
             val n = steps[k]
             val more = when (n.verb) {
-                null -> inside.remove(n.card) || arrived.remove(n.card)
-                LineRead.Verb.FUSION, LineRead.Verb.RITUAL -> arrived.remove(n.card)
+                null -> inside.remove(n.card) || arrived.spend(n.card, null)
+                LineRead.Verb.FUSION, LineRead.Verb.RITUAL -> arrived.spend(n.card, n.verb)
                 LineRead.Verb.ACTIVATE -> inside.remove(n.card)
                 else -> false
             }
@@ -310,6 +315,17 @@ internal class LineFollow(
             k++
         }
         return k
+    }
+
+    /**
+     * [card]'s arrival taken from these, for a step that says no kind of summon; for one that says Fusion or Ritual [verb], the
+     * arrival summoned so, of the card or made by its effect: a card that only reached the field was not Summoned that way.
+     */
+    private fun MutableList<Arrival>.spend(card: Int, verb: LineRead.Verb?): Boolean {
+        val kind = when (verb) { LineRead.Verb.FUSION -> ProcKind.FUSION; LineRead.Verb.RITUAL -> ProcKind.RITUAL; else -> null }
+        val at = indexOfFirst { if (kind == null) it.card == card else it.kind == kind && (it.card == card || it.by == card) }
+        if (at >= 0) removeAt(at)
+        return at >= 0
     }
 
     /** The summon a procedure move makes, as a step's verb. */
@@ -358,7 +374,15 @@ internal class LineFollow(
             if (m is FxMove.Activate) acts.indexOfFirst { it.first == m.uid && it.second == m.effect }.takeIf { it >= 0 }?.let { acts.removeAt(it) }
             val inside = acts.mapNotNull { (uid, _, _) -> next.code(uid) ?: t.code(uid) }
             val after = field(next)
-            val arrived = after.flatMap { (c, n) -> List((n - (before[c] ?: 0)).coerceAtLeast(0)) { c } }
+            val here = BoardCheck.field(t, 0).toSet()
+            // The one whose effect summoned each card, by the engine's tags, one an action.
+            val made = p.actions.zip(p.tags).mapNotNull { (a, tag) -> (a as? DuelAction.Move)?.let { it.uid to tag } }.toMap()
+            val came = BoardCheck.field(next, 0).filter { it !in here }.mapNotNull { u ->
+                next.code(u)?.let { Arrival(it, next.fx.summoned[u], made[u]?.takeIf { tag -> tag.part == FxTag.RESOLVE }?.let { tag -> next.code(tag.uid) ?: t.code(tag.uid) }) }
+            }
+            // As many of a card as there are more of it, one summoned first.
+            val more = after.mapValuesTo(HashMap()) { (c, n) -> n - (before[c] ?: 0) }
+            val arrived = came.sortedBy { it.kind == null }.filter { a -> (more[a.card] ?: 0).let { n -> more[a.card] = n - 1; n > 0 } }
             val step = LineStep(seat, m, tape.taken.toList(), cardOf(t, m), effects = usedBy(p, t, next, kit))
             val spare = p.actions.mapNotNull { a -> (a as? DuelAction.Move)?.uid?.takeIf { it in fodder } }.toSet()
             out += Leaf(next, step, inside, arrived, tape.leaned, spare)

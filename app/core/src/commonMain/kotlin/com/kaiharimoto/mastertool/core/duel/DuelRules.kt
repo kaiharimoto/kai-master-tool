@@ -360,11 +360,13 @@ object DuelRules {
     private fun token(s: DuelState, a: DuelAction.Token): Outcome {
         seatOk(s, a.seat)?.let { return it }
         if (a.to.kind == ZoneKind.FIELD) return Outcome.Refused("A token goes to a Monster Zone")
-        if (a.to.index !in 0 until zoneCount(a.to.kind)) return Outcome.Refused("No such zone")
+        if (a.to.seat !in 0..1 || a.to.index !in 0 until zoneCount(a.to.kind)) return Outcome.Refused("No such zone")
         if (s.at(a.to) != null) return Outcome.Refused("That zone is taken")
         // Stamped on commit (1.0.86), so a token put into the past never renumbers the ones after it; a log
         // written before has none, and takes the table's next uid as it did.
         val uid = a.uid ?: s.nextUid
+        // Past every number the table hands out, one a damaged file wrote would leave none for the next.
+        if (uid > DuelIds.LAST && uid > s.nextUid) return Outcome.Refused("No token has that number")
         if (uid in s.cards) return Outcome.Refused("That token is already on the table")
         val card = CardInst(uid, a.code, owner = a.seat, controller = a.to.seat, pos = positionFor(a.to, a.pos, null, false), token = true, name = a.name, atk = a.atk, def = a.def)
         return ok(s.copy(cards = s.cards + (uid to card), nextUid = maxOf(s.nextUid, uid + 1)).inZone(a.to, uid))
@@ -373,6 +375,7 @@ object DuelRules {
     /** A lock written down: its stamped id (1.0.86), or — in a log from before — the highest held + 1, as it was. */
     private fun lock(s: DuelState, a: DuelAction.Lock): Outcome {
         val id = a.id ?: ((s.locks.maxOfOrNull { it.id } ?: 0) + 1)
+        if (id > DuelIds.LAST && id > s.lastLock + 1) return Outcome.Refused("No lock has that number")
         if (s.locks.any { it.id == id }) return Outcome.Refused("Lock $id is already written")
         return ok(s.copy(locks = s.locks + Lock(id, a.seat, a.text.trim(), a.until), lastLock = maxOf(s.lastLock, id)))
     }
