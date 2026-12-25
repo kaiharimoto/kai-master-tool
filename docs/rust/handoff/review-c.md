@@ -81,6 +81,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   device before it ever synced still takes another device's of the same old number. A mend of a few lines was tried and sent.
 - **`hunt/duel` at `4efb0cfd9`** (B14, B71, B91, B94, B95, B122, B612, B613): read, yes. The Kotlin of `:table` and `:neue` was compiled and its
   tests run here; the Rust was read, not run.
-- **Next**: that piece of B400; the campaign's pause when `rust-work/r68a` sends it; critic A's answer on B986.
+- **`rust-work/r64b-studying` at `e7e6aab59`** (B174, B36, B129 to B131, B181): read, their tests run in both apps, yes. Its other mends (B626,
+  B924, the files of judged hands) were not read here.
+- **Next**: that piece of B400; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
