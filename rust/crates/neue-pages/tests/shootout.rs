@@ -362,7 +362,7 @@ fn a_finger_s_hands_keep_their_shape_and_their_answers_their_words() {
             .page
             .readings()
             .into_iter()
-            .filter(|r| r.value.starts_with("Made-up ") && r.exact[3] - r.exact[1] < 16.0 * dense);
+            .filter(|r| r.value.starts_with("Made-up ") && r.exact[3] - r.exact[1] < 18.0 * dense);
         let low = names.map(|r| r.exact[3]).fold(0.0, f32::max);
         let asks =
             window.hands.page.readings().into_iter().find(|r| r.value.ends_with('?')).expect("the question").exact[1];

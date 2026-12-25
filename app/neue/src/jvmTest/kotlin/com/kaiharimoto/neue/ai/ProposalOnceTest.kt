@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.opened
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
@@ -29,8 +30,8 @@ class ProposalOnceTest {
         val h = TestHolders.make(scope, cards = listOf(Card(lantern, "Paper Lantern", "Normal Monster", "normal")))
         val deck = "deck-p-" + UUID.randomUUID().toString().take(8)
         h.deps.deckRepository.save(deck, "Lamps", Deck(listOf(lantern), emptyList(), emptyList()))
-        h.builder.load(deck)
-        withTimeout(5_000) { while (h.builder.deckId != deck || h.builder.index.byId(lantern) == null) delay(10) }
+        h.builder.opened(deck)
+        withTimeout(5_000) { while (h.builder.index.byId(lantern) == null) delay(10) }
         return h to Proposal("p-$deck", deck, "One more lamp", ops = listOf(ProposalOp("add", "Paper Lantern", count = 1)))
     }
 

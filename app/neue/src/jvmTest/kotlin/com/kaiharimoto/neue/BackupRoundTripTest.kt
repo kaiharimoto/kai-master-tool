@@ -530,10 +530,51 @@ class BackupRoundTripTest {
         waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
         assertEquals("State 0", runBlocking { h.deps.deckRepository.byId(id) }?.entry?.name)
         assertEquals(ten.map { it.name }.reversed(), b.list().map { it.file.name }.filter { "Before" !in it }, "it is there still, and no other went in its place")
-        // The next one made lets the oldest go again, as ever.
+        // The next one made lets the oldest go again, as ever, and not the one that was put back.
         b.backUpNow()
         waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
-        assertEquals(ten.drop(2).map { it.name }.reversed(), b.list().map { it.file.name }.drop(2))
+        assertEquals((ten.drop(3).reversed() + ten[0]).map { it.name }, b.list().map { it.file.name }.drop(2))
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1000: a clock that was ahead gave the ten later names, so the new one was the oldest by its own and was let go of as it was made. */
+    @Test
+    fun aBackupNeverLetsGoOfItself() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val ten = (0..9).map { made(b, "2099-01-0$it 1000 By hand.nmtbackup", manifest).name }
+        b.restore(b.list().first())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        assertEquals(ten.reversed(), b.list().map { it.file.name }.dropLast(1))
+        assertTrue(b.list().last().file.name.endsWith(" Before restoring.nmtbackup"), "what the restore is undone by")
+        b.backUpNow()
+        waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
+        assertEquals(10, b.list().size)
+        assertTrue(b.list().last().file.name.endsWith(" By hand.nmtbackup"), "said to be made, and there")
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1000: whoever looks for the good one from the newest back lost the oldest, one a restore, before coming to it. */
+    @Test
+    fun looksForTheGoodOneAndLosesNone() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val ten = (0..9).map { made(b, "2026-01-0$it 1000 By hand.nmtbackup", manifest) }
+        for (one in ten.takeLast(3).reversed()) {
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(one, BackupManifest()))
+            waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        }
+        assertEquals(ten.map { it.name }.reversed(), b.list().map { it.file.name }.drop(3))
+        // The next one made brings them back to ten, and keeps the one last put back.
+        b.backUpNow()
+        waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
+        val left = b.list().map { it.file.name }
+        assertEquals(10 to true, left.size to (ten[7].name in left))
         b.list().forEach { it.file.delete() }
     }
 

@@ -69,6 +69,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -229,4 +230,14 @@ internal object TestHolders {
     )
 
     private class Seed(val id: Int, val name: String, val type: String, val frame: String, val tcg: String = "UNLIMITED", val alts: List<Int> = emptyList())
+}
+
+/**
+ * The saved deck [id] on the builder, and its loading over. Its id stands there a moment before the rest of it does, and an edit
+ * made between, from another thread than the builder's own as a test's is, is put away: so the load itself is waited for.
+ */
+internal suspend fun DeckBuilderState.opened(id: String) {
+    val there = CompletableDeferred<Unit>()
+    load(id) { there.complete(Unit) }
+    withTimeout(20_000) { there.await() }
 }

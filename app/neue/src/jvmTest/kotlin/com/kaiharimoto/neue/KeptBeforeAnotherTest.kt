@@ -36,6 +36,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
@@ -43,12 +44,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** What stands on the builder is saved before another deck takes its place (B162): nothing here waits for Auto save's own turn. */
 @OptIn(ExperimentalTestApi::class)
 class KeptBeforeAnotherTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** The builder's one thread, as the window's is in the app. */
+    private val window = Dispatchers.Default.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + window)
 
     @AfterTest
     fun finish() = scope.cancel()
@@ -67,10 +71,7 @@ class KeptBeforeAnotherTest {
             h.deps.deckRepository.save(a, "First", cards(LANTERN, MARSH), null)
             h.deps.deckRepository.save(b, "Second", cards(REED), null)
         }
-        // Told by the load itself: its id stands here a moment before the rest of it does, and an edit made between is put away.
-        val there = CompletableDeferred<Unit>()
-        h.builder.load(a) { there.complete(Unit) }
-        runBlocking { withTimeout(10_000) { there.await() } }
+        runBlocking { h.builder.opened(a) }
         poolSaid(h)
         h.builder.setCards(cards(LANTERN))
         return h
@@ -79,7 +80,8 @@ class KeptBeforeAnotherTest {
     /** The pool has said it could not be reached, as it always does here: said later, it takes the place of the words a test waits for. */
     private fun poolSaid(h: NeueHolders) = until { h.builder.toast != null }
 
-    private fun until(what: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!what()) delay(10) } }
+    /** Looked at on the builder's own thread: from another a deck is seen half opened, or half begun, and an edit made then is lost. */
+    private fun until(what: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!withContext(window) { what() }) delay(10) } }
 
     private fun stored(h: NeueHolders, id: String): StoredDeck? = runBlocking { h.deps.deckRepository.byId(id) }
 
@@ -217,14 +219,16 @@ class KeptBeforeAnotherTest {
         }
     }
 
-    /** [a] saved as it stands, and [id] asked of a library that is busy; what [meanwhile] does is done before it answers. */
-    private fun whileRead(h: NeueHolders, library: Library, id: String, meanwhile: () -> Unit) {
+    /** [a] saved as it stands, and [id] asked of a library that is busy; what [meanwhile] does is done before it answers. What is given ends once [id] stands here whole. */
+    private fun whileRead(h: NeueHolders, library: Library, id: String, meanwhile: () -> Unit): Deferred<Unit> {
+        val there = CompletableDeferred<Unit>()
         runBlocking { assertTrue(h.builder.keepStanding()) }
         library.hold()
-        h.builder.load(id)
+        h.builder.load(id) { there.complete(Unit) }
         until { library.asked() }
         meanwhile()
         library.release()
+        return there
     }
 
     @Test
@@ -232,16 +236,17 @@ class KeptBeforeAnotherTest {
         for (auto in listOf(true, false)) {
             val library = Library()
             val h = changed(auto, library)
-            whileRead(h, library, b) { h.builder.setCards(cards(LANTERN, MARSH, REED, REED)) }
-            until { h.builder.deckId == b }
+            val read = whileRead(h, library, b) { h.builder.setCards(cards(LANTERN, MARSH, REED, REED)) }
+            until { read.isCompleted }
+            assertEquals(b, h.builder.deckId)
             assertEquals(4 to 1, main(h, a) to size(h), "Auto save $auto")
             assertFalse(h.builder.dirty)
 
             // A new name alone is an edit too.
-            h.builder.load(a)
-            until { h.builder.deckId == a }
-            whileRead(h, library, b) { h.builder.rename("Renamed") }
-            until { h.builder.deckId == b }
+            runBlocking { h.builder.opened(a) }
+            val again = whileRead(h, library, b) { h.builder.rename("Renamed") }
+            until { again.isCompleted }
+            assertEquals(b, h.builder.deckId)
             assertEquals("Renamed", stored(h, a)!!.entry.name)
         }
     }
