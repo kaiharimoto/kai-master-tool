@@ -93,6 +93,8 @@
   that is gone, settings that are damaged. Whole here on Linux; the job `kotlin` of `rust-window-walk.yml` runs it on Windows and a Mac, and
   **is yet to be run there**.
 - **One heavy check at a time**: Kotlin's `:neue` suite falls in its waits of 10 to 30 seconds when a Rust build runs beside it (6 of 1,196 did).
+- **The Kotlin window on Windows** (run 51826494828): whole, nine starts of nine, each kept place back to the pixel. The arm64 Mac's job never got a
+  machine from GitHub and was cancelled: **a Mac is yet to be walked**.
 - **An account in other letters**: `windows-letters.yml` makes a Windows account called Zoë Müller and one called 日本 太郎, signs in to each
   (`as-somebody.ps1`), and has it use both apps by their real installers (`letters-walk.ps1`). **Yet to be run.** Until B730 is joined its part
   *app* is likely red on the Kotlin app's own scripts, which is that bug seen.
@@ -120,3 +122,15 @@
   id, how far a puzzle's combination reaches, whom the only-attacking player attacks with, and the optimization's words. The
   builder is adding the first three and leaves the others open. All six are asked since 24 December (R6, R6.7a).
 - Android's clippy is clean on it, and `neue-lanes`' tests pass.
+
+## For `docs/IMPROVEMENTS.md`, for kai to choose
+
+### Neue offered for a deck's file
+
+- **What happens now**: a `.ydk` file double-clicked asks "How do you want to open this?", and Neue is not among the answers. Somebody who finds
+  the program by hand gets the deck since B574; nobody is led there. Drop, Import and the phone's own opening work.
+- **Change**: the installers of the Rust app register it for `.ydk` and `.ydkx`: on Windows as one of the programs offered ("Open with"), without
+  taking the files from another that has them; on a Mac and Linux by their own lists of types. And a file opened while the app is open goes to
+  the window there is, where a person is told today to drop it.
+- **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
+- **Size**: M. **Release**: the Rust app, before many people have it.
