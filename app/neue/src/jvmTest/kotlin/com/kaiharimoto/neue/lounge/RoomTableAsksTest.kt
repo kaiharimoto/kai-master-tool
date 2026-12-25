@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
+import com.kaiharimoto.mastertool.core.duel.lounge.MatchScore
 import com.kaiharimoto.mastertool.core.duel.lounge.Member
 import com.kaiharimoto.mastertool.core.duel.lounge.Room
 import com.kaiharimoto.mastertool.core.duel.lounge.Seat
@@ -75,7 +76,7 @@ class RoomTableAsksTest {
 
     /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
     private fun ComposeUiTest.shows(
-        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: Pair<Int, String>? = null, what: Wire.Update.() -> Wire.Update,
+        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: Triple<Int, String?, String>? = null, what: Wire.Update.() -> Wire.Update,
     ) {
         val browser = Browser()
         val net = LoungeTableNet(browser.duel, seat, { sent += it }) { gone }
@@ -112,7 +113,7 @@ class RoomTableAsksTest {
     @Test
     fun aPlayerWhoIsAwayIsSaidToBe() = listOf(FormFactor.DESK, FormFactor.PHONE).forEach { form ->
         for (waits in listOf(null, 0)) runComposeUiTest {
-            shows(1, form, gone = 0 to Room.AWAY) { copy(waitingFor = waits) }
+            shows(1, form, gone = Triple(0, null, Room.AWAY)) { copy(waitingFor = waits) }
             onNodeWithText("Ash is away: the seat waits for them").assertIsDisplayed()
             assertEquals(0, count("Waiting for"))
             assertEquals(if (waits == null) 0 else 1, count("Go on anyway"))
@@ -135,7 +136,18 @@ class RoomTableAsksTest {
         client.hear(LoungeWire.Table(on))
         assertTrue(client.asksFirst != null)
         assertEquals("Ash is away: the seat waits for them", client.tableNet?.absent)
+        // Lee sat down where Ash had left, and it is Lee's line that dropped.
+        val room = client.lounge.rooms.single()
+        client.hear(LoungeWire.State(client.lounge.copy(
+            members = client.lounge.members + Member("lee", "Lee", room = "r"),
+            rooms = listOf(room.copy(seats = listOf(Seat("lee", heldUntil = 9L), Seat("mira")))),
+        )))
+        assertEquals("Lee is away: the seat waits for them", client.tableNet?.absent)
+        // One game of a match over is not the match: leaving still loses it.
         client.hear(LoungeWire.Table(on.copy(view = on.view.copy(conceded = 1))))
+        client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room.copy(match = MatchScore(bestOf = 3))))))
+        assertTrue(client.asksFirst != null)
+        client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room))))
         assertEquals(null to null, client.asksFirst to client.tableNet?.absent)
     }
 
