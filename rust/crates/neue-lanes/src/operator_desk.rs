@@ -490,6 +490,10 @@ pub fn operator_scripts(input: &Value) -> Value {
         }
         "margin" => json!(kotlin::trim_margin(text(input, "text"))),
         "busy" => json!(unattended::busy_words(&words(input, "busy"))),
+        "begins" => {
+            let (words, folder) = unattended::windows_begins(text(input, "path"));
+            json!([words, folder])
+        }
         "started" => json!([unattended::started_line("1.2.9", 77), unattended::forced_line(77)]),
         op => unasked(op),
     }

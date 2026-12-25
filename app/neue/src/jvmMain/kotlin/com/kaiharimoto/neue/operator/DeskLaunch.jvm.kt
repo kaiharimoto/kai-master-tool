@@ -61,11 +61,11 @@ actual object DeskLaunch {
         exitProcess(0)
     }
 
-    /**
-     * [script] by the name it has in its own folder, which it is begun in: a folder's name may hold what the shell reads as its
-     * own ("Tom & Ann"), and `cmd /c` takes the quotes off a path that does (B730). The script leaves that folder first.
-     */
-    fun windowsScript(script: File): ProcessBuilder = ProcessBuilder("cmd", "/c", ".\\" + script.name).directory(script.absoluteFile.parentFile)
+    /** [script] ready to be begun on Windows ([Unattended.windowsBegins]). */
+    fun windowsScript(script: File): ProcessBuilder {
+        val (words, folder) = Unattended.windowsBegins(script.absolutePath)
+        return ProcessBuilder(words).directory(folder?.let(::File))
+    }
 
     /**
      * Starts [script] detached and closes this process a moment later, through the app's own close ([closeApp]) so nothing

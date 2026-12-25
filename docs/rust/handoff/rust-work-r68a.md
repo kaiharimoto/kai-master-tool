@@ -423,4 +423,7 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
 - **To be seen on Windows**, by `build-app.yml`'s job *Windows scripts* on a `claude/**` branch. Six scenes run again in each of the two folders: the
   update that goes in, the one put back after a build that never answers, a rollback, a restart, a person's Update and the keeper.
   *unmended* runs the old way beside them and says what it did; it cannot fail the job.
+- **Begun by `cmd /d /c`** (`windowsBegins`, hunt/platform's review): by name in its own folder, and by its whole path where the folder is on a
+  server, where the shell cannot stand. `/d` keeps what the computer runs in every shell from moving it. An `&` in a server's path is still open.
+- **If `chcp` wavers on Windows** (it is said to make a script unsteady), the paths go over as environment variables and the script is ASCII.
 - **Not covered there**: a real `.msi`, `schtasks`, and an account that has such a name.

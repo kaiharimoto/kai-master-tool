@@ -113,6 +113,18 @@ object Unattended {
      */
     private val WINDOWS_HEAD = listOf("@echo off", "cd /d \"%SystemRoot%\"", "chcp 65001 >nul", "setlocal")
 
+    /**
+     * How the script at [path] is begun (B730): the words, and the folder it is begun in, none for the app's own. By its name in its
+     * own folder, since a folder's name may hold what the shell reads as its own ("Tom & Ann") and `/c` takes the quotes off a path
+     * that does. On a server (`\\server\…`, a roaming profile) by its whole path: the shell cannot stand there, goes to Windows' own
+     * folder instead and would not find it. `/d`: nothing the computer has set to run in every shell runs first, and moves it.
+     */
+    fun windowsBegins(path: String): Pair<List<String>, String?> {
+        val at = path.lastIndexOf('\\')
+        return if (at < 0 || path.startsWith("\\\\")) listOf("cmd", "/d", "/c", path) to null
+        else listOf("cmd", "/d", "/c", ".\\" + path.substring(at + 1)) to path.substring(0, at + 1)
+    }
+
     /** [script] as Windows' shell reads it: UTF-8, no mark before it, its lines ended as that shell looks for a label. */
     fun cmdFile(script: String): ByteArray = script.replace("\r\n", "\n").replace("\n", "\r\n").encodeToByteArray()
 

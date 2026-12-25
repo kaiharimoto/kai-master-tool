@@ -139,8 +139,8 @@ public class WinScripts {
 
         /** Runs [script] as the app hands off to it, watching the quit file meanwhile; its time, or null when it did not end. */
         Duration run(String script, int timeoutSeconds, boolean stub) throws Exception {
-            // As DeskLaunch.windowsScript: by its name, in its own folder.
-            ProcessBuilder pb = new ProcessBuilder("cmd", "/c", ".\\" + Path.of(script).getFileName()).directory(dir.toFile())
+            // As Unattended.windowsBegins: by its name, in its own folder.
+            ProcessBuilder pb = new ProcessBuilder("cmd", "/d", "/c", ".\\" + Path.of(script).getFileName()).directory(dir.toFile())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD);
             if (stub) pb.environment().put("PATH", bin + ";" + System.getenv("PATH"));
             Instant started = Instant.now();
