@@ -63,6 +63,8 @@ import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,6 +72,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 /**
  * Shootout's holder (1.1.2, Phase S stage 2): which deck and which target — the deck alone, or an opponent of its web —
@@ -321,8 +324,12 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
             try {
                 load(chosen, opponent)
             } catch (e: Exception) {
-                problem = "The deck could not be read: ${e.message ?: e::class.simpleName}"
+                problem = if (e is UnreadableFile || e is UnreadHands) e.message else "The deck could not be read: ${e.message ?: e::class.simpleName}"
                 bench = null
+                // The hands of the deck read before are not this one's: a note, or a comparison, would be kept with them.
+                input = null
+                log = null
+                results = null
             } finally {
                 loading = false
             }
@@ -411,17 +418,8 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         if (opponent != null && them == null) opponentId = null
         sidingTarget = from.sidingTarget
         val path = ShootoutPaths.file(deck, them?.id)
-        val kept = try {
-            withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) }
-        } catch (e: IllegalStateException) {
-            // Hands are there, and none of them can be read: nothing is dealt that would be written over them.
-            problem = e.message
-            bench = null
-            input = null
-            log = null
-            results = null
-            return
-        }
+        // Where hands are there and none of them can be read, nothing is dealt that would be written over them ([prepare] says it).
+        val kept = withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) }
         val log = (kept ?: ShootoutLog(deck = deck, opponent = them?.id)).copy(opponentName = them?.name)
         val index = h.builder.index
         // Ai's reading of the deck (S4.3): where the ratings start, when there is one.
@@ -1117,10 +1115,17 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     }
 
     /**
-     * The hands kept in [file], null where there is none. One that is there and does not read (torn, or a newer version's) is
-     * thrown, never taken for none: it would be written over, and it is every hand judged of a deck.
+     * The hands kept in [file], null where there is none. One that is there and does not read (torn, a newer version's, or held by
+     * another program) is thrown, never taken for none: it would be written over, and it is every hand judged of a deck (B102).
      */
-    internal fun handsIn(file: File): ShootoutLog? = if (!file.exists()) null else ShootoutCodec.decode(file.readText()) ?: error(UNREAD)
+    internal fun handsIn(file: File): ShootoutLog? = try {
+        FileToChange.read(file, file.relativeTo(dataDir).invariantSeparatorsPath, ShootoutCodec::decode)
+    } catch (e: UnreadableFile) {
+        throw if (e.again) e else UnreadHands()
+    }
+
+    /** Hands that are there and say nothing this version knows, in the page's words. */
+    internal class UnreadHands : IOException("The hands kept for this deck are in a file this version cannot read. It is left as it is.")
 
     /**
      * [log] written whole to [path] (under the data folder), then put in place: a crash mid-write leaves the last one. With it goes
@@ -1334,9 +1339,6 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     var teaching: String? = null
 
     companion object {
-        /** Why hands that are there are neither read nor written over. */
-        private const val UNREAD = "The hands kept for this deck are in a file this version cannot read. It is left as it is."
-
         /** The setup preview's hand: one deal, the same each visit. */
         private const val PREVIEW_SEED = 41L
 

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -590,7 +591,7 @@ class NeueState(
         saveJob?.cancel()
         saveJob = scope.launch {
             if (debounce) delay(400)
-            repository.saveNeue(prefs)
+            KeepTrying.written("settings") { repository.saveNeue(prefs) }
         }
     }
 

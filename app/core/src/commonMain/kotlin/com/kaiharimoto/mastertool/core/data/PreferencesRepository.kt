@@ -134,6 +134,20 @@ class PreferencesRepository(
         withContext(ioDispatcher) { patience.write { database.preferenceQueries.upsert(prefKey = SYNC_MARK, prefValue = next) } }
     }
 
+    /**
+     * What the row [key] holds, as it is stored, where this version cannot read it; null where it reads, or there is none. A
+     * backup carries it so: as this version has it, it would be the defaults (B514).
+     */
+    suspend fun unread(key: String): String? = withContext(ioDispatcher) {
+        val read: (String) -> Any? = when (key) {
+            KEY -> classic
+            NeuePreferences.KEY -> neue
+            WebLibrary.KEY -> webs
+            else -> PrepCodec::read
+        }
+        patience.read { row(key) }?.takeIf { it.isNotBlank() && read(it) == null }
+    }
+
     companion object {
         const val KEY = "deckbuilder.ui"
 
