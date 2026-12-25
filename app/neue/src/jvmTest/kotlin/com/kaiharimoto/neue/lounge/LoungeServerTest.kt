@@ -473,6 +473,9 @@ class LoungeServerTest {
             val until = System.currentTimeMillis() + 10_000
             while (host.lounge.members.any { it.nick == "Ash" && it.online } && System.currentTimeMillis() < until) Thread.sleep(50)
             assertEquals(listOf(false), host.lounge.members.filter { it.nick == "Ash" }.map { it.online }, "gone, and known to be")
+            // It hears of it once it reads on, and so comes back.
+            ash.reads()
+            assertTrue(ash.ended.await(10, TimeUnit.SECONDS), "told that the line is over")
         } finally {
             small.stop()
         }

@@ -54,7 +54,8 @@ import com.kaiharimoto.neue.kit.flushStart
  */
 @Composable
 fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: Modifier = Modifier) {
-    LaunchedEffect(Unit) { client.ask(LoungeWire.Decks) }
+    // What was refused elsewhere is not of a deck.
+    LaunchedEffect(Unit) { client.problem = null; client.ask(LoungeWire.Decks) }
     // A deck asked for (to edit or to save as a file) arrives as Deck; so does one just saved, which opens nothing.
     var exportNext by remember { mutableStateOf<String?>(null) }
     var editNext by remember { mutableStateOf<String?>(null) }
@@ -97,6 +98,7 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: 
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("Upload .ydk", {
                 chooseText(".ydk,.ydkx,.txt") { name, text ->
+                    client.problem = null
                     if (held.away) client.problem = "$AWAY: bring $name again when it is back"
                     else client.ask(LoungeWire.DeckSave(null, name.substringBeforeLast('.'), text))
                 }
@@ -107,7 +109,7 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", dense = true)
             Action("Add", {
-                if (code.isNotBlank()) { client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
+                if (code.isNotBlank()) { client.problem = null; client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
             }, enabled = code.startsWith("ydke://") && !held.away, reason = if (held.away) AWAY else "Paste a code that starts ydke://")
         }
         client.problem?.let { Words(it, medium = true) }
