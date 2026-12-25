@@ -543,4 +543,6 @@ B1066, r68a's `0f7879487` and `af6cdea04`: yes. A should: Kotlin's bound on what
 
 B1086, usability's `cfa224f02` and `a01e1efb1`: yes. The notes of 500 real releases read the same in both apps with no word lost. A should: no Rust test holds the headings' weight.
 
-Expected: r68a's B34 and B401, improve-a's B888 and B1014.
+B34 and the rest of B401 in Kotlin, r68a's `0aec623bf` and `c0c18aaf5`, and `b076dbe36` for B1066: yes. `*+` finds the same matches as `*` in every string of up to eight made of digits, points, commas, `%` and spaces. A should: the percentages of `ChapterPass` take seconds where thousands of numbers are joined and no `%` follows.
+
+Expected: improve-a's B888 and B1014.
