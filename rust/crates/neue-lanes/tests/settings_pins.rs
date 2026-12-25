@@ -188,7 +188,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "withContext(Dispatchers.Main) {",
             "h.layout.update { restored }",
             "webs?.let { h.webs.restore(it) }",
-            "prep?.let { h.prep.commit(it) }",
+            "prep?.let { h.prep.putBack(it) }",
             "h.builder.deckId?.let { id -> if (!h.builder.dirty) h.builder.load(id) }",
             "val connect = if (Restores.toConnect(neue, h.neue.prefs)) \". Connect Ai again in Settings: a backup does not bring that\" else \"\"",
             "h.neue.note = Note(if (full) Restores.full(decks) else \"Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect\")",
