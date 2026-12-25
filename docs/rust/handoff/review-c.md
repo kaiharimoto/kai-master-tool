@@ -126,6 +126,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   (`docs/rust/handoff/tests/names_that_fold.rs`, for the end of `neue-pages/src/sync/tests.rs`), yes. Asked for: a folder whose capitals alone
   changed is listed once for each of its files, 31 seconds for 1,000 in an unoptimised build. Older: a file that takes an emptied folder's name
   stops the other device's sync.
+- **`release-prep/security`'s `74cddd43a` and `35cfe3f21`** (B1064's slow listing): read, their tests run and timed, yes. In Rust a link that
+  leads out of the data folder, in a folder renamed in its capitals, stops that sync: told to the builder.
+- **`rust-work/r710a-sync`'s `1c9e06c3a`** (a field an older app leaves out): read, its plays run and a test of my own
+  (`docs/rust/handoff/tests/known_fields.rs`, for the end of `three_versions.rs`), yes. Asked for: a test that no field of the settings, Prep
+  or a web is ever left out at its default; and the hole it names mended before the first new setting ships.
+- **`release-prep/installs`' `7b882b6ff`** (what each device runs): read, its tests and the engine's lane run, yes. A device put back to the
+  Kotlin app reads as the Rust app until something on it changes.
+- Fourteen cases for `rust-work/r62-book`'s part of the same were sent before it was built.
 - **Next**: what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
