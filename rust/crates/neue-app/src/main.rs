@@ -500,7 +500,8 @@ impl App {
             return;
         }
         let window = Window::default_attributes().with_title(TITLE);
-        let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
+        let (first, screens) = place::screens(event_loop);
+        let window = place::placed(window, self.host.app.settings().window.as_ref(), (first, &screens));
         // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
         self.shown = Shown::open(event_loop, window.with_visible(false));
         let Some(shown) = &self.shown else {
