@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.mastertool.core.duel.net.Asked
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.Line
 import com.kaiharimoto.mastertool.core.duel.net.Wire
@@ -44,7 +45,7 @@ class LoungeTableNet(
             if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))
             field = v
         }
-    private var seq = 0
+    private val asked = Asked()
 
     override val mySeat: Int get() = seat ?: 0
     override val watching: Boolean get() = seat == null
@@ -57,8 +58,10 @@ class LoungeTableNet(
 
     /** What the room's table sent: the view, new lines, a refusal. */
     fun hear(w: Wire) {
+        asked.hears(w)
         when (w) {
             is Wire.Update -> {
+                DuelMirror.refusal(w.view)?.let { d.problem = it; return }
                 remote = DuelMirror.game(w.view, DuelHeader(id = "lounge"))
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
@@ -73,7 +76,8 @@ class LoungeTableNet(
 
     override fun ask(actions: List<DuelAction>): Boolean {
         if (seat == null) { d.problem = "You are watching: sit down to play"; return false }
-        send(LoungeWire.Table(Wire.Intent(++seq, actions, forceNext)))
+        val intent = asked.intent(actions, forceNext) ?: run { d.problem = Asked.ON_ITS_WAY; return false }
+        send(LoungeWire.Table(intent))
         forceNext = false
         return true
     }

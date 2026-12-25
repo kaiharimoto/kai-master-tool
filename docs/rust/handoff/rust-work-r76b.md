@@ -286,8 +286,25 @@ optimised without `lto`:
 | Deep zen, plain | 75, now 43 | 23, now 13 |
 | The deck in foil under a moving pointer | 68, now 57 | 22, now 18 |
 
-All of neue-pages' tests, and neue-kit's, neue-host's, neue-specimen's and neue-foil's, were run over it, and no picture went past its
-bounds. How it is on a processor without AVX2 was not tried: there Skia keeps to what it did before.
+**What it moves**, each picture the comparisons draw taken with and without it (instrumentation since removed); no bound was
+widened, and none was passed:
+
+- `foil/`: chosen, deck, lit, lit-classic, shown, shown-art, shown-ink, shown-tipped and shown-turned by 4 levels of 255 at the most, at 46
+  pixels by more than 2; classic, dense, outlined, phone, phone-wide and shown-phone by 1. `printed` does not move.
+- `zen/`: deep-foil by the same 4; deep, dense, drags, groups, groups-ink, groups-wide, moved and phone by 1.
+- `ai/`, all by 1: takeover-tall-light-34.5 and -43.8, takeover-wide-dark-43.8, takeover-wide-light-6.6, -8.7, -31.9 and -34.5, and her
+  room's parts.
+- `building/`, all by 1: group-chosen, group-edit, group-new, lean, lean-dark, lean-edge, sets.
+- `reader/`, all by 1, thirty-one of seventy-seven: at-cards, -checklist, -choice, -claim, -engine, -formula, -ledger, -lookup, -matrix, -note,
+  -table, -term; contents-lying; cover, -dark, -lying, -material, -phone; edit-cover, edit-phone; editor-home, -home-custom, -home-dark,
+  -style, -tagline, -text-phone, -title; marked-phone; suggest-cover, -lying, -outline-phone.
+- **No other compared picture moves**, but where words tell the time: the clock in the World's bar, seen in `effects/` to change between two
+  runs of the same build. `world/` has it and other small words that changed, and `format/` one line of them; those were taken for the
+  same and not run twice.
+- **Android's** arm64 Skia has one set of instructions, NEON, and nothing to choose among: the call changes nothing there (read from the
+  archive's symbols). **The Lounge's page** could not be measured here, neither its pictures nor its size.
+
+How it is on a processor without AVX2 was not tried: there Skia keeps to what it did before.
 
 **Her room** (`tests/chessy_speed.rs`), the middle frame of ninety and the one a tenth from the slowest:
 

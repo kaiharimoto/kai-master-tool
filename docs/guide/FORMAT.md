@@ -378,7 +378,7 @@ Before that it spoils a page in twenty-three ways and has to notice each (`walk.
 `guide.cjs` of the Rust app's pages too. A page is black on white whatever the system's scheme is, so in the dark it has to
 be the same picture. With `GUIDE_KOTLIN=app/neue/build/guide-browser` each page is held to Kotlin's, byte for byte.
 After a change to those made-up guides, run `GuideBrowserTest` with `NEUE_PARITY_WRITE=1` and commit `browser.json`.
-`tools/guide/guide-walk.yml` is a draft of the workflow, which nothing runs until it is in `.github/workflows/`.
+`.github/workflows/guide-walk.yml` runs it in all three browsers when any of this changes on a `claude/**` branch.
 
 1. Add a regression example to the renderer tests alongside each formatting fix. Use the same small book and local
    pictures for a standard and a [custom home](HOME.md). Include a `note` callout with a card, another without one,

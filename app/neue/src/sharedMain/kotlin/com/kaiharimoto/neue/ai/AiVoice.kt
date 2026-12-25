@@ -244,7 +244,7 @@ internal fun AiState.answerAloud() {
                     Voice.stopListening()
                     withTimeoutOrNull(SHUTS_MS) { open.join() }
                 }
-                says(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(reply), prefs.speechRate)
+                says(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(host.asTheLogSays(reply)), prefs.speechRate)
             } finally {
                 aloud = false
             }

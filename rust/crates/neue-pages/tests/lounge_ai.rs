@@ -630,6 +630,10 @@ fn a_person_waits_while_ai_moves() {
     assert_eq!(r.refusal(ASH, &end), "A moment: Ai is moving");
     assert_eq!(r.game().unwrap().state.turn, 1, "its moves are shown one at a time");
     r.until("its turn's end", |r| r.game().unwrap().state.turn == 2);
+    // The refusal was the answer: the tables sent since say so, and she may ask the same again.
+    let heard = |w| if let LoungeWire::Table(Table { wire: Wire::Update(u) }) = w { Some(u.heard) } else { None };
+    let since: Vec<_> = r.took(ASH).into_iter().filter_map(heard).collect();
+    assert!(!since.is_empty() && since.iter().all(|heard| *heard == Some(7)), "{since:?}");
     // Its last move has stood for its moment, and the table is hers again.
     let since = Instant::now();
     while !r.refusal(ASH, &end).is_empty() {

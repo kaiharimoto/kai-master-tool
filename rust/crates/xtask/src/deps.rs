@@ -86,9 +86,10 @@ const NETWORK: [&str; 34] = [
     "yup-oauth2",
 ];
 
-/// The preview's one network client (`neue-net`): HTTPS GET requests through rustls. On [`NETWORK`], and allowed only
+/// The preview's one network client (`neue-net`): HTTPS GET requests through rustls, and what the system is told of the
+/// sockets it opens itself (`socket2`). On [`NETWORK`], and allowed only
 /// as [`NETWORKED`] says.
-const CLIENT: [&str; 2] = ["rustls", "ureq"];
+const CLIENT: [&str; 3] = ["rustls", "socket2", "ureq"];
 
 /// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and through it the apps, the desktop's
 /// and Android's (`docs/rust/R5.md`, R5.2), Ai's connections (R6.7b), and the operator, which only opens a door of its own on this

@@ -274,8 +274,14 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
 - **The campaign**: drafts judged by the gates and by the advisor, kept ones in the playbook, and in the morning one
   undone by Claude's hand and written down as that. Its Keep again was refused until Ai's waiting answer and the campaign itself
   were read. Claude keeps what read from outside only where the app has checked it, and an advisor only with a second of another
-  maker, so the night's units reach nothing outside.
+  maker; the night's model has no web of its own, so what its units write is not marked.
 - **Not in the clock**: the processor's time, the pretend servers' and the files' own dates, which are this computer's. So the
   digest leaves out ends it reads by a log's date.
+- **A tunnel left by an end by force** (B815) is ended by the next start, in the walk on every system. `sysinfo` says a process's moment to the
+  second and on a Mac follows its link, so Rust ends what Kotlin left, and Kotlin does not end what Rust left.
 - **Found by it**: B811 to B814 in `BUGS.md`, and B461 too, which is why no campaign had drafted anything in the Rust app: hunt/ai found it
   first and mended it.
+- **Which units are offered the web without a use for it** (for kai's list, not changed): every unit is a worker and is offered the
+  same tools, the web's among them. An opponent-read looks its opponent up, and a matchup-study may. A **study-line** works from
+  the deck, the playbook and the engine, and a **seminar-read** from the seminar in its brief. Without the web tools, those two
+  would write unmarked drafts on Anthropic's connection and Claude Code's as well.

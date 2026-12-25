@@ -53,6 +53,7 @@ mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
+pub(crate) use edits::cut_breaks;
 pub use edits::{apply_proposal, steps_refused};
 pub use files::soul_of;
 pub(crate) use files::{carry_learning, delete, forget_deck};
@@ -61,6 +62,7 @@ pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
 pub(crate) use policy::scope;
+pub(crate) use webs::fold_into_web;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

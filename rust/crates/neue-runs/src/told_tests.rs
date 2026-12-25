@@ -28,12 +28,12 @@ fn learned() -> (Room, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     (room, asked)
 }
 
-fn put(room: &Room, path: &str, text: &str) {
+pub fn put(room: &Room, path: &str, text: &str) {
     room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
     room.root.write(path, text.as_bytes()).expect("kept");
 }
 
-fn open(room: &mut Room, id: &str) {
+pub fn open(room: &mut Room, id: &str) {
     room.host.app.builder.deck_id = Some(id.into());
     room.host.app.builder.name = format!("Paper {id}");
 }
@@ -255,4 +255,26 @@ fn what_could_not_be_weighed_is_weighed_with_the_next_message() {
     hands::say(&mut room.host.app, "Two");
     let kept = room.root.read("ai/crews/held/outside.json").expect("written");
     assert!(String::from_utf8(kept).expect("words").contains("a made-up page"));
+}
+
+/// What waits of a deleted conversation is found behind the panel's More, and decided there.
+#[test]
+fn what_waits_of_a_deleted_conversation_is_found_behind_more() {
+    let (mut room, _) = learned();
+    let write = r#"[{"n":1,"task":"root","role":"root","tool":"memory","resource":"guide:lamps","words":"","at":1,"path":"guides/lamps.md","kind":"memory","added":["Kept."],"outside":["a made-up page"]}]"#;
+    put(&room, "ai/crews/first/wrote.json", write);
+    put(&room, "ai/crews/first/log-1.jsonl", "{}");
+    put(&room, "ai/sessions/first.json", r#"{"id":"first","title":"An old one","turns":[]}"#);
+    room.host.app.update_settings(|s| s.ai.panel_open = true);
+    hands::open_more(&mut room.host.app);
+    for name in ["scope:2", "row:0", "delete", "really"] {
+        crate::tools_tests::press(&mut room, &format!("ai:directory:{name}"));
+    }
+    crate::tools_tests::press(&mut room, "ai:crew:keep:1@first");
+    room.until("it to be gone", |room| {
+        let there = room.root.file_path("ai/crews/first").expect("a path").exists();
+        let shown = room.host.lay_out()?.placed.press_at("ai:crew:keep:1@first").is_some();
+        (!there && !shown).then_some(())
+    });
+    assert!(room.root.read("ai/crews/first/log-1.jsonl").is_err());
 }

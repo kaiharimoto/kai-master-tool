@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use neue_core::ai::chat::UNSENT_PATH;
+use neue_core::ai::unsent::UNSENT_PATH;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_profile::DataRoot;

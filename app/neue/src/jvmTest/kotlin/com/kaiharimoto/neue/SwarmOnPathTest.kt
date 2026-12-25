@@ -27,6 +27,17 @@ import com.kaiharimoto.neue.ai.playbookStored
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
 import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.kaiharimoto.neue.ai.swarm.Swarms
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.swarm.SwarmUnit
+import kotlin.test.assertNotEquals
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.model.Deck
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -159,6 +170,38 @@ class SwarmOnPathTest {
         assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
     }
 
+    /** The app ended between the journal's line and the draft's own (B465): settled by that line, never kept a second time. */
+    @Test
+    fun aDraftTheJournalHasSettledIsNotJudgedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        for ((outcome, state) in listOf(JournalOutcome.KEPT to DraftState.KEPT, JournalOutcome.REFUSED to DraftState.REFUSED, JournalOutcome.HELD to DraftState.HELD)) {
+            val deck = "deck-settled-" + UUID.randomUUID().toString().take(6)
+            val c = campaign(h, deck)
+            val d = principleDraft(c, deck)
+            val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+            AiLearn(h = h, ai = h.ai).save(applied.book)
+            val decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = DecidedBy(keepers = listOf(Who("a", "openai", "g"))))
+            h.swarm.saveDraft(d.copy(decided = decided))
+            line(h, c, decided.copy(n = 1, outcome = outcome, undo = applied.undo, items = applied.items))
+            h.swarm.judge(c.id, "d1")
+            assertEquals(state, h.swarm.draft(c.id, "d1")!!.state)
+            assertEquals(1, h.swarm.draft(c.id, "d1")!!.entry)
+            assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
+            assertEquals(1, h.swarm.journal(c.id).size, "and said once")
+        }
+        // A journal that does not read decides nothing: the draft waits, and nothing is kept a second time.
+        val deck = "deck-torn-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val d = principleDraft(c, deck)
+        AiLearn(h = h, ai = h.ai).save(KeepApply.apply(Playbook(deck), d, 5L).getOrThrow().book)
+        h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT)))
+        File(h.ai.files.root, SwarmPaths.journal(c.id)).writeText("{torn")
+        assertTrue("could not be read" in h.swarm.judge(c.id, "d1"))
+        assertEquals(DraftState.WAITING, h.swarm.draft(c.id, "d1")!!.state)
+        assertEquals(1, h.ai.playbookStored(deck)!!.entries.size)
+    }
+
     @Test
     fun thePersonWithdrawsTheirKeepOnlyBeforeItLands() = runBlocking {
         val h = TestHolders.make(scope)
@@ -269,5 +312,36 @@ class SwarmOnPathTest {
             h.swarm.campaigns.append(other.id) { n -> CampaignEntry(n, 3, CampaignKinds.UNIT_ENDED, unit = "o$i", unitKind = SwarmScheduler.SEMINAR_READ, why = "failed: it broke off") }
         }
         assertNull(scheduler.nextSeminarPart(other))
+    }
+
+    /** A unit's write that names no deck is its campaign's, whatever deck is open in the builder: a unit drafts all night (B811). */
+    @Test
+    fun aUnitDraftsForItsCampaignsDeckWhateverDeckIsOpen() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-away-" + UUID.randomUUID().toString().take(8)
+        val c = campaign(h, deck)
+        val crew = Swarms.PREFIX + deck
+        val draft = Draft("u1", campaign = c.id, unit = "u1", resource = "playbook:$deck", deck = deck)
+        h.swarm.saveDraft(draft)
+        h.ai.crews.begin(crew, h.swarm.unitProfile(deck))
+        h.swarm.units[crew] = SwarmUnit(c.id, "u1", deck, crew, "brief", draft, h.swarm::saveDraft) { x -> h.swarm.draft(x.campaign, x.id) }
+        try {
+            assertNotEquals(deck, h.builder.deckId, "its deck is not the one open")
+            val entry = """{"kind":"principle","title":"Hold the lantern","body":"Keep it for their starter, and never for their second monster.","sources":["Ai's own study"]}"""
+            for ((n, named) in listOf("", ""","deck_id":"open"""").withIndex()) {
+                val input = Json.parseToJsonElement("""{"op":"add","entry":${entry.replace("lantern", "lantern $n")}$named}""").jsonObject
+                val said = withContext(CrewRun(crew, "t1", Roles.WORKER, AiSession.MODE_CHAT)) { h.ai.host.run(Part.ToolUse("w$n", "playbook_write", input)) }
+                assertFalse(said.isError, said.content)
+            }
+            assertEquals(2, h.swarm.draft(c.id, "u1")!!.ops.size)
+            // What it reads is of its own deck too.
+            h.deps.deckRepository.save(deck, "Its deck", Deck(emptyList(), emptyList(), emptyList()))
+            val read = withContext(CrewRun(crew, "t1", Roles.WORKER, AiSession.MODE_CHAT)) { h.ai.host.run(Part.ToolUse("r", "get_deck", JsonObject(emptyMap()))) }
+            assertTrue("Its deck" in read.content, read.content)
+        } finally {
+            h.swarm.units.remove(crew)
+            h.ai.crews.stop(crew)
+        }
     }
 }

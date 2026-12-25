@@ -537,7 +537,9 @@ fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
         action(kit, SHUT, "Esc", ActionStyle::default(), Some("Close"))
     };
     let (start, end, y) = (kit.px(MARGIN), kit.px(12.0), kit.px(14.0));
-    let row = vec![label, field.weighted(1.0, true), super::bar::speak(kit, v.app, &v.duels.voice, 28.0), out];
+    // `h.voice?.Mic`: the Lounge's page has none.
+    let mic = (!v.app.guest).then(|| super::bar::speak(kit, v.app, &v.duels.voice, 28.0));
+    let row = [label, field.weighted(1.0, true)].into_iter().chain(mic).chain([out]).collect();
     Node::row(kit.px(14.0), Bias::CENTER, row)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(start, y, end, y)])
 }
