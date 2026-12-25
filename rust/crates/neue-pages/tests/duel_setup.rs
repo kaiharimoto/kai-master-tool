@@ -311,6 +311,8 @@ fn the_app_is_somebody_to_play() {
     t.choose("Plain monsters");
     t.click("duel:setup:deal");
     assert_eq!(t.note(), "", "whom one plays was just chosen");
+    assert_eq!(t.window.hands.app.settings().duel.ai_pace, 900, "its moves can be watched");
+    t.window.hands.app.update_settings(|s| s.duel.ai_pace = 0);
     let across = seats(&t).remove(1);
     assert_eq!((across.name.as_str(), across.deck_id, across.main.len()), ("The app", None, 40));
     assert_eq!(t.duel().viewers(&t.window.hands.app), [0], "its hand is its own");

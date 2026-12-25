@@ -115,3 +115,38 @@ nothing to beat."
 
 **About this walk:** the made-up deck was harder on the app than a simple real one. Its monsters have the levels of their numbers, and none of its Spells and Traps does
 anything. A deck of plain monsters was summoned with, above. A modern deck whose effects nobody has written is as this one was.
+
+## The app as one of the four, and a stranger on a phone
+
+Built in Rust on `usability/practice` (277ad705f and after), from *The least change* above. New duel asks who you play. **The app** hides its hand, takes its own turns
+at a pace that can be watched, and says when it can play nothing. Its deck is counted: every card, some, or none. The engine never touches a card whose effect nobody has
+written, so where that is most of the deck the app is given **Plain monsters**: forty Normal Monsters, the strongest the pool has that need no Tribute, and two that need one.
+Nothing new is stored, and nothing is shipped: the deck is made from the person's own pool. *Both sides* puts it away again.
+
+**A second stranger, 25 December**, on the desktop's window made a phone's (360 by 800), with no network and no account:
+
+| | Before (desk) | Now (phone) |
+| --- | --- | --- |
+| Presses until the app is the other player | 16, and nearly gave up | 7, no wrong turn |
+| What the app did | drew and passed, four turns | summoned, attacked where it paid, tributed for a stronger monster |
+| How it ended | won 8000 to 0 | lost on turn 16, after 105 presses |
+| Again tomorrow? | "Not against the program" | "Yes, probably one more" |
+| A second duel | not tried | began at once, with every choice remembered |
+
+What they met, and what came of it:
+
+| | How bad | |
+| --- | --- | --- |
+| No ATK, DEF or level anywhere on a phone's table | Slowed them most | Mended here: a line in *Read it*. The desk's panel stays without, which kai asked for |
+| The app's turn was over within a second. "I only see the result" | Slowed them | Mended here: *Slow*, 900 ms a move. Not seen by a stranger yet |
+| *Read it* left the card's menu open behind it, and the next tap banished a card | A shock; Undo mended it | A fault, B1034, both apps |
+| The end of a card's text could not be reached | Small here, and worse with a real card | A fault, B1033, both apps |
+| The app never attacks a face-down monster | "You could stall it for ever" | For whoever has the search: it cannot see the card, and guesses nothing about it |
+| *Both hands face-up* in the Table menu shows the app's hand | Said as wrong | Left: it is the person's own table |
+| The app's cards can be moved by hand | Said as wrong | Left: the table is played by hand, for both seats |
+| "Shortcut, unverified" after each of its summons | Small | Open |
+| "Turn 17", "End turn" and "Your move" after the duel is lost | Small | Open |
+| The first screen says nothing of playing: Duel is under *More…* | Small | Open |
+
+**About this walk:** the friend's deck was given ordinary levels this time, and the pool fourteen plain monsters. The app's cards had no pictures, so five of them looked alike.
+

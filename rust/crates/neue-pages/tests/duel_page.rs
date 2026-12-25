@@ -800,7 +800,8 @@ fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
     assert_eq!((t.state().turn, t.state().active), (2, 1));
 }
 
-/// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033).
+/// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033). Its figures, which the table has no
+/// room for there, stand over it.
 #[test]
 fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
     let mut t = Table::phone();
@@ -809,9 +810,12 @@ fn a_long_card_is_read_to_its_end_in_a_phones_drawer() {
     let mut cards = t.window.hands.app.builder.cards.cards().to_vec();
     let card = cards.iter_mut().find(|c| c.id.0 == code).expect("in the pool");
     card.description = "One more sentence of a long card. ".repeat(40) + "The end.";
+    (card.atk, card.def, card.level, card.link_value) = (Some(1_000), Some(1_900), Some(4), None);
+    card.frame_type = "effect".into();
     t.window.hands.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
     t.tap_at(t.card(uid));
     t.tap("duel:verb:read");
+    assert!(t.window.says("Level 4 \u{b7} ATK 1000 / DEF 1900"), "{:?}", t.window.said());
     let (at, most) = t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls");
     assert!(at == 0 && most > 0);
     let r = t.window.hands.rect("scroll:duel:card");

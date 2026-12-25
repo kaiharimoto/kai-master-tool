@@ -161,6 +161,8 @@ pub(super) fn new_hand(app: &mut App, duels: &mut Duels) {
     app.notes.say(Note::new("A new hand.").with("The last one", back));
 }
 
+/// How long each of the app's moves is left to be seen, ms: *Slow* in Ai and combos.
+const WATCHED: i32 = 900;
 /// What a deck of Normal Monsters made for the app is kept as where the deck across the table is.
 const PLAIN: &str = "app:plain";
 
@@ -342,6 +344,8 @@ impl Setup {
                 (s.duel.ai_player, s.duel.ai_plays, s.duel.ai_seat) = (SEARCH.into(), true, 1);
                 s.duel.ai_knowledge = brief::SELF.into();
                 s.duel.knowledge = KNOW_SEAT.into();
+                // Slow enough for its turn to be watched: at Quick it is over before it is seen.
+                s.duel.ai_pace = s.duel.ai_pace.max(WATCHED);
             } else if s.duel.ai_player == SEARCH && s.duel.ai_plays && theirs.is_some() {
                 s.duel.ai_plays = false;
                 s.duel.knowledge = KNOW_ALL.into();
