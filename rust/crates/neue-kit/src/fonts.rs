@@ -83,7 +83,8 @@ impl Fonts {
     /// it has shaped by collection, so a caller that wants nothing carried over makes its own.
     pub fn new() -> Result<Self, String> {
         // Skia chooses the fastest drawing this processor can do, and does it the slow way until it is asked to. Asked here, since
-        // nothing is drawn before there are fonts.
+        // nothing is drawn before there are fonts. A page in a browser has the one kind it was built with.
+        #[cfg(not(target_os = "emscripten"))]
         skia_safe::graphics::init();
         // Linux: Skia's FreeType manager with no system font in it, as the specimen's pictures were drawn. Windows and
         // the Mac, whose prebuilt Skia has none: the system's own (DirectWrite, Core Text), which is also what Compose
