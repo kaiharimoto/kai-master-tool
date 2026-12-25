@@ -104,8 +104,11 @@
 - **Passed**: `e358c9621` (the memory test with twelve crews), run with a leak planted and without. A bound of 6 is advised.
 - **Passed on `hunt/ai`** at `d97e9cb24`: B478 and B479 (`c01e8520c`, `f2cdf8392`), run; critic A has B475 and B476. Told, to mend after: in Rust an
   answer in a conversation whose swarm is over is lost at closing, and closing does not wait for the crews' own log.
-- **B1080's last road** (reviewer A's find), Kotlin alone: a setup come back to while Ai sits its exam is read as the exam ends. Rust
-  asked again by itself, and has a test of it now. Critic A reads it.
+- **B1080's last two roads** (reviewer A's and critic A's finds): a deck opened before or during Ai's exam is the page's once the exam is over
+  and the page is on its setup, in both apps. The first is joined (`8432f05d4`, `761286b3d`); critic A reads the second.
+- **On `hunt/ai`** at `8b62b061f`: yes to B478 and B479's mends and to B480, once `rest_law` names their waits. **B481: not yet**. An entry that took
+  the id of a Keep that never landed is written down as kept by the advisor; the probe is told to hunt/ai.
+- **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
 - **Told, still open** (B950): three sentences send to Settings to download the voice model, in both apps, and the row there only chooses it.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
