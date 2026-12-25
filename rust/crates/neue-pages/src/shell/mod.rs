@@ -630,6 +630,10 @@ impl Shell {
                 outcome.with(self.run_at(app, drawn, action, time));
             }
         }
+        // A field's own menu does what its keys do.
+        if let Some(key) = app.editing.take() {
+            outcome.with(self.hears(app, drawn, Input::Key(key, true, false, false), time));
+        }
         // What a page turned to puts away may ask for a page of its own.
         for _ in 0..2 {
             let Some((page, about)) = app.take_going() else { break };

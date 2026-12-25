@@ -212,6 +212,8 @@ pub struct App {
     going: Option<(PageId, Option<String>)>,
     /// The desk's actions asked for from a menu, a dialog or the palette, in order.
     doing: Vec<DeskAction>,
+    /// What a field's own menu asks of it: the letter that does it with Ctrl.
+    pub(super) editing: Option<&'static str>,
     /// The page on show, as the window last turned to it.
     pub(super) on: PageId,
 }
@@ -336,6 +338,7 @@ impl App {
             out: HashSet::new(),
             going: None,
             doing: Vec::new(),
+            editing: None,
             on: PageId::Builder,
         }
     }

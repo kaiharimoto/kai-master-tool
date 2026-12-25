@@ -147,6 +147,8 @@ struct App {
     /// The pointer over the window, and the look and the scale the triangle was last drawn in, and whether it was Chessy's paw,
     /// pressed or not.
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    /// Whether the window wears Ai's mark; none until it is open.
+    marked: Option<bool>,
     /// How long each press takes to be answered, where that is measured.
     times: Option<times::Times>,
     /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
@@ -359,6 +361,15 @@ impl App {
         }
     }
 
+    /// The window's picture, and with it the taskbar's: Ai's mark, or the plain one while Ai is off.
+    fn wear_mark(&mut self) {
+        let Some(shown) = &self.shown else { return };
+        let ai = self.host.app.settings().ai.enabled;
+        if self.marked.replace(ai) != Some(ai) {
+            shown.window.set_window_icon(icon::icon(ai));
+        }
+    }
+
     /// The slides' window opened, changed or closed as the page on show asks, and drawn when something on it changed.
     fn follow_slides(&mut self, event_loop: &ActiveEventLoop) {
         let Some(shown) = &self.shown else { return };
@@ -485,7 +496,7 @@ impl App {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
+        let window = Window::default_attributes().with_title(TITLE);
         let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
         // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
         self.shown = Shown::open(event_loop, window.with_visible(false));
@@ -495,6 +506,8 @@ impl App {
         };
         let proxy = self.proxy.clone();
         self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+        self.wear_mark();
+        let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
@@ -710,6 +723,7 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        self.wear_mark();
         if !waits {
             self.follow_writing();
         }
@@ -892,6 +906,7 @@ fn hosted(
         reader: None,
         proxy: proxy.clone(),
         worn: None,
+        marked: None,
         times: times::Times::asked(),
         writes: None,
         source,
