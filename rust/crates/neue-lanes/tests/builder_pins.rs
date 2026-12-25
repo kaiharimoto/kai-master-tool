@@ -523,7 +523,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val gap = if (touch) TouchMetrics.CHIP_GAP.dp else 4.dp",
             "val tag = if (touch) Modifier else Modifier.height(24.dp)",
             "Tag(\"All cards\", showing == null && neue.likeness == null, { neue.showList(null) }, tag, caption = \"Every card\")",
-            "Tip(if (touch) \"Hold to edit, rename or delete\" else \"Right-click to edit, rename or delete. L puts the card you are reading on it\") {",
+            "Tip(if (touch) \"Hold to add cards to it or delete it\" else \"Right-click to add cards to it or delete it. L puts the card you are reading on it\") {",
             "MenuEntry(\"Add cards…\") { neue.studio = Studio(list.id, focus = !neue.touchFirst) },",
             "MenuEntry(if (showing?.id == list.id) \"Show every card\" else \"Show in the pool\", hint = \"Shift L\") { neue.showList(if (showing?.id == list.id) null else list.id) },",
             "MenuEntry(\"Delete “${list.name}”\", danger = true, separatorBefore = true) { neue.deleteList(list.id) },",

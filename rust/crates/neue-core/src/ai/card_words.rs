@@ -152,12 +152,12 @@ fn only_counts(words: &[Vec<u16>]) -> bool {
 /// is the section's word with "deck" or "board" after it, or with nothing but how many cards. A card whose name begins with
 /// the word is a card: it was dropped, and what stood under it went to that section (B410).
 fn heading(line: &str) -> Option<(Section, &str)> {
-    match kotlin::lowercase(line).as_str() {
-        "#main" => return Some((Section::Main, "")),
-        "#extra" => return Some((Section::Extra, "")),
-        "!side" => return Some((Section::Side, "")),
-        _ => {}
+    if kotlin::lowercase(line) == "!side" {
+        return Some((Section::Side, ""));
     }
+    // As a deck file marks it ("#main"), or as markdown does ("## Side Deck", "**Side Deck**").
+    let marks = ['#', '*', '_', '=', ' '];
+    let line = line.trim_start_matches(marks);
     let (head, rest) = line.split_once(':').unwrap_or((line, ""));
     let head = kotlin::lowercase(head);
     let sections = [("main", Section::Main), ("extra", Section::Extra), ("side", Section::Side)];
@@ -167,7 +167,7 @@ fn heading(line: &str) -> Option<(Section, &str)> {
     if !deck && !only_counts(&said) {
         return None;
     }
-    let rest = kotlin::trim(rest);
+    let rest = rest.trim_matches(marks);
     Some((section, if only_counts(&words_of(&kotlin::lowercase(rest))) { "" } else { rest }))
 }
 

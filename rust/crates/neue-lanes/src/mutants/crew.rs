@@ -678,6 +678,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
+        from: ".max_by_key(|part| part.len())",
+        to: ".min_by_key(|part| part.len())",
+        what: "an item given to the part it says the least of",
+    },
+    Mutant {
+        lane: "crew-words",
+        file: CARRY,
         from: "is_some_and(|came| came.is_empty() || opens(came))",
         to: "is_some()",
         what: "a part taken for done by an item that begins with its words",
@@ -685,8 +692,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-words",
         file: CARRY,
-        from: "let own = |d: &String| d.strip_prefix(&part).is_some_and(|came| came.is_empty() || opens(came));",
-        to: "let own = |d: &String| d.contains(&part);",
+        from: "item.strip_prefix(part.as_str()).is_some_and(|came| came.is_empty() || opens(came))",
+        to: "item.contains(part.as_str())",
         what: "a part taken for done by an item that only holds its words",
     },
     Mutant {

@@ -87,14 +87,21 @@ pub(super) struct Opponent {
     /// What the name suggests, and what the search found, worked out as they are typed.
     suggested: Option<Vec<Card>>,
     found: Vec<Card>,
+    /// Enter in the name added it.
+    over: bool,
 }
 
 impl Opponent {
     /// A new opponent called `typed`, or the one a matchup is against.
-    pub(super) fn new(start: Option<Matchup>, typed: &str) -> Self {
+    ///
+    /// The name of a new one has the keys, but for a finger's, which is not handed a keyboard over the cards it came for.
+    pub(super) fn new(app: &App, start: Option<Matchup>, typed: &str) -> Self {
         let name = start.as_ref().map_or(typed.to_string(), |m| m.name.clone());
         let covers = start.as_ref().map(|m| m.covers.clone()).unwrap_or_default();
-        Opponent { start, name, covers, query: String::new(), writing: None, suggested: None, found: Vec::new() }
+        let asked = start.is_none() && !app.builder.form.touch();
+        let writing = asked.then(|| Writing::new(NAME, &name, false));
+        let (query, found) = (String::new(), Vec::new());
+        Opponent { start, name, covers, query, writing, suggested: None, found, over: false }
     }
 
     fn suggestions(&self, app: &App) -> Vec<Card> {
@@ -285,6 +292,14 @@ impl Dialog for Opponent {
 
     fn key(&mut self, app: &mut App, key: &str) -> bool {
         let input = crate::desk::Input::Key(key, false, false, false);
+        if key == "enter" && self.writing.as_ref().is_some_and(|w| w.name == NAME) {
+            // With no name yet it stays to be named.
+            if !kotlin::is_blank(&self.name) {
+                self.save(app);
+                self.over = true;
+            }
+            return true;
+        }
         let wrote = self.writing.as_mut().map_or(Wrote::Nothing, |w| w.takes(&input));
         self.wrote(app, wrote)
     }
@@ -292,6 +307,10 @@ impl Dialog for Opponent {
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         let wrote = self.writing.as_mut().map_or(Wrote::Nothing, |w| w.takes(&crate::desk::Input::Query(words)));
         self.wrote(app, wrote)
+    }
+
+    fn over(&self) -> bool {
+        self.over
     }
 
     fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {

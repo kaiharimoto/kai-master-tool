@@ -69,8 +69,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-editor",
         file: EDITOR,
-        from: "    let removed = remove(deck, card.id, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };\n    // The copies are as many as before, so the list cannot refuse a move.\n    let mut target = removed.section(to).to_vec();\n    target.push(card.id);",
-        to: "    let removed = remove(deck, card.id, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };\n    // The copies are as many as before, so the list cannot refuse a move.\n    let mut target = removed.section(to).to_vec();\n    target.insert(0, card.id);",
+        from: "    target.push(held);",
+        to: "    target.insert(0, held);",
         what: "a moved card put first, not last",
     },
     Mutant {
@@ -97,8 +97,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-editor",
         file: EDITOR,
-        from: "    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i) == Some(&card.id)) else {",
-        to: "    let Some(index) = index_in(from_index, source.len()) else {",
+        from: ".filter(|i| source.get(*i).is_some_and(|id| is_of(card, *id)))",
+        to: "",
         what: "a move to a slot that takes whatever copy is at the place",
     },
     Mutant {
@@ -111,8 +111,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-editor",
         file: EDITOR,
-        from: "    target.insert(coerced(insert_before, target.len()), card.id);",
-        to: "    target.push(card.id);",
+        from: "    target.insert(coerced(insert_before, target.len()), source[index]);",
+        to: "    target.push(source[index]);",
         what: "a move to a slot in another section put at its end",
     },
     Mutant {
@@ -188,15 +188,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-editor",
         file: EDITOR,
-        from: "    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n    let removed = remove(deck, card.id, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };",
-        to: "    let removed = remove(deck, card.id, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };\n    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }",
+        from: "    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n    // The very printing named, else any of the card's: it keeps the artwork it has (B21).\n    let source = deck.section(from);\n    let other = || source.iter().rev().copied().find(|id| is_of(card, *id));\n    let held = if source.contains(&card.id) { card.id } else { other().unwrap_or(card.id) };\n    let removed = remove(deck, held, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };\n",
+        to: "    // The very printing named, else any of the card's: it keeps the artwork it has (B21).\n    let source = deck.section(from);\n    let other = || source.iter().rev().copied().find(|id| is_of(card, *id));\n    let held = if source.contains(&card.id) { card.id } else { other().unwrap_or(card.id) };\n    let removed = remove(deck, held, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };\n    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n",
         what: "a move that looks for the card before it checks the destination",
     },
     Mutant {
         lane: "deck-editor",
         file: EDITOR,
-        from: "    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i) == Some(&card.id)) else {\n        return not_present();\n    };\n    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }",
-        to: "    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i) == Some(&card.id)) else {\n        return not_present();\n    };",
+        from: "    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i).is_some_and(|id| is_of(card, *id)))\n    else {\n        return not_present();\n    };\n    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n",
+        to: "    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i).is_some_and(|id| is_of(card, *id)))\n    else {\n        return not_present();\n    };\n",
         what: "a move to a slot that checks the destination before the card",
     },
     Mutant {
@@ -357,14 +357,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-history",
         file: DEPENDENTS,
-        from: "c.steps.iter().any(|step| kotlin::lowercase(step).contains(name.as_str()))",
-        to: "c.steps.iter().any(|step| step.to_ascii_lowercase().contains(name.as_str()))",
+        from: "c.steps.iter().any(|step| says(&kotlin::lowercase(step), &name))",
+        to: "c.steps.iter().any(|step| says(&step.to_ascii_lowercase(), &name))",
         what: "a combo's steps lowered in ASCII alone",
     },
     Mutant {
         lane: "deck-history",
         file: DEPENDENTS,
-        from: "c.steps.iter().any(|step| kotlin::lowercase(step).contains(name.as_str()))",
+        from: "c.steps.iter().any(|step| says(&kotlin::lowercase(step), &name))",
         to: "c.steps.iter().any(|step| kotlin::lowercase(step) == name)",
         what: "a card found in a combo's step only as the whole step",
     },
@@ -604,8 +604,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-marks",
         file: GROUP_MARKS,
-        from: "        [only] => uppercase(&only[..2]),",
-        to: "        [only] => uppercase(&only[..1]),",
+        from: "        [only] => uppercase(signs(only, 2)),",
+        to: "        [only] => uppercase(signs(only, 1)),",
         what: "one word giving one letter",
     },
     Mutant {
@@ -663,5 +663,40 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        .filter(|word| !word.iter().all(|unit| kotlin::is_whitespace(*unit)))",
         to: "        .filter(|word| !word.is_empty())",
         what: "a word of only a tab kept",
+    },
+    Mutant {
+        lane: "deck-editor",
+        file: EDITOR,
+        from: "other().unwrap_or(card.id)",
+        to: "card.id",
+        what: "a card held as another printing refused a move",
+    },
+    Mutant {
+        lane: "deck-editor",
+        file: EDITOR,
+        from: "target.push(held);",
+        to: "target.push(card.id);",
+        what: "a moved card given its first artwork",
+    },
+    Mutant {
+        lane: "deck-history",
+        file: HISTORY,
+        from: "Step::Drawn => g.1 == out.1 && same(g.0, out.0),",
+        to: "Step::Drawn => false,",
+        what: "another artwork read as a card come and a card gone",
+    },
+    Mutant {
+        lane: "deck-history",
+        file: DEPENDENTS,
+        from: "!part(before.encode_utf16().last()) && !part(after.encode_utf16().next())",
+        to: "true",
+        what: "a card found inside another word",
+    },
+    Mutant {
+        lane: "deck-marks",
+        file: GROUP_MARKS,
+        from: "[0xD800..=0xDBFF, 0xDC00..=0xDFFF, ..] => 2,\n",
+        to: "",
+        what: "half an emoji for a group's mark",
     },
 ];

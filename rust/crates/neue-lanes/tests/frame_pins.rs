@@ -234,7 +234,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Words(\"No matches.\", quiet = true)",
             ".heightIn(max = 480.dp)",
             "if (first && i > 0) Space(height = NuGrid.line)",
-            ".cursorPointer(caption = if (row.group == \"Cards\") \"Add\" else \"Run\", showsWords = true)",
+            ".cursorPointer(caption = if (row.alt != null) \"Add\" else \"Run\", showsWords = true)",
         ],
     ),
     (
