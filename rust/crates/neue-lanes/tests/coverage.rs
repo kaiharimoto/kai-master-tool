@@ -2653,7 +2653,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check_copy",
         "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
     ),
-    ("store/lib.rs", "ROOM_ON", "Rust's own: homes.rs asks it of a full disk"),
     ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "let_go", "Rust's own, once what it lets go of is kept: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
@@ -2661,7 +2660,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
-    ("store/lib.rs", "ROOM_ON", "start::not_opened says it of a full disk, and neue-pages' way back too"),
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
         "store/lib.rs",

@@ -1220,7 +1220,7 @@ fn unkept_copy(root: Option<&neue_profile::DataRoot>, why: &Stops) -> String {
         (Stops::Damaged(_), Some(library)) => format!(
             "Your library could not be read, and nothing was changed. It is this file: {}\n\nOpen Neue once more first. If this comes back, \
              move the file somewhere else, with any beside it whose name begins the same. Do not delete it. Neue then opens with an \
-             empty library, and Settings \u{203a} Backups brings your newest backup back.",
+             empty library, and Settings \u{203a} Data & offline \u{203a} Backups & restore brings your newest backup back.",
             library.display()
         ),
         _ => why.to_string(),
@@ -1589,7 +1589,7 @@ mod tests {
         let root = neue_profile::DataRoot::open_taken_at(&folder).expect("the folder");
         let said = super::unkept_copy(Some(&root), &super::Stops::Damaged("made up".into()));
         assert!(said.contains(&folder.display().to_string()) && said.contains(neue_store::check::DATABASE), "{said}");
-        assert!(said.contains("Do not delete it") && said.contains("Settings \u{203a} Backups"), "{said}");
+        assert!(said.contains("Do not delete it") && said.contains("Backups & restore"), "{said}");
         let open = super::unkept_copy(Some(&root), &super::Stops::Open);
         assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
         // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
