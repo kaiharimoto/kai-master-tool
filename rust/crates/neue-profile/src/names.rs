@@ -2,18 +2,22 @@
 //! `README.md`, where a tablet's and Linux's have two: there a file can be asked for by a name it does not have, and be written over or
 //! removed by it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use crate::{DataRoot, Refusal};
 
-/// For one sync or one restore: each folder is listed once, and only where it matters.
+/// For one sync or one restore: each folder is listed once, and only where it matters, however many files of it are asked for.
 #[derive(Debug, Default)]
 pub struct Names {
     /// Whether every disk is taken for one that has one file for both: for a test.
     folds: bool,
     held: RefCell<HashMap<String, HashSet<String>>>,
+    /// The folders asked for by a spelling they do not have, each with the one it has: they hold files, and so stand in the way.
+    stand: RefCell<HashMap<String, String>>,
+    /// How many folders were listed.
+    listings: Cell<usize>,
 }
 
 impl Names {
@@ -34,6 +38,9 @@ impl Names {
         let mut folder = "";
         for end in ends {
             let (path, name) = (&relative[..end], relative[folder.len()..end].trim_start_matches('/'));
+            if self.stand.borrow().contains_key(path) {
+                return Ok(true);
+            }
             if !self.lists(root, folder, name)? {
                 let same = |held: &String| held.to_lowercase() == name.to_lowercase();
                 let there = if self.folds {
@@ -50,7 +57,11 @@ impl Names {
                     let own = self.find(folder, same).unwrap_or_else(|| name.to_string());
                     let own = if folder.is_empty() { own } else { format!("{folder}/{own}") };
                     let is_folder = fs::symlink_metadata(root.file_path(&own)?).is_ok_and(|at| at.is_dir());
-                    if end == relative.len() || !is_folder || !root.files(&own)?.is_empty() {
+                    if end == relative.len() || !is_folder {
+                        return Ok(true);
+                    }
+                    if self.files(root, &own)? {
+                        self.stand.borrow_mut().insert(path.to_string(), own);
                         return Ok(true);
                     }
                     if !clear {
@@ -60,6 +71,7 @@ impl Names {
                     let between = format!("{path}.renamed-{}.tmp", std::process::id());
                     root.rename(&own, &between).and_then(|()| root.rename(&between, path))?;
                     self.held.borrow_mut().clear();
+                    self.stand.borrow_mut().clear();
                 }
             }
             folder = path;
@@ -71,11 +83,41 @@ impl Names {
         if let Some(names) = self.held.borrow().get(folder) {
             return Ok(names.contains(name));
         }
-        let names: HashSet<String> =
-            if folder.is_empty() { root.top() } else { root.list(folder) }?.into_iter().collect();
+        let names: HashSet<String> = self.list(root, folder)?.into_iter().collect();
         let listed = names.contains(name);
         self.held.borrow_mut().insert(folder.to_string(), names);
         Ok(listed)
+    }
+
+    fn list(&self, root: &DataRoot, folder: &str) -> Result<Vec<String>, Refusal> {
+        self.listings.set(self.listings.get() + 1);
+        if folder.is_empty() { root.top() } else { root.list(folder) }
+    }
+
+    /// Whether `folder` has a file in it, at any depth, as [`DataRoot::files`] tells them: looked for no further than the first.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As they are written: case for case.
+    fn files(&self, root: &DataRoot, folder: &str) -> Result<bool, Refusal> {
+        let mut folders = vec![folder.to_string()];
+        while let Some(folder) = folders.pop() {
+            for name in self.list(root, &folder)? {
+                if name.starts_with('.') || name.contains(".writing-") {
+                    continue;
+                }
+                let child = format!("{folder}/{name}");
+                match fs::symlink_metadata(root.file_path(&child)?) {
+                    Ok(at) if at.is_dir() => folders.push(child),
+                    Ok(at) if at.is_file() && !name.ends_with(".tmp") => return Ok(true),
+                    _ => {}
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    /// How many folders were listed so far: what a test counts.
+    #[must_use]
+    pub fn listings(&self) -> usize {
+        self.listings.get()
     }
 
     fn find(&self, folder: &str, same: impl Fn(&String) -> bool) -> Option<String> {
@@ -101,5 +143,51 @@ impl Names {
         if let Some(names) = self.held.borrow_mut().get_mut(folder) {
             names.remove(name);
         }
+        // The folder it was in may be empty now.
+        let inside = |own: &str| relative.strip_prefix(own).is_some_and(|rest| rest.starts_with('/'));
+        self.stand.borrow_mut().retain(|_, own| !inside(own));
+    }
+}
+
+#[cfg(all(test, feature = "testing"))]
+mod tests {
+    use super::*;
+
+    /// A folder of many files renamed in its capitals alone elsewhere: each of its files is asked for by the new name while the old one
+    /// stands. The folder is looked at once, and again once one of its files is gone.
+    #[test]
+    fn a_folder_of_many_files_is_looked_at_once() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.create_dir("world/w/files/notes/deep").expect("made");
+        let files = |folder: &str| (0..300).map(|n| format!("world/w/files/{folder}/{n}.md")).collect::<Vec<_>>();
+        let old = files("notes");
+        for file in &old {
+            root.write(file, b"made up").expect("written");
+        }
+        let names = Names::new(true);
+        for _ in 0..3 {
+            for file in files("Notes") {
+                assert!(names.other(&root, &file, true).expect("asked"), "{file}");
+            }
+        }
+        assert!(names.listings() < 12, "{}", names.listings());
+        // One gone at a time: what stands is looked at again, and is in nobody's way with the last.
+        for (n, file) in old.iter().enumerate() {
+            assert!(!names.other(&root, file, false).expect("asked"), "it is here by its own name");
+            root.remove_file(file).expect("gone");
+            names.gone(file);
+            let now = names.other(&root, "world/w/files/Notes/0.md", false).expect("asked");
+            assert_eq!(now, n + 1 < old.len(), "{file}");
+        }
+        assert!(!names.other(&root, "world/w/files/Notes/0.md", true).expect("asked"));
+        assert_eq!(root.list("world/w/files").expect("listed"), ["Notes"]);
+        let before = names.listings();
+        for file in files("Notes") {
+            assert!(!names.other(&root, &file, true).expect("asked"), "{file}");
+            root.write(&file, b"made up").expect("written");
+            names.made(&file);
+        }
+        assert!(names.listings() - before < 6, "{}", names.listings() - before);
     }
 }
