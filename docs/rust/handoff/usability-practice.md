@@ -4,6 +4,11 @@
 (`ef8d825da`) with these documents, and R7.8f on top, since this session may push to this branch alone. To take the redesigns, join
 `51d58dfd9` itself: joining the tip does not bring them.
 
+**The event redesign is on this branch's tip again** (c7dce62bb and after), on the lead's base 56fc9b34a: `docs/usability/event-week.md` has its
+four strangers, before and after. It is Rust alone and a proposal, so `prep`'s and Format's recorded windows (`webs_shots`) differ there from
+Kotlin's on purpose. To take the faults without it: 28579993f, 983f88705, 042fb1b20 (B980 to B982), and B983 and B984 as the lead is told.
+Two worktrees that share one target folder take each other's builds for their own: touch every crate's `lib.rs` when going from one to the other.
+
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
 - **Done:** five strangers, one at a time: practising on 1.3.0, the redesigned test hand, preparing on 1.3.0, both redesigns
