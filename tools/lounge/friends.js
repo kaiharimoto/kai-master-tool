@@ -11,6 +11,8 @@
 const playwright = require('playwright');
 const readline = require('readline');
 const [url, faster, first] = [process.argv[2], +process.argv[3], +process.argv[4]];
+// In the page: it draws itself now. Kotlin's takes its first word away, ours hides it.
+const drawn = () => { const word = document.getElementById('loading'); return !word || word.hidden; };
 const wait = ms => new Promise(done => setTimeout(done, ms));
 const PASSCODE = 'made-up-night', MANY = 1000;
 const began = Date.now();
@@ -64,7 +66,7 @@ const stands = n => {
 const numbers = (of, into) => { for (const [n] of of.matchAll(/\d{9}/g)) if (+n >= first && +n < first + MANY) into.add(+n); };
 
 class Friend {
-  constructor(called) { Object.assign(this, { called, told: new Set(), asked: new Set(), shown: new Set(), sockets: [], reached: true, away: false, says: {}, wrong: [], refused: [], words: 0, log: [], texts: [] }); }
+  constructor(called) { Object.assign(this, { called, told: new Set(), asked: new Set(), shown: new Set(), sockets: [], reached: true, away: false, says: {}, wrong: [], refused: [], words: 0, log: [], texts: [], knocks: 0 }); }
 
   notes(what) { this.log.push(`${((Date.now() - began) / 1000).toFixed(1)}s ${what}`); }
 
@@ -80,7 +82,7 @@ class Friend {
     await this.page.keyboard.type(PASSCODE);
     await this.page.keyboard.press('Enter');
     // The cards come next, and are read; what is in the memory after that and before a duel is what every page has of a card.
-    await this.until(() => this.page.evaluate(() => document.getElementById('loading').hidden), 'was let in');
+    await this.until(() => this.page.evaluate(drawn), 'was let in');
     await wait(1500);
     await this.names(nick);
     await this.settles();
@@ -94,7 +96,8 @@ class Friend {
   // Told who they are, or why not.
   async settles() {
     await this.until(() => this.says.welcome || this.refused.length || this.away, 'was answered');
-    if (this.says.welcome && !this.base) this.base = (await this.looks()).found;
+    const has = this.says.welcome && !this.base && await this.looks();
+    if (has) this.base = has.found;
   }
 
   async opens() {
@@ -105,7 +108,7 @@ class Friend {
     await page.addInitScript(hurries, faster);
     await page.routeWebSocket(/\/ws$/, ws => this.reaches(ws));
     await page.goto(url);
-    await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 90000 });
+    await page.waitForFunction(drawn, null, { timeout: 90000 });
     await wait(500);
   }
 
@@ -118,11 +121,12 @@ class Friend {
     door.onMessage(text => { this.hears(String(text), socket); if (socket.open && !this.asleep) ws.send(text); });
     door.onClose(async (code, reason) => {
       this.notes(`the door closed: ${code} ${reason} (${socket.open})`);
+      if (code === 1008) this.knocks++;
       if (!socket.open) return;
       socket.open = false;
       this.sockets = this.sockets.filter(s => s !== socket);
       // A phone that sleeps is told of nothing.
-      if (this.asleep) this.owed = ws; else await ws.close({ code: 1000, reason }).catch(() => {});
+      if (this.asleep) this.owed = ws; else await ws.close({ code: code === 1008 ? 1008 : 1000, reason }).catch(() => {});
     });
     ws.onClose(async (code, reason) => {
       this.notes(`the page closed: ${code} ${reason} (${socket.open})`);
@@ -186,15 +190,29 @@ class Friend {
 
   // Said at the table as they would type it, into the page itself.
   async plays(line) {
+    await this.hasKeys();
     await this.page.keyboard.press('/');
-    await wait(60);
+    // Kotlin's box takes a moment to open, and what is typed before that is the table's keys.
+    await wait(this.kotlin ? 500 : 60);
     await this.page.keyboard.type(line);
     await this.page.keyboard.press('Enter');
-    await wait(60);
-    await this.page.keyboard.press('Escape');
+    await wait(this.kotlin ? 300 : 60);
+    if (!this.kotlin) await this.page.keyboard.press('Escape');
   }
 
-  async throws() { await this.page.keyboard.press('Shift+R'); }
+  // Kotlin's page has the keys only once it was pressed somewhere.
+  async hasKeys() {
+    this.kotlin = await this.page.evaluate(() => !window.Module);
+    if (!this.kotlin) return;
+    // Where the table has no zone: beside the banished cards, or a phone's own edge.
+    const { width, height } = this.page.viewportSize();
+    await (width > 1000 ? this.page.mouse.click(515, 424) : this.page.mouse.click(4, height / 2));
+  }
+
+  async throws() {
+    await this.hasKeys();
+    await this.page.keyboard.press('Shift+R');
+  }
 
   async cuts() {
     this.reached = false;
@@ -263,11 +281,20 @@ class Friend {
       await this.page.keyboard.type(PASSCODE);
       await this.page.keyboard.press('Enter');
     }
+    // Kotlin's page then asks for the name too, with the last one in its field.
+    for (const end = Date.now() + 6000; this.kotlin && Date.now() < end && !this.says.welcome;) await wait(50);
+    if (!this.says.welcome && this.kotlin) await this.page.keyboard.press('Enter');
     await this.until(() => this.says.welcome, 'was let in again');
     // Another page laid its cards out otherwise. Those it may have been told of since are counted as in the first one.
     await wait(300);
-    const now = (await this.looks()).found, before = this.base;
-    this.base = now.map((n, i) => (before && this.told.has(first + i) ? before[i] : n));
+    const has = await this.looks(), before = this.base;
+    if (has) this.base = has.found.map((n, i) => (before && this.told.has(first + i) ? before[i] : n));
+  }
+
+  // The passcode given in the page that asks for it, which was never left.
+  async gives() {
+    await this.page.keyboard.type(PASSCODE);
+    await this.page.keyboard.press('Enter');
   }
 
   async renames(nick) {
@@ -315,7 +342,7 @@ class Friend {
   tells() {
     const { welcome, state, seated, siding, talk } = this.says, v = this.view;
     const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp), opening: v.opening || null, conceded: v.conceded ?? null };
-    return { log: this.log, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
+    return { log: this.log, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
       told: [...this.told], asked: [...this.asked], shown: [...this.shown], siding: siding || null, talk: talk || null, peeks: this.peeks(), decks: (this.says['deck-list'] || {}).decks || [] };
   }
 }
