@@ -705,7 +705,7 @@ fn an_agent_of_ais_own_code_starts_as_its_recipe_says() {
         };
         let path = format!("ai/{}", code_package::version("made-up", name, 1));
         room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
-        room.root.write(&path, code_package::write(&p).as_bytes()).expect("kept");
+        room.root.write(&path, code_package::write(&p).expect("it writes").as_bytes()).expect("kept");
         manifest.in_use.0.push((name.into(), 1));
     }
     let path = format!("ai/{}", code_package::manifest("made-up"));

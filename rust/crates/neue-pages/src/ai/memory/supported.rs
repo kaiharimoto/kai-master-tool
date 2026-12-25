@@ -29,7 +29,7 @@ fn judged(app: &App, deck: &str) -> Result<Vec<Hypothesis>, String> {
     let Some(prep) = app.held::<Prep>().filter(|_| !stored.is_empty()) else { return Ok(stored) };
     let next = hypotheses::judge(&stored, &prep.read_ledger(app, Some(deck), None).all, deck, now());
     if next != stored {
-        to_disk(root, &path, &hypotheses::write(&next))?;
+        to_disk(root, &path, &hypotheses::write(&next)?)?;
     }
     Ok(next)
 }
@@ -65,7 +65,7 @@ pub(super) fn add(app: &App, deck: &str, id: &str) -> Result<String, String> {
     records.push(promotion::record(play, of, now()));
     to_disk(root, &checks, &brain_checks::write(&records))?;
     of.promoted.clone_from(&play.id);
-    to_disk(root, &hypotheses::path(deck), &hypotheses::write(&all))?;
+    to_disk(root, &hypotheses::path(deck), &hypotheses::write(&all)?)?;
     Ok(format!("Added to the playbook as {}, measured by your games since {id} was registered.", play.id))
 }
 

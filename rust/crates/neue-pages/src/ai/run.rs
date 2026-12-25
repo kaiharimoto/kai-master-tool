@@ -199,6 +199,11 @@ pub trait Run {
         None
     }
 
+    /// Why a conversation could not be saved, said once; none while they are.
+    fn unkept(&mut self) -> Option<String> {
+        None
+    }
+
     /// A conversation not under way kept as it is now, after any save of it already on its way. Whether whoever runs keeps them.
     fn keeps(&self, _: &AiSession) -> bool {
         false

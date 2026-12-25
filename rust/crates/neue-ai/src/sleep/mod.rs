@@ -185,7 +185,7 @@ impl Sleep {
     }
 
     fn keep(&self, r: &SleepRecord) -> Result<(), String> {
-        self.0.files.write(&sleep::record_path(&r.deck, r.n), Some(&sleep::write_record(r)))
+        self.0.files.write(&sleep::record_path(&r.deck, r.n), Some(&sleep::write_record(r)?))
     }
 
     /// `sleepLight(deck)`: a light sleep, by code alone, kept as its record: the changeset waits for the person.
@@ -251,7 +251,7 @@ impl Sleep {
             o.status = if keep { KEPT } else { UNDONE }.to_string();
             o.refused = String::new();
         }
-        files.write(&sleep::record_path(deck, n), Some(&sleep::write_record(&record)))?;
+        files.write(&sleep::record_path(deck, n), Some(&sleep::write_record(&record)?))?;
         Ok(record)
     }
 
@@ -273,10 +273,10 @@ impl Sleep {
             self.0.home.save(&after.book)?;
         }
         if after.marks != before.marks {
-            files.write(&sleep::marks_path(deck), Some(&sleep::write_marks(&after.marks)))?;
+            files.write(&sleep::marks_path(deck), Some(&sleep::write_marks(&after.marks)?))?;
         }
         if after.archive != before.archive {
-            files.write(&sleep::archive_path(deck), Some(&sleep::write_archive(&after.archive)))?;
+            files.write(&sleep::archive_path(deck), Some(&sleep::write_archive(&after.archive)?))?;
         }
         if after.checks != before.checks {
             files.write(&brain_checks::path(deck), Some(&brain_checks::write(&after.checks)))?;

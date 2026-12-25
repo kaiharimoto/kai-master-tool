@@ -48,26 +48,12 @@ const NO_PAIR: &[(&str, &str)] = &[
 ];
 
 /// What is found of a reader and known: the reader, what is wrong, what stands in the text, and why.
-const KNOWN: &[(&str, &str, &str, &str)] = &[
-    (
-        "",
-        "CANNOT BE WRITTEN",
-        "",
-        "a number past the largest there is, or `NaN`: Kotlin's reads it and cannot write it either",
-    ),
-    (
-        "duel/effects/goldfish/goldfish_result.rs",
-        "DOES NOT READ ITS OWN",
-        "",
-        "the same number, and nothing written in its place",
-    ),
-    (
-        "siding/deck_siding.rs",
-        "READS AS ANOTHER",
-        "sidingPatterns",
-        "the old tool's plans come back where every plan was taken out",
-    ),
-];
+const KNOWN: &[(&str, &str, &str, &str)] = &[(
+    "",
+    "CANNOT BE WRITTEN",
+    "",
+    "a number past the largest there is, or `NaN`: Kotlin's reads it and cannot write it either",
+)];
 
 /// Readers whose own words may read as another thing once, and then stand: nothing in them was made by the app.
 const SETTLES: &[(&str, &str)] = &[
@@ -109,7 +95,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::brain::insight::hypotheses::read(Some(t));
-            Some(Ok(ai::brain::insight::hypotheses::write(&v)))
+            Some(ai::brain::insight::hypotheses::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -119,7 +105,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::brain::sleep::sleep::read_archive(Some(t))?;
-            Some(Ok(ai::brain::sleep::sleep::write_archive(&v)))
+            Some(ai::brain::sleep::sleep::write_archive(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -129,7 +115,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::brain::sleep::sleep::read_marks(Some(t))?;
-            Some(Ok(ai::brain::sleep::sleep::write_marks(&v)))
+            Some(ai::brain::sleep::sleep::write_marks(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -139,7 +125,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::brain::sleep::sleep::read_record(Some(t))?;
-            Some(Ok(ai::brain::sleep::sleep::write_record(&v)))
+            Some(ai::brain::sleep::sleep::write_record(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -159,7 +145,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::code::code_package::read(Some(t))?;
-            Some(Ok(ai::code::code_package::write(&v)))
+            Some(ai::code::code_package::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -189,7 +175,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::code::code_tools::read_admitted(Some(t));
-            Some(Ok(ai::code::code_tools::write_admitted(&v)))
+            Some(ai::code::code_tools::write_admitted(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -391,7 +377,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = ai::predict::predictions::read_or_none(Some(t))?;
-            Some(Ok(ai::predict::predictions::write(&v)))
+            Some(ai::predict::predictions::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -713,7 +699,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = duel::coach::review::decode(t)?;
-            Some(Ok(duel::coach::review::encode(&v)))
+            Some(duel::coach::review::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -768,7 +754,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = duel::effects::goldfish::goldfish_result::GoldfishDoc::read(t)?;
-            Some(Ok(v.encode()))
+            Some(v.encode().map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -778,7 +764,7 @@ const READERS: &[Reader] = &[
         keeps: &["/target/all/*", "/target/all/*/where"],
         again: |t| {
             let v = duel::effects::goldfish::goldfish_result::GoldfishResult::decode(t)?;
-            Some(Ok(v.encode()))
+            Some(v.encode().map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -788,7 +774,7 @@ const READERS: &[Reader] = &[
         keeps: &["/all/*/where"],
         again: |t| {
             let v = duel::effects::goldfish::goldfish_result::decode_target(t)?;
-            Some(Ok(duel::effects::goldfish::goldfish_result::encode_target(&v)))
+            Some(duel::effects::goldfish::goldfish_result::encode_target(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -928,7 +914,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = duel::matches::series::series_compare::decode(t)?;
-            Some(Ok(duel::matches::series::series_compare::encode(&v)))
+            Some(duel::matches::series::series_compare::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -978,7 +964,7 @@ const READERS: &[Reader] = &[
         keeps: &[],
         again: |t| {
             let v = duel::search::search_version::decode(t)?;
-            Some(Ok(duel::search::search_version::encode(&v)))
+            Some(duel::search::search_version::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -1456,7 +1442,7 @@ fn keeps(reader: &Reader, good: &[String]) -> BTreeSet<String> {
 /// What is read and written again is the same thing when it is read, and a field nobody knows is kept where it always was.
 #[test]
 fn what_is_read_and_written_reads_as_the_same() {
-    watch();
+    let _alone = watch();
     // One that writes another thing each time, and one that ends, are both found.
     let grows = Reader { name: "a b", lanes: &[], samples: &[], keeps: &[], again: |t| Some(Ok(format!("{t}+"))) };
     let ends = Reader { again: |_| panic!("made to end"), ..grows };
@@ -1550,7 +1536,7 @@ fn every_reader_that_writes_is_here() {
 #[test]
 #[ignore = "it is long: CI runs it, and whoever has the time"]
 fn again_for_long() {
-    watch();
+    let _alone = watch();
     let mut found = Found::new();
     for reader in READERS {
         found.extend(asked(reader, &good(reader), hurt::seed(), hurt::cases(2_000)));
@@ -1563,7 +1549,7 @@ fn again_for_long() {
 #[test]
 #[ignore = "by hand: it says what to write in the table"]
 fn which_lanes() {
-    watch();
+    let _alone = watch();
     let dir = committed_dir();
     let manifest = read_manifest(&dir).expect("the fixtures' list");
     let all: Vec<(&String, BTreeSet<String>)> = manifest.lanes.keys().map(|lane| (lane, documents(lane))).collect();

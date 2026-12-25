@@ -316,7 +316,7 @@ fn looked_into(app: &mut App, name: &str, deck: &str, items: &[BrainItem], i: &O
             Ok(next) => next,
             Err(why) => return Ok(Answer::fail(format!("Not registered: {why}"))),
         };
-        files::write(app, &path, &hypotheses::write(&next))?;
+        files::write(app, &path, &hypotheses::write(&next)?)?;
         let h = next.last().expect("the one just registered");
         let said = format!(
             "Registered {}, fixed now: {}. It spends {} of the deck's 5 %, and only games logged from now count.",
@@ -327,7 +327,7 @@ fn looked_into(app: &mut App, name: &str, deck: &str, items: &[BrainItem], i: &O
         return Ok(Answer::ok(said, format!("Registered {}", h.id)));
     }
     if !judged.is_empty() {
-        files::write(app, &path, &hypotheses::write(&judged))?;
+        files::write(app, &path, &hypotheses::write(&judged)?)?;
     }
     let mut lines = vec!["Patterns the app found by counting (to look into; not checks):".to_string()];
     if candidates.is_empty() {

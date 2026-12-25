@@ -247,7 +247,8 @@ fn filed(store: &Store, job: Job) -> Filed {
     if next == was {
         return Filed { did: Some(does), ..as_it_is(if none { Kept::None } else { Kept::Read(was) }) };
     }
-    match store.write(&path, &next.encode()) {
+    let written = next.encode().map_err(String::from).and_then(|text| store.write(&path, &text));
+    match written {
         Ok(()) => Filed { did: Some(does), ..as_it_is(Kept::Read(next)) },
         Err(why) => {
             let problem = Some(format!("It could not be kept: {why}"));
