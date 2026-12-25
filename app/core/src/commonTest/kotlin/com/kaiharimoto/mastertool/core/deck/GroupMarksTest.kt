@@ -77,4 +77,12 @@ class GroupMarksTest {
         assertTrue(marks.values.all { it.length in 1..2 })
         assertTrue(marks.values.all { mark -> mark.all { it.isLetterOrDigit() } })
     }
+
+    /** B8: past 37 of one initial the search for a free mark never ended. */
+    @Test
+    fun moreGroupsThanAnInitialHasMarksForAreStillToldApart() {
+        val marks = GroupMarks.marksFor(List(200) { "g$it" to "Marsh" })
+        assertEquals(200, marks.values.toSet().size)
+        assertTrue(marks.values.all { it.length == 2 })
+    }
 }

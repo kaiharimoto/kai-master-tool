@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
+import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.sync.Sha256
@@ -82,6 +83,8 @@ class LoungeHost(
     private val ai: () -> LoungeAiPlayers? = { null },
     /** kai's rules for a legal deck (the builder's), or null when nothing is checked. */
     private val legality: () -> LoungeLegality? = { null },
+    /** A printing as its card, for the print of the deck a duel was played with: the same deck as at kai's own table (B106). */
+    private val cards: () -> ((CardId) -> Card?)? = { null },
 ) {
     private val scope = Background.scope("the Lounge's door", Dispatchers.Main)
     private val random = SecureRandom()
@@ -447,7 +450,7 @@ class LoungeHost(
     private fun noteEnded(roomId: String, moveOn: Boolean = true) {
         val g = tables[roomId]?.game ?: return
         if (g.header.id in recorded) return
-        val r = DuelResults.of(g, now())?.copy(kind = DuelResult.LOUNGE) ?: return
+        val r = DuelResults.of(g, now(), cards = cards())?.copy(kind = DuelResult.LOUNGE) ?: return
         recorded += g.header.id
         runCatching { record(r) }
         if (moveOn) gameOver(roomId, g, r.winner)

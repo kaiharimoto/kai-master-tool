@@ -98,7 +98,25 @@ fn first_free(name: &str, index: usize, taken: &[Vec<u16>]) -> Vec<u16> {
             return candidate;
         }
     }
-    base
+    // The initial has no more to give: a counter alone, two characters wide while it can be (B8).
+    let mut n = 0_usize;
+    loop {
+        let candidate = counted(n);
+        if !taken.contains(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// `n` in base 36, upper case, two characters wide at least.
+fn counted(mut n: usize) -> Vec<u16> {
+    let mut out = Vec::new();
+    while n > 0 || out.len() < 2 {
+        out.insert(0, suffix(n));
+        n /= 36;
+    }
+    out
 }
 
 /// `mark`: one group's mark, before collisions are resolved. `Non-engine` is `NE`, `Starter` is `ST`.

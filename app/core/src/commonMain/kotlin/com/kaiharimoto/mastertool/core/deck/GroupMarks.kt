@@ -63,7 +63,9 @@ object GroupMarks {
 
         val initial = base.first()
         // Base 36 so the counter is always one character: G1 … G9, GA, GB.
-        yieldAll(generateSequence(index + 1) { it + 1 }.map { "$initial${it.toString(36).uppercase().last()}" })
+        yieldAll(generateSequence(index + 1) { it + 1 }.take(36).map { "$initial${it.toString(36).uppercase().last()}" })
+        // The initial has no more to give: a counter alone, two characters wide while it can be (B8).
+        yieldAll(generateSequence(0) { it + 1 }.map { it.toString(36).uppercase().padStart(2, '0') })
     }
 
     /**

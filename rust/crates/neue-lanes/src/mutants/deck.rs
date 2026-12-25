@@ -639,6 +639,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-marks",
         file: GROUP_MARKS,
+        from: "    while n > 0 || out.len() < 2 {",
+        to: "    while n > 0 || out.is_empty() {",
+        what: "a mark one letter wide once an initial has no more to give",
+    },
+    Mutant {
+        lane: "deck-marks",
+        file: GROUP_MARKS,
         from: "        taken.push(unique);",
         to: "        taken.push(shown.encode_utf16().collect());",
         what: "the marks taken compared as shown, so halves of two emoji collide",

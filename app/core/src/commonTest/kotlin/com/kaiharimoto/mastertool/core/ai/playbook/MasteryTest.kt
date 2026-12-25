@@ -64,6 +64,8 @@ class MasteryTest {
     fun twoEntriesForOneThingBecomeOneWithEverySource() {
         var b = PlaybookEdits.add(Playbook("d1"), listOf(aluber), now = 1).book
         b = PlaybookEdits.add(b, listOf(aluber.copy(title = "Aluber line (replays)", sources = listOf(Source("replay 3")), body = "Seen twice.")), now = 2).book
+        // Itself with a space before its id is itself, and stays (B6).
+        assertEquals(b, PlaybookEdits.merge(b, "line-1", listOf(" line-1", "LINE-1 "), now = 3).book)
         val merged = PlaybookEdits.merge(b, "line-1", listOf("line-2"), now = 3)
         assertEquals(1, merged.book.size)
         assertEquals(setOf("ch. 4 §2", "replay 3"), merged.book.entry("line-1")!!.sources.map { it.ref }.toSet())

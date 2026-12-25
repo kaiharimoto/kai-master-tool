@@ -18,6 +18,13 @@ const API: &str = "crates/neue-core/src/world/world_api.rs";
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-hands",
+        file: HANDS,
+        from: "![\"out\", \"in\"].contains(key)",
+        to: "![\"in\"].contains(key)",
+        what: "a siding read first as a change to the deck",
+    },
+    Mutant {
+        lane: "world-hands",
         file: INSTR,
         from: ".filter(|n| far(n) <= 3)",
         to: ".filter(|n| far(n) <= 30)",

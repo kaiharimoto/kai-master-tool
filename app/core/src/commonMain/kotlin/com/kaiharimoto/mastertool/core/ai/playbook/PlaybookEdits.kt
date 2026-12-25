@@ -131,7 +131,8 @@ object PlaybookEdits {
      */
     fun merge(book: Playbook, keep: String, fold: List<String>, now: Long): Outcome {
         val k = book.entry(keep) ?: return Outcome(book, listOf("No entry $keep."), emptyList())
-        val others = fold.filter { !it.equals(keep, ignoreCase = true) }.map { book.entry(it) ?: return Outcome(book, listOf("No entry $it."), emptyList()) }
+        // Told apart as the entries they are, never by how their ids were written: " line-7" is line-7 (B6).
+        val others = fold.map { book.entry(it) ?: return Outcome(book, listOf("No entry $it."), emptyList()) }.filter { it.id != k.id }
         if (others.isEmpty()) return Outcome(book, listOf("Name the entries to fold into $keep."), emptyList())
         others.firstOrNull { it.kind != k.kind }?.let { o ->
             return Outcome(book, listOf("${o.id} is a ${o.kind.word} and ${k.id} a ${k.kind.word}: only entries of one kind are folded together. Link them in their words instead."), emptyList())

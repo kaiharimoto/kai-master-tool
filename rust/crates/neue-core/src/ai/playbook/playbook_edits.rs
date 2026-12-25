@@ -224,8 +224,10 @@ fn by_ref(list: impl IntoIterator<Item = Source>) -> Vec<Source> {
 pub fn merge(book: &Playbook, keep: &str, fold: &[String], now: i64) -> Outcome {
     let Some(k) = book.entry(keep) else { return Outcome::refused(book, format!("No entry {keep}.")) };
     let mut others: Vec<&Play> = Vec::new();
-    for id in fold.iter().filter(|id| !kotlin::equals_ignore_case(id, keep)) {
+    for id in fold {
         match book.entry(id) {
+            // Told apart as the entries they are, never by how their ids were written: " line-7" is line-7 (B6).
+            Some(play) if play.id == k.id => {}
             Some(play) => others.push(play),
             None => return Outcome::refused(book, format!("No entry {id}.")),
         }

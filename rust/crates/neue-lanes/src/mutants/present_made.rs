@@ -890,6 +890,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-writer",
         file: WRITER,
+        from: ".filter(|n| n.is_finite())",
+        to: "",
+        what: "a size that is no number kept",
+    },
+    Mutant {
+        lane: "present-writer",
+        file: WRITER,
         from: "out.touched = step.about.or(out.touched);",
         to: "out.touched = step.about;",
         what: "the slide last touched forgotten by an operation about none",

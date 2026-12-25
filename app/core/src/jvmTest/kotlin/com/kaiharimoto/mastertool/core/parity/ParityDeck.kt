@@ -708,6 +708,8 @@ internal object ParityDeck {
     private val markLists: List<List<Pair<String, String>>> = listOf(
         listOf("Engine", "Extender", "Starter", "Brick", "Breaker", "Handtrap", "Non-engine", "Outs").mapIndexed { i, n -> "g$i" to n },
         List(12) { "g$it" to "G" },
+        // More than one initial has marks for (B8).
+        List(80) { "m$it" to "Marsh" }, List(40) { "g$it" to "" },
         List(5) { "b$it" to "Brick" },
         listOf("g1" to "\ud83d\udd25 Engine", "g2" to "\ud83c\udfaf Engine", "g3" to "\ud83d\udd25 Extra"),
         listOf("g1" to "\u00df", "g2" to "\u00df", "g3" to "\u00dfx", "g4" to "SS"),

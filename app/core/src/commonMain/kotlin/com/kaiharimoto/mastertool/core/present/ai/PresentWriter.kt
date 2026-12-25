@@ -213,7 +213,10 @@ object PresentWriter {
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString || it.contentOrNull != null }?.contentOrNull
     private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
     private fun JsonObject.bool(key: String): Boolean? = (this[key] as? JsonPrimitive)?.booleanOrNull
-    private fun JsonObject.float(key: String): Float? = (this[key] as? JsonPrimitive)?.floatOrNull
+    private fun JsonObject.float(key: String): Float? = this[key]?.let(::number)
+
+    /** A number that can be kept: "NaN" and one past every float read as none, or the presentation could never be saved again (B7). */
+    private fun number(e: JsonElement): Float? = (e as? JsonPrimitive)?.floatOrNull?.takeIf { it.isFinite() }
 
     fun styleOf(s: String): String? = when (s.lowercase().replace("-", "_").replace(" ", "_")) {
         "spotlight" -> Presentation.STYLE_SPOTLIGHT
@@ -373,7 +376,7 @@ object PresentWriter {
         val easy = setOf("text", "cards", "box", "color", "size", "bold", "align", "fill", "font", "italic")
         val raw = JsonObject(o.filterKeys { it !in easy })
         // The geometry given, by the box or by its own keys: numbers past 1 are canvas units (1.0.73).
-        val given = (o["box"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.floatOrNull }.orEmpty() +
+        val given = (o["box"] as? JsonArray)?.mapNotNull(::number).orEmpty() +
             listOf("x", "y", "w", "h").mapNotNull { k -> o.float(k) }
         val canvasNumbers = given.any { kotlin.math.abs(it) > 1.01f }
         // Canvas units over a stage-anchored placeholder: the placeholder turned into canvas units first, so
@@ -389,7 +392,7 @@ object PresentWriter {
         if (base == null && e.type.uppercase() !in Element.TYPES) fail("type is one of ${Element.TYPES.joinToString()}")
         e = e.copy(type = e.type.uppercase(), id = base?.id ?: e.id)
         (o["box"] as? JsonArray)?.let { b ->
-            val v = b.mapNotNull { (it as? JsonPrimitive)?.floatOrNull }
+            val v = b.mapNotNull(::number)
             if (v.size == 4) e = e.copy(x = v[0], y = v[1], w = v[2], h = v[3])
         }
         o.str("text")?.let { t ->

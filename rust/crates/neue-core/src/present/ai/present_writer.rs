@@ -420,10 +420,10 @@ fn flag(o: &Object, key: &str) -> Option<bool> {
     }
 }
 
-/// `floatOrNull`: a number quoted or not, one that is not finite too.
+/// `number`: a number quoted or not; none for "NaN" or one past every float, or the presentation could never be saved again (B7).
 fn number(e: &Json) -> Option<f32> {
     match e {
-        Json::Primitive { content, .. } => kotlin::to_float_or_null(content),
+        Json::Primitive { content, .. } => kotlin::to_float_or_null(content).filter(|n| n.is_finite()),
         _ => None,
     }
 }
