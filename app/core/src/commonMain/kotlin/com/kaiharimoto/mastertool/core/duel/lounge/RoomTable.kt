@@ -50,10 +50,12 @@ data class RoomTable(
     data class Made(val table: RoomTable, val refused: String? = null)
 
     /** [seat]'s intent made on the table, if it can be: its refs resolved against its own view first. */
-    fun intent(seat: Int, w: Wire.Intent, at: Long, by: Provenance): Made {
+    fun intent(seat: Int, w: Wire.Intent, at: Long, by: Provenance, catalog: DuelCatalog? = null): Made {
         val (resolved, why) = DuelHost.resolve(game.state, seat, secret, w.actions)
         if (resolved == null) return Made(this, why ?: "No")
-        val r = DuelHost.act(game, seat, resolved, windows, w.force, at, by = by.copy(net = true))
+        DuelHost.late(game, seat, resolved, w.seen)?.let { return Made(this, it) }
+        val moves = catalog?.let { DuelHost.settle(game.state, seat, resolved, it) } ?: resolved
+        val r = DuelHost.act(game, seat, moves, windows, w.force, at, by = by.copy(net = true))
         if (!r.ok) return Made(this, r.problem ?: "No")
         // A move made after asking to take one back: the ask is over.
         val asked = takeBackFrom.takeUnless { it == seat && resolved.any { a -> !a.social } }

@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.duel
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.catalog
 import com.kaiharimoto.mastertool.core.duel.DuelFixtures.header
+import com.kaiharimoto.mastertool.core.duel.net.Asked
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
@@ -68,6 +69,27 @@ class DuelNetTest {
     }
 
     @Test
+    fun aTableIsDrawnWithTwoSeatsAndAsMuchOnItAsADuelHas() {
+        val view = DuelView.of(DuelGame.start(header()).state, 1, secret)
+        fun decks(vararg sizes: Int) = view.copy(seats = view.seats.mapIndexed { i, s -> s.copy(deck = sizes[i]) })
+        listOf(view, decks(0, 0), decks(1_000, 1_000), decks(1_700, 300)).forEach { assertNull(DuelMirror.refusal(it)) }
+        val card = view.seats[1].hand.first()
+        val many = List(2_300) { card }
+        fun seat(of: (SeatView) -> SeatView) = view.copy(seats = listOf(of(view.seats[0]), view.seats[1]))
+        val piled = generateSequence(card) { it.copy(under = List(6) { _ -> it }) }.elementAt(5)
+        listOf(
+            decks(-1, 40), decks(1_201, 1_000), decks(Int.MAX_VALUE, Int.MAX_VALUE),
+            view.copy(seats = emptyList()), view.copy(seats = view.seats.take(1)), view.copy(seats = view.seats + view.seats[0]),
+            seat { it.copy(hand = many) }, seat { it.copy(extra = many) }, seat { it.copy(gy = many) }, seat { it.copy(banished = many) },
+            seat { it.copy(monsters = many) }, seat { it.copy(spells = List(2_300) { null }) }, seat { it.copy(field = piled) },
+            seat { it.copy(field = card.copy(counters = (1..2_300).associateBy { n -> "$n" })) },
+            seat { it.copy(deck = 1, deckKnown = mapOf(0 to card, 1 to card)) }, seat { it.copy(deckKnown = mapOf(0 to piled)) },
+            view.copy(emz = many), view.copy(resolved = List(2_300) { 1 }), view.copy(arrows = listOf(Arrow(0, to = List(2_300) { 1 }))),
+            view.copy(chain = listOf(ChainLink(0, targets = List(2_300) { 1 }))),
+        ).forEachIndexed { i, v -> assertEquals("The host sent a table that cannot be drawn.", DuelMirror.refusal(v), "$i") }
+    }
+
+    @Test
     fun theHostTurnsRefsBackIntoCardsAndRefusesWhatWasNeverShown() {
         var g = DuelGame.start(header())
         val hostHand = g.state.seats[0].hand
@@ -112,5 +134,61 @@ class DuelNetTest {
         assertFalse(Windows.opens(summon, Windows.ACTIVATIONS))
         assertTrue(Windows.opens(summon, Windows.SUMMONS))
         assertFalse(Windows.opens(listOf(DuelAction.Chat(0, "hi")), Windows.ALWAYS))
+    }
+
+    /** Over a slow line a Pass answers only a window its player saw, and a link goes once when both resolve it. */
+    @Test
+    fun aMoveMadeForATableThatMovedOnIsNotMadeAtThisOne() {
+        val windows = mapOf(0 to Windows.ACTIVATIONS, 1 to Windows.ACTIVATIONS)
+        fun DuelGame.does(seat: Int, a: DuelAction, force: Boolean = false) = DuelHost.act(this, seat, listOf(a), windows, force).also { assertTrue(it.ok, it.problem) }.game
+        val one = DuelGame.start(header()).let { g -> g.does(0, DuelAction.ChainAdd(0, g.state.seats[0].hand[0])) }
+        val pass = listOf(DuelAction.Answer(1, false))
+        assertNull(DuelHost.late(one, 1, pass, one.cursor))
+        val two = one.does(0, DuelAction.ChainAdd(0, one.state.seats[0].hand[1]), force = true)
+        assertEquals(DuelHost.MOVED_ON, DuelHost.late(two, 1, pass, one.cursor))
+        assertNull(DuelHost.late(two, 1, pass, two.cursor))
+        // An app that does not say is asked nothing more than before.
+        assertNull(DuelHost.late(two, 1, pass, null))
+        val resolved = two.does(0, DuelAction.ChainResolve, force = true)
+        assertEquals(DuelHost.MOVED_ON, DuelHost.late(resolved, 1, listOf(DuelAction.ChainResolve), two.cursor))
+        // Words between change no chain.
+        val said = resolved.does(0, DuelAction.Chat(0, "a word"))
+        assertNull(DuelHost.late(said, 1, listOf(DuelAction.ChainResolve), resolved.cursor))
+        assertNull(DuelHost.late(said, 1, listOf(DuelAction.Draw(1)), one.cursor), "a draw is a draw whenever it comes")
+    }
+
+    /** A move refused is answered, whatever table is sent after it: the same may be asked again. */
+    @Test
+    fun aMoveThatWasRefusedMayBeAskedAgain() {
+        val draw = listOf(DuelAction.Draw(1))
+        fun table(heard: Int?) = DuelHost.update(DuelGame.start(header()), 1, 0, secret, catalog).copy(heard = heard)
+        val asked = Asked()
+        asked.hears(table(0))
+        assertNotNull(asked.intent(draw, force = false))
+        assertNull(asked.intent(draw, force = false), "it is on its way")
+        asked.hears(Wire.Refused(1, "A moment: Ai is moving"))
+        asked.hears(table(0))
+        assertEquals(2, asked.intent(draw, force = false)?.seq)
+        // A host that does not say what it heard is asked as often as the key is pressed.
+        asked.hears(table(null))
+        assertNotNull(asked.intent(draw, force = false))
+        assertNotNull(asked.intent(draw, force = false))
+    }
+
+    /** What a guest asks of a card of its own Deck that the table would refuse stays as it was asked, whatever the card is. */
+    @Test
+    fun aCardOfOnesDeckIsPutWhereItBelongsOnlyWhereTheMoveWouldStand() {
+        val taken = Place.Zone(0, ZoneKind.MONSTER, 2)
+        val s = DuelFixtures.ok(DuelFixtures.bare(), DuelAction.Move(DuelFixtures.uid(0, 9), taken, CardPosition.FACE_DOWN_DEF, "set"))
+        val deck = s.seats[0].deck.groupBy { DuelVerbs.kindOf(s.cards.getValue(it), catalog) == CardKind.MONSTER }
+        for (uid in listOf(deck.getValue(true).first(), deck.getValue(false).first())) {
+            for (to in listOf(taken, taken.copy(index = 9))) {
+                val asked = listOf(DuelAction.Move(uid, to, CardPosition.FACE_DOWN_DEF, "set"))
+                assertEquals(asked, DuelHost.settle(s, 0, asked, catalog))
+            }
+        }
+        val free = listOf(DuelAction.Move(deck.getValue(false).first(), taken.copy(index = 3), CardPosition.FACE_DOWN_DEF, "set"))
+        val put = DuelHost.settle(s, 0, free, catalog).single() as DuelAction.Move
+        assertEquals(ZoneKind.SPELL, (put.to as Place.Zone).kind)
     }
 }

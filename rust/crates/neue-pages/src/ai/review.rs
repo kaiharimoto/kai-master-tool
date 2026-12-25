@@ -230,6 +230,13 @@ struct Review {
     _waits: Waits,
 }
 
+/// What `change` says of one memory file taken back, entry by entry.
+pub(super) fn take_back(app: &mut App, change: &MemoryChange) -> Result<(), String> {
+    let root = app.folder.clone().ok_or("there is no folder to keep it in")?;
+    let now = on_disk(&root, &change.path)?;
+    Review::put_back(app, &change.path, memory_review::revert(now.as_deref(), change).as_deref())
+}
+
 impl Review {
     fn called<'a>(&'a self, path: &'a str) -> &'a str {
         self.names.get(path).map_or(path, String::as_str)

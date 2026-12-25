@@ -178,7 +178,7 @@ fun NeueEffects(h: NeueHolders) {
             h.prep.load()
             // A .ydkw opened through a deck's Import (or handed over by another app) is a web: to Format with it.
             state.onWebFile = { text ->
-                h.webs.open(text) { made ->
+                h.webs.open(text, refused = { neue.note = Note(it) }) { made ->
                     if (made != null) {
                         neue.go(Page.FORMAT)
                         neue.note = Note("Opened “${made.name}”: ${made.entries.size} decks")

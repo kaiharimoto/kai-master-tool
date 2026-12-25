@@ -35,7 +35,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{cuts, effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -125,6 +125,8 @@ pub struct App {
     pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
+    /// Whether a phone or a tablet has a keyboard on it now (`NeueState.hardwareKeyboard`): the window says so.
+    pub keyboard: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
@@ -210,6 +212,8 @@ pub struct App {
     going: Option<(PageId, Option<String>)>,
     /// The desk's actions asked for from a menu, a dialog or the palette, in order.
     doing: Vec<DeskAction>,
+    /// What a field's own menu asks of it: the letter that does it with Ctrl.
+    pub(super) editing: Option<&'static str>,
     /// The page on show, as the window last turned to it.
     pub(super) on: PageId,
 }
@@ -294,6 +298,7 @@ impl App {
             holding: Holding::default(),
             guest: false,
             android: false,
+            keyboard: false,
             device: "This computer".into(),
             zone: |_| 0,
             unmetered: || true,
@@ -333,6 +338,7 @@ impl App {
             out: HashSet::new(),
             going: None,
             doing: Vec::new(),
+            editing: None,
             on: PageId::Builder,
         }
     }
@@ -514,6 +520,7 @@ impl App {
             return false;
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
+        cuts::follow(self);
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);

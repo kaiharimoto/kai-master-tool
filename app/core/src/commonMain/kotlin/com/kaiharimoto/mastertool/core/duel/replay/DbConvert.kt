@@ -163,7 +163,10 @@ object DbConvert {
         val ranges = (0..1).map { s ->
             val obj = listOf("player1", "player2").map { deal[it] as? JsonObject }.firstOrNull { it?.str("username") == players[s] }
                 ?: (deal[if (s == 0) "player1" else "player2"] as? JsonObject)
-            Range(obj?.int("start"), obj?.int("main_total") ?: 0, obj?.int("extra_total") ?: 0)
+            val (main, extra) = listOf("main_total", "extra_total").map { obj?.int(it) ?: 0 }
+            // More cards than a seat has numbers for, or fewer than none, is no deck: each card is numbered as it first appears.
+            val whole = main >= 0 && extra >= 0 && main.toLong() + extra < DuelState.SEAT_UIDS
+            Range(obj?.int("start")?.takeIf { whole }, main, extra)
         }
         val ids = Ids(ranges)
         fun seat(p: JsonObject): Int? = players.indexOf(p.str("username")).takeIf { it >= 0 && p.str("username").isNotBlank() }

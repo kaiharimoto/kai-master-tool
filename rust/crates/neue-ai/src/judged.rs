@@ -78,6 +78,16 @@ impl Models for Judged {
         self.reaching.writes(by, asks, ending)
     }
 
+    fn reflect(
+        &self,
+        by: &Asker,
+        asks: (&str, &str),
+        runner: &mut dyn ToolRunner,
+        ending: &Ending,
+    ) -> Option<Result<(), String>> {
+        self.reaching.reflect(by, asks, runner, ending)
+    }
+
     fn delegate(
         &self,
         by: &Asker,

@@ -17,6 +17,7 @@ use neue_pages::lounge::center::{Ended, House, Line, Opened, Says, TUNNEL, Ways}
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
+use crate::left_tunnel::LeftTunnel;
 use crate::remote;
 
 mod page {
@@ -44,9 +45,9 @@ impl Desk {
 }
 
 /// This computer's one tunnel, for the Lounge's door and the operator's (`NeueHolders.tunnel`): its token is read among the
-/// app's keys each time it starts.
-pub fn tunnel(secrets: Secrets) -> Tunnel {
-    Tunnel::new(tunnel::running(tunnel::cloudflared), Box::new(move || secrets.get(TUNNEL)))
+/// app's keys each time it starts, and one an app left running in `root`'s name is ended first.
+pub fn tunnel(root: DataRoot, secrets: Secrets) -> Tunnel {
+    Tunnel::new(tunnel::running(tunnel::cloudflared, LeftTunnel::new(root)), Box::new(move || secrets.get(TUNNEL)))
 }
 
 impl Ways for Desk {

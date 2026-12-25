@@ -137,8 +137,9 @@ class Reading(unittest.TestCase):
         def after(left):
             return lambda at: 200 + left * min(max(at - crew[0], 0) / 1_500, 1)
 
-        self.assertEqual(self.wrong(mb=after(50)), "")
-        self.assertIn("the crews left 70 MB behind", self.wrong(mb=after(70)))
+        self.assertEqual(self.wrong(mb=after(30)), "")
+        for left in (40, 80, 200, 400):
+            self.assertIn(f"the crews left {left} MB behind", self.wrong(mb=after(left)))
 
     def test_what_the_app_refused_is_told(self):
         self.assertIn("refused what was asked of it: desk_set_prefs", self.wrong(refused=["desk_set_prefs: no"]))

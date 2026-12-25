@@ -87,6 +87,11 @@ fn card_of(code: i32, says: &Value) -> Card {
     }
 }
 
+/// The wall's clock put to a moment, for two tables that live through the same time; the moment it stood at.
+pub fn clock_at(moment: i64) -> i64 {
+    NOW.replace(moment)
+}
+
 fn at_one_moment() -> i64 {
     NOW.get()
 }

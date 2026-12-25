@@ -1,5 +1,5 @@
 //! What a phone's system ends out of sight, and opens again (`MainActivity.onStop`, `flushOutOfSight`): it says that nobody looks,
-//! and nothing after it, so whatever was done a moment before is in its file by then.
+//! and nothing after it, so whatever was done a moment before is in its file by then. A desk's window that closes owes the same.
 
 use std::path::PathBuf;
 
@@ -22,6 +22,16 @@ fn open(root: &DataRoot) -> Host {
 
 #[test]
 fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again() {
+    is_there_again_after(Host::out_of_sight);
+}
+
+#[test]
+fn what_was_done_a_moment_before_the_window_closed_is_there_when_it_opens_again() {
+    is_there_again_after(Host::closing);
+}
+
+/// A moment's work of every kind that waits to be written, the app gone by way of `leaves`, and all of it there when it opens again.
+fn is_there_again_after(leaves: fn(&mut Host)) {
     let dir = tempfile::tempdir().expect("a folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
     let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
@@ -61,7 +71,7 @@ fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again
     });
     hands::set_open(app, true);
     hands::drafts(app, "Half a question");
-    host.out_of_sight();
+    leaves(&mut host);
     // Nothing of it runs again: not what closes a window, nor what anything of it does as it goes.
     std::mem::forget(host);
 
