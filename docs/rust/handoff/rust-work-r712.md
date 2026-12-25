@@ -389,4 +389,5 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
 - **A column is made** where the cards leave none (`column` of the layout), lying down alone. It is asked in `duel-layout`.
 - **The keyboard**: `Page::typing` makes a page shorter, and the table would be laid out again. A part that makes room by itself says so in
   `typing_over`: its field is brought into sight and the page keeps its size. The shell follows the field again when its box changes size.
-- **To see on a device**: Declare in Kotlin with the keyboard up, lying down and upright.
+- **Kotlin's half on the emulator** is `QuestionWalkTest` beside `NeueSmokeTest`: Declare with Android's letters at 2.0 and the keyboard up, lying
+  down, typed in, then upright, photographed as `question-*.png`. Written without an Android SDK, so not compiled here.
