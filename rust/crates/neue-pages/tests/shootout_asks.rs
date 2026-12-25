@@ -389,14 +389,15 @@ fn a_deck_opened_around_an_exam_is_the_page_s_once_it_is_over() {
     }
 }
 
-/// B1150: a deck chosen by hand on the page while Ai sits its exam. The exam goes on to its end, its answers in the file of the
-/// deck they are of and Ai told of that one; the page is the other's from the moment it is chosen.
+/// B1150: a deck chosen by hand on the page while Ai sits its exam. The exam goes on, its answers in the file of the deck they are
+/// of and Ai told of that one; the page is the other's from the moment it is chosen. Come back to, it is the first one's again, and
+/// what is erased there stays erased, and the exam's end is said.
 #[test]
 fn a_deck_chosen_during_an_exam_leaves_it_to_go_on() {
-    let go = Arc::new(AtomicBool::new(false));
-    let goes = go.clone();
-    let made = Made::new(move |_, _| {
-        while !goes.load(Ordering::SeqCst) {
+    let may = Arc::new(AtomicI64::new(0));
+    let let_by = may.clone();
+    let made = Made::new(move |_, at| {
+        while let_by.load(Ordering::SeqCst) <= i64::try_from(at).expect("few") {
             std::thread::sleep(Duration::from_millis(1));
         }
         Ok(vec![FLIP.into()])
@@ -406,33 +407,37 @@ fn a_deck_chosen_during_an_exam_leaves_it_to_go_on() {
     let of = judge_the_set(&mut window);
     let first = s(&window).deck_name.clone();
     press(&mut window, "shootout:exam:back");
-    window.click("shootout:deck");
-    press(&mut window, &format!("menu:shootoutdeck:{}", ids[2]));
-    let is_the_other_s = |window: &Window| {
-        assert_eq!((s(window).read_deck(), s(window).deck_named(&window.hands.app)), (Some(&*ids[2]), Some(&*ids[2])));
-        assert!(log(window).trials.is_empty() && s(window).stand.is_some());
+    let choose = |window: &mut Window, deck: usize| {
+        window.click("shootout:deck");
+        press(window, &format!("menu:shootoutdeck:{}", ids[deck]));
     };
-    is_the_other_s(&window);
-    assert!(s(&window).teach.exam_running(), "it goes on");
-    go.store(true, Ordering::SeqCst);
-    until(&mut window, "the exam", |w| {
-        is_the_other_s(w);
-        exam_done(w)
+    choose(&mut window, 2);
+    may.store(3, Ordering::SeqCst);
+    until(&mut window, "three answers", |w| {
+        assert_eq!((s(w).read_deck(), s(w).deck_named(&w.hands.app)), (Some(&*ids[2]), Some(&*ids[2])));
+        assert!(log(w).trials.is_empty() && s(w).stand.is_some() && s(w).teach.exam_running());
+        made.count() == 4
     });
-    assert_eq!(s(&window).teach.exam.as_ref().map(|exam| (exam.of, exam.failed)), Some((of, 0)));
-    let (set, answers) = sat(&window);
-    assert_eq!((set.len(), answers.len()), (of, of));
+    assert_eq!(sat(&window).1.len(), 3);
     let second = s(&window).deck_name.clone();
+    choose(&mut window, 0);
+    window.hands.app.with(|s: &mut Shootouts, app| s.choose_opponent(app, Some(ids[1].clone())));
+    settle(&mut window);
+    let (set, answers) = sat(&window);
+    assert_eq!(log(&window).trials.iter().filter(|t| t.judge == AI).count(), answers.len());
+    let last = set.last().expect("a hand").clone();
+    window.hands.app.with(|s: &mut Shootouts, _| s.erase(&last));
+    settle(&mut window);
+    may.store(i64::MAX, Ordering::SeqCst);
+    until(&mut window, "the exam", exam_done);
+    assert_eq!(s(&window).teach.exam.as_ref().map(|exam| (exam.of, exam.failed)), Some((of - 1, 0)));
+    let (set, answers) = sat(&window);
+    assert_eq!((set.len(), answers.len()), (of - 1, of - 1), "one erased stays erased");
+    assert_eq!(log(&window).trials, kept(&window).trials);
     assert_ne!(first, second);
     for (_, asks) in made.asked.lock().unwrap().iter() {
         assert!(asks.words.contains(&first) && !asks.words.contains(&second), "{}", asks.words);
     }
-    // Come back to, the page has them all.
-    window.click("shootout:deck");
-    press(&mut window, &format!("menu:shootoutdeck:{}", ids[0]));
-    window.hands.app.with(|s: &mut Shootouts, app| s.choose_opponent(app, Some(ids[1].clone())));
-    settle(&mut window);
-    assert_eq!(log(&window).trials.iter().filter(|t| t.judge == AI).count(), of);
 }
 
 /// The deck deleted while Ai sits its exam, nothing of it writes its hands again.
@@ -787,6 +792,39 @@ fn is_it_better_leaves_out_a_piece_at_a_time_and_makes_no_trial() {
         assert!((1..4).all(|i| says[i] != says[0]));
     }
     assert_eq!(log(&window), before, "no trial of anybody's is made or changed");
+}
+
+/// B1150: another deck chosen while "Is it better?" runs. It goes on, Ai told of the deck its hands are of, and its runs are kept
+/// in that deck's file alone.
+#[test]
+fn another_deck_chosen_leaves_a_comparison_to_go_on() {
+    let go = Arc::new(AtomicBool::new(false));
+    let goes = go.clone();
+    let made = Made::new(move |_, _| {
+        while !goes.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(vec![SAYS.into()])
+    });
+    let mut window = taught(&made, "anthropic", &Ask::of(60, View::Setup));
+    let ids = window.ids();
+    let first = s(&window).deck_name.clone();
+    window.hands.app.with(|s: &mut Shootouts, app| s.compare_judging(app));
+    until(&mut window, "the first question", |_| made.count() == 1);
+    window.click("shootout:deck");
+    press(&mut window, &format!("menu:shootoutdeck:{}", ids[2]));
+    assert_eq!((s(&window).read_deck(), s(&window).compared()), (Some(&*ids[2]), Some((0, 80))));
+    go.store(true, Ordering::SeqCst);
+    until(&mut window, "its end", |w| {
+        assert_eq!(s(w).read_deck(), Some(&*ids[2]));
+        s(w).compared().is_none()
+    });
+    assert_eq!(runs(&window).iter().map(|run| run.said.len()).collect::<Vec<_>>(), [80]);
+    assert!(!data(&window, &shootout_paths::ablation(&ids[2], None)).exists());
+    let second = s(&window).deck_name.clone();
+    for (_, asks) in made.asked.lock().unwrap().iter() {
+        assert!(asks.words.contains(&first) && !asks.words.contains(&second), "{}", asks.words);
+    }
 }
 
 #[test]
