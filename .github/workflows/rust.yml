@@ -634,19 +634,36 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Playwright's Chromium
+      # Friends come with whatever browser their computer or phone has.
+      - name: Playwright's Chromium, Firefox and WebKit
         working-directory: tools/lounge
-        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium firefox webkit
 
       # Two friends and a watcher duel through the app's own door; neither friend is sent a card of the other's.
       - name: The Lounge end to end
         run: tools/lounge/walk-rust.sh
+
+      - name: The Lounge in Firefox and in WebKit
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for engine in firefox webkit; do
+            ENGINE=$engine tools/lounge/walk-rust.sh || { echo "::error::The Lounge failed in $engine"; failed=1; }
+          done
+          exit $failed
+
+      # An iPhone's browser is WebKit, an Android phone's Chromium: the passcode typed by a finger, a duel, and back after a cut line.
+      - name: The Lounge on two phones
+        if: ${{ !cancelled() }}
+        run: tools/lounge/walk-phones.sh
 
       - name: Upload the Lounge's screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lounge-rust
-          path: shots/lounge-rust
+          path: |
+            shots/lounge-rust*
+            shots/lounge-phones
           if-no-files-found: ignore
           retention-days: 7
