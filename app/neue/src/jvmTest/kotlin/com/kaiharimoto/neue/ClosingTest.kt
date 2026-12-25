@@ -1,7 +1,12 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.LastClose
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.perf.keepForRestart
 import com.kaiharimoto.neue.perf.restartedNote
 import kotlinx.coroutines.CoroutineDispatcher
@@ -171,6 +176,36 @@ class ClosingTest {
             } finally {
                 held.countDown()
                 thread.shutdown()
+            }
+        }
+    }
+
+    /** A duel changed a moment ago whose file cannot be written, or whose write never comes back, as on a drive that is dead (B576). */
+    @Test
+    fun aDuelThatCannotBeWrittenTakesNothingElseWithIt() {
+        val linux = System.getProperty("os.name").startsWith("Linux")
+        for (hangs in if (linux) listOf(false, true) else listOf(false)) for (auto in listOf(true, false)) onTheWindow { h ->
+            h.recoveryRoot = Files.createTempDirectory("closing").toFile()
+            h.neue.update { it.copy(autoSave = auto) }
+            open(h)
+            val part = File(Platform.dataDir, "duel/${Duels.CURRENT}.tmp").also { it.parentFile.mkdirs(); it.deleteRecursively() }
+            // A pipe nobody reads: whoever opens it to write waits for ever.
+            if (hangs) assertEquals(0, ProcessBuilder("mkfifo", part.path).start().waitFor()) else assertTrue(part.mkdirs())
+            try {
+                h.duel.start(DuelHeader("closing", 3, List(2) { SeatSetup("Seat $it", List(40) { 14558127 }) }))
+                h.builder.setCards(deck(12580477))
+                val begun = System.nanoTime()
+                h.closing(limitMs = 1_500)
+                val took = (System.nanoTime() - begun) / 1_000_000
+                val how = "hangs $hangs, Auto save $auto"
+                assertTrue(took < 5_000, "$how: $took ms")
+                if (auto) assertEquals(deck(12580477), assertNotNull(h.deps.deckRepository.byId("d1")).entry.deck, how) else assertEquals(1, copies(h).size, how)
+                assertEquals(auto, h.deps.preferencesRepository.loadNeue().autoSave, how)
+                assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), how)
+            } finally {
+                // Whoever waits at the pipe is let go.
+                if (hangs) runCatching { java.io.RandomAccessFile(part, "rw").use { delay(100) } }
+                part.deleteRecursively()
             }
         }
     }
