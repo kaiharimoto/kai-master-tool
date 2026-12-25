@@ -404,13 +404,21 @@ impl<'p, 'a> Paper<'p, 'a> {
             return;
         }
         let flow = self.flow;
+        let updated = flow.label_piece(&format!("Updated {}", self.updated), flow.body());
+        // With none, the day it was updated stands alone under the last page's words (B167).
+        if self.book.sources.is_empty() {
+            if self.book.chapters.is_empty() {
+                self.page(None, "");
+            }
+            self.put(&Item::one(updated).gap(Gap::Two), None, None);
+            return;
+        }
         self.page(None, "Sources");
         self.put(&Item::one(flow.label_piece("Sources", flow.body())).gap(Gap::None), None, None);
         for source in &self.book.sources {
             self.put(&Item::one(flow.words_piece(source, flow.body(), false)).gap(Gap::None), None, None);
         }
         if !kotlin::is_blank(self.updated) {
-            let updated = flow.label_piece(&format!("Updated {}", self.updated), flow.body());
             self.put(&Item::one(updated), None, None);
         }
     }
