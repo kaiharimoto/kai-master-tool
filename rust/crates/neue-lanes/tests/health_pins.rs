@@ -135,7 +135,7 @@ const PINS: &[(&str, &[&str])] = &[
             r#"private const val KEPT_AS = "Your unsaved deck was kept as ""#,
             r#"private const val KEPT_IN = " in the recovered folder.""#,
             r#"FileNames.safe("$called.ydkx").removeSuffix(".ydkx")"#,
-            "} while (after != null)",
+            "} while (after != null && withContext(Dispatchers.IO) { File(data, MARKER).isFile })",
             // Said in the port's own words.
             r#"", unsaved deck kept in the recovered folder""#,
             r"it.kind == CrashEntry.GUARD && it.id == id && it.at >= since",
