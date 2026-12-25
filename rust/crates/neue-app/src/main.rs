@@ -1352,7 +1352,10 @@ fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::So
         [flag, folder] if flag == "--scene" => {
             Some((builder::Source::Scene(folder.to_string_lossy().into_owned()), None))
         }
-        [file] if !file.to_string_lossy().starts_with("--") => Some((builder::Source::Own, Some(file.into()))),
+        // Of several files, the first: one deck is open at a time.
+        [file, ..] if words.iter().all(|word| !word.to_string_lossy().starts_with("--")) => {
+            Some((builder::Source::Own, Some(file.into())))
+        }
         _ => None,
     }
 }
@@ -1446,7 +1449,10 @@ mod tests {
         assert!(matches!(words(&[deck]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == deck));
         assert!(matches!(words(&[]), Some((builder::Source::Own, None))));
         assert!(matches!(words(&["--scene", "x"]), Some((builder::Source::Scene(of), None)) if of == "x"));
-        for none in [&["--scene"][..], &["--unknown"], &["a.ydk", "b.ydk"]] {
+        assert!(
+            matches!(words(&["a.ydk", "b.ydk"]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == "a.ydk")
+        );
+        for none in [&["--scene"][..], &["--unknown"], &["a.ydk", "--unknown"]] {
             assert!(words(none).is_none(), "{none:?}");
         }
         let said = super::still_open(Some(std::path::Path::new("decks/\u{65e5}\u{672c}.ydk")));

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,7 +115,8 @@ fun DuelPlayArea(
         // A drawer over all of these: what the table waits on is read again once it is closed, and never lies over its Close.
         if (layout.drawers) Box(Modifier.fillMaxSize().zIndex(97f)) {
             NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { Label("The card") }) {
-                DuelInspector(h, duels, game, viewers, Modifier.fillMaxWidth(), fill = false)
+                // A long text runs past a phone's foot: the drawer is scrolled to its end (B1033).
+                DuelInspector(h, duels, game, viewers, Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), fill = false)
             }
             NuDrawer(duels.drawer == "log", { duels.drawer = null }, header = { Label("Log") }) {
                 DuelLogRail(h, duels, game, viewer, Modifier.fillMaxWidth().height(480.dp), head = logHead)

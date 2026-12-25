@@ -896,7 +896,7 @@ fn paths(pairs: &[(PathBuf, PathBuf)]) -> Vec<&Path> {
 }
 
 /// Where `to` is a Heavy Swarm campaign's log, `new`, which is to take its place, given a line that pauses it (`SwarmFiles.
-/// pauseRestored`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
+/// paused`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
 fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
     let name = to.strip_prefix(folder).unwrap_or(to).to_string_lossy().replace('\\', "/");
     if name.strip_prefix("ai/").and_then(swarm_paths::campaign_of_log).is_none() {
