@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Reads the drawing sped up (`8f6e47360`), then Skia's fast instructions and Chessy's room (`a494d6b64`, `0d796f8c6`) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, and builder | Yes to Ai's mark in the World and a move laid out once (`e5362179a`, joined). Reads improve-a's mend, the Lounge on a friend's phone (`ac5e93121`), then the release's Rust half (`14c500114`) | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | The soak: four planted faults got by, back with its builder. Reads the day after the switch (`e9d4343f0` to `4b560fa56`), then usability's Rust halves | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | B760 to B769 are joined (`dd4351b34`). Mistakes planted in the builder's steps, then Siding asked step by step, then Prep | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | The real window's walk, typing in Chinese, Japanese and Korean, a foil shaded by several cores (`8f6e47360`), for reviewer A. Memory over long use | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | B791 and B793 are joined. Two points of B790 to B794 in Rust; then a long day on a phone, on the emulator | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | Its tests on Ai's tools are joined (`89eccf03b`). Mistakes planted in what the odds and ends touch | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | Four mends of the soak. Then a year of two devices, one app each, turn by turn | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | Two devices for a fortnight, one switched and one not; the power cut's first runs in CI | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | Small mends of the inbox and the tunnel in both apps (`2133c3739`), for critic A. The walk on Windows and the Macs | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | Ai's mark in the World and a duel's move laid out once are joined (`e5362179a`). What a press and a letter cost on the other pages | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | Skia's fast instructions (`a494d6b64`) and Chessy's room (`0d796f8c6`), for reviewer A. B880 in both apps | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | The day Kotlin goes and the workflows as they stand then (`4b560fa56`), for reviewer B | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | The Lounge on a friend's phone and over a slow line (`ac5e93121`, B860 to B866 and B881 to B885), for reviewer C | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter | Two players over a bad line, in both apps (`1c4a151e5`): one find of critic A's to cure | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | B350 to B352 are joined (`e84ce56ed`). A person's fortnight with the pages, compressed | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | B456 to B460 and B462 in both apps, with B811 and B812 in Kotlin; critic A reads, and the Kotlin release waits for them | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | What the Intel Mac found is joined (`5e4cf1639`). Reads the runs on the next base | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | One mend in both apps, for reviewer C. Yes to the release's Kotlin half; reads the next | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Yes to the builder's steps, B791, B793, B870, B873, B760 to B762 and Chessy's copies. Reads hunt/ai's next, which the Kotlin release waits for | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | The Lounge's step and B756 are joined. B870 to B873 mended; one way in for the decks somebody brings is designed ([110](../IMPROVEMENTS.md)) | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Decks far past any deck refused, and files made to hurt (`14c500114`), for reviewer C | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | Both apps on a slow computer with a year of data; Android's download at under half (`ef6e9bedb`), for critic A. A window while the first copy is made | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | Yes to the drawing sped up, Skia's fast instructions and the installers' work (`ef6e9bedb`), all joined. Reads the first start's window (`92974f1e9`), then Siding asked step by step; then mistakes planted where joins met | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | Yes to the Lounge on a phone and to usability's three. Reads two players over a bad line again, then the release's Rust half, then a deleted conversation's record | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | Reads the day after the switch whole (`97a05095c`), run once more with `app/` gone | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | B770 is joined (Kotlin). B771 to B774 in Rust, for reviewer A; mistakes planted in Siding and the builder; then Prep, Format, Decks and the World asked step by step | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | The real window's walk and typing in Chinese, Japanese and Korean are joined. Memory over long use: every page, dialog and drawer opened two hundred times | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | B790 to B794 and a long day on a phone are joined. Reads the day's first run on the emulator | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | A guide in three browsers, on a desk and on phones, both ways of drawing it | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | The soak's mends are joined. Every synced thing gets the history a guide has, in both apps (B900): two devices that publish at the same moment lost one's change | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | A fortnight of two devices, one switched, lost nothing of Rust's own (`c9db3165f`). B808 in both apps, and the late, out-of-order folder that proves B900 | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | The inbox, the tunnel and the operator's walk are joined. An agent marked as reading outside only where it can (`bd7d3acc1`), for critic A; reads the walk's first runs on Windows and the Macs | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | What a press, a notch and a letter cost on Prep, Shootout, the World, the reader and Settings | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | Skia's fast instructions, Chessy's room and B880 are joined. The app on a weak machine: the five slowest things | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | The day Kotlin goes and the workflows as they stand then (`97a05095c`), with reviewer B | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | The Lounge in three browsers and on two phones is joined. A long evening at the Lounge: eight friends, three rooms | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder and hunter | Two players over a bad line, in both apps (`6cb178b80`, `bcbff3318`), for reviewer C; the Kotlin release waits for it | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | What Kotlin does by itself and Rust did not: B350 to B356, for critic A. A table of every such thing (`docs/rust/start/by-itself.md`) | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | B456 to B460 and B462 in both apps: one line of B459 is owed, and the Kotlin release waits for it | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | An update over an installed app on every system (`f6e29ee50`, B565). Reads the next base's runs on Windows and the Macs | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | Yes to the release's Kotlin half and usability's three. A deleted conversation's record kept while a write of it waits (`0f598be35`, `453721d72`), for reviewer C; a test that was wrong now and then | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Yes to B770 and six of hunt/pages' seven. Reads what the Kotlin release waits for: hunt/ai's line, then r68a's mark | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | B870, B872 and B873 are joined. B871 again on the next base; one way in for the decks somebody brings is designed ([110](../IMPROVEMENTS.md)) | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | Decks far past any deck refused, and files made to hurt: the last door (Ai's), then reviewer C | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | Both apps on a slow computer with a year of data is joined (`ef6e9bedb`). The window while the first copy is made (`92974f1e9`), for reviewer A | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

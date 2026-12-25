@@ -999,3 +999,11 @@ decisions are at the top of each section, each with its date (UTC).
 - **The first update to the Rust app is pressed by kai**, not by the operator. Before its first start the app copies the old data, and on a slow disk with
   very many files that could outlast the two minutes the old app's script waits. Nothing would be lost: the old app would be put back.
 - **While that copy is made a window says so**, with how many files of how many. On a slow disk it can take a minute, and nothing stood on the screen.
+- **Two devices that publish the same thing at the same moment lose one's change, in both apps** (B900). Every synced thing gets the history that a guide
+  has, so that a change made here is never taken for an old one. Rust first, then Kotlin in a release of its own, once a year of play with old builds
+  beside new ones passes. Prep's games are merged by id with it (B143), and an entry only one side changed keeps that side's words (B808).
+- **B807 stays in Kotlin**: two devices with the same settings in another order send them back and forth, and nothing is lost. The switch ends it.
+- **An agent is marked as reading outside from its start only where its provider's own web is in its hands**, or where its model searches by itself.
+- **The crews' recording lists the crews beside one by the name it gives them.** By their folders' names, which are ids, their order changed from run to run.
+- **What a phone's page of the Lounge could do better waits on a branch of its own** until the rewrite is done.
+- **Two worktrees never share a build folder**: Cargo may hand one the other's program, and a test then speaks of code that is not there.
