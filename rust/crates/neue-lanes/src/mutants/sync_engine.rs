@@ -170,7 +170,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if apart { self.beginning(path, rule, remote, (&mine, &theirs))? } else { self.began(base)? }",
+        from: "if apart { self.beginning(path, rule, remote)? } else { self.began(base)? }",
         to: "self.began(base)?",
         what: "only one of the versions two edits came from is asked what was taken out",
     },
@@ -250,12 +250,5 @@ pub const MUTANTS: &[Mutant] = &[
         from: "[&str; 3] = [\"world/\", \"ai/skills/\", \"ai/guide-recovery/\"]",
         to: "[&str; 2] = [\"world/\", \"ai/skills/\"]",
         what: "a guide's damaged original waits for ever on the other devices",
-    },
-    Mutant {
-        lane: "sync-engine",
-        file: ENGINE,
-        from: "if rule == ConflictRule::Merge {",
-        to: "if false {",
-        what: "what two settings came from told by the newest ancestor alone",
     },
 ];

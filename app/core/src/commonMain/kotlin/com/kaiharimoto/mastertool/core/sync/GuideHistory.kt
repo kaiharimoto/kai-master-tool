@@ -24,9 +24,6 @@ data class GuideHistory(
         /** How much of a hash stands for it in what is no guide, of which there are thousands in a device's list. */
         private const val SHORT = 12
 
-        /** How many ancestors a version names. */
-        private const val BASES = 16
-
         /**
          * Where [seen] says when the last edit without a history was made that this one was made over. What was made before that
          * is not known: it may be in this one or not.
@@ -39,25 +36,7 @@ data class GuideHistory(
             if (InboundPath.guideDeck(path) != null) return out
             val untold = parents.filterNotNull().filter { it.guide == null }.maxOfOrNull { it.at }
             val seen = if (untold == null || untold <= out.untold) out.seen else out.seen + (UNTOLD to untold)
-            return GuideHistory(seen, ancestors(path, parents.filterNotNull()))
-        }
-
-        /**
-         * What an edit made over [parents] came from, each before what it was made of itself: the newest parent's own line, and each
-         * other's laid into it. The first that two such lists share is then the last thing both had (B901).
-         */
-        private fun ancestors(path: String, parents: List<Version>): List<String> {
-            val out = ArrayList<String>()
-            for (v in parents.sortedWith(compareByDescending<Version> { it.at }.thenByDescending { it.device })) {
-                var before = out.size
-                // One that went back to an earlier content names it twice: the later of the two is where it stands.
-                val line = (listOfNotNull(name(path, v)) + v.guide?.bases.orEmpty().map { it.take(SHORT) }).distinct()
-                for (hash in line.asReversed()) {
-                    val there = out.indexOf(hash)
-                    if (there >= 0) before = there else out.add(before, hash)
-                }
-            }
-            return out.take(BASES)
+            return GuideHistory(seen, out.bases.map { it.take(SHORT) }.distinct())
         }
 
         /**
@@ -102,7 +81,7 @@ data class GuideHistory(
                 v.guide?.seen?.forEach { (device, at) -> record(device, at) }
             }
             val hashes = versions.mapNotNull { it.content } + versions.flatMap { it.guide?.bases.orEmpty() }
-            return GuideHistory(seen, hashes.distinct().take(BASES))
+            return GuideHistory(seen, hashes.distinct().take(16))
         }
 
         fun diverge(a: Version, b: Version): Boolean =

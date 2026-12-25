@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.sync
 
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -303,9 +304,7 @@ class SyncApartTest {
         val flat = { k: Int, n: Int, own: Int -> """{"k":$k,"n":$n,"own":$own}""" }
         val deep = { k: Int, n: Int, own: Int -> """{"duel":{"k":$k,"n":$n,"own":$own}}""" }
         val listed = { k: Int, n: Int, own: Int -> """{"games":[{"id":"a","k":$k,"n":$n},{"id":"b","own":$own}]}""" }
-        // A key that is there or not, as a setting that says nothing of what it is by itself.
-        val there = { k: Int, n: Int, own: Int -> """{"n":$n,"own":$own${if (k == 0) "" else ",\"k\":1"}}""" }
-        for (of in listOf(flat, deep, listed, there)) for (deskFirst in listOf(true, false)) {
+        for (of in listOf(flat, deep, listed)) for (deskFirst in listOf(true, false)) {
             val desk = Device("Desk")
             val tablet = Device("Tablet")
             val order = if (deskFirst) listOf(desk, tablet) else listOf(tablet, desk)
@@ -319,6 +318,71 @@ class SyncApartTest {
             for (d in order) d.sync()
             rounds()
             for (d in order) assertEquals(Sync.json.parseToJsonElement(of(1, 2, 7)), Sync.json.parseToJsonElement(d[path]!!), "${d.name}, the desk first $deskFirst")
+        }
+    }
+
+    /** Of a list of things with ids emptied on purpose, what another added is there. */
+    @Test
+    fun aListEmptiedLosesNothingAnotherAdded() = lists("a b", "", "a b here", "here")
+
+    /** One of a list of things with ids taken out, and put back as it was, is there. */
+    @Ignore // B901, for after the switch: which ancestor was made of which is not stored.
+    @Test
+    fun oneOfAListPutBackIsThere() = lists("b", "a b", "b here", "a b here")
+
+    private fun lists(before: String, here: String, there: String, wanted: String) = runTest {
+        val path = "prefs/prep.json"
+        fun games(ids: String) = """{"games":[${ids.split(' ').filter { it.isNotEmpty() }.joinToString(",") { """{"id":"$it"}""" }}]}"""
+        fun ids(text: String?) = Regex(""""id":"(\w+)"""").findAll(text.orEmpty()).map { it.groupValues[1] }.toSet()
+        for (deskFirst in listOf(true, false)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val order = if (deskFirst) listOf(desk, tablet) else listOf(tablet, desk)
+            suspend fun rounds() = repeat(4) { for (d in order) { carry(desk, tablet); carry(tablet, desk); d.sync() } }
+            for (was in listOf("a b", before)) {
+                desk.put(path, games(was))
+                rounds()
+            }
+            desk.put(path, games(here))
+            tablet.put(path, games(there))
+            for (d in order) d.sync()
+            rounds()
+            for (d in order) assertEquals(wanted.split(' ').toSet(), ids(d[path]), "${d.name}, $before to $here, the desk first $deskFirst")
+        }
+    }
+
+    /**
+     * A value goes 0, 1, 2, each seen by both; then, unseen by each other, one device makes it 3 or takes the thing out, and the other,
+     * the later, puts it back to 1 on purpose: that one stands. r62-book's plays, which a mend of B901 lost.
+     */
+    @Test
+    fun onePutBackOnPurposeStands() = runTest {
+        val without = """{"games":[{"id":"b"}]}"""
+        val plays = listOf<Pair<String, (Int) -> String>>(
+            "prefs/neue.json" to { k -> """{"k":$k}""" },
+            "prefs/neue.json" to { k -> """{"duel":{"k":$k}}""" },
+            // A list with no ids is one value.
+            "prefs/neue.json" to { k -> if (k == 3) """{"k":[4]}""" else """{"k":[${(1..k + 1).joinToString(",")}]}""" },
+            "prefs/prep.json" to { k -> """{"games":[{"id":"a","k":$k},{"id":"b"}]}""" },
+            "prefs/prep.json" to { k -> """{"webs":[{"id":"w","shares":{"d":$k}}]}""" },
+        )
+        for ((n, play) in plays.withIndex()) for (way in 0 until if (n == 3) 3 else 1) for (deskFirst in listOf(true, false)) {
+            val (path, of) = play
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val order = if (deskFirst) listOf(desk, tablet) else listOf(tablet, desk)
+            suspend fun rounds() = repeat(4) { for (d in order) { carry(desk, tablet); carry(tablet, desk); d.sync() } }
+            for (k in 0..2) {
+                desk.put(path, of(k))
+                rounds()
+            }
+            desk.now = 5_000
+            tablet.now = 6_000
+            desk.put(path, if (way == 0) of(3) else if (way == 1) without else of(1))
+            tablet.put(path, if (way == 2) without else of(1))
+            for (d in listOf(desk, tablet)) d.sync()
+            rounds()
+            for (d in order) assertEquals(Sync.json.parseToJsonElement(of(1)), Sync.json.parseToJsonElement(d[path]!!), "play $n, way $way, on ${d.name}, the desk first $deskFirst")
         }
     }
 }

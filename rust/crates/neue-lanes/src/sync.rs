@@ -195,13 +195,8 @@ fn object(text: &str) -> Object {
 /// `sync-json-merge`.
 pub fn sync_json_merge(input: &Value) -> Value {
     asked(input, |input| {
-        let (l, r) = (object(text(input, "local")), object(text(input, "remote")));
-        if text(input, "op") == "shared" {
-            let of: Vec<Object> = texts(input, "of").iter().map(|t| object(t)).collect();
-            let of: Vec<&Object> = of.iter().collect();
-            return json!(tree::to_text(&Element::Object(json_merge::shared(&of, &l, &r, int(input, "depth")))));
-        }
         let base = maybe(input, "base").map(object);
+        let (l, r) = (object(text(input, "local")), object(text(input, "remote")));
         let out = json_merge::three_way(base.as_ref(), &l, &r, flag(input, "newer"), int(input, "depth"));
         json!(tree::to_text(&Element::Object(out)))
     })
