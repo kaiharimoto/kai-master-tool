@@ -8,7 +8,6 @@
 //! The Siding page sides on it, and a siding drill on Prep's: what a press comes to is a plan ([`pressed`], [`taken_back`]),
 //! which each keeps where it keeps its own.
 
-use neue_core::deck::card_marks::CardMarks;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::layout::group_bands::GroupArrangement;
 use neue_core::layout::group_pieces::PieceLayout;
@@ -85,12 +84,7 @@ pub(super) fn arrangement(app: &App) -> GroupArrangement {
 /// What stands in a card's corner by the list the builder checks against (`NeueCard(limits = state.limits)`): a day's own, and
 /// none in Genesys. The deck sided may be another than the builder's, so neither its faults nor points are said (B83).
 pub(super) fn corner(app: &App, id: CardId) -> Option<Corner> {
-    let state = &app.builder;
-    let rules = state.rules();
-    if rules.genesys_cap.is_some() {
-        return None;
-    }
-    state.corner(&CardMarks { rules, ..CardMarks::default() }, state.cards.by_id(id)?, None)
+    app.builder.limited(app.builder.cards.by_id(id)?)
 }
 
 /// A card this device cannot draw, kept to its place with its passcode.

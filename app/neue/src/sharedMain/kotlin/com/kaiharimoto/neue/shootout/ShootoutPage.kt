@@ -94,9 +94,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun ShootoutPage(h: NeueHolders) {
     val s = h.shootout
-    // The builder's deck, read afresh while the page follows it — never under a session's feet.
+    // The deck read afresh — the builder's while the page follows it, a chosen one when it has changed.
     LaunchedEffect(h.builder.deckId, h.webs.loaded, h.decksReload) {
-        if (!s.running && (s.deckId == null || s.bench == null && s.problem == null)) s.prepare()
+        s.follow()
     }
     val phone = LocalPhone.current
     Box(Modifier.fillMaxSize()) {
@@ -242,7 +242,7 @@ private fun SetupView(h: NeueHolders) {
                         Words(why, Modifier.weight(1f, fill = false), quiet = true)
                     }
                 }
-                val deck = s.deckId ?: h.builder.deckId
+                val deck = s.readDeck
                 if (deck != null) Action("Write the plans on Siding", { h.webs.side(deck, s.opponentId) }, Modifier.flushStart(), goes = true)
             }
         }

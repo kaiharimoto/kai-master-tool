@@ -109,6 +109,10 @@ pub mod kinds {
     pub const FAILED: &str = "failed";
     /// `SPOT`: the day's spot check as first drawn.
     pub const SPOT: &str = "spot";
+    /// `REVIEW_WAITS`: it begins to wait for the person's review ([`super::super::failover::for_review`]).
+    pub const REVIEW_WAITS: &str = "review-waits";
+    /// `REVIEW_OVER`: it goes on. Neither changes its state.
+    pub const REVIEW_OVER: &str = "review-over";
 }
 
 const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };

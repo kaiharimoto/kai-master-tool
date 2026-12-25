@@ -24,7 +24,7 @@ use crate::kotlin::{self, regex::Regex};
 use super::command::{
     CUE_CATCH_UP, CUE_RESPOND, Moves, Parsed, Problem, Query, QueryKind, Ui, UiKind, query_of, verb_word,
 };
-use super::lookup::{Lookup, Missing, Search, Want, lookup, named_as_typed, number, zone_of};
+use super::lookup::{Lookup, Missing, Search, Want, lookup, named_as_typed, zone_of};
 use super::shortcut_line::{ShortcutAnswers, ShortcutAsk};
 use super::{after, capital, distinct, letters, name_score, notation, pile_words, unended, without, words};
 
@@ -151,17 +151,17 @@ fn by_shortcut(rest: &[String]) -> Option<bool> {
     RESOLVE_ALL.contains(&head.join(" ").as_str()).then_some(true)
 }
 
-/// "negate" alone is 0, the newest link; "2", "link 2", "chain link 2", "cl2" its number.
-fn link_number(rest: &[String]) -> Result<Option<i32>, Thrown> {
+/// "negate" alone is 0, the newest link; "2", "link 2", "chain link 2", "cl2" its number, the largest `i32` for one past it.
+fn link_number(rest: &[String]) -> Option<i32> {
     if rest.is_empty() {
-        return Ok(Some(0));
+        return Some(0);
     }
     let all = rest.join(" ");
     let t = kotlin::trim(without(without(&all, "chain "), "link "));
     match (kotlin::to_int_or_null(t), LINK.find(t)) {
-        (Some(n), _) => Ok(Some(n)),
-        (None, Some(m)) => number(m.group(1)).map(Some),
-        (None, None) => Ok(None),
+        (Some(n), _) => Some(n),
+        (None, Some(m)) => Some(kotlin::to_int_or_null(m.group(1)).unwrap_or(i32::MAX)),
+        (None, None) => None,
     }
 }
 
@@ -473,9 +473,12 @@ impl Reader<'_> {
             "resolve" | "res" => self.resolve(rest)?,
             // A link negated: "negate" the newest, "negate 2", "negate link 2", "negate cl2"; else a card's name.
             "negate" | "neg" => {
-                let Some(n) = link_number(rest)? else { return Ok(None) };
+                let Some(n) = link_number(rest) else { return Ok(None) };
                 if s.chain.is_empty() {
                     return problem("There is no chain to negate in");
+                }
+                if n == i32::MAX {
+                    return problem("There are not that many Chain Links");
                 }
                 let k = if n == 0 { crate::duel::state::index_of(s.chain.len()) } else { n };
                 let r = verbs::negate(s, seat, k, self.catalog);
@@ -1120,7 +1123,9 @@ impl Reader<'_> {
         if kotlin::is_blank(&q) {
             return problem("Counters on which card? \u{201c}counter m3 +2\u{201d}");
         }
-        let delta = number(without(&rest[at], "+"))?;
+        let Some(delta) = kotlin::to_int_or_null(without(&rest[at], "+")) else {
+            return problem("That is too many counters");
+        };
         if delta == 0 {
             return problem("How many counters? \u{201c}counter m3 +2\u{201d} or \u{201c}counter m3 -1\u{201d}");
         }

@@ -486,20 +486,20 @@ class Worlds(val dir: File) {
         desk.avatar.skip()
     }
 
-    /** The person's rename, from Files: the file written under [to] and the old one deleted. */
+    /** The person's rename, from Files: the file itself moved, whatever is in it (B634: it was read and written again as text). */
     suspend fun rename(path: String, to: String): Result<String> = runCatching {
         val w = open ?: error("No world is open.")
         val from = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world")
         val dest = WorldPaths.safe(to) ?: error("“$to” is not a path inside the world: relative, plain letters, no ..")
         require(dest !in files) { "There is a $dest already." }
+        require(mountOf(from) == null && mountOf(dest) == null) { "The app's own files keep their names." }
         withContext(Dispatchers.IO) {
-            val here = File(filesDir(w), from)
-            val there = File(filesDir(w), dest)
-            require(here.isFile) { "There is no $from." }
-            require(!there.exists()) { "There is a $dest already." }
-            there.parentFile?.mkdirs()
-            // Moved, never read and written again: it may be a picture, or longer than what is read of a file (B634).
-            Files.move(here.toPath(), there.toPath())
+            val source = File(filesDir(w), from)
+            val f = File(filesDir(w), dest)
+            require(source.isFile) { "There is no $from." }
+            require(!f.exists()) { "There is a $dest already." }
+            f.parentFile?.mkdirs()
+            Files.move(source.toPath(), f.toPath())
         }
         refreshFiles()
         if (editorPath == from) {

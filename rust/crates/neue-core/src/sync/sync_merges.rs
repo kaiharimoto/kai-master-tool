@@ -21,6 +21,7 @@ use crate::ai::report::book::book_suggestions;
 use crate::ai::report::session_report;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map, Set};
+use crate::shootout::store::shootout_log;
 
 /// A set three ways, biased to keep: what both sides still hold of `base`, and what either added since.
 fn three_way<T: PartialEq + Clone>(base: &[T], mine: &[T], theirs: &[T]) -> Vec<T> {
@@ -89,20 +90,39 @@ pub fn brain_archive(base: Option<&str>, mine: &str, theirs: &str) -> Option<Str
     Some(sleep::write_archive(&all))
 }
 
+/// `takesTheirs(base, mine, theirs)`: whose copy of one entry stands, by the version both started from: true for theirs, false for
+/// this device's, none where both changed it or there is no such version. Only then does a time decide: what one device alone
+/// changed is that device's, whatever either clock said (`docs/rust/BUGS.md`, B808).
+pub(crate) fn takes_theirs<T: PartialEq>(base: Option<&T>, mine: &T, theirs: &T) -> Option<bool> {
+    let base = base?;
+    if theirs == base {
+        Some(false)
+    } else if mine == base {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 /// `feedback(mine, theirs)`: every tap either side was given, once each by id, oldest first.
 #[must_use]
 pub fn feedback(mine: &str, theirs: &str) -> String {
     feedback::write(&feedback::merge(&feedback::read(Some(mine)), &feedback::read(Some(theirs))))
 }
 
-/// `predictions(mine, theirs)`: every one either side said, once each by its id, a settled copy over an open one, in the
-/// order they were said.
+/// `predictions(base, mine, theirs)`: every one either side said, once each by its id, a settled copy over an open one, in the
+/// order they were said. Where both are settled or both open, the one changed since `base` stands.
 #[must_use]
-pub fn predictions(mine: &str, theirs: &str) -> String {
+pub fn predictions(base: Option<&str>, mine: &str, theirs: &str) -> String {
+    let b = base.map(|b| predictions::read(Some(b))).unwrap_or_default();
+    let (m, t) = (predictions::read(Some(mine)), predictions::read(Some(theirs)));
+    let one = |of: &[Prediction], id: &str| of.iter().filter(|p| p.id == id).count() == 1;
+    let was = |p: &Prediction| b.iter().rev().find(|b| b.id == p.id && one(&m, &p.id) && one(&t, &p.id));
     let mut all: Vec<Prediction> = Vec::new();
-    for p in predictions::read(Some(mine)).into_iter().chain(predictions::read(Some(theirs))) {
+    for p in m.iter().chain(&t).cloned() {
         match all.iter_mut().find(|held| held.id == p.id) {
             Some(held) if held.open() && !p.open() => *held = p,
+            Some(held) if held.open() == p.open() && takes_theirs(was(&p), held, &p) == Some(true) => *held = p,
             Some(_) => {}
             None => all.push(p),
         }
@@ -112,7 +132,8 @@ pub fn predictions(mine: &str, theirs: &str) -> String {
 }
 
 /// `playbook(base, mine, theirs)`: a deck's playbook, entry by entry. What either side added stays and what either
-/// removed goes; one both changed goes to the newer edit, a tie to the one whose check proves it; an edit to an entry
+/// removed goes; one only one side changed is that side's; one both changed goes to the newer edit, a tie to the one whose check
+/// proves it; an edit to an entry
 /// the other side merged away follows its forward.
 #[must_use]
 pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
@@ -148,7 +169,7 @@ pub fn playbook(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> 
     let mut out: Vec<Play> = Vec::new();
     for e in m.entries.iter().filter(|e| !gone(&e.id) && !forwarded(&e.id)) {
         out.push(match theirs_by.get(e.id.as_str()) {
-            Some(other) if *other != e => pick(e, other),
+            Some(other) if *other != e => stands(base_by.get(e.id.as_str()).copied(), e, other),
             _ => e.clone(),
         });
     }
@@ -193,6 +214,17 @@ fn by_id(book: &Playbook) -> HashMap<&str, &Play> {
     book.entries.iter().map(|e| (e.id.as_str(), e)).collect()
 }
 
+/// Of two copies of one entry, the one changed since `base`, or [`pick`]'s where both were. No time moved is no edit: an older app
+/// that writes the file drops every field it does not know from every entry, and one of 1.2.5 to 1.2.7 swept checks away.
+fn stands(base: Option<&Play>, e: &Play, other: &Play) -> Play {
+    let one = takes_theirs(base, e, other).map(|theirs| if theirs { other } else { e });
+    let swept = |one: &Play| base.is_some_and(|was| one.updated_at == was.updated_at);
+    match one {
+        Some(one) if !swept(one) => one.clone(),
+        _ => pick(e, other),
+    }
+}
+
 /// Of two copies of one entry: the newer edit; a tie to the one whose check proves what it holds; then the larger
 /// encoding, so every device lands on the same.
 fn pick(a: &Play, b: &Play) -> Play {
@@ -204,7 +236,7 @@ fn pick(a: &Play, b: &Play) -> Play {
 }
 
 /// `ledger(base, mine, theirs)`: a deck's evidence, by entry: either side's proofs of it kept together, its status and
-/// note from the side checked last.
+/// note from the side checked last, where both changed it, and one side's whole where it alone did.
 #[must_use]
 pub fn ledger(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
     let m = proven(mine)?;
@@ -214,8 +246,10 @@ pub fn ledger(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
     let gone = |e: &str| base_by.contains_key(e) && !(mine_by.contains_key(e) && theirs_by.contains_key(e));
     let mut out: Vec<Proven> = Vec::new();
     for e in m.iter().filter(|e| !gone(&e.entry)) {
+        let one = theirs_by.get(e.entry.as_str()).and_then(|o| takes_theirs(base_by.get(e.entry.as_str()), &e, o));
         out.push(match theirs_by.get(e.entry.as_str()) {
-            Some(o) if *o != e => {
+            Some(o) if one == Some(true) => (*o).clone(),
+            Some(o) if *o != e && one.is_none() => {
                 let proofs =
                     distinct_by(e.proofs.iter().chain(&o.proofs).cloned(), |p| (p.tool.clone(), p.input.clone(), p.at));
                 Proven { proofs, ..if o.checked_at > e.checked_at { (*o).clone() } else { e.clone() } }
@@ -253,6 +287,15 @@ pub fn suggestions(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Op
     Ok(merged.map(String::into_bytes))
 }
 
+/// `SyncMerges.shootout(base, mine, theirs)`: a deck's judged hands three ways, hand by hand (B681); none when a side is not a
+/// log.
+#[must_use]
+pub fn shootout(base: Option<&str>, mine: &str, theirs: &str) -> Option<String> {
+    let read = |text: &str| shootout_log::decode(Some(text));
+    let (m, t) = (read(mine)?, read(theirs)?);
+    shootout_log::encode(&m.joined(base.and_then(read).as_ref(), &t, true)).ok()
+}
+
 /// `entries(base, mine, theirs, mineNewer)`: a memory file. This side's entries in their order, then the other's new ones; an
 /// entry either took out since `base` is gone. What stands above the entries is the newer side's.
 #[must_use]
@@ -283,7 +326,8 @@ pub fn reports(mine: &str, theirs: &str) -> Result<String, Failure> {
 }
 
 /// `schedules(base, mine, theirs)`: Ai's standing schedules, by id. One either side took out is gone. Within one the later run
-/// gives its time and conversation, a pause changed on either side stands, and anything else goes to the larger encoding.
+/// gives its time and conversation, a pause changed on either side stands, and anything else is the side's that alone changed it, or
+/// goes to the larger encoding.
 ///
 /// # Errors
 ///
@@ -309,11 +353,11 @@ pub fn schedules(base: Option<&str>, mine: &str, theirs: &str) -> Result<Option<
 const SCHEDULES: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
 
 fn one_schedule(base: Option<&Schedule>, a: &Schedule, b: &Schedule) -> Result<Schedule, Failure> {
-    let written = |s: &Schedule| {
-        let never_run = Schedule { last_run: 0, last_conversation: String::new(), paused: false, ..s.clone() };
-        kotlinx::encode(&never_run, &SCHEDULES)
-    };
-    let body = if kotlin::compare(&written(a)?, &written(b)?) == Ordering::Less { b } else { a };
+    let words = |s: &Schedule| Schedule { last_run: 0, last_conversation: String::new(), paused: false, ..s.clone() };
+    let (mine, theirs) = (words(a), words(b));
+    let written = |s: &Schedule| kotlinx::encode(s, &SCHEDULES);
+    let larger = kotlin::compare(&written(&mine)?, &written(&theirs)?) == Ordering::Less;
+    let body = if takes_theirs(base.map(words).as_ref(), &mine, &theirs).unwrap_or(larger) { b } else { a };
     let ran = if a.last_run >= b.last_run { a } else { b };
     let paused = match base {
         None => a.paused || b.paused,

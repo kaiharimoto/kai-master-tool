@@ -74,10 +74,13 @@ fun StartScreen(h: NeueHolders, modifier: Modifier = Modifier) {
     val passcode = remember(steps, at) { PasscodeStep() }
 
     fun next(done: Boolean = true) {
-        if (done) neue.update { it.copy(start = it.start.copy(done = (it.start.done + step.id).distinct())) }
+        if (done) neue.update {
+            val left = if (step == StartStep.ART) it.artPutOff() else it
+            left.copy(start = left.start.copy(done = (left.start.done + step.id).distinct()))
+        }
         if (at < steps.lastIndex) at++ else {
             neue.startEnded()
-            neue.update { it.copy(start = it.start.copy(seen = Platform.version)) }
+            neue.update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }
         }
     }
 
@@ -390,7 +393,7 @@ private fun Body(h: NeueHolders, step: StartStep, passcode: PasscodeStep, next: 
             )
             Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action("Download them", {
-                    neue.update { it.copy(hdArt = true) }
+                    neue.update { it.artAgreed() }
                     h.art.downloadAll()
                     next()
                 })

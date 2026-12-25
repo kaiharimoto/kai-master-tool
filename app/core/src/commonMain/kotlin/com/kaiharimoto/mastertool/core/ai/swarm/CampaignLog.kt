@@ -67,6 +67,10 @@ object CampaignKinds {
 
     /** The day's spot check as first drawn (the X.4 review): `target` the day, `drafts` the entries' numbers. Fixed for the day. */
     const val SPOT = "spot"
+
+    /** It begins to wait for the person's review, and goes on ([ForReview]). Neither changes its state. */
+    const val REVIEW_WAITS = "review-waits"
+    const val REVIEW_OVER = "review-over"
 }
 
 object CampaignLog {

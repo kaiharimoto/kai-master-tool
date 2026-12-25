@@ -17,6 +17,7 @@ use neue_core::shootout::teach::teach_steps::{self, CalibrationRun, StepState, T
 use neue_core::shootout::teach::trust::{self, KindTrust, TrustState};
 use neue_core::shootout::teach::{apprentice, judge_brief, priors_brief, rubric};
 use neue_core::siding::deck_siding::SidePlan;
+use neue_core::sync::sync_merges;
 use serde_json::{Value, json};
 
 use crate::prep::{
@@ -129,6 +130,19 @@ pub fn shootout_store(input: &Value) -> Value {
                 "changed": log_json(&onto.restored(&e)),
                 "short": log_json(&short.restored(&e)),
             })
+        }
+        "join" => {
+            let base: Option<ShootoutLog> = field(input, "base").is_string().then(|| typed_text(field(input, "base")));
+            let (mine, theirs): (ShootoutLog, ShootoutLog) =
+                (typed_text(field(input, "mine")), typed_text(field(input, "theirs")));
+            json!({
+                "synced": log_json(&mine.joined(base.as_ref(), &theirs, true)),
+                "back": log_json(&theirs.joined(base.as_ref(), &mine, true)),
+                "kept": log_json(&mine.joined(base.as_ref(), &theirs, false)),
+            })
+        }
+        "merge" => {
+            words(sync_merges::shootout(text_or_none(input, "base"), text(input, "mine"), text(input, "theirs")))
         }
         "tags" => {
             let tags = texts(input, "tags");

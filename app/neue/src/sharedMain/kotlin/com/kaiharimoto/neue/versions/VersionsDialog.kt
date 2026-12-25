@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.model.CardId
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.TestStats
 import com.kaiharimoto.neue.NeueHolders
@@ -107,7 +106,7 @@ private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismi
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Label("v$n")
                         Words(if (v.print == r.now) "Now" else v.label.ifBlank { "Saved" }, Modifier.weight(1f), medium = v.print == r.now, maxLines = 1)
-                        Label(IsoDate.of(Math.floorDiv(v.at, 86_400_000L)), quiet = true)
+                        Label(h.deps.day(v.at), quiet = true)
                     }
                     Words(
                         parent?.let { (pn, p) -> "From v$pn: " + DeckVersions.words(DeckVersions.changes(p.deck, v.deck, state.index::byId), ::cardName, most = 5) }

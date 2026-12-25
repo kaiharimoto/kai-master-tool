@@ -115,7 +115,8 @@ pub(crate) fn known_by<'a>(app: &'a App, stored: &StoredDeck) -> Vec<&'a Card> {
 
 /// A card's face, `size` dp, as a small mark of a deck: no foil and nothing on it.
 pub(crate) fn small(kit: &Kit, app: &App, slot: Slot, card: &Card, size: (f32, f32)) -> Node {
-    faces::face(kit, &app.faces, slot, card, kit.px(size.0), kit.px(size.1), Shown::default())
+    let shown = Shown { corner: app.builder.plainly(card), ..Shown::default() };
+    faces::face(kit, &app.faces, slot, card, kit.px(size.0), kit.px(size.1), shown)
 }
 
 /// A line, or a few, being written on a page: which, its words and where its caret is.

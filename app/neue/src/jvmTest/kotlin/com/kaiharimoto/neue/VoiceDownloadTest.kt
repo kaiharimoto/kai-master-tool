@@ -61,4 +61,21 @@ class VoiceDownloadTest {
     fun nothingIsAskedForInTheClear() {
         assertEquals(HttpClient.Redirect.NORMAL, Voice.REDIRECTS, "https never leads to http")
     }
+
+    /** B647: one of the right length that was damaged on the disk is not handed to the speech library, and is asked for again. */
+    @Test
+    fun aModelDamagedOnTheDiskIsNotReadAndIsNeededAgain() {
+        val folder = Files.createTempDirectory("voice").toFile()
+        try {
+            val good = folder.resolve("good.bin").apply { writeBytes(model) }
+            Voice.whole(good, sha)
+            assertEquals(false, Voice.needs(good, model.size.toLong()))
+            val bad = folder.resolve("bad.bin").apply { writeBytes(model.copyOf().also { it[100_000] = 9 }) }
+            assertEquals(false, Voice.needs(bad, model.size.toLong()), "its length says nothing")
+            assertEquals("The speech model is damaged. Download it again.", runCatching { Voice.whole(bad, sha) }.exceptionOrNull()?.message)
+            assertEquals(true, Voice.needs(bad, model.size.toLong()))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
 }

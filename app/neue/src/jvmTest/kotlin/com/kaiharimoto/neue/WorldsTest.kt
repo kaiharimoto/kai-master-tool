@@ -208,4 +208,25 @@ class WorldsTest {
         assertFalse(timeout.record.ok)
         assertTrue("Stopped" in timeout.record.err, timeout.record.err)
     }
+
+    /** B634: a file is moved as it is, whatever is in it and however long it is; the app's own files keep their names. */
+    @Test
+    fun aFileThatIsNotTextIsRenamedByteForByte() = runBlocking {
+        val root = Files.createTempDirectory("world").toFile()
+        val w = Worlds(root).also { it.host = { host }; it.prefs = { WorldPrefs(typing = 0, follow = false) } }
+        withContext(Dispatchers.Main) {
+            w.create("Pictures", null)
+            w.write("notes.txt", "kept").getOrThrow()
+            val folder = root.walk().first { it.name == "notes.txt" }.parentFile
+            val picture = ByteArray(70_000) { (it * 7).toByte() }
+            File(folder, "plot.png").writeBytes(picture)
+            File(folder, "there.png").writeBytes(byteArrayOf(1))
+            w.rename("plot.png", "drawn/plot-1.png").getOrThrow()
+            assertTrue(File(folder, "drawn/plot-1.png").readBytes().contentEquals(picture), "the same bytes")
+            assertFalse(File(folder, "plot.png").exists())
+            assertTrue(w.rename("notes.txt", "there.png").isFailure, "one the list has not seen yet is not written over")
+            assertEquals(1, File(folder, "there.png").length())
+            assertEquals("There is no gone.txt.", w.rename("gone.txt", "b.txt").exceptionOrNull()?.message)
+        }
+    }
 }

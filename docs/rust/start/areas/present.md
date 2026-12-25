@@ -17,7 +17,7 @@ PDF, pictures or an offline page; recorded with a camera and made into a video.
 | `neue-pages/src/present/holder.rs` | What is open, over the app's life |
 | `neue-pages/src/present/paint/` | **One way of drawing a slide**, for the editor, the show and every export |
 | `neue-pages/src/pages/present/` | The page and its editor |
-| `neue-pages/src/present/takes/`, `neue-takes/` | A talk recorded; FFmpeg run beside the app |
+| `neue-pages/src/present/takes.rs`, `neue-takes/` | A talk recorded; FFmpeg run beside the app |
 
 ## Add something to an element
 

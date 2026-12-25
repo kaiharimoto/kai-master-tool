@@ -84,7 +84,7 @@ impl Versions {
         read
     }
 
-    fn one(&self, kit: &Kit, state: &BuilderState, n: usize, version: &DeckVersion) -> Node {
+    fn one(&self, kit: &Kit, app: &App, n: usize, version: &DeckVersion) -> Node {
         let current = self.now.as_ref() == Some(&version.print);
         let word = match () {
             () if current => "Now",
@@ -93,10 +93,11 @@ impl Versions {
         };
         let role = if current { Role::TextMedium } else { Role::Text };
         let word = kit.nu_text(word, role, kit.colors.ink, Some(1), TextAlign::Left).weighted(1.0, true);
-        let head = vec![kit.label(&format!("v{n}"), false), word, kit.label(&library::day(version.at), true)];
+        let head =
+            vec![kit.label(&format!("v{n}"), false), word, kit.label(&library::day_of(version.at, app.zone), true)];
         let mut said = vec![
             Node::row(kit.px(10.0), Bias::CENTER, head).with(Modifier::FillMaxWidth),
-            kit.words(&self.changed(state, version), false, false),
+            kit.words(&self.changed(&app.builder, version), false, false),
         ];
         let played = |print: Option<&str>| self.games.iter().find(|g| g.print.as_deref() == print);
         let games = played(Some(&version.print));
@@ -152,7 +153,7 @@ impl Dialog for Versions {
         let mut said = vec![kit.words(&self.counted, false, false)];
         said.extend(self.from.iter().map(|from| kit.words(from, false, false)));
         let numbered = deck_versions::numbered(&self.kept);
-        said.extend(numbered.into_iter().rev().map(|(n, v)| self.one(kit, &app.builder, n, v)));
+        said.extend(numbered.into_iter().rev().map(|(n, v)| self.one(kit, app, n, v)));
         let unknown = |g: &&ByVersion| !self.kept.iter().any(|v| Some(&v.print) == g.print.as_ref());
         let mut unknown = self.games.iter().filter(unknown).peekable();
         if unknown.peek().is_some() {

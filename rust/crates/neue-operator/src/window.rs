@@ -163,7 +163,12 @@ impl Window {
     ) -> Result<T, Late> {
         let (tell, told) = sync_channel(1);
         let taken = Arc::new(AtomicBool::new(false));
-        let done: Does = Box::new(move |host| drop(tell.send(does(host))));
+        let done: Does = Box::new(move |host| {
+            let came = does(host);
+            // On the disk before anybody is told: the app may be ended by force the moment after.
+            host.keep_changed();
+            drop(tell.send(came));
+        });
         self.put(begins, Question::Does(Arc::clone(&taken), done));
         match told.recv_timeout(begins) {
             Ok(came) => Ok(came),

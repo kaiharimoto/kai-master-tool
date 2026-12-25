@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (graded.pass) passes++",
             "outcomes += ItemOutcome(item.id, passes, tries, g.pass, g.read.take(200), firstAnswer.takeLast(400), System.currentTimeMillis() - t0)",
             "val run = EvalRun(set.id, connection.id, connection.model, started, tries, outcomes.toList(), usage.input + usage.cacheRead, usage.output, stoppedEarly = stopped)",
-            "orSaid { files.write(EvalLog.path(connection.id), EvalLog.write(EvalLog.read(files.readToChange(EvalLog.path(connection.id))) + run)) }",
+            "orSaid { files.write(EvalLog.path(connection.id), EvalLog.write(files.readToChange(EvalLog.path(connection.id), EvalLog::readOrNull) + run)) }",
             "else extraRun(call) ?: Part.ToolResult(call.id, call.name, \"Only look-ups are used while being tested.\", isError = true)",
             "AgentLoop(model, runner, maxSteps = 8, now = System::currentTimeMillis, budget = budgetFor(connection))",
             "EvalSets.INSTRUCTIONS + \"\\n\\n\" + RulesPrimer.TEXT,",

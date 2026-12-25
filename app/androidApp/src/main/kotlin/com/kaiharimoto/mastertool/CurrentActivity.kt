@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool
 
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
+import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 
 /**
@@ -12,7 +13,7 @@ internal class CurrentFileAccess(private val app: MasterToolApplication) : DeckF
 
     override suspend fun importDeck(): ImportedFile? = activity?.importDeck()
 
-    override suspend fun exportDeck(suggestedName: String, content: String): Boolean = activity?.exportDeck(suggestedName, content) ?: false
+    override suspend fun exportDeck(suggestedName: String, content: String): Exported = activity?.exportDeck(suggestedName, content) ?: Exported.PutAway
 
     override suspend fun shareDeck(suggestedName: String, content: String) {
         activity?.shareDeck(suggestedName, content)

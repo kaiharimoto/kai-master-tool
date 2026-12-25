@@ -5,7 +5,7 @@ use neue_core::edition;
 #[test]
 fn each_looks_for_its_own_releases_and_never_for_the_others() {
     let tags = ["neue-v2.0.0", "v2.0.0", "neue-rs-v0.4.0", "3ds-v1.0.0"];
-    let own = |track: neue_core::update::release_track::Track| tags.map(|tag| track.version_of(tag).expect("read"));
+    let own = |track: neue_core::update::release_track::Track| tags.map(|tag| track.version_of(tag));
     let version = |version: &str| Some(version.to_string());
     assert_eq!(own(edition::NEUE.desk), [version("2.0.0"), None, None, None]);
     assert_eq!(own(edition::NEUE.phone), [None, version("2.0.0"), None, None]);

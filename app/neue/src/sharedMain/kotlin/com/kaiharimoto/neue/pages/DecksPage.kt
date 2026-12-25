@@ -132,8 +132,12 @@ fun DecksPage(
     }
     // The deck whose covers are being picked (kai, 1.0.15: click the thumbnails).
 
-    fun duplicate(stored: StoredDeck) {
+    /** A deck as it is kept now: Ai may have written its plans since the page read it (B938). */
+    suspend fun now(shown: StoredDeck): StoredDeck = deps.deckRepository.byId(shown.entry.id) ?: shown
+
+    fun duplicate(shown: StoredDeck) {
         scope.launch {
+            val stored = now(shown)
             val id = deps.newDeckId()
             deps.deckRepository.save(id, "${stored.entry.name} copy", stored.entry.deck, stored.extended, stored.entry.notes)
             onDuplicated(stored.entry.id, id)
@@ -143,15 +147,16 @@ fun DecksPage(
         }
     }
 
-    fun export(stored: StoredDeck, format: DeckExportFormat) {
+    fun export(shown: StoredDeck, format: DeckExportFormat) = scope.launch {
+        val stored = now(shown)
         val deck = stored.entry.deck
         val name = stored.entry.name.ifBlank { "deck" }
         when (format) {
-            DeckExportFormat.YDK, DeckExportFormat.YDKX -> scope.launch {
+            DeckExportFormat.YDK, DeckExportFormat.YDKX -> {
                 val groups = format == DeckExportFormat.YDKX
                 val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = if (groups) stored.extended else null)
                 val file = "$name.${if (groups) "ydkx" else "ydk"}"
-                if (deps.fileAccess.exportDeck(file, text)) neue.note = com.kaiharimoto.neue.Note("Exported $file")
+                deps.fileAccess.exportDeck(file, text).words(file)?.let { neue.note = com.kaiharimoto.neue.Note(it) }
             }
             DeckExportFormat.YDKE -> {
                 CardActions.copy(YdkeCodec.encode(deck))
@@ -193,8 +198,9 @@ fun DecksPage(
                         state.shareDeck()
                     } else {
                         scope.launch {
-                            val text = YdkCodec.write(stored.entry.deck, createdBy = "kai's master tool", extended = stored.extended)
-                            deps.fileAccess.shareDeck("${stored.entry.name.ifBlank { "deck" }}.${if (stored.extended != null) "ydkx" else "ydk"}", text)
+                            val kept = now(stored)
+                            val text = YdkCodec.write(kept.entry.deck, createdBy = "kai's master tool", extended = kept.extended)
+                            deps.fileAccess.shareDeck("${kept.entry.name.ifBlank { "deck" }}.${if (kept.extended != null) "ydkx" else "ydk"}", text)
                         }
                     }
                 },

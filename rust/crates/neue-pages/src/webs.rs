@@ -61,8 +61,8 @@ pub struct Asked {
     pub deck: Option<String>,
     /// The opponent's deck, when it was asked for from a matchup.
     pub against: Option<String>,
-    /// The deck on the builder as it was asked: another opened there since, and Siding sides that one.
-    builder: Option<String>,
+    /// How often another deck had come to the builder as this was asked: one more since, and Siding sides that one.
+    moved: u64,
 }
 
 /// What the siding editor is on.
@@ -72,11 +72,15 @@ pub struct Editor {
     pub selected: Option<String>,
     /// The turn being sided.
     pub turn: Turn,
+    /// The deck it sides, and the web that deck is of.
+    on: Option<(String, Option<String>)>,
+    /// How often it began on a deck: what was chosen before is chosen in one that is gone.
+    pub(crate) round: u64,
 }
 
 impl Default for Editor {
     fn default() -> Self {
-        Editor { selected: None, turn: Turn::First }
+        Editor { selected: None, turn: Turn::First, on: None, round: 0 }
     }
 }
 
@@ -225,13 +229,13 @@ impl Webs {
     }
 
     /// `adopt`: a web as another device last saved it, in place of this device's or beside the rest.
-    pub(crate) fn adopt(&mut self, app: &mut App, web: DeckWeb) {
+    pub fn adopt(&mut self, app: &mut App, web: DeckWeb) {
         let next = self.library.clone().with_web(web);
         self.commit(app, next);
     }
 
     /// `forget`: a web another device deleted, gone here too. Its decks stay in the library.
-    pub(crate) fn forget(&mut self, app: &mut App, id: &str) {
+    pub fn forget(&mut self, app: &mut App, id: &str) {
         if self.library.by_id(Some(id)).is_some() {
             let next = self.library.clone().remove(id);
             self.commit(app, next);
@@ -285,7 +289,7 @@ impl Webs {
     }
 
     /// The same with where the number came from, when that was said.
-    pub(crate) fn share_from(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>, from: Option<&str>) {
+    pub fn share_from(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>, from: Option<&str>) {
         self.edit(app, web, |w| w.shared(deck, share, from));
     }
 
@@ -386,21 +390,35 @@ impl Webs {
         if let Some(web) = self.library.web_of(Some(deck)).map(|w| w.id.clone()) {
             self.selected = Some(web);
         }
-        self.asked = Asked {
-            deck: Some(deck.to_string()),
-            against: against.map(String::from),
-            builder: app.builder.deck_id.clone(),
-        };
+        self.asked =
+            Asked { deck: Some(deck.to_string()), against: against.map(String::from), moved: app.builder.moved };
+        self.stand(app);
         app.go(PageId::Siding, None);
     }
 
-    /// The siding editor opened on what was asked for: the first matchup, going first, unless one was named.
+    /// The siding editor opened anew: on whoever was asked for, going first.
     pub fn begin(&mut self, app: &App) {
-        if self.asked.deck.is_some() && self.asked.builder != app.builder.deck_id {
-            self.asked = Asked::default();
+        self.editor.on = None;
+        self.stand(app);
+    }
+
+    /// The siding editor on the deck it sides now. Another deck came to the builder, and it sides that one. On another deck
+    /// than before it is on whoever was asked for, on the turn it was on where the two are of one web. Whether it moved.
+    pub fn stand(&mut self, app: &App) -> bool {
+        if self.asked.moved != app.builder.moved {
+            self.asked.moved = app.builder.moved;
+            self.asked.deck = self.asked.deck.take().filter(|deck| Some(deck) == app.builder.deck_id.as_ref());
         }
-        self.editor.selected = self.asked.against.clone();
-        self.editor.turn = Turn::First;
+        let deck = self.asked.deck.clone().or_else(|| app.builder.deck_id.clone());
+        let web = |deck: &String| self.library.web_of(Some(deck)).map(|w| w.id.clone());
+        let on = deck.map(|deck| (deck.clone(), web(&deck)));
+        if on == self.editor.on {
+            return false;
+        }
+        let one_web = |was: &(String, Option<String>)| was.1.is_some() && on.as_ref().is_some_and(|on| on.1 == was.1);
+        let turn = if self.editor.on.as_ref().is_some_and(one_web) { self.editor.turn } else { Turn::First };
+        self.editor = Editor { selected: self.asked.against.clone(), turn, on, round: self.editor.round + 1 };
+        true
     }
 
     /// `saveSiding`: a deck's plans written into its saved copy, its cards and every other key as they were saved, and into

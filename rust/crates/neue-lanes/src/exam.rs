@@ -1,5 +1,6 @@
 //! R6.4b's `replay-convert` and `author-exam`, in the shapes `ParityAiExam.kt` wrote Kotlin's answers.
 
+use crate::sums::hex_text;
 use neue_core::ai::course::db_replay::{self, DbReplay};
 use neue_core::ai::course::replay_stats;
 use neue_core::ai::exam::author_exam::{self, ExamRun, Point, Sitting};
@@ -11,7 +12,6 @@ use neue_core::duel::Thrown;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::replay::db_convert;
 use neue_core::kotlin;
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, double_bits, near};
 use serde_json::{Value, json};
 

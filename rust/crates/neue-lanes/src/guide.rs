@@ -1,6 +1,7 @@
 //! R6.2's lanes, the guide's book, in the shapes `ParityGuide*.kt` wrote Kotlin's answers: `guide-book`, `guide-home`
 //! and `guide-facts`.
 
+use crate::sums::hex_text;
 use neue_core::ai::report::book::guide_book::{
     self, Block, Blocks, Callout, Cells, Claim, GuideBook, GuideLink, Position, Text,
 };
@@ -12,7 +13,6 @@ use neue_core::ai::report::reader_guide::{self, Line, Step};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Failure};
-use neue_core::sync::sha256::hex_text;
 use neue_parity::double_bits;
 use serde_json::{Map, Value, json};
 

@@ -193,7 +193,7 @@ internal fun SidingEditor(
         }
     }
     val worth = holders?.takeIf { it.shootoutStarted }?.shootout?.let { sh ->
-        sh.results?.takeIf { sh.deckId == me.entry.id && sh.opponentId != null && sh.opponentId == opponent?.entry?.id }
+        sh.results?.takeIf { sh.readDeck == me.entry.id && sh.opponentId != null && sh.opponentId == opponent?.entry?.id }
     }
     val copyNote: (CardId) -> String? = { id ->
         val canonical = CardIdentity.canonical(id, state.index::byId).value

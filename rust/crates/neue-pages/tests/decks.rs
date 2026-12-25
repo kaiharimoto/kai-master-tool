@@ -334,12 +334,12 @@ fn a_press_elsewhere_lets_go_of_the_field_and_what_was_found_stays() {
     shelf.click_at((960.0, 1000.0), Button::Primary);
     assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None);
     assert_eq!(shelf.names(), ["Tin Orchard"]);
-    // Another page and back: the same.
+    // Another page and back, and every deck is there again, as on Kotlin's page.
     shelf.hands.app.go(PageId::Prep, None);
     shelf.hands.dispatch(Input::Tick);
     shelf.hands.app.go(PageId::Decks, None);
     shelf.hands.dispatch(Input::Tick);
-    assert_eq!(shelf.names(), ["Tin Orchard"]);
+    assert_eq!(shelf.names().len(), 3);
 }
 
 /// A library whose second and third decks lean on Spells, as the pool has them.
@@ -515,6 +515,20 @@ fn a_deck_never_saved_is_asked_about_before_another_takes_its_place() {
     assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
 }
 
+/// As Ai may save it while the question stands: from there on it is a deck to keep, "Discard it" or not.
+#[test]
+fn a_deck_saved_while_it_was_asked_about_is_not_let_go() {
+    let mut shelf = unsaved();
+    library::save_builder(&mut shelf.hands.app).expect("saved");
+    let kept = shelf.hands.app.builder.deck_id.clone().expect("an id");
+    let more = ids(&shelf.hands, &[7])[0];
+    shelf.hands.app.builder.deck.main.push(more);
+    shelf.hands.app.builder.dirty = true;
+    shelf.click("unsaved:discard");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+    assert_eq!(shelf.deck(&kept).entry.deck.main.last(), Some(&more));
+}
+
 // ---- its actions -----------------------------------------------------------------------------------------------------
 
 #[test]
@@ -529,6 +543,21 @@ fn a_row_s_actions_come_out_under_the_pointer_and_go_with_it() {
     assert!(shelf.has("decks:copy:b"), "over an action the pointer is on the row still");
     shelf.hands.dispatch(Input::Left);
     assert!(!shelf.has("decks:copy:b"));
+}
+
+#[test]
+fn a_row_s_actions_are_the_row_s_that_comes_under_a_still_pointer() {
+    let mut shelf = Shelf::desk();
+    shelf.point(shelf.at("decks:row:b"));
+    let at = shelf.at("decks:copy:b").1;
+    shelf.click("decks:copy:b");
+    // The copy stands first, and every row went down by one.
+    let kept = shelf.kept();
+    let under: Vec<&str> =
+        kept.iter().map(|d| d.entry.id.as_str()).filter(|id| shelf.has(&format!("decks:copy:{id}"))).collect();
+    assert_eq!(under.len(), 1, "{under:?}");
+    let [_, top, _, foot] = shelf.hands.page.press_at(&format!("decks:row:{}", under[0])).expect("the row");
+    assert!(at >= top && at < foot, "{top} {at} {foot}");
 }
 
 #[test]
@@ -885,6 +914,16 @@ fn many_guides_are_counted_away_from_the_window_and_once() {
     root.write("ai/guides/d4.book.json", book(12).as_bytes()).expect("written");
     opened(&mut shelf);
     assert!(shelf.says("Guide \u{b7} 9 chapters") && shelf.says("Guide \u{b7} 12 chapters"), "{:?}", shelf.said());
+    // Many written since are counted away again, and what the others have is said meanwhile.
+    for i in 0..5 {
+        root.write(&format!("ai/guides/d{i}.book.json"), book(20 + i).as_bytes()).expect("written");
+    }
+    shelf.hands.app.go(PageId::Builder, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.app.go(PageId::Decks, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.lay_out();
+    assert!(shelf.says("Guide \u{b7} 9 chapters"), "{:?}", shelf.said());
 }
 
 #[test]

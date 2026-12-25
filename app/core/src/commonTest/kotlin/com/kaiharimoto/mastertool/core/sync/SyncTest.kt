@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.sync
 
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -56,6 +57,29 @@ class SyncTest {
             state = s
             return r
         }
+    }
+
+    /** B681: hands of one deck judged on two devices between two syncs are both kept, whichever file is the newer. */
+    @Test
+    fun handsJudgedOnTwoDevicesAreAllKept() = runTest {
+        val drive = MemoryStore()
+        val (desk, phone) = Device("desk", drive) to Device("phone", drive)
+        val path = "shootout/d1/alone.json"
+        assertEquals(ConflictRule.SHOOTOUT, Sync.rule(path))
+        assertEquals(ConflictRule.SHOOTOUT, Sync.rule("shootout/d1/versus/alone.1.2.json"))
+        assertEquals(ConflictRule.NEWER, Sync.rule("shootout/d1/alone.priors.json"))
+        fun log(vararg ids: Int) = """{"deck":"d1","trials":[${ids.joinToString { """{"id":"s-$it","at":$it,"stratum":"ALONE_FIRST","hand":[1,2,3,4,5],"answer":"COIN_FLIP"}""" }}]}"""
+        fun Device.hands() = ShootoutCodec.decode(local.text(path))!!.trials.map { it.at.toInt() }
+        desk.local.put(path, log(1, 2))
+        desk.sync()
+        phone.sync()
+        desk.local.put(path, log(1, 2, 3))
+        phone.local.put(path, log(2, 4))
+        phone.sync()
+        desk.sync()
+        phone.sync()
+        assertEquals(listOf(2, 3, 4) to listOf(2, 3, 4), desk.hands() to phone.hands(), "and the one erased on the phone stays erased")
+        assertEquals(0, desk.sync().conflicts + phone.sync().conflicts)
     }
 
     @Test

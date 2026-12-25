@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +32,10 @@ import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.core.search.CardLikeness
 import com.kaiharimoto.mastertool.core.start.StartStep
+import com.kaiharimoto.mastertool.core.start.StartSteps
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.neue.start.artPutOff
 import com.kaiharimoto.neue.art.ArtCropping
 import com.kaiharimoto.neue.art.CustomArt
 import com.kaiharimoto.neue.builder.BandCache
@@ -347,10 +350,10 @@ class NeueState(
     var startSteps by mutableStateOf<List<StartStep>>(emptyList())
     val starting: Boolean get() = startSteps.isNotEmpty()
 
-    /** The setup put away for now: this version counts as seen, the steps not done. */
+    /** The setup put away for now: this version counts as seen, the steps not done, and nothing fetched that was not agreed to. */
     fun startLater() {
         startEnded()
-        update { it.copy(start = it.start.copy(seen = Platform.version)) }
+        update { it.artPutOff().let { p -> p.copy(start = p.start.copy(seen = StartSteps.seen(p.start.seen, Platform.version))) } }
     }
 
     /**
@@ -608,7 +611,7 @@ class NeueState(
         saveJob?.cancel()
         saveJob = scope.launch {
             if (debounce) delay(400)
-            repository.saveNeue(prefs)
+            KeepTrying.written("settings") { repository.saveNeue(prefs) }
         }
     }
 

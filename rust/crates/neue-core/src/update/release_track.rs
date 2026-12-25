@@ -8,7 +8,7 @@
 
 use std::cmp::Ordering;
 
-use crate::kotlin::{self, NumberFormatError};
+use crate::kotlin;
 use crate::update::AppVersion;
 
 /// A published release (`Release`).
@@ -145,51 +145,39 @@ impl Track {
     pub const PREVIEW: Track = Track { prefix: "neue-rs-v" };
 
     /// `versionOf`: the version a tag on this track says; none for a tag off it, or one that says no version.
-    ///
-    /// # Errors
-    ///
-    /// Where Kotlin throws: a number too long to be read ([`AppVersion::parse`]).
-    pub fn version_of(self, tag: &str) -> Result<Option<String>, NumberFormatError> {
-        let Some(version) = kotlin::trim(tag).strip_prefix(self.prefix) else { return Ok(None) };
-        Ok((!AppVersion::parse(version)?.is_unknown()).then(|| version.to_string()))
+    #[must_use]
+    pub fn version_of(self, tag: &str) -> Option<String> {
+        let version = kotlin::trim(tag).strip_prefix(self.prefix)?;
+        (!AppVersion::parse(version).is_unknown()).then(|| version.to_string())
     }
 
     /// `newest`: the newest release on this track that is newer than `current`; the first of those that are the same.
-    ///
-    /// # Errors
-    ///
-    /// Where [`Track::version_of`] does, on any release at all.
-    pub fn newest(
-        self,
-        releases: &[Release],
-        current: &str,
-        os: DesktopOs,
-        arch: Option<CpuArch>,
-    ) -> Result<Option<Update>, NumberFormatError> {
+    #[must_use]
+    pub fn newest(self, releases: &[Release], current: &str, os: DesktopOs, arch: Option<CpuArch>) -> Option<Update> {
         let mut on_track = Vec::new();
         for release in releases {
-            if let Some(version) = self.version_of(&release.tag_name)? {
+            if let Some(version) = self.version_of(&release.tag_name) {
                 on_track.push((version, release));
             }
         }
         let mut newest: Option<(String, &Release)> = None;
         for (version, release) in on_track {
-            if !AppVersion::is_newer(current, &version)? {
+            if !AppVersion::is_newer(current, &version) {
                 continue;
             }
             let above = match &newest {
                 None => true,
-                Some((held, _)) => AppVersion::parse(&version)?.compare(&AppVersion::parse(held)?) == Ordering::Greater,
+                Some((held, _)) => AppVersion::parse(&version).compare(&AppVersion::parse(held)) == Ordering::Greater,
             };
             if above {
                 newest = Some((version, release));
             }
         }
-        Ok(newest.map(|(version_name, release)| Update {
+        newest.map(|(version_name, release)| Update {
             version_name,
             installer: installer_for(release, os, arch).cloned(),
             release: release.clone(),
-        }))
+        })
     }
 }
 
@@ -213,21 +201,18 @@ pub fn installer_for(release: &Release, os: DesktopOs, arch: Option<CpuArch>) ->
 }
 
 /// `apkUpdate`: a phone's or a tablet's update: the newest full release, when it is newer than `current` and has an APK.
-///
-/// # Errors
-///
-/// Where [`AppVersion::is_newer`] does.
-pub fn apk_update(latest: Option<&Release>, current: &str) -> Result<Option<Update>, NumberFormatError> {
-    let Some(release) = latest.filter(|release| !release.pre_release) else { return Ok(None) };
-    if !AppVersion::is_newer(current, &release.version_name)? {
-        return Ok(None);
+#[must_use]
+pub fn apk_update(latest: Option<&Release>, current: &str) -> Option<Update> {
+    let release = latest.filter(|release| !release.pre_release)?;
+    if !AppVersion::is_newer(current, &release.version_name) {
+        return None;
     }
     let apk = release.assets.iter().find(|asset| ends_in(&asset.name, ".apk"));
-    Ok(apk.map(|apk| Update {
+    apk.map(|apk| Update {
         version_name: release.version_name.clone(),
         release: release.clone(),
         installer: Some(apk.clone()),
-    }))
+    })
 }
 
 /// `installerName`: the name a release gives an installer of the Kotlin app.
@@ -247,22 +232,30 @@ mod tests {
 
     #[test]
     fn the_preview_reads_its_own_tags_and_no_others() {
-        let version = |tag: &str| Track::PREVIEW.version_of(tag).unwrap();
+        let version = |tag: &str| Track::PREVIEW.version_of(tag);
         assert_eq!(version("neue-rs-v0.3.0").as_deref(), Some("0.3.0"));
         for other in ["neue-v1.2.24", "v1.4.98", "3ds-v1.0.0", "neue-rs-v", "neue-rs-vnext", ""] {
             assert_eq!(version(other), None, "{other}");
         }
-        assert_eq!(Track::NEUE.version_of("neue-rs-v0.3.0").unwrap(), None, "and Kotlin's track does not read it");
+        assert_eq!(Track::NEUE.version_of("neue-rs-v0.3.0"), None, "and Kotlin's track does not read it");
     }
 
     #[test]
     fn the_newest_of_the_previews_is_never_the_kotlin_app() {
         let releases = ["neue-v9.9.9", "neue-rs-v0.3.1", "neue-rs-v0.4.0", "v9.9.9", "neue-rs-v0.3.9"].map(release);
         let newest = |now: &str| {
-            let found = Track::PREVIEW.newest(&releases, now, DesktopOs::Linux, None).unwrap();
+            let found = Track::PREVIEW.newest(&releases, now, DesktopOs::Linux, None);
             found.map(|update| update.version_name)
         };
         assert_eq!(newest("0.3.0").as_deref(), Some("0.4.0"));
         assert_eq!(newest("0.4.0"), None);
+    }
+
+    /// B108: one release tagged by a slip of the hand hid every other.
+    #[test]
+    fn a_release_whose_number_is_too_long_to_read_hides_no_other() {
+        let releases = ["neue-rs-v20261225093000.0.0", "neue-rs-v0.4.0"].map(release);
+        let found = Track::PREVIEW.newest(&releases, "0.3.0", DesktopOs::Linux, None);
+        assert_eq!(found.map(|update| update.version_name).as_deref(), Some("0.4.0"));
     }
 }

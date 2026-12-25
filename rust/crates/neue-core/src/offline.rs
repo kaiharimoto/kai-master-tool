@@ -135,13 +135,16 @@ pub fn pool_line(
     }
 }
 
-/// `Offline.artLine`: the picture library's row in Settings, `6,210 of 14,590 · 1.1 GB · about 12 min left`.
+/// `Offline.artLine`: the picture library's row in Settings, `6,210 of 14,590 · 1.1 GB · about 12 min left`. `on` is the
+/// person's own switch: turned off, or never agreed to, it is off and not paused, which is a download that goes on by itself.
 #[must_use]
-pub fn art_line(art: &ArtCount, enabled: bool, problem: Option<&str>) -> String {
+pub fn art_line(art: &ArtCount, enabled: bool, problem: Option<&str>, on: bool) -> String {
     let tail = if art.total == 0 {
         String::new()
     } else if art.complete() {
         " \u{b7} every card".to_string()
+    } else if !on {
+        " \u{b7} off".to_string()
     } else if !enabled {
         " \u{b7} paused".to_string()
     } else {

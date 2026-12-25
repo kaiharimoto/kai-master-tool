@@ -222,11 +222,12 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     assert_eq!((event(&window).other_share, event(&window).other_win), (0, 50), "even, said or not");
     assert_eq!((field(&window, "prep:in:rest"), field(&window, "prep:in:rest-win")), (String::new(), "50".into()));
     never(&window, "of the room is decks");
-    write(&mut window, "prep:in:due", " 2027-01-01 ");
+    write(&mut window, "prep:in:due", " 2027-01-01 at noon");
     write(&mut window, "prep:in:check-in", " noon ");
     assert_eq!(
         (event(&window).deadline.as_deref(), event(&window).check_in.as_deref()),
-        (Some("2027-01-01"), Some(" noon "))
+        (Some("2027-01-01 at noon"), Some(" noon ")),
+        "a space stays for the word after it (B775)"
     );
     write(&mut window, "prep:in:due", " ");
     write(&mut window, "prep:in:check-in", " ");
@@ -714,6 +715,15 @@ fn the_ledger_s_sources_versions_and_earlier_lists_are_each_a_press() {
     window.click(&format!("prep:version:{print}"));
     window.is_set(&[("tm", "v3 \u{b7} now"), ("tq", "All"), ("t", "4"), ("t", "2-1-1")]);
     window.click("prep:version:*");
+    window.is_set(&[("tm", "All"), ("t", "14")]);
+    // Ai gives the event another deck while the page is open, and the first again: every version of it is read.
+    window.click(&format!("prep:version:{print}"));
+    let (first, other) = (window.ids()[0].clone(), window.ids()[3].clone());
+    for deck in [other, first] {
+        let event = PrepEvent { deck_id: Some(deck), ..event(&window) };
+        window.hands.app.with(|prep: &mut Prep, app| prep.put_event(app, event, false, false));
+        window.settled();
+    }
     window.is_set(&[("tm", "All"), ("t", "14")]);
 }
 
@@ -1299,7 +1309,7 @@ fn a_document_this_build_cannot_read_is_never_written_over() {
 }
 
 #[test]
-fn the_day_is_the_clock_s_in_utc() {
+fn the_day_turns_at_the_person_s_midnight() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
     let today = |w: &mut Window, clock: fn() -> i64| {
         w.hands.app.with(|p: &mut Prep, _| {
@@ -1310,6 +1320,12 @@ fn the_day_is_the_clock_s_in_utc() {
     assert_eq!(today(&mut window, || 20_000 * DAY - 1), "2024-10-03");
     assert_eq!(today(&mut window, || 20_000 * DAY), "2024-10-04");
     assert_eq!(today(&mut window, || -1), "1969-12-31");
+    // Nine in the evening in New York is not tomorrow, and eight in the morning in Tokyo is not yesterday.
+    window.hands.app.with(|p: &mut Prep, _| p.zone = |_| -5 * 3_600_000);
+    assert_eq!(today(&mut window, || 20_000 * DAY + 2 * 3_600_000), "2024-10-03");
+    assert_eq!(today(&mut window, || 20_000 * DAY + 5 * 3_600_000), "2024-10-04");
+    window.hands.app.with(|p: &mut Prep, _| p.zone = |_| 9 * 3_600_000);
+    assert_eq!(today(&mut window, || 20_000 * DAY - 3_600_000), "2024-10-04");
 }
 
 #[test]

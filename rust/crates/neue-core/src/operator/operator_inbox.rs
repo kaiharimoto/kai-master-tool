@@ -367,6 +367,9 @@ impl<F: InboxFiles> OperatorInbox<F> {
         if from.starts_with(AI_FROM) {
             return Err("Ai's messages go through postAi".to_string());
         }
+        // What is kept is what is compared: the same words twice are one message, however long.
+        let words = take(words, WORDS);
+        let about: Vec<String> = about.iter().take(ABOUT).map(|a| one(a)).collect();
         let same = self.kept.iter().rev().find(|m| m.kind == kind && m.about == about && m.from == from);
         if same.is_some_and(|m| now.wrapping_sub(m.at) < SAME_MS && m.words == words) {
             return Ok(None);
@@ -385,11 +388,7 @@ impl<F: InboxFiles> OperatorInbox<F> {
             return Ok(None);
         }
         self.in_hour += 1;
-        let m = InboxMessage {
-            about: about.iter().take(ABOUT).map(|a| one(a)).collect(),
-            from: from.to_string(),
-            ..InboxMessage::new(self.next(), now, kind, &take(words, WORDS))
-        };
+        let m = InboxMessage { about, from: from.to_string(), ..InboxMessage::new(self.next(), now, kind, &words) };
         self.keep(m.clone());
         self.write(&m);
         Ok(Some(m))

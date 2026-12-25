@@ -51,7 +51,8 @@ internal fun LoungeDialog(h: NeueHolders) {
                 "their decks kept on this computer. Open while Neue is.",
             footer = {
                 Action("Close", close)
-                Action("Open the Lounge", lounge::openLounge, primary = true, enabled = lounge.hasPasscode, reason = "Set a passcode first")
+                Action("Open the Lounge", lounge::openLounge, primary = true, enabled = lounge.hasPasscode && !lounge.closing,
+                    reason = if (lounge.closing) "The Lounge is closing" else "Set a passcode first")
             },
         ) {
             Form {

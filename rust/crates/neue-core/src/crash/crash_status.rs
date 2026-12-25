@@ -8,7 +8,7 @@
 
 use std::cmp::Ordering;
 
-use crate::kotlin::{self, NumberFormatError};
+use crate::kotlin;
 use crate::kotlinx::{self, Config, Map};
 use crate::update::AppVersion;
 
@@ -17,18 +17,14 @@ pub const PHRASE: &str = "Fixes crash ";
 
 /// `CrashStatus.of(id, key, seen, notes)`: `seen` the versions it was seen on, `notes` each release's version and
 /// notes, in the map's order.
-///
-/// # Errors
-///
-/// A version that is read holds a number past an `Int`, where Kotlin's `AppVersion.parse` throws: one whose notes name
-/// the crash, or, once one does, any version it was seen on.
-pub fn of(id: &str, key: &str, seen: &[String], notes: &[(String, String)]) -> Result<String, NumberFormatError> {
+#[must_use]
+pub fn of(id: &str, key: &str, seen: &[String], notes: &[(String, String)]) -> String {
     let mut fixes: Option<(&str, AppVersion)> = None;
     for (version, body) in notes {
         if !names(body, id, key) {
             continue;
         }
-        let parsed = AppVersion::parse(version)?;
+        let parsed = AppVersion::parse(version);
         if parsed.is_unknown() {
             continue;
         }
@@ -37,10 +33,10 @@ pub fn of(id: &str, key: &str, seen: &[String], notes: &[(String, String)]) -> R
             fixes = Some((version, parsed));
         }
     }
-    let Some((fixes, least_fix)) = fixes else { return Ok("new".to_string()) };
+    let Some((fixes, least_fix)) = fixes else { return "new".to_string() };
     let mut back: Option<(&str, AppVersion)> = None;
     for version in seen {
-        let parsed = AppVersion::parse(version)?;
+        let parsed = AppVersion::parse(version);
         if parsed.is_unknown() || parsed.compare(&least_fix) == Ordering::Less {
             continue;
         }
@@ -48,10 +44,10 @@ pub fn of(id: &str, key: &str, seen: &[String], notes: &[(String, String)]) -> R
             back = Some((version, parsed));
         }
     }
-    Ok(match back {
+    match back {
         Some((back, _)) => format!("back in v{back} (fixed in v{fixes})"),
         None => format!("fixed in v{fixes}"),
-    })
+    }
 }
 
 /// `names(body, id, key)`: a line of the notes holds the phrase, in any case, and what follows it, trimmed of

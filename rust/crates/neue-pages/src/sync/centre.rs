@@ -152,6 +152,8 @@ struct Synced {
     stamps: Option<std::collections::HashMap<String, String>>,
     /// The guides' originals that are kept.
     originals: Vec<String>,
+    /// The broken copies of a device's list that sync goes on without from now on.
+    passed: Vec<String>,
 }
 
 /// The window, as a sync's thread reaches it.
@@ -343,6 +345,7 @@ impl Job {
             art: Art::default(),
             stamps: None,
             originals: Vec::new(),
+            passed: Vec::new(),
         };
         out.done = match self.prefs.service.as_str() {
             FOLDER => {
@@ -372,8 +375,8 @@ impl Job {
             clock: self.clock(),
         };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        let (done, changed, waiting, art) = run_once(place, &self.at, &who, window, Some(&mut known));
-        (out.changed, out.waiting, out.art) = (changed, waiting, art);
+        let (done, changed, waiting, art, passed) = run_once(place, &self.at, &who, window, Some(&mut known));
+        (out.changed, out.waiting, out.art, out.passed) = (changed, waiting, art, passed);
         if let (Ok(report), Some(state)) = (&done, memory::on_disk(&self.root)) {
             let within = format!("{GUIDE_RECOVERY}/");
             let kept = state.items.0.iter().filter(|(path, v)| path.starts_with(&within) && v.content().is_some());
@@ -537,6 +540,12 @@ impl SyncCenter {
 
     fn synced(&mut self, app: &mut App, ended: Synced) {
         reload(app, &ended.changed);
+        if let Some(name) = ended.passed.first() {
+            app.note(format!(
+                "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
+                 in NeueMasterTool/devices."
+            ));
+        }
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
             None => {}

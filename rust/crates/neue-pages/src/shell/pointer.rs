@@ -282,7 +282,7 @@ impl Shell {
             outcome.with(Outcome { redraw: further, ..Outcome::taken() });
             return outcome;
         }
-        outcome.redraw |= self.point(app, drawn);
+        outcome.repaint |= self.point(app, drawn);
         outcome.redraw |= point_dialog(app, drawn, Some(at), time);
         outcome.redraw |= hands::pointed(app, drawn.placed.pressed(at.0, at.1).map(|(press, _)| press.name.as_str()));
         let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
@@ -311,7 +311,7 @@ impl Shell {
     pub(super) fn left(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
         self.hands.pointer = None;
         let mut outcome = Outcome { redraw: self.reach(app, drawn, self.hands.pointer), ..Outcome::default() };
-        outcome.redraw |= self.hands.caption.take().is_some();
+        outcome.repaint |= self.hands.caption.take().is_some();
         outcome.redraw |= point_dialog(app, drawn, None, time);
         outcome.with(self.shown_mut().input(app, drawn, Input::Left, time));
         outcome

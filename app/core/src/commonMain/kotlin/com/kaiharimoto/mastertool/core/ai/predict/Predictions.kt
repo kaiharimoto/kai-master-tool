@@ -72,8 +72,11 @@ object Predictions {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
 
-    fun read(text: String?): List<Prediction> =
-        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(PredictionLog.serializer(), text).predictions }.getOrDefault(emptyList())
+    fun read(text: String?): List<Prediction> = readOrNull(text).orEmpty()
+
+    /** [read], null for a file that does not read: for whoever goes on to write it with one more (B660). */
+    fun readOrNull(text: String?): List<Prediction>? =
+        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(PredictionLog.serializer(), text).predictions }.getOrNull()
 
     fun write(predictions: List<Prediction>): String = json.encodeToString(PredictionLog.serializer(), PredictionLog(predictions = predictions))
 

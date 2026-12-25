@@ -86,8 +86,13 @@ impl Page for Decks {
         app.with(|library: &mut Library, app| {
             library.finding = false;
             library.hovered = None;
+            // Come to again, it shows every deck from the first.
+            library.filter = Field::default();
+            library.tag = None;
             library.read(app);
         });
+        app.scrolls.remove(LIST);
+        app.scrolls.remove(TAGS);
     }
 
     fn close(&mut self, app: &mut App) {
@@ -118,6 +123,10 @@ impl Page for Decks {
         if what == Unwind::Focus {
             app.with(|library: &mut Library, _| library.finding = false);
         }
+    }
+
+    fn rests(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
+        app.with(|library: &mut Library, _| hover(library, under(drawn, at)).redraw)
     }
 
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
@@ -662,7 +671,8 @@ impl Sheet<'_> {
         let (wide, high) = (self.kit.px(COVER.0), self.kit.px(COVER.1));
         let most = if self.phone { 1 } else { deck_covers::MAX };
         let face = |card: &&Card| {
-            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, Shown::default())
+            let shown = Shown { corner: self.app.builder.plainly(card), ..Shown::default() };
+            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, shown)
         };
         let faces: Vec<Node> = self.faces(stored).iter().take(most).map(face).collect();
         let row = Node::row(self.px(tokens().grid.unit * 2), Bias::START, faces);
