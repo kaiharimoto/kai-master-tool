@@ -785,16 +785,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: PRACTICE,
-        from: "double(c.n + PRIOR + extra + 1)",
-        to: "double(c.n + PRIOR + extra)",
+        from: "/ (n + 1.0) + moves",
+        to: "/ n + moves",
         what: "a Beta's variance over one too few",
     },
     Mutant {
         lane: "prep-odds",
         file: PRACTICE,
-        from: "if r.games == 0 && other.games == 0 { pooled.games }",
-        to: "if r.games == 0 { pooled.games }",
-        what: "a kind with no games counting its turn's",
+        from: "leaning(sided, g1.mean(0.5), g1_alone) } else { g1_alone }",
+        to: "leaning(sided, g1.mean(0.5), g1_alone) } else { sided_alone }",
+        what: "sided games nobody played read as knowing nothing, when they are drawn from Game 1",
     },
     Mutant {
         lane: "prep-odds",
