@@ -994,7 +994,8 @@ fn whether_the_library_opens_is_asked_with_nothing_written() {
     Connection::open(&library).expect("done").pragma_update(None, "user_version", 99).expect("done");
     let other = Connection::open(&library).expect("done");
     other.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    assert!(start::busy(&start::opens(&root).expect_err("another program has it")));
+    let why = start::opens(&root).expect_err("another program has it");
+    assert!(start::busy(&why) && start::not_opened(&why).contains("Another program has it open."), "{why}");
     drop(other);
     let before = everything(dir.path());
     let why = start::opens(&root).expect_err("a newer app's");
