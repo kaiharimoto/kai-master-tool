@@ -196,5 +196,15 @@ Read from it all the same: at rest 0 frames in a minute, and 148 MB from round 5
 - *B10*: the study's browser presses less. One rule judges an address, a press's or the study's own, and prefers to refuse. A link is
   opened by its address. A chapter the contents name whose address is refused is said, to Ai and to the person. Held by
   `course-guard`, `neue-net/tests/browser.rs` and `neue-pages/tests/study.rs`.
-- *B135, B136*: `world-hands` and `world_studies`. Not read by a critic yet.
+- *B135, B136*: `world-hands` and `world_studies`. Reviewer A's yes, as for B10.
 - The day's limits out of sight, `WAKES` and `TICKS` in `day.py`, are guesses still: they wait for the first whole day.
+
+**B178, B194, B196 and B197**, in both. The base 56fc9b34a is merged.
+
+- *B194*: a line longer than a window was searched in pieces. It is held whole now, so its words may stand anywhere on it, and its hit
+  names the line's start. A word's end is no word. The piece's overlap, and `LibraryQuery.longest` with it, are gone.
+- *B182 is left*: the phone's tabs, the duel's menu and Prep's Plan are not Ai's, and the tabs are kai's to choose.
+
+**The runs on 56fc9b34a.** The preview's walk and the trial's passed whole on the tablet and the phone. The long day (51736625833) has not
+the mend of its finger (4d411330b) and failed as the first did: Rotate was never reached. It says of the app only that it drew nothing in a
+minute at rest, and held 164 MB once warm and 134 MB at the end. `WAKES` and `TICKS` wait for a day that was used.
