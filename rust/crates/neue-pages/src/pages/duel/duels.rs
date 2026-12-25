@@ -228,6 +228,8 @@ pub struct Duels {
     pub log_tab: bool,
     /// The verbs beside the card read are shown.
     verb_strip: bool,
+    /// How many menus beside a card have been opened: each scrolls by itself.
+    menus: u32,
     /// The verb the arrows have in them, once Enter gave them the keys.
     pub verb_cursor: Option<usize>,
     /// Where the arrows stand.
@@ -465,6 +467,7 @@ impl Duels {
             drawer: None,
             log_tab: false,
             verb_strip: false,
+            menus: 0,
             verb_cursor: None,
             focus: None,
             focus_card: None,
@@ -595,9 +598,15 @@ impl Duels {
         self.verb_strip
     }
 
+    /// What the menu beside a card is called where it scrolls: another name for each one opened, so that it begins at its top.
+    pub fn menu_scroll(&self) -> String {
+        format!("scroll:duel:verbs:{}", self.menus)
+    }
+
     /// Shown or put away, their keyboard cursor goes.
     pub fn show_verbs(&mut self, on: bool) {
         self.verb_strip = on;
+        self.menus = self.menus.wrapping_add(u32::from(on));
         self.verb_cursor = None;
     }
 

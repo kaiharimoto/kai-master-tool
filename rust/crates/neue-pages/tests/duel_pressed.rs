@@ -66,20 +66,23 @@ fn rows(t: &Table) -> Vec<String> {
     presses.into_iter().filter(|(p, _)| p.name.starts_with("duel:verb:")).map(|(p, _)| p.name.clone()).collect()
 }
 
+/// The menu beside a card, as it lies on the window.
+fn menu_of(t: &Table) -> [f32; 4] {
+    t.window.hands.page.whole(&t.duel().menu_scroll()).expect("the menu")
+}
+
 /// The menu slid under a finger until a row of it is whole in sight.
 fn scrolled_to(t: &mut Table, row: &str) {
-    let menu = t.window.hands.page.whole("scroll:duel:verbs").expect("the menu");
+    let menu = menu_of(t);
     let (x, middle, by) = (f32::midpoint(menu[0], menu[2]), f32::midpoint(menu[1], menu[3]), (menu[3] - menu[1]) / 5.0);
     let tall = |t: &Table| t.window.hands.page.press_at(row).map_or(0.0, |at| at[3] - at[1]);
     let whole =
         rows(t).iter().filter_map(|r| t.window.hands.page.press_at(r)).map(|at| at[3] - at[1]).fold(0.0, f32::max);
-    // It stands where the last card's was left (B239), so its top is looked for first.
-    for step in 0..40 {
+    for _ in 0..30 {
         if tall(t) + 1.0 >= whole {
             return;
         }
-        let up = if step < 8 { -by } else { by };
-        t.slide((x, middle + up), (x, middle - up));
+        t.slide((x, middle + by), (x, middle - by));
     }
     panic!("{row} is not to be reached: {} of {whole} in {menu:?}", tall(t));
 }
@@ -156,6 +159,28 @@ fn pressed(form: Form, size: (i32, i32), density: f32, steps: usize, keys: bool)
     }
     assert!(tried * 3 > steps * 2, "{tried} of {steps} tried");
     silent
+}
+
+/// A menu longer than its room begins at its top, whatever the last card's was slid to (B239).
+#[test]
+fn a_menu_begins_at_its_top() {
+    let mut t = table(Form::Phone { tall: false }, (2_400, 1_080), 2.625);
+    let hand = t.hand(0);
+    let first = |t: &Table| t.window.hands.page.press_at("duel:verb:0").map_or(0.0, |at| at[3] - at[1]);
+    t.tap_at(t.card(hand[0]));
+    let whole = first(&t);
+    assert!(whole > 20.0, "{whole}");
+    // Pressed while the first's stands, and once it has been put away.
+    for shut in [false, true] {
+        let last = rows(&t).last().expect("rows").clone();
+        scrolled_to(&mut t, &last);
+        assert!(first(&t) < whole, "the menu is longer than its room");
+        if shut {
+            t.key("escape");
+        }
+        t.tap_at(t.card(hand[1 + usize::from(shut)]));
+        assert!((first(&t) - whole).abs() < 1.0, "shut {shut}: {} of {whole}", first(&t));
+    }
 }
 
 #[test]

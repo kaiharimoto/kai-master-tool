@@ -8,6 +8,7 @@ use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::{Drawer, Duels};
@@ -978,4 +979,100 @@ fn a_word_under_the_near_hand_is_in_sight() {
     });
     let word = t.window.hands.page.readings().into_iter().find(|r| r.value == "Look").expect("the word").exact;
     assert!(word[3] <= 1080.0 && word[3] - word[1] > 10.0, "{word:?}");
+}
+
+/// The table's own bar has a place for each of its words in every window, on a desk and on a tablet stood up or laid down, the
+/// letters their own size and a third larger; what is typed is under it where one row does not hold it (B238).
+#[test]
+fn every_word_of_the_tables_bar_has_its_room() {
+    let bar = |form: Form, wide: i32, letters: f32, net: bool| -> Vec<(String, f32, f32)> {
+        let mut t = Table::new(form, (wide, 900), 1.0);
+        t.duels(|d, app| {
+            app.font_scale = letters;
+            if net {
+                common::duel::guested(app, d);
+            }
+        });
+        t.still();
+        let presses = t.window.hands.page.presses();
+        let of_bar =
+            presses.into_iter().filter(|(p, _)| p.name.starts_with("duel:bar:") || p.name == "hold:duel:speak");
+        of_bar.map(|(p, at)| (p.name.clone(), at[2] - at[0], at[2])).collect()
+    };
+    let widths =
+        [(Form::Desk, vec![1_000, 1_040, 1_100, 1_200, 1_300, 1_400, 1_500, 1_700]), (Form::Tablet, vec![800, 1_280])];
+    for ((form, widths), net) in widths.iter().flat_map(|of| [(of, false), (of, true)]) {
+        for letters in [1.0, 1.3] {
+            let large = bar(*form, 2_600, letters, net);
+            // At another's table there is no other seat to sit at, and nothing is put back.
+            assert_eq!(large.len(), if net { 8 } else { 10 }, "{large:?}");
+            for wide in widths {
+                let now = bar(*form, *wide, letters, net);
+                for word in ["new", "table", "undo", "redo", "command", "log", "full"] {
+                    assert!(
+                        (net && word == "redo") || now.iter().any(|(n, ..)| *n == format!("duel:bar:{word}")),
+                        "{wide}, {letters}: no {word}"
+                    );
+                }
+                for (name, across, right) in &now {
+                    let whole = large.iter().find(|(n, ..)| n == name).expect("in a large one").1;
+                    // New duel is New there, and the command line has room for its words.
+                    let least = match name.as_str() {
+                        "duel:bar:new" => 28.0,
+                        "duel:bar:command" => 110.0 * letters,
+                        _ => whole - 1.0,
+                    };
+                    assert!(
+                        *across >= least && *right <= *wide as f32,
+                        "{wide}, {letters}: {name} {across} of {whole}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The life points' changes and a phone's Log are whole with letters a third larger, in the smallest windows (B238).
+#[test]
+fn life_points_changes_and_a_phones_log_have_their_room() {
+    let phone = Form::Phone { tall: true };
+    let windows = [(Form::Desk, (1_000, 720), 1.0), (Form::Tablet, (800, 1_280), 1.0), (phone, (720, 1_600), 2.0)];
+    for ((form, size, density), letters) in windows.into_iter().flat_map(|w| [(w, 1.0), (w, 1.3)]) {
+        let mut t = Table::new(form, size, density);
+        t.duels(|_, app| app.font_scale = letters);
+        t.still();
+        assert!(t.whole("Log", Role::Text) || t.whole("Log", Role::TextMedium), "{form:?}, {letters}: Log");
+        for seat in [0, 1] {
+            t.duels(|d, _| d.lp_pad = Some(seat));
+            t.still();
+            for words in ["-1000", "-500", "-100", "+500", "+1000", "Half"] {
+                assert!(t.whole(words, Role::Text), "{form:?}, {letters}, seat {seat}: {words}");
+            }
+            // The chips and Concede stay on their ground.
+            let presses = t.window.hands.page.presses();
+            let ground = t.window.hands.rect("duel:lp");
+            for (p, at) in presses.iter().filter(|(p, _)| p.name.starts_with("duel:lp:") || p.name.contains("concede"))
+            {
+                assert!(
+                    at[3] <= ground[3] + 1.0 && at[2] <= ground[2] + 1.0,
+                    "{form:?}, {letters}: {} {at:?} {ground:?}",
+                    p.name
+                );
+            }
+        }
+    }
+}
+
+/// What the bar has no room for is in the Table menu: the other seat, and the replays.
+#[test]
+fn a_crowded_bars_seat_and_replays_are_in_its_menu() {
+    for (wide, there) in [(1_920, false), (800, true)] {
+        let mut t = Table::new(Form::Tablet, (wide, 1_200), 1.0);
+        assert_eq!(t.window.has("duel:bar:replays"), !there);
+        assert_eq!(t.window.has("duel:bar:seat"), !there);
+        t.click("duel:bar:table");
+        let menu = t.window.menu();
+        assert!(menu.iter().any(|row| row.contains("Sit at the other seat")), "{menu:?}");
+        assert_eq!(menu.iter().any(|row| row.contains("Replays")), there, "{menu:?}");
+    }
 }

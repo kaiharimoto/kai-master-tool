@@ -1,4 +1,4 @@
-//! The duel's row in the window's bar (`DuelBarItems`, `PhoneDuelBar`) and the Table menu (`tableMenu`): how the table is
+//! The duel's row in the window's bar (`DuelBarItems`, `OwnDuelRows`) and the Table menu (`tableMenu`): how the table is
 //! shown, whose seat it is, undo, the way to the command line, and full screen.
 
 use neue_core::duel::lounge::lounge_wire::{LoungeWire, RoomSet};
@@ -7,7 +7,7 @@ use neue_core::duel::text::words;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::duel_layout::LogPlace;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -41,8 +41,34 @@ fn opens() -> ActionStyle {
     ActionStyle { opens: true, ..ActionStyle::default() }
 }
 
+/// How much room the row has: short words, a phone's, and one whose last words would have none (B238).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Fit {
+    pub narrow: bool,
+    pub phone: bool,
+    pub crowded: bool,
+}
+
+/// The window's width, dp, under which the command line has a row of its own under the bar and the seat and Replays are in the
+/// Table menu: at a table, at another's, in a Lounge room, and beside a match watched. More as the letters are larger.
+const CROWDED: [f32; 4] = [1_040.0, 1_080.0, 1_200.0, 1_560.0];
+
+/// Whether the bar's last words would have no room in a window `width` pixels wide.
+pub(super) fn crowded(kit: &Kit, duels: Option<&Duels>, width: i32) -> bool {
+    let Some(d) = duels.filter(|d| d.shown().is_some() && d.replay.is_none()) else { return false };
+    let least = if d.spectating() {
+        CROWDED[3]
+    } else if d.net.room.is_some() {
+        CROWDED[2]
+    } else {
+        CROWDED[usize::from(d.networked())]
+    };
+    (width as f32 / kit.density) < least * kit.text_scale
+}
+
 /// The row's items, in order.
-pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone): (bool, bool)) -> Vec<Node> {
+pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Vec<Node> {
+    let Fit { narrow, phone, crowded } = fit;
     if duels.is_some_and(|d| d.replay.is_some()) {
         let mut row = vec![kit.label("Replay", true), Node::space().weighted(1.0, true)];
         row.extend((!phone).then(|| full_screen(kit, app)));
@@ -54,7 +80,7 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     let tip =
         Press::new(NEW).caption("New duel").tip("Start again with new decks", key(DeskAction::DuelNew).as_deref());
     let mut row = vec![action(kit, new, opens(), tip)];
-    if !phone || game.is_none() {
+    if !(phone || crowded) || game.is_none() {
         let tip = Press::new(REPLAYS).tip("Keep this duel, or watch one again", None);
         row.push(action(kit, "Replays", opens(), tip));
     }
@@ -62,7 +88,7 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
         let tip = Press::new(TABLE).tip("The table: its sides, whose eyes, which way their cards face", None);
         row.push(action(kit, "Table", opens(), tip));
         // Watching a match there is no seat of the person's to sit at, and nothing of theirs to take back.
-        if !phone && !s.solo && !duels.networked() && !duels.spectating() {
+        if !phone && !crowded && !s.solo && !duels.networked() && !duels.spectating() {
             let words = format!("Seat: {}", words::seat_name(s, duels.bottom));
             let press = Press::new(SEAT)
                 .caption("Sit at the other seat")
@@ -72,8 +98,8 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
         if duels.networked() {
             let words = duels.who_is_there();
             let words = super::table::line_of(kit, &words, false, false, 1);
-            // On a phone the words give way, never the way to take a move back or the log after them.
-            row.push(if phone { words.weighted(1.0, false) } else { words });
+            // The words give way where there is little room, never the way to take a move back or the log after them.
+            row.push(if phone || crowded { words.weighted(1.0, false) } else { words });
         }
         if !phone {
             row.extend(super::room::who_hears(kit, duels));
@@ -88,14 +114,14 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
             row.extend(undo_redo(kit, duels));
         }
         if phone {
-            row.push(Node::space().weighted(1.0, true));
-            // Beside the table it is there already, and the word would do nothing.
-            if duels.log_place() != Some(LogPlace::Rail) {
-                let style = ActionStyle { toggled: Some(duels.log_open()), ..ActionStyle::default() };
-                row.push(action(kit, "Log", style, Press::new(LOG)));
+            if duels.networked() {
+                row.push(Node::space().weighted(1.0, true));
+                row.extend(phone_log(kit, duels));
             }
         } else {
-            if duels.spectating() {
+            if crowded {
+                row.push(Node::space().weighted(1.0, true));
+            } else if duels.spectating() {
                 row.extend(match_bar::status(kit, duels));
             } else {
                 row.push(command(kit, narrow).weighted(1.0, true));
@@ -189,9 +215,17 @@ pub(super) fn speak(kit: &Kit, app: &App, voice: &Voice, least: f32) -> Node {
     ])
 }
 
-/// `PhoneDuelBar`: a phone's own rows under the window's bar, `width` pixels wide.
-pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Node> {
-    let side = kit.px(12.0);
+/// `PhoneLog`: a phone's Log; beside the table it is there already, and the word would do nothing.
+fn phone_log(kit: &Kit, duels: &Duels) -> Option<Node> {
+    let style = ActionStyle { toggled: Some(duels.log_open()), ..ActionStyle::default() };
+    (duels.log_place() != Some(LogPlace::Rail)).then(|| action(kit, "Log", style, Press::new(LOG)))
+}
+
+/// `OwnDuelRows`: a phone's own rows under the window's bar; in a crowded window the second alone, what is typed or watched.
+pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Node> {
+    let phone = app.builder.form.phone();
+    // In a window it stands on the bar's own margin.
+    let side = kit.px(if phone { 12.0 } else { tokens().grid.margin as f32 });
     let line = |height: f32, row: Vec<Node>| {
         Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
             Modifier::FillMaxWidth,
@@ -199,8 +233,21 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
             Modifier::Padding(side, 0, side, 0),
         ])
     };
-    let mut rows = vec![line(PHONE_ROWS.0, items(kit, app, duels, (true, true)))];
-    if let Some(watched) = duels.filter(|d| d.replay.is_none()).and_then(|d| match_bar::phone(kit, d)) {
+    let mut rows = Vec::new();
+    if phone {
+        let fit = Fit { narrow: true, phone: true, crowded: false };
+        // Log goes on a line of its own where larger letters leave it no room (B238); at another's table the words give way.
+        let mut row = vec![Node::row(kit.px(8.0), Bias::CENTER, items(kit, app, duels, fit))];
+        let own = duels.filter(|d| d.shown().is_some() && d.replay.is_none() && !d.networked());
+        row.extend(own.and_then(|d| phone_log(kit, d)));
+        let flow = Node::flow(0, Along::Between, 0, row).with(Modifier::FillMaxWidth);
+        rows.push(Node::stack((Bias::START, Bias::CENTER), vec![flow]).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(kit.px(PHONE_ROWS.0), INFINITY),
+            Modifier::Padding(side, 0, side, 0),
+        ]));
+    }
+    if let Some(watched) = duels.filter(|d| d.replay.is_none()).and_then(|d| match_bar::phone(kit, d, side)) {
         rows.push(watched);
     } else if let Some(d) = duels.filter(|d| d.shown().is_some()) {
         rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, app, &d.voice, 36.0)]));
@@ -209,9 +256,9 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
 }
 
 /// The window's bar's row.
-pub(super) fn bar(kit: &Kit, app: &App, duels: Option<&Duels>, narrow: bool) -> Node {
+pub(super) fn bar(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Node {
     let gap = kit.px(tokens().grid.gutter as f32);
-    Node::row(gap, Bias::CENTER, items(kit, app, duels, (narrow, false))).with(Modifier::FillMaxWidth)
+    Node::row(gap, Bias::CENTER, items(kit, app, duels, fit)).with(Modifier::FillMaxWidth)
 }
 
 /// Whose cards a watcher of a room looks at.
@@ -273,9 +320,9 @@ fn room_ai(app: &App, duels: &Duels) -> Option<Row> {
 }
 
 /// `tableMenu`: the switches that change how the table is shown, not what is on it.
-pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)) -> Menu {
+/// `replays` where the bar has no room for them.
+pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32), replays: bool) -> Menu {
     let prefs = &app.settings().duel;
-    let phone = app.builder.form.phone();
     let hinted = |row: Row, a: DeskAction| match key_of(a) {
         Some(key) => row.hint(key),
         None => row,
@@ -332,7 +379,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(drawer("card", "The card", Drawer::Card).hint("Read it large"));
         rows.push(drawer("chat", "Log and chat", Drawer::Log));
     }
-    if phone {
+    if replays {
         let open = Row::new("replays", "Replays\u{2026}", |app: &mut App| {
             app.with(|duels: &mut Duels, app| super::library::open(app, duels));
         });
