@@ -650,8 +650,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: HOST,
-        from: ".filter(|_| of == self.seat);\n        let held",
-        to: ".filter(|_| true);\n        let held",
+        from: "let may = of == self.seat && ",
+        to: "let may = ",
         what: "a card named out of the other seat's Deck",
     },
     Mutant {

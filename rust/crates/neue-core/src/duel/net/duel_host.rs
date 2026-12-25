@@ -310,7 +310,9 @@ impl Resolver<'_> {
         if self.problem.is_some() || self.named.iter().any(|(r, _)| *r == reference) {
             return;
         }
-        let code = usize::try_from(i).ok().and_then(|i| told.get(i)).filter(|_| of == self.seat);
+        // Before the roll is decided a Deck answers nothing, as it tells nothing: what is missing would be the hand.
+        let may = of == self.seat && !self.s.before_turn_one();
+        let code = usize::try_from(i).ok().and_then(|i| told.get(i)).filter(|_| may);
         let held = self.s.seat(self.seat).ok();
         let copy = held.zip(code).and_then(|(held, code)| {
             let free = |uid: &&i32| {
