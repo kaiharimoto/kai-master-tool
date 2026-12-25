@@ -861,6 +861,9 @@ impl Host {
             let look = self.companion.as_ref().map_or(look, |open| open.look(look));
             let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
             let (width, height) = (window.width as i32, window.height as i32);
+            if self.companion.is_none() {
+                self.shell.prepare(&mut self.app);
+            }
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
             let failed = self.ask_pictures();

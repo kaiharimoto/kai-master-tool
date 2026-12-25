@@ -120,6 +120,10 @@ impl Page for Prep {
         }
     }
 
+    fn prepare(&mut self, app: &mut App) {
+        self.follow(app);
+    }
+
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
         self.follow(app)
     }

@@ -65,3 +65,20 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   holds it, pixel for pixel. What is left of a move is the duel's file written whole (LATER's row 7).
 - **The pointer over the deck at 4K** is the foil of the few cards that lean (93 %), so it goes by how large a card is drawn:
   `foil_speed` draws at twice the size, `large` at one and a half.
+- **How often a page is laid out** (asked by the lead). Each of the five was laid out twice after many inputs, now once, but for
+  what is said below. What did it: the words by the pointer had the page laid out again, though they are drawn over it (now they
+  only have it painted); and what a page takes over from what the app holds was asked once it had been laid out (`Page::prepare` and
+  `Dialog::prepare` ask it before, and `settle` again after). The World's Terminal and editor go to where they are to be before they
+  are laid out (`goes_ahead`, `FollowEnd::ahead`), and Settings brings a result into view from where it stood.
+  Millions of instructions for one, before and after (`tests/laid_once.rs` holds the count and the pixels, and says how to measure):
+
+  | | A press | A notch | A letter |
+  | --- | --- | --- | --- |
+  | Prep | 23.1, 23.1 | 11.4, 11.4 | 11.3, 11.3 |
+  | Shootout | 13.0, 10.4 | 76.5, 39.3 | 5.4, 5.4 |
+  | World | 17.0, 9.1 | 6.8, 6.9 | 11.8, 11.8 |
+  | The reader | 51.5, 32.6 | 42.1, 22.1 | 21.5, 21.5 |
+  | Settings | 4.1, 4.1 | 3.6, 3.6 | 3.0, 3.1 |
+
+  Twice still, where the first tells what the second needs: a caret that leaves the sight of a field of many lines, a list of the
+  World's Library gone to in a document just opened, a window just opened in the World, and a topic of Settings brought to its row.

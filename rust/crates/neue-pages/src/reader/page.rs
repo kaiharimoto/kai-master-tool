@@ -1548,91 +1548,13 @@ impl Dialog for Reader {
         changed
     }
 
+    fn prepare(&mut self, app: &mut App) {
+        self.takes_over(app, self.size.get(), None);
+    }
+
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let mut changed = self.size.get() != drawn.size;
-        self.size.set(drawn.size);
-        let Some(kit) = self.kit.borrow().clone() else { return false };
-        let version = app.held::<Books>().map_or(0, |b| b.version);
-        if version != self.version {
-            self.version = version;
-            let before = self.suggestions.blocks();
-            self.suggestions.refresh(app);
-            self.touch_suggested(before);
-            let path = guide_book::path(&self.deck);
-            let book = guide_book::read(shelf::read(app, &path).as_deref()).map(|book| book.with_ids());
-            if book.as_ref() == self.book.as_deref() {
-                self.read_marks(app);
-                let hash = shelf::notes_hash(app, &self.deck);
-                if hash != self.notes_hash {
-                    self.notes_hash = hash;
-                    self.judge(app);
-                    self.forget_layout();
-                }
-            } else {
-                self.read(app);
-            }
-            changed = true;
-        }
-        let caret = |name: &str, at: (f32, f32)| {
-            let corner = drawn.placed.press_at(name)?;
-            drawn.placed.caret_at(name, corner[0] + at.0, corner[1] + at.1)
-        };
-        if self.suggesting && self.suggestions.choose(caret) {
-            self.touch_suggested(Vec::new());
-            changed = true;
-        }
-        changed |= exports::fetched(app);
-        let deck = if self.on_builder(app) { Some(&app.builder.deck) } else { self.current.as_ref() };
-        if deck != self.current.as_ref() || app.builder.cards.size() != self.pool {
-            self.read_deck(app);
-            changed = true;
-        }
-        let (landing, passage) = app.with(|books: &mut Books, _| {
-            books.landing.remove(&self.deck);
-            (books.jump.take(), books.passage.take())
-        });
-        if let Some(asked) = app.with(|books: &mut Books, _| books.asked.take()) {
-            self.asked(app, &asked);
-            changed = true;
-        }
-        let Some(list) = self.list(&kit, app, drawn.size.0) else { return changed };
-        let stood = app.scrolls.get(LIST).copied();
-        if let Some(id) = landing {
-            self.jump(app, &kit, &id);
-            changed = true;
-        }
-        if let Some((destination, group, card)) = passage {
-            self.go_to_passage(app, &kit, &destination, &group, card);
-            changed = true;
-        }
-        if let Some(owed) = self.owed.take() {
-            app.scrolls.insert(LIST.to_string(), owed as f32);
-            self.noted.set(None);
-        }
-        let tall = chrome::list_tall(self, &kit, drawn.size);
-        let tops = self.tops(&kit, app, &list, drawn.size.0);
-        if let Some(kept) = self.kept(app, &tops).filter(|kept| *kept != app.scrolled(LIST)) {
-            app.scrolls.insert(LIST.to_string(), kept as f32);
-            self.noted.set(Some(scrolled_bits(app)));
-        }
-        let by = self.down(app, &tops, tall);
-        let reading = rail_opacity(self.rail_top(&list, &tops, by, tall), tall) > 0.0;
-        let wide = list.shape.lay.desktop;
-        let auto = wide && (self.suggesting || reading);
-        let now = (wide, self.suggesting, auto);
-        if self.contents_for != Some(now) {
-            self.contents_for = Some(now);
-            self.contents = self.suggesting || auto;
-            changed = true;
-        }
-        if self.trail.current().is_some_and(|v| self.row_of(&v.id).is_none()) {
-            // Written over since: never a sheet with nothing on it.
-            self.trail.close();
-            changed = true;
-        }
-        self.note_place(app, tall);
-        changed |= app.scrolls.get(LIST).copied() != stood;
-        changed | self.follow_contents(app, drawn, &list, (&tops, by, tall))
+        let changed = self.size.replace(drawn.size) != drawn.size;
+        self.takes_over(app, drawn.size, Some(drawn)) | changed
     }
 
     fn wakes(&self) -> Option<i64> {
@@ -1661,6 +1583,98 @@ impl Dialog for Reader {
 }
 
 impl Reader {
+    /// What the reader takes over from what the app holds since: a guide written again, a deck changed, somewhere to go; and once
+    /// it is `drawn`, what asks where things stand. Whether anything drawn changed.
+    fn takes_over(&mut self, app: &mut App, size: (i32, i32), drawn: Option<&Drawn<'_>>) -> bool {
+        let mut changed = false;
+        let Some(kit) = self.kit.borrow().clone() else { return false };
+        let version = app.held::<Books>().map_or(0, |b| b.version);
+        if version != self.version {
+            self.version = version;
+            let before = self.suggestions.blocks();
+            self.suggestions.refresh(app);
+            self.touch_suggested(before);
+            let path = guide_book::path(&self.deck);
+            let book = guide_book::read(shelf::read(app, &path).as_deref()).map(|book| book.with_ids());
+            if book.as_ref() == self.book.as_deref() {
+                self.read_marks(app);
+                let hash = shelf::notes_hash(app, &self.deck);
+                if hash != self.notes_hash {
+                    self.notes_hash = hash;
+                    self.judge(app);
+                    self.forget_layout();
+                }
+            } else {
+                self.read(app);
+            }
+            changed = true;
+        }
+        let caret = |name: &str, at: (f32, f32)| {
+            let placed = drawn?.placed;
+            let corner = placed.press_at(name)?;
+            placed.caret_at(name, corner[0] + at.0, corner[1] + at.1)
+        };
+        if drawn.is_some() && self.suggesting && self.suggestions.choose(caret) {
+            self.touch_suggested(Vec::new());
+            changed = true;
+        }
+        changed |= exports::fetched(app);
+        let deck = if self.on_builder(app) { Some(&app.builder.deck) } else { self.current.as_ref() };
+        if deck != self.current.as_ref() || app.builder.cards.size() != self.pool {
+            self.read_deck(app);
+            changed = true;
+        }
+        let (landing, passage) = app.with(|books: &mut Books, _| {
+            books.landing.remove(&self.deck);
+            (books.jump.take(), books.passage.take())
+        });
+        if let Some(asked) = app.with(|books: &mut Books, _| books.asked.take()) {
+            self.asked(app, &asked);
+            changed = true;
+        }
+        let Some(list) = self.list(&kit, app, size.0) else { return changed };
+        let stood = app.scrolls.get(LIST).copied();
+        if let Some(id) = landing {
+            self.jump(app, &kit, &id);
+            changed = true;
+        }
+        if let Some((destination, group, card)) = passage {
+            self.go_to_passage(app, &kit, &destination, &group, card);
+            changed = true;
+        }
+        if let Some(owed) = self.owed.take() {
+            app.scrolls.insert(LIST.to_string(), owed as f32);
+            self.noted.set(None);
+        }
+        let tall = chrome::list_tall(self, &kit, size);
+        let tops = self.tops(&kit, app, &list, size.0);
+        if let Some(kept) = self.kept(app, &tops).filter(|kept| *kept != app.scrolled(LIST)) {
+            app.scrolls.insert(LIST.to_string(), kept as f32);
+            self.noted.set(Some(scrolled_bits(app)));
+        }
+        let by = self.down(app, &tops, tall);
+        let reading = rail_opacity(self.rail_top(&list, &tops, by, tall), tall) > 0.0;
+        let wide = list.shape.lay.desktop;
+        let auto = wide && (self.suggesting || reading);
+        let now = (wide, self.suggesting, auto);
+        if self.contents_for != Some(now) {
+            self.contents_for = Some(now);
+            self.contents = self.suggesting || auto;
+            changed = true;
+        }
+        if self.trail.current().is_some_and(|v| self.row_of(&v.id).is_none()) {
+            // Written over since: never a sheet with nothing on it.
+            self.trail.close();
+            changed = true;
+        }
+        self.note_place(app, tall);
+        changed |= app.scrolls.get(LIST).copied() != stood;
+        if let Some(drawn) = drawn {
+            changed |= self.follow_contents(app, drawn, &list, (&tops, by, tall));
+        }
+        changed
+    }
+
     /// One of the things done with a guide rather than in it, asked of the bar or of its tools.
     fn asked(&mut self, app: &mut App, name: &str) {
         match name {

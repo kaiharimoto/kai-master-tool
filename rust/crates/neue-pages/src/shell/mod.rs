@@ -612,15 +612,24 @@ impl Shell {
         outcome.redraw |= app.follow_rules();
     }
 
+    /// Before the window is laid out: what follows what the app holds and needs nothing of where things stand, so that the page
+    /// is not laid out once without it and then again ([`Page::prepare`]).
+    pub fn prepare(&mut self, app: &mut App) {
+        crate::own_art::dress(app);
+        app.prepare_dialogs();
+        self.shown_mut().prepare(app);
+    }
+
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let caption = self.rest(app, drawn);
+        // The words by the pointer are drawn over the page as it is painted, and move nothing of it.
+        self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
         let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
         let over = app.settle_dialogs(drawn);
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
-        self.shown_mut().settle(app, drawn) || caption || dressed || moved || over || panel
+        self.shown_mut().settle(app, drawn) || dressed || moved || over || panel
     }
 
     /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,

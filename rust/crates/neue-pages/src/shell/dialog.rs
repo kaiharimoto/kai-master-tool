@@ -205,6 +205,10 @@ pub trait Dialog: Any {
         false
     }
 
+    /// Before the window is laid out: what it takes over from what the app holds, where that asks nothing of where things stand.
+    /// [`Dialog::settle`] asks it again.
+    fn prepare(&mut self, _app: &mut App) {}
+
     /// After the window is laid out again. Whether that changes what is drawn.
     fn settle(&mut self, _app: &mut App, _drawn: &Drawn<'_>) -> bool {
         false
