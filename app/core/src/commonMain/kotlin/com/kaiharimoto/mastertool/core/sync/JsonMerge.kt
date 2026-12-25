@@ -32,6 +32,32 @@ object JsonMerge {
         return JsonObject(out)
     }
 
+    /**
+     * What two edits both came from, of the contents both were made of ([ancestors], the newest first where it is known). They may be of
+     * two lines, neither of which held the other's, so it is told thing by thing: where a side has what one of them had, that side
+     * has not touched it since, and the first such is where it stood (B901). To lack a thing is to have it so too, but for one of a
+     * list of things with ids: an id does not come again by itself, and what any of them held was in both.
+     */
+    fun shared(ancestors: List<JsonObject>, ours: JsonObject, theirs: JsonObject, depth: Int = 2): JsonObject {
+        val out = LinkedHashMap<String, JsonElement>()
+        for (k in ancestors.flatMap { it.keys }.distinct()) stood(ancestors.map { it[k] }, ours[k], theirs[k], depth)?.let { out[k] = it }
+        return JsonObject(out)
+    }
+
+    /** Where one thing stood in what both came from, of what it was in each of [held]. */
+    private fun stood(held: List<JsonElement?>, ours: JsonElement?, theirs: JsonElement?, depth: Int): JsonElement? {
+        if (depth > 1 && ours is JsonObject && theirs is JsonObject) return shared(held.filterIsInstance<JsonObject>(), ours, theirs, depth - 1)
+        val os = (ours as? JsonArray)?.let(::ids)
+        val ts = (theirs as? JsonArray)?.let(::ids)
+        if (os != null && ts != null) {
+            // A list of things with ids, each by its own.
+            val lists = held.filterIsInstance<JsonArray>().mapNotNull(::ids)
+            return JsonArray(held.filterIsInstance<JsonArray>().filter { ids(it) != null }.flatten().map { idOf(it)!! }.distinct()
+                .mapNotNull { id -> stood(lists.mapNotNull { it[id] }, os[id], ts[id], depth) })
+        }
+        return held.firstOrNull { it == ours || it == theirs } ?: held.firstOrNull()
+    }
+
     private fun idOf(one: JsonElement): String? = ((one as? JsonObject)?.get("id") as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /** The things of a list by their ids; null where one is no object with an id of its own, and the list is one value. */

@@ -292,4 +292,33 @@ class SyncApartTest {
             for (d in all) assertEquals(of("dark", 1, 1), d[path], "way $ways on ${d.name}")
         }
     }
+
+    /**
+     * A setting on, then off with something else changed, both seen by both; then one turns it on as the other changes a third thing: it
+     * is on (B901, r62-book's play). So it is one level down, and in a list of things with ids.
+     */
+    @Test
+    fun aSwitchTurnedOnAgainIsOn() = runTest {
+        val path = "prefs/neue.json"
+        val flat = { k: Int, n: Int, own: Int -> """{"k":$k,"n":$n,"own":$own}""" }
+        val deep = { k: Int, n: Int, own: Int -> """{"duel":{"k":$k,"n":$n,"own":$own}}""" }
+        val listed = { k: Int, n: Int, own: Int -> """{"games":[{"id":"a","k":$k,"n":$n},{"id":"b","own":$own}]}""" }
+        // A key that is there or not, as a setting that says nothing of what it is by itself.
+        val there = { k: Int, n: Int, own: Int -> """{"n":$n,"own":$own${if (k == 0) "" else ",\"k\":1"}}""" }
+        for (of in listOf(flat, deep, listed, there)) for (deskFirst in listOf(true, false)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val order = if (deskFirst) listOf(desk, tablet) else listOf(tablet, desk)
+            suspend fun rounds() = repeat(4) { for (d in order) { carry(desk, tablet); carry(tablet, desk); d.sync() } }
+            for (was in listOf(of(0, 0, 0), of(1, 1, 0), of(0, 2, 0))) {
+                desk.put(path, was)
+                rounds()
+            }
+            desk.put(path, of(1, 2, 0))
+            tablet.put(path, of(0, 2, 7))
+            for (d in order) d.sync()
+            rounds()
+            for (d in order) assertEquals(Sync.json.parseToJsonElement(of(1, 2, 7)), Sync.json.parseToJsonElement(d[path]!!), "${d.name}, the desk first $deskFirst")
+        }
+    }
 }

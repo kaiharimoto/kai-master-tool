@@ -273,6 +273,12 @@ internal object ParitySyncEngine {
         for ((path, x, one, two, own) in listOf(
             listOf("prefs/neue.json", "{\"k0\":0,\"k2\":0}", "{\"k0\":0,\"k2\":3}", "{\"k0\":0,\"k2\":16}", "{\"k0\":4,\"k2\":0}"), listOf("ai/MEMORY.md", "- x\n", "- x\n- one\n", "- x\n- two\n", "- x\n- own\n"),
         )) ask("$path set twice there, the first of it known here", shared(path to x), listOf(put("phone", path, one), sync("phone"), Step("copy", "s", listOf("t", "")), put("phone", path, two), sync("phone", store = "t"), put("desk", path, own), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
+        // A setting on, then off with something else changed; then one turns it on again as the other changes a third thing.
+        for (first in listOf("desk", "phone")) {
+            val of = { k: Int, n: Int, own: Int -> "{\"k\":$k,\"n\":$n,\"own\":$own}" }
+            ask("a switch on, off and on again, the $first first", shared("prefs/neue.json" to of(0, 0, 0)), listOf(put("desk", "prefs/neue.json", of(1, 1, 0))), rounds("desk", "phone"), listOf(put("desk", "prefs/neue.json", of(0, 2, 0))), rounds("desk", "phone"),
+                listOf(Step("copy", "s", listOf("t", "")), put("desk", "prefs/neue.json", of(1, 2, 0)), put("phone", "prefs/neue.json", of(0, 2, 7)), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds(first, if (first == "desk") "phone" else "desk"))
+        }
         // Two came from two edits neither of which held the other's: what each of those changed is known by what stood before both.
         val keys = { a: Int, b: Int, c: Int -> "{\"k0\":$a,\"k1\":$b,\"k2\":$c}" }
         val line = listOf(keys(0, 0, 1), keys(0, 1, 0), keys(0, 0, 0))

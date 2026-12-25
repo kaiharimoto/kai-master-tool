@@ -169,16 +169,14 @@ class SyncEngine(
          * What two edits that each device published unseen both began from. They may have several ancestors in common, neither of
          * which holds the other's: what any of them held was in both, so all of them made one is what tells what was taken out.
          */
-        suspend fun beginning(path: String, rule: ConflictRule, remote: Version): ByteArray? {
+        suspend fun beginning(path: String, rule: ConflictRule, remote: Version, mine: ByteArray, theirs: ByteArray): ByteArray? {
             val ours = baseItems[path] ?: return null
             val held = GuideHistory.common(path, ours, remote).mapNotNull { began(it) }
-            var out = held.firstOrNull() ?: return null
-            for (n in 1 until held.size) {
-                // Which of the two changed a thing, the one before them says; and what either held was in both, whoever took it out since.
-                val told = joined(rule, held.getOrNull(n + 1), out, held[n], true) ?: out
-                out = joined(rule, null, told, held[n], true) ?: told
+            if (rule == ConflictRule.MERGE) {
+                val shared = JsonMerge.shared(held.mapNotNull(::document), document(mine) ?: return null, document(theirs) ?: return null)
+                return Sync.json.encodeToString(JsonObject.serializer(), shared).encodeToByteArray()
             }
-            return out
+            return held.reduceOrNull { newer, older -> joined(rule, null, newer, older, true) ?: newer }
         }
 
         for (step in steps) {
@@ -232,7 +230,7 @@ class SyncEngine(
                             merged++
                         }
                         ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS, ConflictRule.SHOOTOUT -> {
-                            val base = if (step.apart) beginning(step.path, rule, step.remote) else began(step.base?.content)
+                            val base = if (step.apart) beginning(step.path, rule, step.remote, mine, theirs) else began(step.base?.content)
                             // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
                             val turned = step.apart && !step.localWins
                             val result = if (turned) joined(rule, base, theirs, mine, true) else joined(rule, base, mine, theirs, step.localWins)
@@ -313,11 +311,12 @@ class SyncEngine(
         else -> merge(base, mine, theirs, mineNewer)
     }
 
+    private fun document(bytes: ByteArray): JsonObject? = runCatching { Sync.json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull()
+
     private fun merge(base: ByteArray?, mine: ByteArray, theirs: ByteArray, localNewer: Boolean): ByteArray? {
-        fun obj(b: ByteArray?) = b?.let { runCatching { Sync.json.parseToJsonElement(it.decodeToString()) as? JsonObject }.getOrNull() }
-        val l = obj(mine) ?: return null
-        val r = obj(theirs) ?: return null
-        val merged = JsonMerge.threeWay(obj(base), l, r, localNewer)
+        val l = document(mine) ?: return null
+        val r = document(theirs) ?: return null
+        val merged = JsonMerge.threeWay(base?.let(::document), l, r, localNewer)
         return Sync.json.encodeToString(JsonObject.serializer(), merged).encodeToByteArray()
     }
 
