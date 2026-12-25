@@ -123,7 +123,7 @@
 - **The third hunt is finished** (25 December). About 580 short fortnights and 20 of fourteen days in all; the last 240 found nothing. B357 came of
   asking which of `:neue`'s functions no Rust file names (396 of them, their names read, the ones that sounded like a behaviour looked up).
   A function of Kotlin's that Rust has under another name is in that list too, so it proves nothing by itself. `:table` was not asked so.
-- **What Kotlin starts by itself** is one table now, [by-itself](../start/by-itself.md), with the test that holds each: B358 to B360 came of it,
-  mended here, and B361. Not read so: the pages' own `LaunchedEffect`s, which mostly read a page's files as it is opened.
+- **What Kotlin starts by itself** is one table now, [by-itself](../start/by-itself.md), with the test that holds each: B358 to B361 came of it,
+  mended here. Not read so: the pages' own `LaunchedEffect`s, which mostly read a page's files as it is opened.
 - **Not run**: the whole gate, all of `:neue`, a real model for B356, Android, a real server for sync. The guide and its suggestions were put
   there as files and pressed at random; no model wrote them.

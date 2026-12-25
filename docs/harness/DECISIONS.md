@@ -1015,3 +1015,9 @@ decisions are at the top of each section, each with its date (UTC).
   answers on the day it takes over. What is a matter of taste, or of a page drawn anew, stays on its branch until then.
 - **The soak fills its folder with the night's own folder as the temporary one**: a build for tests opens no other, and a Windows runner has its on
   another drive.
+- **Sync's mend is on every device before the first day of the switch** (B900, B143). Two devices of today's Kotlin were played against each other, and
+  7 of 14 and 9 of 13 logged practice games were gone without a word; with the mend on both none was, and with it on one side alone 4 were. So a tablet
+  that is not mended would lose games beside a switched PC.
+- **A conversation that is deleted stops its crew**, and all of the crew's goes but the writes that wait for a Keep. Two branches had each mended half of
+  it; the join does both in one step, and a conversation that comes back from a backup writes its crew's log again.
+- **Clearing old crews waits for a clearer yes** (B814). It deletes for good on every device, so it is built only once kai has said yes to those words.

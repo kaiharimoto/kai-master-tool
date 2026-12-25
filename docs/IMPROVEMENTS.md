@@ -922,6 +922,18 @@ word on why, never deleted.
   walk again with somebody new.
 - **Size**: M. **Release**: after the switch (Rust), before the public release.
 
+### 112. A cover between turns, with two people at one computer
+
+- **What happened** (2026-12): with the table set to show only the near seat's cards, *Tab* and the seat's button turn it at once.
+  The next player's hand is on the screen before the two have changed places, so whoever sat there sees it.
+- **Change**: turning the table lays a cover over it first: the page's ground with "Sam's turn to look. Press Enter, or tap, when you
+  are the only one here." While it is up there is no hand and no Set card anywhere: not on the table, in the log, by the pointer or
+  read aloud, and Enter, a tap or a click alone takes it off. Only where one seat's eyes are shown; with both hands open, with Ai at
+  the other seat and at a table of two devices, nothing changes. A switch in the Table menu, on. Ending the turn could turn the table
+  by itself: a second switch, off.
+- **Size**: S. `neue-pages/tests/duel_hot_seat.rs` already plays each duel twice with other hidden cards; the cover joins it.
+- **Release**: after the switch (Rust).
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
