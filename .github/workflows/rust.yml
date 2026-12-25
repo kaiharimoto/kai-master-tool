@@ -246,7 +246,9 @@ jobs:
           {
             echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><selectfont><rejectfont>'
             sed 's|.*|<glob>&</glob>|' <<< "$others"
-            echo '</rejectfont></selectfont></fontconfig>'
+            echo '</rejectfont></selectfont>'
+            # That machine asks Inter first where no family is named (its `56-prefer-inter.conf`, which no package brings).
+            echo '<alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias></fontconfig>'
           } > ~/.config/fontconfig/fonts.conf
           fc-match "sans:charset=30fb" | tee /dev/stderr | grep -q "WenQuanYi Zen Hei"
           fc-match "sans:bold:charset=2661" | tee /dev/stderr | grep -q "Inter"
