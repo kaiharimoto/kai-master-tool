@@ -95,9 +95,18 @@ fn nothing(refs: Vec<String>) -> impl Iterator<Item = String> {
         .map(|r| format!("{r} names nothing. Use a chapter or section ID, or the ref of a caption, formula or note."))
 }
 
-/// The place of the chapter with this id, when it has one, or this title.
-fn chapter_at(book: &GuideBook, id: &str, title: &str) -> Option<usize> {
-    book.chapters.iter().position(|c| (!blank(id) && c.id == id) || c.titled(title))
+/// `BookWriter.chapterAt(book, id, title)`: the place of the chapter with this id, else of the one with this title: by its id
+/// first, since its title may be the new one, and another's.
+pub(super) fn chapter_at(book: &GuideBook, id: &str, title: &str) -> Option<usize> {
+    let known = book.chapters.iter().position(|c| !blank(id) && c.id == id);
+    known.or_else(|| book.chapters.iter().position(|c| !blank(title) && c.titled(title)))
+}
+
+/// `BookWriter.titleTaken(book, title, of)`: what stops `title` on the chapter at `of`: chapters are found by their titles
+/// too, so two never share one.
+fn title_taken(book: &GuideBook, title: &str, of: Option<usize>) -> Vec<String> {
+    let others = book.chapters.iter().enumerate().filter(|(i, c)| Some(*i) != of && c.titled(title));
+    others.map(|(_, c)| format!("another chapter is titled \"{}\".", c.title)).collect()
 }
 
 /// `BookWriter.outline(book, ctx)`: the book's plan for Ai.
@@ -203,12 +212,13 @@ pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object]) -> Answer {
         return Ok(refused(book, "set_outline needs chapters: each a title, and a summary of what it will hold."));
     }
     let mut placed: Vec<Chapter> = Vec::new();
+    let mut used: Vec<usize> = Vec::new();
     for o in chapters {
         let Some(title) = primitive(o, "title")?.filter(|t| !blank(t)) else { continue };
         let id = primitive(o, "id")?.unwrap_or_default();
-        let mut chapter = chapter_at(book, id, title)
-            .and_then(|at| book.chapters.get(at).cloned())
-            .unwrap_or_else(|| Chapter::new(id, title));
+        let at = chapter_at(book, id, title);
+        used.extend(at);
+        let mut chapter = at.and_then(|at| book.chapters.get(at).cloned()).unwrap_or_else(|| Chapter::new(id, title));
         chapter.title = title.to_string();
         if let Some(summary) = primitive(o, "summary")?.filter(|s| !blank(s)) {
             chapter.summary = summary.to_string();
@@ -221,8 +231,10 @@ pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object]) -> Answer {
     let kept: Vec<Chapter> = book
         .chapters
         .iter()
-        .filter(|c| c.written() && !placed.iter().any(|p| (p.id == c.id && !blank(&c.id)) || p.titled(&c.title)))
-        .cloned()
+        .enumerate()
+        // By the chapters they are: one given another's title does not stand for the other.
+        .filter(|(i, c)| c.written() && !used.contains(i))
+        .map(|(_, c)| c.clone())
         .collect();
     let note = if kept.is_empty() {
         String::new()
@@ -522,6 +534,7 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     let had = at.and_then(|at| book.chapters.get(at));
     let mut problems = version_guard(&read, ctx)?;
     problems.extend(check(&read, ctx));
+    problems.extend(title_taken(book, &read.title, at));
     // What the chapter it replaces already said twice passes again.
     problems.extend(twice(repeated(&read, had)));
     problems.extend(nothing(dangling(book, &read)?));
@@ -565,10 +578,7 @@ pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Co
         Ok(read) => read,
         Err(why) => return Ok(refused(book, why)),
     };
-    // By its id first: its title may be the new one, and another chapter's.
-    let titled = |c: &Chapter| kotlin::equals_ignore_case(&c.title, &read.title);
-    let known = book.chapters.iter().position(|c| !kotlin::is_blank(&read.id) && c.id == read.id);
-    let at = known.or_else(|| book.chapters.iter().position(titled));
+    let at = chapter_at(book, &read.id, &read.title);
     let Some((at, was)) = at.and_then(|at| book.chapters.get(at).map(|c| (at, c))).filter(|(_, c)| c.written()) else {
         return Ok(refused(
             book,
@@ -576,9 +586,7 @@ pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Co
         ));
     };
     let mut problems = book_prose::check(was, &read)?;
-    // Chapters are found by their titles too, so two never share one.
-    let taken = book.chapters.iter().enumerate().filter(|(i, c)| *i != at && titled(c));
-    problems.extend(taken.map(|(_, c)| format!("another chapter is titled \"{}\".", c.title)));
+    problems.extend(title_taken(book, &read.title, Some(at)));
     problems.extend(twice(repeated(&read, Some(was))));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} the pass may change words only:\n{}", list(&problems))));
@@ -645,11 +653,7 @@ pub(crate) fn base_refusal(
     let Some(o) = chapter.and_then(Element::as_object) else { return Ok(None) };
     let id = primitive(o, "id")?.unwrap_or_default();
     let title = primitive(o, "title")?.unwrap_or_default();
-    let had = book
-        .chapters
-        .iter()
-        .find(|c| (!blank(id) && c.id == id) || (!blank(title) && c.titled(title)))
-        .filter(|c| c.written());
+    let had = chapter_at(book, id, title).and_then(|at| book.chapters.get(at)).filter(|c| c.written());
     let Some(had) = had else { return Ok(None) };
     let now = guide_pages::stamp(had)?;
     Ok(match base.filter(|b| !blank(b)) {

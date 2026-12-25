@@ -178,9 +178,7 @@ fn number_problem(
     };
     let replaced = if whole {
         let (id, title) = (said("id"), said("title"));
-        book.chapters
-            .iter()
-            .find(|c| (!kotlin::is_blank(id) && c.id == id) || (!kotlin::is_blank(title) && c.titled(title)))
+        book_writer::chapter_at(book, id, title).and_then(|at| book.chapters.get(at))
     } else {
         guide_pages::find(book, tool_spec::string(input, "id").unwrap_or_default())
     };

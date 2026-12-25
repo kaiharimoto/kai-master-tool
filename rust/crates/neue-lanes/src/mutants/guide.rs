@@ -933,6 +933,20 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- guide-writer --------------------------------------------------------------------------------------------------
     Mutant {
         lane: "guide-writer",
+        file: WRITER,
+        from: "Some(*i) != of && c.titled(title)",
+        to: "false && Some(*i) != of && c.titled(title)",
+        what: "two chapters given one title",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: WRITER,
+        from: "c.written() && !used.contains(i)",
+        to: "c.written() && !used.contains(i) && !placed.iter().any(|p| p.titled(&c.title))",
+        what: "a chapter left out of the book by an outline that used its title",
+    },
+    Mutant {
+        lane: "guide-writer",
         file: CHECKS,
         from: "    if b.kind == \"copies\" && blank(&b.role) && !b.cards.is_empty() {",
         to: "    if false {",
@@ -1074,8 +1088,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: WRITER,
-        from: "        .filter(|c| c.written() && !placed",
-        to: "        .filter(|c| !placed",
+        from: ".filter(|(i, c)| c.written() && ",
+        to: ".filter(|(i, _)| ",
         what: "a planned chapter left out of an outline kept",
     },
     Mutant {
@@ -1130,8 +1144,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: WRITER,
-        from: "c.titled(title))\n}",
-        to: "c.title == title)\n}",
+        from: "!blank(title) && c.titled(title))",
+        to: "!blank(title) && c.title == title)",
         what: "a chapter written twice for its title's case",
     },
     Mutant {
