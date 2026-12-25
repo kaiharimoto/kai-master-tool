@@ -393,6 +393,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {",
             "Label(\"Against\", Modifier.weight(1f), quiet = true)",
             "val narrow = phone || maxWidth < RATES_WIDE * LocalDensity.current.fontScale",
+            "private val RATES_WIDE = 720.dp",
             "Label(if (narrow) \"First\" else \"Going first\", Modifier.width(if (narrow) 96.dp else 160.dp), quiet = true)",
             "Label(if (narrow) \"Second\" else \"Going second\", Modifier.width(if (narrow) 96.dp else 160.dp), quiet = true)",
             "if (!narrow) Label(\"Win the roll\", Modifier.width(200.dp), quiet = true)",
