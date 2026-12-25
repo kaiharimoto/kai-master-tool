@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
+import com.kaiharimoto.mastertool.core.files.NotReplaced
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
@@ -31,8 +33,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * This device's side of a sync (1.0.68): everything that is the person's, as items —
@@ -406,14 +406,11 @@ class NeueSyncLocal internal constructor(
             target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
             if (target.exists()) return@withContext false
         }
-        val temp = File(folder, ".${target.name}.tmp")
         try {
-            temp.writeBytes(bytes)
-            runCatching { Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING) }
-                .recoverCatching { Files.move(temp.toPath(), target.toPath(), REPLACE_EXISTING) }
-                .isSuccess
-        } finally {
-            temp.delete()
+            target.writeWhole(bytes)
+            true
+        } catch (e: NotReplaced) {
+            false
         }
     }
 
@@ -564,8 +561,7 @@ class SeenTimes(private val file: File, private val clock: () -> Long) {
     fun save() {
         if (!dirty && file.isFile) return
         runCatching {
-            file.parentFile?.mkdirs()
-            file.writeText(Sync.json.encodeToString(MAP, map))
+            file.writeWhole(Sync.json.encodeToString(MAP, map))
             dirty = false
         }
     }

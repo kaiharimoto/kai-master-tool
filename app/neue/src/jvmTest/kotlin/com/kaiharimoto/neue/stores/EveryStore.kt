@@ -211,7 +211,7 @@ internal object EveryStore {
         return out.array()
     }
 
-    private fun game(id: String, seed: Long): DuelGame {
+    fun game(id: String, seed: Long): DuelGame {
         val d = deck()
         val seat = { name: String -> SeatSetup(name, d.main.map { it.value }, d.extra.map { it.value }, DECK, "Example Lanterns") }
         val begun = DuelGame.start(DuelHeader(id, seed, listOf(seat("One"), seat("Two")), created = AT), AT)

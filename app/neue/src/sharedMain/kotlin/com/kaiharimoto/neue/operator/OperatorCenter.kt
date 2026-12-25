@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 import com.kaiharimoto.mastertool.core.operator.PairedMeasures
@@ -60,9 +61,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 
 /**
@@ -196,16 +194,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     }
 
     /** [text] into [f] whole: written beside it and moved into place, so a crash leaves the old file or the new, never half (finding 7). */
-    private fun writeWhole(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val temp = File(f.parentFile, "." + f.name + ".tmp")
-        temp.writeText(text)
-        try {
-            Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (e: IOException) {
-            Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
+    private fun writeWhole(f: File, text: String) = f.writeWhole(text)
 
     /** What Ai's word to Claude came to, said to Ai. */
     class Said(val text: String, val summary: String, val sent: Boolean)

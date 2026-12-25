@@ -937,14 +937,14 @@ mod links {
 // ---- A file another program holds ----
 
 #[test]
-fn a_private_file_is_put_in_place_as_soon_as_it_is_let_go() {
+fn a_file_is_put_in_place_as_soon_as_it_is_let_go() {
     let (_keep, base) = scratch();
     let (from, to) = (base.join("new"), base.join("kept"));
     fs::write(&from, b"new").expect("written");
     // What no system puts a file over, until it is gone at the second wait.
     fs::create_dir_all(to.join("in it")).expect("made");
     let mut waits = 0;
-    let done = in_its_place(&from, &to, || {
+    let done = placed(&from, &to, || {
         waits += 1;
         if waits == 2 {
             fs::remove_dir_all(&to).expect("let go");
@@ -953,6 +953,22 @@ fn a_private_file_is_put_in_place_as_soon_as_it_is_let_go() {
     done.expect("placed");
     assert_eq!((waits, fs::read(&to).expect("read")), (2, b"new".to_vec()));
     assert!(!from.exists());
+}
+
+#[test]
+fn what_took_hours_is_tried_again_where_it_is_held_and_not_for_another_fault() {
+    let held = || Err(Refusal::Held { path: "x".into(), error: "held".into() });
+    let (mut tries, mut waits) = (0, 0);
+    let mut write = || {
+        tries += 1;
+        if tries > 5 { Ok(()) } else { held() }
+    };
+    insisted(&mut write, || waits += 1).expect("written in the end");
+    assert_eq!((tries, waits), (6, 5));
+    let mut waits = 0;
+    assert_eq!((insisted(held, || waits += 1), waits), (held(), 29));
+    let full = || Err(Refusal::Io { path: "x".into(), error: "No space left on device (os error 28)".into() });
+    assert_eq!(insisted(full, || panic!("it is given at once")), full());
 }
 
 /// Windows refuses to replace a file another program has open and shares for reading alone, as a virus scanner or a backup does.
@@ -967,11 +983,11 @@ fn a_file_held_on_windows_is_whole_and_is_replaced_once_it_is_let_go() {
     fs::write(&to, b"old").expect("written");
     let open = || fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&to).expect("held");
     let held = open();
-    in_its_place(&from, &to, || {}).expect_err("held all the while");
+    placed(&from, &to, || {}).expect_err("held all the while");
     assert_eq!((fs::read(&from).expect("read"), fs::read(&to).expect("read")), (b"new".to_vec(), b"old".to_vec()));
     drop(held);
     let mut held = Some(open());
-    in_its_place(&from, &to, || drop(held.take())).expect("placed");
+    placed(&from, &to, || drop(held.take())).expect("placed");
     assert!(held.is_none(), "the first try was refused");
     assert_eq!((fs::read(&to).expect("read"), from.exists()), (b"new".to_vec(), false));
 }

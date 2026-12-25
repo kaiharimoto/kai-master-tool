@@ -1034,7 +1034,7 @@ fn sounding(app: &mut neue_pages::shell::App) {
     let fetch = |url: &str, piece: &mut dyn FnMut(&[u8]) -> bool| {
         neue_net::speech::model(url, piece).map_err(|why| match why {
             neue_net::NetError::Status(code) => Unfetched::Status(code),
-            other => Unfetched::Failed(other.to_string()),
+            other => Unfetched::Failed(neue_net::speech::said(&other, url)),
         })
     };
     let microphones = Box::new(SystemMicrophones);

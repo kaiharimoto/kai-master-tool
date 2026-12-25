@@ -36,7 +36,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
         "lab/Labs.kt",
-        "ee6442802ab11afcb3cc8d2161b01c4876864384930f397c3a5a766d36ebc0c0",
+        "733691b653118005a04f694a22867e37207af1d8b56ca8fd85672f1e41e6993a",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
     ("pages::settings::lab", "lab/LabSettings.kt", "f63b88b4e8aed4e75b5415b6347730b498350af746823e8808f77d23dd437286"),
@@ -51,12 +51,12 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "5d8518c6c41669d0a3e2e346ca93b7267fa12a1a5a2fef2ccb61b42dcf03a4d9",
+        "f68690cdf5982227b5d233031fdf2d33d33a4ce2a8a5cc167720e61e4cafc4e8",
     ),
     (
         "seminars::wave",
         "../../../../../../../../core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/ai/seminar/SeminarAudio.kt",
-        "22589a9a3b01263efb27ed188b16e78fbfbd359e73e07e141f1171842b5388d1",
+        "9d48946f9cae83db4d6a8a43b12e7ad69b63dd531f5a11f0e1098d4faa9e579f",
     ),
     (
         "seminars::wave",
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07649bd367ddc0a5802335c21a2175fa89f953251e610dd5d5cb09d396e45db5",
     ),
-    ("tools::files", "AiFiles.kt", "846ae9d398bc11891c45f6ba2fac1d798146b41f88a057cd065befb139e6bcb7"),
+    ("tools::files", "AiFiles.kt", "0c856d4710635fcb4114a7f8b453894200cc9d9bc04cb21fff080ed295335099"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",

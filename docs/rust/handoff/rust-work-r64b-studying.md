@@ -368,3 +368,26 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - A Windows Java runs a test of `:neue` the same way through JUnit's `JUnitCore`, with `security.provider.1=SunMSCAPI`: Java's own
     seed asks Wine for something it has not. No workflow runs `:neue`'s tests on Windows, so `SecretFileHeldTest`'s part of it is
     passed over elsewhere.
+- **One way for a file to take another's place in Kotlin** (B1082, B1083), and Rust's tries again (B1084). What to know:
+  - A file is written with `File.writeWhole` (`core/files/WholeFiles.kt`), or put in place by `WholeFiles.place`; `WholeFilesLawTest`
+    names, with its count, each file that may move one otherwise. `RefusedStoresTest` calls each store's own writer with the step
+    refused: a new store of files gets a line there.
+  - The half-written one is always `.<name>.tmp` beside the file. It is on the disk before it takes the place, so a write takes some
+    milliseconds longer: a test that looks right after a stop has to wait for the work's own end (`Labs.atRest`).
+  - Java's `renameTo` answers false over a file that is there on Windows, and Wine 9 does the same; a rename in capitals alone is the
+    one thing Wine says it did and did not.
+- **The seven dialogs a new person meets first are read through** (B1010 to B1016). B1014 (forty issues before the pool has come) is
+  improve-a's.
+- **What waiting for the disk costs** (`fd.sync`, B1082). Here a file of 2 kB takes 0.23 ms in place of 0.11, one of 200 kB 0.47 in
+  place of 0.39: that is this machine's disk, which answers before anything is on it. On a phone's flash it has not been measured.
+  What writes often is off the window's thread: the duel at each move, Shootout's hands, the World's files, sync, the companion's
+  match, crews, takes and the Mapper. Prep and the settings are the database's and are not touched by it. On the window's thread are
+  single writes that follow a press: a mark or an edit in the reader, a proposal answered, a variant of the lab, the site's
+  repository, a guest who joins the Lounge, the World's desk as the app closes, and most of what Ai's tools keep. Where another
+  program holds such a file on Windows, those wait for up to 120 ms.
+  - A write that is refused now throws in Kotlin, `NotReplaced`, where `renameTo` answered false and nobody heard: whoever calls one asks
+    what a refusal ends (B1085). `insist` tries for half a minute, for what took hours; in Rust it is `neue_profile::insist`, and
+    `Refusal::Held` tells a file that is held from a full disk.
+- **The pages' pictures drawn again from Kotlin at a541e168f**: setup, rules, format, siding, decks, prep, zen, frame and building
+  show nothing new but Siding's Choose, whose names are as wide as their words (Rust has it so). Prep's and Decks' differ by the day
+  they were drawn on. Still to be drawn: settings, effects, ai, foil, mapper, present, reader, takes, ways, world.

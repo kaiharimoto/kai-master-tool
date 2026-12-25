@@ -49,6 +49,13 @@ impl Files {
         self.root.write(&path, text.as_bytes()).map_err(|why| why.to_string())
     }
 
+    /// [`Files::keep`] for what cost hours or money, tried again for half a minute where another program holds the file (B1085).
+    pub fn insist<T: Typed>(&self, path: &str, value: &T) -> Result<(), String> {
+        let text = kotlinx::encode(value, &LabPaths::JSON).map_err(|why| why.what)?;
+        let path = self.made(path)?;
+        neue_profile::insist(|| self.root.write(&path, text.as_bytes())).map_err(|why| why.to_string())
+    }
+
     pub fn append(&self, path: &str, line: &str) -> Result<(), String> {
         let path = self.made(path)?;
         self.root.append(&path, format!("{line}\n").as_bytes()).map_err(|why| why.to_string())

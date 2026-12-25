@@ -44,7 +44,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (cameraUsers.isEmpty()) {",
             r#"cameraProblem = if (opened == null) Capture.lastError ?: "No camera was found" else null"#,
             r#"h.neue.note = Note("One take renders at a time: ${rendering?.take?.name} is rendering")"#,
-            "video(task.take)?.takeIf { it != named }?.delete()",
+            "before?.takeIf { it != named }?.delete()",
             "val done = task.take.copy(rendered = named.name, renderedCodec = result.codec, renderedAt = System.currentTimeMillis())",
             r#"h.neue.note = Note("${done.name} is a video: ${TakeNames.length(done.durationMs)}, ${EncoderPick.describe(result.codec)}", action = "Play", lastsMs = 12_000) { Platform.open(named) }"#,
             r#"is RenderResult.Failed -> h.neue.note = Note("${task.take.name} could not be rendered: ${result.reason}", lastsMs = 12_000)"#,

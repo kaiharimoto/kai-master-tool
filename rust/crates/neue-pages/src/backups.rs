@@ -287,7 +287,9 @@ impl Work {
         wrote.map_err(|why| Unmade {
             full: why.is_full(),
             why: match why {
-                Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
+                Refusal::Io { error, .. } | Refusal::Held { error, .. } => {
+                    neue_profile::system_words(&error).to_string()
+                }
                 other => other.to_string(),
             },
         })?;
