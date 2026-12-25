@@ -138,7 +138,7 @@ class LoungeServer(
                     // Asked again at every visit, and answered "unchanged" by its tag: the cards are megabytes (B881).
                     call.response.header(HttpHeaders.CacheControl, "private, no-cache")
                     call.response.header(HttpHeaders.ETag, p.tag)
-                    if (call.request.header(HttpHeaders.IfNoneMatch) == p.tag) return@get call.respond(HttpStatusCode.NotModified)
+                    if (has(call, p.tag)) return@get call.respond(HttpStatusCode.NotModified)
                     call.response.header(HttpHeaders.ContentEncoding, "gzip")
                     call.respondBytes(p.gzip, ContentType.Application.Json)
                 }
@@ -358,7 +358,7 @@ class LoungeServer(
         call.response.header(HttpHeaders.CacheControl, "no-cache")
         call.response.header(HttpHeaders.ETag, p.tag)
         call.response.header(HttpHeaders.Vary, HttpHeaders.AcceptEncoding)
-        if (call.request.header(HttpHeaders.IfNoneMatch) == p.tag) return call.respond(HttpStatusCode.NotModified)
+        if (has(call, p.tag)) return call.respond(HttpStatusCode.NotModified)
         val gzip = call.request.header(HttpHeaders.AcceptEncoding)?.contains("gzip") == true && path.substringAfterLast('.') in COMPRESS
         if (gzip) {
             call.response.header(HttpHeaders.ContentEncoding, "gzip")
@@ -367,6 +367,10 @@ class LoungeServer(
             call.respondBytes(bytes, type)
         }
     }
+
+    /** Whether the browser has what goes by [tag] already. One a tunnel packed again on the way is named weakly, `W/` before it. */
+    private fun has(call: ApplicationCall, tag: String): Boolean = call.request.headers.getAll(HttpHeaders.IfNoneMatch).orEmpty()
+        .flatMap { it.split(',') }.map { it.trim() }.any { it == "*" || it.removePrefix("W/") == tag }
 
     private fun tagOf(bytes: ByteArray): String =
         "\"" + MessageDigest.getInstance("SHA-256").digest(bytes).take(12).joinToString("") { "%02x".format(it) } + "\""
