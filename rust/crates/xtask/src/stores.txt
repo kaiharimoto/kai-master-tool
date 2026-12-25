@@ -172,6 +172,7 @@ duel/lines.txt | Lines typed lately at the table | opened | neue-pages/src/pages
 duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/duel/duels.rs :: house_rulings::PATH
   core/duel/HouseRulings.kt : rulings.json
 duel/replays/*.json | Replays | opened | neue-pages/src/pages/duel/replays.rs :: DuelCodec::decode
+  neue/ai/AiDuel.kt : replays/*.json
   neue/duel/DuelReplays.kt : */*.json
 duel/records/*.json | Duels finished, and who won | opened | neue-pages/src/pages/duel/records.rs :: duel_results::decode
   neue/prep/Ledgers.kt : @"duel/" + DuelResultCodec.FOLDER
