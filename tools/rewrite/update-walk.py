@@ -348,6 +348,8 @@ def held_open(app, old, new, decks):
         updates(app, new)
         print(f"  held open: {of.name}; its holder {'lives' if holder.poll() is None else 'was ended'}", flush=True)
         stayed = f"so {old.version} stays" in app.ended()
+        if not stayed and f"alive {new.version}" not in app.ended():
+            fail(f"with a file held open the update ended with: {app.ended()}")
         stands(app, old.version if stayed else new.version, decks, "A file held open")
     finally:
         holder.kill()

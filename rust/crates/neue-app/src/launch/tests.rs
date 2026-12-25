@@ -285,6 +285,7 @@ fn an_update_is_a_script_begun_beside_the_installers() {
         assert!(script.contains(&format!("set \"{name}={value}\"\r\n")), "{name}: {script}");
     }
     assert!(script.contains("installing 1.2.4 over 1.2.3") && script.contains("serverAt"), "{script}");
+    assert!(script.contains("\"%ENDED%\"==\"3010\""), "installed, and owed a restart: {script}");
     assert!(script.contains(&format!("PID eq {}", std::process::id())), "{script}");
     of.put_back(&UPDATE, "it crashed").expect("begun");
     let script = read(Path::new(&of.kept("neue-rollback.cmd").expect("its place")));

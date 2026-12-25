@@ -1516,6 +1516,11 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
     (
+        "ai/chat.rs",
+        "UNSENT_PATH",
+        "Rust's own, where words not yet sent are kept: neue-pages/src/ai/unsent.rs and its tests ask it",
+    ),
+    (
         "ai/swarm/keep/keeper_verdict.rs",
         "ONE_MAKER",
         "`keeper_verdict::combine` holds a draft with it, which swarm-keep asks",
@@ -1981,6 +1986,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
     ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
     ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
+    (
+        "operator/unattended.rs",
+        "windows_owing",
+        "Kotlin's has no such words; neue-core/tests/update_script.rs holds every other line of it to `windows`, which unattended asks",
+    ),
     ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
     ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
     ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),
@@ -3687,13 +3697,16 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, a guide's artwork, what Ai is told at the duel's table, and what the table says of a card nobody was shown.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, what the table says of a card nobody was shown, and the scripts
+    // an update runs.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
+        ("neue-app/src", "launch.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "ai/setup.rs"),
+        ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
