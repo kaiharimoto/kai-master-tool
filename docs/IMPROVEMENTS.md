@@ -939,6 +939,15 @@ word on why, never deleted.
 - **Size**: S. `neue-pages/tests/duel_hot_seat.rs` already plays each duel twice with other hidden cards; the cover joins it.
 - **Release**: after the switch (Rust).
 
+### 113. A backup with one damaged entry gives back the rest
+
+- **What happened** (2026-12): one damaged entry in a backup's file refuses the whole of it, in both apps ("invalid checksum"), and
+  nothing is put back. That is safe, and it is hardest on whoever has only that file left.
+- **Change**: say which entry is damaged and offer to put back everything else, named: "One deck in it is damaged: Lanterns. Put back the
+  other 41 decks and everything else?" Nothing is put back before the yes, and a backup of what is here is made first, as always.
+- **Size**: S. `neue-store/src/backup.rs` reads every entry before it writes one, so it knows which do not read.
+- **Release**: after the switch (Rust).
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so

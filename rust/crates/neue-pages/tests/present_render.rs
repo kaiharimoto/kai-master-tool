@@ -10,12 +10,14 @@ use std::time::Duration;
 
 use common::takes::{Table, brought, fixture, table};
 use neue_core::kotlin::random::Random;
+use neue_core::model::card::{BanStatus, Card};
 use neue_core::present::edit::present_edits::{self, Beginning};
 use neue_core::present::present_model::Presentation;
 use neue_core::present::record::encoder_pick;
 use neue_core::present::record::take::{Take, TakeEvent};
 use neue_core::present::stage::webcam_layout::WebcamZone;
 use neue_core::present::themes;
+use neue_core::search::card_index::CardIndex;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
@@ -210,6 +212,11 @@ fn of_a_deck(t: &Table) -> Presentation {
 #[test]
 fn a_decks_cards_are_in_the_video_as_the_presenter_had_them() {
     let mut t = table(false);
+    // Each of them forbidden, so that its mark is in the video as well (B773).
+    let state = &mut t.window.hands.app.builder;
+    let forbidden = |card: &Card| Card { tcg_ban_status: BanStatus::Forbidden, ..card.clone() };
+    let cards = state.cards.cards().iter().map(forbidden).collect();
+    state.renew_pool(CardIndex::build(cards));
     let own = bench(&t);
     let p = of_a_deck(&t);
     let two = p.slides[2].id.clone();

@@ -65,6 +65,8 @@ import kotlinx.serialization.json.JsonObject
 internal class AiBrainTools(
     private val h: NeueHolders,
     private val ai: AiState,
+    /** What the seconds one call may take ([LineCheck.SECONDS]) are read by. */
+    private val clock: () -> Long = System::currentTimeMillis,
     /** Wave 1's verifying run (`AiLearn.check`): the only writer of `Play.check`. */
     private val verify: suspend (deck: String, ids: List<String>) -> MetaAnswer,
 ) {
@@ -303,20 +305,21 @@ internal class AiBrainTools(
         val print = Ledger.fingerprint(d, index::byId)
         val kit = GoldfishKit(fx.trust()) { code -> index.byId(CardId(code)) }
         val cards = GoldfishDeck(d.main.map { it.value }, d.extra.map { it.value }, deck, print)
-        val deadline = System.currentTimeMillis() + LineCheck.SECONDS * 1_000L
+        val deadline = clock() + LineCheck.SECONDS * 1_000L
         val read = withContext(Dispatchers.Default) {
             val ctx = currentCoroutineContext()
-            val stop = { !ctx.isActive || System.currentTimeMillis() > deadline }
+            val stop = { !ctx.isActive || clock() > deadline }
             // A line that claims a rate is run on enough hands for that number to be judged.
             lines.map { p ->
                 val hands = LineReach.handsFor(p)
                 p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), hands, cancelled = stop)
             }
         }
-        // A ruling's engine position (W.2b): played as a line is; only a full reach checks it, and none contradicts it.
+        // A ruling's engine position (W.2b): played as a line is; only a full reach checks it, and none contradicts it. On
+        // the lines' clock (B689): one it runs out on is left undecided, and says so.
         val positions = withContext(Dispatchers.Default) {
             val ctx = currentCoroutineContext()
-            positioned.map { p -> p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), LineReach.HANDS, cancelled = { !ctx.isActive }) }
+            positioned.map { p -> p to LineReach.run(p, cards, kit, { n -> index.byName(n)?.id?.value }, LineReach.seed(print, "p:${p.id}"), LineReach.HANDS, cancelled = { !ctx.isActive || clock() > deadline }) }
         }
         for ((p, ran) in positions) {
             val r = RulingCheck.read(p, ran)

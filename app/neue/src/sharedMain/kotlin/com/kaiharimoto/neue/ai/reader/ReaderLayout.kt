@@ -1,8 +1,48 @@
 package com.kaiharimoto.neue.ai.reader
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
+
+/** How many times their size the words are set, by *Text size* and the device together. */
+@Composable
+internal fun wordScale(): Float = with(LocalDensity.current) { 14.sp.toDp().value } / 14f
+
+/** What the reader's bar has room for: the words it can do without go first, and what goes is in Guide tools. */
+internal data class GuideBar(
+    /** No title, and neither Suggest nor Publish. */
+    val compact: Boolean,
+    /** No Edit either. */
+    val short: Boolean,
+    /** Which chapter of how many. */
+    val count: Boolean,
+    val back: Boolean,
+    val update: Boolean,
+    val contents: Boolean,
+)
+
+/**
+ * The bar of a window [width] dp wide, whose words are set [letters] times their size. Each sum is the paper round the words,
+ * which stays as it is, and the words' own width, which grows. [stale] is Update's mark, [followed] the way back.
+ */
+internal fun guideBar(width: Float, letters: Float, stale: Boolean, followed: Boolean, authoring: Boolean): GuideBar {
+    fun holds(paper: Float, words: Float) = width >= paper + words * letters.coerceAtLeast(1f)
+    val mark = if (stale) 16f else 0f
+    val round = if (followed) 17f else 0f
+    val back = if (followed) 35f else 0f
+    val short = !(width >= 410f && holds(125f, 245f))
+    return GuideBar(
+        compact = !(width >= 620f && holds(292f, 312f + mark)),
+        short = short,
+        count = !followed && width >= 350f && holds(106f, 194f + mark),
+        back = !short || holds(110f, (if (authoring) 108f else 135f) + mark),
+        update = !short || !authoring && holds(106f + round, 150f + mark + back),
+        contents = !short || !authoring || holds(110f + round, 133f + mark + back),
+    )
+}
 
 /** The chosen reading layout. All sizes are dp, independent of the cover and printed page. */
 internal class ReaderLayout(viewport: Float) {

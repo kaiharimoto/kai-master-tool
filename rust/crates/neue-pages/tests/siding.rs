@@ -5,14 +5,17 @@
 use neue_pages_common as common;
 
 use common::window::Window;
+use neue_core::cards::banlist_store::BanlistDoc;
+use neue_core::cards::banlists::LimitationList;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::kotlinx;
-use neue_core::model::card::{BanStatus, Card, CardId};
+use neue_core::model::card::{BanStatus, Card, CardId, Format};
 use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::siding_guide::GuideContent;
 use neue_core::stored::generated::{PrepDoc, TestGame};
+use neue_pages::banlists::Banlists;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
@@ -69,9 +72,11 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
 
 /// What is wrong with the board in a window `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
 /// over the cards.
-fn board_faults(form: Form, (wide, tall): (i32, i32)) -> Vec<String> {
+fn board_faults(form: Form, (wide, tall): (i32, i32), letters: f32) -> Vec<String> {
     let least = if form.touch() { 27.5 } else { 19.5 };
-    let window = over(form, (wide * 2, tall * 2), 2.0, 1);
+    let mut window = over(form, (wide * 2, tall * 2), 2.0, 1);
+    window.hands.app.font_scale = letters;
+    window.settled();
     let at = |name: &str| window.hands.page.press_at(name).unwrap_or_default().map(|v| v / 2.0);
     let first = at("siding:card:main:0");
     let mut out = Vec::new();
@@ -95,14 +100,15 @@ fn board_faults(form: Form, (wide, tall): (i32, i32)) -> Vec<String> {
 #[test]
 fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_cards_at_every_width() {
     let sizes = (760..=1_320).step_by(20).flat_map(|wide| [(wide, 800), (wide, 1_280)]);
-    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Tablet, size)).collect();
+    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Tablet, size, 1.0)).collect();
     assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
 }
 
 #[test]
 fn a_desktop_s_board_shows_them_too_down_to_the_least_window() {
     let sizes = (1_024..=1_600).step_by(24).flat_map(|wide| [(wide, 680), (wide, 900)]);
-    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Desk, size)).collect();
+    let each = |size| [1.0, 1.3].into_iter().flat_map(move |letters| board_faults(Form::Desk, size, letters));
+    let out: Vec<String> = sizes.flat_map(each).collect();
     assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
 }
 
@@ -1342,7 +1348,7 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
     window.settled();
     says(window, "Siding guide \u{b7} PDF");
     let asked = window.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     (name.clone(), bytes.clone())
 }
 
@@ -1440,11 +1446,12 @@ fn the_siding_guide_is_made_once_and_offered_by_the_decks_name() {
     assert!(again == name && bytes == list, "{again}");
 }
 
-/// Whether the first copy on the board wears a list's `0`.
-fn wears_forbidden(window: &Window) -> bool {
+/// The number the first copy on the board wears in its corner: a list's, or its points.
+fn worn(window: &Window) -> Option<String> {
     let [left, top, right, foot] = window.hands.page.press_at("siding:card:main:0").expect("a card");
     let on = |r: &[f32; 4]| r[0] >= left && r[1] >= top && r[2] <= right && r[3] <= foot;
-    window.hands.page.readings().iter().any(|r| r.value == "0" && on(&r.exact))
+    let numbers = |r: &neue_kit::layout::Reading| r.value.parse::<i32>().is_ok() && on(&r.exact);
+    window.hands.page.readings().into_iter().find(numbers).map(|r| r.value)
 }
 
 /// The board marked its cards by the region's list whatever the builder checked against, so one allowed there failed on the
@@ -1455,11 +1462,27 @@ fn the_board_marks_a_card_by_the_rules_in_force() {
     let id = card(&window, "main", 0);
     let mut cards = window.hands.app.builder.cards.cards().to_vec();
     let mine = cards.iter_mut().find(|c| c.id == id).expect("a card");
-    mine.tcg_ban_status = neue_core::model::card::BanStatus::Forbidden;
-    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    (mine.tcg_ban_status, mine.genesys_points) = (BanStatus::Forbidden, Some(33));
+    let name = mine.name.clone();
+    window.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let list = |title: &str, start: &str, on: Vec<(String, BanStatus)>| {
+        LimitationList::new(Format::Tcg, title, start, None, on)
+    };
+    let lists = vec![
+        list("January 2025 Lists (TCG)", "2025-01-01", Vec::new()),
+        list("June 2025 Lists (TCG)", "2025-06-01", vec![(name, BanStatus::Limited)]),
+    ];
+    let doc = BanlistDoc { lists, ..BanlistDoc::default() };
+    window.hands.app.with(|kept: &mut Banlists, _| kept.hold(Format::Tcg, doc));
+    window.hands.app.update_settings(|s| s.limit_marks = true);
     window.settled();
-    assert!(wears_forbidden(&window), "by today's list");
+    assert_eq!(worn(&window).as_deref(), Some("0"), "by today's list");
+    for (day, mark) in [("2025-02-01", None), ("2025-07-04", Some("1")), ("", Some("0"))] {
+        window.hands.app.update_settings(|s| s.legal_as_of = day.into());
+        window.settled();
+        assert_eq!(worn(&window).as_deref(), mark, "by the list of {day:?}");
+    }
     window.hands.app.update_settings(|s| s.genesys = true);
     window.settled();
-    assert!(!wears_forbidden(&window), "Genesys has no list");
+    assert_eq!(worn(&window), None, "Genesys has no list, and the board says no points");
 }

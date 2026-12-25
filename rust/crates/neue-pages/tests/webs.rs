@@ -765,7 +765,7 @@ fn siding_a_deck_of_another_web_opens_that_web_and_a_reason_alone_is_said() {
     window.click(&format!("format:own:{}", ids[3]));
     let words = |window: &Window, words: &str| window.said().iter().filter(|s| *s == words).count();
     assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (4, 0, 8));
-    // Only why, for the second turn: said here, though nothing is sided, so there is still a plan to start.
+    // Only why, for the second turn: a start, though nothing is sided (B85).
     window.click(&against);
     window.settled();
     window.click("siding:why:1");
@@ -777,7 +777,7 @@ fn siding_a_deck_of_another_web_opens_that_web_and_a_reason_alone_is_said() {
     window.settled();
     // The page begins again on the first of the person's, as Kotlin's does.
     window.click(&format!("format:own:{}", ids[3]));
-    assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (4, 0, 7));
+    assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (3, 1, 7));
     says(&window, "0 out \u{b7} 0 in \u{b7} \u{201c}Slow hands\u{201d}");
     // Another web open, and a deck of the first sided: the page is back on the first.
     window.click("format:new");

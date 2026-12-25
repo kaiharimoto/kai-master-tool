@@ -788,8 +788,11 @@ fn a_duplicate_s_versions_say_where_it_came_from() {
         shelf.says("Duplicated from \u{201c}Lantern Parade\u{201d} at its v1: its games at that list count here too."),
         "{said:?}"
     );
-    // Its print is its source's, so Kotlin finds its parent in itself.
-    assert!(shelf.says("From v1: no change by card"), "{said:?}");
+    // Its print is its source's, and so its own parent's (B74).
+    assert!(
+        shelf.says("The list it was duplicated as.") && !said.iter().any(|s| s.contains("no change by card")),
+        "{said:?}"
+    );
     shelf.click("versions:close");
     assert!(!shelf.hands.app.dialog_open());
     // A copy of the copy came from the copy, not from where that came from.

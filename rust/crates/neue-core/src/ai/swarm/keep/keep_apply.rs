@@ -7,6 +7,7 @@ use super::draft::{self, ADD, Draft, EDIT, item, play};
 use crate::ai::brain::sleep::sleep::rev;
 use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use crate::ai::playbook::playbook::{self, Confidence, Play, Playbook};
+use crate::ai::playbook::playbook_ids;
 
 /// `KeepApply.Applied`.
 #[derive(Debug, Clone, PartialEq)]
@@ -39,7 +40,7 @@ pub fn apply(book: &Playbook, draft: &Draft, now: i64) -> Result<Applied, String
         let after = play(Some(&op.after)).ok_or_else(|| format!("{} could not be read", op.id))?;
         let (id, before) = match op.op.as_str() {
             ADD => {
-                let id = format!("{}-{}", after.kind.word(), out.book.next);
+                let id = playbook_ids::of(&after, out.book.next);
                 let p = Play { id: id.clone(), updated_at: now, ..after };
                 out.undo.push(EntryChange { id: id.clone(), before: None, after: Some(written(&p)?) });
                 out.book.entries.push(p);

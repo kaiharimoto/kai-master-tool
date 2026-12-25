@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.providers.SetupSteps
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
+import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.duel.text.DuelLetters
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskContext
@@ -145,6 +146,13 @@ class AiToolsTest {
         assertNull(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to JsonPrimitive("x")))))
         assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(emptyMap()))!!.contains("name"))
         assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to JsonPrimitive("x"), "nme" to JsonPrimitive(1))))!!.contains("nme"))
+        // A name or a search of any length held the window for seconds, and a deck kept it (B828).
+        fun long(n: Int) = JsonPrimitive("x".repeat(n))
+        assertNull(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to long(ToolArgs.NAME_MOST)))))
+        assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to long(ToolArgs.NAME_MOST + 1))))!!.startsWith("name is too long"))
+        assertTrue(ToolArgs.problem(AiTools.named("new_deck")!!, JsonObject(mapOf("name" to long(1), "main" to JsonArray(listOf(long(1), long(1_001))))))!!.startsWith("main is too long"))
+        assertTrue(ToolArgs.problem(AiTools.named("get_deck")!!, JsonObject(mapOf("deck_id" to long(1_001))))!!.startsWith("deck_id is too long"))
+        assertNull(ToolArgs.problem(AiTools.named("world_run")!!, JsonObject(mapOf("code" to long(50_000)))))
         val lenient = JsonObject(mapOf("n" to JsonPrimitive("3"), "b" to JsonPrimitive("yes"), "s" to JsonPrimitive("a\nb")))
         assertEquals(3, ToolArgs.int(lenient, "n"))
         assertEquals(true, ToolArgs.bool(lenient, "b"))
@@ -310,6 +318,22 @@ class AiToolsTest {
         assertEquals("claude-opus-5-5", Providers.recommended(Providers.anthropic, listOf("claude-haiku-4-5", "claude-opus-5-5", "claude-sonnet-5-5")))
         assertEquals("gpt-5.1", Providers.recommended(Providers.openai, listOf("text-embedding-3", "gpt-4o", "gpt-5.1", "whisper-1")))
         assertEquals(listOf("gpt-4o"), Providers.chatModels(listOf("gpt-4o", "text-embedding-3-small", "tts-1")))
+    }
+
+    @Test
+    fun aModelThatOnlyTalksAloudIsNeverRecommended() {
+        val listed = listOf("gemini-2.5-flash", "gemini-2.5-flash-live-preview", "gemini-3-pro-preview", "gemini-3.1-flash-live-preview", "gemini-live-9")
+        assertEquals("gemini-3-pro-preview", Providers.recommended(Providers.gemini, listed))
+        assertEquals(listOf("gemini-2.5-flash", "gemini-3-pro-preview"), Providers.chatModels(listed))
+        assertEquals(listOf("olive-7b"), Providers.chatModels(listOf("olive-7b")), "a name that only holds the letters")
+    }
+
+    @Test
+    fun aRefusalSentInAListIsStillSaidInWords() {
+        val google = """[{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}]"""
+        assertEquals("HTTP 400: API key not valid.", OpenAiWire.errorMessage(400, google))
+        assertEquals("HTTP 500: []", OpenAiWire.errorMessage(500, "[]"))
+        assertEquals("HTTP 500: [1]", OpenAiWire.errorMessage(500, "[1]"))
     }
 
     @Test

@@ -148,12 +148,9 @@ internal object ParityGuideFlow {
             val book = """{"title":"Made-up deck",${if (r.below(4) > 0) ROLES else ""}${heads.filter { r.below(3) == 0 }.joinToString("")}"chapters":[${chapters.joinToString(",")}]}"""
             return if (r.below(2) == 0) ParityStir.document(r, book, 1 + r.below(8), SAID) else ParityStir.loosened(r, book, setOf("type", "id", "chapters", "sections"))
         }
-        return ParityStir.drawn(group) { r -> generateSequence { one(r) }.first { GuideBook.read(it)?.let(::drawable) == true } }
+        return ParityStir.drawn(group) { r -> generateSequence { one(r) }.first { GuideBook.read(it) != null } }
             .mapIndexed { i, book -> made(i, book).let { ParityCase("$prefix ${i + 1}", it.input, it.expect) } }
     }
-
-    /** Whether Kotlin can lay the book out: an engine with a loop of cards beside a card that starts one runs its stack out (docs/rust/BUGS.md, B76). */
-    private fun drawable(book: GuideBook) = book.chapters.flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Engine>().all { runCatching { EngineLayout.of(it.edges) }.isSuccess }
 
     private fun homed(book: String) = book.replaceFirst("\"chapters\"", "\"home\":{\"enabled\":true},\"chapters\"")
 

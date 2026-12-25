@@ -128,7 +128,8 @@ as Kotlin's does; that is a fault of both, left as it is.
 ## The night's soak (24 December)
 
 - `tools/soak/` and `.github/workflows/rust-soak.yml`; what it does and holds is in `docs/PERFORMANCE.md` §4. `neue-host`'s example `night`
-  fills the folder. Windows' hands (`hands.py`) are **not tried**: nothing here runs Windows.
+  fills the folder. Windows' hands (`hands.py`) ran half an hour in CI (run 51736625901) and passed: 147 to 152 MB, no frames in 4
+  minutes at rest, one crew with 12 tasks done. A whole night is still to be run.
 - What to look at first if Windows fails: whether the app came in front (`night.json`, `seen` names the pages it showed), then
   `stdout.txt` and `logs/`.
 
@@ -204,3 +205,25 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **Found by the comparison.** The brain's document stood 8 dp too high, its rows were too narrow, and a key card was a pixel short.
 - **Left for later**: what needs the app's tools (the interview about you, asking Test scores' questions, `AiPermissionsTest`, the videos' box in the
   conversation), Sleep, talk mode, and Android's own store for keys.
+
+## Two devices that change one thing unseen of each other (25 December: B900, B143, B145, B146, B551 in Kotlin)
+
+- **What it is.** Every version in a device's list says what it was made from (`GuideHistory`, which guides always had): the last edit it
+  holds of each device, and up to 16 ancestors by 12 letters of their hash. Under the name `""` in `seen` stands the time of the last
+  ancestor that had no history: nothing is claimed of what came before it.
+- **Who settles.** The device that made the version that was passed (`SyncPlan`, `apart`). One that only took it takes the next. Both
+  may settle at once, so each makes the same of the two, and a deck's copy has an id made of its content.
+- **What both began from** is all their common ancestors made one (`beginning`), so that what was taken out stays out.
+- **What is one thing whole** (a voice, a presentation): the older version is put in `sync/kept` on that device, with a note.
+- **What does not read waits** (`SyncMerges.reads`, `waits`), and the rest syncs.
+- **How it is held**: `neue-core/tests/sync_apart.rs` and Kotlin's `SyncApartTest` (plays from a seed, with undo and syncs cut off), the
+  six sync lanes, and `tools/rewrite/two-years.sh`: a made-up year on two or three devices, their folders late and out of order.
+  It plays r62-book's own devices (`FortnightDevice` and its twin).
+- **Joined** at `9e48e2717`, with the yes of reviewer B, critic A and r62-book, and with rel-installs' `98c45d895` on this branch. The year on
+  it (rr, kk, rk, rkr): 178 rounds, nothing lost. 191 of 191 wrong ports caught in four lanes.
+- **B902**: a list is noted in `sync/lists.txt` before it goes up, and let go once the state is saved; only such a list is gone on from.
+- **B901**, after the join: `GuideHistory.of` tells each ancestor before what it was made of, and `beginning` joins two shared ancestors by
+  the next older one. 48 of 3,000 plays before, 4 after. To be read by reviewer B and critic A; the year is not played on it.
+- **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
+  come back.
+

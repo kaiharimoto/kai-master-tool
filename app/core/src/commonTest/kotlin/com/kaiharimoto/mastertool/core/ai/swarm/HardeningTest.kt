@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewFailure
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -149,6 +150,13 @@ class HardeningTest {
         // A book with a field this build does not know (a newer build's): left as it is, its fields never dropped.
         val newer = GuideBook.write(GuideBook(title = "Deck")).replaceFirst("{", "{\"fromLater\":1,")
         assertIs<SwarmBook.Step.Unreadable>(SwarmBook.place(newer, "Deck", put = ::put))
+        // The same inside a block: a word, a list's item or a table's cell a newer build added (B99).
+        val within = """{"title":"Deck","chapters":[{"id":"one","title":"One","sections":[{"id":"s","title":"S","blocks":[<>]}]}]}"""
+        val inside = within.replace("<>", """{"type":"text","text":"Words","fromLater":true}""")
+        assertIs<SwarmBook.Step.Unreadable>(SwarmBook.place(inside, "Deck", put = ::put))
+        // A whole block of a kind this build does not know is kept as it came, so the chapter is written beside it.
+        val kind = within.replace("<>", """{"type":"later-kind","fromLater":true}""")
+        assertContains(assertIs<SwarmBook.Step.Write>(SwarmBook.place(kind, "Deck", put = ::put)).text, "fromLater")
         // Missing is no book yet: the chapter starts one.
         assertIs<SwarmBook.Step.Write>(SwarmBook.place(null, "Deck", exists = false, put = ::put))
     }

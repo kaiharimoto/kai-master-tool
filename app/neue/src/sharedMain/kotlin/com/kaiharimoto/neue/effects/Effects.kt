@@ -551,6 +551,7 @@ class Effects(val dir: File, val cacheDir: File) {
 
     /** A deck deleted: its goldfish file goes with it (D.md §6), and its mapper folder (M.md §7), `train/` too. */
     fun forgetDeck(deckId: String) {
+        goldfishRuns.forgetDeck(deckId)
         scope.launch {
             work.withLock {
                 withContext(Dispatchers.IO) {

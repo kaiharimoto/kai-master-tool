@@ -81,6 +81,16 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   device before it ever synced still takes another device's of the same old number. A mend of a few lines was tried and sent.
 - **`hunt/duel` at `4efb0cfd9`** (B14, B71, B91, B94, B95, B122, B612, B613): read, yes. The Kotlin of `:table` and `:neue` was compiled and its
   tests run here; the Rust was read, not run.
-- **Next**: that piece of B400; the campaign's pause when `rust-work/r68a` sends it; critic A's answer on B986.
+- **`rust-work/r64b-studying` at `e7e6aab59`** (B174, B36, B129 to B131, B181): read, their tests run in both apps, yes. Its other mends (B626,
+  B924, the files of judged hands) were not read here.
+- **`hunt/duel` at `3fd358f40`** (B70, B72, B92, B96, parts of B57 and B58): read, not run, yes, with one guard asked for in `spentAtEnd`. B13, B97
+  and what is left of B57 and B58 change what the app's own players choose: after the switch, together, so that the ladder is played once.
+- **`release-prep/security` at `00da3a6e5`** (B49, B50, B55, B59, B78, B100, B644): read as one difference from `21ca28f2c`, yes. Run here once:
+  Kotlin's own tests of them in `:core`; Rust's `shootout`, `odd_values`, `stale` and the pins of Shootout, Ai, takes, the Mapper and the
+  Lounge. Not run: `:neue`'s tests, the lanes, the wrong ports. `hunt/duel`'s guard `8dda5c96c` is what was asked for.
+- **B400's last piece**, `4cc8ee17f` and `1906802ee`: read, not run, yes.
+- **Built here in Kotlin: B682 to B684**, each with a test that failed first; Rust had them right. B121, B123, B124 and B132 were built here
+  by mistake and taken out again: `rust-work/r64b-studying` has them, and reviewer A reads that branch.
+- **Next**: a critic for B682 to B684; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.

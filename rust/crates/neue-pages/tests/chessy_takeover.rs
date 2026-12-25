@@ -93,6 +93,9 @@ fn painted(app: &mut App, kit: &Kit, size: (i32, i32), t: f32, steps: i64) -> Pi
 }
 
 /// `NEUE_TAKEOVER=<folder>`: every one of Kotlin's moments in it beside ours, and how far apart they are.
+/// How long until her whole pictures are let go of: one tick is asked for it, and nothing is drawn.
+const WHOLE_MS: i64 = 61_000;
+
 #[test]
 fn every_moment_of_kotlins_for_whoever_asks() {
     let Ok(folder) = std::env::var("NEUE_TAKEOVER") else { return };
@@ -267,7 +270,7 @@ fn the_question_is_answered_by_its_words_or_as_it_was_and_nothing_is_left() {
         assert!(!on(&window) && !window.has(KEEP) && !window.has(SOUND), "{name}");
         assert_eq!(ai(&window), (then.to_string(), "seen".to_string()), "{name}");
         assert_eq!(window.hands.app.builder.deck, deck);
-        window.hands.wait(10_000);
+        window.hands.wait(WHOLE_MS);
         assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "{name}");
     }
 }
@@ -482,7 +485,7 @@ fn the_question_waits_without_asking_for_frames() {
     assert_eq!(clock(&window).to_bits(), film::END.to_bits());
     // Nobody there: the faces settle, and then nothing at all is asked for.
     window.hands.app.ambient.rest();
-    window.hands.wait(3_500);
+    window.hands.wait(WHOLE_MS);
     assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
     assert!(on(&window), "the question still waits");
     window.hands.clock += 8 * 3_600_000;

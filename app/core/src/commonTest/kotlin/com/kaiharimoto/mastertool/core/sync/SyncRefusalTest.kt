@@ -43,7 +43,10 @@ class SyncRefusalTest {
     }
 
     private val noSeeds: (String) -> Boolean = { !it.startsWith("seeds/") }
-    private val noNew: (String) -> Boolean = { !it.startsWith("new:") }
+    private val noNew: (String) -> Boolean = { "new:" !in it }
+
+    /** [words] as what is kept at [path]: Prep and a web are documents, which must be whole. */
+    private fun said(path: String, words: String) = if (!path.startsWith("decks/")) "{\"v\":\"$words\"}" else words
 
     @Test
     fun aFolderTheOlderDeviceDoesNotKnowIsNeverDeletedAndArrivesOnceItIsUpdated() = runTest {
@@ -52,15 +55,15 @@ class SyncRefusalTest {
             val older = Device("older", store, knows = noSeeds, asked = asked)
             val newer = Device("newer", store)
             older.memory.put("decks/a.json", "fox")
-            newer.memory.put("seeds/one.json", "new:1")
-            newer.memory.put("seeds/two.json", "new:2")
+            newer.memory.put("seeds/one.txt", "new:1")
+            newer.memory.put("seeds/two.txt", "new:2")
             newer.sync()
             store.reads.clear()
             repeat(3) {
                 (if (olderFirst) listOf(older, newer) else listOf(newer, older)).forEach { it.sync() }
-                assertEquals("new:1", newer.memory.text("seeds/one.json"))
-                assertEquals("new:2", newer.memory.text("seeds/two.json"))
-                assertNull(older.memory.text("seeds/one.json"))
+                assertEquals("new:1", newer.memory.text("seeds/one.txt"))
+                assertEquals("new:2", newer.memory.text("seeds/two.txt"))
+                assertNull(older.memory.text("seeds/one.txt"))
                 assertTrue(older.state.items.keys.none { it.startsWith("seeds/") }, "never agreed")
                 assertTrue(store.manifests().none { m -> m.items.values.any { it.deleted } }, "nothing deleted")
             }
@@ -71,14 +74,14 @@ class SyncRefusalTest {
             newer.sync()
             assertEquals(writes, store.writes, "a settled pair writes nothing")
 
-            newer.memory.put("seeds/one.json", "new:1b")
+            newer.memory.put("seeds/one.txt", "new:1b")
             newer.sync()
             older.updated()
             older.sync()
-            assertEquals("new:1b", older.memory.text("seeds/one.json"))
-            assertEquals("new:2", older.memory.text("seeds/two.json"))
+            assertEquals("new:1b", older.memory.text("seeds/one.txt"))
+            assertEquals("new:2", older.memory.text("seeds/two.txt"))
             newer.sync()
-            assertEquals("new:1b", newer.memory.text("seeds/one.json"))
+            assertEquals("new:1b", newer.memory.text("seeds/one.txt"))
         }
     }
 
@@ -87,21 +90,21 @@ class SyncRefusalTest {
         val store = CountingStore()
         val older = Device("older", store, knows = noSeeds)
         val newer = Device("newer", store)
-        newer.memory.put("seeds/one.json", "new:1")
+        newer.memory.put("seeds/one.txt", "new:1")
         newer.sync()
         older.sync()
-        newer.memory.items.remove("seeds/one.json")
+        newer.memory.items.remove("seeds/one.txt")
         newer.sync()
         repeat(3) {
             older.sync()
-            assertFalse("seeds/one.json" in older.state.items)
+            assertFalse("seeds/one.txt" in older.state.items)
         }
         older.updated()
         older.sync()
-        newer.memory.put("seeds/one.json", "new:again")
+        newer.memory.put("seeds/one.txt", "new:again")
         newer.sync()
         older.sync()
-        assertEquals("new:again", older.memory.text("seeds/one.json"))
+        assertEquals("new:again", older.memory.text("seeds/one.txt"))
     }
 
     /** The build before this one agreed it; the first sync of this one is what would have deleted it. */
@@ -110,15 +113,15 @@ class SyncRefusalTest {
         val store = CountingStore()
         val older = Device("older", store, knows = noSeeds)
         val newer = Device("newer", store)
-        newer.memory.put("seeds/one.json", "new:1")
+        newer.memory.put("seeds/one.txt", "new:1")
         newer.sync()
         older.state = SyncState("older", newer.state.items)
         older.sync()
         newer.sync()
-        assertEquals("new:1", newer.memory.text("seeds/one.json"))
+        assertEquals("new:1", newer.memory.text("seeds/one.txt"))
         older.updated()
         older.sync()
-        assertEquals("new:1", older.memory.text("seeds/one.json"))
+        assertEquals("new:1", older.memory.text("seeds/one.txt"))
     }
 
     @Test
@@ -127,12 +130,12 @@ class SyncRefusalTest {
             val store = CountingStore()
             val older = Device("older", store, reads = noNew, asked = asked)
             val newer = Device("newer", store)
-            newer.memory.put(path, "new:1")
+            newer.memory.put(path, said(path, "new:1"))
             newer.sync()
             store.reads.clear()
             repeat(3) {
                 (if (olderFirst) listOf(older, newer) else listOf(newer, older)).forEach { it.sync() }
-                assertEquals("new:1", newer.memory.text(path), path)
+                assertEquals(said(path, "new:1"), newer.memory.text(path), path)
                 assertNull(older.memory.text(path))
                 assertFalse(path in older.state.items)
             }
@@ -140,7 +143,7 @@ class SyncRefusalTest {
             assertEquals(3, store.blobReads(), path)
             older.updated()
             older.sync()
-            assertEquals("new:1", older.memory.text(path))
+            assertEquals(said(path, "new:1"), older.memory.text(path))
         }
     }
 
@@ -150,18 +153,18 @@ class SyncRefusalTest {
             val store = CountingStore()
             val older = Device("older", store, reads = noNew)
             val newer = Device("newer", store)
-            older.memory.put(path, "old")
+            older.memory.put(path, said(path, "old"))
             older.sync()
             newer.sync()
-            newer.memory.put(path, "new:1")
+            newer.memory.put(path, said(path, "new:1"))
             newer.sync()
             val agreed = older.state.items.getValue(path)
             repeat(3) { round ->
                 // Its own edit, made later, waits too: it would go out over what it cannot read.
-                if (round == 1) older.memory.put(path, "old, edited")
+                if (round == 1) older.memory.put(path, said(path, "old, edited"))
                 (if (olderFirst) listOf(older, newer) else listOf(newer, older)).forEach { it.sync() }
-                assertEquals("new:1", newer.memory.text(path), path)
-                assertEquals(if (round == 0) "old" else "old, edited", older.memory.text(path), path)
+                assertEquals(said(path, "new:1"), newer.memory.text(path), path)
+                assertEquals(said(path, if (round == 0) "old" else "old, edited"), older.memory.text(path), path)
                 assertEquals(agreed, older.state.items[path], "the agreement it had")
             }
             assertTrue(older.memory.copies.isEmpty() && newer.memory.copies.isEmpty(), "no copy a sync")

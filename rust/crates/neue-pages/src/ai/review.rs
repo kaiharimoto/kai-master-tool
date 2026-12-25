@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use neue_core::ai::deck_learning;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_review::{self, MemoryChange};
 use neue_core::ai::memory::persona;
@@ -143,39 +144,74 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     if changes.is_empty() && report.is_none() {
         return false;
     }
-    // It takes the place of what was still before the person, as Kotlin's does.
-    app.shut::<Review>();
-    let before = before.unwrap_or_default();
-    let said = before.said.iter().map(|(path, text)| (path.clone(), text.clone())).collect();
+    // One still before the person waits under this one: a study's is marked read by then, and its Undo is nowhere else (B732).
     let slot = app.with(|host: &mut Host, _| Arc::clone(&host.talk.review));
-    *held(&slot) = Some(study::Review { before: said, changes: changes.clone() });
-    puts(app, Waits(slot), before, changes, report);
+    let open = app.dialog_of::<Review>().map(Review::leaves);
+    let under = open.or_else(|| held(&slot).take().map(Under::from));
+    app.shut::<Review>();
+    app.with(|ai: &mut AiState, _| ai.under.extend(under));
+    let next = Under { before: before.unwrap_or_default(), changes, filed: report.map(|of| Filed::of(app, of)) };
+    puts(app, slot, next);
     true
 }
 
 /// What a course's study wrote put before the person, once there is something and nothing else of Ai's is there already
-/// (`offerCourseReview`). Whether it was.
+/// (`offerCourseReview`); or, with none, the review the one just answered came over (`nextReview`). Whether it was.
 pub(super) fn offered(app: &mut App) -> bool {
     let Some(slot) = app.held::<Host>().map(|host| Arc::clone(&host.talk.review)) else { return false };
     if !app.settings().ai.enabled || app.dialog_is::<Review>() {
         return false;
     }
-    let Some(study::Review { before, changes }) = held(&slot).clone() else { return false };
-    let before = Stood { said: before.into_iter().collect(), unread: HashSet::new() };
-    puts(app, Waits(slot), before, changes, None);
-    true
+    let waiting = held(&slot).clone().map(Under::from);
+    let next = waiting.or_else(|| {
+        let any = app.held::<AiState>().is_some_and(|ai| !ai.under.is_empty());
+        any.then(|| app.with(|ai: &mut AiState, _| ai.under.pop())).flatten()
+    });
+    let any = next.is_some();
+    if let Some(next) = next {
+        puts(app, slot, next);
+    }
+    any
 }
 
-fn puts(app: &mut App, waits: Waits, before: Stood, changes: Vec<MemoryChange>, report: Option<SessionReport>) {
+/// The deck called `id` is gone: a review of what was learned of it alone goes too, since its Undo would write its files again
+/// (`dropReviewsOf`).
+pub(crate) fn deck_gone(app: &mut App, id: &str) {
+    let its = deck_learning::paths(id, &[]);
+    let only =
+        |changes: &[MemoryChange]| !changes.is_empty() && changes.iter().all(|change| its.contains(&change.path));
+    if app.held::<AiState>().is_some() {
+        app.with(|ai: &mut AiState, _| ai.under.retain(|under| !only(&under.changes)));
+    }
+    if app.dialog_of::<Review>().is_some_and(|open| only(&open.changes)) {
+        app.shut::<Review>();
+    }
+    if let Some(slot) = app.held::<Host>().map(|host| Arc::clone(&host.talk.review)) {
+        held(&slot).take_if(|waiting| only(&waiting.changes));
+    }
+}
+
+fn puts(app: &mut App, slot: study::Reviews, Under { before, changes, filed }: Under) {
+    let said = before.said.iter().map(|(path, text)| (path.clone(), text.clone())).collect();
+    *held(&slot) = Some(study::Review { before: said, changes: changes.clone() });
     let known = crate::library::names(app);
     let names = changes.iter().map(|change| (change.path.clone(), memory::called(app, &known, &change.path))).collect();
-    let report = report.map(|report| {
-        let log = app.folder.as_ref().and_then(|root| on_disk(root, &session_report::path(&report.deck_id)).ok());
-        let log = session_report::read(log.flatten().as_deref());
-        let log = if log.is_empty() { vec![report.clone()] } else { log };
-        Filed { report, log }
-    });
-    app.open_dialog(Review { names, before, changes, filed: report, _waits: waits });
+    app.open_dialog(Review { names, before, changes, filed, _waits: Waits(slot) });
+}
+
+/// A review not yet answered (`ReviewUnder`): the files as they were, what changed, and the report over it.
+#[derive(Debug, Default)]
+pub(super) struct Under {
+    before: Stood,
+    changes: Vec<MemoryChange>,
+    filed: Option<Filed>,
+}
+
+impl From<study::Review> for Under {
+    fn from(study::Review { before, changes }: study::Review) -> Self {
+        let before = Stood { said: before.into_iter().collect(), unread: HashSet::new() };
+        Self { before, changes, filed: None }
+    }
 }
 
 /// While a review is before the person no other takes its place; once it is gone the next may come.
@@ -214,9 +250,19 @@ pub(crate) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &st
 }
 
 /// The report a lesson filed, and the deck's others with it.
+#[derive(Debug)]
 struct Filed {
     report: SessionReport,
     log: Vec<SessionReport>,
+}
+
+impl Filed {
+    fn of(app: &App, report: SessionReport) -> Self {
+        let log = app.folder.as_ref().and_then(|root| on_disk(root, &session_report::path(&report.deck_id)).ok());
+        let log = session_report::read(log.flatten().as_deref());
+        let log = if log.is_empty() { vec![report.clone()] } else { log };
+        Self { report, log }
+    }
 }
 
 /// The review.
@@ -238,6 +284,12 @@ pub(super) fn take_back(app: &mut App, change: &MemoryChange) -> Result<(), Stri
 }
 
 impl Review {
+    /// What is left of it to answer, for when it is before the person again.
+    fn leaves(&mut self) -> Under {
+        let changes = std::mem::take(&mut self.changes);
+        Under { before: std::mem::take(&mut self.before), changes, filed: self.filed.take() }
+    }
+
     fn called<'a>(&'a self, path: &'a str) -> &'a str {
         self.names.get(path).map_or(path, String::as_str)
     }

@@ -61,14 +61,14 @@ pub(crate) fn remove_surrounding<'a>(text: &'a str, prefix: &str, suffix: &str) 
     }
 }
 
-/// `CardWords.split(raw)`: the count and the words of a line. A passcode alone (every unit a digit, or nothing at
-/// all) is a card, not a count.
+/// `CardWords.split(raw)`: the count and the words of a line. A passcode alone (every unit a digit) is a card, not a
+/// count.
 #[must_use]
 pub fn split(raw: &str) -> CardWord {
     let t = kotlin::trim(raw);
     let t = t.strip_prefix('-').unwrap_or(t);
     let t = kotlin::trim(t.strip_prefix('\u{2022}').unwrap_or(t));
-    if t.encode_utf16().all(kotlin::is_digit) {
+    if !t.is_empty() && t.encode_utf16().all(kotlin::is_digit) {
         return CardWord { count: 1, text: t.to_string(), explicit: false };
     }
     if let Some(m) = LEADING.find(t) {
@@ -101,6 +101,10 @@ pub fn resolve<'a>(raw: &str, index: &'a CardIndex) -> Resolved<'a> {
     let word = split(raw);
     let (count, explicit) = (word.count, word.explicit);
     let text = kotlin::trim(remove_surrounding(remove_surrounding(&word.text, "[[", "]]"), "\"", "\"")).to_string();
+    // A bullet with nothing after it names no card: a search for nothing finds whichever comes first (B49).
+    if text.is_empty() {
+        return Resolved::Unknown { text, suggestions: Vec::new() };
+    }
     if let Some(card) = kotlin::to_int_or_null(&text).and_then(|code| index.by_id(CardId(code))) {
         return found(card, count, false, explicit);
     }
@@ -114,7 +118,7 @@ pub fn resolve<'a>(raw: &str, index: &'a CardIndex) -> Resolved<'a> {
     }
     // One hit, or a first hit that starts with what was written: sure enough, and said so.
     if let Some(first) = hits.first().copied()
-        && (hits.len() == 1 || normal(&first.name).starts_with(&wanted))
+        && (hits.len() == 1 || (!wanted.is_empty() && normal(&first.name).starts_with(&wanted)))
     {
         return found(first, count, true, explicit);
     }
@@ -199,6 +203,9 @@ pub fn deck_list(text: &str, index: &CardIndex) -> (Deck, Vec<String>) {
             || head.starts_with('#')
             || head.starts_with("//")
         {
+            continue;
+        }
+        if split(line).text.is_empty() {
             continue;
         }
         match resolve(line, index) {

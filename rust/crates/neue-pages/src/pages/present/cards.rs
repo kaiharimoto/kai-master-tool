@@ -66,7 +66,13 @@ pub(super) fn open(app: &mut App, what: &For) {
     let picked = existing.map(|e| e.cards.clone()).unwrap_or_default();
     let of = existing.map(|e| (e.id.clone(), e.kind == Element::CARD));
     let ids = p.deck.as_ref().map(DeckSnapshot::distinct).unwrap_or_default();
-    let deck = ids.into_iter().filter_map(|id| app.builder.cards.by_id(CardId(id)).cloned()).collect();
+    let mut deck: Vec<Card> = Vec::new();
+    // A card held in two artworks stands once.
+    for card in ids.into_iter().filter_map(|id| app.builder.cards.by_id(CardId(id))) {
+        if deck.iter().all(|own| own.id != card.id) {
+            deck.push(card.clone());
+        }
+    }
     app.scrolls.remove(LIST);
     app.open_dialog(Picker { what: what.clone(), of, picked, query: String::new(), writing: None, deck, found: None });
 }

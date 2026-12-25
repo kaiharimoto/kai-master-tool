@@ -15,18 +15,18 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "edd6d49f1c7df1916aeb99617045e5e243ba98612e318d1ce301cca62c6d94af"),
+    ("tools (policy, mod)", "AiHost.kt", "3e5251d9e3b04388c3a4bb089278a04f94517a4802254d1fccf42efcc956aee7"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "1028f89a6d854c0b9c4c5ca1061519f54abe7546dcb6aa78cf807e473fcbcb6d",
+        "5d0ba7101413210e1e61aa1335fe1bb37b8b6291d44d073976331d6325ef95b0",
     ),
     ("tools::webs", "AiWebs.kt", "95b88072931a198e6104aaa1164ab319934e58409cd682f114be526a8452c8e4"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "8ae1b1b149ad068bde728255146428e57fbc29eabf96644a9db10645eb0acc97",
+        "619396fb2984075962f3676254da07285cc8f4ab5b69ccd08380e4520ee3d6d3",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
@@ -51,7 +51,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "f107bcbac047e3d638c86e82eb10b22fd5161d3ec93d46fdd07ecef903ee6788",
+        "5d8518c6c41669d0a3e2e346ca93b7267fa12a1a5a2fef2ccb61b42dcf03a4d9",
     ),
     (
         "seminars::wave",
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "07649bd367ddc0a5802335c21a2175fa89f953251e610dd5d5cb09d396e45db5",
     ),
-    ("tools::files", "AiFiles.kt", "9abf9f61438ff065b0590afdcbd0bfc7b798194667f89e8d66ffb5314260aec7"),
+    ("tools::files", "AiFiles.kt", "846ae9d398bc11891c45f6ba2fac1d798146b41f88a057cd065befb139e6bcb7"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
@@ -84,7 +84,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::numbers, tools::rulings, tools::outside",
         "AiHarness.kt",
-        "05b6c4366a9fd50cb54b0776acdf38f5e437048b7669350d144d5abdce37f5a4",
+        "e2e3baa458a96ba3f9dd0e826c140bade3e78112362efbec884414bcce8f8024",
     ),
     (
         "tools::banlist, tools::decks (list_on)",
@@ -128,19 +128,19 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::roles, tools::code, neue-ai's helping (the critic)",
         "AiCodeTools.kt",
-        "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
+        "30b1503325b4a3cf804ba5b41f210bfa2d720a19ce627b9d84c02ed10b85fa98",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "9d37cebc540a2a5207af05516fda051afda4de6bd9b97d42038ee7edfca5fa48"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
-        "877fa65d878eb7dba98298503a2333e929d3c038004061ecc9cfa468c8063ad7",
+        "4dd52680b467e7b4798fd912fc336d4046f61156b788e26b95859c888316c2c0",
     ),
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "cb9beefb74fa7fff1d4e1e62cacee650b20e7d7d3706cfa863225b93802bf135",
+        "2c9541df99ab3a98261f4e7cb517dacab4b0a8c65871913fda2a79424028f61d",
     ),
     (
         "tools::learn (replays)",

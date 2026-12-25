@@ -106,8 +106,17 @@ by Skia (below).
 | The builder on a phone's screen, first | 307 ms | 233 ms | 800 |
 | The same laid out again | 2 ms | 2 ms | 8 |
 | The same drawn again | 2 ms | 2 ms | 25 |
+| A card carried over the deck, a move, 19 in 20 † | | 11 ms | 35 |
+| A card carried over the duel's table, a move, 19 in 20 † | | 7 ms | 20 |
+| The builder's window resized, a step, 19 in 20 † | | 60 ms | 180 |
+| The duel's window resized, a step, 19 in 20 † | | 11 ms | 35 |
+| A turn of the wheel over a script of 2,000 lines, three windows open in the World, 19 in 20 † | | 11 ms | 35 |
 | The Mapper, a hand | 1.9 s | 1.7 s | 4.5 s |
 | The most memory held | 192 MB | 201 MB | 300 MB |
+
+† Measured on 25 December, painting included. The builder resized is the dear one, about 17 steps a second on one slow core: every
+card has a new size, so each is drawn again. With the World's row the most memory held in the run is 258 MB, from 221 that day:
+the words set lately are kept, up to a number, and 2,400 more turns of the wheel took no more.
 
 **Compare by instructions, not by the clock**, when the question is whether a change made something slower: this machine's own
 speed moves by half within two hours, and one unchanged program read 7.7 and then 11.5 ms for the duel's row. `valgrind

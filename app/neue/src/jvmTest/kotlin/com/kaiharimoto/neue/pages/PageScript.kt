@@ -48,7 +48,7 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
     /** What [nodes] say: words as they are, a field's after `=`, a card as `[its place in the pool]` alone, though its name stands there until its art has come. */
     protected fun words(nodes: List<SemanticsNode>): List<String> {
         val all = nodes.flatMap { node ->
-            node.picture()?.let { return@flatMap listOf("[$it]") }
+            node.picture()?.let { at -> return@flatMap if (node.pressed() && node.children.flatMap(::under).any { it.picture() == at }) emptyList() else listOf("[$at]") }
             listOfNotNull(node.has(SemanticsProperties.EditableText)?.let { "=${it.text}" }) + node.has(SemanticsProperties.Text).orEmpty().map { if (it.text.startsWith("Snake-Eye, ")) "a name" else it.text }
         }
         val said = all.filterIndexed { at, words -> words.isNotEmpty() && all.getOrNull(at + 1).let { next -> next == null || next != "[${BuilderScripts.pool.indexOfFirst { it.name == words }}]" } }

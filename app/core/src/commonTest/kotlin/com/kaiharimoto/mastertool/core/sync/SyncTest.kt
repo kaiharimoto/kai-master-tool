@@ -32,6 +32,12 @@ class MemoryLocal(private val clock: () -> Long) : SyncLocal {
     fun put(path: String, text: String) { items[path] = text.encodeToByteArray() to clock() }
     fun text(path: String) = items[path]?.first?.decodeToString()
 
+    /** The list it put into the store last, and one whose sync ended before its state was saved, where a test says so. */
+    var listed = 0L
+    var unsaved: Long? = null
+    override fun publishes(at: Long) { listed = at }
+    override fun published(at: Long) = at == unsaved
+
     override suspend fun snapshot() = items.mapValues { (_, v) -> LocalItem.of(v.first, v.second) }
     override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
         if (bytes == null) items.remove(path) else items[path] = bytes to clock()
@@ -89,28 +95,28 @@ class SyncTest {
         val laptop = Device("travel", drive)
         val doc = "present/p42.json"
         val face = "present/media/0123456789abcdef.jpg"
-        desktop.local.put(doc, "talk 1")
+        desktop.local.put(doc, "\"talk 1\"")
         desktop.local.put(face, "art")
         val put = desktop.sync()
         assertEquals(emptySet(), put.presentationPeers[doc])
         assertEquals(emptySet(), put.presentationPeers[face])
         laptop.sync()
-        assertEquals("talk 1", laptop.local.text(doc))
+        assertEquals("\"talk 1\"", laptop.local.text(doc))
         assertEquals("art", laptop.local.text(face))
         val matched = desktop.sync()
         assertEquals(setOf("travel"), matched.presentationPeers[doc])
         assertEquals(setOf("travel"), matched.presentationPeers[face])
         assertEquals("travel's device", matched.peerNames["travel"])
-        desktop.local.put(doc, "talk 2")
+        desktop.local.put(doc, "\"talk 2\"")
         val changed = desktop.sync()
         assertEquals(emptySet(), changed.presentationPeers[doc])
         assertEquals(setOf("travel"), changed.presentationPeers[face])
         laptop.sync()
-        assertEquals("talk 2", laptop.local.text(doc))
-        laptop.local.put(doc, "talk 3")
+        assertEquals("\"talk 2\"", laptop.local.text(doc))
+        laptop.local.put(doc, "\"talk 3\"")
         laptop.sync()
         desktop.sync()
-        assertEquals("talk 3", desktop.local.text(doc))
+        assertEquals("\"talk 3\"", desktop.local.text(doc))
     }
 
     @Test

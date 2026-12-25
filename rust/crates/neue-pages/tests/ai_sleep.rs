@@ -164,6 +164,8 @@ fn a_sleep_is_begun_by_a_press_and_its_changes_are_kept_or_undone_one_at_a_time(
     assert!(!w.has("ai:sleep:review"));
     press(&mut w, "ai:sleep:light");
     until(&mut w, "Sleep 1: 2 changes to review, 1 refused by the checks.");
+    // Its changes are read on a thread, and come a moment after the word of them.
+    until(&mut w, "It is pinned.");
     assert_eq!(asked(&made), ["light d1"]);
     assert!(w.mentions("said twice") && w.says("refused") && w.says("It is pinned."), "{:?}", w.said());
     assert!(!w.says("Line 1"), "the review stands in its place");

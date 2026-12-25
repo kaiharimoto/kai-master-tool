@@ -2582,6 +2582,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "backup-paths",
+        file: "crates/neue-core/src/backup/mod.rs",
+        from: "let free = |name: &String| !taken.contains(name);",
+        to: "let free = |name: &String| taken.first() != Some(name);",
+        what: "a backup written over one of the same minute",
+    },
+    Mutant {
+        lane: "backup-paths",
         file: PATHS,
         from: "    \"lab\",\n",
         to: "",

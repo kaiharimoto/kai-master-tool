@@ -12,7 +12,7 @@ use neue_core::model::deck::Deck;
 use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame};
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::Duels;
@@ -370,7 +370,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "KDE-US Tournament Policy v2.5. The event's own documents outrank it."),
     ]);
-    says(&window, "Practise next: 5 sided games going second against Marsh Choir (\u{2212}1 points of width).");
+    says(&window, "Practise next: 5 Game 1s going first against Lantern Parade (\u{2212}3 points of width).");
     says(&window, "At 50 minutes the match is over");
     // The day the days are counted from is the app's clock's.
     let form = window.at("prep:in:name").0;
@@ -598,7 +598,7 @@ fn the_practice_is_read_against_the_field() {
     );
     says(
         &window,
-        "Practise next: 5 sided games going second against Marsh Choir (\u{2212}1 points of width): the games that",
+        "Practise next: 5 Game 1s going first against Lantern Parade (\u{2212}3 points of width): the games that",
     );
     says(&window, "At risk of time: Paper Comet. Three games of these run past 50 minutes");
     says(&window, "The deck won 55% of 11.");
@@ -865,6 +865,26 @@ fn what_was_missed_is_said_and_a_board_can_be_started_over() {
     }
 }
 
+/// The plan on show gone, as Ai may take it (B778): what was sided of it is not of the next.
+#[test]
+fn a_drill_whose_plan_goes_leaves_the_next_with_nothing_sided_and_its_time_whole() {
+    let mut window = on(Tab::Drills);
+    let plan = plan(&window, Turn::First);
+    side(&mut window, &plan.out[..1], "main");
+    says(&window, "Out");
+    window.settled();
+    window.hands.wait(3_000);
+    never(&window, "3:00");
+    let me = window.ids()[0].clone();
+    let mut siding = webs::siding_of(&window.hands.app, &window.deck(&me));
+    siding.matchups[0].first = SidePlan::default();
+    window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &me, &siding)).expect("kept");
+    window.settled();
+    says(&window, "Going second \u{b7}");
+    never(&window, "Out");
+    says(&window, "3:00");
+}
+
 #[test]
 fn the_three_minutes_run_a_second_at_a_time_until_the_plan_is_checked() {
     let mut window = on(Tab::Drills);
@@ -1056,6 +1076,59 @@ fn the_mistakes_a_review_found_are_drilled_too() {
     window.is_set(&[("T", "3:00"), ("tm", "Siding plans")]);
 }
 
+/// B984: the event was moved to the web's copy of a deck, called the same, and nothing said so.
+#[test]
+fn a_field_that_brings_its_own_deck_says_so_and_gives_the_other_back() {
+    let mut window = on(Tab::Plan);
+    let web = window.web().id;
+    let starred = event(&window).deck_id;
+    window.keep("own", "Lantern Parade", &[0, 1], None);
+    let as_if = |window: &mut Window, deck: Option<&str>| {
+        let mut doc = doc(window);
+        (doc.events[0].web_id, doc.events[0].deck_id) = (None, deck.map(str::to_string));
+        window.prepare(doc);
+        window.hands.app.notes = Notes::default();
+        window.settled();
+        window.click("prep:field");
+        window.click(&format!("menu:prepfield:{web}"));
+        window.settled();
+    };
+    as_if(&mut window, Some("own"));
+    assert_eq!(event(&window).deck_id, starred);
+    assert_eq!(note(&window), "The event now goes by Lantern Parade in Winter Regional, a deck of its own");
+    window.click("shell:note");
+    assert_eq!((event(&window).deck_id.as_deref(), event(&window).web_id.as_deref()), (Some("own"), Some(&*web)));
+    // The deck it had already, or none before it, is nothing to say.
+    for deck in [starred.as_deref(), None] {
+        as_if(&mut window, deck);
+        assert_eq!((event(&window).deck_id.as_deref(), note(&window)), (starred.as_deref(), String::new()));
+    }
+}
+
+/// A shorter tab forgets how far down a longer one stood (`ScrollState`): each game logged slid the page up a line, and the
+/// next press on *Won* fell beside it.
+#[test]
+fn a_tab_grown_longer_stays_where_it_is_after_a_longer_one_was_scrolled() {
+    let mut window = ready(Window::over(Form::Desk, (1440, 860), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.dispatch(Input::Moved(900.0, 700.0));
+    for _ in 0..30 {
+        let turned = Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+        window.hands.dispatch(Input::Wheel(turned));
+        window.hands.lay_out();
+    }
+    assert!(window.hands.app.scrolled("scroll:prep") > 100, "{}", window.hands.app.scrolled("scroll:prep"));
+    let mut doc = doc(&window);
+    let games = std::mem::take(&mut doc.games);
+    window.prepare(doc.clone());
+    tab(&mut window, 1);
+    window.settled();
+    assert_eq!(window.hands.app.scrolled("scroll:prep"), 0, "an empty log fits the window");
+    doc.games = games;
+    window.prepare(doc);
+    window.settled();
+    assert_eq!(window.hands.app.scrolled("scroll:prep"), 0);
+}
+
 // ---- Decklist ----------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -1089,7 +1162,7 @@ fn the_decklist_is_copied_as_text_and_made_a_document() {
     window.click("prep:copy");
     window.click("prep:pdf");
     let asked = window.asked();
-    let [Ask::Copy { text, said }, Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::Copy { text, said }, Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert_eq!(
         (said.as_str(), name.as_str()),
         ("The decklist is on the clipboard", "Lantern Parade \u{b7} decklist.pdf")
@@ -1106,6 +1179,20 @@ fn the_decklist_is_copied_as_text_and_made_a_document() {
     window.settled();
     says(&window, "Choose your deck on Plan to make its decklist.");
     assert!(!window.has("prep:pdf"));
+}
+
+/// The sheet a judge is handed was made of a deck that is not legal, and only Plan said so.
+#[test]
+fn the_decklist_says_when_the_deck_is_not_legal() {
+    let mut window = on(Tab::Decklist);
+    never(&window, "The deck is not legal");
+    window.keep("own", "One of mine", &[0, 1], None);
+    let mut doc = doc(&window);
+    doc.events[0].deck_id = Some("own".to_string());
+    window.prepare(doc);
+    window.settled();
+    window.is_set(&[("tm", "The deck is not legal")]);
+    assert!(window.has("prep:pdf"), "it can still be made: the day's list may yet change");
 }
 
 #[test]
@@ -1466,6 +1553,21 @@ fn a_deck_s_versions_say_the_games_played_at_each_and_whether_the_change_moved_t
     says(&window, "Against v2: +33 points (\u{2212}25 to +69), within chance.");
     says(&window, "Against v1: \u{2212}42 points (");
     says(&window, "Each version's games are its own, against whatever opponents came up");
+}
+
+/// A duplicate's first version has its source's print, and so its own parent's: it is never measured against itself (B74).
+#[test]
+fn a_duplicate_with_games_is_not_measured_against_itself() {
+    let mut window = on(Tab::Practice);
+    demo::ledger(&mut window.hands.app);
+    let id = window.ids()[0].clone();
+    let copy = neue_pages::library::duplicate(&mut window.hands.app, &id).expect("a copy");
+    let dialog = neue_pages::versions::Versions::open(&window.hands.app, &copy, "Lantern Parade copy");
+    window.hands.app.open_dialog(dialog);
+    window.hands.lay_out();
+    says(&window, "The list it was duplicated as.");
+    says(&window, "Games: 67% (");
+    never(&window, "Against v");
 }
 
 // ---- where it all stands -------------------------------------------------------------------------------------------------

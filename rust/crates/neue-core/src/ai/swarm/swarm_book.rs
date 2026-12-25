@@ -33,8 +33,8 @@ const STRICT: Config = Config { ignore_unknown_keys: false, ..guide_book::JSON }
 /// `SwarmBook.place(text, title, exists, put)`: what to do with the book's text as stored, `put` placing the chapter.
 /// `exists`: whether the file is there, since one that is there and gave no text could not be read.
 ///
-/// What a newer build keeps inside a block it leaves as Kotlin does: a book's blocks are read one at a time, so a key this
-/// build does not know there is not seen, and is dropped as the book is written.
+/// Blocks are read one at a time and one that will not read is kept whole: read strictly, one holding a key this build does
+/// not know is such a block, and the two readings differ (B99).
 ///
 /// # Errors
 ///
@@ -52,7 +52,7 @@ pub fn place(
         return guide_book::write(&put(GuideBook::new(title))).map(Step::Write);
     };
     let Some(book) = guide_book::read(text) else { return Ok(Step::Unreadable(UNREADABLE)) };
-    if kotlinx::decode::<GuideBook>(stored, &STRICT).is_err() {
+    if kotlinx::decode::<GuideBook>(stored, &STRICT).ok().as_ref() != Some(&book) {
         return Ok(Step::Unreadable(NEWER));
     }
     let next = put(book.clone());

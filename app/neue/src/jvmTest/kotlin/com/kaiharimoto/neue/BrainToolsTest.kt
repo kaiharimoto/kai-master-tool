@@ -27,6 +27,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import com.kaiharimoto.mastertool.core.duel.effects.CardScript
+import com.kaiharimoto.mastertool.core.duel.effects.FxCheck
+import com.kaiharimoto.mastertool.core.duel.effects.FxCodec
+import com.kaiharimoto.mastertool.core.duel.effects.FxReview
+import com.kaiharimoto.mastertool.core.duel.effects.FxReviews
+import com.kaiharimoto.neue.ai.AiBrainTools
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -107,6 +113,34 @@ class BrainToolsTest {
         val item = h.tool("brain_read", mapOf("deck_id" to deck, "ids" to listOf("p:c1")))
         assertTrue("measured" in item.content && "checked on this device" in item.content, item.content)
         file.delete()
+    }
+
+    /** B689: a ruling's position had no clock, where a line has a minute. */
+    @Test
+    fun aRulingsPositionIsPlayedOnTheLinesClock(): Unit = runBlocking {
+        val h = TestHolders.make(scope)
+        val deck = "ruling-deck-" + UUID.randomUUID()
+        val raigeki = 12580477
+        h.deps.deckRepository.save(deck, "Ruling deck", Deck(List(3) { CardId(raigeki) } + List(9) { CardId(10045474) }, emptyList(), emptyList()))
+        val folder = File(Platform.dataDir, FxPaths.FOLDER).apply { mkdirs() }
+        val script = CardScript(raigeki, name = "Raigeki")
+        val findings = FxCheck.full(script, h.builder.index.byId(CardId(raigeki))).findings
+        val written = File(folder, "$raigeki.json").apply { writeText(FxCodec.encode(script)) }
+        val review = File(folder, "$raigeki.review.json").apply { writeText(FxReviews.encode(FxReview(card = raigeki, accepted = findings.map { FxReview.Accepted(it.key, "Made up.", 1) }))) }
+        try {
+            h.effects.reloadNow()
+            val ruling = Play("r1", Play.Kind.RULING, "It may be Set", needs = listOf("Raigeki"), steps = listOf(Step("Raigeki", "Set")), endBoard = "a Set Raigeki")
+            suspend fun read(clock: () -> Long) = AiBrainTools(h, h.ai, clock) { _, _ -> error("no line is asked for") }.measure(deck, listOf(ruling)).second.single()
+            val whole = read { 0 }
+            assertEquals("checked", whole.state, whole.why)
+            var asked = 0
+            val late = read { if (asked++ == 0) 0 else 60_001 }
+            assertEquals("said", late.state, late.why)
+            assertTrue("too few hands of its position decided to say (0 of 40)" in late.why, late.why)
+        } finally {
+            written.delete()
+            review.delete()
+        }
     }
 
     /** The review of 2aeebc15: held means main, extra and side, by card; a card this version no longer holds is stale. */

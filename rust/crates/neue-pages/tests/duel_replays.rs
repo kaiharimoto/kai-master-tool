@@ -698,7 +698,7 @@ fn the_table_changes_hands_with_nothing_in_them() {
     assert_eq!(t.duel().turn(), turn, "there was none");
     t.duels(|d, _| assert!(d.open_replay(&id, Some(5))));
     laden(&mut t);
-    t.duels(|d, _| d.branch());
+    t.duels(|d, app| d.branch(app));
     let d = t.duel();
     assert!(d.attacking.is_none() && d.selection.is_empty());
 }
@@ -1037,4 +1037,39 @@ fn a_duel_of_two_people_says_why_it_is_not_kept() {
     t.duels(|d, _| d.net.role = Some(neue_pages::pages::duel::net::Role::Host));
     assert!(!t.duels(|d, app| d.save_replay(app, "Mine")));
     assert!(!t.note().is_empty() && files(&t).is_empty(), "{}", t.note());
+}
+
+/// Another duel over the one on the table keeps the one that was there as a replay (B172).
+#[test]
+fn the_duel_another_takes_the_place_of_is_kept() {
+    let mut t = Table::desk();
+    let again = |t: &mut Table| {
+        let header = t.duel().game.as_ref().expect("a duel").header.clone();
+        t.duels(|d, app| d.start(app, &header));
+    };
+    // Dealt and not played: nothing to keep.
+    again(&mut t);
+    assert!(files(&t).is_empty());
+    let life = |by: i32| DuelAction::Lp(action::Lp { seat: 0, delta: by, set: None });
+    t.duels(|d, app| d.act(app, &[life(-300)], Some(0)));
+    again(&mut t);
+    assert_eq!(files(&t).len(), 1);
+    let kept = DuelGame::of(&on_disk(&t, &files(&t)[0])).expect("a duel");
+    assert_eq!(kept.state.seats[0].lp, 7_700);
+    // One kept by hand is not kept twice, and one beside a file of its name writes over none.
+    t.pass(50);
+    t.duels(|d, app| d.act(app, &[life(-500)], Some(0)));
+    assert!(t.duels(|d, app| d.save_replay(app, "Mine")));
+    again(&mut t);
+    assert_eq!(files(&t).len(), 2);
+    t.duels(|d, app| d.act(app, &[life(-700)], Some(0)));
+    again(&mut t);
+    assert_eq!(files(&t).len(), 3);
+    // A what-if takes its place too, and one not played on is nothing to keep.
+    t.duels(|d, app| d.act(app, &[life(-900)], Some(0)));
+    assert!(t.duels(|d, _| d.open_replay(&format!("r{MOMENT}"), None)));
+    t.duels(|d, app| d.branch(app));
+    assert_eq!(files(&t).len(), 4);
+    again(&mut t);
+    assert_eq!(files(&t).len(), 4);
 }

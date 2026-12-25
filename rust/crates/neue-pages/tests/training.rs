@@ -732,6 +732,12 @@ fn ai_starts_follows_and_pauses_a_round() {
     let mut waits = state(&w).expect("kept");
     (waits.phase, waits.candidate) = ("gating".into(), 1);
     fs::write(train(&w).join("loop.json"), waits.encode().expect("a state")).expect("written");
+    // Its ladder has no verdict of it yet: one given would stand (B149).
+    let at = train(&w).join("ladder.json");
+    let judged = train_ladder::decode(&fs::read_to_string(&at).expect("kept")).expect("reads");
+    let versions = judged.versions.iter().cloned().map(|v| train_ladder::NetVersion { rated: None, ..v }).collect();
+    let yet = train_ladder::TrainLadder { gates: Vec::new(), attempts: 0, versions, ..judged };
+    fs::write(&at, yet.encode().expect("a ladder")).expect("written");
     app(&mut w).with(|t: &mut Training, app| *t = <Training as neue_pages::shell::Held>::make(app));
     train_over(app(&mut w), Arc::new(made.clone()));
     app(&mut w).with(|t: &mut Training, _| {

@@ -58,6 +58,13 @@ class DuelToPrepTest {
             h.prep.removeGame("g-d1")
             logFinishedDuel(h)
             assertEquals(emptyList(), results())
+            // One deck in both the person's hands is nobody's win (B705); with Ai across, or another deck, it is a game.
+            d.start(DuelHeader("d2", 3, listOf(seat("a"), seat("a"))))
+            lp(0)
+            assertEquals(emptyList(), results())
+            d.start(DuelHeader("d3", 3, listOf(seat("a"), seat("b"))))
+            lp(0)
+            assertEquals(listOf("L"), results())
         }
     }
 

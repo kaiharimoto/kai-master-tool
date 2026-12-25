@@ -278,7 +278,7 @@ private fun ShellIn(h: NeueHolders) {
     val immersive = neue.immersive
     // The tablet's haptics: nothing on the desk (touch swarm, rec 13).
     neue.feel = com.kaiharimoto.neue.kit.rememberFeel()
-    val pinned = neue.railPinned && !immersive
+    val pinned = neue.indexStands
     // How tall the folded bars are when out, measured, so the pointer knows when it has left them.
     val measured = remember { FoldedBars() }
 
@@ -745,7 +745,7 @@ private fun PoolSource(h: NeueHolders) {
 /**
  * Auto save (kai, 1.0.18): while it is on, a deck that has changed is saved a
  * second and a half after the last change — quietly, because a toast after every
- * edit would be noise. An empty deck that was never saved is left alone, or
+ * edit would be noise. An empty deck that nobody named is left alone, or
  * starting a new deck would put an empty one in the library.
  */
 @Composable
@@ -753,8 +753,7 @@ private fun AutoSave(h: NeueHolders) {
     val state = h.builder
     val on = h.neue.prefs.autoSave
     LaunchedEffect(on, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
-        if (!on || !state.dirty) return@LaunchedEffect
-        if (state.deckId == null && state.deck.totalCards == 0) return@LaunchedEffect
+        if (!on || !state.unkept()) return@LaunchedEffect
         delay(1_500)
         state.save(quiet = true) { h.decksReload++ }
     }

@@ -83,6 +83,26 @@ class GapTapTest {
         assertEquals(listOf(1, 1), doubles.toList(), "a gap tap 46 dp from the first, past the reach: nothing")
     }
 
+    /** A tap in a gap is nobody's, so one on a card after it is that card's first: it took the card out (B369). */
+    @Test
+    fun aTapOnACardAfterOneInTheGapIsASingleTap() = runComposeUiTest {
+        val seen = IntArray(2)
+        val surface = TapSurface(repeats = false)
+        setContent {
+            Box(Modifier.size(200.dp, 100.dp)) {
+                Box(Modifier.size(200.dp, 100.dp).gapTaps(surface))
+                Box(Modifier.size(40.dp, 60.dp).surfaceTaps(surface, onTap = { seen[0]++ }, onDoubleTap = { seen[1]++ }))
+            }
+        }
+        onRoot().performTouchInput {
+            click(Offset(46.dp.toPx(), 34.dp.toPx()))
+            advanceEventTime(120)
+            click(Offset(34.dp.toPx(), 30.dp.toPx()))
+        }
+        waitForIdle()
+        assertEquals(listOf(1, 0), seen.toList(), "a tap, and no double-tap")
+    }
+
     /** A section's gaps count with that section's taps only: a gap tap in the side deck completes no main-deck double-tap. */
     @Test
     fun aGapTapInAnotherSectionIsNothing() = runComposeUiTest {

@@ -158,7 +158,7 @@ fn learn_about_you_needs_no_deck_and_only_a_connection() {
     w.click("ai:tune:intensity:0");
     assert!(w.says("About five minutes") && w.mentions("questions, one at a time"));
     w.click("ai:profile:open");
-    w.settled();
+    common::ai::notes_read(&mut w);
     assert!(w.has("ai:living:learn") && !w.has("ai:tune:start"));
     w.click("ai:living:edit");
     w.settled();

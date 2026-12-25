@@ -70,7 +70,7 @@ fn the_event_says_where_it_is_won_and_what_each_deck_costs() {
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
     ]);
     says(&window, "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.");
-    says(&window, "Practise next: 5 sided games going second against Marsh Choir (\u{2212}1 points of width).");
+    says(&window, "Practise next: 5 Game 1s going first against Lantern Parade (\u{2212}3 points of width).");
     let line = "Your match win against each deck is best of three from your logged games (Prep), with its 95% range. What it \
                 costs you is its share times the matches you lose to it, in points of your event's match win: the deck to \
                 work on first. Shares are of the room as you set them; a share taken from top cuts over-counts strong decks.";
@@ -99,6 +99,17 @@ fn the_event_says_where_it_is_won_and_what_each_deck_costs() {
     assert_eq!(window.hands.shell.page(), PageId::Siding);
     let asked = window.hands.app.held::<Webs>().expect("the webs").asked.clone();
     assert_eq!((asked.deck, asked.against), (Some(ids[0].clone()), Some(ids[1].clone())));
+}
+
+#[test]
+fn one_game_is_not_said_as_many() {
+    let mut window = event();
+    let mut doc = window.hands.app.held::<neue_pages::prep::Prep>().expect("Prep").doc().clone();
+    doc.games.truncate(1);
+    window.prepare(doc);
+    window.settled();
+    says(&window, "\u{b7} 1 game");
+    never(&window, "\u{b7} 1 games");
 }
 
 #[test]

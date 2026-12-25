@@ -218,6 +218,9 @@ const inSight = (page, id) => page.waitForFunction(id => {
   return r.bottom > 0 && r.top < innerHeight * (end ? 1 : .75) && (r.top > -4 || r.height > innerHeight)
 }, id, { timeout: 4000 })
 
+/** What the page does for a scroll it does on the next frame: two later, its bars are the ones a reader sees. */
+const drawn = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+
 const press = (at, target) => at.frame.touch ? target.tap() : target.click()
 
 /** The contents: each row goes to its chapter or section, however it is pressed. */
@@ -238,6 +241,7 @@ async function contents(at) {
       // All of it stands in the window: no title ever runs along, and the contents are on the page.
       if (short) return false
     }
+    if (!home) await drawn(page)
     if (!home) await page.waitForFunction(() => [...document.querySelectorAll('.head.on .tocb')].some(b => b.checkVisibility({ visibilityProperty: true })))
     await press(at, home ? button : page.locator('.head.on .tocb:visible').first())
     await panel.first().waitFor()
@@ -253,6 +257,12 @@ async function contents(at) {
         await press(at, page.locator(row).nth(i))
         await panel.first().waitFor({ state: 'hidden' })
         await inSight(page, decodeURIComponent(hrefs[i].slice(1)))
+        await drawn(page)
+        const named = await page.evaluate(() => [...document.querySelectorAll('.head.on .bar')]
+          .filter(e => e.checkVisibility() && e.getBoundingClientRect().bottom > 0)
+          .map(e => ({ words: e.innerText.replace(/\s+/g, ' '), read: e.closest('.chapter').getBoundingClientRect().bottom > 0 })))
+        const old = named.filter(bar => !bar.read)
+        check(`${where} contents ${hrefs[i]}`, !old.length, `the bar names the chapter before: ${old.map(bar => bar.words)}`)
       })
     }
     await show()
@@ -400,7 +410,8 @@ async function pulse(at) {
     else check(`${where} pulse`, false, 'the picture was there before anything could be seen')
     await page.locator('#guide-component[data-art-painted]').waitFor()
     const late = await state()
-    check(`${where} pulse`, late.display === 'none' && late.beats === 0, `after the picture: ${JSON.stringify(late)}`)
+    // WebKit goes on listing the animation of a pseudo-element that is no longer drawn, so what is asked is whether it is drawn.
+    check(`${where} pulse`, late.display === 'none', `after the picture: ${JSON.stringify(late)}`)
   })
 }
 
@@ -471,7 +482,7 @@ async function walk(kind) {
   return true
 }
 
-/** What a page can have wrong, each with the step that has to notice it and what it says. */
+/** What a page can have wrong, each with the step that has to notice it, what it says and the page it is put in, the home's by habit. */
 const SPOILT = [
   ['a picture from elsewhere', look, /asked the network|refused/, h => h.replace('</main>', '<img src="https://pictures.invalid/a.png"></main>')],
   ['what the policy forbids', look, /policy/, h => h.replace('</main>', '<object data="data:text/plain,a"></object></main>')],
@@ -495,17 +506,18 @@ const SPOILT = [
   ['a fold that stays shut', folds, /does nothing/, h => h.replace('</body>', '<script>for (const s of document.querySelectorAll("summary")) s.addEventListener("click", e => e.preventDefault())</script></body>')],
   ['a pulse that ignores the reader', pulse, /before the picture/, h => h.replaceAll('prefers-reduced-motion:no-preference', 'min-width:1px')],
   ['a pulse that goes on', pulse, /after the picture|Timeout/, h => h.replace('[data-art-painted])::before { display:none }', '[data-never])::before { display:none }')],
+  ['a bar that stays past its chapter', contents, /names the chapter before/, h => h.replace('&&p[2].getBoundingClientRect().bottom>0', ''), 'app-fixed.html'],
   ['a chapter not printed', print, /not on paper/, h => h.replace('</head>', '<style>@media print{.cg-chapter:last-of-type{display:none}}</style></head>')],
 ]
 
 /** Each fault put into a copy of the app's own page with a home, and the step that ought to notice it. */
 async function prove() {
   const browser = await start(browsers[0] || 'chromium')
-  const whole = fs.readFileSync(path.join(folder, 'app-home.html'), 'utf8')
   let missed = 0
   // Chromium alone makes a print.
   const asks = SPOILT.filter(([, act]) => act !== print || !browsers[0] || browsers[0] === 'chromium')
-  for (const [name, act, says, spoil] of asks) {
+  for (const [name, act, says, spoil, of = 'app-home.html'] of asks) {
+    const whole = fs.readFileSync(path.join(folder, of), 'utf8')
     const html = spoil(whole)
     const file = path.join(shots, 'spoilt.html')
     fs.writeFileSync(file, html)

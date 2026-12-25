@@ -69,8 +69,8 @@ impl Prior {
         // An older plan's offsets: its starting point near the plan as it stands; its changed cards read afresh.
         for (i, plan) in spec.plans.iter().enumerate() {
             prior.hold(l.plan_intercept(i), 0.0, p.plan_sd);
-            for c in &plan.cards {
-                prior.hold(l.plan_card(i, *c).expect("a card the plan changed"), 0.0, p.card_sd);
+            for c in plan.changed() {
+                prior.hold(l.plan_card(i, c).expect("a card the plan changed"), 0.0, p.card_sd);
             }
         }
         for j in 0..spec.judges {

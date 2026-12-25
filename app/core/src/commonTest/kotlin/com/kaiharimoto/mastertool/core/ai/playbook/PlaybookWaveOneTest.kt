@@ -49,7 +49,7 @@ class PlaybookWaveOneTest {
         assertTrue("“any Level 4 monster”" in words, words)
         // It is still kept: a name that is no card is said, never a reason to lose the entry.
         val kept = PlaybookEdits.add(Playbook("d"), listOf(out), now = 1)
-        assertEquals(listOf("line-1"), kept.changed)
+        assertEquals(listOf(kept.book.nth(1)), kept.changed)
         assertEquals(listOf("any Level 4 monster"), PlaybookNames.unknown(kept.book.entries.single()) { exact(it) != null })
     }
 
@@ -130,4 +130,7 @@ class PlaybookWaveOneTest {
         assertTrue("[decision-2]" in blind && "[decision-3]" in blind, blind)
         assertFalse("[matchup-4]" in blind, blind)
     }
+
+    /** The id of the entry numbered [n]: a print of its words stands before the number. */
+    private fun Playbook.nth(n: Int) = entries.single { it.id.endsWith("-$n") }.id
 }

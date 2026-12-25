@@ -109,7 +109,7 @@ fn first_free(name: &str, index: usize, taken: &[Vec<u16>]) -> Vec<u16> {
             return candidate;
         }
     }
-    let numbered = |n: usize| initial.iter().copied().chain(n.to_string().encode_utf16()).collect::<Vec<u16>>();
+    let numbered = |n: usize| [initial, &n.to_string().encode_utf16().collect::<Vec<u16>>()].concat();
     // Of one more than are taken, one is free.
     (10..=10 + taken.len()).map(numbered).find(|mark| !taken.contains(mark)).unwrap_or(base)
 }

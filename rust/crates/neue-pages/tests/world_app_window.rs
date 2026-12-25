@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 use common::window::Window;
 use neue_core::json::Element;
+use neue_core::model::card::{BanStatus, Card};
+use neue_core::search::card_index::CardIndex;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::AppRef;
 use neue_core::world::desk::avatar_target::Anchor;
@@ -438,6 +440,14 @@ fn a_card_to_pick_is_picked_by_the_press_that_opens_it() {
     pressed(&mut w, "art", "one");
     assert_eq!(w.hands.app.desk.viewing.take(), Some(cards[1].id));
     assert!(w.says(&cards[1].name) && w.says("The starter") && w.says("Nobody"));
+    // Forbidden, each says so in its corner (B773).
+    let noughts = |w: &Window| w.said().iter().filter(|said| *said == "0").count();
+    let before = noughts(&w);
+    let forbidden = |card: &Card| Card { tcg_ban_status: BanStatus::Forbidden, ..card.clone() };
+    let all = w.hands.app.builder.cards.cards().iter().map(forbidden).collect();
+    w.hands.app.builder.renew_pool(CardIndex::build(all));
+    w.hands.lay_out();
+    assert_eq!(noughts(&w), before + 6, "three in the strip, one alone and two more at the foot");
 }
 
 #[test]

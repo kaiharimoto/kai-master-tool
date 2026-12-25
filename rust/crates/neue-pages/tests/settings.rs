@@ -705,7 +705,7 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
     }
     assert!(!diagnostics::follow(&mut window.hands.app), "nothing more comes of it");
     let asked = window.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert_eq!(name, "neue-diagnostics-2026-12-21-2255.zip");
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
     let mut texts = Vec::new();

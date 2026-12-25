@@ -324,7 +324,7 @@ fn ais_own_mistakes_are_taught_to_its_playbook_by_the_persons_click_alone() {
     assert!(t.window.mentions("Better: Summon the Tall One"));
     assert!(!playbook(&t, "json").exists(), "nothing is written for looking");
     t.click(&format!("duel:lessons:keep:replay:r{MOMENT}:6"));
-    assert!(t.window.says("Keep all 1") && t.window.mentions("Kept decision-1"), "{:?}", t.window.said());
+    assert!(t.window.says("Keep all 1") && t.window.mentions("Kept decision-trft8-1"), "{:?}", t.window.said());
     let text = std::fs::read_to_string(playbook(&t, "json")).expect("the playbook");
     let book = neue_core::ai::playbook::playbook::read(Some(&text), "b").expect("a playbook");
     let [entry] = book.entries.as_slice() else { panic!("one entry") };
@@ -551,7 +551,7 @@ fn a_lesson_says_whose_deck_it_was_against() {
     // Two kept at once are two entries, and the words beside the playbook are of them both.
     t.click("duel:lessons:all");
     assert!(
-        t.window.mentions("Kept decision-1, decision-2") || t.window.mentions("decision-2"),
+        t.window.mentions("Kept decision-trft8-1") && t.window.mentions("Kept decision-94rqk-2"),
         "{:?}",
         t.window.said()
     );

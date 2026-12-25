@@ -1076,6 +1076,7 @@ internal object ParityLanes {
                 put("id", m.id); put("name", m.name); put("deck", m.deckId?.let { JsonPrimitive(it) } ?: JsonNull); put("note", m.note)
                 put("first", planJson(m.first)); put("second", planJson(m.second)); put("covers", buildJsonArray { m.covers.forEach { add(it.value) } })
                 put("marks", "${m.mark(Turn.FIRST)}${m.mark(Turn.SECOND)}")
+                put("started", m.started)
             })
         }
     }
@@ -1089,10 +1090,13 @@ internal object ParityLanes {
         SidePlan(out = listOf(1, 1).map(::CardId), into = listOf(9, 9).map(::CardId), outCopies = mapOf(CardId(1) to listOf(2, 7, 2)), inCopies = mapOf(CardId(9) to listOf(1))),
     )
 
+    /** Matchups with a reason for a turn and no card moved, and with nothing but blanks. */
+    private val reasonAlone = """{"siding":{"matchups":[{"id":"m1","name":"First","first":{"note":"Go first."}},{"id":"m2","name":"Second","second":{"note":"Hold them."}},{"id":"m3","name":"Neither","note":" ","first":{"note":" "}}]}}"""
+
     private fun siding(): ParityLane = ParityLane(
         "siding", "com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks",
         buildList {
-            (sidingPayloads + ParityStir.documents("siding", sidingPayloads)).forEachIndexed { i, text ->
+            (sidingPayloads + ParityStir.documents("siding", sidingPayloads) + reasonAlone).forEachIndexed { i, text ->
                 val extended = lenient.parseToJsonElement(text) as JsonObject
                 val read = SidingCodec.read(extended)
                 add(ParityCase("payload ${i + 1}", buildJsonObject { put("op", "payload"); put("text", text) }, buildJsonObject {

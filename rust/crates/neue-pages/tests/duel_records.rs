@@ -76,7 +76,7 @@ fn a_what_if_is_kept_under_an_id_of_its_own_and_marked() {
     t.duels(|d, app| assert!(d.save_replay(app, "")));
     t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
     assert_eq!(files(&t), ["made-up.json"], "a replay on the table ends nothing");
-    t.duels(|d, _| d.branch());
+    t.duels(|d, app| d.branch(app));
     assert_eq!(files(&t), ["made-up.json"], "the duel branched from stays as it ended");
     concede(&mut t, 1);
     let id = format!("made-up-wr{MOMENT}-0");
@@ -214,6 +214,28 @@ fn nothing_is_logged_of_a_table_for_one_an_unknown_deck_or_with_the_setting_off(
     concede(&mut t, 1);
     assert!(games(&mut t).is_empty());
     assert_eq!(files(&t), ["made-up.json"], "its result is kept all the same");
+}
+
+/// One deck in both the person's hands is nobody's win, and would count as the deck's loss against itself (B705). With Ai across it
+/// is a game like any other.
+#[test]
+fn a_deck_against_itself_is_a_game_only_with_ai_across() {
+    let mirror = |ai: bool| {
+        let mut t = known();
+        t.window.hands.app.update_settings(|s| {
+            s.ai.enabled = ai;
+            s.duel.ai_player = "search".into();
+            s.duel.ai_plays = ai;
+            s.duel.ai_seat = 1;
+        });
+        let mut dealt = t.duel().game.as_ref().expect("a duel").header.clone();
+        dealt.seats[1] = dealt.seats[0].clone();
+        t.duels(|d, app| d.start(app, &dealt));
+        concede(&mut t, 0);
+        (games(&mut t).len(), files(&t).len())
+    };
+    assert_eq!(mirror(false), (0, 1), "its result is kept all the same");
+    assert_eq!(mirror(true), (1, 1));
 }
 
 /// Two decks known, and what the person's side of a finished duel tells Prep.

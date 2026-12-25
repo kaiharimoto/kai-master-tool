@@ -405,7 +405,8 @@ impl Desk {
                 self.pointer = None;
                 let caption = self.caption.take().is_some();
                 let pointed = state.pointed.take().is_some();
-                Outcome { redraw: state.hovered.take().is_some() || caption || pointed, ..Outcome::default() }
+                let redraw = state.hovered.take().is_some() || pointed;
+                Outcome { redraw, repaint: caption, ..Outcome::default() }
             }
             Input::Lost => {
                 self.press = None;
@@ -484,7 +485,9 @@ impl Desk {
         let changed = hovered != state.hovered || pointed != state.pointed;
         state.hovered = hovered;
         state.pointed = pointed;
-        self.refresh_caption(state, view) || changed || tucked
+        // The caption is painted over the page as it is laid out, and nothing in it is laid out by it.
+        self.refresh_caption(state, view);
+        changed || tucked
     }
 
     fn moved(&mut self, state: &mut BuilderState, view: &View<'_>, at: (f32, f32), time: i64) -> Outcome {
@@ -536,9 +539,8 @@ impl Desk {
             state.pointed = pointed;
             outcome.redraw = true;
         }
-        if self.refresh_caption(state, view) {
-            outcome.redraw = true;
-        }
+        // Painted over the page, it lays none of it out.
+        outcome.repaint |= self.refresh_caption(state, view);
         outcome
     }
 
@@ -646,6 +648,13 @@ impl Desk {
             let before = grid.pixels(&state.pool_scroll);
             state.pool_scroll = grid.scrolled(&state.pool_scroll, pixels);
             let moved = grid.pixels(&state.pool_scroll) != before;
+            if moved && state.carry.is_none() && self.press.as_ref().is_none_or(|press| !press.waiting) {
+                // The card that comes under the pointer is read with the page the turn lays out, and not with one more after it.
+                let origin = view.page.targets(POOL_WHEEL).into_iter().find(|(name, _)| name == POOL_WHEEL);
+                let on = origin.and_then(|(_, r)| grid.item_at(&state.pool_scroll, (x - r[0], y - r[1])));
+                state.hovered = on.and_then(|at| Target::Pool(at).card(state)).map(|card| card.id);
+                state.pointed = on.map(|at| Target::Pool(at).name());
+            }
             return Outcome { redraw: moved, handled: true, ..Outcome::default() };
         }
         // The deck: never while a card is carried (`drag.held != null`).
