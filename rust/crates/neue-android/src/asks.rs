@@ -689,10 +689,10 @@ fn ydkx(host: &Host) -> (String, String) {
     (format!("{base}.{extension}"), text)
 }
 
-/// Export's seam (R7's menu calls it): the deck written to a document the platform makes.
-pub fn export(app: &AndroidApp, host: &Host) {
+/// The deck exported as the menu does it, for the walk: asked of the window, so what comes after is what comes after a press.
+pub fn export(host: &mut Host) {
     let (name, text) = ydkx(host);
-    ask(app, what::CREATE_DOCUMENT, &name, &text);
+    host.app.asked.push(Ask::Keep { name, text });
 }
 
 /// Sharing's seams (`shareEntries`): the deck's `ydke://` code, or its `.ydkx` file, to the share sheet.

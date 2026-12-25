@@ -227,5 +227,7 @@ Two reds, neither the app's fault to a person:
 
 - *The deck exported to a document*, on both: the export was written, and the app had its answer 16 ms after and told the page. B513's mend had
   changed the log's own line, which the walk waits for. The line is as it was, and `tests/wiring.rs` holds the two together.
+  The walk now exports as a press does (`Ask::Keep`), and holds the page to its own words too: `note:exported:<letters>` stands in the
+  layout's lines while the page says it, with none of the name.
 - *More's Rotate asks for portrait*, on the phone: the walk read where More stood while the phone still lay down, and drew its finger there once
   it stood up, off the screen. It waits for the turn, reads the place as it draws, waits for the row to rest and asks which row it met.

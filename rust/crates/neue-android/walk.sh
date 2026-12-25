@@ -615,8 +615,13 @@ sleep 2
 # 14. Export's seam and sharing's: the deck written to a document (handed to a file of the app's, as the picker's
 # answer would be), its words a deck file; the deck's code and its file each to the system's share sheet.
 n=$(count NeueAsk)
+nl=$(count NeueLayout)
 adb shell am start -W $carrying -n "$activity" --es neue.export walk-export.ydkx > /dev/null 2>&1
 cexpect "$n" NeueAsk 'export: done: walk-export.ydkx' 20 "the deck exported to a document"
+# And said to the person on the page, which is what B513 is for: "Exported deck.ydkx", 18 letters.
+# The note goes by itself, so it is looked for in every page laid out since.
+if cwait "$nl" NeueLayout ' note:exported:18=' 15; then pass "the page says that the deck was exported"; else fail "the page does not say that the deck was exported ($(cafter "$nl" NeueLayout | grep -o 'note:[^ ]*' | tail -1))"; fi
+shot 16b-exported
 adb shell run-as "$pkg" cat files/walk-export.ydkx > "$out/walk-export.ydkx" 2>/dev/null
 if grep -q '^#main' "$out/walk-export.ydkx" && [ "$(grep -c '^9' "$out/walk-export.ydkx")" -gt 0 ]; then
   pass "the export is a deck file: $(grep -c '^9' "$out/walk-export.ydkx") cards, $(grep -c 'ydkx-extended' "$out/walk-export.ydkx") payload"
