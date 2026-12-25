@@ -1028,3 +1028,20 @@ fn saved_keys_that_cannot_be_read_are_said_and_begun_anew_by_a_press_alone() {
         }
     }
 }
+
+/// The pool stood empty without a word before its cards came, as on a first run (B1015).
+#[test]
+fn a_pool_that_has_not_come_yet_says_so() {
+    let mut window = desk();
+    let cards = window.hands.app.builder.cards.cards().to_vec();
+    let empty = || neue_core::search::card_index::CardIndex::build(Vec::new());
+    window.hands.app.builder.renew_pool(empty());
+    window.settled();
+    assert!(window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.syncing = true;
+    window.settled();
+    assert!(window.says("Fetching the card pool") && !window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    window.settled();
+    assert!(!window.says("Fetching the card pool") && window.mentions("Search 60 cards"), "{:?}", window.said());
+}

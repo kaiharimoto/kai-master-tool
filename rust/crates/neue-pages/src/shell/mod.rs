@@ -680,6 +680,7 @@ impl Shell {
     /// Before the window is laid out at `size`: what follows what the app holds and needs nothing of where things stand, so that the page
     /// is not laid out once without it and then again ([`Page::prepare`]).
     pub fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
+        app.builder.fetching = app.syncing;
         crate::own_art::dress(app);
         app.prepare_dialogs(size);
         self.shown_mut().prepare(app);
