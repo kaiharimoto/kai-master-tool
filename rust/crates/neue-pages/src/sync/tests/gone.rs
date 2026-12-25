@@ -237,7 +237,7 @@ fn a_folder_that_cannot_be_marked_keeps_what_is_edited_in_it() {
         let items = memory::on_disk(root).expect("agreed").items;
         let stores = super::super::stores::Stores::begin(root, &items).expect("begun");
         // Each has something new, and none can be marked.
-        stores.write(root, &neue_core::kotlinx::Map(Vec::new()), &items, |_, _, _| false).expect("written");
+        stores.write(root, &neue_core::kotlinx::Map(Vec::new()), &items, false, |_, _, _| false).expect("written");
         edits_stay(&pair, if before { "marked before" } else { "never marked" });
         gone(&pair.desk, "ai/playbooks");
         pair.settle();
@@ -259,6 +259,43 @@ fn ended_before_the_library_is_marked_an_edit_stays() {
     pair.desk.lose_the_library();
     pair.settle();
     assert_eq!(pair.phone.decks(), ["Moss"], "and a library that is gone deletes nothing");
+}
+
+/// Ended before the library was marked, and nothing new since: it is marked all the same, so that a copy of it put back later is known for
+/// an older one.
+#[test]
+fn a_quiet_sync_finishes_the_librarys_mark() {
+    let pair = agreed();
+    let library = pair.desk.dir.path().join("data").join(neue_store::FILE);
+    let kept = std::fs::read(&library).expect("a copy of it");
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.unmarkable.set(true);
+    assert!(pair.desk.sync(&pair.place()).is_err());
+    pair.desk.unmarkable.set(false);
+    pair.settle();
+    assert_eq!(pair.desk.read("sync/library.txt").expect("a mark").lines().count(), 1);
+    pair.desk.app.borrow_mut().library = None;
+    std::fs::write(&library, kept).expect("put back");
+    pair.desk.restart();
+    pair.settle();
+    assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Moss".into()], vec!["Moss".into()]));
+}
+
+/// Ended with the library marked and no folder yet, which its two marks tell: a quiet sync marks every folder, so that a copy put back
+/// later is known for an older one.
+#[test]
+fn a_quiet_sync_marks_the_folders_an_ended_one_did_not() {
+    let pair = agreed();
+    let marks = pair.desk.read("sync/library.txt").expect("a mark");
+    pair.desk.write("sync/library.txt", &format!("before\n{marks}"));
+    let was: Vec<Option<String>> =
+        FILES.iter().map(|at| pair.desk.read(&format!("{}/.agreed", store_of(at)))).collect();
+    pair.sync(&pair.desk);
+    assert_eq!(pair.desk.read("sync/library.txt").expect("a mark").lines().count(), 1);
+    for (at, was) in FILES.iter().zip(was) {
+        assert_ne!(pair.desk.read(&format!("{}/.agreed", store_of(at))), was, "{at}");
+    }
+    edits_stay(&pair, "marked again");
 }
 
 /// A library that is another by the end of a sync is not known by either mark.

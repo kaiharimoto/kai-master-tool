@@ -119,16 +119,18 @@ fn met(
     let (next, report) = engine.run(&state, known)?;
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
-    // The time alone is no reason to write it all again.
-    if next.items != agreed || state.last_sync == 0 || afresh || !Stores::settled(who.root, &agreed) {
+    // The time alone is no reason to write it all again; one that ended before all of it was written is.
+    let finished = memory::finished(who.root);
+    if next.items != agreed || state.last_sync == 0 || afresh || !Stores::settled(who.root, &agreed) || !finished {
         let again = crate::library::new_id();
         let marks = (mark.as_str(), again.as_str());
         memory::write(who.root, &next, at, marks, &set_aside, || window.mark_again(&mark, &again))?;
         let stores = items.stores.borrow();
         stores
             .as_ref()
-            .map_or(Ok(()), |stores| stores.write(who.root, &agreed, &next.items, stores::put_mark))
+            .map_or(Ok(()), |stores| stores.write(who.root, &agreed, &next.items, !finished, stores::put_mark))
             .map_err(SyncError::Said)?;
+        memory::finish(who.root, &again)?;
     }
     memory::settled(who.root);
     Ok(report)

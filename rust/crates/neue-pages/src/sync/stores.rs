@@ -138,7 +138,8 @@ impl Stores {
     /// Marks each folder in which something was agreed anew, `next` in place of `was`, once the state is written. Each is written down
     /// by the mark it has and by the one it is to have, then marked, then written down by its own alone: ended anywhere in between, or
     /// where a mark cannot be put in it, a folder is known for what it is. Taken for another, what was edited in it since would
-    /// give way to what the place has. `put` is [`put_mark`].
+    /// give way to what the place has. `every`: each is marked, since a sync that ended may have left any unmarked. `put` is
+    /// [`put_mark`].
     ///
     /// # Errors
     ///
@@ -148,6 +149,7 @@ impl Stores {
         root: &DataRoot,
         was: &Map<String, Version>,
         next: &Map<String, Version>,
+        every: bool,
         put: impl Fn(&DataRoot, &str, &str) -> bool,
     ) -> Result<(), String> {
         let before = agreed(root);
@@ -164,7 +166,8 @@ impl Stores {
             let same = self.began.get(&folder).is_none_or(|began| *began == has);
             match has {
                 Some(has) if same => {
-                    if moved.contains(&folder) || !before.get(&folder).is_some_and(|marks| knows(marks, &has)) {
+                    if every || moved.contains(&folder) || !before.get(&folder).is_some_and(|marks| knows(marks, &has))
+                    {
                         anew.push((folder.clone(), has.clone(), crate::library::new_id()));
                     }
                     all.insert(folder, has);
