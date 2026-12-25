@@ -26,6 +26,10 @@ import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
+import com.kaiharimoto.mastertool.core.duel.lounge.Member
+import com.kaiharimoto.mastertool.core.duel.lounge.Room
+import com.kaiharimoto.mastertool.core.duel.lounge.Seat
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
@@ -70,9 +74,11 @@ class RoomTableAsksTest {
     private val sent = ArrayList<LoungeWire>()
 
     /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
-    private fun ComposeUiTest.shows(seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, what: Wire.Update.() -> Wire.Update) {
+    private fun ComposeUiTest.shows(
+        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: Pair<Int, String>? = null, what: Wire.Update.() -> Wire.Update,
+    ) {
         val browser = Browser()
-        val net = LoungeTableNet(browser.duel, seat, { sent += it })
+        val net = LoungeTableNet(browser.duel, seat, { sent += it }) { gone }
         net.peer = "Locals"
         browser.duel.network = net
         val viewer = if (seat == null) Viewer.Watcher(publicOnly = false) else Viewer.Seat(seat)
@@ -102,6 +108,37 @@ class RoomTableAsksTest {
         }
     }
 
+    /** The other player's line dropped is said at the table, and in place of waiting for an answer that cannot come. */
+    @Test
+    fun aPlayerWhoIsAwayIsSaidToBe() = listOf(FormFactor.DESK, FormFactor.PHONE).forEach { form ->
+        for (waits in listOf(null, 0)) runComposeUiTest {
+            shows(1, form, gone = 0 to Room.AWAY) { copy(waitingFor = waits) }
+            onNodeWithText("Ash is away: the seat waits for them").assertIsDisplayed()
+            assertEquals(0, count("Waiting for"))
+            assertEquals(if (waits == null) 0 else 1, count("Go on anyway"))
+        }
+    }
+
+    /** Nothing is lost by leaving a duel that is over, so nothing is asked, and nobody is said to be away from it. */
+    @Test
+    fun aDuelThatIsOverIsLeftWithoutAQuestion() {
+        val duels = Browser().duel
+        val client = LoungeClient(duels, { sent += it }) { duels.network }
+        client.hear(LoungeWire.Welcome("mira", "t"))
+        val seats = listOf(Seat("ash", heldUntil = 9L), Seat("mira"))
+        client.hear(LoungeWire.State(Lounge(
+            members = listOf(Member("ash", "Ash", room = "r"), Member("mira", "Mira", room = "r")),
+            rooms = listOf(Room("r", "Locals", seats, playing = true)),
+        )))
+        client.hear(LoungeWire.Seated("r", 1))
+        val on = table.update(Viewer.Seat(1), 0, catalog)
+        client.hear(LoungeWire.Table(on))
+        assertTrue(client.asksFirst != null)
+        assertEquals("Ash is away: the seat waits for them", client.tableNet?.absent)
+        client.hear(LoungeWire.Table(on.copy(view = on.view.copy(conceded = 1))))
+        assertEquals(null to null, client.asksFirst to client.tableNet?.absent)
+    }
+
     /** The last answers had no width on a phone, with its letters large or a name longer than a word (B960). */
     @Test
     fun everyAnswerIsWholeOnAPhone() {
@@ -110,7 +147,7 @@ class RoomTableAsksTest {
             listOf("Respond", "Pass") to { copy(waitingFor = 1) },
             listOf("Go on anyway") to { copy(waitingFor = 0) },
         )) for (letters in listOf(1f, 1.3f)) for (wide in listOf(360.dp, 412.dp)) runComposeUiTest {
-            shows(1, FormFactor.PHONE, wide, letters, what)
+            shows(1, FormFactor.PHONE, wide, letters, what = what)
             for (word in words) {
                 val at = onNodeWithText(word).assertIsDisplayed().getUnclippedBoundsInRoot()
                 assertTrue(at.width > (word.length * 5).dp && at.right <= wide, "$word at $wide, letters $letters: $at")
@@ -123,7 +160,7 @@ class RoomTableAsksTest {
     fun leavingADuelAsksFirstAndIsNotAskedOfTheNext() {
         sent.clear()
         var asks: String? = "Leave?"
-        val net = LoungeTableNet(Browser().duel, 1, { sent += it }) { asks }
+        val net = LoungeTableNet(Browser().duel, 1, { sent += it }, { asks })
         net.leave()
         assertEquals("Leave?", net.leaving)
         net.answerLeaving(false)

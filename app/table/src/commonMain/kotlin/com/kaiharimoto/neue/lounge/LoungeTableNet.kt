@@ -30,6 +30,8 @@ class LoungeTableNet(
     private val send: (LoungeWire) -> Unit,
     /** What this player is asked before they leave a duel ([com.kaiharimoto.mastertool.core.duel.lounge.Room.leaving]). */
     private val asks: () -> String? = { null },
+    /** A seat whose player is not at it, and what became of them ([com.kaiharimoto.mastertool.core.duel.lounge.Room.absent]). */
+    private val gone: () -> Pair<Int, String>? = { null },
 ) : TableNet {
     override var role by mutableStateOf<NetRole?>(NetRole.GUEST)
     override var netStatus by mutableStateOf<String?>(null)
@@ -105,6 +107,9 @@ class LoungeTableNet(
 
     private var askedToLeave by mutableStateOf(false)
     override val leaving: String? get() = if (askedToLeave) asks() else null
+
+    override val absent: String?
+        get() = gone()?.let { (at, why) -> remote?.state?.seats?.getOrNull(at)?.let { "${it.name} $why" } }
 
     /** The room changed: a question about a duel that is over is not asked of the next one. */
     fun roomChanged() {

@@ -484,7 +484,7 @@ class LoungeHost(
                 noteEnded(roomId, atOnce = true)
                 push()
             }
-            roomSay(roomId, "The game is over. If that was a slip, take it back within ${endStands / 1000} seconds.")
+            roomSay(roomId, "The game is over. If that was a slip, take it back within ${endStands / 1000} seconds: Ctrl Z, or a tap with two fingers.")
             return
         }
         ended.remove(roomId)?.second?.cancel()

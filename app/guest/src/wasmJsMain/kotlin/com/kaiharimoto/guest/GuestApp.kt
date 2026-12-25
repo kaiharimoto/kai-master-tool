@@ -346,7 +346,11 @@ private fun PasscodeScreen(why: String?, onIn: () -> Unit) {
             val (status, text) = runCatching { ask("/api/enter", "POST", """{"passcode":${JsonPrimitive(code)}}""") }
                 .onFailure { println("[lounge] enter: $it") }
                 .getOrDefault(0 to "kai's computer did not answer")
-            if (status == 204) onIn() else problem = text.ifBlank { "That is not the passcode" }
+            if (status == 204) onIn() else {
+                // Dots nobody can read, which the next try was added to; kept where nobody has said no to them.
+                if (status != 0) code = ""
+                problem = text.ifBlank { "That is not the passcode" }
+            }
         }
     }
     Centered {

@@ -71,6 +71,9 @@ interface TableNet {
     fun answerTakeBack(yes: Boolean)
     fun leave()
 
+    /** A player who is not at their seat, by the name the table has for them, and what became of them; null when all are there. */
+    val absent: String? get() = null
+
     /** What this player is asked before the table is left, once [leave] was pressed and until it is answered; null when nothing is. */
     val leaving: String? get() = null
 
