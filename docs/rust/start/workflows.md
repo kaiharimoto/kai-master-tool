@@ -11,17 +11,17 @@ The third column is the one to read. "Owed" has nobody yet.
 | --- | --- | --- |
 | `build-app.yml`, core tests | Every rule of the core | `rust.yml`: `neue-core`'s tests, every kept answer, the wrong ports |
 | …, browser | The Lounge played by friends in Chromium | `rust.yml`, `lounge` |
-| | The guide's page in a real browser: its labels, its art on a phone, its bookmark after a reload (`tools/harness/guide.cjs`) | **Owed.** The lanes hold every byte of the page, and nobody opens it. The script needs a page the Rust app wrote: today Kotlin's `GuideBrowserTest` writes it. It stays in the tree for that |
+| | The guide's page in a real browser: its labels, its art on a phone, its bookmark after a reload (`tools/harness/guide.cjs`) | `guide-walk.yml`: pages the Rust app writes, in Chromium, Firefox and WebKit. A push that touches the reader or the report starts it |
 | …, Android | The debug APK builds | `rust-android.yml` |
 | …, Neue | The pages' tests, the Linux package | `rust.yml`; `rust-switch-trial.yml` at a change of the packaging |
-| | A minimised window draws nothing, on a real screen | **Owed.** `neue-host --test rest` holds the rule, with no window |
+| | A minimised window draws nothing, on a real screen | **Owed.** `neue-host --test rest` holds the rule with no window. `rust-window-walk.yml` minimises the window on Linux and asks only that it comes back |
 | …, Mapper trainer | The trainer's Python, and one whole round | **`rust.yml`, `mapper-trainer`, added by the script.** `neue-prior --test whole` passes by not running where no Python is named, and no Rust workflow names one today |
 | …, Studio shots | A page moved, seen before it ships | The picture tests, which fail, and the new pictures in the commit, which are looked at |
 | | A page's cost in time and memory (`tools/budgets.json`) | `neue-host --test page_time`, `rust/budgets.json` with `slow.sh` |
 | …, Windows scripts | An update's scripts, run on a real Windows with no console | **`rust.yml`, `windows-scripts`, added by the script**, from `cargo xtask update-scripts`. They are the Kotlin app's, letter for letter (compared on 24 December) |
-| …, kai's configurations | The app as kai leaves it, held to a budget | **Owed**, as far as the night's run (`rust-work/r710a-sync`) does not do it |
+| …, kai's configurations | The app as kai leaves it, held to a budget | **Owed**, as far as `rust-soak.yml`'s night does not do it |
 | `android-smoke.yml` | A crash only Android has | `rust-android.yml`'s walk. It runs on `claude/**` alone: work reaches `main` from there |
-| `memory-soak.yml` | Memory over hours on Windows | The night's run, once joined. It is started by hand: **somebody has to**, before a release that changes drawing |
+| `memory-soak.yml` | Memory over hours on Windows | `rust-soak.yml`: a night of five hours, which is started by hand. **Somebody has to**, before a release that changes drawing. `rust-android-day.yml` is a phone's long day, `rust-lounge-evening.yml` the Lounge's, both by hand too |
 | `class-archive.yml` | Java's start | Nothing: there is no Java |
 | `shots.yml` | The README's pictures | **Owed.** By hand, from a picture test's `NEUE_SHOTS_OUT` |
 | `release-neue.yml`, `release.yml` | The version rises, the names, the certificate, both tracks | `rust-release.yml`, and more: it starts each package on another machine |
@@ -36,7 +36,9 @@ The third column is the one to read. "Owed" has nobody yet.
 | `rust.yml` | Below |
 | `rust-android.yml`, `pages.yml`, `android-key-check.yml` | Not |
 | `rust-release.yml` | Its check of what is stored |
-| **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. As it is, it tries only that step: **a Rust release put over the last Rust release is owed**, and matters from 2.0.1 on |
+| **`rust-switch-trial.yml`** | **It stays as long as anybody may still have the Kotlin app.** Nothing else puts the newest app over an installed one. It takes the last `1.x` release from GitHub, and the scripts from the core. One Rust release put over the one before is `rust-update-walk.yml`'s |
+| `guide-walk.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml`, `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml` | Only `guide-walk.yml`, which loses Kotlin's pages; the walks' tools move to `tools/walk/` |
+| `rust-power-cut.yml` | Without the folder Kotlin wrote, and Kotlin's reading of the disks |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Not. They go at the switch if kai wants no preview beside the app |
 
 ## `rust.yml`
