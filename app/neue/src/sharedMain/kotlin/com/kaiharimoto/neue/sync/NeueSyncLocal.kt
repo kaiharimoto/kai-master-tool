@@ -182,10 +182,24 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
 
     /** [d] kept as a deck of its own beside the open one, and the person told. */
     private suspend fun copy(d: SyncedDeck, from: String) {
-        val name = "${d.name} (from $from)"
-        h.deps.deckRepository.save(h.deps.newDeckId(), name, d.deck, d.extended, d.notes)
-        changed += "decks"
+        val name = kept(d, from)
         h.neue.note = Note("“${d.name}” was changed on another device too. Both are kept: the other is “$name”.")
+    }
+
+    /**
+     * [d] kept beside another under the name this returns. Its id is made of what is in it: where two devices settle the same two
+     * versions, each keeps the same copy and there is one of it (B900).
+     */
+    private suspend fun kept(d: SyncedDeck, from: String): String {
+        val copy = d.copy(name = "${d.name} (from $from)")
+        val id = "copy-" + Sha256.hex(copy.bytes()).take(32)
+        val there = h.deps.deckRepository.byId(id)?.let { SyncedDeck.of(it).bytes() }
+        // One the person has gone on with since is left as it is.
+        if (there == null || !there.contentEquals(copy.bytes())) {
+            h.deps.deckRepository.save(if (there == null) id else h.deps.newDeckId(), copy.name, copy.deck, copy.extended, copy.notes)
+        }
+        changed += "decks"
+        return copy.name
     }
 
     override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
@@ -299,8 +313,19 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             withContext(Dispatchers.Main) { copy(d, from) }
             return true
         }
-        h.deps.deckRepository.save(h.deps.newDeckId(), "${d.name} (from $from)", d.deck, d.extended, d.notes)
-        changed += "decks"
+        kept(d, from)
+        return true
+    }
+
+    override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean {
+        // A letter to one device, a picture or a sound is nothing to read beside another.
+        val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull()
+        if (text == null || '\u0000' in text || path.startsWith("ai/mail/") || InboundPath.safe(path) == null) return false
+        val name = path.substringAfterLast('/')
+        val stem = if ('.' in name) name.substringBeforeLast('.') else name
+        val by = from.map { if (it.isLetterOrDigit() || it in " -_") it else '_' }.joinToString("")
+        val folder = "$ASIDE/${path.substringBeforeLast('/', "")}"
+        write(File(Platform.dataDir, "$folder/$stem (from $by) ${Sha256.hex(bytes).take(8)}.${name.substringAfterLast('.', "txt")}"), bytes)
         return true
     }
 
@@ -350,6 +375,9 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
     companion object {
         const val WEBS = "webs/"
         const val PREP = "prefs/prep.json"
+
+        /** Where the older of two versions of a file is put when both were changed and it can be only one: on this device alone. */
+        const val ASIDE = "sync/kept"
 
         fun webPath(id: String) = "$WEBS$id.json"
 

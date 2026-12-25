@@ -179,6 +179,12 @@ interface SyncLocal {
     /** Keeps the losing side of a conflict beside the winner, as a new item; false where there is no such thing. */
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
 
+    /**
+     * The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
+     * reads (B900).
+     */
+    suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean = false
+
     fun rule(path: String): ConflictRule = Sync.rule(path)
 }
 
@@ -240,6 +246,8 @@ data class SyncReport(
     /** A device has the whole presentation only when its JSON and every referenced file agree. */
     val presentationPeers: Map<String, Set<String>> = emptyMap(),
     val peerNames: Map<String, String> = emptyMap(),
+    /** The files whose other version was put aside. */
+    val aside: List<String> = emptyList(),
 ) {
     val nothing: Boolean get() = sent + received + merged + conflicts == 0
 }

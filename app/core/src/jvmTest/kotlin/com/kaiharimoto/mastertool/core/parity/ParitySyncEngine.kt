@@ -139,6 +139,7 @@ internal object ParitySyncEngine {
                 override suspend fun snapshot() = d.items.mapValues { (p, v) -> LocalItem(Sha256.hex(v.first), v.second) { (d.items[p] ?: v).first } }
                 override suspend fun apply(path: String, bytes: ByteArray?): Boolean { if (bytes == null) d.items.remove(path) else d.items[path] = bytes to d.now(); return true }
                 override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) { asked += "art ${agreed.size} ${knownBlobs?.size}" }
+                override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean { asked += "aside $path from $from: ${content(bytes)}"; return !path.startsWith("ai/mail/") }
                 override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
                     if (!path.startsWith("decks/")) return false
                     asked += "copy $path from $from"
@@ -158,7 +159,7 @@ internal object ParitySyncEngine {
             )
         }
 
-        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.presentationPeers.map { listOf(it.key, it.value.toList()) }, r.peerNames.map { listOf(it.key, it.value) }, r.nothing)
+        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.presentationPeers.map { listOf(it.key, it.value.toList()) }, r.peerNames.map { listOf(it.key, it.value) }, r.nothing, r.aside)
     }
 
     /** What the person calls each device; the last has no name. */
@@ -239,6 +240,18 @@ internal object ParitySyncEngine {
         ask("a guide on three devices", shared(BOOK to book), listOf(sync("tab"), put("tab", BOOK, book.replace("Three", "On the tablet")), put("phone", BOOK, there), put("desk", BOOK, here), sync("tab"), sync("phone"), sync("desk")), rounds("tab", "phone", "desk"))
         val apart = listOf(Step("copy", "s", listOf("t", "")), put("phone", BOOK, here), put("desk", BOOK, there), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json")))
         ask("each publishes before it sees the other", shared(BOOK to book), apart, rounds("desk", "phone"))
+        // Everything else too, since B900.
+        fun unseen(path: String, was: String, one: String?, other: String?) = listOf(put("desk", path, was), sync("desk"), sync("phone"), Step("copy", "s", listOf("t", "")), if (one == null) del("phone", path) else put("phone", path, one), if (other == null) del("desk", path) else put("desk", path, other), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))) + rounds("desk", "phone")
+        val games = { ids: String -> "{\"games\":[" + ids.split(' ').joinToString(",") { "{\"id\":\"$it\"}" } + "],\"active\":\"e\"}" }
+        for ((path, texts) in listOf(
+            "decks/a.json" to listOf(deck, "{\"name\":\"Fox, there\"}", "{\"name\":\"Fox, here\"}"), "ai/MEMORY.md" to listOf("$memory- Goes\n", "$memory- There\n", "$memory- Goes\n- Here\n"),
+            "prefs/prep.json" to listOf(games("a b c"), games("a c there"), games("a b c here")), "ai/SOUL.md" to listOf("A voice", "A voice there", "A voice here"), "ai/mail/x.json" to listOf("{}", "{\"n\":1}", "{\"n\":2}"),
+            "ai/feedback.jsonl" to listOf("", "", "{\"id\":\"t\",\"at\":3,\"target\":\"swarm:a/b\",\"kind\":\"good\"}\n"),
+        )) {
+            ask("each publishes $path before it sees the other's", unseen(path, texts[0], texts[1], texts[2]))
+            ask("each publishes $path, one a deletion", unseen(path, texts[0], null, texts[2]), unseen(path, texts[0], texts[1], null))
+        }
+        ask("three publish a deck before they see each other", shared("decks/a.json" to deck), listOf(sync("tab"), Step("copy", "s", listOf("t", "")), Step("copy", "s", listOf("u", "")), put("desk", "decks/a.json", "{\"name\":\"Desk\"}"), put("phone", "decks/a.json", "{\"name\":\"Phone\"}"), put("tab", "decks/a.json", "{\"name\":\"Tab\"}"), sync("desk"), sync("phone", store = "t"), sync("tab", store = "u"), Step("copy", "t", listOf("s", "")), Step("copy", "u", listOf("s", "")), sync("desk"), sync("tab"), sync("phone")), rounds("desk", "tab", "phone"))
         ask("each publishes one passage before it sees the other", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), put("phone", BOOK, here), put("desk", BOOK, book.replace("One", "Another")), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
         ask("each publishes, one a deletion", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), del("phone", BOOK), put("desk", BOOK, there), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
         ask("each publishes, the one looking having deleted it", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), put("phone", BOOK, here), del("desk", BOOK), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))

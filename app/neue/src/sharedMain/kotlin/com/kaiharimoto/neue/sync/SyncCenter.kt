@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import com.kaiharimoto.mastertool.core.sync.WebDavStore
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.DamagedDatabase
 import com.kaiharimoto.neue.platform.UnreadDocuments
@@ -280,6 +281,7 @@ class SyncCenter(private val h: NeueHolders) {
                 guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)
                 last = report
                 problem = null
+                if (report.aside.isNotEmpty()) h.neue.note = Note(aside(report.aside))
             }
             runCatching { h.ai.remoteMailDesk() }
         } catch (e: CancellationException) {
@@ -290,12 +292,23 @@ class SyncCenter(private val h: NeueHolders) {
             // It worked before the app was updated, and stops for good until the address is changed: said once, whoever asked (B665).
             val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted
             if (stopped) toldNotEncrypted = true
-            if (!quiet || stopped) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
+            if (!quiet || stopped) h.neue.note = Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
             running = false
             // Files installed before an unrelated download failed are already readable.
             if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }
         }
+    }
+
+    /** What is said of the files changed on two devices, whose older version was put aside. */
+    private fun aside(paths: List<String>): String {
+        val what = when (paths.size) {
+            1 -> "“${paths[0]}” was"
+            2 -> "“${paths[0]}” and one other file were"
+            else -> "“${paths[0]}” and ${paths.size - 1} other files were"
+        }
+        val rest = if (paths.size == 1) "The other is" else "The others are"
+        return "$what changed on two devices. The newer is in use. $rest in ${NeueSyncLocal.ASIDE} in the data folder."
     }
 
     /** The open deck's edits saved first, when the person saves automatically, so they travel too. */
