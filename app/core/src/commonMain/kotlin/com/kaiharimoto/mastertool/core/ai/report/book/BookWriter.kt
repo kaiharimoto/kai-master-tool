@@ -260,17 +260,21 @@ object BookWriter {
         val read = runCatching { GuideBook.json.decodeFromJsonElement(GuideBook.Chapter.serializer(), obj) }.getOrElse {
             return Result(book, "The chapter did not read: ${it.message?.take(400)}.", false)
         }
-        val at = book.chapters.indexOfFirst { (read.id.isNotBlank() && it.id == read.id) || it.title.equals(read.title, ignoreCase = true) }
+        // By its id first: its title may be the new one, and another chapter's.
+        val at = book.chapters.indexOfFirst { read.id.isNotBlank() && it.id == read.id }.takeIf { it >= 0 }
+            ?: book.chapters.indexOfFirst { it.title.equals(read.title, ignoreCase = true) }
         val was = book.chapters.getOrNull(at)?.takeIf { it.written }
             ?: return Result(book, "revise_prose rewrites the words of a chapter already written: write_chapter first, then read_chapter, then this.", false)
-        val problems = BookProse.check(was, read) + repeated(read, was).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." }
+        // Chapters are found by their titles too, so two never share one.
+        val taken = book.chapters.filterIndexed { i, c -> i != at && c.title.equals(read.title, ignoreCase = true) }.map { "another chapter is titled \"${it.title}\"." }
+        val problems = BookProse.check(was, read) + taken + repeated(read, was).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — the pass may change words only:\n" + problems.joinToString("\n") { "- $it" }, false)
         val kept = BookProse.kept(was, read)
-        val changed = was.sections.zip(kept.sections).sumOf { (a, b) -> a.blocks.zip(b.blocks).count { (x, y) -> x != y } + if (a.title != b.title) 1 else 0 }
+        val changed = (if (was.title != kept.title) 1 else 0) + was.sections.zip(kept.sections).sumOf { (a, b) -> a.blocks.zip(b.blocks).count { (x, y) -> x != y } + if (a.title != b.title) 1 else 0 }
         val next = book.copy(chapters = book.chapters.toMutableList().also { it[at] = kept }, updatedAt = ctx.now)
         // Reported, never a gate (DECISIONS 2026-12-08): how the words measure before and after, with the style's version.
         val style = BookStyle.report(BookProse.paragraphs(was), BookProse.paragraphs(kept))
-        return Result(next, "Kept the rewritten words of \"${was.title}\": $changed of its blocks and titles reworded, every number, card, reference and quote as before.\n$style")
+        return Result(next, "Kept the rewritten words of \"${kept.title}\": $changed of its blocks and titles reworded, every number, card, reference and quote as before.\n$style")
     }
 
     /**
