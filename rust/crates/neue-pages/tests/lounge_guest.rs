@@ -208,6 +208,7 @@ fn opened() -> (Table, Door) {
     secrets.put(PASSCODE, "made-up").unwrap();
     center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:3");
     t.click("loungedesk:open");
     (t, door)
