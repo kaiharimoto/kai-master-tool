@@ -35,9 +35,12 @@ pub(super) struct Format {
     writing: Option<Writing>,
     /// The deck whose tile the pointer is on.
     hovered: Option<String>,
-    /// Which of the person's decks the matchups are read from the side of, and which the event is.
+    /// Which of the person's decks the matchups are read from the side of, and which the event is: the first of them as it is
+    /// come to, and whoever that was from then on, for as long as the one web is looked at that way.
     own: Option<String>,
     read_as: Option<String>,
+    /// The web that is of.
+    of: Option<String>,
 }
 
 /// The page's own things to press.
@@ -93,6 +96,7 @@ impl Page for Format {
     fn open(&mut self, app: &mut App, _about: Option<&str>) {
         self.writing = None;
         self.hovered = None;
+        self.of = None;
         app.with(|webs: &mut Webs, app| webs.reread(app));
         app.with(|prep: &mut Prep, _| prep.look_again());
         Self::event_read(app);
@@ -132,7 +136,11 @@ impl Page for Format {
     }
 
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
-        app.with(|webs: &mut Webs, app| webs.follow(app))
+        app.with(|webs: &mut Webs, app| {
+            let moved = webs.follow(app);
+            self.stand(webs);
+            moved
+        })
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
@@ -216,6 +224,19 @@ impl Format {
         Outcome { redraw, ..Outcome::default() }
     }
 
+    /// Whose side the web is read from now.
+    fn stand(&mut self, webs: &Webs) {
+        let web = webs.selected().map(|web| web.id.clone());
+        if self.of != web {
+            (self.own, self.read_as, self.of) = (None, None, web);
+        }
+        let first = matchups::own(webs, None);
+        let stays =
+            |on: bool, was: &mut Option<String>| *was = first.clone().filter(|_| on).map(|id| was.take().unwrap_or(id));
+        stays(webs.view == View::Matchups, &mut self.own);
+        stays(webs.view == View::Event, &mut self.read_as);
+    }
+
     /// What the event is read from asked for, while it is what the page shows.
     fn event_read(app: &mut App) {
         if app.held::<Webs>().is_some_and(|webs| webs.view == View::Event) {
@@ -231,7 +252,6 @@ impl Format {
             app.scrolls.remove(GRID);
             app.scrolls.remove(matchups::SCROLL);
             app.scrolls.remove(event::SCROLL);
-            self.read_as = None;
         } else if let Some(view) = of(VIEW).and_then(|at| at.parse::<usize>().ok()).and_then(|at| View::ALL.get(at)) {
             app.with(|webs: &mut Webs, _| webs.view = *view);
             Self::event_read(app);
@@ -378,7 +398,7 @@ fn ask_remove(app: &mut App, deck: &str) {
     app.open_dialog(Confirm {
         title: format!("Remove \u{201c}{name}\u{201d}"),
         words: format!(
-            "The deck leaves {} and is deleted: a web\u{2019}s decks are nowhere else. Copy it to your library first to \
+            "The deck leaves {} and is deleted: a web's decks are nowhere else. Copy it to your library first to \
              keep it. This cannot be undone.",
             web.name
         ),

@@ -92,7 +92,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "a17c091ab894b1b597ef40cce01e3e74ca83eb6bf9ec8fdd8c5c0d3bbbc32cb0",
     ),
     ("tools::present", "AiPresent.kt", "2db661cc7defb0e0884b1618340e90ca07eb3ca1a6742a062db089153282a294"),
-    ("tools::prep", "AiPrep.kt", "0a667a91b6458ca06b3cb10783a04e17f339f1c8ca965d4960310d170e98d8ce"),
+    ("tools::prep", "AiPrep.kt", "fe4ead1354b24f7a5183f206ffff46772bae597a166237fdb7371025749723c7"),
     ("tools::predict", "AiPredict.kt", "34858e9d520e2977767eeb2fab987e93913a23672e22aba373fc3f24945f419f"),
     (
         "tools::shootout, shootout::asks",

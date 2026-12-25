@@ -70,20 +70,6 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
     private val d = Draw("PrepScript".hashCode() * 1_000_003L + n)
     private var shown by mutableStateOf(true)
 
-    /** The page once nothing is being worked out behind it any more: its odds are, off the frame thread. */
-    private fun settled() {
-        var still = 0
-        while (still < 3) {
-            test.waitForIdle()
-            val busy = Thread.getAllStackTraces().keys.any { it.name.startsWith("DefaultDispatcher-worker") && it.state == Thread.State.RUNNABLE && it.stackTrace.firstOrNull()?.isNativeMethod == false }
-            still = if (busy) 0 else still + 1
-            Thread.sleep(1)
-        }
-        look()
-    }
-
-    private fun off(node: SemanticsNode) = SemanticsProperties.Disabled in node.config
-
     /** The switches of the things to bring, each one to a reader. */
     private fun ticks() = presses.filter { SemanticsProperties.ToggleableState in it.config && own(it) == listOf("On", "Off") }
 
@@ -264,7 +250,7 @@ internal object PrepScripts {
     private fun at(n: Int) = 900_000_000 + n
 
     /** Its dates are written by how far off they are, and its moments are of long ago. */
-    private val docs = listOf(
+    val docs = listOf(
         PrepDoc(
             events = listOf(
                 PrepEvent("ev-old", "Locals", "<today-2>"),
@@ -286,12 +272,14 @@ internal object PrepScripts {
 
     private val json = Json { encodeDefaults = true }
 
-    private fun doc(n: Int): PrepDoc = json.decodeFromString(PrepDoc.serializer(), Regex("<today([+-]\\d+)>").replace(json.encodeToString(PrepDoc.serializer(), docs[which(n)])) { inDays(it.groupValues[1].toInt()) })
+    fun doc(n: Int): PrepDoc = json.decodeFromString(PrepDoc.serializer(), Regex("<today([+-]\\d+)>").replace(json.encodeToString(PrepDoc.serializer(), docs[which(n)])) { inDays(it.groupValues[1].toInt()) })
+
+    /** The versions an earlier script kept of its decks: every test of a run shares one folder. */
+    fun forgetVersions() = File(Platform.dataDir, DeckVersions.FOLDER).listFiles().orEmpty().filter { it.name.startsWith("deck-") }.forEach { it.deleteRecursively() }
 
     @OptIn(ExperimentalTestApi::class)
     private fun script(n: Int): String {
-        // The versions an earlier script kept of its decks: every test of a run shares one folder.
-        File(Platform.dataDir, DeckVersions.FOLDER).listFiles().orEmpty().filter { it.name.startsWith("deck-") }.forEach { it.deleteRecursively() }
+        forgetVersions()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val h = TestHolders.make(scope, cards = BuilderScripts.pool, library = Dispatchers.Unconfined) { library, prefs ->

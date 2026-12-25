@@ -106,11 +106,18 @@ the same words, the same plans kept for every deck and the same in the builder. 
   what it says, a narrow page. A note of nothing but spaces is let go of here once it is written; Kotlin shows it until the app is
   opened again, and neither keeps it.
 - Those moved against one share of the field stand in a map's order in Kotlin, another in each run. Both are asked in their words' order.
-- Still with no mark on a forbidden card: a card in a guide being read, on a slide, in Ai World and in the companion's gallery.
+- No mark on a forbidden card in the companion's gallery and on its large face, where Kotlin shows a 0 though it says "no ban marks"
+  itself (`CompanionCards.kt`).
 
 **Prep done.** `fixtures/pages/prep.json`, played by `neue-pages/tests/prep_asked.rs`, the same way. What may be pressed is compared
 too, a mark for each. Left out: the day's banlist (Kotlin's page is asked with none), the PDF and the clipboard, the drills from a
 review's mistakes, records of duels and of the Lounge, readings of Ai's code, a phone. The page is composed taller than its longest tab.
+
+**Format done.** `fixtures/pages/format.json`, played by `neue-pages/tests/format_asked.rs`: webs made, named, opened from a file,
+exported and deleted, decks brought in, moved, shared out and removed, the matchups and the event read, and webs that a sync brings
+or takes. After each step the webs and every deck as they are kept. Left out: reading the field from the network, the guide's PDF,
+a phone's page and its menus. Kotlin's page is composed there with a `StandardTestDispatcher`: without one, what it reads off the
+frame thread is written from another and is lost now and then.
 
 **Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
 for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.

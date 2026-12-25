@@ -60,7 +60,21 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
         page = under(test.onAllNodes(SemanticsMatcher("the page") { it.isRoot }, useUnmergedTree = true).fetchSemanticsNodes().minBy { it.id })
     }
 
+    /** The page once nothing is being worked out behind it any more: its odds are, off the frame thread. */
+    protected fun settled() {
+        var still = 0
+        while (still < 3) {
+            test.waitForIdle()
+            val busy = Thread.getAllStackTraces().keys.any { it.name.startsWith("DefaultDispatcher-worker") && it.state == Thread.State.RUNNABLE && it.stackTrace.firstOrNull()?.methodName != "park" }
+            still = if (busy) 0 else still + 1
+            Thread.sleep(1)
+        }
+        look()
+    }
+
     protected fun own(node: SemanticsNode) = words(under(node))
+
+    protected fun off(node: SemanticsNode) = SemanticsProperties.Disabled in node.config
 
     protected val presses get() = page.filter { it.pressed() && !it.field() }
 
@@ -73,6 +87,17 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
     protected fun rightPress(node: SemanticsNode) = test.onNode(SemanticsMatcher("it") { it.id == node.id }, useUnmergedTree = true).performMouseInput { rightClick() }
 
     protected fun write(field: SemanticsNode, words: String) = test.runOnIdle { field.config[SemanticsActions.SetText].action!!(AnnotatedString(words)) }
+
+    /** The menu a press opened: its rows, the chosen one starred, and the [at]th chosen. */
+    protected fun menu(at: Int): List<String> {
+        test.waitForIdle()
+        val rows = h.neue.menu!!.entries
+        test.runOnIdle {
+            h.neue.menu = null
+            rows.getOrNull(at)?.takeIf { it.enabled }?.onClick?.invoke()
+        }
+        return rows.map { (if (it.chosen) "* " else "") + (if (it.enabled) "" else "- ") + it.label }
+    }
 
     protected fun met(id: String): String = if (!id.matches(MINTED)) id else made.getOrPut(id) { "${if (id.length == 36) "deck" else id.substringBefore('-')}-<${made.size + 1}>" }
 

@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -65,12 +66,14 @@ internal fun rememberLedger(prep: Prep, web: DeckWeb?, mine: StoredDeck?): State
 
 /** The event's reading from [ledger]'s games, made off the frame thread whenever they, the field or the event change. */
 @Composable
-internal fun rememberEventOdds(ledger: LedgerRead?, event: PrepEvent, web: DeckWeb?, mine: StoredDeck?): State<EventOdds.Reading?> =
-    produceState<EventOdds.Reading?>(null, ledger, web?.entries, event, mine?.entry?.id) {
+internal fun rememberEventOdds(ledger: LedgerRead?, event: PrepEvent, web: DeckWeb?, mine: StoredDeck?, library: List<StoredDeck>): State<EventOdds.Reading?> {
+    val names = remember(library, web?.entries) { library.filter { web?.entry(it.entry.id) != null }.associate { it.entry.id to it.entry.name } }
+    return produceState<EventOdds.Reading?>(null, ledger, web?.entries, event, mine?.entry?.id, names) {
         val games = ledger?.games ?: return@produceState
         val entries = web?.entries.orEmpty()
-        value = withContext(Dispatchers.Default) { EventOdds.read(games, entries, event, mine?.entry?.id, mine?.entry?.name) }
+        value = withContext(Dispatchers.Default) { EventOdds.read(games, entries, event, mine?.entry?.id, mine?.entry?.name, names = names) }
     }
+}
 
 /** "Your odds at this event", beside the countdown: the match win, the cut, and the next games. */
 @Composable
