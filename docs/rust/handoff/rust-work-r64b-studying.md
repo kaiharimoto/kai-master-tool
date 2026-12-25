@@ -388,6 +388,15 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - A write that is refused now throws in Kotlin, `NotReplaced`, where `renameTo` answered false and nobody heard: whoever calls one asks
     what a refusal ends (B1085). `insist` tries for half a minute, for what took hours; in Rust it is `neue_profile::insist`, and
     `Refusal::Held` tells a file that is held from a full disk.
-- **The pages' pictures drawn again from Kotlin at a541e168f**: setup, rules, format, siding, decks, prep, zen, frame and building
-  show nothing new but Siding's Choose, whose names are as wide as their words (Rust has it so). Prep's and Decks' differ by the day
-  they were drawn on. Still to be drawn: settings, effects, ai, foil, mapper, present, reader, takes, ways, world.
+- **The pages' pictures drawn again from Kotlin at a541e168f**: setup, rules, format, siding, decks, prep, zen, frame, building,
+  settings and effects show nothing new but Siding's Choose, whose names are as wide as their words (Rust has it so). Prep's and Decks' differ by the day
+  they were drawn on. Still to be drawn: ai, foil, mapper, present, reader, takes, ways, world.
+- **What the Kotlin app was cut off in the saving of** (B1082's old harm): the first start over its folder copies each `.x.tmp` with no
+  `x` beside it to `recovered/cut-off/` (`neue-store`'s `adopt::recover`, called by `start::keep` once the kept copy is whole). Nothing is
+  deleted or put in place, and both notes of that start say how many and where.
+  - It does not heed a window that closes: a file or two are soon done, and a folder left half-way would not be "as it was".
+  - `recovered/cut-off` is left out of the kept copy (`LEFT`), so a start cut off after it does not keep the data a second time.
+- **What costs an hour or money outlives a held file** (B1085, critic A's second reading): a rendered video takes a free name "(2)" and
+  the note says so, in both apps; a book saved inside a lab's run, and the judge's reading and its spend, are tried again.
+- `present_takes`' `a_take_is_the_show_as_it_was_given` fails now and then, as before: the camera's last picture can take the next
+  thirtieth's place, 33 ms past the take's end. The video ends at the take's length all the same.
