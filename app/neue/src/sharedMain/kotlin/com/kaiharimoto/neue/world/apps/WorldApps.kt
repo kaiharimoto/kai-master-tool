@@ -443,7 +443,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
                 return
             }
         }
-        if (!render(h) && !gone(h)) h.offerFresh = true
+        if (!render(h)) h.offerFresh = true
     }
 
     /** *Start fresh* (§8.3): the state kept as `state.prev.json`, and the app from `init()`. */
