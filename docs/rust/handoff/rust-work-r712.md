@@ -402,6 +402,8 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   card in it stands. On the guest's table those cards are `DuelMirror.nameRef`s in the order of their names, so nothing may read the top of
   that Deck off it (`OPEN`). `Intent.deck` goes with a move, since a name is read by the list its player saw. A card named is moved
   before anything else is done with it: a reveal where it lies would send its place.
+- **A message that names a card does nothing else inside that Deck** (`ONE_AT_A_TIME`), but for its top and its bottom: a card put at a place, or
+  another moved or shown by its place, would tell where the named one lay. A new way of naming a card in a Deck keeps to that.
 - **Another build**: a message it does not know is passed by. A host says `looks` in its Welcome; a guest of one that does not say it asks
   nothing, and tells its player why the cards are backs.
 - **The log says nothing** of a guest who opens their Deck, as at one computer: they are shown no order. The host's own look is still said,
