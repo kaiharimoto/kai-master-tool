@@ -442,6 +442,9 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
 - **Once the new build runs**, a restart of it does no harm: the update's script finds `alive.json` within five seconds, and the restart leaves that file as it is.
   The restart's hold on the keeper may be let go of early by the update's; a second start then ends by itself (`InstanceLock`).
 - **While the new build has not said it is alive**, nobody can ask it for a restart through the desk where the server was open before, since then its server is not open yet.
+- **The operator's walk asks for it** (`one_at_a_time`): a second restart within the first one's last second and a half, in both apps on Linux and in Rust's elsewhere;
+  and on Windows and the Macs a restart as soon as an update's script says that it waits. Where the app had gone already it says NOT TRIED. With Kotlin's mend taken out
+  the first of them fails.
 - `WinScripts`' *restart-beside-update* begins both on purpose and says what came of it. It cannot fail the job, and has not run yet.
 
 ## A Mac's own quit (B1115, B1116), and an update that was cut off

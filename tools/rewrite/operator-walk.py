@@ -19,6 +19,7 @@ given leads nowhere else.
 
 import argparse
 import difflib
+import http.client
 import json
 import os
 import re
@@ -97,7 +98,7 @@ KNOWN = {
     "(what it says of itself)": (r'"(name|title|version|instructions)":', "the preview says which app it is"),
     "hello": (r"the operator's contract", "the app's name"),
     "status": (r"^App: |^Running for: ", "the app's name, and what a Java program says of its memory"),
-    "files": (r"kai_master_tool|neue-rs-|neue\.lock|nmtbackup|ai/$|run/$|cli-run/|updates/|notes\.json|desk\.id|tunnel\.txt", "each app's own files"),
+    "files": (r"kai_master_tool|neue-rs-|neue\.lock|neue\.open|nmtbackup|ai/$|run/$|cli-run/|updates/|notes\.json|desk\.id|tunnel\.txt", "each app's own files"),
     "the log": (r"^<when>", "each app's own words"),
     "settings": (r'"window"|"(x|y|width|height|maximised)": |^    },$|"seen": ', "where the window stood, kept as it is moved"),
     "a crew with nothing to run on": (r"^Not started: ", "Rust says which of the two it is"),
@@ -282,10 +283,24 @@ def talked(app, answers):
         fail(f"{app.name}: Ai was not told who spoke")
 
 
+def one_at_a_time(app, when, tool, given):
+    """While the app goes, for a restart or an update, another is refused: two would wait for one process, and one of them would open
+    the app in the middle of the other's work. The app has a second and a half left; where that was too short, it says so."""
+    try:
+        result = app.rpc("tools/call", {"name": tool, "arguments": given})
+    except (OSError, http.client.HTTPException) as gone:
+        print(f"{app.name}: NOT TRIED: {tool} {when}: the app had gone ({gone!r})")
+        return
+    if not result.get("isError") or "already under way" not in said(result):
+        fail(f"{app.name}: {tool} {when} was not refused as it should be: {said(result)[:500]}")
+    print(f"{app.name}: {tool} {when}: refused")
+
+
 def restarted(app, answers):
     """The app started again at Claude's word: another process, and all of it back by itself."""
     before, began = app.reads("operator/alive.json"), app.ran()
     asks(app, answers, "a restart", "desk_restart", {})
+    one_at_a_time(app, "while it restarts", "desk_restart", {})
     app.ends(began)
     comes_back(app, before)
 
@@ -343,6 +358,9 @@ def updated(app, answers):
     was, before, began = program.read_bytes(), app.reads("operator/alive.json"), app.ran()
     app.out.releases.append(pretends.release("neue-rs-v" + app.version, app.version))
     asks(app, answers, "an update", "desk_update", {"confirm": True})
+    # The script's own first line: from here it waits for this process, and the app goes.
+    app.opened("began the update's script", lambda: "waiting for" in app.reads("operator/update.log"))
+    one_at_a_time(app, "while an update's script waits", "desk_restart", {})
     app.ends(began)
     comes_back(app, before)
     said = [line.strip() for line in app.reads("operator/update.log").splitlines() if line.strip()]
