@@ -80,8 +80,10 @@ pub fn run(rust: &Path) -> Result<(), String> {
         let largest = kept.iter().filter(|k| part_of(&k.name).as_deref() == Some(*part)).max_by_key(|k| k.bytes);
         if let Some(largest) = largest {
             said.push_str(&format!("The road to {part}, from its end:\n"));
-            for step in road(&build(rust, Some(&largest.symbol))?) {
-                said.push_str(&format!("  {step}\n"));
+            // What was found is said, whether or not the linker answers.
+            match build(rust, Some(&largest.symbol)) {
+                Ok(told) => road(&told).iter().for_each(|step| said.push_str(&format!("  {step}\n"))),
+                Err(why) => said.push_str(&format!("  not found: {why}\n")),
             }
         }
     }

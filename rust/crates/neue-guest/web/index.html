@@ -36,7 +36,8 @@
     if (!runs) stops(old);
     window.addEventListener('error', function (e) {
       // Once the page is up it answers for itself.
-      if (window.opened || window.stopped || !e.message) return;
+      // An extension's fault is not the page's.
+      if (window.opened || window.stopped || !e.message || String(e.filename).indexOf(location.origin + '/') !== 0) return;
       stops(/SyntaxError/.test(e.message) ? old : 'The Lounge could not start. Reload the page to try again.');
     });
   })();

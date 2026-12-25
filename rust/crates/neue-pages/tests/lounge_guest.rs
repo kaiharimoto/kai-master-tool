@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -16,7 +17,7 @@ use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
 };
-use neue_core::duel::lounge::rooms;
+use neue_core::duel::lounge::rooms::{self, Lounge};
 use neue_core::duel::net::duel_wire::Wire;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -28,6 +29,15 @@ use neue_pages::lounge::client::Client;
 use neue_pages::lounge::guest::{self, Answer, Asks, Guest, NICK, Screen, TOKEN};
 use neue_pages::pages::duel::duels::Duels;
 use neue_store::secrets::Secrets;
+
+thread_local! {
+    /// The wall's clock of every browser here, which moves only as one waits or a test says so.
+    static WALL: Cell<i64> = const { Cell::new(1_000_000) };
+}
+
+fn pass(ms: i64) {
+    WALL.set(WALL.get() + ms);
+}
 
 /// A browser: its window, what it keeps, and its socket. The door between is this test's: the passcode is "made-up".
 struct Browser {
@@ -48,6 +58,7 @@ impl Browser {
     fn open(door: &Door, form: Form, size: (i32, i32), density: f32, kept: HashMap<&'static str, String>) -> Self {
         let (mut app, shell) = guest::page(|key| kept.get(key).cloned(), "2026-12-15");
         app.builder.form = form;
+        app.with(|duels: &mut Duels, _| duels.clock = || WALL.get());
         let kit = Kit::new(Fonts::new().unwrap(), *tokens().colors(Look::Light, false), density);
         let page = shell.lay_out(&kit, &app, size.0, size.1);
         let hands = Hands { app, shell, kit, size, page, clock: 1_000 }.laid();
@@ -103,7 +114,7 @@ impl Browser {
                 self.socket = Some((id, heard));
                 self.told(Answer::Opened);
             }
-            Asks::Open => self.told(Answer::Closed),
+            Asks::Open => self.told(Answer::Closed(0)),
             Asks::Send(text) => {
                 if let Some((id, _)) = &self.socket {
                     self.door.house().heard(*id, text);
@@ -112,7 +123,10 @@ impl Browser {
             Asks::Shut => self.socket = None,
             Asks::Keep(name, Some(kept)) => drop(self.kept.insert(name, kept)),
             Asks::Keep(name, None) => drop(self.kept.remove(name)),
-            Asks::Wait(ms) => self.waits.push(ms),
+            Asks::Wait(ms) => {
+                self.waits.push(ms);
+                pass(ms);
+            }
             Asks::Reload | Asks::Choose | Asks::Save { .. } | Asks::HoldKeys(_) => {}
         }
         self.asked.push(ask);
@@ -125,7 +139,7 @@ impl Browser {
         {
             self.door.house().gone(id);
         }
-        self.told(Answer::Closed);
+        self.told(Answer::Closed(0));
     }
 
     fn has(&self, name: &str) -> bool {
@@ -419,26 +433,48 @@ fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
     b.told(Answer::Time);
     b.runs(&mut t);
     assert!(b.duels().my_seat() == 1 && !told(&b), "{:?}", b.said());
-    // The host goes by the wall's clock, so what it says once the three minutes are over is said for it here.
-    b.cut(false);
+    // The host goes by the wall's clock, so what it says when the seat is no longer theirs is said for it here.
     let me = b.client().me.clone().unwrap();
-    let mut lounge = b.client().lounge.clone();
-    let room = lounge.members.iter().find(|m| m.id == me).unwrap().room.clone();
-    lounge.rooms[0].seats[1] = rooms::Seat::default();
+    let (lounge, token) = (b.client().lounge.clone(), b.kept[TOKEN].clone());
+    let room = lounge.rooms[0].id.clone();
     let heard = |b: &mut Browser, wire: LoungeWire| b.told(Answer::Heard(lounge_wire::encode(&wire).unwrap()));
-    let token = b.kept[TOKEN].clone();
-    heard(&mut b, LoungeWire::Welcome(Welcome { you: me, token, proto: lounge_wire::PROTO }));
-    heard(&mut b, LoungeWire::State(State { lounge }));
-    let watching = Seated { room, seat: None, public_only: false };
-    heard(&mut b, LoungeWire::Seated(watching.clone()));
-    assert!(told(&b) && b.says("sit down again in the Lobby"), "{:?}", b.said());
-    // Said once, and never to who only looked on.
-    b.hands.wait(13_000);
-    b.hands.lay_out();
-    assert!(!told(&b), "{:?}", b.said());
-    b.cut(false);
-    heard(&mut b, LoungeWire::Seated(watching));
-    assert!(!told(&b), "{:?}", b.said());
+    // Away for so long, and then told of the Lounge as `now` has it, with a seat or none.
+    let comes_back = |b: &mut Browser, (ago, passes): (i64, i64), now: &Lounge, seat: Option<i32>| {
+        b.told(Answer::Closed(ago));
+        pass(passes);
+        heard(b, LoungeWire::Welcome(Welcome { you: me.clone(), token: token.clone(), proto: lounge_wire::PROTO }));
+        heard(b, LoungeWire::State(State { lounge: now.clone() }));
+        let room = now.room(Some(&room)).map(|room| room.id.clone());
+        heard(b, LoungeWire::Seated(Seated { room, seat, public_only: false }));
+        let said = told(b);
+        b.hands.wait(13_000);
+        b.hands.lay_out();
+        assert!(!told(b), "said once: {:?}", b.said());
+        // Seated again, for the next.
+        heard(b, LoungeWire::State(State { lounge: lounge.clone() }));
+        heard(
+            b,
+            LoungeWire::Seated(Seated { room: Some(lounge.rooms[0].id.clone()), seat: Some(1), public_only: false }),
+        );
+        said
+    };
+    let mut free = lounge.clone();
+    free.rooms[0].seats[1] = rooms::Seat::default();
+    assert!(comes_back(&mut b, (0, 180_000), &free, None));
+    // A phone that slept hears of it as it wakes, and says when it last ran.
+    assert!(comes_back(&mut b, (300_000, 100), &free, None));
+    // Two seconds are no three minutes, however the seat was lost; nor is a seat that is still theirs.
+    assert!(!comes_back(&mut b, (0, 2_000), &free, None));
+    assert!(!comes_back(&mut b, (0, 200_000), &lounge, Some(1)));
+    // The room closed, or the Lounge opened anew: there is no seat to sit down at.
+    let gone = Lounge { rooms: Vec::new(), ..lounge.clone() };
+    assert!(!comes_back(&mut b, (0, 200_000), &gone, None));
+    // Where no duel is on a seat is free at once, and nobody was told that it waits.
+    let mut idle = lounge.clone();
+    idle.rooms[0].playing = false;
+    heard(&mut b, LoungeWire::State(State { lounge: idle.clone() }));
+    idle.rooms[0].seats[1] = rooms::Seat::default();
+    assert!(!comes_back(&mut b, (0, 200_000), &idle, None));
 }
 
 #[test]

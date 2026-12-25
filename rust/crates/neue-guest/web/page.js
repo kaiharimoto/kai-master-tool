@@ -50,12 +50,22 @@
         .then(bytes => { fetching--; gives(id, new Uint8Array(bytes)); next(); });
     }
   };
+  // How long ago the page last ran before it was put to sleep, for half a minute after it woke, else nothing. A tab that is only
+  // hidden still beats once a minute. `fresh` says that the socket was opened since.
+  let beat = Date.now(), asleep = 0, woke = 0, fresh = true;
+  const slept = () => {
+    const at = Date.now();
+    if (at - beat > 70000) { asleep = beat; woke = at; fresh = false; }
+    beat = at;
+    return at - woke < 30000 ? at - asleep : 0;
+  };
   const open = () => {
+    fresh = true;
     if (socket) { const old = socket; socket = null; old.close(); }
     const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     mine.onopen = () => { if (mine === socket) tell({ is: 'opened' }); };
     mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
-    mine.onclose = () => { if (mine === socket) { socket = null; tell({ is: 'closed' }); } };
+    mine.onclose = () => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept() }); } };
   };
   const does = {
     me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
@@ -190,14 +200,12 @@
       const text = e.clipboardData && e.clipboardData.getData('text');
       if (field && text && e.target !== typed) { e.preventDefault(); tell({ is: 'typed', text }); }
     });
-    // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds. A
-    // tab only hidden still beats once a minute.
-    let beat = Date.now();
-    setInterval(() => { beat = Date.now(); }, 5000);
+    // A phone that slept stops the page and may tell it nothing of its connection, which the door lets go of after 40 seconds.
+    setInterval(slept, 5000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
-      if (socket && Date.now() - beat > 70000) { does.shut(); tell({ is: 'closed' }); }
-      beat = Date.now();
+      const ago = slept();
+      if (socket && ago > 0 && !fresh) { does.shut(); tell({ is: 'closed', ago }); }
       soon();
     });
     addEventListener('pageshow', soon);
@@ -234,7 +242,8 @@
     instantiateWasm: (imports, takes) => {
       fetch('guest.wasm').then(counted).then(answer => {
         if (!answer.ok) throw new Error(`the door said ${answer.status}`);
-        if (WebAssembly.instantiateStreaming) return WebAssembly.instantiateStreaming(answer, imports);
+        // A door between that names it something else is no reason to give up: its bytes are read whole.
+        if (WebAssembly.instantiateStreaming && /^application\/wasm\b/i.test(answer.headers.get('Content-Type') || '')) return WebAssembly.instantiateStreaming(answer, imports);
         return answer.arrayBuffer().then(bytes => WebAssembly.instantiate(bytes, imports));
       }).then(made => takes(made.instance, made.module)).catch(e => {
         console.error(e);

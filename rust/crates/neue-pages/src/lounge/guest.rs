@@ -118,8 +118,8 @@ pub enum Answer {
     Opened,
     /// It said something.
     Heard(String),
-    /// It closed.
-    Closed,
+    /// It closed, as far as the browser knows so many milliseconds ago: a phone that slept finds out when it wakes.
+    Closed(i64),
     /// A file was chosen: its name and its text.
     File(String, String),
     /// The time asked for went by.
@@ -148,6 +148,12 @@ pub enum Screen {
     Table,
 }
 
+/// A seat in a duel whose player lost the connection: the room, and when, on the wall's clock.
+struct Left {
+    room: String,
+    at: i64,
+}
+
 /// The page's state, beside the friend's own side of the Lounge ([`Client`]).
 #[allow(clippy::struct_excessive_bools)] // Facts of the page, each read alone.
 pub struct Guest {
@@ -165,9 +171,9 @@ pub struct Guest {
     /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
     /// page to give, and this one would be lost.
     outdated: bool,
-    /// They sat at a table as the connection went, until they are told where they are now.
-    sat: bool,
-    /// A dropped connection is being tried again: how often it was, and how long that has taken.
+    /// The seat they had in a duel as the connection went, until they are told where they are now.
+    left: Option<Left>,
+    /// A dropped connection is being tried again: how often it was, and since when on the wall's clock.
     tries: Option<(usize, i64)>,
     lobby: Lobby,
     pub(super) decks: Decks,
@@ -190,7 +196,7 @@ impl Held for Guest {
             nick: String::new(),
             code: String::new(),
             problem: None,
-            sat: false,
+            left: None,
             outdated: false,
             open: false,
             tries: None,
@@ -291,7 +297,7 @@ impl Guest {
                     self.heard(app, wire);
                 }
             }
-            Answer::Closed => self.closed(app),
+            Answer::Closed(ago) => self.closed(app, ago),
             Answer::File(name, text) => {
                 let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
@@ -377,9 +383,18 @@ impl Guest {
                 self.asks_a_name();
                 return;
             }
-            // Kotlin's page says nothing of it, and shows the duel as a watcher sees it.
-            LoungeWire::Seated(w) if std::mem::take(&mut self.sat) && w.seat.is_none() => {
-                app.notes.say(Note::new(SEAT_GONE).lasting(12_000));
+            // Kotlin's page says nothing of it. Only a duel's seat is kept, and only of a room that is still there; one that was
+            // free at once, or went with its room, is no matter of how long they were away.
+            LoungeWire::Seated(w) => {
+                if let Some(left) = self.left.take().filter(|_| w.seat.is_none()) {
+                    let now = app.with(|duels: &mut Duels, _| duels.now());
+                    let room = app.held::<Client>().and_then(|c| c.lounge.room(Some(&left.room)));
+                    if now.saturating_sub(left.at) >= TRIES_FOR
+                        && room.is_some_and(|room| room.playing || room.siding())
+                    {
+                        app.notes.say(Note::new(SEAT_GONE).lasting(12_000));
+                    }
+                }
             }
             _ => {}
         }
@@ -387,17 +402,21 @@ impl Guest {
     }
 
     /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
-    fn closed(&mut self, app: &mut App) {
+    fn closed(&mut self, app: &mut App, ago: i64) {
         self.open = false;
         self.decks.lost();
-        self.sat |= app.held::<Client>().and_then(|c| c.seated.as_ref()).is_some_and(|seated| seated.seat.is_some());
+        let now = app.with(|duels: &mut Duels, _| duels.now());
+        if let Some(room) = app.held::<Client>().and_then(Client::dueling).filter(|_| self.left.is_none()) {
+            self.left = Some(Left { room, at: now.saturating_sub(ago) });
+        }
         if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
             return;
         }
-        let (tries, waited) = self.tries.unwrap_or((0, 0));
-        if self.stage == Stage::In && waited < TRIES_FOR {
+        // Counted from when it was known: a phone that slept for longer tries as long as any.
+        let (tries, since) = self.tries.unwrap_or((0, now));
+        if self.stage == Stage::In && now.saturating_sub(since) < TRIES_FOR {
             let pause = PAUSES[tries.min(PAUSES.len() - 1)];
-            self.tries = Some((tries + 1, waited + pause));
+            self.tries = Some((tries + 1, since));
             self.asks.push(Asks::Wait(pause));
         } else {
             self.tries = None;
