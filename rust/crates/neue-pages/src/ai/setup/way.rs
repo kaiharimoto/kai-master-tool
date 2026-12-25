@@ -135,13 +135,13 @@ pub(super) fn refused(who: &str, status: Option<u16>, again: bool) -> String {
         None if again => {
             format!(
                 "Tried again just now: {who} still could not be reached, so the key is not checked yet. The key stays here \
-                 while this is open."
+                 until the app is closed."
             )
         }
         None => {
             format!(
                 "{who} could not be reached, so the key is not checked yet. Check the internet connection, then check again. The \
-                 key stays here while this is open."
+                 key stays here until the app is closed."
             )
         }
     }

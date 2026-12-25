@@ -88,7 +88,10 @@ and asks what is there already. It is not offered when the key is what is wrong.
 - Mended after them, and seen by nobody since: "The key stays on this computer" contradicted "while this is open", and now says when it is kept; a second try that fails says
   "Tried again just now".
 
-**Left as it is:** an untried key is let go when the setup is closed, on purpose, where Kotlin keeps it until the app is closed: the lead's to choose. The grey words name a "Private
+**And then decided by the lead:** an untried key waits in memory while the setup is closed, as Kotlin has it, until the app closes, Ai is turned off or another provider is chosen. It is shown
+nowhere. Coming back, the page says "Your key is in hand", and *Check the key* is all there is to press.
+
+**Left as it is:** the grey words name a "Private
 DNS" and an address; the bold line was enough for both. In the chat the technical sentence stands alone, and while it tries again it says "the provider stumbled", which they could
 not place. The pointer's own word, *Edit*, lies over *Talk* while the pointer rests on the box.
 

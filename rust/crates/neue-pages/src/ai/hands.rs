@@ -115,6 +115,7 @@ pub fn set_up(app: &mut App, adding: bool) {
 pub fn enable(app: &mut App, on: bool) {
     if !on {
         setup::put_away(app);
+        setup::forgets_key(app);
         stops(app);
         hearing::off(app);
     }

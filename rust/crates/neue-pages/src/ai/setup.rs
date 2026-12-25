@@ -4,7 +4,7 @@
 //! With no connection yet it has the whole window; with one it stands in the panel.
 //!
 //! **A key is typed once and never shown again**: it is in its field only while it is typed there, is read by nothing as more
-//! than dots, and is let go of when the setup is put away. One saved before is used by name, and never put in a field.
+//! than dots, and waits in hand while the setup is put away, until the app closes. One saved before is used by name, and never put in a field.
 
 use std::sync::Arc;
 
@@ -45,8 +45,6 @@ const CHECK: &str = "ai:setup:check";
 const TERMINAL: &str = "ai:setup:terminal";
 const GUIDE: &str = "ai:setup:guide";
 const KEY_PAGE: &str = "ai:setup:key-page";
-/// Why a key typed is not there when the setup is opened again.
-const LET_GO: &str = "The key was let go when you left: one is kept only once Ai is ready. Paste it again.";
 const FROM_ENV: &str = "ai:setup:env";
 const SHOW: &str = "ai:setup:show";
 const ANEW: &str = "ai:setup:anew";
@@ -155,7 +153,7 @@ enum Found {
     Tools(bool),
 }
 
-/// Where the setup is (`WizardState`), kept while the panel closes and opens, but for a key.
+/// Where the setup is (`WizardState`), kept while the panel closes and opens.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What was answered and what is under way, each read alone.
 pub(super) struct Wizard {
@@ -324,15 +322,20 @@ impl Wizard {
         self.shown = false;
     }
 
-    /// The setup is put away: no key stays in it, and it is asked for again if it is needed.
+    /// The setup is put away: the key given waits in hand, as Kotlin has it, shown nowhere, until the app closes, Ai is turned
+    /// off or another provider is chosen. What went wrong with it is old news when it is opened again.
+    fn rests(&mut self) {
+        self.hold();
+        (self.message, self.aside, self.unreached) = (None, None, false);
+    }
+
+    /// No key stays in the setup, and it is asked for again if it is needed.
     fn forget_key(&mut self) {
-        let typed = !self.key.text().is_empty() || self.held.as_ref().is_some_and(|key| key.from.is_none());
-        let had = self.held.take().is_some() || typed;
+        let had = self.held.take().is_some() || !self.key.text().is_empty();
         self.key = no_key();
         self.shown = false;
         if had && self.steps().contains(&SetupStep::Key) {
             self.go(SetupStep::Key);
-            self.message = typed.then(|| LET_GO.to_string());
         }
     }
 }
@@ -368,7 +371,7 @@ pub(super) fn open(app: &mut App, adding: bool) {
     });
 }
 
-/// The setup put away in the panel, and no key left in it.
+/// The setup put away in the panel.
 ///
 /// A first setup that has said Ai is ready is finished, not left: what was given is kept, and nothing is begun with it.
 pub(super) fn close(app: &mut App) {
@@ -393,11 +396,16 @@ pub(super) fn put_away(app: &mut App) {
         ai.wizard_open = false;
         ai.wizard.work = None;
         ai.wizard.then_writes = None;
-        ai.wizard.forget_key();
+        ai.wizard.rests();
         if matches!(ai.writing, Some(Writing::Setup(_))) {
             ai.writing = None;
         }
     });
+}
+
+/// Nothing of a key stays in the setup: Ai was turned off.
+pub(super) fn forgets_key(app: &mut App) {
+    app.with(|ai: &mut AiState, _| ai.wizard.forget_key());
 }
 
 /// Before the window is drawn again: the first setup is open whenever it has the window, and a check that has come is read.
@@ -640,10 +648,7 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
         w.work = None;
     }
     match line {
-        Line::Key => {
-            (w.held, w.key_for) = (None, w.host());
-            w.message.take_if(|message| *message == LET_GO);
-        }
+        Line::Key => (w.held, w.key_for) = (None, w.host()),
         Line::Address => {
             let address = w.address.text().to_string();
             let known = providers::COMPATIBLE_PRESETS.iter().find(|p| p.base_url == address);

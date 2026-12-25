@@ -437,7 +437,7 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
 }
 
 #[test]
-fn a_setup_put_away_keeps_no_key_and_goes_on_from_where_it_asks_for_one() {
+fn a_setup_put_away_has_its_key_in_hand_and_shows_it_nowhere() {
     let mut s = Setup::desk();
     s.to(BY_KEY, "Anthropic");
     s.write(2, KEY);
@@ -446,14 +446,26 @@ fn a_setup_put_away_keeps_no_key_and_goes_on_from_where_it_asks_for_one() {
     hands::set_open(&mut s.w.hands.app, true);
     s.w.settled();
     s.on("Get a key from Anthropic");
-    assert!(!s.w.mentions("\u{2022}") && !s.w.mentions("in hand"));
-    // A person who left with a key in the box is told where it went, until they give another.
-    let gone = "The key was let go when you left";
-    assert!(s.w.mentions(gone), "{:?}", s.w.said());
-    // Past that step, it is asked for again too.
+    assert!(!s.w.mentions("\u{2022}") && s.w.mentions("Your key is in hand, and is not shown again."));
+    s.nowhere(KEY);
+    // Another provider chosen, it is gone; and so it is once Ai is turned off.
+    s.press("Back");
+    s.press("OpenAI");
+    assert!(!s.w.mentions("in hand"), "{:?}", s.w.said());
+    s.write(2, KEY);
+    hands::enable(&mut s.w.hands.app, false);
+    hands::enable(&mut s.w.hands.app, true);
+    hands::set_open(&mut s.w.hands.app, true);
+    s.w.settled();
+    assert!(!s.w.mentions("in hand"), "{:?}", s.w.said());
+    s.press("Back");
+    s.press("Anthropic");
     s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-1".into()])));
     s.write(2, KEY);
-    assert!(!s.w.mentions(gone));
+    s.press("Not now");
+    hands::set_open(&mut s.w.hands.app, true);
+    s.w.settled();
+    // Checked as it is, with nothing typed again.
     s.opens();
     assert!(s.secrets.values().is_empty(), "nothing is kept before it is finished");
     // Told that Ai is ready, a person who leaves has it: the key is kept, and nothing is begun.
