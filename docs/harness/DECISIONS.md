@@ -1212,7 +1212,7 @@ decisions are at the top of each section, each with its date (UTC).
   and `packaging.rs` holds both to that.
 - **What the app asks of the network before anybody agrees** (rel-security, watched in a closed network): the list of cards and small pictures, the printings and the
   banned lists, and whether there is a newer version. Saying so in the setup and in Settings waits until after the switch, as those pages are Kotlin's. The
-  published privacy page is wrong in three places; the one that should stand is `docs/release/privacy-page.html`, and only kai puts it up.
+  published privacy page was wrong in three places; only kai puts another up (it is: below).
 - **The base after `a39433d82` is out before its whole tests have ended** (25 December, 19:55 UTC, `[skip ci]`): clippy, Android's lint and Kotlin's build for the desktop
   and for Android are clean on it. Its tests run on the lead's machine, and its GitHub runs begin once the sync release has its machines back.
 - **A key that asks for the pool answers in a small window too** (B575, both apps, hunt/platform): under 1,200 dp the pool had given way, Ctrl F did nothing one could see,
@@ -1221,6 +1221,14 @@ decisions are at the top of each section, each with its date (UTC).
   published as its effective date"). It is one commit on `main` that touches `site/privacy.html` alone and started the website's deploy and nothing else; the live page is that
   file byte for byte. labrynth.info/privacy.html is a copy in another repository and still says what the old one did: kai's to decide. The sync release goes out from
   `e358c9621` joined with that commit: the app's code is the one its runs tested, and only the website's file differs.
+- **The sync release is given one more whole run, not a second try** (25 December, 20:20 UTC). Its runs failed on two tests and nothing of the app: `KeptBeforeAnotherTest` (on
+  `e358c9621`), whose cause improve-a found over 10,997 runs, 25 of them failing: the test renames from its own thread what still is the old deck, before the new one stands
+  on the builder; and xtask's list of stores (on `26301adb1`), which lacked four names the release writes. The test is mended alone and read, the four names are placed, and
+  the four workflows run again on the commit that ships. The late save of New deck that the search turned up is B1099, mended apart.
+- **What a person half wrote to Ai is kept in Kotlin's phone app too** (B790, r67b-apps), in the file and shape the Rust app has, for the release after this one.
+- **A deck nobody saved is kept as the app closes** (B996, both apps): with Auto save off the window's cross and Quit dropped it without a word. A copy goes to `recovered`
+  and the next start names it. No question at the close, since an installer and Windows close the window too.
+- **A left-over `.tmp` whose file is gone is copied to `recovered/` at the Rust app's first start**, and nothing put in its place: a file can be missing because somebody deleted it.
 - **How the sync release's own commit was run** (25 December, 20:50 UTC): the branch was ahead of it by then, and its runs must be of the tree that ships. So the branch
   carried that tree byte for byte for one commit (`[skip ci]`), the four workflows were started on it by hand, and the next commit put the branch's own tree
   back. `main` goes to `fcaddb26b`, whose tree is the one that ran, once all four are green and a reviewer who did not write it has read its last mend. Its first runs failed on
@@ -1231,3 +1239,31 @@ decisions are at the top of each section, each with its date (UTC).
   nothing worse, so it does not hold the sync release up.
 - **One hand-over at a time** (B1114): a restart asked for while an update's script is at work is refused, in both apps.
 - **A Mac must be able to shut down with Neue open** (B1115), and *Keep Neue running* starts it again after that (B1116): both are for the Kotlin release after tonight's.
+- **Every fault of the Kotlin app alone was gone through for what it can lose or show** (25 December, r72a, by reading). Mended before the switch, for the release after tonight's:
+  a Prep changed before it was read or while a write waits (B995 with B502, B1056), a table left while it was looked for that is joined all the same (B153), a face-down card found
+  by its name at one shared screen (B154), and a swarm's brief lost as Ai begins to answer (B674). Left to the switch: B204, B514, B550, B716 and B991.
+- **An app ended by the system's signal closes as it does by a person** (B1127, Kotlin alone): 7 s at most, and the log says "closed" only where that was done.
+- **Both patches for the new Android key go in as one commit**, `release-yml.patch` and `rust-release-sign.patch`, whichever app's release comes first, with kai's print in both: a
+  release signed with the old key alone would be refused by everybody who has the new one. A check fails where one is in without the other.
+- **Shootout on a phone lying down is B105's page** (B1055, r72a and r67c): the hands on the left, the answers beside them, the reasons and notes scroll. *Begin a session* comes with it (B1057).
+- **A take keeps no camera picture past its end in Rust alone**: Kotlin's file may hold one that no video ever shows.
+- **The sync release goes out though one of its readers said no to one test** (25 December, 22:05 UTC). Its last commit's mend of the ground's test in the Rust tree was read twice.
+  r68a: yes, seven planted breaks caught. r78a: no, small and after the fact: one wake some 330 ms late can still make it fail where nothing is wrong, and never pass where something
+  is. The test is in neither published app, the faults it looks for are still caught, and r68a knew the same. So if the run is green the release goes; if that test fails in it, the
+  third form (r78a, for the next base) is taken and everything runs again.
+- **1.3.7's stores went round and came back** (25 December, r76b): its Kotlin wrote one of each, today's Rust opened, changed and carried them on, and its Kotlin read all of them back
+  with nothing lost. Made-up data, on Linux. The other way, words only a newer Kotlin knows damage nothing.
+- **Monsters of equal ATK that should both go stay on the table in a match the app plays by itself** (B1069: 84 of 200 matches). The person's own table does it right, in both apps. It is
+  the first of the referee's and the search's mends after the switch, all of them together, before the ladder is played anew: until then no result of Ai against Ai, of the app's search or
+  of the ladder is to be trusted. r62-book builds them now as patches (`docs/rust/handoff/referee/`), Rust alone, none in the crates.
+- **A crash leaves the deck nobody saved in `recovered/`, in both apps** (B996's other half): a thread of its own, 2 s at most; neither the library nor the window's thread is asked; what
+  the breaking input half changed is not in the copy, and a native crash leaves none. Tried on two emulators by `tools/android/crash-keeps.sh`, a step of `android-smoke.yml`.
+- **A deck open here and deleted elsewhere stays open** (B1038): the app says so, and a change to it keeps it.
+- **A guest at a networked table may look through their own Deck by name, never by its order** (B1095), and nobody is told, as at one computer. Two ways round it that a changed page had were
+  closed before any of it shipped.
+- **The Lounge's page keeps what is typed in sight on a phone lying down in the Rust app alone** (B1105, B1106): in Kotlin's a phone turned upright gets round it. The other pages for a
+  tablet held upright (B969) are Rust's alone too; the Mapper's (B956), which could not be read at all, is mended in both.
+- **Windows on ARM is tried once by hand** after the sync release (`windows-arm.yml`), and never on a push.
+- **Work goes in commits of its own, never inside a merge commit**: a reader cannot see it there, and a join cannot take it.
+- **Two failures of Ai's long runs under load** (25 December, on the next base): a Keep left at "keeping" by an app ended in that moment is B481, mended and with its reader; a round's
+  tokens missing from the traces is B1152, being looked for.
