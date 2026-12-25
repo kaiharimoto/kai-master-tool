@@ -257,3 +257,77 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
 - **B117** is left: it changes the sync files of the release under way, and wants a fortnight run after.
 - Two wrong ports of `guide-ink` (what a clip holds when it moves) are let through by it, with this work or without: no
   case here touches a clip. By reading, not run: `5565cba90` gave the painters a way past the code they spoil.
+
+# rust-work/r62-book: B901's seven plays (for r710a, as ignored tests)
+
+Two devices, `two` and `both` of `sync_apart.rs`: three contents, each settled on both; then, unseen, the desk's change at 5000 and the
+tablet's at 6000; then settled, whichever syncs first. All right at `bef986f82`, all wrong at `b201689ab`. No seeds: they are these steps.
+
+```rust
+fn r62_the_later_of_two_stands_though_it_was_so_before() {
+    let mut wrong = Vec::new();
+    let mut ask = |what: &str, path: &str, was: [&str; 3], desk_says: &str, tablet_says: &str, want: &str| {
+        for tablet_first in [false, true] {
+            let (desk, tablet) = two(path, was[0]);
+            for next in &was[1..] {
+                desk.now.set(desk.now.get() + 100);
+                desk.put(path, Some(next));
+                settled(&[&desk, &tablet]);
+            }
+            both(&desk, &tablet, path, Some(desk_says), Some(tablet_says));
+            carried(&[&desk, &tablet]);
+            if tablet_first {
+                tablet.sync().expect("a sync");
+            }
+            settled(&[&desk, &tablet]);
+            let held = desk.holds(path).expect("there");
+            if held != want {
+                wrong.push(format!("{what}, tablet first {tablet_first}: {held}, not {want}"));
+            }
+        }
+    };
+    let k = |k: u8| format!(r#"{{"k":{k}}}"#);
+    ask("a setting", SETTINGS, [&k(0), &k(1), &k(2)], &k(3), &k(1), &k(1));
+    let d = |k: u8| format!(r#"{{"duel":{{"k":{k}}}}}"#);
+    ask("one level down", SETTINGS, [&d(0), &d(1), &d(2)], &d(3), &d(1), &d(1));
+    let l = |k: &str| format!(r#"{{"covers":[{k}]}}"#);
+    ask("a list with no ids", SETTINGS, [&l("1"), &l("1,2"), &l("1,2,3")], &l("4"), &l("1,2"), &l("1,2"));
+    let g = |k: u8| format!(r#"{{"games":[{{"id":"a","k":{k}}},{{"id":"b"}}]}}"#);
+    ask("a game's score", PREP, [&g(0), &g(1), &g(2)], &g(3), &g(1), &g(1));
+    let gone = r#"{"games":[{"id":"b"}]}"#;
+    ask("a game taken out there, put right here", PREP, [&g(0), &g(1), &g(2)], gone, &g(1), &g(1));
+    ask("a game put right there, taken out here", PREP, [&g(0), &g(1), &g(2)], &g(1), gone, &g(1));
+    let w = |k: u8| format!(r#"{{"webs":[{{"id":"a","name":"n","decks":[{{"id":"d","share":{k}}}]}}]}}"#);
+    ask("a web's share", "prefs/webs.json", [&w(0), &w(1), &w(2)], &w(3), &w(1), &w(1));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+```
+
+# rust-work/r62-book: the engine that ships (`bef986f82`) against 1.3.6's
+
+- 1.3.6's engine is the Rust port's at `1eed51af7`: Kotlin's sync files there are the tag's, but for `WebDavStore.kt`. The same random plays
+  on both: two and three devices, three things in one document, 2 to 7 steps unseen (changes, syncs, carrying), 2,000 plays each.
+  "Right" is what was last said of each thing by the clock.
+
+| | 1.3.6 right | ships right | right before, wrong now | wrong before, right now |
+|---|---|---|---|---|
+| Settings, 2 / 3 devices | 1825 / 1798 | 1860 / 1813 | 14 / 16 | 49 / 31 |
+| Prep, 2 / 3 | 1348 / 1152 | 1809 / 1747 | 68 / 62 | 529 / 657 |
+| `MEMORY.md`, 2 / 3 | 1945 / 1953 | 1957 / 1962 | 5 / 3 | 17 / 12 |
+
+  Prep's are mostly (106 of 130) an edit that beats a later deletion, as is meant. Counted by the thing over all plays, one that is there with
+  1.3.6 alone, and with this engine alone: Prep 37 and 521, settings 12 and 25, memory 11 and 15.
+  With the tablet's clock 200 ms slow, 700 plays each: the same picture. No play was unsettled or ended apart.
+- **Worse than 1.3.6, first**: a thing taken out and seen so by both, then put back just as it was on one device while the other, unseen,
+  changes something else, is always lost. 1.3.6 kept it where that device was the later (and dropped the other's change). So for a line of
+  memory, a game by its id and a key of the settings. Cause: `beginning` lays in all that any shared ancestor held, so what came back reads
+  as never touched, and the other's lack of it as a deletion.
+- **Worse than 1.3.6, second**: `k` changed on the desk and sent; the tablet sends another change, then sets `k` later still and has not
+  sent it as the desk syncs first. The desk's merge is stamped with the time it was made, later than the tablet's change, and the desk's
+  `k` stands. Where the tablet syncs first it is right.
+- These two are B1006 and B1007.
+- **An older app beside this one, whole files and cuts**: two devices, each with either engine, 300 plays for each pair of a deck, a file
+  that is one thing (`SOUL.md`), settings, Prep and memory, with syncs cut off and without: 12,000. Nothing written is gone in a mixed pair, or with
+  ours on both, that two of 1.3.6 kept. Every version of a deck and of a whole file is there with ours on both (300 of 300, in the file, a copy or put
+  aside); with two of 1.3.6 a deck's was gone in 18 of 300 and a whole file's in 171, and with one of each in 18 and in 91 or 101.
+- Not played: a deck deleted, the playbook, the ledger and Shootout, three devices of two versions.
