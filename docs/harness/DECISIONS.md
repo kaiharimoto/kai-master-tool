@@ -1067,3 +1067,15 @@ decisions are at the top of each section, each with its date (UTC).
 - **What would change the search's choices waits for after the switch, all of it together** (B13, B97, and what is left of B57 and B58): it is a new
   player on the ladder, and the ladder is played once for it.
 - **A named deck with no card in it is kept** when it is left with Auto save on, in both apps (B983). One nobody named and nobody put a card in is not.
+- **Sync's mend is joined** (B143, B183, B400, B808, B809, B834, B900, B902), read by reviewer B and critic A and played by two sessions: some four
+  hundred meetings of two and three devices and seventeen runs of a device put back to an older copy, many of them cut off in the middle, with nothing
+  lost. A file half written has to end in `.tmp` (B850) for that to hold, so the two go out together. It is the next Kotlin release, and every device
+  needs it before day 1 of the switch.
+- **A device writes what it holds to its disk before it says what was agreed**: webs, Prep and the settings are kept first, then the note of the
+  agreement. Otherwise an app that ends in between knows an agreement about something it no longer has.
+- **Choosing a web never moves an event to a copy of the deck without a word** (B984). Copying is how a web holds a deck that another web holds; what is
+  prepared for the event stays with the deck it was prepared with until the person says otherwise.
+- **A checkout that stands still gives up after a minute and is tried again**: one stood for an hour and took every system's Rust tests with it.
+- **Two tests that are held to a pace never run side by side**: the release's camera is asked for thirty pictures a second while an hour's video is made
+  beside it on three cores, and that says nothing of the camera. They run one after the other; neither bound moved.
+- **A real player's name does not stand in the reader's sample guide**, though nothing about it was secret. Made-up words take its place in both apps.
