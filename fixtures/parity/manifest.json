@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"2f6a986473faf84fdae8d1b14b7ea3a9d86d17eb","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"200fb367af814e7524e703f9a4b3ddf6deee3ff4","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -39,7 +39,7 @@
 "ai-video":{"file":"ai-video.json","kotlin":"com.kaiharimoto.mastertool.core.ai.video: YouTube, GeminiVideo","cases":9,"sha256":"616904539766dbaeb385e29e2404cccf7d139164a85ce4f83d24f4d534f84894"},
 "ai-windows":{"file":"ai-windows.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ContextWindows, ContextBreakdown; memory.MemoryBudget.tagged, taggedChars","cases":47,"sha256":"ff4ad1b7f3a80cf66b963290173db0e7c94d63865724946491d6dbeb76ae24a8"},
 "ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld","cases":202,"sha256":"03aabfc9102d4865f1b0df360fcd8354df377c4d741d09ea6c7336839631c7c7"},
-"ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":29,"sha256":"67d5c7ff4d17b9775fea46ff4403c656eae9e879aad53315b58beb55c9d8d008"},
+"ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":30,"sha256":"9d16ff6f0b98828f579a68ab77bcdbebf2f498a323858149fa848278878adf86"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},
 "anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":479,"sha256":"f6cea31d6bbb23bb957be06a24fcb9516b05c5394f8e52ba57d56707107bbd16"},
 "anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":1443,"sha256":"8754360d8c75d2f0b4d99854a79258525623953ee0b47de221e1ed13ce88518f"},
@@ -189,7 +189,7 @@
 "group-stats":{"file":"group-stats.json","kotlin":"com.kaiharimoto.mastertool.core.deck.GroupStats","cases":24,"sha256":"b00642292011f0a3aad7bdc0296ee6a3759e0ee2403f680ca9ddb4144344d608"},
 "guide-book":{"file":"guide-book.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideBook, Block, BlockList, GuideLink; core.ai.report.ReaderGuide","cases":120,"sha256":"a1426da634d53e3967a7088aacb53512da5e1d7b76f13f3d90a6a154ce94f6be"},
 "guide-drawings":{"file":"guide-drawings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookCharts, BookMath, BookVisuals","cases":69,"sha256":"adc7dab911c7f53dc311ded7696866d3a8d1c06e49064aeb93571505396d6d0f"},
-"guide-export":{"file":"guide-export.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookPdf, BookSlides, BookHtml, SvgInk, PdfInk, GuideCardLinks, GuideMethodologyHtml","cases":41,"sha256":"f3998bbac051d08a693ef0d8d4c7e3f79fe82b4f7009ff26a06e884d85a35726"},
+"guide-export":{"file":"guide-export.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookPdf, BookSlides, BookHtml, SvgInk, PdfInk, GuideCardLinks, GuideMethodologyHtml","cases":41,"sha256":"1e20d4a475d386ef4b15d4f8065e75bb63c191cc1b52f20ed18d86a4eafb7743"},
 "guide-facts":{"file":"guide-facts.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts, Lookups, KeyTagline","cases":243,"sha256":"41535b81d473fd12b33c75213db5b429a1dff59b9deff32f8217609e796783fa"},
 "guide-flow":{"file":"guide-flow.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookFlow","cases":71,"sha256":"44214bfc52fd99395e509e3f3b2d76c57a7ae8d4d9f30ef7648310d2427dd515"},
 "guide-home":{"file":"guide-home.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideHome","cases":32,"sha256":"c8afda8e9d3550cb5fd3b40d53dbf0e7b564bf406b9dc7f767ef32be0926c4f6"},
