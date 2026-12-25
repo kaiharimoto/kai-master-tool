@@ -959,9 +959,9 @@ impl Shootouts {
         *deciding = (*deciding != Some(card)).then_some(card);
     }
 
-    /// The keys' way to it: the next card of the hand, then none.
+    /// The keys' way to it: the next card of the hand, each once however many copies it holds, then none.
     pub fn cycle_deciding(&mut self) {
-        let hand = match (&self.asking, &self.dealt) {
+        let held = match (&self.asking, &self.dealt) {
             (Some(asking), _) if asking.trial.kind == RATE => asking.trial.hand.clone(),
             (None, Some(dealt)) if dealt.rates() => {
                 let shown = dealt.mine(self.drawn.0);
@@ -969,6 +969,12 @@ impl Shootouts {
             }
             _ => return,
         };
+        let mut hand: Vec<i32> = Vec::new();
+        for card in held {
+            if !hand.contains(&card) {
+                hand.push(card);
+            }
+        }
         let deciding = self.asking.as_mut().map_or(&mut self.marks.decisive, |asking| &mut asking.decisive);
         *deciding = match *deciding {
             None => hand.first().copied(),

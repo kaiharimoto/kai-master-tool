@@ -576,10 +576,11 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         marks = marks.copy(decisive = card.takeUnless { it == marks.decisive })
     }
 
-    /** The keys' way to the deciding card (C): the next card of the hand, then none. */
+    /** The keys' way to the deciding card (C): the next card of the hand, each once however many copies it holds, then none. */
     fun cycleDeciding() {
         val a = asking
-        val hand = if (a != null) a.trial.hand.takeIf { a.trial.kind == StoredTrial.RATE } else (proposal as? Proposal.Rate)?.let { myShown(it).let { s -> s.opening + listOfNotNull(s.draw) } }
+        val held = if (a != null) a.trial.hand.takeIf { a.trial.kind == StoredTrial.RATE } else (proposal as? Proposal.Rate)?.let { myShown(it).let { s -> s.opening + listOfNotNull(s.draw) } }
+        val hand = held?.distinct()
         if (hand.isNullOrEmpty()) return
         val now = a?.decisive ?: marks.decisive
         val next = if (now == null) hand.first() else hand.indexOf(now).let { i -> if (i < 0 || i == hand.lastIndex) null else hand[i + 1] }
