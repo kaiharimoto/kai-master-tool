@@ -63,7 +63,7 @@ fn each_seat_has_a_deck_of_the_library_and_the_builders_first() {
     let builder = &t.window.hands.app.builder.deck;
     assert_eq!(dealt[0].main, builder.main.iter().map(|c| c.0).collect::<Vec<_>>());
     assert_eq!(dealt[0].extra, builder.extra.iter().map(|c| c.0).collect::<Vec<_>>());
-    assert_eq!((dealt[0].deck_id.as_deref(), dealt[0].deck_name.as_str()), (Some("own"), "Paper Comet (the builder)"));
+    assert_eq!((dealt[0].deck_id.as_deref(), dealt[0].deck_name.as_str()), (Some("own"), "Paper Comet"));
     assert_eq!(
         (dealt[1].deck_id.as_deref(), dealt[1].deck_name.as_str(), dealt[1].extra.len()),
         (Some("other"), "Tin Harbour", 1)

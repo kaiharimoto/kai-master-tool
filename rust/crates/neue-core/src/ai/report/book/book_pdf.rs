@@ -114,7 +114,7 @@ pub fn hero(book: &GuideBook) -> Option<String> {
         Block::Engine(e) => Some(e),
         _ => None,
     });
-    let hub = hub.and_then(|e| EngineLayout::of(&e.edges).ok()).and_then(|l| {
+    let hub = hub.map(|e| EngineLayout::of(&e.edges)).and_then(|l| {
         let mut cards = l.rows.into_iter().flatten();
         cards.find(|c| l.hubs.contains(c))
     });
