@@ -88,6 +88,8 @@ import com.kaiharimoto.neue.zen.ZenLayer
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.LastClose
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -403,8 +405,22 @@ class NeueHolders(
      *
      * A deck Auto save does not keep, or that could not be saved in time, is copied beside the library, and the next start
      * names it and offers it (B996). None of one the library has as it stands, changed and changed back or not.
+     *
+     * What became of it goes to the log's last line ([LastClose], B1127), and why it failed where it did.
      */
     fun closing(limitMs: Long = CLOSING_MS) {
+        LastClose.app.begun()
+        try {
+            LastClose.app.done(close(limitMs))
+        } catch (e: Throwable) {
+            DiagnosticLog.event("closing: ${DiagnosticLog.fault(e)}")
+            LastClose.app.failed()
+            throw e
+        }
+    }
+
+    /** What could not be written in [limitMs]. */
+    private fun close(limitMs: Long): List<String> {
         val until = System.nanoTime() + limitMs * 1_000_000
         // False where one was still being written when the time was up, or could not be.
         fun waited(jobs: List<Job>, spareMs: Long = 0): Boolean {
@@ -425,25 +441,27 @@ class NeueHolders(
         // Ai's last words, which its answer may have said a moment ago (B478), beside the copy; a quarter of the time is left for the settings.
         if (aiHolder.isInitialized() && !waited(listOf(ai.flushSaves(closingScope)), limitMs / 4)) DiagnosticLog.event("closing: a conversation was not saved in time")
         // After the deck: a deck saved for the first time keeps its covers in the settings.
-        if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
-        if (copy != null && !waited(listOf(copy))) DiagnosticLog.event("closing: the unsaved deck was not copied in time")
+        return buildList {
+            if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) add("the settings")
+            if (copy != null && !(waited(listOf(copy)) && copy.getCompleted())) add("the unsaved deck")
+        }
     }
 
-    /** The copy [closing] makes, begun; null when nothing is unsaved. The library has [askMs] to say it has the deck, and is asked only where Auto save has not just failed on it. */
-    private fun copyUnsaved(askMs: Long): Job? {
+    /** The copy [closing] makes, begun: whether the deck is kept now. Null when nothing is unsaved. The library has [askMs] to say it has the deck, and is asked only where Auto save has not just failed on it. */
+    private fun copyUnsaved(askMs: Long): Deferred<Boolean>? {
         if (!builder.unkept()) return null
         val recovery = recovery()
         if (recovery.isCopied(copied)) return null
         val asKept = builder.asKept().takeUnless { neue.prefs.autoSave }
         val data = recoveryRoot
-        return closingScope.launch {
+        return closingScope.async {
             // Apart, since a library that is held cannot be told to stop.
             val asked = asKept?.let { closingScope.async { runCatching { it() }.getOrDefault(false) } }
-            if (asked != null && withTimeoutOrNull(askMs) { asked.await() } == true) return@launch
-            recovery.write(data)?.let { file ->
-                copied = recovery
-                leaveWord(data, keptAs(file.name))
-            }
+            if (asked != null && withTimeoutOrNull(askMs) { asked.await() } == true) return@async true
+            val file = recovery.write(data) ?: return@async false
+            copied = recovery
+            leaveWord(data, keptAs(file.name))
+            true
         }
     }
 
