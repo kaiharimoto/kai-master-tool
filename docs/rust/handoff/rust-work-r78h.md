@@ -352,3 +352,9 @@ Android's own button):
 The deck and the message were not on the disk before the press, so what kept them is what is done before the installer is asked (B1092, B790). The note
 was written by itself before it, in both, and says nothing of the update. *Not shown by this:* the Rust app's own update with work half done
 (`Host::before_the_installer`), which is held by its tests alone.
+
+**A crash with a deck unsaved, in the Kotlin app** (B996; agreed with rel-installs, whose `walk.sh` does it for the Rust one): `rehearse-update.sh` from
+`mended-crash`, a third job where `android-key-rehearsal.yml` has `unsaved` ticked. Auto save off, the deck renamed, and the app ended by Android's own
+`am crash` while it is in front. The copy has to be in `recovered/`, the next start has to say so, Open has to bring it, and saved it has to be a deck of its
+own with its three cards, the library's own as it was. It needs d7dc087b9 (release-prep/installs), which this branch does not have: *red without it*. Tried
+on a made-up device, right and in four ways wrong; no emulator has run it yet.
