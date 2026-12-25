@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *     javaw -cp out WinScripts <scripts dir> <work dir> <results.md>
  *
  * The scripts come from WindowsScriptsExportTest (app/core's jvmTest, `build/windows-scripts/`). Each is started the way
- * the app hands off (`ProcessBuilder("cmd", "/c", script)`, output discarded, input a pipe, from a process with no
+ * the app hands off (`Unattended.windowsBegins`, output discarded, input a pipe, from a process with no
  * console: javaw), so a wait that needs a console fails here as it failed on kai's PC (1.2.19, `timeout`). Stand-ins:
  * a short-lived process for the old build's pid, a .cmd for the new build that writes alive.json (or stays silent), a
  * msiexec.cmd ahead of the real one on PATH that notes each call and whether the keeper was held at that moment, and
@@ -66,8 +66,11 @@ public class WinScripts {
         Scene(String name) throws IOException {
             String who = person.get();
             this.name = who == null ? name : name + ", " + who;
-            image = "neue-" + this.name.replaceAll("[^a-z0-9]+", "-");
-            images.add(image);
+            // Short: `tasklist` cuts a name at 25 letters, and the scripts' wait would not find a longer one (run 51831600002).
+            synchronized (images) {
+                image = "neue-scene-" + images.size();
+                images.add(image);
+            }
             dir = (who == null ? work : work.resolve(PEOPLE.get(who))).resolve(name);
             bin = dir.resolve("bin");
             Files.createDirectories(bin);

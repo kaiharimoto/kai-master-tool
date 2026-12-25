@@ -420,7 +420,13 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   its name in its own folder. `windowsManual`, a person's own Update, is among them. `MacInstall` is as it was.
 - **`%SystemRoot%` and not `System32`**, where Rust's went: the shell looks where it stands before `PATH`, and the harness puts its own `msiexec` in
   front there. Neither folder can be written to without an administrator. Rust's scripts are now the same words, and the lane holds them.
-- **To be seen on Windows**, by `build-app.yml`'s job *Windows scripts* on a `claude/**` branch. Six scenes run again in each of the two folders: the
+- **Seen on Windows** (run 51831600002, `b5c4f927be`), in both folders: the update went in; it was put back after a build that never answered; the rollback,
+  the restart, a person's Update and the keeper did what they do elsewhere. `chcp` did not waver. *unmended*, a person's Update without `chcp`, never
+  ended in either folder.
+- **The job was red all the same**, for the harness: three scenes had a program name of 26 letters or more, which `tasklist` cuts at 25, so the scripts' wait
+  did not find the old build and went on. The names are short now. The app's own have 20 at most, so it is no fault of theirs today; a program
+  with a longer name would not be waited for.
+- **What the job runs**, by `build-app.yml`'s job *Windows scripts* on a `claude/**` branch. Six scenes run again in each of the two folders: the
   update that goes in, the one put back after a build that never answers, a rollback, a restart, a person's Update and the keeper.
   *unmended* runs the old way beside them and says what it did; it cannot fail the job.
 - **Begun by `cmd /d /c`** (`windowsBegins`, hunt/platform's review): by name in its own folder, and by its whole path where the folder is on a
