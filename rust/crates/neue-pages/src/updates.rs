@@ -451,6 +451,15 @@ impl Dialog for Newer {
 mod tests {
     use super::*;
 
+    /// The headings alone are in the medium weight, and nothing in the notes can be pressed (B1086).
+    #[test]
+    fn the_headings_of_the_notes_are_medium() {
+        let (text, headings) = said("## Fixes\n\n**Decks**\n\n- *Undo* brings `it` back.\n- **Two**: more.");
+        let medium: Vec<&str> = headings.iter().filter(|s| s.look.medium).map(|s| &text[s.of.clone()]).collect();
+        assert_eq!(medium, ["Fixes", "Decks"]);
+        assert!(headings.len() == 2 && headings.iter().all(|s| s.press.is_none()));
+    }
+
     /// Two answers' notes stand beside each other, the newer word of one version in the older's place (B359).
     #[test]
     fn the_notes_of_every_release_read_are_kept() {
