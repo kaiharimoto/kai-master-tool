@@ -692,4 +692,6 @@ Found by r67b-apps, reading: the library is asked after (`start::opens`) before 
 cannot make its log's index that answered "disk I/O error" and stopped the app. The copy's own sentence, with the size, was never reached. `opens`
 leaves it to that now, and a later start with no copy to make says that there is too little free space. The desk and Android say why a library did
 not open in the same words (`start::not_opened`), and a phone is told to make room "on this device", having no disk to name. Not run on Android:
-r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence.
+r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence. Where not
+even a new file can be made (no inode left; tried on such a file system) the first start says its sentence too. A later start says "unable to open
+database file" there: SQLite does not tell that from a folder that may not be written.

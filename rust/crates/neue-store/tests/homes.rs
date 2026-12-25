@@ -491,6 +491,25 @@ fn a_disk_too_full_for_sqlite_says_the_room_that_is_needed() {
     adopt::keep(dir.path(), "1.3.1", NOW).expect("there is room");
 }
 
+/// Where not even a new file can be made, SQLite says of a whole library that it cannot open it. What stops the log's index here is
+/// a folder in its place.
+#[test]
+fn a_library_whose_logs_index_cannot_be_made_is_left_to_what_comes_next() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let path = dir.path().join(check::DATABASE);
+    let library = Connection::open(&path).expect("opened");
+    library.execute_batch("PRAGMA journal_mode = WAL;").expect("a log");
+    drop(library);
+    fs::create_dir(dir.path().join(format!("{}-shm", check::DATABASE))).expect("in its way");
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    start::opens(&root).expect("the library itself is whole");
+    assert!(!neue_store::damaged(&root), "and is not set aside");
+    fs::remove_file(&path).expect("gone");
+    fs::create_dir(&path).expect("what is no file");
+    start::opens(&root).expect_err("no library to open");
+}
+
 /// Not a test of its own: a process the next one starts with a made-up home of the person's, and so with the Kotlin app's folder
 /// in it.
 #[test]
