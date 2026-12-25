@@ -347,7 +347,8 @@ def updated(app, answers):
     comes_back(app, before)
     said = [line.strip() for line in app.reads("operator/update.log").splitlines() if line.strip()]
     print("\n".join(f"  update.log: {line}" for line in said))
-    if len(said) != 2 or f"installing {NEWER[app.name]} over {app.version}" not in said[0] or not said[1].endswith(f"so {app.version} stays"):
+    ends = (f"waiting for {app.version} to close, then {NEWER[app.name]} goes in", f"installing {NEWER[app.name]} over {app.version}", f"so {app.version} stays")
+    if len(said) != len(ends) or not all(line.endswith(end) for line, end in zip(said, ends)):
         fail(f"{app.name}: its update's log says something else")
     if program.read_bytes() != was:
         fail(f"{app.name}: another program stands in its place")
