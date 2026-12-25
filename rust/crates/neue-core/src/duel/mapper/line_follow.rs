@@ -330,11 +330,12 @@ impl Follow<'_> {
         if !end_board::meets(&board, 0, of.target) {
             return Ok(false);
         }
-        let moved = |s: &LineStep| s.touched.iter().any(|c| self.fodder_codes.contains(c));
-        if self.way.iter().any(|m| m.leaned) || end.line.iter().any(moved) {
+        // A card besides the needs spent where an effect asked for a kind of card is luck, never proof.
+        let ended = self.spent_at_end(t, &end.line).filter(|_| !self.way.iter().any(|m| m.leaned));
+        let Some(ended) = ended else {
             self.leaned = true;
             return Ok(false);
-        }
+        };
         let line: Vec<LineStep> = self.way.iter().map(|m| m.step.clone()).chain(end.line).collect();
         let mut used: Vec<i32> = Vec::new();
         for c in line.iter().flat_map(|s| s.card.iter().chain(&s.effects)) {
@@ -346,13 +347,34 @@ impl Follow<'_> {
             return Ok(false);
         }
         let mut spare: Vec<i32> = Vec::new();
-        for u in self.way.iter().flat_map(|m| &m.spare) {
+        for u in self.way.iter().flat_map(|m| &m.spare).chain(&ended) {
             put(&mut spare, *u);
         }
         self.found = Some(line);
         self.found_used = used;
         self.found_spare = spare.len();
         Ok(true)
+    }
+
+    /// The cards besides the needs that the turn's end spends from `t`, where any card would do; none when one of them was asked
+    /// for by its kind. The goldfish's search says which blanks its moves moved, never why, so those are made again.
+    fn spent_at_end(&mut self, t: &FxTable, line: &[LineStep]) -> Option<Vec<i32>> {
+        let mut out = Vec::new();
+        if !line.iter().flat_map(|s| &s.touched).any(|c| self.fodder_codes.contains(c)) {
+            return Some(out);
+        }
+        let mut cur = t.clone();
+        for s in line {
+            let tape = Tape::new(&cur, self.of.kit, self.of.ordered, &mut self.options, &s.answers);
+            let mut leaning = Leaning { tape, t: &cur, fodder: self.of.fodder, leaned: false };
+            let FxPlay::Done(done) = fx_engine::play(&cur, s.seat, &s.mv, &mut leaning) else { return None };
+            if leaning.leaned {
+                return None;
+            }
+            spares(&done, self.of.fodder, &mut out);
+            cur = FxTable { state: done.state.clone(), fx: Rc::new(done.fx.clone()), ..cur.clone() };
+        }
+        Some(out)
     }
 
     /// The board's Set cards Set from the hand where they are not on it already; none when they cannot be.
@@ -422,7 +444,10 @@ impl Follow<'_> {
             true
         } else {
             match step.verb {
-                None => take_out(&mut inside, step.card) || spend(&mut arrived, step.card, None),
+                // Its own Set is no play of it, and nor is its coming to the field by that Set.
+                None => {
+                    take_out(&mut inside, step.card) || (!owns || !set(true)) && spend(&mut arrived, step.card, None)
+                }
                 Some(Verb::Fusion | Verb::Ritual) => spend(&mut arrived, step.card, step.verb),
                 Some(Verb::Activate) => take_out(&mut inside, step.card),
                 Some(_) => false,
@@ -482,13 +507,7 @@ impl Follow<'_> {
             }
             let arrived = arrivals(t, &here, &next, &done);
             let mut spare: Vec<i32> = Vec::new();
-            for a in &done.actions {
-                if let action::DuelAction::Move(mv) = a
-                    && of.fodder.contains(&mv.uid)
-                {
-                    put(&mut spare, mv.uid);
-                }
-            }
+            spares(&done, of.fodder, &mut spare);
             out.push(Leaf {
                 inside: acts.iter().filter_map(|a| next.code(a.uid).or_else(|| t.code(a.uid))).collect(),
                 step: LineStep {
@@ -522,6 +541,17 @@ fn procedure(t: &FxTable, m: &FxMove) -> Option<Verb> {
 }
 
 /// The cards on the first seat's field, canonical, a copy each.
+/// The cards besides the needs that a move moved, each once.
+fn spares(done: &Done, fodder: &[i32], out: &mut Vec<i32>) {
+    for a in &done.actions {
+        if let action::DuelAction::Move(mv) = a
+            && fodder.contains(&mv.uid)
+        {
+            put(out, mv.uid);
+        }
+    }
+}
+
 /// The cards a move brought to the field: those there after it and not before.
 fn arrivals(t: &FxTable, here: &[i32], next: &FxTable, done: &Done) -> Vec<Arrival> {
     // The one whose effect summoned a card, by the engine's tags, one an action.

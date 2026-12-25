@@ -321,6 +321,14 @@ internal object ParityDuelLog {
             Op.Act(listOf(DuelAction.Attack(0, 100_000, 100_002)), 0),
             Op.Act(listOf(DuelAction.Lock(0, "c")), 0),
         )))
+        // Every card of a seat put in a Monster Zone, face-down and face-up, out of the hand and out of the Deck, by each word.
+        for (pos in listOf(CardPosition.FACE_DOWN_DEF, CardPosition.FACE_UP_ATK, null)) add(gameCase("cards put in a Monster Zone, $pos", header(9L, hand = 0), (1..14).flatMap { u ->
+            listOf(null, "set", "special", "place").flatMap { how ->
+                listOf(true, false).map { hand ->
+                    Op.Act(listOfNotNull(DuelAction.Move(u, Place.Pile(0, PileKind.HAND)).takeIf { hand }, DuelAction.Move(u, Place.Zone(0, ZoneKind.MONSTER, 0), pos, how), DuelAction.Move(u, Place.Pile(0, PileKind.GY))), 0)
+                }
+            }
+        }))
         add(gameCase("a turn of battle alone", header(6L, solo = true), bp.filter { it !is Op.Act || it.seat != 1 }))
         add(gameCase("a turn of battle, the hands of two", header(7L, hand = 2, names = "You" to "Opponent"), bp))
         // The opening roll, stamped.

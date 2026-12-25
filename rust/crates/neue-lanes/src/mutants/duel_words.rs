@@ -472,8 +472,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-preview",
         file: PREVIEW,
-        from: "(0..=lower.len().saturating_sub(needle.len())).rev().find(",
-        to: "(0..=lower.len().saturating_sub(needle.len())).find(",
+        from: "(0..=most).rev().find(",
+        to: "(0..=most).find(",
         what: "a choice put in for the name's first place, not its last",
     },
     Mutant {
@@ -588,5 +588,19 @@ pub const MUTANTS: &[Mutant] = &[
         from: "No card {q} you can see",
         to: "No card you can see",
         what: "a number past an Int said without it",
+    },
+    Mutant {
+        lane: "duel-lookup",
+        file: LOOKUP,
+        from: "let mut names = sorted(distinct(best.iter().map(|(_, name)| name.clone())));",
+        to: "let mut names = distinct(best.iter().map(|(_, name)| name.clone()));",
+        what: "names offered in the Deck's order",
+    },
+    Mutant {
+        lane: "duel-lookup",
+        file: LOOKUP,
+        from: ".then_with(|| kotlin::compare(a.0, b.0))",
+        to: "",
+        what: "names as near as each other in the Deck's order",
     },
 ];

@@ -218,9 +218,9 @@ internal class LineFollow(
         val board = setNamed(end.board ?: return false) ?: return false
         if (!BoardCheck.meets(board, 0, target)) return false
         val line = way.map { it.step } + end.line
-        // A card besides the needs spent where an effect asked for a kind of card is luck, never proof (the turn's end is
-        // the goldfish's search, which says only which blanks it moved: any is taken as luck).
-        if (way.any { it.leaned } || end.line.any { s -> s.touched.any { it in fodderCodes } }) {
+        // A card besides the needs spent where an effect asked for a kind of card is luck, never proof.
+        val ended = spentAtEnd(t, end.line)
+        if (way.any { it.leaned } || ended == null) {
             leaned = true
             return false
         }
@@ -233,8 +233,26 @@ internal class LineFollow(
         }
         found = line
         foundUsed = used
-        foundSpare = way.flatMap { it.spare }.toSet().size
+        foundSpare = (way.flatMap { it.spare } + ended).toSet().size
         return true
+    }
+
+    /**
+     * The cards besides the needs that the turn's end [line] spends from [t], where any card would do; null when one of them was
+     * asked for by its kind. The goldfish's search says which blanks its moves moved, never why, so those are made again.
+     */
+    private fun spentAtEnd(t: FxTable, line: List<LineStep>): Set<Int>? {
+        if (line.none { s -> s.touched.any { it in fodderCodes } }) return emptySet()
+        val out = HashSet<Int>()
+        var cur = t
+        for (s in line) {
+            val tape = Tape(cur, s.answers)
+            val p = FxEngine.play(cur, s.seat, s.move, tape) as? FxPlay.Done ?: return null
+            if (tape.leaned) return null
+            p.actions.mapNotNullTo(out) { a -> (a as? DuelAction.Move)?.uid?.takeIf { it in fodder } }
+            cur = FxTable(p.state, p.fx, cur.book, cur.facts, cur.seed)
+        }
+        return out
     }
 
     /**
@@ -292,6 +310,8 @@ internal class LineFollow(
             null -> when {
                 own == s.card && !(m is FxMove.NormalSummon && m.set) -> ownMove(true)
                 inside.remove(s.card) -> true
+                // Its own Set is no play of it, and nor is its coming to the field by that Set.
+                own == s.card && m is FxMove.NormalSummon -> false
                 else -> arrived.spend(s.card, null)
             }
             LineRead.Verb.NORMAL_SUMMON -> ownMove(m is FxMove.NormalSummon && !m.set && own == s.card)

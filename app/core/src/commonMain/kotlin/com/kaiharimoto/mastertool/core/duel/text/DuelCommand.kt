@@ -1274,7 +1274,8 @@ object DuelCommand {
         val name = { uid: Int -> catalog.nameOf(s.cards.getValue(uid)) }
 
         fun pick(best: List<Int>): Lookup {
-            val names = best.map(name).distinct()
+            // By the alphabet: in the order found they would tell which comes first in the seat's own Deck.
+            val names = best.map(name).distinct().sorted()
             if (names.size > 1) return Lookup.Many(names)
             // Copies of one name on the field are different cards to a player: say which (1.0.87, the red team).
             val onField = best.filter { s.placeOf(it) is Place.Zone }.distinct()
@@ -1313,13 +1314,13 @@ object DuelCommand {
             val best = scored.maxOfOrNull { it.second } ?: continue
             if (best >= NameMatch.SURE) {
                 val top = scored.filter { it.second == best }.map { it.first }
-                val names = top.map(name).distinct()
+                val names = top.map(name).distinct().sorted()
                 if (names.size == 1) return pick(top)
                 return Lookup.None("$why. Did you mean: ${names.take(3).mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(" ")}?", names.take(3), q)
             }
             scored.forEach { (uid, score) -> if (score >= 0.45) near += name(uid) to score }
         }
-        val choices = near.sortedByDescending { it.second }.map { it.first }.distinct().take(3)
+        val choices = near.sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first }).map { it.first }.distinct().take(3)
         if (choices.isEmpty()) return Lookup.None(why, query = q)
         return Lookup.None("$why. Did you mean: ${choices.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(" ")}?", choices, q)
     }

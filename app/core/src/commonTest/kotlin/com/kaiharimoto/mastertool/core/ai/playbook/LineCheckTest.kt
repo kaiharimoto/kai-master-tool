@@ -5,12 +5,15 @@ import com.kaiharimoto.mastertool.core.duel.effects.CardScript
 import com.kaiharimoto.mastertool.core.duel.effects.Cond
 import com.kaiharimoto.mastertool.core.duel.effects.Effect
 import com.kaiharimoto.mastertool.core.duel.effects.Filter
+import com.kaiharimoto.mastertool.core.duel.effects.Event
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
 import com.kaiharimoto.mastertool.core.duel.effects.Kind
 import com.kaiharimoto.mastertool.core.duel.effects.Op
+import com.kaiharimoto.mastertool.core.duel.effects.On
 import com.kaiharimoto.mastertool.core.duel.effects.Pick
 import com.kaiharimoto.mastertool.core.duel.effects.Rel
 import com.kaiharimoto.mastertool.core.duel.effects.Spot
+import com.kaiharimoto.mastertool.core.duel.effects.Trigger
 import com.kaiharimoto.mastertool.core.duel.effects.Where
 import com.kaiharimoto.mastertool.core.duel.effects.Step as FxStep
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
@@ -155,6 +158,31 @@ class LineCheckTest {
         )) assertIs<LineCheck.Verdict.Verified>(check(line(needs, steps, board), fuses, kit), "$steps")
         val ritual = line(needs, listOf("Example Fusion" to "activate", "Example Chimera" to "Ritual Summon"), board)
         assertEquals(1, assertIs<LineCheck.Verdict.Stopped>(check(ritual, fuses, kit)).at)
+    }
+
+    @Test
+    fun aSetIsNoPlayOfAStepThatSaysNothing() {
+        val said = line(listOf("Pond Sage"), listOf("Pond Sage" to "it"), "set Pond Sage")
+        assertIs<LineCheck.Verdict.Stopped>(check(said))
+        assertIs<LineCheck.Verdict.Verified>(check(said.copy(steps = listOf(Step("Pond Sage", "Set")))))
+    }
+
+    /** A cost paid in the End Phase is judged as one paid before it: any card would do, or luck. */
+    @Test
+    fun theTurnsEndSpendsASpareCardAsTheTurnDoes() {
+        fun check(where: Filter): LineCheck.Verdict {
+            val cost = Op.Discard(Pick(from = listOf(Spot(Rel.YOU, Area.HAND)), where = where))
+            val out = Op.SpecialSummon(Pick(from = listOf(Spot(Rel.YOU, Area.DECK)), where = Filter.Name(SAGE)))
+            val tide = CardScript(ELDER, name = "Pond Tide", effects = listOf(Effect(
+                "e1", "Tide", Kind.TRIGGER, from = setOf(Where.MONSTER_ZONE), trigger = Trigger(On(Event.END_PHASE), self = false),
+                cost = listOf(FxStep(cost)), does = listOf(FxStep(out)),
+            )))
+            val deck = GoldfishDeck(GoldfishFixtures.deck(ELDER to 3, SAGE to 3, NET to 34), id = "tide")
+            val p = line(listOf(name(ELDER)), listOf(name(ELDER) to "Normal Summon"), "${name(ELDER)}, Pond Sage on the field")
+            return check(p, deck, GoldfishFixtures.kit(GoldfishFixtures.trust(GoldfishFixtures.scripts.filter { it.card != ELDER && it.card != NET } + tide)))
+        }
+        assertEquals(1, assertIs<LineCheck.Verdict.Verified>(check(Filter.Any)).spare)
+        assertIs<LineCheck.Verdict.Leans>(check(Filter.NameHas("Pond")))
     }
 
     @Test

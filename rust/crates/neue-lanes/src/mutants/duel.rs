@@ -525,7 +525,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: TALLY,
-        from: "|| (how.is_none() && kind == CardKind::Monster))",
+        from: "|| (how.is_none() && (down || kind == CardKind::Monster)))",
         to: "|| how.is_none())",
         what: "a Spell from the hand counted a Normal Summon",
     },
@@ -813,5 +813,19 @@ pub const MUTANTS: &[Mutant] = &[
         from: ".all(|u| stands(*u) && s.card(*u).is_some_and(|c| c.under.is_empty()))",
         to: ".all(|u| stands(*u))",
         what: "materials in a ring begun from",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: TALLY,
+        from: "(down || kind == CardKind::Monster)",
+        to: "kind == CardKind::Monster",
+        what: "a face-down card from the hand counted only when it is a monster",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: TALLY,
+        from: "} else if down || matches!(kind,",
+        to: "} else if matches!(kind,",
+        what: "a face-down card counted only when it is a monster",
     },
 ];
