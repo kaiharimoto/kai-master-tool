@@ -60,6 +60,8 @@
     return at - woke < 30000 ? at - asleep : 0;
   };
   const open = () => {
+    // A timer may run before the page is told that it woke: this socket is of after that, and not to be let go of for it.
+    slept();
     fresh = true;
     if (socket) { const old = socket; socket = null; old.close(); }
     const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);

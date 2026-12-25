@@ -412,8 +412,8 @@ impl Guest {
         if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
             return;
         }
-        // Counted from when it was known: a phone that slept for longer tries as long as any.
-        let (tries, since) = self.tries.unwrap_or((0, now));
+        // Counted from when it was known, and anew after a sleep: a phone that slept for longer tries as long as any.
+        let (tries, since) = self.tries.filter(|_| ago == 0).unwrap_or((0, now));
         if self.stage == Stage::In && now.saturating_sub(since) < TRIES_FOR {
             let pause = PAUSES[tries.min(PAUSES.len() - 1)];
             self.tries = Some((tries + 1, since));
