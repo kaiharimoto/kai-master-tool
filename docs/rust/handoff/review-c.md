@@ -83,6 +83,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   tests run here; the Rust was read, not run.
 - **`rust-work/r64b-studying` at `e7e6aab59`** (B174, B36, B129 to B131, B181): read, their tests run in both apps, yes. Its other mends (B626,
   B924, the files of judged hands) were not read here.
+- **`hunt/duel` at `3fd358f40`** (B70, B72, B92, B96, parts of B57 and B58): read, not run, yes, with one guard asked for in `spentAtEnd`. B13, B97
+  and what is left of B57 and B58 change what the app's own players choose: after the switch, together, so that the ladder is played once.
 - **Next**: that piece of B400; the campaign's pause when `rust-work/r68a` sends it. B986 was read by critic A and is joined.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
