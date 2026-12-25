@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.MacInstall
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.SecondStart
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -55,6 +56,7 @@ actual object DeskLaunch {
 
     /** The process ended at once, with nothing of the app's own close: kai's Update, once its script is started. What waits is kept first (B702). */
     fun leave(): Nothing {
+        SecondStart.stop()
         runCatching { beforeExit?.invoke() }.onFailure { DiagnosticLog.event("closing: ${it::class.simpleName}: ${it.message}") }
         exitProcess(0)
     }

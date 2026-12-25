@@ -3,7 +3,9 @@ package com.kaiharimoto.neue.platform
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -62,6 +64,62 @@ class InstanceLockTest {
             assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000, "it leaves once the wait is over")
         } finally {
             p.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+        }
+    }
+
+    /** B24: a second start showed nothing for twenty seconds, and then nothing at all. */
+    @Test
+    fun aSecondStartBesideAnAppThatShowsItsWindowLeavesAtOnce() {
+        val data = Files.createTempDirectory("neue-data").toFile()
+        val p = holder(File(data, InstanceLock.FILE), 60_000)
+        val shown = AtomicInteger()
+        SecondStart.listen(data, "1.2.3") { shown.incrementAndGet() > 0 }
+        try {
+            val started = System.nanoTime()
+            assertFalse(InstanceLock.take(data) { SecondStart.ask(data, "1.2.3") })
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 8_000, "long before the wait is over")
+            assertEquals(1, shown.get(), "asked once")
+        } finally {
+            SecondStart.stop()
+            p.destroyForcibly().waitFor(5, TimeUnit.SECONDS)
+        }
+        assertFalse(File(data, SecondStart.FILE).exists(), "nothing says where to ask once it has stopped")
+    }
+
+    /** An update's new build starts while the old one closes: an answer from that one must not send it away. */
+    @Test
+    fun aStartIsNotSentAwayByAnAppThatIsClosing() {
+        val data = Files.createTempDirectory("neue-data").toFile()
+        val p = holder(File(data, InstanceLock.FILE), 1_000)
+        SecondStart.listen(data, "1.2.3") { true }
+        try {
+            assertFalse(SecondStart.ask(data, "1.2.4"), "another version is not asked")
+            assertTrue(InstanceLock.take(data, waitMs = 15_000) { SecondStart.ask(data, "1.2.3") }, "it answered, and ended: the start goes on")
+        } finally {
+            SecondStart.stop()
+            p.waitFor(5, TimeUnit.SECONDS)
+        }
+        assertFalse(SecondStart.ask(data, "1.2.3"), "an app that is closing answers nobody")
+    }
+
+    @Test
+    fun onlyWhoCanReadTheFolderIsAnswered() {
+        val data = Files.createTempDirectory("neue-data").toFile()
+        val shown = AtomicInteger()
+        SecondStart.listen(data, "1.2.3") { shown.incrementAndGet() > 0 }
+        try {
+            val file = File(data, SecondStart.FILE)
+            val said = file.readLines()
+            file.writeText("${said[0]}\nmade up\n${said[2]}\n")
+            assertFalse(SecondStart.ask(data, "1.2.3"))
+            file.writeText("no port")
+            assertFalse(SecondStart.ask(data, "1.2.3"))
+            // And the next to ask rightly is answered still.
+            file.writeText(said.joinToString("\n"))
+            assertTrue(SecondStart.ask(data, "1.2.3"))
+            assertEquals(1, shown.get())
+        } finally {
+            SecondStart.stop()
         }
     }
 }

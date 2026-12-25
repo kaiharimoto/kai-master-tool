@@ -56,6 +56,7 @@ import com.kaiharimoto.neue.platform.ClassArchiveCare
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.InstanceLock
+import com.kaiharimoto.neue.platform.SecondStart
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
@@ -98,13 +99,17 @@ fun main() {
     // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
     // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
     // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.
-    if (!InstanceLock.take(Platform.dataDir)) {
-        System.err.println("Neue Master Tool is still open on ${Platform.dataDir} after ${InstanceLock.WAIT_MS / 1000} s: this start leaves.")
+    // Beside an app that stays open it asks for that one's window, and says so itself where nobody answers (B24).
+    var shown = false
+    if (!InstanceLock.take(Platform.dataDir) { SecondStart.ask(Platform.dataDir, Platform.version).also { shown = it } }) {
+        System.err.println("Neue Master Tool is open on ${Platform.dataDir}: this start leaves.")
+        if (!shown) SecondStart.say()
         exitProcess(0)
     }
     if (Platform.os == DesktopOs.MAC) MacChrome.prepare()
     // What the app does, written down as it goes: the record of an end the app could not catch (1.1.60).
     DiagnosticLog.started()
+    SecondStart.listen(Platform.dataDir, Platform.version)
     // The crash journal (Phase K, `K.md` §3½): the last run's end if it never said "closed", and the runtime's own reports of
     // a native crash, adopted from where it puts them (the working folder, else the temporary one), off the start's path.
     Background.thread("the crash journal") {
@@ -153,12 +158,14 @@ fun main() {
     application {
         // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
         DeskLaunch.closeApp = {
+            SecondStart.stop()
             DeskLaunch.beforeExit?.invoke()
             exitApplication()
         }
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
+            SecondStart.stop()
             DeskLaunch.quitting()
             exitApplication()
         }
