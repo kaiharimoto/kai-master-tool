@@ -96,7 +96,8 @@ class ArtLibrary(
     var problem by mutableStateOf<String?>(null)
         private set
 
-    var enabled by mutableStateOf(true)
+    /** Whether the sweep may run: never before somebody said so ([enable], by `followArt`). */
+    var enabled by mutableStateOf(false)
         private set
 
     private val present: MutableSet<Int> = ConcurrentHashMap.newKeySet()
@@ -339,7 +340,7 @@ class ArtLibrary(
     }
 
     /** The folder, with its size, for Settings. */
-    fun describe(): String = Offline.artLine(count, enabled, problem)
+    fun describe(on: Boolean): String = Offline.artLine(count, enabled, problem, on)
 
     private fun measureRate() {
         val now = System.currentTimeMillis()
