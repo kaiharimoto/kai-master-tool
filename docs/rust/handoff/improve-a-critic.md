@@ -529,4 +529,6 @@ Then yes to hunt/ai's addition to B437 (`d5445c041`, `826e3834e`) and r67c's tip
 Of r64b's `9ed634933`, `8f09125c1` and `129ee3226`: yes to B1011 and B1013, and to B1012 in Rust; in Kotlin one must is left, that the
 desk's keys file says when it could not be written. DeckGoneTest failed once by chance at line 113.
 
-Expected: r64b's mend of that; hunt/pages' of B958 in Rust.
+Then yes to the keys file's write (`a2c8c0155`, and the merge `c4488f684`) and to B958 in Rust (`36642abc7` with `ad6b56725`).
+
+Expected: nothing.
