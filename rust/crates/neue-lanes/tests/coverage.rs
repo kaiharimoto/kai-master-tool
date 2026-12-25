@@ -3438,7 +3438,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     (
         "ai/brain/brain_checks.rs",
         "read_or_none",
-        "`read` is it, which its lane asks; tools_keep.rs holds a file cut off",
+        "`read` is it, which its lane asks; sync.rs, ai_sleep.rs and sleep.rs hold a file cut off",
     ),
     (
         "ai/brain/insight/hypotheses.rs",

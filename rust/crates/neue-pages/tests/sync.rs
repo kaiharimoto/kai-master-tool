@@ -954,10 +954,11 @@ fn made_up_show(name: &str, at: i64) -> Presentation {
 }
 
 /// Games played on another device move what the open deck's playbook says of a matchup, so it is measured again as they come
-/// (`recheckMatchups`, B351), while Ai is on.
+/// (`recheckMatchups`, B351), while Ai is on. Checks that say nothing this version knows are left as they are (B416).
 #[test]
 fn a_matchup_is_measured_again_once_games_come_from_another_device() {
-    for on in [true, false] {
+    let torn = r#"[{"item":"older"#;
+    for (on, had) in [(true, None), (false, None), (true, Some(torn)), (true, Some(r#"{"version":9}"#))] {
         let made = Made::default();
         let place = tempfile::tempdir().expect("a folder");
         let (mut here, mut phone) = (Device::new("Desk", &made), Device::new("Phone", &made));
@@ -970,6 +971,11 @@ fn a_matchup_is_measured_again_once_games_come_from_another_device() {
         let root = app.folder.clone().expect("a folder");
         root.create_dir("ai/playbooks").expect("made");
         root.write(&format!("ai/{}", playbook::path(&deck)), book.as_bytes()).expect("written");
+        let checks = format!("ai/{}", brain_checks::path(&deck));
+        if let Some(had) = had {
+            root.create_dir(checks.rsplit_once('/').expect("a folder").0).expect("made");
+            root.write(&checks, had.as_bytes()).expect("written");
+        }
         here.folder(place.path());
         phone.folder(place.path());
         phone.app().with(|prep: &mut Prep, app| {
@@ -985,7 +991,11 @@ fn a_matchup_is_measured_again_once_games_come_from_another_device() {
             sync::sync_now(device.app());
             device.rest();
         }
-        let checks = root.read(&format!("ai/{}", brain_checks::path(&deck))).ok();
+        let checks = root.read(&checks).ok();
+        if let Some(had) = had {
+            assert_eq!(checks.as_deref(), Some(had.as_bytes()));
+            continue;
+        }
         let checks = brain_checks::read(checks.map(|c| String::from_utf8(c).expect("text")).as_deref());
         let said: Vec<(&str, &str)> = checks.iter().map(|c| (c.item.as_str(), c.state.as_str())).collect();
         assert_eq!(said, if on { vec![("p:m1", "contradicted")] } else { Vec::new() });

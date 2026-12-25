@@ -288,6 +288,15 @@ fn what_later_games_bore_out_is_added_to_the_playbook_by_a_press() {
         if !on {
             continue;
         }
+        // The brain's checks that say nothing this version knows are not taken for none: neither they nor the playbook is written.
+        let (checks, torn) = (format!("ai/{}", brain_checks::path("d1")), br#"[{"item":"older"#);
+        root.write(&checks, torn).expect("torn");
+        let book = root.read("ai/playbooks/d1.json").expect("kept");
+        press(&mut w, "ai:insight:add:h1");
+        until(&mut w, "this version of Neue cannot read what it says, so nothing was written");
+        assert_eq!(root.read(&checks).expect("there"), torn);
+        assert_eq!(root.read("ai/playbooks/d1.json").expect("there"), book);
+        root.remove_file(&checks).expect("gone");
         press(&mut w, "ai:insight:add:h1");
         until(&mut w, "measured by your games since h1 was registered.");
         until(&mut w, &format!("Games with {name} in the opening hand went worse"));

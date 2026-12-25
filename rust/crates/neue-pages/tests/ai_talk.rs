@@ -286,6 +286,37 @@ fn a_change_applied_is_on_the_builder_once_and_says_what_the_games_since_say() {
     assert_eq!(kept()["proposals"].as_array().map(Vec::len), Some(1));
 }
 
+/// Its deck's book is read as Kotlin reads it: `{}` is an empty one, and one spoilt byte spoils its letter alone. One cut off, or a
+/// newer version's, is said and left as it is (B416).
+#[test]
+fn a_change_is_put_aside_only_in_a_book_that_reads() {
+    let p = json!({"id": "p", "deckId": "lanterns", "title": "Two Heron",
+        "ops": [{"op": "set", "card": "Made-up Heron", "count": 2}]});
+    let aside = "Not now: the deck was left as it was.";
+    let spoilt = b"{\"deckId\":\"lanterns\",\"proposals\":[{\"id\":\"older\",\"deckId\":\"lanterns\",\"title\":\"One \xff\",\"ops\":[]}]}";
+    let reads: [(&[u8], usize); 3] = [(b"{}", 1), (b"", 1), (spoilt, 2)];
+    let torn: [&[u8]; 2] =
+        [br#"{"deckId":"lanterns","proposals":[{"id":"older"#, br#"{"proposals":{"of":"a newer shape"}}"#];
+    for (had, holds) in reads.into_iter().chain(torn.map(|had| (had, 0))) {
+        let (mut w, _) = open(DESK);
+        let root = w.hands.app.folder.clone().expect("a folder");
+        root.create_dir("ai/proposals").expect("made");
+        root.write("ai/proposals/lanterns.json", had).expect("kept");
+        put(&mut w, &json!([told("deck_propose", &format!("Proposal card: {p}"))]), &json!({}));
+        w.click("ai:decline:0");
+        let now = root.read("ai/proposals/lanterns.json").expect("the book");
+        assert_eq!(w.says(aside), holds > 0, "{:?}", w.said());
+        if holds > 0 {
+            let now: Value = serde_json::from_slice(&now).expect("json");
+            assert_eq!(now["proposals"].as_array().map(Vec::len), Some(holds));
+        } else {
+            assert_eq!(now, had);
+            let said = "this version of Neue cannot read what it says, so nothing was written";
+            assert!(w.mentions(said) && w.has("ai:decline:0"), "{:?}", w.said());
+        }
+    }
+}
+
 /// Made on the builder, but its book cannot be written: it stands as applied, and a second press cannot make it twice.
 #[test]
 fn a_change_made_that_could_not_be_kept_is_not_offered_again() {
