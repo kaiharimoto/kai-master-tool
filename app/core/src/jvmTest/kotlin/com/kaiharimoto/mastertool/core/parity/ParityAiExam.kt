@@ -87,8 +87,9 @@ internal object ParityAiExam {
     private val duels = listOf(whole) + shapes + ParityDuelingBook.drawn + (21L..32L).map { ParityDuelingBook.made(it, games = 1, length = 70, numbered = it % 3 != 0L, wild = true) }
 
     /** Main Decks of one card, of none, of fewer than none, of the most a seat has numbers for and of more (B68), and some of these for the second player alone. */
-    private val counts = listOf(1 to 5, 0 to 5, -1 to 5, 5 to 0, 5 to -3, 997 to 5, 998 to 5, 5 to Int.MAX_VALUE).map { (one, two) ->
-        ParityDuelingBook.doc(seat("Ada", 100, one, 2), seat("Bo", 200, two, 2), listOf(play("Enter M1", "Ada"), play("Set ST", "Ada") { at(100) }, play("Mill", "Bo") { at(200) }))
+    private val counts = (listOf(1 to 5, 0 to 5, -1 to 5, 5 to 0, 5 to -3, 997 to 5, 998 to 5, 5 to Int.MAX_VALUE).map { it to 2 } + ((5 to 5) to -1)).map { (mains, extra) ->
+        val (one, two) = mains
+        ParityDuelingBook.doc(seat("Ada", 100, one, extra), seat("Bo", 200, two, 2), listOf(play("Enter M1", "Ada"), play("Set ST", "Ada") { at(100) }, play("Mill", "Bo") { at(200) }))
     }
 
     private fun convert(): ParityLane {
