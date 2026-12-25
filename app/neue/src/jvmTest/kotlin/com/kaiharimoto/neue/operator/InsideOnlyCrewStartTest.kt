@@ -90,10 +90,11 @@ class InsideOnlyCrewStartTest {
     }
 
     /** A scout that tries the web (with [reach]), then reports. */
-    private class Scout(private val outer: InsideOnlyCrewStartTest, val reach: Boolean, val seen: MutableList<TurnRequest>, val answers: MutableList<String>) : ModelBackend {
+    private class Scout(private val outer: InsideOnlyCrewStartTest, val reach: Boolean, val seen: MutableList<TurnRequest>, val answers: MutableList<String>, val ran: String?) : ModelBackend {
         override val runsOwnLoop = false
         override fun turn(request: TurnRequest) = flow {
             seen += request
+            ran?.let { emit(BackendEvent.ToolSeen(it, "a made-up query")) }
             val got = request.history.flatMap { it.toolResults }
             if (got.isEmpty() && reach) {
                 emit(outer.call("s1", "web_search", "query" to "Labrynth tops"))
@@ -107,7 +108,7 @@ class InsideOnlyCrewStartTest {
     private class Run(val h: NeueHolders, val id: String, val text: String, val root: List<TurnRequest>, val rootAnswers: List<String>, val scout: List<TurnRequest>, val scoutAnswers: List<String>)
 
     /** A crew started through desk_crew as Claude starts one, under a person who lets the outside in without asking. */
-    private suspend fun started(start: String, reach: Boolean = true, conn: AiConnection = this.conn): Run {
+    private suspend fun started(start: String, reach: Boolean = true, conn: AiConnection = this.conn, ran: String? = null): Run {
         val h = TestHolders.make(scope)
         withContext(Dispatchers.Main) {
             h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id, tiers = it.ai.tiers.copy(write = TierPrefs.ALLOW, outward = TierPrefs.ALLOW))) }
@@ -117,7 +118,7 @@ class InsideOnlyCrewStartTest {
         val scoutSeen = Collections.synchronizedList(mutableListOf<TurnRequest>())
         val scoutAnswers = Collections.synchronizedList(mutableListOf<String>())
         h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to Root(this, reach, rootSeen, rootAnswers)
-        h.ai.agentBackends = { Scout(this, reach, scoutSeen, scoutAnswers) }
+        h.ai.agentBackends = { Scout(this, reach, scoutSeen, scoutAnswers, ran) }
         val deck = "deck-inside-" + UUID.randomUUID().toString().take(8)
         h.deps.deckRepository.save(deck, "Inside deck", Deck(emptyList(), emptyList(), emptyList()))
         h.builder.load(deck)
@@ -175,6 +176,20 @@ class InsideOnlyCrewStartTest {
         assertFalse(run.scout.first().serverWeb)
         assertTrue("web_search" in names(run.scout.first()), "the app's own web stays, and marks what it reads")
         assertTrue(run.h.ai.crews.reviews.outsideOf(run.id, "t1").isEmpty(), run.h.ai.crews.reviews.outsideOf(run.id, "t1").toString())
+    }
+
+    /** A model that searches by itself says nothing of it: the root on it and its agents are marked from their start. */
+    @Test
+    fun aModelThatSearchesByItselfMarksTheRootAndItsAgents() = runBlocking {
+        val run = started("""{"op":"start","brief":"Find what beats the deck.","preset":"look-only","minutes":25}""", reach = false, conn = AiConnection("c-inside", "custom", model = "made-up/compound", baseUrl = "http://127.0.0.1:9/v1"))
+        for (task in listOf(CrewEntry.ROOT, "t1")) assertTrue(Taint.PROVIDER_WEB in run.h.ai.crews.reviews.outsideOf(run.id, task), task)
+    }
+
+    /** A tool the provider ran on its own side marks the agent that ran it, whatever it was given. */
+    @Test
+    fun aToolTheProviderRanMarksTheAgentThatRanIt() = runBlocking {
+        val run = started("""{"op":"start","brief":"Find what beats the deck.","preset":"look-only","minutes":25}""", reach = false, conn = AiConnection("c-inside", "custom", model = "scripted", baseUrl = "http://127.0.0.1:9/v1"), ran = "WebSearch")
+        assertTrue(run.h.ai.crews.reviews.outsideOf(run.id, "t1").any { "WebSearch" in it }, run.h.ai.crews.reviews.outsideOf(run.id, "t1").toString())
     }
 
     @Test

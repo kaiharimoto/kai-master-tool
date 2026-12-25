@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import com.kaiharimoto.mastertool.core.ai.cli.CliWeb
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import kotlinx.coroutines.NonCancellable
@@ -27,7 +28,6 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.launch
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
-import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import kotlin.coroutines.EmptyCoroutineContext
 
 // Ai's run, from a message sent to the answer's end (H.3, moved out of `AiState.kt` unchanged): the loop started on the
@@ -149,6 +149,10 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),
                 advisor = advisor,
             )
+            // A model that searches by itself says nothing of it: its crew's root is marked from its start, as an agent is.
+            if (crews.here && CliWeb.byItself(connection.model)) {
+                withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(Taint.PROVIDER_WEB)) }
+            }
             AgentLoop(model, runner, maxSteps = steps + matchupRounds, now = System::currentTimeMillis, budget = budget, inbox = { takeQueued(runSession) }).run(request).tracedFor(this@respond, start.mode.ifEmpty { "chat" }, start.id, connection).collect { event ->
                 when (event) {
                     is AgentEvent.Text -> appendWritten(event.delta)
@@ -167,10 +171,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         activity = activity + Part.Activity(event.name, event.summary)
                         // The provider's own web or a command-line app's own reach never passes through the app: the root that
                         // ran it is tainted by it (REDTEAM X2, S5), as an agent offered the provider's web is from its start.
-                        if (crews.here && Taint.providerReads(event.name)) {
-                            val source = OneLine.of("${Taint.PROVIDER_WEB}: ${event.name} ${event.summary}")
-                            withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(source)) }
-                        }
+                        if (crews.here) withContext(Dispatchers.IO) { crews.reviews.providerRan(start.id, CrewEntry.ROOT, event.name, event.summary) }
                     }
                     is AgentEvent.Appended -> {
                         // What it thought, kept in front of what it said, for the chat alone (1.0.47).

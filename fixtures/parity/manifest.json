@@ -1,9 +1,9 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"b7fa7fc4ff4511ad018eba42c4c51d46366aac39","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"aa7916cdbba47bbbb630b7a2a275855c396967e7","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"25c85263ab24201421f39101e823fe3a068e3e4af1cd4292e68bfd5d23f54e37"},
-"ai-cli":{"file":"ai-cli.json","kotlin":"com.kaiharimoto.mastertool.core.ai.cli: ClaudeCli, ClaudeStream, CodexCli, CodexStream, CliCarry, CliWeb","cases":630,"sha256":"98ba74dab08495e11756b9a47f34595ac48e16c36a628b9b1b6a6c39dab39c8e"},
+"ai-cli":{"file":"ai-cli.json","kotlin":"com.kaiharimoto.mastertool.core.ai.cli: ClaudeCli, ClaudeStream, CodexCli, CodexStream, CliCarry, CliWeb","cases":630,"sha256":"4c231b951c8f36bc57c65488a23240d7952fd84b018d47bd1557393eaa66f78f"},
 "ai-code":{"file":"ai-code.json","kotlin":"com.kaiharimoto.mastertool.core.ai.code: CodePackage, CodeManifest, CodePaths, Admission, Admit, Mutants, PackageHarness, CodeCritic, CodeTools, AgentRecipe, PriorPackage, CodeReading; core.duel.effects.goldfish: GoldfishCodec.target","cases":104,"sha256":"d3b39fb72e533b0db2c7b945bd567406d77ce5a6f164d1273e0a519aa13fe47e"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"b359055ec6678d07c30717cc4ce8e5fc579f8425b7cc92658c5b8b286226be08"},
 "ai-eval":{"file":"ai-eval.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: Grading, EvalRun, EvalLog","cases":116,"sha256":"7ee2bfec4c98cda017dc0f00a9aa3d8c1f8c7d9428ce7b801c1d94f13d359384"},

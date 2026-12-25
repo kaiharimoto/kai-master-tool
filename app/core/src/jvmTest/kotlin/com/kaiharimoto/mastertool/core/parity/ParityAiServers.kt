@@ -387,7 +387,7 @@ internal object ParityAiServers {
         add(case("its own web", "web", "of" to words(offers), expect = words(offers.flatMap { o -> val names = o.split(' '); listOf(false, true).map { on -> CliWeb.forTurn(TurnRequest("s", emptyList(), names.map(::spec), serverWeb = on)) } + CliWeb.offered(names) } + CliWeb.NONE)))
         val makers = Providers.all.map { it.id } + listOf("", "nobody")
         add(case("its provider's web", "web-held", "of" to words(offers), "makers" to words(makers), expect = words(makers.flatMap { m -> offers.flatMap { o -> listOf(false, true).map { on -> "$m $on $o: ${CliWeb.inHands(m, o.split(' '), on)}" } } })))
-        val models = listOf("", "made-up/lamp", "made-up/lamp:ONLINE", "Perplexity/lamp", "sonar-made", "lamp-search-made", "o0-deep-research", "searching", "online", "research")
+        val models = listOf("", "made-up/lamp", "made-up/lamp:ONLINE", "Perplexity/lamp", "sonar-made", "lamp-search-made", "o0-deep-research", "searching", "online", "research", "groq/compound", "Groq/Compound-Mini", "compound-beta")
         add(case("a model that searches by itself", "web-itself", "of" to words(models), expect = words(models.map { "$it: ${CliWeb.byItself(it)}" })))
         val configs = listOf(listOf("http://127.0.0.1:5/mcp", "tok"), listOf("", ""))
         add(case("its servers", "config", "of" to steps(configs), expect = words(configs.map { (u, t) -> ClaudeCli.mcpConfig(u, t) } + CliNames.MCP_NAME + CliNames.CLAUDE_PREFIX + CodexCli.TOKEN_ENV + ClaudeCli.TOOL_WAIT_MS + CliCarry.CAP + summarise(null))))

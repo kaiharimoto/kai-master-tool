@@ -70,12 +70,13 @@ data class CliWeb(val search: Boolean = false, val fetch: Boolean = false) {
 
         /**
          * Whether [model] reads the web by itself, asked or not and with no tool of the app's: OpenRouter's `:online`,
-         * Perplexity's, OpenAI's search and research models. Read off its name, the only thing that says so; what it writes is
-         * marked as read outside.
+         * Perplexity's, OpenAI's search and research models, Groq's compound ones. Read off its name, the only thing that says
+         * so; what it writes is marked as read outside. OpenRouter also lets a person turn web search on for a whole account:
+         * nothing that comes back says so, and the app cannot see it.
          */
         fun byItself(model: String): Boolean = model.lowercase().let { m -> SEARCHERS.any { it in m } }
 
-        private val SEARCHERS = listOf(":online", "perplexity/", "sonar", "-search", "deep-research")
+        private val SEARCHERS = listOf(":online", "perplexity/", "sonar", "-search", "deep-research", "compound")
     }
 }
 

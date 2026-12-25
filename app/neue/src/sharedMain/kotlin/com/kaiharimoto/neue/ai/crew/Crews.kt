@@ -863,6 +863,7 @@ class Crews(private val ai: AiState) {
                         keep(w, transcript, turns, mine, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())
                     }
                     when (e) {
+                        is AgentEvent.ToolSeen -> reviews.providerRan(conversation, w.task, e.name, e.summary)
                         is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) {
                             report = e.turn.text
                             w.draft(report)
