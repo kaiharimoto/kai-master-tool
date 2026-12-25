@@ -7,7 +7,16 @@
 #   tools/rewrite/true-words.sh --do-it         some half an hour: it builds the pages' tests. It commits nothing
 #   tools/rewrite/true-words.sh --words-only    the words alone, and no picture: for try-the-switch.sh
 #
-# The tests below have to pass before it, or it would write whatever else is wrong. Look at every picture it wrote beside the old one.
+# The tests below have to pass before it, or it would write whatever else is wrong.
+#
+# Look at every picture it wrote beside the old one (`git difftool`, or `git show HEAD:<file>.png > /tmp/old.png`). What may be another is the
+# sentence that sends to Settings, and what a longer one moves: a line more, a box taller, what stands under it lower. **Where anything
+# else is another, or a sentence is cut, runs out of its box or lies over something, the app is wrong and not the picture.** Then:
+#   1. put the old one back, with its words: `git checkout -- <file>.png <file>.semantics.jsonl`;
+#   2. mend the page, and look at it (`NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test <its test>`);
+#   3. have it written again: `NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test <its test>`, and the same once more without it.
+# Never commit one that looks wrong to have the test green: from then on it is what every later version is held to.
+#
 # `after-the-switch.sh` stops where this has not been run.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +24,7 @@ cd "$root"
 [ -e fixtures/SWITCHED ] || { echo "true-words: fixtures/SWITCHED is not there: tools/rewrite/switched.sh comes first" >&2; exit 1; }
 case "${1:-}" in
     --do-it | --words-only) ;;
-    *) sed -n '2,13p' "$0"; exit 2 ;;
+    *) sed -n '2,22p' "$0"; exit 2 ;;
 esac
 [ -z "$(git status --porcelain)" ] || { echo "true-words: the tree has changes of its own. Commit them first" >&2; exit 1; }
 # Every test that holds what is kept with Kotlin's words in it.
@@ -69,5 +78,5 @@ P
 
 (cd rust && NEUE_ANSWERS_WRITE=1 NEUE_ASKED_WRITE=1 cargo test --locked -p neue-pages --no-fail-fast "${tests[@]}") || true
 asked
-echo "true-words: these were drawn or written again. Look at each beside the one before it:"
+echo "true-words: these were drawn or written again. Look at each beside the one before it; the head of this script says what to do where one is wrong:"
 git status --short fixtures rust/crates/neue-pages/tests
