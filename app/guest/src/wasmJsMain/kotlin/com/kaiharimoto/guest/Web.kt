@@ -7,6 +7,7 @@ import kotlinx.browser.localStorage
 import kotlinx.browser.window
 import kotlinx.coroutines.await
 import kotlin.js.Promise
+import org.w3c.dom.CloseEvent
 import org.w3c.dom.HTMLAnchorElement
 import org.w3c.dom.HTMLInputElement
 import org.w3c.dom.MessageEvent
@@ -22,7 +23,7 @@ import org.w3c.files.get
 val origin: String get() = window.location.origin
 
 /** The Lounge's socket to kai's computer: what it hears decoded, what is sent encoded. */
-class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit, onClose: (String) -> Unit) {
+class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit, onClose: (code: Int, why: String) -> Unit) {
     private val ws: WebSocket
 
     init {
@@ -32,7 +33,7 @@ class LoungeSocket(onOpen: () -> Unit, private val onHear: (LoungeWire) -> Unit,
         ws.onmessage = { event: MessageEvent ->
             event.data?.toString()?.let(LoungeCodec::decode)?.let(onHear)
         }
-        ws.onclose = { onClose("The connection to kai's computer closed") }
+        ws.onclose = { event -> onClose((event as? CloseEvent)?.code?.toInt() ?: 0, "The connection to kai's computer closed") }
     }
 
     fun send(w: LoungeWire) {

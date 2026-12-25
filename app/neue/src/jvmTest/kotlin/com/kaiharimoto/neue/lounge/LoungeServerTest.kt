@@ -176,6 +176,18 @@ class LoungeServerTest {
         assertEquals(204, known(cookie()))
     }
 
+    /** The app closed and opened again knows nobody: a page that comes back is told so by the code its own test goes by. */
+    @Test
+    fun aDoorOpenedAnewAsksForThePasscodeAgain() {
+        val c = cookie()
+        server.stop()
+        server.start(port, lan = false)
+        val back = Friend(c)
+        val me = http.send(HttpRequest.newBuilder(URI("$base/api/me")).header("Cookie", c).build(), HttpResponse.BodyHandlers.discarding()).statusCode()
+        assertTrue(LoungeAuth.asksAgain(assertNotNull(back.closed.poll(5, TimeUnit.SECONDS)), me))
+        Friend(cookie()).run { say(LoungeWire.Hi(nick = "Ash")); next<LoungeWire.Welcome>() }
+    }
+
     @Test
     fun aFreshAddressForEveryGuessBuysNoFreshGuesses() {
         // This test's socket is this computer's, as cloudflared's is, so the header is believed: every guess names a new

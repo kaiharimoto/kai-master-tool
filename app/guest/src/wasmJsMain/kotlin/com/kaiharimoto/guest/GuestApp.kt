@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeRules
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
@@ -96,6 +97,9 @@ fun GuestApp() {
         var tries by remember { mutableStateOf(0) }
         var turnedAway by remember { mutableStateOf(false) }
 
+        // Why the passcode is asked for, where it was given before.
+        var askedAgain by remember { mutableStateOf<String?>(null) }
+
         fun connect(nick: String, again: Boolean = false) {
             if (nick.isNotBlank()) tried = nick
             if (!again) { stage = Stage.Loading("Joining the Lounge…"); turnedAway = false }
@@ -117,19 +121,36 @@ fun GuestApp() {
                         else -> Unit
                     }
                 },
-                onClose = close@{ why ->
+                onClose = { code, why ->
+                    fun lost() {
+                        if (stage is Stage.In && waited < RECONNECT_FOR_MS) {
+                            reconnecting = true
+                            val pause = RECONNECT_STEPS_MS.getOrElse(tries) { RECONNECT_STEPS_MS.last() }
+                            tries++
+                            waited += pause
+                            scope.launch { delay(pause); if (reconnecting) connect("", again = true) }
+                        } else {
+                            reconnecting = false
+                            client.lost()
+                            if (stage !is Stage.Away) stage = Stage.Away(why)
+                        }
+                    }
                     // A socket this page replaced, or one turned away, says nothing more.
-                    if (socket !== mine || turnedAway) return@close
-                    if (stage is Stage.In && waited < RECONNECT_FOR_MS) {
-                        reconnecting = true
-                        val pause = RECONNECT_STEPS_MS.getOrElse(tries) { RECONNECT_STEPS_MS.last() }
-                        tries++
-                        waited += pause
-                        scope.launch { delay(pause); if (reconnecting) connect("", again = true) }
-                    } else {
-                        reconnecting = false
-                        client.lost()
-                        if (stage !is Stage.Away) stage = Stage.Away(why)
+                    if (socket === mine && !turnedAway) {
+                        if (code != LoungeAuth.NOT_LET_IN) lost()
+                        else scope.launch {
+                            val (status, _) = runCatching { ask("/api/me") }.getOrDefault(0 to "")
+                            when {
+                                socket !== mine || turnedAway -> Unit
+                                LoungeAuth.asksAgain(code, status) -> {
+                                    reconnecting = false; waited = 0; tries = 0
+                                    client.lost()
+                                    askedAgain = LoungeAuth.ASKED_AGAIN
+                                    stage = Stage.Passcode
+                                }
+                                else -> lost()
+                            }
+                        }
                     }
                 },
             )
@@ -149,7 +170,15 @@ fun GuestApp() {
             when (val s = stage) {
                 Stage.Checking -> Unit
                 is Stage.Loading -> Centered { Working(s.what) }
-                Stage.Passcode -> PasscodeScreen { scope.launch { stage = Stage.Loading("Fetching the cards…"); loadCards(host); stage = Stage.Name } }
+                Stage.Passcode -> PasscodeScreen(askedAgain) {
+                    scope.launch {
+                        val back = askedAgain != null && Kept.get(TOKEN) != null
+                        askedAgain = null
+                        stage = Stage.Loading("Fetching the cards…"); loadCards(host)
+                        // Whoever was in a moment ago comes back under their token, with no name to type.
+                        if (back) connect("") else stage = Stage.Name
+                    }
+                }
                 Stage.Name -> NameScreen(client.problem, tried.ifBlank { Kept.get(NICK).orEmpty() }) { nick -> client.problem = null; connect(nick) }
                 is Stage.Away -> Centered {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -274,9 +303,9 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PasscodeScreen(onIn: () -> Unit) {
+private fun PasscodeScreen(why: String?, onIn: () -> Unit) {
     var code by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf(why) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val scope = rememberCoroutineScope()
