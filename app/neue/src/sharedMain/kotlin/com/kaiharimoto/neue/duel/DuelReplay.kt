@@ -363,7 +363,7 @@ internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? 
                         ).joinToString(" · "), quiet = true)
                     coach?.books?.get(r.id)?.let { b ->
                         Words("Reviewed: " + MarkCount.of(b).words + when {
-                                !b.fits(r.steps) -> " (edited since: review it again)"
+                                !b.fits(r.steps, r.print) -> " (edited since: review it again)"
                                 !b.complete -> " (stopped part way)"
                                 else -> ""
                             })

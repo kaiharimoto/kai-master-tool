@@ -1283,14 +1283,19 @@ class CourseStudies(private val ai: AiState) {
 
     private fun chapters(course: Course, i: JsonObject): MetaAnswer {
         if (course.listed) return fail("The contents are recorded already.")
+        // A chapter whose address is never opened is said, and not passed over in silence.
+        val left = ArrayList<String>()
         val list = ToolArgs.objects(i, "chapters").mapIndexedNotNull { k, o ->
             val title = ToolArgs.string(o, "title")?.trim().orEmpty()
             val url = ToolArgs.string(o, "url")?.trim().orEmpty()
-            if (title.isEmpty() || BrowseGuard.openRefusal(url, course) != null || DbReplays.isReplay(url)) null else Chapter(k + 1, title.take(160), url)
+            val no = BrowseGuard.openRefusal(url, course)
+            if (title.isNotEmpty() && no != null) left += "“${title.take(60)}”: $no"
+            if (title.isEmpty() || no != null || DbReplays.isReplay(url)) null else Chapter(k + 1, title.take(160), url)
         }.distinctBy { it.url }.mapIndexed { k, c -> c.copy(n = k + 1) }
-        if (list.isEmpty()) return fail("No chapter had a title and an address on the course's site.")
+        val without = if (left.isEmpty()) "" else " Left out: ${left.take(5).joinToString(" ")}" + if (left.size > 5) " And ${left.size - 5} more." else ""
+        if (list.isEmpty()) return fail("No chapter had a title and an address on the course's site.$without")
         save(course.copy(chapters = list, listed = true, title = ToolArgs.string(i, "title")?.take(160) ?: course.title, author = ToolArgs.string(i, "author")?.take(80) ?: course.author))
-        return ok("Recorded ${list.size} chapters.", "Read the course's contents: ${list.size} chapters")
+        return ok("Recorded ${list.size} chapters.$without", "Read the course's contents: ${list.size} chapters" + if (left.isEmpty()) "" else ", ${left.size} left out")
     }
 
     private fun courseRead(course: Course, n: Int, what: String, from: Int, only: IntRange? = null): MetaAnswer {

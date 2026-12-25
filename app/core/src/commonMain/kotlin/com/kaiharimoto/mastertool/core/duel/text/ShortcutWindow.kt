@@ -660,4 +660,31 @@ object ShortcutWindow {
         }
         return Slot(x.coerceIn(0f, (l.width - width).coerceAtLeast(0f)), y.coerceIn(0f, (l.height - height).coerceAtLeast(0f)), width, height)
     }
+
+    /**
+     * Where the menu of a card stands, never over the card itself, or a double-tap's second tap would press a line of it: right of
+     * [card] where there is room, else left; over a card in the hand ([inHand]), or one with no room at either side, or under it where
+     * there is more. It is no taller than its room there, and scrolls. The table is [width] by [height], and [unit] is one dp in what
+     * they are measured in.
+     */
+    fun menu(width: Float, height: Float, card: Slot, wide: Float, tall: Float, inHand: Boolean, unit: Float = 1f): Slot {
+        val gap = 6f * unit
+        val edge = 4f * unit
+        val right = card.right + gap
+        val left = card.left - gap - wide
+        val fits = right + wide <= width - edge
+        if (!inHand && (fits || left >= 0f)) {
+            val h = minOf(tall, (height - 2 * edge).coerceAtLeast(0f))
+            return Slot(if (fits) right else left, card.top.coerceIn(0f, (height - h).coerceAtLeast(0f)), wide, h)
+        }
+        val above = card.top - gap - edge
+        val below = height - card.bottom - gap - edge
+        val over = tall <= above || (tall > below && above >= below)
+        val h = minOf(tall, maxOf(if (over) above else below, MENU_LEAST * unit))
+        val top = if (over) card.top - gap - h else card.bottom + gap
+        return Slot((card.centerX - wide / 2f).coerceIn(0f, (width - wide).coerceAtLeast(0f)), top.coerceIn(0f, (height - h).coerceAtLeast(0f)), wide, h)
+    }
+
+    /** The least a card's menu is tall, whatever stands round the card: two lines for a finger. */
+    private const val MENU_LEAST = 96f
 }

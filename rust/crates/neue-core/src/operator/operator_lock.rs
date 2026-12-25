@@ -253,7 +253,9 @@ fn only<'a>(object: &'a Object, key: &str) -> Option<&'a Element> {
 #[must_use]
 pub fn prefs_change(patch: Option<&Object>) -> bool {
     let on = patch.and_then(|p| only(p, "operator")).and_then(Element::as_object).and_then(|o| only(o, "on"));
-    on.and_then(boolean) != Some(false)
+    // The word "false" in quotes turns nothing off: it is refused as any patch of the switch is.
+    let bare = |e: &&Element| matches!(e, Element::Primitive { is_string: false, .. });
+    on.filter(bare).and_then(boolean) != Some(false)
 }
 
 /// `Refusal`: a code and its words.

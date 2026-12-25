@@ -238,4 +238,18 @@ pub const MUTANTS: &[Mutant] = &[
         to: "let s = self.s;\n        let shortcut = by_shortcut(rest).filter(|all| *all);",
         what: "one link resolved by Shortcut read as something else",
     },
+    Mutant {
+        lane: "duel-command",
+        file: READER,
+        from: "unwrap_or(i32::MAX)",
+        to: "unwrap_or(0)",
+        what: "a link past an Int the newest",
+    },
+    Mutant {
+        lane: "duel-command",
+        file: READER,
+        from: "if n == i32::MAX {",
+        to: "if n < 0 {",
+        what: "a link past an Int said by another number",
+    },
 ];

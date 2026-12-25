@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAddress
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeCodec
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
@@ -15,6 +16,7 @@ import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -25,11 +27,16 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -71,13 +78,13 @@ class LoungeServerTest {
     )
 
     /** A friend's socket: what it hears, queued. */
-    private inner class Friend(cookie: String?, origin: String? = base) {
+    private inner class Friend(cookie: String?, origin: String? = base, at: Int = port) {
         val heard = LinkedBlockingQueue<LoungeWire>()
         val closed = LinkedBlockingQueue<Int>()
         val ws: WebSocket = http.newWebSocketBuilder().apply {
             cookie?.let { header("Cookie", it) }
             origin?.let { header("Origin", it) }
-        }.buildAsync(URI("ws://127.0.0.1:$port/ws"), object : WebSocket.Listener {
+        }.buildAsync(URI("ws://127.0.0.1:$at/ws"), object : WebSocket.Listener {
             private val buffer = StringBuilder()
             override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
                 buffer.append(data)
@@ -441,6 +448,39 @@ class LoungeServerTest {
         val kai = host.open(out = {}, close = {})
         host.hostJoin(kai, "kai")
         repeat(lines) { kai.hear(LoungeWire.Say("$it " + "a long line ".repeat(30))) }
+    }
+
+    /** It held the window for two seconds with a friend there (B986). */
+    @Test
+    fun theLoungeClosesWithoutHoldingTheWindow() {
+        val at = ServerSocket(0).use { it.localPort }
+        val hash = LoungeAuth.hash(passcode!!, ByteArray(16) { it.toByte() }, iterations = 1_000)
+        assertEquals(null, LoungeDoor.open(host, LoungePrefs(port = at), { Result.success(hash) }, { emptyList() }, { null }, dir.resolve("art")))
+        fun knocks() = http.send(
+            HttpRequest.newBuilder(URI("http://127.0.0.1:$at/api/enter")).POST(HttpRequest.BodyPublishers.ofString("""{"passcode":"$passcode"}""")).build(),
+            HttpResponse.BodyHandlers.ofString(),
+        ).headers().firstValue("Set-Cookie").get().substringBefore(';')
+        val ash = Friend(knocks(), "http://127.0.0.1:$at", at)
+        ash.say(LoungeWire.Hi(nick = "Ash"))
+        ash.next<LoungeWire.Welcome>()
+        val ran = AtomicInteger()
+        var longest = 0L
+        runBlocking(Dispatchers.Main) {
+            host.shutdown()
+            val closes = launch(start = CoroutineStart.UNDISPATCHED) { LoungeDoor.close() }
+            // Said after the goodbye, it is heard by nobody.
+            ash.ws.sendText(LoungeCodec.encode(LoungeWire.Hi(nick = "Ash")), true)
+            var last = System.nanoTime()
+            while (closes.isActive) {
+                delay(10)
+                longest = maxOf(longest, (System.nanoTime() - last) / 1_000_000).also { last = System.nanoTime() }
+                ran.incrementAndGet()
+            }
+        }
+        assertEquals("kai closed the Lounge", ash.next<LoungeWire.Rejected>().reason)
+        assertEquals(emptyList(), host.lounge.members, "nobody is in it again")
+        assertTrue(ran.get() > 0 && longest < 1_000, "the window went on ${ran.get()} times, and waited $longest ms at most")
+        assertFailsWith<java.net.ConnectException>("closed, once it says so") { Socket("127.0.0.1", at).close() }
     }
 
     @Test

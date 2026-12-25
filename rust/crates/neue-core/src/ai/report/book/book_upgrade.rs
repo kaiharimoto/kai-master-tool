@@ -71,15 +71,24 @@ fn norm(s: &str) -> String {
 /// held by it, else the one that shares at least half its words.
 #[must_use]
 pub(crate) fn find<'a>(book: &'a GuideBook, title: &str) -> Option<&'a Chapter> {
+    if kotlin::is_blank(title) {
+        return None;
+    }
+    let by = |f: &dyn Fn(&Chapter) -> bool| book.chapters.iter().find(|c| f(c));
+    let whole = kotlin::trim(title);
+    let named = by(&|c| c.id == title).or_else(|| by(&|c| kotlin::equals_ignore_case(kotlin::trim(&c.title), whole)));
+    if named.is_some() {
+        return named;
+    }
+    // Words in Latin letters from here on: a title that has none holds, and is held by, every other.
     let asked = norm(title);
     if asked.is_empty() {
         return None;
     }
-    let by = |f: &dyn Fn(&Chapter) -> bool| book.chapters.iter().find(|c| f(c));
-    let near = by(&|c| c.id == title).or_else(|| by(&|c| norm(&c.title) == asked)).or_else(|| {
+    let near = by(&|c| norm(&c.title) == asked).or_else(|| {
         by(&|c| {
             let held = norm(&c.title);
-            held.contains(&asked) || asked.contains(&held)
+            !held.is_empty() && (held.contains(&asked) || asked.contains(&held))
         })
     });
     if near.is_some() {
@@ -103,7 +112,7 @@ pub(crate) fn find<'a>(book: &'a GuideBook, title: &str) -> Option<&'a Chapter> 
 ///
 /// # Errors
 ///
-/// Where Kotlin throws: a planned chapter about the equation, which has no last section for the blocks to stand in.
+/// A block kept as it was that kotlinx cannot write.
 pub fn plan(book: &GuideBook, titles: &[&str]) -> Result<Vec<ChapterPlan>, Failure> {
     let with_ids = book.with_ids();
     titles
@@ -115,7 +124,7 @@ pub fn plan(book: &GuideBook, titles: &[&str]) -> Result<Vec<ChapterPlan>, Failu
                 Some(c) => ChapterPlan {
                     asked: asked_for,
                     found: Some((c.id.clone(), c.title.clone())),
-                    steps: steps(c)?,
+                    steps: steps(c),
                     words: count_words(c)?,
                 },
             })
@@ -173,7 +182,7 @@ fn last_of(s: &Section) -> String {
     s.blocks.0.last().map_or_else(|| s.id.clone(), Block::id)
 }
 
-fn steps(c: &Chapter) -> Result<Vec<Step>, Failure> {
+fn steps(c: &Chapter) -> Vec<Step> {
     let title = norm(&c.title);
     let says = |w: &str| title.contains(w);
     let about = About {
@@ -185,7 +194,7 @@ fn steps(c: &Chapter) -> Result<Vec<Step>, Failure> {
     let any = |f: &dyn Fn(&Block) -> bool| c.blocks().any(f);
     let (Some(first), Some(last)) = (c.sections.first(), c.sections.last()) else {
         // A planned chapter has no section for a block to stand in.
-        return if about.cannons { Err(Failure::new("a chapter with no last section")) } else { Ok(Vec::new()) };
+        return Vec::new();
     };
     let mut out = Vec::new();
     if !any(&|b| matches!(b, Block::Abstract(_))) {
@@ -261,7 +270,7 @@ fn steps(c: &Chapter) -> Result<Vec<Step>, Failure> {
             "the lines: they are a promise about this chapter, so the writer says them.",
         ));
     }
-    Ok(out)
+    out
 }
 
 fn from_block(s: &Section, b: &Block, about: About, has_odds: bool, out: &mut Vec<Step>) {

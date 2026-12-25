@@ -42,6 +42,8 @@ data class SwarmFeed(
         val print: String = "",
         /** What a steer mark may name (the X.4 review): the campaign's parts, by id and in words. The desk refuses any other. */
         val targets: List<Target> = emptyList(),
+        /** "Waiting for you: 20 drafts to review" ([ForReview.words]), or empty. */
+        val review: String = "",
     )
 
     /** A part a steer mark may be put on. */

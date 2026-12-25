@@ -194,7 +194,7 @@ impl System for Desk {
         let dialog = AsyncFileDialog::new().set_title(what.title(name)).set_file_name(name).save_file();
         let offered = name.to_string();
         self.wait(dialog, move |path| {
-            let name = what.named(&offered, &name_of(&path));
+            let name = what.named(&offered, &name_of(&path), |name| path.with_file_name(name).exists());
             let wrote = std::fs::write(path.with_file_name(&name), bytes);
             Answer::Saved(what, name, wrote.map_err(|why| why.to_string()))
         });
@@ -205,7 +205,7 @@ impl System for Desk {
         let dialog = AsyncFileDialog::new().set_title(what.title(name)).set_file_name(name).save_file();
         let offered = name.to_string();
         self.wait(dialog, move |path| {
-            let name = what.named(&offered, &name_of(&path));
+            let name = what.named(&offered, &name_of(&path), |name| path.with_file_name(name).exists());
             Answer::Saved(what, name.clone(), copied(&from, &path.with_file_name(name)))
         });
     }

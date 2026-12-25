@@ -14,6 +14,7 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
+use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
 };
@@ -553,6 +554,24 @@ fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
     heard(&mut b, LoungeWire::State(State { lounge: idle.clone() }));
     idle.rooms[0].seats[1] = rooms::Seat::default();
     assert!(!comes_back(&mut b, (0, 200_000), &idle, None));
+    // Between two games of a match nothing is played, and a seat waits all the same.
+    let score = MatchScore {
+        best_of: 3,
+        wins: vec![1, 0],
+        games: 1,
+        siding: true,
+        sided: vec![false, false],
+        chooser: Some(1),
+        first: None,
+    };
+    let siding = rooms::Room { playing: false, score: Some(score), ..lounge.rooms[0].clone() };
+    let mut between = Lounge { rooms: vec![siding], ..lounge.clone() };
+    heard(&mut b, LoungeWire::State(State { lounge: between.clone() }));
+    between.rooms[0].seats[1] = rooms::Seat::default();
+    assert!(comes_back(&mut b, (0, 200_000), &between, None));
+    // Who only watched had no seat, however long they were away.
+    heard(&mut b, LoungeWire::State(State { lounge: free.clone() }));
+    assert!(!comes_back(&mut b, (0, 200_000), &free, None));
 }
 
 /// Its line went first, and it was put to sleep while it tried: ten minutes later it had tried for ten minutes, and gave up at once.

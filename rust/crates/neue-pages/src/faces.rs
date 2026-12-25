@@ -956,8 +956,12 @@ impl Foiled {
             self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
             return;
         };
-        let (light, still) = self.lights.on(self.slot, self.eased);
         let raster = canvas.peek_pixels().is_some();
+        // Out of sight, as most of a long list is: Skia would leave out every pixel of it, and only after all of its foil was made.
+        if raster && seen.is_empty() {
+            return;
+        }
+        let (light, still) = self.lights.on(self.slot, self.eased);
         let (lies, corner) = Lies::of(&matrix, (place.left, place.top));
         let key = Key {
             picture,
@@ -969,7 +973,7 @@ impl Foiled {
             shine: self.shine,
             lies,
         };
-        if !raster || matrix.has_perspective() || seen.is_empty() {
+        if !raster || matrix.has_perspective() {
             self.stamped(canvas, bounds, (light, &key, raster), print);
             return;
         }

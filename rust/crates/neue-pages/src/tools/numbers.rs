@@ -258,7 +258,7 @@ fn counted(cards: &CardIndex, asked: &Asked<'_>, mut main: Vec<CardId>) -> Reply
         };
         let named = |id: CardId| cards.by_id(id).map(|c| c.name.clone());
         let searchers = |targets: &[CardId]| odds::searchers(&main, cards, targets);
-        let over = Over { main: &main, groups: asked.groups, name: &named, searchers: Some(&searchers) };
+        let over = Over { main: &main, groups: asked.groups, name: &named, searchers: Some(&searchers), known: None };
         if let Some(why) = goal_count::problem(&goal, over) {
             return Answer::fail(format!("{why} Groups: {}.", asked.group_names())).into();
         }

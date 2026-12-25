@@ -255,6 +255,7 @@ impl Under {
                     h.say(app, id, Said::Confirmed(said));
                 }
             });
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         panic!("{name} never came back")
     }
@@ -969,6 +970,45 @@ fn the_editor_shows_what_ai_is_at() {
     done(&mut u, "world_new", r#"{"title":"Next"}"#);
     done(&mut u, "world_new", &format!(r#"{{"world_id":"{first}"}}"#));
     assert_eq!(u.panel("world_read", r#"{"path":"lab/c.js"}"#).content, "    1  mine");
+}
+
+/// B660: proofs and predictions that are there, and read, and say nothing this version knows (a damaged file, or a newer
+/// version's) are not none: nothing is written over them.
+#[test]
+fn proofs_and_predictions_that_say_nothing_are_never_written_over() {
+    let mut u = real(Double::default()).free();
+    let root = u.w.hands.app.folder.as_ref().expect("a folder").file_path("ai").expect("Ai's");
+    let refused = |path: &str| {
+        format!(
+            "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
+        )
+    };
+    std::fs::create_dir_all(root.join("evidence")).expect("a folder");
+    let library = u.w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "deck-1", "One", &Deck::default(), None, "", 1).expect("saved");
+    u.w.hands.app.builder.deck_id = Some("deck-1".into());
+    let (guide, ledger, chances) = (root.join("guides/deck-1.md"), "evidence/deck-1.json", "predictions.json");
+    let add = r#"{"scope":"guide","action":"add","text":"Open with the warden."}"#;
+    for torn in [r#"[{"entry":"It opens 40% of"#, r#"{"version":9,"proofs":[]}"#] {
+        std::fs::write(root.join(ledger), torn).expect("torn");
+        let said = u.panel("memory", add);
+        assert_eq!((said.is_error, said.content), (true, refused(ledger)));
+        assert_eq!(std::fs::read_to_string(root.join(ledger)).expect("there"), torn);
+        assert!(!guide.exists(), "neither half was written");
+    }
+    std::fs::write(root.join(ledger), "[]").expect("none");
+    assert!(!u.panel("memory", add).is_error && guide.exists());
+
+    u.w.hands.app.with(neue_pages::prep::Prep::new_event);
+    let ask = r#"{"about":"round","round":1,"chance":0.6}"#;
+    let torn = r#"{"version":1,"predictions":[{"id":"p1","chance":0."#;
+    std::fs::write(root.join(chances), torn).expect("torn");
+    let said = u.panel("predict", ask);
+    assert_eq!((said.is_error, said.content), (true, format!("predict failed: {}", refused(chances))));
+    assert_eq!(std::fs::read_to_string(root.join(chances)).expect("there"), torn);
+    std::fs::remove_file(root.join(chances)).expect("gone");
+    let said = u.panel("predict", ask);
+    assert!(!said.is_error, "{}", said.content);
 }
 
 /// `UnreadFileTest`: a file of Ai's that is there and could not be read is not an absent one. What would have been made of

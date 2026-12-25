@@ -79,7 +79,7 @@ internal class AiPredict(private val h: NeueHolders, private val ai: AiState) {
  * games — and written back when any settled. [toAdd] is for one who writes them back with one more ([AiFiles.readToChange]).
  */
 internal suspend fun AiState.predictions(toAdd: Boolean = false): List<Prediction> {
-    val read = Predictions.read(if (toAdd) files.readToChange(Predictions.PATH) else files.read(Predictions.PATH))
+    val read = if (toAdd) files.readToChange(Predictions.PATH, Predictions::readOrNull) else Predictions.read(files.read(Predictions.PATH))
     if (read.none { it.open }) return read
     val settled = Predictions.settle(read, h.duel.readResults(), h.prep.doc.games, h.prep.doc.events, System.currentTimeMillis())
     if (settled != read) files.write(Predictions.PATH, Predictions.write(settled))

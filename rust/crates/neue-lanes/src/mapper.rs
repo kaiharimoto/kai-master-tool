@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::ai::meta::field_profile::{CardCopies, FieldProfile, Opens, StrategyProfile};
 use neue_core::ai::playbook::playbook::{Confidence, Going, Playbook};
 use neue_core::ai::playbook::playbook_edits;
@@ -58,7 +59,6 @@ use neue_core::duel::search::turn_search::TurnStep;
 use neue_core::duel::search::turn_value::{self, TurnValue};
 use neue_core::model::card::CardId;
 use neue_core::shootout::bench::shootout_results;
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, near};
 use serde_json::{Value, json};
 

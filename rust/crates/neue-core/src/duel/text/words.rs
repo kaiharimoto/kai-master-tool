@@ -257,7 +257,7 @@ impl Say<'_> {
                 let what = if a.end {
                     "end the turn".to_string()
                 } else {
-                    format!("go to the {} Phase", a.phase.map_or("null", |p| p.label()))
+                    a.phase.map_or_else(|| "go to another phase".into(), |p| format!("go to the {} Phase", p.label()))
                 };
                 format!("{} asks to {what}", self.seat(a.seat))
             }

@@ -15,7 +15,7 @@ use neue_core::deck::deck_dependents;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::ai::combo_recorder::{self, Reader};
-use neue_core::duel::ai::combos::{self, Combo, ComboBook, Playing};
+use neue_core::duel::ai::combos::{self, Combo, ComboBook, ComboRun, Playing};
 use neue_core::duel::log::{DuelEntry, DuelGame};
 use neue_core::duel::turn_start::TurnStart;
 use neue_core::kotlin;
@@ -56,7 +56,8 @@ pub struct PlayOut {
     /// The duel it is played on.
     duel: String,
     seat: i32,
-    steps: Vec<(String, Vec<DuelAction>)>,
+    /// The combo planned: its steps, and the tags of the effects a Shortcut among them uses.
+    run: ComboRun,
     done: usize,
     pace: i64,
     /// When the next step is made, on the wall's clock.
@@ -114,9 +115,15 @@ impl Duels {
         Ok(Line { needs: combo_recorder::needs(&start, seat, entries, &pool)?, steps })
     }
 
+    /// `recorded`: the duel a turn is recorded from: over an open replay, the replay as far as it is stepped, whose deck
+    /// [`Self::deck_of`] is.
+    fn recorded(&self) -> Option<&DuelGame> {
+        if self.replay.is_some() { self.shown() } else { self.game.as_ref() }
+    }
+
     /// "Record this turn": the seat's own moves since the turn's play began. What was kept, and the book with it.
     fn record_turn(&mut self, app: &App, deck: &str, name: &str) -> Option<ComboBook> {
-        let g = self.game.as_ref()?;
+        let g = self.recorded()?;
         let seat = self.combo_seat(Some(g));
         // From the last End Turn, past its draw and its phases.
         let ended = g.played().iter().rposition(|e| e.action == DuelAction::EndTurn);
@@ -207,14 +214,21 @@ impl Duels {
         if self.replay.is_some() {
             return Err("A replay is open on the table; close it first.".into());
         }
+        // The table's written effects, so a Shortcut recorded in a combo is used again, tagged as it was the first time.
+        let written = self.shortcuts();
         // The duel's own secret, so that a card named by its place in a hidden hand is the one the table shows there.
-        let with = Playing { catalog: &self.pool(app), secret: g.header.seed, shortcuts: None, guess: None };
+        let with = Playing {
+            catalog: &self.pool(app),
+            secret: g.header.seed,
+            shortcuts: written.as_deref().cloned(),
+            guess: None,
+        };
         let run = combos::plan(&g.state, seat, steps, with).map_err(|thrown| thrown.what.to_string())?;
-        if let Some(why) = run.problem {
+        if let Some(why) = &run.problem {
             return Err(format!("Nothing was played. {why}"));
         }
         let duel = g.header.id.clone();
-        Ok(PlayOut { name: String::new(), duel, seat, steps: run.steps, done: 0, pace: 0, due: 0 })
+        Ok(PlayOut { name: String::new(), duel, seat, run, done: 0, pace: 0, due: 0 })
     }
 
     /// Whether a line is being played out, a combo's or Ai's (`playing`).
@@ -226,14 +240,14 @@ impl Duels {
     pub(super) fn play_on(&mut self, app: &App) -> bool {
         let now = self.now();
         let Some(out) = self.playing.as_ref().filter(|p| p.due <= now).cloned() else { return false };
-        let total = out.steps.len();
-        let Some((text, actions)) = out.steps.get(out.done) else {
+        let total = out.run.steps.len();
+        let Some((text, actions)) = out.run.steps.get(out.done) else {
             self.played_out(&out, &format!("Played all {}:", hand_words::steps(total)));
             return true;
         };
         // The table it was planned on has gone from under it: another duel, or a replay opened over it.
         let same = self.replay.is_none() && self.game.as_ref().is_some_and(|g| g.header.id == out.duel);
-        if !(same && self.act(app, actions, Some(out.seat))) {
+        if !(same && self.act_tagged(app, actions, Some(out.seat), out.run.tags(out.done))) {
             let why = self.problem.take().filter(|_| same).unwrap_or_else(|| "refused".into());
             let done = out.done;
             let head = format!(
@@ -256,7 +270,7 @@ impl Duels {
         // Ai's own line says itself where it stopped.
         self.ai.stop = self.ai.playing();
         let Some(out) = self.playing.clone() else { return };
-        let head = format!("Stopped by the person after {} of {}:", out.done, hand_words::steps(out.steps.len()));
+        let head = format!("Stopped by the person after {} of {}:", out.done, hand_words::steps(out.run.steps.len()));
         self.played_out(&out, &head);
     }
 
@@ -311,7 +325,7 @@ pub(super) fn open(app: &mut App, duels: &Duels) {
     if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
         return;
     }
-    let of_the_duel = duels.deck_of(duels.combo_seat(duels.game.as_ref()));
+    let of_the_duel = duels.deck_of(duels.combo_seat(duels.recorded()));
     let deck = of_the_duel.or_else(|| app.builder.deck_id.clone().filter(|_| duels.game.is_none()));
     let book = deck.as_ref().map_or(Kept::None, |deck| duels.combos_of(deck));
     let cards = deck.as_ref().map(|deck| cards_of(app, deck)).unwrap_or_default();
@@ -364,7 +378,7 @@ impl Combos {
     }
 
     fn row(&self, kit: &Kit, app: &App, duels: &Duels, at: usize, combo: &Combo) -> Node {
-        let seat = duels.combo_seat(duels.game.as_ref());
+        let seat = duels.combo_seat(duels.recorded());
         let away = duels.game.as_ref().and_then(|g| {
             let away = combos::missing(&g.state, seat, &combo.needs, &duels.pool(app)).ok()?;
             (!away.is_empty()).then(|| away.join(", "))
@@ -432,7 +446,9 @@ impl Combos {
             let rows = kept.iter().enumerate().map(|(at, combo)| self.row(kit, app, duels, at, combo));
             vec![Node::column(0, Bias::START, rows.collect())]
         };
-        parts.extend(duels.game.is_some().then(|| self.recording(kit)));
+        // A turn is recorded into the deck it was played with, never into the builder's over a replay of another.
+        let own = duels.recorded().is_some() && duels.deck_of(duels.combo_seat(duels.recorded())) == self.deck;
+        parts.extend(own.then(|| self.recording(kit)));
         parts
     }
 
@@ -540,7 +556,7 @@ impl Dialog for Combos {
         {
             let pace = i64::from(app.settings().duel.ai_pace.max(QUICKEST));
             library::told(app, |duels, app| {
-                let seat = duels.combo_seat(duels.game.as_ref());
+                let seat = duels.combo_seat(duels.recorded());
                 duels.play_out(app, &combo, seat, pace);
             });
             return After::Closes;

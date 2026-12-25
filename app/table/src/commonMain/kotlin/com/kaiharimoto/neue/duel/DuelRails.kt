@@ -26,7 +26,6 @@ import com.kaiharimoto.mastertool.core.input.DeskScope
 import kotlin.math.roundToInt
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
-import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelVerb
 import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.text.DuelLetters
@@ -93,7 +92,7 @@ fun DuelInspector(h: TableHost, duels: Duels, game: DuelGame, viewers: Set<Int>,
 private fun InspectedCard(h: TableHost, duels: Duels, game: DuelGame, viewers: Set<Int>, uid: Int, room: Dp?) {
     val s = game.state
     val inst = s.cards.getValue(uid)
-    val sees = viewers.any { DuelSight.sees(s, uid, it) }
+    val sees = readBy(s, uid, viewers, duels.strip)
     val card = if (sees && !(inst.token && inst.code == 0)) h.cards.byId(CardId(inst.code)) else null
     // The words are measured first; the art takes what height they leave (1.0.87, kai: "the card art should
     // grow to fill leftover space") — never narrower than [INSPECTOR_ART] unless the column is, never wider

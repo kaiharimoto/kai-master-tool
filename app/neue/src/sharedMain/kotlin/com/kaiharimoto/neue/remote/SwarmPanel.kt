@@ -57,6 +57,7 @@ internal fun SwarmSection(f: SwarmFeed, busy: Boolean, send: (RemoteMessage, Str
 private fun Now(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
     Words("${c.name}: ${c.state}", medium = true)
     Words("${c.running} running · ${c.queued} queued · ${c.waiting} drafts waiting for the advisor · ${c.held} held for you")
+    if (c.review.isNotBlank()) Words(c.review)
     if (c.spend.isNotBlank()) Words(c.spend)
     Words(c.counts.entries.joinToString(" · ") { "${it.value} ${it.key}" })
     FlowRow(Modifier.flushStart()) {

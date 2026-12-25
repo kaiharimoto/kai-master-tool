@@ -530,6 +530,13 @@ pub fn card_filter(input: &Value) -> Value {
             let sort = entry(CardSort::ENTRIES, CardSort::name, text(input, "sort"));
             json!({ "ids": ids(&sort.apply(cards, flag(input, "reverse"))) })
         }
+        "ofType" => {
+            let of = |c: &Card| {
+                let f = CardFilter::of_type(c, Format::Ocg);
+                json!([c.id.0, f.races.join(", "), f.properties.join(", "), f.format.name()])
+            };
+            json!({ "types": main.iter().map(of).collect::<Vec<_>>() })
+        }
         "dates" => {
             let o = field(input, "filter");
             let named = Named::of(o);
@@ -653,10 +660,23 @@ pub fn card_likeness(input: &Value) -> Value {
             json!({
                 "kinds": p.kinds.iter().map(|k| k.name()).collect::<Vec<_>>(), "category": p.category.name(),
                 "form": p.form, "level": p.level, "attribute": p.attribute, "race": p.race, "archetype": p.archetype,
-                "shingles": p.shingles.len(), "name": p.name,
+                "shingles": p.shingles.len(), "name": p.name, "quoted": p.quoted,
             })
         }
         "score" => json!({ "score": bits(likeness(card_in(&main, int(input, "a")), card_in(&main, int(input, "b")))) }),
+        "named" => {
+            let archetype = Some(text(input, "archetype").to_string());
+            let one =
+                Card { type_name: "Effect Monster".into(), frame_type: "effect".into(), archetype, ..Card::default() };
+            let words = text(input, "text").to_string();
+            let other = Card {
+                type_name: "Spell Card".into(),
+                frame_type: "spell".into(),
+                description: words,
+                ..Card::default()
+            };
+            json!({ "score": bits(likeness(&one, &other)), "back": bits(likeness(&other, &one)) })
+        }
         "scoreSweep" => {
             // Each card's profile once: a profile is a value of its card alone.
             let profiles: Vec<_> = main.iter().map(card_likeness::profile).collect();

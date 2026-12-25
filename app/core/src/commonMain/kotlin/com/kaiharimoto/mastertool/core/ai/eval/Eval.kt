@@ -211,8 +211,11 @@ object EvalLog {
 
     fun path(connection: String): String = "evals/${AiMemory.safeId(connection)}.json"
 
-    fun read(text: String?): List<EvalRun> =
-        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(serializer, text) }.getOrDefault(emptyList())
+    fun read(text: String?): List<EvalRun> = readOrNull(text).orEmpty()
+
+    /** [read], telling a file that does not read (null) from an empty one: for whoever writes it back. */
+    fun readOrNull(text: String?): List<EvalRun>? =
+        if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(serializer, text) }.getOrNull()
 
     fun write(runs: List<EvalRun>): String = json.encodeToString(serializer, runs.sortedBy { it.at }.takeLast(KEEP))
 

@@ -26,6 +26,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
   `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.
 - **`beside.sh <ref> <kotlin dir> <rust dir> <Name:name>...`**: a Kotlin file and its port, without comments, to read together.
+- **`unnamed.py`**: every function, member and value of the Kotlin app that no Rust file names, but those
+  [the list](../../docs/rust/start/unnamed.txt) says the reason of. It fails for one the list lacks, and for a line whose name Rust
+  has by now. `--count` says how many, `--all <part>` prints them with their reasons.
 - **`manifest-union.py`**: `fixtures/parity/manifest.json` in conflict during a merge: the lanes of both sides. Then Kotlin
   writes the answers again.
 

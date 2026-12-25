@@ -1,12 +1,12 @@
 package com.kaiharimoto.neue.prep
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.mastertool.core.prep.DrillStat
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.PrepProfile
@@ -61,7 +61,7 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
         saveJob?.cancel()
         saveJob = scope.launch {
             if (typing) delay(TYPING_MS)
-            write(next)
+            KeepTrying.written("events and games") { if (pending === next) write(next) }
         }
     }
 
@@ -72,8 +72,8 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     /** The last change written now: the window closing. That write, for whoever waits on it. */
     fun flush(): Job? {
+        // The job that waits, or tries again, goes on: with this one written it finds nothing left to do.
         val last = pending ?: return null
-        saveJob?.cancel()
         return flushScope.launch { write(last) }
     }
 
@@ -87,7 +87,7 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     fun newId(prefix: String): String = "$prefix-${deps.now().toString(36)}-${(0..0xffff).random().toString(36)}"
 
-    fun today(): String = IsoDate.of(Math.floorDiv(deps.now(), 86_400_000L))
+    fun today(): String = deps.day()
 
     fun putEvent(event: PrepEvent, activate: Boolean = true, typing: Boolean = false) =
         commit(doc.put(event).let { if (activate) it.copy(active = event.id) else it }, typing)

@@ -73,9 +73,17 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     if let Some((at, size)) = l.log.as_ref().map(boxed) {
         out.push((at, log::rail(v, viewer, size, covered(at.1 + size.1))));
     }
+    waited_for(v, height, &mut out);
+    // Over all of these: what the table waits on is read again once the drawer is closed, and never lies over its Close.
     if let Some(drawer) = v.duels.drawer.filter(|_| l.drawers) {
         out.push(((0, 0), drawn_out(v, viewer, (width, height), drawer)));
     }
+    out
+}
+
+/// What the table waits on, over its top edge.
+fn waited_for(v: &View<'_>, height: i32, out: &mut Vec<((i32, i32), Node)>) {
+    let (kit, l) = (v.kit, v.layout());
     let at = (kit.px(l.field.left), kit.px(rails::BAND_TOP));
     let across = kit.px(l.phases.right() - l.field.left);
     // What a networked table waits on, over its top edge: never a row that pushes the cards down. The other seat's ask
@@ -85,7 +93,7 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     }
     // A replay neither asks nor ends.
     if v.duels.replay.is_some() {
-        return out;
+        return;
     }
     if !v.duels.spectating() {
         out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
@@ -93,7 +101,6 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     if let Some(end) = duel_results::ending(v.state()) {
         out.push((at, rails::over_bar(kit, v.duels, v.state(), end, (across, height))));
     }
-    out
 }
 
 fn card(v: &View<'_>, width: i32, height: i32) -> Node {

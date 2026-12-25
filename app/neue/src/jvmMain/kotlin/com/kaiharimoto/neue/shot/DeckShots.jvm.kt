@@ -93,7 +93,7 @@ actual class DeckShots actual constructor(
 
     private suspend fun ask(name: String): File? {
         val file = SystemDialogs.save("Save a picture of the deck", name) ?: return null
-        return if (file.name.endsWith(".png", ignoreCase = true)) file else File(file.parentFile, file.name + ".png")
+        return SystemDialogs.ofKind(file, "png")
     }
 
     /** Every picture, the original where it can be had and the small render where it cannot, eight at a time. */

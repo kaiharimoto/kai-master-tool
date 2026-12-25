@@ -262,6 +262,17 @@ class ShortcutWindowTest {
         assertTrue(l[DuelSpot.Chain] != null)
     }
 
+    /** A card's menu never lies over the card, or a double-tap would press a line of it. */
+    @Test
+    fun aCardsMenuIsNeverOverIt() {
+        for ((w, h) in listOf(360f to 640f, 800f to 320f, 1400f to 900f)) for (x in 0..(w.toInt() - 52) step 26) for (y in 0..(h.toInt() - 76) step 20) for (tall in listOf(120f, 640f)) for (hand in listOf(false, true)) {
+            val card = Slot(x.toFloat(), y.toFloat(), 52f, 76f)
+            val menu = ShortcutWindow.menu(w, h, card, 168f, tall, hand)
+            assertTrue(menu.left >= 0f && menu.top >= 0f && menu.right <= w + .01f && menu.bottom <= h + .01f, "$card $menu")
+            if (maxOf(card.top, h - card.bottom) >= 106f) assertEquals(0f, ShortcutWindow.overlap(card, menu), "$card $menu")
+        }
+    }
+
     // ---- keys -----------------------------------------------------------------------------------------------------
 
     private val choosing = DeskContext(onBuilder = false, onDuel = true, choosing = true)

@@ -41,7 +41,12 @@ fn answer(input: &Value) -> Value {
     match text(input, "op") {
         "stored" => {
             let all = predictions::read(maybe(input, "text"));
-            json!([written(&all), predictions::write(&all), all.iter().map(Prediction::open).collect::<Vec<_>>()])
+            json!([
+                written(&all),
+                predictions::write(&all),
+                all.iter().map(Prediction::open).collect::<Vec<_>>(),
+                predictions::read_or_none(maybe(input, "text")).is_some()
+            ])
         }
         "settle" => {
             let duels: Vec<DuelResult> = read(input, "duels");

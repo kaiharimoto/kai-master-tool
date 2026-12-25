@@ -101,15 +101,25 @@ impl Saves {
     }
 
     /// The name a file is written under where the person chose `chosen` for one offered as `offered`: a picture and a
-    /// document keep their kind where it was left out (`DeckShots.ask`, `deliverFile`).
-    pub fn named(self, offered: &str, chosen: &str) -> String {
+    /// document keep their kind where it was left out (`DeckShots.ask`, `deliverFile`). The dialog asked about the name as it was
+    /// typed, so one completed here never falls on a file that is there: it takes a number (B88). `taken` says which are.
+    pub fn named(self, offered: &str, chosen: &str, taken: impl Fn(&str) -> bool) -> String {
         let kind = match self {
             Saves::Deck => return chosen.to_string(),
             Saves::Picture(_) => "png",
             Saves::Document => offered.rsplit_once('.').map_or("", |(_, kind)| kind),
         };
         let has = chosen.rsplit_once('.').is_some_and(|(_, own)| own.eq_ignore_ascii_case(kind));
-        if has || kind.is_empty() { chosen.to_string() } else { format!("{chosen}.{kind}") }
+        if has || kind.is_empty() {
+            return chosen.to_string();
+        }
+        let mut name = format!("{chosen}.{kind}");
+        let mut n = 2;
+        while taken(&name) {
+            name = format!("{chosen} ({n}).{kind}");
+            n += 1;
+        }
+        name
     }
 }
 

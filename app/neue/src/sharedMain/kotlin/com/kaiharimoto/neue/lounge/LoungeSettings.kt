@@ -41,10 +41,10 @@ fun LoungeSection(lounge: LoungeCenter, row: @Composable (label: String, help: S
         toggle,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Toggle(lounge.open, { toggle() }, name = "The Lounge")
+            Toggle(lounge.open && !lounge.closing, { toggle() }, name = "The Lounge", enabled = !lounge.closing, reason = "The Lounge is closing")
             // What is wrong in Medium, the state quiet (NEUE-UI §6.5): words, never a colour.
             Words(
-                lounge.problem ?: if (lounge.open) "Open on this computer at http://localhost:${prefs.port}" else "Closed",
+                lounge.problem ?: if (lounge.closing) "Closing…" else if (lounge.open) "Open on this computer at http://localhost:${prefs.port}" else "Closed",
                 medium = lounge.problem != null,
                 quiet = lounge.problem == null,
             )

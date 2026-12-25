@@ -80,4 +80,26 @@ class GoalCountTest {
         // An empty goal is certain, and says nothing.
         assertEquals(GoalCount.Odds(1.0, 1.0), GoalCount.odds(HandGoal("q", ""), main, groups, name))
     }
+
+    /** A question about a card is not lost with the card's last copy (B601), and a word that names nothing is still refused. */
+    @Test
+    fun aCardTheDeckLostCountsAsNoughtCopiesAndIsNamed() {
+        val left = main.filter { it != imperm }
+        val known: (String) -> Boolean = { n -> names.values.any { it.equals(n, ignoreCase = true) } }
+        val both = HandGoal("q", "Either", condition = "\"infinite impermanence\">=1 | Starter>=1")
+        val starter1 = GoalCount.odds(HandGoal("q", "One", condition = "Starter>=1"), left, groups, name)
+        val o = GoalCount.odds(both, left, groups, name, known = known)
+        close(starter1.first, o.first)
+        close(starter1.second, o.second)
+        assertEquals(listOf("infinite impermanence"), GoalCount.absent(both, left, groups, name, known))
+        assertEquals(emptyList(), GoalCount.absent(both, main, groups, name, known))
+        assertNull(GoalCount.problem(both, left, groups, name, known = known))
+        assertNotNull(GoalCount.problem(both, left, groups, name), "asked without the pool it is as it was")
+        assertNotNull(GoalCount.problem(both.copy(condition = "Infinite Impermanance>=1"), left, groups, name, known = known))
+        // The last copy cut, beside the deck that still has it.
+        val one = left + imperm
+        val steps = GoalCount.steps(HandGoal("q", "It", condition = "Infinite Impermanence>=1"), one, imperm, groups, name, known)
+        assertEquals(0.0, steps.less!!.first)
+        assertTrue(steps.now.first > 0.0)
+    }
 }

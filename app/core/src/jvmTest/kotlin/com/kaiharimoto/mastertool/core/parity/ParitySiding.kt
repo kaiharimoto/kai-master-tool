@@ -408,6 +408,11 @@ internal object ParitySiding {
             add(ParityCase("odds, $what", question("odds", deck, stated), buildJsonArray { stated.forEach { g -> add(tried { said(GoalCount.odds(g, deck, groups, name, finds)) }) } }))
             add(ParityCase("why not, $what", question("problem", deck, stated), buildJsonArray { stated.forEach { g -> add(GoalCount.problem(g, deck, groups, name)?.let { thrown(IllegalStateException(it)) } ?: JsonNull) } }))
         }
+        // Every card with a name could stand in the deck: one it has none of counts as nought copies, and is named (B601).
+        val known: (String) -> Boolean = { n -> names.values.any { it.equals(n, ignoreCase = true) } }
+        for ((what, deck) in decks) add(ParityCase("the pool known, $what", question("known", deck, stated), buildJsonArray {
+            stated.forEach { g -> add(tried { said(GoalCount.odds(g, deck, groups, name, finds, known)) }); add(strings(GoalCount.absent(g, deck, groups, name, known))) }
+        }))
         val stepped = listOf(1, 2, 4, 5, 7, 99)
         val few = asks.map { HandGoal("g", "", asks = it.toMap()) } + listOf("Lamps>=1 & Bells>=1", "Tin Cart>=1", "A Brick=0", "Nobody=1").map { HandGoal("g", "", condition = it) }
         for ((what, deck) in decks.filter { it.first != "sixty" }) add(ParityCase("one copy either way, $what", question("steps", deck, few) { put("cards", ints(stepped)) }, buildJsonArray {

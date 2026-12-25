@@ -342,6 +342,9 @@ fn now(pen: &Pen<'_>, c: &CampaignCard, f: &SwarmFeed) -> Vec<Node> {
             c.running, c.queued, c.waiting, c.held
         )),
     ];
+    if !kotlin::is_blank(&c.review) {
+        parts.push(pen.words(&c.review));
+    }
     if !kotlin::is_blank(&c.spend) {
         parts.push(pen.words(&c.spend));
     }
