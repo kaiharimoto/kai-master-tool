@@ -1613,6 +1613,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: UNREACHABLE,
+        from: "Some(400 | 401 | 403)",
+        to: "Some(400..)",
+        what: "a key called wrong by a service that is down",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
+        from: "Some(400 | 401 | 403)",
+        to: "Some(401 | 403)",
+        what: "Google's word for a wrong key taken for a service out of reach",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
         from: "    for _ in 0..6 {",
         to: "    for _ in 0..5 {",
         what: "five causes read, not six",
