@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.data.holdsNothing
 import kotlinx.coroutines.delay
 
 /**
@@ -25,6 +26,9 @@ interface DuelStore {
 
     /** The files directly in [folder] whose names end with [suffix]. */
     suspend fun list(folder: String, suffix: String): List<StoredFile>
+
+    /** [path], which does not read, moved whole to where such files are kept; false where it is still there. */
+    suspend fun setAside(path: String): Boolean = false
 }
 
 /**
@@ -55,7 +59,7 @@ suspend fun <T : Any> DuelStore.held(path: String, decode: (String) -> T?): OnDi
     // not ambient: three tries of a file another program holds, and it is over; it draws nothing
     repeat(HELD_TRIES) { again ->
         val text = read(path)
-        if (text != null) return decode(text)?.let { OnDisk.Is(it) } ?: OnDisk.Unread
+        if (text != null) return if (holdsNothing(text)) OnDisk.None else decode(text)?.let { OnDisk.Is(it) } ?: OnDisk.Unread
         if (!exists(path)) return OnDisk.None
         if (again < HELD_TRIES - 1) delay(HELD_MS)
     }

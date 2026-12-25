@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.data.holdsNothing
 import java.io.File
 
 /**
@@ -11,7 +12,7 @@ object FileToChange {
     private const val TRY_AGAIN_MS = 40L
 
     /**
-     * [f] as [decode] makes it; null when it is not there. [UnreadableFile], which names it [name], when it is there and cannot be
+     * [f] as [decode] makes it; null when it is not there, or is an empty one. [UnreadableFile], which names it [name], when it is there and cannot be
      * read, asked a few times since another program may hold it for a moment (Windows, a cloud's folder), or when [decode] makes
      * nothing of it. On the frame thread [tries] is 1, since it waits between them.
      */
@@ -19,7 +20,7 @@ object FileToChange {
         for (again in 1..tries) {
             if (!f.exists()) return null
             val text = runCatching { f.readText() }.getOrNull()
-            if (text != null) return decode(text) ?: throw UnreadableFile(name, again = false)
+            if (text != null) return if (holdsNothing(text)) null else decode(text) ?: throw UnreadableFile(name, again = false)
             if (again < tries) Thread.sleep(TRY_AGAIN_MS)
         }
         throw UnreadableFile(name)

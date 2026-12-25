@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -27,6 +28,8 @@ class FileDuelStore(val dir: File) : DuelStore {
     }
 
     override suspend fun delete(path: String) = withContext(Dispatchers.IO) { file(path).delete(); Unit }
+
+    override suspend fun setAside(path: String): Boolean = withContext(Dispatchers.IO) { UnreadDocuments.setAside(file(path)) }
 
     override suspend fun list(folder: String, suffix: String): List<StoredFile> = withContext(Dispatchers.IO) {
         file(folder).listFiles { f -> f.name.endsWith(suffix) }.orEmpty().mapNotNull { f ->

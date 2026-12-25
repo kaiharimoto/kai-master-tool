@@ -43,6 +43,22 @@ object UnreadDocuments : Unread {
         return kept
     }
 
+    /**
+     * [file], which does not read, moved here byte for byte: whether it was, and is kept whole. It is no document of the library's: its
+     * name ends as none of [names] does, so sync goes on as it was.
+     */
+    fun setAside(file: File): Boolean = runCatching {
+        val bytes = file.readBytes()
+        val kept = File(folder(), "duel-${Sha256.hex(bytes).take(12)}.txt")
+        if (!kept.isFile || !kept.readBytes().contentEquals(bytes)) {
+            folder().mkdirs()
+            val half = File(folder(), ".${kept.name}.tmp")
+            half.writeBytes(bytes)
+            java.nio.file.Files.move(half.toPath(), kept.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+        kept.readBytes().contentEquals(bytes) && file.delete()
+    }.getOrDefault(false)
+
     /** Every one ever kept and still there, by its file's name. */
     fun names(): List<String> = folder().listFiles { f -> f.isFile && f.extension == "json" }.orEmpty().map { it.name }.sorted()
 
