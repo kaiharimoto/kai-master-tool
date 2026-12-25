@@ -1145,3 +1145,8 @@ decisions are at the top of each section, each with its date (UTC).
   each Rust device writes its version into its own list in the store, and a list without one is a Kotlin app's. The second before the first feature that adds a
   field to the settings, webs, Prep or decks: a field that comes back missing keeps this device's value. 32-bit phones and Macs before 11 stay on Kotlin for good,
   so waiting for the last device would be waiting for ever. Both in Rust alone, and neither touches the sync release.
+- **Where Kotlin's window opens (B569) is not in the sync release** (25 December, 16:00 UTC). Its whole mend makes the main window later and otherwise on three
+  systems and was tried on one, and half of it loses the place a window was left at on a small screen. The Rust app has its own already. Settings changed before
+  they are read (B573) are in it, if their reader says yes: they could write a new app's settings over the person's.
+- **Kotlin's tests stand aside once the switch is made** (25 December, 15:55 UTC). `build-app` holds the kept answers to Kotlin, so the first feature after the
+  switch would turn a Kotlin release made in need red. Where `fixtures/SWITCHED` is there those tests say so and pass. The change is in before the switch.
