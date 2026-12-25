@@ -745,25 +745,31 @@ impl Shell {
             .or_else(|| page.typing_over())
             .filter(|_| app.builder.form.touch() && !app.covered())
             .map(str::to_string);
-        let field = typing.as_ref().and_then(|name| drawn.placed.whole(name));
-        // The boxes whose rows it is one of, however far they are scrolled.
-        let holds = |list: &str| {
-            let (Some(field), Some(r), Some((at, most))) = (field, drawn.placed.whole(list), drawn.placed.scroll(list))
-            else {
-                return false;
-            };
-            let (top, foot) = (r[1] - at as f32, r[3] + (most - at) as f32);
-            field[0] >= r[0] && field[2] <= r[2] && field[1] >= top && field[3] <= foot
-        };
-        let lists = drawn.placed.targets("scroll:").into_iter();
-        let lists: Vec<_> = lists.filter(|(list, _)| !pointer::flat(list) && holds(list)).collect();
-        let sizes = lists.iter().map(|(_, r)| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32)).collect();
+        // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.
+        let round = typing.as_ref().and_then(|name| drawn.placed.standing("scroll:", name)).unwrap_or_default();
+        let lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
+        let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
+        let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
         let now = typing.map(|name| Followed { name, ime: app.ime, sizes });
         if now == self.followed {
             return false;
         }
-        self.followed.clone_from(&now);
-        now.is_some_and(|now| lists.iter().any(|(list, _)| bring(app, drawn, list, &now.name)))
+        self.followed = now;
+        // From the inside out: what a box moves the field by, the ones round it need not.
+        let (mut up, mut moved) = (0.0, false);
+        for (list, seen, field) in lists.iter().rev() {
+            let Some((_, most)) = drawn.placed.scroll(list) else { continue };
+            let (top, foot, was) = (field[1] - up, field[3] - up, app.scrolled(list));
+            let by = match () {
+                () if top < seen[1] => top - seen[1],
+                () if foot > seen[3] => (foot - seen[3]).min(top - seen[1]),
+                () => continue,
+            };
+            app.scrolls.insert(list.clone(), (was as f32 + by).clamp(0.0, most.max(0) as f32));
+            let by = app.scrolled(list) - was;
+            (up, moved) = (up + by as f32, moved || by != 0);
+        }
+        moved
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
