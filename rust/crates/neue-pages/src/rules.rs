@@ -122,8 +122,12 @@ impl BuilderState {
 
     /// What `card` wears by the pool's own list of the format played, and nothing else in force (`NeueCard(format = …)`).
     pub(crate) fn listed(&self, card: &Card) -> Option<Corner> {
-        let rules = DeckRules { format: self.format, ..DeckRules::default() };
-        self.corner(&CardMarks { rules, failures: CardFailures::default() }, card, None)
+        self.list_worn().corner(card)
+    }
+
+    /// That list, for what is drawn away from the builder.
+    pub(crate) fn list_worn(&self) -> ListWorn {
+        ListWorn { format: self.format, limit_marks: self.checks.limit_marks }
     }
 
     /// What `card` wears where nothing is said of the rules (`NeueCard` with neither a format nor a list): the TCG's list.
@@ -143,6 +147,22 @@ impl BuilderState {
     /// What `card` wears by `marks`, in `section` of the deck or anywhere else.
     pub(crate) fn corner(&self, marks: &CardMarks, card: &Card, section: Option<DeckSection>) -> Option<Corner> {
         Corner::of(marks.of(card, section, self.checks.limit_marks))
+    }
+}
+
+/// The pool's own list of a format as a card wears it, with nothing else in force.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ListWorn {
+    format: Format,
+    /// Whether Limited and Semi-Limited cards wear their number too.
+    limit_marks: bool,
+}
+
+impl ListWorn {
+    /// What `card` wears by it.
+    pub(crate) fn corner(self, card: &Card) -> Option<Corner> {
+        let rules = DeckRules { format: self.format, ..DeckRules::default() };
+        Corner::of(CardMarks { rules, failures: CardFailures::default() }.of(card, None, self.limit_marks))
     }
 }
 

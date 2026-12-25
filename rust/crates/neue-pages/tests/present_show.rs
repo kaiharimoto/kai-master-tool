@@ -6,7 +6,9 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::model::card::{BanStatus, Card};
 use neue_core::present::present_model::{Anim, Element, Para, RunStyle, Slide, Transition};
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
@@ -652,6 +654,23 @@ fn the_whole_deck_comes_out_over_the_slide_and_a_card_of_it_goes_to_its_slide() 
     window.key("d");
     window.key("right");
     assert_eq!((playing(&window).overview, at(&window).0), (false, to), "a move only puts it back");
+}
+
+#[test]
+fn a_forbidden_card_of_a_slide_says_so_in_its_corner() {
+    let drawn = |status: BanStatus| {
+        let mut window = decked();
+        let state = &mut window.hands.app.builder;
+        let cards = state.cards.cards().iter().map(|card| Card { tcg_ban_status: status, ..card.clone() });
+        state.renew_pool(CardIndex::build(cards.collect()));
+        window.key("d");
+        window.hands.wait(2_000);
+        window.settled();
+        window.picture()
+    };
+    let free = drawn(BanStatus::Unlimited);
+    assert_eq!(free, drawn(BanStatus::Unlimited), "the same twice");
+    assert_ne!(free, drawn(BanStatus::Forbidden));
 }
 
 #[test]
