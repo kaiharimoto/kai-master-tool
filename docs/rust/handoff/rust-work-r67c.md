@@ -292,3 +292,23 @@ ones took the place of. A setting, `reviewHistory` (20; 0 to 100), which syncs a
 
 **The kept answers with no Kotlin**: they can be changed, by the page alone, but for one thing. A question written into a lane's file by hand
 makes the whole run refuse at its start, since the manifest no longer fits; `--write --lane` of that lane first puts it right.
+
+## What this build writes, read by an older one (25 December)
+
+- **`cargo xtask older <tag or commit>`** (`xtask/src/older.rs`, `older_kinds.rs`) makes every stored document with every field set to
+  something, every kind and every choice in it somewhere, has the older build read and write each, and says what is refused, lost, changed or
+  dropped. A dropped key alone passes: that is a field the older app does not have. The other three fail.
+- **Who answers.** The older commit's Rust app, when it has this command, and its Kotlin app, given `OlderReadsTest` when it has none; both when
+  both are there. No tag has a Rust app that can be asked yet: the first release with this commit in it is the first.
+- **What it says today of v1.5.12**: 95 kinds, 759 documents; nothing refused, lost or changed. It drops two keys: a review's `print`
+  (`duel/coach`) and a campaign's `review` in what the desk sends a phone. Three kinds could not be asked (`ended-*.jsonl`, `clearing.json`,
+  `companion/match.json`): Kotlin's core has no reader of theirs.
+- **It notices.** Three newer things planted here and this commit asked: a new speaker in a conversation was refused by both apps, a new
+  way for a window to stand was lost by both, a new field was dropped by both.
+- **The samples come from the types** (`neue_core::kotlinx::samples`), so a new field is asked about with no line of its own. Where the reader
+  takes a made-up word away, `every_field_is_set_to_something` fails and names the field: it gets a line in `HELD`, or in `UNSET` with why.
+- **What it does not do.** It asks what the documents hold, not what two devices make of them in sync. A file that neither `neue_store::files`
+  nor `older_kinds.rs` names is not asked. The fourteen cases r62-book and reviewer C wrote of were in no note I could find: this is
+  every kind instead. It needs about a gigabyte for a Kotlin tree, more for a Rust one, under `target/older`; nothing takes them away.
+- **For r713**: `start/areas/storage.md` could name the command beside `kept`, and the release could run it on the tag before.
+- **The refusal of a lane changed by hand** names the command that writes it.
