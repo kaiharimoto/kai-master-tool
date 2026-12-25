@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -139,5 +141,20 @@ class ClaimBoardTest {
         board.release("b")
         assertNull(board.take("b", listOf(world), wait = false))
         assertEquals("world:w1/lib/a.js is being written by b", board.take("a", listOf(file), wait = false))
+    }
+
+    /** One file of a World has one writer, however it was spelt (B405), and is claimed by the path it is written at. */
+    @Test
+    fun aFileOfAWorldSpeltAnotherWayIsTheSameFile() = runTest {
+        for (spelt in listOf("w1/./lib/a.js", "w1/lib//a.js", "w1/lib\\a.js")) assertEquals("world:w1/lib/a.js", Claim.parse("write world:$spelt")?.resource, spelt)
+        for (unsafe in listOf("w1/", "w1/../a.js", "w1/a/../b.js", "w1/.hidden")) assertNull(Claim.parse("write world:$unsafe"), unsafe)
+        val board = ClaimBoard()
+        assertNull(board.take("a", listOf(Claim.parse("write world:w1/lib/a.js")!!), wait = false))
+        assertEquals("world:w1/lib/A.js is being written by a", board.take("b", listOf(Claim.parse("write world:w1/./lib/A.js")!!), wait = false))
+        assertTrue(!Claim.covers("deck:D", "deck:d"))
+        val asked = ClaimScope.needed("world_write", buildJsonObject { put("path", "./lib//a.js") }, null, null, "w1")
+        assertEquals(listOf("world:w1/lib/a.js"), asked)
+        assertNull(ClaimScope.writeRefusal("world_write", asked, listOf(Claim("world:w1/lib/a.js", true))))
+        assertNull(ClaimScope.needed("world_write", buildJsonObject { put("path", "../a.js") }, null, null, "w1"))
     }
 }

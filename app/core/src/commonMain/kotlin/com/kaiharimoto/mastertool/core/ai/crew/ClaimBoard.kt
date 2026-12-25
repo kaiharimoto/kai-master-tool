@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.world.WorldPaths
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -21,15 +22,30 @@ data class Claim(val resource: String, val write: Boolean = false) {
         private val KINDS = setOf("deck", "playbook", "guide", "notes", "brain", "web", "world", "effects")
         private val WHOLE = setOf("prefs", "ui")
 
-        /** Whether [whole] is [part], or a thing it is inside of: a World and a file of it (B405). */
-        fun covers(whole: String, part: String): Boolean = whole == part || part.startsWith("$whole/")
+        /**
+         * Whether [whole] is [part], or a thing it is inside of: a World and a file of it (B405). A World's paths go without case,
+         * as they do on Windows and mostly on a Mac: `A.js` and `a.js` are one file there.
+         */
+        fun covers(whole: String, part: String): Boolean {
+            val (a, b) = if (whole.startsWith("world:") && part.startsWith("world:")) small(whole) to small(part) else whole to part
+            return a == b || b.startsWith("$a/")
+        }
+
+        private fun small(words: String) = buildString { for (c in words) append(if (c in 'A'..'Z') c + 32 else c) }
 
         /** Whether [resource] names a thing a claim can hold. */
-        fun valid(resource: String): Boolean {
-            if (resource in WHOLE) return true
+        fun valid(resource: String): Boolean = named(resource) != null
+
+        /** A file of the World [id] as a resource: by the path it is written at, however it was spelt (B405); null for one that is not safe. */
+        fun file(id: String, path: String): String? = WorldPaths.safe(path)?.let { "world:$id/$it" }
+
+        /** [resource] in its one spelling, or null when it names nothing a claim can hold. */
+        private fun named(resource: String): String? {
+            if (resource in WHOLE) return resource
             val kind = resource.substringBefore(':', "")
             val rest = resource.substringAfter(':', "")
-            return kind in KINDS && rest.isNotBlank() && rest.none { it.isWhitespace() }
+            if (kind !in KINDS || rest.isBlank() || rest.any { it.isWhitespace() }) return null
+            return if (kind == "world" && '/' in rest) file(rest.substringBefore('/'), rest.substringAfter('/')) else resource
         }
 
         /** "write playbook:d1" or "playbook:d1" (a read); null when it names no resource. */
@@ -37,7 +53,7 @@ data class Claim(val resource: String, val write: Boolean = false) {
             val w = word.trim()
             val write = w.startsWith("write ")
             val r = w.removePrefix("write ").removePrefix("read ").trim()
-            return if (valid(r)) Claim(r, write) else null
+            return named(r)?.let { Claim(it, write) }
         }
     }
 }

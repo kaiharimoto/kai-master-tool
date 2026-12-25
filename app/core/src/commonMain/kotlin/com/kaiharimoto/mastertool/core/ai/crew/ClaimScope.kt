@@ -82,7 +82,7 @@ object ClaimScope {
                 else -> null
             }
             "set_setting" -> listOf("prefs")
-            "world_write" -> world?.let { w -> listOf("world:$w/" + ToolArgs.string(input, "path").orEmpty().trim().trimStart('/')) }
+            "world_write" -> world?.let { w -> Claim.file(w, ToolArgs.string(input, "path").orEmpty()) }?.let(::listOf)
             "world_new", "world_run", "world_tool", "world_show" -> on("world", world)
             else -> when (ScopeTargets.of(name, input, openDeck, webInView)?.singleOrNull()?.substringBefore(':')) {
                 "deck" -> on("deck", deck)

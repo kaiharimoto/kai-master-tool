@@ -213,4 +213,16 @@ class SchedulesTest {
             assertEquals(now to now, merged.lastRun to merged.createdAt)
         }
     }
+
+    /** A clock that stands far behind for a while, until the network sets it, moves no schedule (B418): only an hour of it does. */
+    @Test
+    fun aClockBehindForAMomentStartsNothing() {
+        val mine = s("a", last = 1_000 * hour)
+        var ahead = emptyMap<String, Int>()
+        repeat(Schedules.AHEAD_TICKS - 1) { ahead = Schedules.ahead(listOf(mine), 10 * hour + it, "me", ahead) }
+        assertEquals(mapOf("a" to 59), ahead, "one tick short")
+        assertEquals(emptyMap(), Schedules.ahead(listOf(mine), 1_000 * hour, "me", ahead), "the clock is right again: from nothing")
+        assertEquals(mapOf("a" to 60), Schedules.ahead(listOf(mine), 10 * hour, "me", ahead))
+        assertEquals(emptyMap(), Schedules.ahead(listOf(mine), 10 * hour, "another", ahead), "never another desk's")
+    }
 }
