@@ -21,7 +21,8 @@ import android.util.Log;
  */
 public final class DeskFollow extends Service {
     private static final String LOG = "NeueRemote";
-    private static final String CHANNEL_FOLLOWING = "at-work";
+    /** Kotlin's {@code CHANNEL_WORKING}, so that somebody who turned it off has it off still. */
+    private static final String CHANNEL_FOLLOWING = "ai-working";
     private static final String CHANNEL_REMOTE = "remote";
     private static final int FOLLOWING = 7301;
     private static final int REMOTE = 7400;
