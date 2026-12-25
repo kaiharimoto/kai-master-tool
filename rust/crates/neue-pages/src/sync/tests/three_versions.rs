@@ -10,16 +10,16 @@ use neue_core::sync::sync_engine::SyncEngine;
 
 use super::*;
 
-const SETTINGS: &str = "prefs/neue.json";
-const PREP: &str = "prefs/prep.json";
-const WEB: &str = "webs/w.json";
+pub(super) const SETTINGS: &str = "prefs/neue.json";
+pub(super) const PREP: &str = "prefs/prep.json";
+pub(super) const WEB: &str = "webs/w.json";
 
-struct Old {
-    files: RefCell<HashMap<String, (String, i64)>>,
-    state: RefCell<SyncState>,
-    lists: RefCell<Vec<i64>>,
+pub(super) struct Old {
+    pub files: RefCell<HashMap<String, (String, i64)>>,
+    pub state: RefCell<SyncState>,
+    pub lists: RefCell<Vec<i64>>,
     /// It knows less than this app; else it knows more, and keeps everything.
-    less: bool,
+    pub less: bool,
 }
 
 fn less(o: &Object, key: &str) -> Object {
@@ -30,12 +30,12 @@ fn less(o: &Object, key: &str) -> Object {
     out
 }
 
-fn read(text: &str) -> Object {
+pub(super) fn read(text: &str) -> Object {
     parse_strict(text).expect("json").as_object().expect("a document").clone()
 }
 
 /// What the older app knows of a document.
-fn known(path: &str, text: &str) -> String {
+pub(super) fn known(path: &str, text: &str) -> String {
     let mut o = read(text);
     match path {
         SETTINGS => {
@@ -83,14 +83,14 @@ impl SyncLocal for Old {
 }
 
 impl Old {
-    fn sync(&self, place: &dyn SyncStore) {
+    pub fn sync(&self, place: &dyn SyncStore) {
         let clock = now;
         let engine = SyncEngine { store: place, local: self, device: "old", device_name: "Old", clock: &clock };
         let (next, _) = engine.run(&self.state.borrow(), None).expect("a sync");
         self.state.replace(next);
         self.lists.borrow_mut().clear();
     }
-    fn edit(&self, path: &str, key: &str, value: &str) {
+    pub fn edit(&self, path: &str, key: &str, value: &str) {
         let mut files = self.files.borrow_mut();
         let (text, at) = files.get_mut(path).expect("there");
         let mut o = read(text);

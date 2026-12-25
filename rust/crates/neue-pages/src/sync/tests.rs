@@ -5,6 +5,7 @@
 mod fortnight;
 mod gone;
 mod over_the_switch;
+mod stripped;
 mod three_versions;
 
 use std::cell::{Cell, RefCell};
