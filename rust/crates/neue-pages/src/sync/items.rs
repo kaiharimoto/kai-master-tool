@@ -209,7 +209,10 @@ impl<'a> Items<'a> {
         meta: &std::fs::Metadata,
     ) -> Result<Option<LocalItem>, SyncError> {
         if !seen.open(path, meta) {
-            let bytes = seen::read(&self.root, at)?;
+            let name = at.rsplit('/').next().unwrap_or(at);
+            let unread =
+                |_| SyncError::Said(format!("A conversation on this device could not be read: {name}. Sync again."));
+            let bytes = seen::read(&self.root, at).map_err(unread)?;
             if is_seat_text(&String::from_utf8_lossy(&bytes)) {
                 return Ok(None);
             }

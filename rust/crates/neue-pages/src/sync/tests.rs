@@ -1643,7 +1643,8 @@ fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
     let items = Items::new(&pair.desk, root, "1", Rc::new(now)).expect("read");
     let mut seen = seen::SeenTimes::read(root, Rc::new(now));
     root.remove_file(AT).expect("away for a moment");
-    assert!(items.conversation(&mut seen, AT, AT, &meta).is_err());
+    let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
+    assert_eq!(said, "A conversation on this device could not be read: one.json. Sync again.");
     assert!(!seen.open(AT, &meta), "nothing is remembered of it");
     pair.desk.write(AT, seat);
     let meta = listed(root, AT);
