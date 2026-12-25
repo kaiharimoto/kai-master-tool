@@ -200,3 +200,13 @@ ports of `store-rows`. What came after is being checked whole.
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
 - PowerShell can be had here to read a script before Windows does: `apt-get install dotnet-sdk-8.0`, then `dotnet tool install powershell --version 7.4.6`.
+
+## The words of the releases (25 December)
+
+- **`rust/packaging/notes/0.4.0.md`** gone through at `a39433d82`: its Linux commands run as they stand on a made-up folder, its Windows ones are the
+  switch trial's own. Taken out: Android (the preview has no APK) and "right-click" as the only way on a Mac.
+- **`docs/release/draft-2.0.0.md`** is the draft of the switch's notes. The comment at its top says what to look at before it goes to `docs/releases/2.0.0.md`;
+  `notes.sh` refuses it while that comment is there.
+- **What is new first, installing last**: `tools/release/notes.sh` writes both. `rust-release.yml` uses it. For `release-neue.yml` it is
+  `docs/release/release-neue-yml.patch` (`git apply`), for a Kotlin release after 1.3.7. One line a paragraph in every notes file: GitHub breaks a
+  release's lines where the file does.
