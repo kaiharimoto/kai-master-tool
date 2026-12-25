@@ -428,14 +428,16 @@ class NeueHolders(
             runBlocking { withTimeoutOrNull(left.coerceAtLeast(1)) { jobs.joinAll() } }
             return jobs.all { it.isCompleted && !it.isCancelled }
         }
-        flushDuel()
-        flushWorld()
-        flushPresent()
-        flushSeminar()
-        keepUnsent()
-        builder.owed()?.let { owed ->
+        // The deck first: it costs a person most. The others beside it, off this thread: one that fails ends itself alone, and one
+        // whose drive never answers is waited for no longer than the rest (B576).
+        val deck = builder.owed()?.let { it to closingScope.launch { it.write() } }
+        val beside = listOf(
+            "the duel" to ::flushDuel, "the World's editor" to ::flushWorld, "the slides" to ::flushPresent,
+            "the seminar" to ::flushSeminar, "the words typed to Ai" to ::keepUnsent,
+        ).map { (what, flush) -> what to closingScope.launch { flush() } }
+        deck?.let { (owed, written) ->
             // A quarter of the time is left for a copy.
-            if (waited(listOf(closingScope.launch { owed.write() }), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+            if (waited(listOf(written), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
         val copy = copyUnsaved(limitMs / 2)
         // Ai's last words, which its answer may have said a moment ago (B478), and its swarms' logs, beside the copy. A quarter of the time is left for the settings.
@@ -445,6 +447,7 @@ class NeueHolders(
             if (!said) add("what Ai did last")
             if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) add("the settings")
             if (copy != null && !(waited(listOf(copy)) && copy.getCompleted())) add("the unsaved deck")
+            beside.forEach { (what, written) -> if (!waited(listOf(written))) add(what) }
         }
     }
 
