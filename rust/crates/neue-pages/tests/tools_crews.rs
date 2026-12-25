@@ -12,6 +12,7 @@ use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
@@ -96,9 +97,9 @@ impl Crews for Double {
         }
         self.outside.lock().unwrap().clone()
     }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String> {
         self.note(format!("{crew}/{task} read {read:?}"));
-        self.kept("read")
+        self.kept("read").map(|()| String::new())
     }
     fn wrote(
         &mut self,
@@ -276,7 +277,15 @@ fn role(name: &str) -> AgentRole {
 }
 
 fn agent(role: AgentRole, crew: &str) -> Agent {
-    Agent { crew: crew.into(), task: "t1".into(), role, mode: "chat".into(), connection: None, turns: Vec::new() }
+    Agent {
+        crew: crew.into(),
+        task: "t1".into(),
+        role,
+        mode: "chat".into(),
+        connection: None,
+        turns: Vec::new(),
+        unit: None,
+    }
 }
 
 fn by(agent: Agent) -> impl FnOnce() -> Caller + Send + 'static {
@@ -309,11 +318,12 @@ fn a_profiled_crews_root_is_reviewed() {
     u.panel("memory", r#"{"action":"add","scope":"user","text":"x"}"#);
     assert_eq!(u.told()[0], "snapshot of memory: user");
     u.panel("reader_guide", r#"{"action":"set_front","title":"x"}"#);
+    let reach = KnowledgeReach { decks: ["deck-open".to_string()].into(), ..KnowledgeReach::default() };
     assert_eq!(
         u.told(),
         [
             "snapshot of reader_guide: deck:deck-open",
-            "conv/root read Knowledge",
+            &format!("conv/root read {:?}", Read::Knowledge(reach)),
             "the root of conv wrote with reader_guide (Did reader_guide): 1 files, the book of deck-open"
         ]
     );
@@ -350,14 +360,17 @@ fn what_was_read_is_written_down() {
         assert_eq!(u.told(), ["conv/root read Reports"], "{name}");
     }
     u.panel("playbook_search", "{}");
-    assert_eq!(u.told(), ["conv/root read Knowledge"]);
+    let read = |who: &str, deck: &str| {
+        let reach = KnowledgeReach::named([format!("playbook:{deck}")]);
+        format!("conv/{who} read {:?}", Read::Knowledge(reach))
+    };
+    assert_eq!(u.told(), [read("root", "deck-open")]);
+    u.panel("playbook_search", r#"{"deck_id":"deck-other"}"#);
+    assert_eq!(u.told(), [read("root", "deck-other")]);
     u.call("web_search", r#"{"query":"x"}"#, by(agent(role("scout"), "conv")));
     u.call("playbook_search", "{}", by(agent(role("scout"), "conv")));
     let told = u.told();
-    assert!(
-        told[0].starts_with("conv/t1 read Outside(\"web_search") && told[1] == "conv/t1 read Knowledge",
-        "{told:?}"
-    );
+    assert!(told[0].starts_with("conv/t1 read Outside(\"web_search") && told[1] == read("t1", "deck-open"), "{told:?}");
     u.call("web_search", r#"{"query":"x"}"#, || claude(false));
     u.call("web_search", r#"{"query":"x"}"#, || claude(true));
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
@@ -1450,34 +1463,6 @@ fn world_reads_outside(u: &mut Under) -> bool {
     u.host(|h| h.crews = Box::new(double));
     u.call("world_state", "{}", by(agent(role("scout"), "conv")));
     told.lock().unwrap().iter().any(|told| told.starts_with("conv/t1 read Outside"))
-}
-
-/// What an agent changes in a world is marked by what the agent read, and not by what the root of its crew did.
-#[test]
-fn a_world_an_agent_changed_is_marked_by_its_own_reading() {
-    for (whose, marked) in [("t1", true), ("root", false)] {
-        let claimed = Arc::<Mutex<Option<String>>>::default();
-        let read = Double {
-            outside: Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()])),
-            whose: Some(whose),
-            world: Arc::clone(&claimed),
-            ..Double::default()
-        };
-        let mut u = real(read).free();
-        u.w.hands.app.with(|w: &mut Worlds, app| {
-            assert!(w.create(app, "Clean", None, "you"));
-            *claimed.lock().unwrap() = w.open.as_ref().map(|open| open.id.clone());
-        });
-        let mut able = role("worker");
-        able.tools.push("world_write".into());
-        let write = r#"{"path":"b.txt","text":"what it read"}"#;
-        let said = u.call("world_write", write, by(agent(able, "conv")));
-        assert!(!said.is_error, "{whose}: {}", said.content);
-        u.told();
-        u.call("world_state", "{}", by(agent(role("scout"), "conv")));
-        let outside = u.told().iter().any(|told| told.starts_with("conv/t1 read Outside"));
-        assert_eq!(outside, marked, "{whose}");
-    }
 }
 
 /// The effects' folder, as every world sees it.

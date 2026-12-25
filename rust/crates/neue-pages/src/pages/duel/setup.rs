@@ -18,6 +18,7 @@ use super::net::Role;
 use super::online;
 use crate::desk::Input;
 use crate::library::now;
+use crate::lounge;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 use neue_store::decks;
@@ -289,9 +290,10 @@ impl Dialog for Setup {
     }
 
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
-        let places = WHERE.iter().enumerate().map(|(i, words)| {
-            kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
-        });
+        let places =
+            WHERE.iter().enumerate().filter(|(i, _)| *i <= JOIN || lounge::center::available(app)).map(|(i, words)| {
+                kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
+            });
         let places = Node::row(0, Bias::CENTER, places.collect()).outside(vec![kit.flush_start()]);
         let place = Node::column(0, Bias::START, vec![kit.label("Where", false), places]);
         let seated = self.seated.borrow();
@@ -350,11 +352,9 @@ impl Dialog for Setup {
         } else if let Some(i) = name.strip_prefix(PLACE).and_then(|i| i.parse::<usize>().ok()) {
             if i <= JOIN {
                 self.place = i;
-            } else if crate::lounge::center::available(app) {
-                crate::lounge::desk::open(app);
-                return After::Closes;
             } else {
-                app.missing(&format!("\u{201c}{}\u{201d}", WHERE[i]));
+                lounge::desk::open(app);
+                return After::Closes;
             }
         } else if name == online::CODE {
             self.writing = Some(Writing::new(online::CODE, &self.code, false));

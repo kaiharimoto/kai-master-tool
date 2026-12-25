@@ -22,6 +22,8 @@ pub mod mapper;
 pub mod matched;
 pub mod mouth;
 pub mod nobody;
+pub mod place;
+pub mod players;
 pub mod present;
 pub mod said;
 pub mod shootout;

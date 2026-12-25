@@ -34,6 +34,7 @@ use super::exams::{self, Exams, Progress, Trial};
 use super::memory::on_disk;
 use super::{ablation, hands, ladder, playbook_series, scores};
 use crate::library;
+use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Drawn, Held, Menu, Row};
 use crate::work::{Came, Work};
@@ -514,6 +515,11 @@ impl Trust {
             None => reading("Reading the measures\u{2026}"),
             Some(of) => plain(of.brain.as_deref().unwrap_or_default()),
         };
+        // The series begun from the Ai vs Ai dialog's More options, where it stands.
+        if let Some(pairs) = app.held::<Duels>().map(|duels| &duels.pairs) {
+            let plays = pairs.running().then(|| format!("Pairs playing: {} of {} matches.", pairs.played, pairs.total));
+            brain.extend(plays.or_else(|| pairs.said.clone()).map(|words| kit.words(&words, false, false)));
+        }
         let on_ladder = ladder::draw(kit, app, puzzles::ALL.len(), self.bounds[1], self.searched);
         let on_ladder = Node::column(kit.px(8.0), Bias::START, on_ladder);
         brain.push(quiet(&format!(

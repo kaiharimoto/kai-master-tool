@@ -1,17 +1,18 @@
 //! The open deck in the Effects app (`EffectsApp.kt`'s `DeckSection`): how much of it is written, a choice of what to write,
 //! and what writing it would take, said before the go.
 
+use crate::effects::asks;
 use neue_core::deck::deck_dependents::Combo;
-use neue_core::duel::effects::fx_asks::{self, FxOffer};
+use neue_core::duel::effects::fx_asks;
+use neue_core::duel::effects::fx_asks::PANE;
 use neue_core::duel::effects::fx_library::FxStatus;
 use neue_core::duel::effects::fx_suggest::{self, Suggesting};
 use neue_core::duel::effects::fx_trust::USED;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
-use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Modifier, Node};
 
-use super::{BACK, CARD, OUT, SCOPE, Sheet, WRITE};
+use super::{BACK, CARD, OUT, SCOPE, Sheet};
 use crate::effects::coverage::card_art;
 use crate::effects::{self, Effects};
 use crate::pages::sheet::{PLAIN, PRIMARY};
@@ -125,17 +126,6 @@ pub(super) fn scope_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     Some(Menu::new("effectsscope", at, scopes.iter().enumerate().map(row).collect()))
 }
 
-/// `goBlocked(offer)`: why a go cannot start now.
-fn blocked(app: &App, offer: &FxOffer) -> Option<&'static str> {
-    if !app.settings().ai.enabled {
-        Some("Ai is off: turn it on in Settings to have effects written")
-    } else if offer.to_write().is_empty() {
-        Some("Every card here is already written")
-    } else {
-        None
-    }
-}
-
 impl Sheet<'_> {
     /// `DeckSection`, in a window `width` pixels wide.
     pub fn deck_section(&self, width: i32) -> Node {
@@ -173,21 +163,21 @@ impl Sheet<'_> {
         if !left.is_empty() {
             row.push(self.act("Put every card back", PLAIN, BACK));
         }
-        row.push(self.go(&offer, WRITE, PRIMARY));
+        let why = asks::blocked(app, &offer);
+        row.push(self.unless(
+            &asks::words(&offer),
+            PRIMARY,
+            &asks::press_name(PANE, &going, &scope.what),
+            why.as_deref(),
+        ));
         parts.push(self.flush(self.row(8.0, row)));
         self.column(10.0, parts).with(Modifier::FillMaxWidth)
     }
 
-    /// **Write these**, called `name`, off for its reason where it could not begin.
-    pub(super) fn go(&self, offer: &FxOffer, name: &str, style: ActionStyle) -> Node {
-        let n = offer.to_write().len();
-        let words = if n <= 1 { "Write it".to_string() } else { format!("Write these {n}") };
-        self.unless(&words, style, name, blocked(self.app, offer))
-    }
-
-    /// What an offer would take, quietly.
-    pub(super) fn quiet_cost(&self, offer: &FxOffer) -> Node {
-        self.quiet(&fx_asks::cost_words(&offer.estimate()))
+    /// A card to be written again.
+    pub(super) fn repair(&self, card: i32) -> Node {
+        let name = asks::press_name(PANE, &[card], &format!("{}'s effect", self.name(card)));
+        self.act("Repair it", PLAIN, name)
     }
 
     /// How much of the deck plays: what the engine reads, apart from what is written and cannot be played yet.

@@ -346,6 +346,10 @@ fn settle(app: &mut App) {
     webs::keep_typed(app);
     world::keep(app);
     present::holder::flushed(app);
+    // The duel's last move is in what is kept, and nothing of it is written over what is put back.
+    if app.held::<Duels>().is_some() {
+        app.with(|duels: &mut Duels, _| duels.close());
+    }
     let Some(library) = &app.library else { return };
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
     let _ = prefs::save_neue_ui(library, app.settings());
@@ -550,7 +554,7 @@ pub fn follow(app: &mut App) -> bool {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
-            Told::Lasting(words) => app.notes.say(Note::new(words).lasting(READ_IN)),
+            Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);

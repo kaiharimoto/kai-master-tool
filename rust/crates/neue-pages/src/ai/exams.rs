@@ -13,7 +13,7 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_profile::DataRoot;
 
 use super::memory::{on_disk, to_disk};
-use crate::shell::{App, Held, Waker};
+use crate::shell::{App, Held, UNREACHED, Waker};
 use crate::tools::{Calls, Host};
 
 /// What a run is begun with.
@@ -127,6 +127,12 @@ impl Exams {
         self.examines = Some(by);
     }
 
+    /// Whether there is somebody to ask them.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        self.examines.is_some()
+    }
+
     /// Whether a set is being asked.
     #[must_use]
     pub fn running(&self) -> bool {
@@ -172,8 +178,6 @@ pub fn start(app: &mut App, set: &EvalSet, connection: &AiConnection, tries: i32
     });
 }
 
-const NOBODY: &str = "This version cannot ask a model yet. The app you have now can.";
-
 /// `runsAsCli(connection)`: whether the connection's model runs its own loop.
 pub(super) fn own_loop(app: &App, connection: &AiConnection) -> bool {
     app.held::<Exams>().and_then(|exams| exams.examines.as_ref()).is_some_and(|by| by.own_loop(connection))
@@ -186,7 +190,7 @@ pub(super) fn tries(app: &mut App, connection: &AiConnection) -> Result<Box<dyn 
     let kept = app.folder.as_ref().and_then(|root| on_disk(root, persona::FILE).ok().flatten());
     let soul = kept.unwrap_or_else(|| persona::default(&name));
     app.with(|exams: &mut Exams, app| {
-        let by = exams.examines.as_mut().ok_or(NOBODY)?;
+        let by = exams.examines.as_mut().ok_or(UNREACHED)?;
         let (tools, calls) =
             app.with(|host: &mut Host, app| (host.tools(app).into_iter().cloned().collect(), host.calls()));
         by.tries(Trying {
@@ -207,7 +211,7 @@ fn begins(
     connection: &AiConnection,
     tries: i32,
 ) -> Result<(), String> {
-    let by = exams.examines.as_mut().ok_or(NOBODY)?;
+    let by = exams.examines.as_mut().ok_or(UNREACHED)?;
     if let Some(why) = eval::refusal(set, connection, by.own_loop(connection)) {
         return Err(why);
     }

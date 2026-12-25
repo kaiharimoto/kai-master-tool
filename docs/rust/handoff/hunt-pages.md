@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B342.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B353.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -73,8 +73,7 @@
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).
 - **To run the app here**: `apt-get install libxkbcommon-x11-0 xdotool wmctrl openbox`, Xvfb, `NEUE_RS_DATA_DIR` in the
   temporary folder, seeded with `neue_host::seed::seed`.
-- **Android's SDK is not to be used here** until kai has answered on its licence (24 December): this session accepted it on 23 December,
-  unasked, and used it for `:neue`'s tests and Android's clippy. It lies unused in `/opt/android-sdk`.
+- **Android's SDK** may be used here (`/opt/android-sdk`).
 - **Kotlin's studio ran here** with an Android SDK (`platforms;android-36`), `tools/shoot.sh` tried again while Maven
   answers 429, and `--scene=fixtures/ui/builder` with every page, or its cards are unknown.
 - **Decided**: the system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
@@ -93,3 +92,18 @@
   nothing new. All 174 test files of `neue-pages` ran once: `present_asked`'s kept list was old, and is written again; `study` failed on the
   base of that hour and passes on the next. `hunt/duel`'s Lounge seat, drop words and Extra Deck are read, and its Kotlin compiled and tested here.
 - **Left open, in both apps**: B325, B328, B335 to B338 (of B337 the "L" only) and B341. Not heard or seen on a real device: B340's sound.
+- **The second hunt**, on what is newest: a course's study, over the study test's own made-up course: 510 random runs of 40 steps, pausing, stopping, Ai
+  off and on, its deck deleted. B342 (both apps) and B343 are mended. Test scores' ladder, series and lab, and Runs in Settings: 240 runs of
+  50 steps, nothing found (a phone's Settings was not reached by them). The operator's section is read, not run.
+- **Seminars** (`seminars/`) and the duel's voice are read: B344 and B345, mended in both.
+- **What else remembers a deleted deck by its id for the length of a run** (the lead's question, both apps): the *guide's site* does, and asks the library
+  again before it takes anything down. A *course's study* and its *exam* keep the course, not the deck: they ask the library as they begin, and *Go on* works
+  for a deck that is back. The *playbook's series* only stops the run under way. *Present* remembers presentations, not decks. The seminars alone were wrong.
+- **Hearing, talk mode, the table's microphone and a seminar in one window** (the base `275df182c`): 1,100 random runs of 80 steps at five sizes, Ai turned
+  off, the deck deleted and the microphone gone in the middle. There was never more than one listener, none with Ai off, none over a seminar, and every
+  seminar begun was kept. B346 to B348 came of reading and are mended in both. A real microphone was not heard.
+- `hunt/duel`'s `4fd81f53a`: its Kotlin half is read, compiled and tested here, and passes.
+- **The second hunt is finished** (24 December, 22:30 UTC). Settings, every page of it and on phones too: 420 random runs of 50 steps, nothing found. On the
+  code as mended: 520 more of the microphones and 120 of a study with its deck deleted, nothing found. B342 to B348 are mended, and B347 once more on critic A's
+  reading. Kotlin's `HeardWordsTest` and `hearing.rs` hold the same cases: a case goes in both.
+- **Not done**: a real microphone, a real voice, a speech model or Android on a device; all of `:neue`; the whole gate. The random runners are not kept.

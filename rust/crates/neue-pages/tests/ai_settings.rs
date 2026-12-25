@@ -170,7 +170,7 @@ impl Seal for Shut {
         }
         Ok(kept.iter().map(|b| b ^ 0x5a).collect())
     }
-    fn lost(&self) -> bool {
+    fn lost(&self, _: &[u8]) -> bool {
         self.lost.load(Ordering::SeqCst)
     }
 }

@@ -189,16 +189,17 @@ impl Effects {
 
     // ---- what was asked for ------------------------------------------------------------------------------------------
 
-    /// The asked list as it is to be changed: one that could not be read when the library was is read again, and is never written
-    /// over while it cannot be.
+    /// The asked list as it is to be changed: what its file holds now, which a sync may have brought since the library was read.
+    /// One that is there and cannot be read is never written over.
     fn asked_now(&mut self, app: &App) -> Result<FxAsked, String> {
-        let Some(at) = self.shelf.unread.iter().position(|name| name == ASKED) else {
-            return Ok(self.shelf.asked.clone());
+        let there = |root: &neue_profile::DataRoot| {
+            root.file_path(&format!("{FOLDER}/{ASKED}")).is_ok_and(|path| path.exists())
         };
-        let read = app.folder.as_ref().and_then(|root| text(root, ASKED));
+        let Some(root) = app.folder.as_ref().filter(|root| there(root)) else { return Ok(self.shelf.asked.clone()) };
+        let read = text(root, ASKED);
         let read = read.and_then(|text| kotlinx::decode::<FxAsked>(&text, &fx_library::JSON).ok());
         let asked = read.ok_or_else(|| crate::tools::unread(&format!("{FOLDER}/{ASKED}")))?;
-        Arc::make_mut(&mut self.shelf).unread.remove(at);
+        Arc::make_mut(&mut self.shelf).unread.retain(|name| name != ASKED);
         Ok(asked)
     }
 
@@ -269,6 +270,12 @@ impl Effects {
         let (model, price) = price;
         let (session, request) = (session.to_string(), request.id.clone());
         self.authoring = Some(Authoring { session, request, meter: FxMeter::new(spent), model, price });
+    }
+
+    /// The cards it writes.
+    pub(super) fn writing(&self) -> &[i32] {
+        let of = self.authoring.as_ref().map(|a| &a.request);
+        of.and_then(|id| self.shelf.asked.requests.iter().find(|r| r.id == *id)).map_or(&[], |r| &r.cards)
     }
 
     /// `checked(card, session, spent)`: a card checked in that conversation: the rounds since the last one are what it cost.

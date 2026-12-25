@@ -29,7 +29,8 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::replay::{past, replays};
 use neue_core::duel::rules;
-use neue_core::duel::seats::KNOW_SEAT;
+use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
+use neue_core::duel::selection;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
 use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
@@ -51,6 +52,7 @@ use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
+use super::saves::{LONGEST, Saves};
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -233,6 +235,8 @@ pub struct Duels {
     pub keys_last: bool,
     /// A card picked up by the keys, put down where Enter is pressed next.
     pub picked: Option<i32>,
+    /// The person was shown its face as they picked it up: a card of their own open Deck, which may be shut since.
+    pub(super) picked_shown: bool,
     /// Lines of the log picked, by their entries.
     pub log_pick: Vec<i32>,
     /// The next move goes into the log after this entry, not at its end.
@@ -265,8 +269,6 @@ pub struct Duels {
     pub effects: Effects,
     /// The Shortcut window and what it asks.
     pub choice: Part,
-    /// Something asked for that is not in this version yet: the page says so.
-    pub later: Option<&'static str>,
     /// The opening's group in the log: its steps are one gesture.
     pub(super) auto_group: Option<i32>,
     /// A step of a turn's opening is being made.
@@ -275,6 +277,8 @@ pub struct Duels {
     pub(super) auto_turn: Option<i32>,
     /// The table as last drawn: the focus's grid is read off its shape.
     pub layout: RefCell<Option<Rc<DuelLayout>>>,
+    /// What is typed to Ai at a Lounge room's table goes to this player alone (`askPrivately`).
+    pub(super) asks_alone: bool,
     /// How many lines the log had as last drawn.
     pub log_lines: Cell<i32>,
     /// Changed with everything the log or the table is: what is worked out from them is kept against it.
@@ -284,6 +288,8 @@ pub struct Duels {
     /// Where a what-if branched from: carried from the file to the file.
     pub(super) origin: Option<(String, i32)>,
     pub(super) store: Store,
+    /// The duel in play on its way to its file.
+    saves: Saves,
     /// The files that are there and cannot be read, which are never written.
     unread: Vec<&'static str>,
     /// What of that is still to be said.
@@ -305,10 +311,8 @@ impl Held for Duels {
     /// The duel left in play and the rulings, read from their files (`Duels.load`).
     fn make(app: &App) -> Self {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
+        duels.saves = Saves::new(app.builder.away.clone());
         duels.effects = Effects::new(app.folder.clone());
-        if let Some(ear) = super::ear::of(app) {
-            duels.voice.given(ear);
-        }
         match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
@@ -353,6 +357,8 @@ impl Duels {
     /// table is written over it, and one that cannot be read is left as it is. Whether there is a duel here that stays.
     pub(crate) fn beside_anothers(&mut self) -> bool {
         let Some(own) = &self.game else { return false };
+        // A move not written yet is not to land on the other's duel before that is kept.
+        let owed = self.saves.hold();
         let (id, played) = (own.header.id.clone(), own.entries.len());
         match self.store.read(CURRENT, DuelCodec::decode) {
             Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
@@ -367,6 +373,9 @@ impl Duels {
             }
             Kept::Unread if !self.unread.contains(&CURRENT) => self.leave(CURRENT, "The duel left in play"),
             _ => {}
+        }
+        if owed {
+            self.save();
         }
         true
     }
@@ -410,6 +419,7 @@ impl Duels {
             focus_card: None,
             keys_last: false,
             picked: None,
+            picked_shown: false,
             log_pick: Vec::new(),
             insert_after: None,
             playing: None,
@@ -426,17 +436,18 @@ impl Duels {
             effects: Effects::default(),
             voice: Voice::default(),
             choice: Part::default(),
-            later: None,
             auto_group: None,
             auto_acting: false,
             auto_turn: None,
             layout: RefCell::default(),
+            asks_alone: false,
             log_lines: Cell::default(),
             turn: Cell::new(0),
             tally: RefCell::default(),
             known: RefCell::default(),
             origin: None,
             store,
+            saves: Saves::default(),
             unread: Vec::new(),
             unsaid: Vec::new(),
             clock: now,
@@ -455,6 +466,7 @@ impl Duels {
     /// A duel with another person across the network goes on as it stands: the other device is playing it, and only what is
     /// beside it, the rulings, the results and the replays, is read again.
     pub fn reload(&mut self, app: &App) {
+        self.saves.hold();
         self.other_duel(false);
         let ends = self.ai.ends.take();
         // What is being watched goes on: it is no part of what was written.
@@ -782,16 +794,33 @@ impl Duels {
         let Some(before) = self.state().cloned() else { return false };
         // Any verb puts a waiting attack away; an attack arms it again below.
         self.attacking = None;
+        // A card whose face the person is not shown takes the verbs that need not know it, and any other says the same whatever it
+        // is; its default is to point at it. One of their own Deck is theirs to play, but its written effect is not told of. A seat
+        // named by whoever asks plays what it sees itself.
+        let several = self.selection.len() > 1 && self.selection.contains(&uid);
+        let blind = aim.seat.is_none() && !self.shows(app, uid) && !several;
+        let told = blind && !selection::blind_verbs(&before, uid).contains(&verb);
+        if blind {
+            let own = self.own_deck(app, uid);
+            if verb == DuelVerb::Default && aim.zone.is_none() && !own {
+                let seat = Some(self.bottom);
+                return self.verb(app, uid, DuelVerb::Target, Aim { seat, ..Aim::default() });
+            }
+            if told && (!own || verb == DuelVerb::Shortcut) {
+                self.refuse(verbs::UNSEEN);
+                return false;
+            }
+        }
         let actor = aim.seat.unwrap_or_else(|| self.seat_for(uid));
         // The card's written effect, its choices asked in the window: never a verb made by hand.
         if verb == DuelVerb::Shortcut {
             return self.use_shortcut(app, uid, None);
         }
-        if self.selection.len() > 1 && self.selection.contains(&uid) && verb != DuelVerb::Attack {
+        if several && verb != DuelVerb::Attack {
             return self.verb_all(app, verb, aim.host);
         }
         // A card that plays itself: its default gesture uses its Shortcut, asked in the window like any other.
-        if verb == DuelVerb::Default && self.default_verb(app, uid, actor) == DuelVerb::Shortcut {
+        if !blind && verb == DuelVerb::Default && self.default_verb(app, uid, actor) == DuelVerb::Shortcut {
             return self.use_shortcut(app, uid, None);
         }
         let pool = self.pool(app);
@@ -817,7 +846,8 @@ impl Duels {
             return false;
         }
         if let Some(why) = r.problem {
-            self.refuse(why);
+            // Why it cannot be done to a card nobody was shown would say what it is.
+            self.refuse(if told { verbs::UNSEEN.to_string() } else { why.clone() });
             return false;
         }
         let ok = self.act(app, &r.actions, Some(actor));
@@ -914,7 +944,7 @@ impl Duels {
 
     /// `replace(kind, index)`: a number just after a card was placed: the same placement, in the zone meant instead, undone
     /// and done again, so the log keeps one entry.
-    pub fn replace(&mut self, kind: ZoneKind, index: i32) -> bool {
+    pub fn replace(&mut self, app: &App, kind: ZoneKind, index: i32) -> bool {
         if self.replay.is_some() || self.networked() || self.spectating() {
             return false;
         }
@@ -926,6 +956,11 @@ impl Duels {
             |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == p.uid && matches!(m.to, Place::Zone(_)));
         // Only the placement itself.
         if last.by.as_ref().is_some_and(Provenance::by_ai) || !group.iter().any(|a| places(a)) {
+            return false;
+        }
+        let card = g.state.card(p.uid).filter(|_| kind == ZoneKind::Field);
+        if let Some(why) = card.and_then(|card| verbs::field_zone(Some(&**card), &self.pool(app))) {
+            self.refuse(why);
             return false;
         }
         let zone = Place::zone(p.seat, kind, index);
@@ -1086,7 +1121,7 @@ impl Duels {
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
-        went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review()
+        went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review() | self.hear_the_library()
     }
 
     /// When something that stands only for a moment goes next, on the wall's clock.
@@ -1143,18 +1178,35 @@ impl Duels {
         pinged.collect()
     }
 
-    /// The duel in play written to its file. One this version could not read is never written over.
+    /// The duel in play written to its file, away from the window ([`Saves`]). One this version could not read is never written
+    /// over.
     pub(super) fn save(&mut self) {
         let Some(g) = &self.game else { return };
         if self.unread.contains(&CURRENT) {
             return;
         }
-        let parent = self.origin.as_ref().map(|(id, _)| id.as_str());
-        let record = g.record("", parent, self.origin.as_ref().map(|(_, at)| *at), 0);
-        let written = DuelCodec::encode(&record).map_err(|_| "its log does not write".to_string());
-        if let Err(why) = written.and_then(|text| self.store.write(CURRENT, &text)) {
+        self.saves.keep(&self.store, g, self.origin.as_ref());
+        self.hear_the_saves();
+    }
+
+    /// Why the duel in play could not be kept, said once.
+    pub(super) fn hear_the_saves(&mut self) {
+        if let Some(why) = self.saves.refused() {
             self.unsaid.push(format!("The duel could not be kept: {why}"));
         }
+    }
+
+    /// The app is closing, or its files are about to be written by something else: the duel's last move is in its file before
+    /// this returns, one that was refused tried once more, or five seconds have gone. Whether it is there.
+    pub fn close(&mut self) -> bool {
+        if !self.saves.settle(LONGEST) {
+            return false;
+        }
+        if self.saves.owed() {
+            self.save();
+            self.saves.settle(LONGEST);
+        }
+        !self.saves.owed()
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
@@ -1322,6 +1374,22 @@ impl Duels {
         use neue_core::duel::view::DuelSight;
         let viewers = self.viewers(app);
         self.state().is_some_and(|s| viewers.iter().any(|v| DuelSight::sees(s, uid, Some(*v))))
+    }
+
+    /// Whether the person is shown a card's face now ([`DuelSeats::shown`]): what a verb, a menu and a carried card's words go
+    /// by.
+    pub fn shows(&self, app: &App, uid: i32) -> bool {
+        self.state().is_none_or(|s| DuelSeats::shown(s, uid, &self.viewers(app), self.strip))
+    }
+
+    /// Whether a card's default is read as it is: a card shown, or one of their own Deck, whose default is by its place.
+    pub fn reads(&self, app: &App, uid: i32) -> bool {
+        self.shows(app, uid) || self.own_deck(app, uid)
+    }
+
+    /// Whether the card lies in their own Deck ([`DuelSeats::own_deck`]).
+    pub fn own_deck(&self, app: &App, uid: i32) -> bool {
+        self.state().is_some_and(|s| DuelSeats::own_deck(s, uid, &self.viewers(app)))
     }
 }
 

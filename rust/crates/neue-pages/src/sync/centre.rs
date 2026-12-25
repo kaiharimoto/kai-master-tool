@@ -42,6 +42,7 @@ use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
 use crate::shell::{App, Held, Waker};
+use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
 
@@ -231,6 +232,8 @@ pub struct SyncCenter {
     /// When a change here is sent, and when the others are next looked at.
     send_at: Option<i64>,
     look_at: Option<i64>,
+    /// A phone's window without the keys: the other devices are not asked about until it has them again.
+    rests: bool,
     /// The guide open in the reader.
     guide: Option<String>,
     /// How often a book changed here, how often it had when the last sync began, and which place that was with.
@@ -266,6 +269,7 @@ impl Held for SyncCenter {
             watched: None,
             send_at: None,
             look_at: None,
+            rests: false,
             guide: None,
             books: 0,
             checked: None,
@@ -659,6 +663,9 @@ fn reload(app: &mut App, changed: &Changed) {
         // The practice a duel or a hand judged somewhere else counts for.
         app.with(|prep: &mut Prep, _| prep.look_again());
     }
+    if ["ai", "guides", window::PREP].iter().any(|of| changed.contains(*of)) {
+        brains::measured_again(app);
+    }
 }
 
 // ---- what the app asks of it -----------------------------------------------------------------------------------------
@@ -713,7 +720,7 @@ pub fn follow(app: &mut App) -> bool {
             // Opened a moment ago, its page does not wait for what was due before it.
             centre.look_at = centre.look_at.map(|at| at.min(now + READING_MS));
         }
-        if centre.look_at.is_none_or(|at| now >= at) {
+        if !centre.rests && centre.look_at.is_none_or(|at| now >= at) {
             centre.look_at = Some(now + centre.looks_every(app));
             if auto {
                 centre.request(app, Request::Check);
@@ -826,8 +833,24 @@ impl SyncCenter {
 /// How long until the window has to look at this again; none where nothing syncs.
 pub fn wait(app: &App) -> Option<Duration> {
     let centre = app.held::<SyncCenter>().filter(|centre| centre.on(app))?;
-    let due = centre.send_at.into_iter().chain(centre.look_at).min()?;
+    let looks = centre.look_at.filter(|_| !centre.rests);
+    let due = centre.send_at.into_iter().chain(looks).min()?;
     Some(Duration::from_millis(u64::try_from(due - (centre.clock)()).unwrap_or(0)))
+}
+
+/// A phone's window has the keys, or no longer (`NeueEffects`' `active`): nothing is asked of the place out of sight, over a network
+/// that may cost and on a battery, and it is asked at once when somebody is back. A desk goes on listening for the phone.
+pub fn looked_at(app: &mut App, looked: bool) {
+    if !app.android || app.held::<SyncCenter>().is_none_or(|centre| centre.ways.is_none() || centre.rests != looked) {
+        return;
+    }
+    app.with(|centre: &mut SyncCenter, app| {
+        centre.rests = !looked;
+        if looked && centre.on(app) && SyncCenter::prefs(app).auto {
+            centre.look_at = Some((centre.clock)() + centre.looks_every(app));
+            centre.request(app, Request::Save);
+        }
+    });
 }
 
 /// `syncNow()`: the person's own.

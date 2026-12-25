@@ -7,6 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use neue_core::ai::chat::UNSENT_PATH;
+use neue_core::ai::crew::routes::SEEN_PATH;
+use neue_core::ai::crew::schedules::CONFIRMED_PATH;
+
+use crate::crews::schedules::DESK_FILE;
+use crate::remote::desk::LAST_MINUTES;
+
 /// `SecretFiles.FOLDER`: where the keys are kept.
 pub const SECRETS: &str = "secrets";
 /// `SecretFiles.OLD_FOLDER`: where they were until 1.0.98.
@@ -17,6 +24,9 @@ pub const TEMP: &str = ".credentials.tmp";
 pub const CLI_RUN: &str = "cli-run";
 /// `CliRun.OLD_FOLDER`: where they ran until 1.0.98, inside Ai's folder.
 pub const OLD_CLI_RUN: &str = "ai/run";
+/// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
+/// they last chose and saw, and what is half written to Ai. Kotlin deletes these with the rest, and a schedule never runs again.
+pub const KEPT_IN_RUN: [&str; 5] = [DESK_FILE, CONFIRMED_PATH, LAST_MINUTES, SEEN_PATH, UNSENT_PATH];
 
 /// `OwnerOnly.apply(f)`: `path` is its owner's alone to read and write, as far as the file system can say so. Never an
 /// error: whether it is now.
@@ -128,14 +138,14 @@ pub fn migrate(old: &Path, now: &Path) {
     let _ = fs::remove_file(old.with_file_name(TEMP));
 }
 
-/// `CliRun.prepare(data)`: the command-line apps' folder made its owner's alone and emptied of what a crash left, and the
-/// old one in Ai's folder deleted. Run once a launch, before any turn starts.
+/// `CliRun.prepare(data)`: the command-line apps' folder made its owner's alone and emptied of what a crash left, and what they
+/// left in the old one in Ai's folder deleted. Run once a launch, before any turn starts.
 ///
 /// # Errors
 ///
 /// Where it cannot be made. What is left in it and cannot be deleted is passed by, as Kotlin does.
 pub fn prepare_cli_run(data: &Path) -> io::Result<PathBuf> {
-    gone(&data.join(OLD_CLI_RUN));
+    old_run_gone(&data.join(OLD_CLI_RUN));
     let folder = data.join(CLI_RUN);
     fs::create_dir_all(&folder)?;
     let _ = owner_only(&folder);
@@ -143,6 +153,20 @@ pub fn prepare_cli_run(data: &Path) -> io::Result<PathBuf> {
         gone(&left.path());
     }
     Ok(folder)
+}
+
+/// The folder the command-line apps ran in emptied of theirs, and deleted when nothing of the app's is in it.
+fn old_run_gone(old: &Path) {
+    if !fs::symlink_metadata(old).is_ok_and(|m| m.is_dir()) {
+        return gone(old);
+    }
+    let kept = |name: &str| KEPT_IN_RUN.iter().any(|path| path.strip_prefix("run/") == Some(name));
+    for left in fs::read_dir(old).into_iter().flatten().flatten() {
+        if !left.file_name().to_str().is_some_and(kept) {
+            gone(&left.path());
+        }
+    }
+    let _ = fs::remove_dir(old);
 }
 
 /// A file or a folder deleted, a link itself and never what it leads to.

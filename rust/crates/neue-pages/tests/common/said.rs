@@ -198,8 +198,30 @@ impl Same {
         }
         let out =
             took(&hashed(&out)).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let out = weekday(&out);
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
+}
+
+/// `text` with the day of the week beside today's date left out, as a conversation's context has it.
+fn weekday(text: &str) -> String {
+    const TODAY: &str = "<today> (";
+    let mut parts = text.split(TODAY);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        out += TODAY;
+        let rest = part.split_once(')').filter(|(day, _)| {
+            let letters = day.strip_suffix("day").unwrap_or_default();
+            letters.starts_with(|c: char| c.is_ascii_uppercase())
+                && letters[1..].bytes().all(|b| b.is_ascii_lowercase())
+                && letters.len() > 1
+        });
+        match rest {
+            Some((_, rest)) => out = out + "<weekday>)" + rest,
+            None => out += part,
+        }
+    }
+    out
 }
 
 /// `text` with the hashes Ai's packages are let in by left out: each is of a file that says when it was written.
@@ -243,7 +265,7 @@ fn owned(id: &str) -> bool {
 }
 
 /// How long the made id or moment is that `text` begins with, and whether it is a moment.
-fn made(text: &str) -> Option<(usize, bool)> {
+pub fn made(text: &str) -> Option<(usize, bool)> {
     let b = text.as_bytes();
     let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
     let small = |b: &u8| b.is_ascii_digit() || b.is_ascii_lowercase();

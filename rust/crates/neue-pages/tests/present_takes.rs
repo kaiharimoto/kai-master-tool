@@ -332,7 +332,7 @@ fn the_camera_and_the_microphone_are_seen_heard_and_let_go_of() {
     assert_eq!(asked(), (vec![None], vec![None]), "the system's own, asked for once");
     // The picture, mirrored or not, in its room, and a level that is one.
     assert!(t.window.says("Made-up eye\u{2026}") && t.window.says("Made-up ear\u{2026}"), "{:?}", t.window.said());
-    assert!(t.window.said().iter().any(|said| said.ends_with(" %") && said != "0 %"), "{:?}", t.window.said());
+    t.until("a level", |t| t.window.said().iter().any(|said| said.ends_with(" %") && said != "0 %"));
     let red = t.window.picture().as_chunks::<4>().0.iter().filter(|p| p[0].abs_diff(200) < 12 && p[1] < 60).count();
     assert!(red.abs_diff(560 * 315) < 3_000, "{red}");
     // Another of each: the last is let go of first.
@@ -406,15 +406,18 @@ fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
     t.pass(2_500);
     let app = &mut t.window.hands.app;
     neue_pages::present::holder::out_of_sight(app);
+    t.pass(400);
+    assert_eq!(t.held(), (1, 1), "a moment is waited, for an app that is back at once");
+    t.pass(200);
     assert_eq!(t.held(), (0, 0), "nothing is held where it may not be used");
     t.pass(1_000);
     assert_eq!(t.held(), (0, 0));
-    assert!(t.says("Take 1 kept: 0:02. Render it from Takes"), "{:?}", t.window.said());
+    assert!(t.says("Take 1 kept: 0:03. Render it from Takes"), "{:?}", t.window.said());
     neue_pages::present::takes::in_sight(&mut t.window.hands.app);
     // The show is where it was, with the camera in it.
     t.until("the camera again", |t| t.held() == (1, 0));
     let takes = t.kept();
-    assert_eq!((takes.len(), takes[0].duration_ms, takes[0].finished), (1, 2_500, true));
+    assert_eq!((takes.len(), takes[0].duration_ms, takes[0].finished), (1, 3_000, true));
     t.window.key("escape");
     t.until("the camera let go of", |t| t.held() == (0, 0));
     // Nobody shows it now, so a phone seen again opens nothing.
@@ -424,12 +427,46 @@ fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
     assert_eq!(t.held(), (0, 0));
 }
 
+/// Android stops the app and starts it again as its camera opens on a tablet held upright.
+#[test]
+fn a_take_goes_on_through_a_stop_the_system_makes_and_takes_back() {
+    let mut t = table(true);
+    let blink = |t: &mut Table| {
+        neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+        neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    };
+    let phase = |t: &Table| t.takes().recording.as_ref().map(|own| own.phase);
+    t.window.key("f5");
+    t.window.key("r");
+    t.until("counting", |t| t.held() == (1, 1) && matches!(phase(t), Some(Phase::Counting(Some(_)))));
+    blink(&mut t);
+    t.pass(3_000);
+    assert_eq!((phase(&t), t.held()), (Some(Phase::Recording), (1, 1)), "counted in all the same");
+    blink(&mut t);
+    t.pass(2_000);
+    assert_eq!((phase(&t), t.held()), (Some(Phase::Recording), (1, 1)));
+    // Stopped and held still by the system, it is over when the app is seen again.
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    t.now.fetch_add(60_000, Ordering::SeqCst);
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    assert!(phase(&t).is_none());
+    assert_eq!(t.kept().len(), 1);
+}
+
 #[test]
 fn the_devices_being_chosen_are_opened_again_when_a_phone_is_seen_again() {
     let mut t = table(true);
     t.window.click("present:bar:ways");
     t.window.click("menu:ways:devices");
     t.until("both open", |t| t.held() == (1, 1) && t.says("Speak:"));
+    let asked = |t: &Table| t.devices.asked.lock().expect("free").len();
+    let was = asked(&t);
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    assert_eq!(takes::leaves_in(&t.window.hands.app), Some(500), "the window looks again by itself");
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    t.pass(1_000);
+    assert_eq!((t.held(), asked(&t)), ((1, 1), was), "a stop the system takes back opens nothing anew");
+    assert_eq!(takes::leaves_in(&t.window.hands.app), None);
     neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
     t.pass(500);
     assert_eq!(t.held(), (0, 0));

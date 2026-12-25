@@ -126,7 +126,7 @@ pub(super) fn settle(app: &mut App) -> bool {
 }
 
 /// The lesson over, and what it learned offered. Whether there was anything.
-pub(super) fn over(app: &mut App) -> bool {
+pub(crate) fn over(app: &mut App) -> bool {
     ends(app, None)
 }
 

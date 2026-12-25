@@ -125,6 +125,13 @@ as Kotlin's does; that is a fault of both, left as it is.
 - **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
   (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
 
+## The night's soak (24 December)
+
+- `tools/soak/` and `.github/workflows/rust-soak.yml`; what it does and holds is in `docs/PERFORMANCE.md` §4. `neue-host`'s example `night`
+  fills the folder. Windows' hands (`hands.py`) are **not tried**: nothing here runs Windows.
+- What to look at first if Windows fails: whether the app came in front (`night.json`, `seen` names the pages it showed), then
+  `stdout.txt` and `logs/`.
+
 ## The lab after its review by improve-a (24 December)
 
 - **Keep never leaves a guide with no way back (B731).** What it said before is written down first, then the guide. A line half written is
@@ -133,7 +140,7 @@ as Kotlin's does; that is a fault of both, left as it is.
 - **The books that open are the pair asked about.** A pair asked for takes the place of one still being made, and a pick lets its pair's go.
   Kotlin opens every pair asked for, one after the other.
 - **One `guideEntries`**: `recheck::read` and `said`; `told.rs` had one of its own, which never asked a number again.
-- **All seven mistakes that got through** improve-a's review have a test now.
+- **All eight mistakes that got through** improve-a's review have a test now.
 
 ## One pixel of the foil on Apple silicon (24 December)
 

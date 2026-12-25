@@ -1,23 +1,22 @@
 //! Lounge hosting (`LoungeSettings.kt`): friends duel at this computer's tables from a browser. Opening it, the passcode they
-//! type, the address they open, Cloudflare's tunnel that carries that address here, and the local network.
-//!
-//! What Ai may spend at the rooms' tables is chosen here as Kotlin's app chooses it; Ai sits at none of them yet (R6.7), and the
-//! row says so.
+//! type, the address they open, Cloudflare's tunnel that carries that address here, the local network, and what Ai may spend a
+//! day at the rooms' tables.
 
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_probe::{self, Verdict};
 use neue_core::kotlin;
 use neue_core::update::release_track::DesktopOs;
-use neue_kit::kit::ActionStyle;
+use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use super::forms::{Forms, LINE, Line};
 use super::rows::Sheet;
 use crate::desk::Input;
 use crate::lounge::center::Center;
 use crate::menus::Ask;
 use crate::parts::{Writing, Wrote, written};
-use crate::shell::{App, Held};
+use crate::shell::{App, Field, Held};
 
 const ALL: &str = "settings:lounge:";
 const OPEN: &str = "settings:lounge:open:";
@@ -33,8 +32,32 @@ const KEEP: &str = "settings:lounge:token:save";
 const REMOVE: &str = "settings:lounge:token:remove";
 const AGAIN: &str = "settings:lounge:again";
 const LAN: &str = "settings:lounge:lan:";
+const AI: &str = "settings:lounge:ai:";
 const PORT: &str = "settings:lounge:port";
 const NICK: &str = "settings:lounge:nick";
+
+/// `AI_BUDGETS`: the days' tokens offered; none keeps Ai out.
+const BUDGETS: [i64; 5] = [0, 500_000, 2_000_000, 5_000_000, 20_000_000];
+
+/// Those offered, and the one kept when it is another.
+fn budgets(kept: i64) -> Vec<i64> {
+    let mut all = BUDGETS.to_vec();
+    if !all.contains(&kept) {
+        all.push(kept);
+        all.sort_unstable();
+    }
+    all
+}
+
+/// `tokensLabel(n)`: a day's tokens: Off, 500k, 2M.
+fn tokens(n: i64) -> String {
+    match n {
+        ..=0 => "Off".into(),
+        1_000_000.. if n % 1_000_000 == 0 => format!("{}M", n / 1_000_000),
+        1_000_000.. => format!("{}.{}M", n / 1_000_000, n % 1_000_000 / 100_000),
+        _ => format!("{}k", n / 1000),
+    }
+}
 
 /// The fields as they are written: a passcode and a token are kept nowhere but here until they are saved.
 #[derive(Default)]
@@ -198,6 +221,10 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
         app.update_settings(|s| s.lounge.tunnel = on);
     } else if let Some(on) = on(LAN) {
         app.update_settings(|s| s.lounge.lan = on);
+    } else if let Some(at) = name.strip_prefix(AI).and_then(|at| at.parse::<usize>().ok()) {
+        if let Some(most) = budgets(prefs.ai_daily_tokens).get(at).copied() {
+            app.update_settings(|s| s.lounge.ai_daily_tokens = most);
+        }
     } else {
         match name {
             SAVE => app.with(|fields: &mut Fields, app| save(app, fields)),
@@ -222,6 +249,71 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 fn install_line(app: &App) -> Option<&'static str> {
     let os = if app.android { DesktopOs::Android } else { DesktopOs::of(std::env::consts::OS) };
     lounge_probe::install_line(os)
+}
+
+/// The passcode's field in the setup's step.
+static STEP: Line = Line { name: "start:lounge:passcode", secret: true, most: 128, ..LINE };
+
+/// The passcode friends come in by, as the setup asks for it (`StartStep.LOUNGE`), with what is written in it: kept nowhere
+/// but here until it is saved.
+#[derive(Default)]
+pub(crate) struct LoungeStep {
+    forms: Forms,
+    /// Why what was typed is no passcode.
+    said: Option<String>,
+}
+
+impl LoungeStep {
+    /// Whether anything is typed.
+    pub fn typed(&self, app: &App) -> bool {
+        !self.forms.says(app, &STEP).is_empty()
+    }
+
+    /// The field under its label, and what is wrong with what it says.
+    pub fn draw(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let field = self.forms.draw(kit, app, &STEP, "At least eight characters", false);
+        let field = field.outside(vec![Modifier::WidthIn(0, kit.px(280.0))]);
+        let mut parts = vec![Node::column(kit.px(6.0), Bias::START, vec![kit.label("Passcode", false), field])];
+        parts.extend(self.said.as_ref().map(|why| kit.words(why, true, false)));
+        parts
+    }
+
+    /// What pressing `name` does: the keys put in the field, or taken from it. Whether it was the field.
+    pub fn chose(&mut self, app: &mut App, name: &str) -> bool {
+        if name == STEP.name {
+            self.forms.write(app, &STEP);
+            return true;
+        }
+        self.forms.let_go(app);
+        false
+    }
+
+    /// What is typed kept as the Lounge's passcode. Whether it was, and why not is said.
+    pub fn keeps(&mut self, app: &mut App) -> bool {
+        let typed = self.forms.says(app, &STEP).to_string();
+        self.said = app.with(|center: &mut Center, app| center.set_passcode(app, &typed)).err();
+        self.said.is_none()
+    }
+
+    /// The keys, while the field has them. Whether it took them.
+    pub fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        let was = self.forms.says(app, &STEP).to_string();
+        let took = self.forms.takes(app, input, &[&STEP]).handled;
+        if self.forms.says(app, &STEP) != was {
+            self.said = None;
+        }
+        took
+    }
+
+    /// The field with the keys handed to `change`. Whether it has them.
+    pub fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        self.forms.edits(change)
+    }
+
+    /// What the field says, while it has the keys.
+    pub fn field(&self) -> Option<&str> {
+        self.forms.field()
+    }
 }
 
 /// Every secret's letter is said so.
@@ -387,10 +479,18 @@ impl Sheet<'_> {
         );
         self.row("Local network", &help, None, ways);
 
-        self.not_here(
+        let offered = budgets(prefs.ai_daily_tokens);
+        let words: Vec<String> = offered.iter().map(|n| tokens(*n)).collect();
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let chosen = offered.iter().position(|n| *n == prefs.ai_daily_tokens);
+        let most = self.choice(AI, &words, chosen);
+        self.row(
             "Ai at the tables",
-            "Friends can sit Ai across from them, or at both seats to watch, in rooms where you allow it, on your Ai \
-             connection.",
+            "Friends can sit Ai across from them, or at both seats to watch, in rooms where you allow it \u{2014} on your Ai \
+             connection (an API one), so on your bill. This is the most it reads and writes in a day, all rooms together; past \
+             it Ai stops and says so. Off keeps it out.",
+            None,
+            most,
         );
 
         let mut parts = vec![

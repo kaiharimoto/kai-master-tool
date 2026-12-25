@@ -41,9 +41,6 @@ interface LoungeAiPlayers {
     /** kai's [library] deck's playbook, for the entries a cue shows for its position; null when it has none. */
     fun playbook(library: String): Playbook? = null
 
-    /** What a cue read and wrote, counted against today's budget. */
-    fun spent(tokens: Long)
-
     /** A player let go: its duel ended, Ai stood up, or the Lounge closed. */
     fun release(player: MatchPlayer)
 

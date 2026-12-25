@@ -1411,7 +1411,9 @@ impl DataRoot {
         fs::rename(&temporary, &target).map_err(|error| {
             let _ = fs::remove_file(&temporary);
             io(&target, &error)
-        })
+        })?;
+        let _ = names_settled(&target);
+        Ok(())
     }
 
     /// Adds `bytes` to the end of a file inside the folder, made when it is not there: for a log, which gains a line at a
@@ -1429,10 +1431,14 @@ impl DataRoot {
     }
 
     /// A file inside the folder put in another's place in one step, the other gone: what [`DataRoot::write`] ends with, for a
-    /// file too long to be held whole, which was gathered beside it with [`DataRoot::append`].
+    /// file too long to be held whole, which was gathered beside it with [`DataRoot::append`]. Its bytes are on the disk before it has
+    /// the name.
     pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
         let (from, to) = (self.inside(from)?, self.inside(to)?);
-        fs::rename(&from, &to).map_err(|error| io(&to, &error))
+        let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| file.sync_all());
+        whole.and_then(|()| fs::rename(&from, &to)).map_err(|error| io(&to, &error))?;
+        let _ = names_settled(&to);
+        Ok(())
     }
 
     /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
@@ -1451,8 +1457,13 @@ impl DataRoot {
                 io::Read::read_exact(&mut file, &mut last)?;
             }
             let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
+            let new = file.metadata()?.len() == 0;
             io::Write::write_all(&mut file, &whole)?;
-            file.sync_all()
+            file.sync_all()?;
+            if new {
+                let _ = names_settled(&target);
+            }
+            Ok(())
         };
         add().map_err(|error| io(&target, &error))
     }
@@ -1494,7 +1505,7 @@ impl DataRoot {
             so_far.push_str(part);
             let path = self.inside(&so_far)?;
             match make_private(&path) {
-                Ok(()) => {}
+                Ok(()) => drop(names_settled(&path)),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
                 Err(error) => return Err(io(&path, &error)),
             }
@@ -1580,13 +1591,48 @@ impl DataRoot {
         if fs::symlink_metadata(&to).is_ok() {
             return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
         }
-        fs::rename(&from, &to).map_err(|error| io(&from, &error))
+        fs::rename(&from, &to).map_err(|error| io(&from, &error))?;
+        let _ = names_settled(&to);
+        let _ = names_settled(&from);
+        Ok(())
     }
 
     /// Removes a file inside the folder.
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
         let path = self.inside(relative)?;
-        fs::remove_file(&path).map_err(|error| io(&path, &error))
+        fs::remove_file(&path).map_err(|error| io(&path, &error))?;
+        let _ = names_settled(&path);
+        Ok(())
+    }
+}
+
+/// The names in the folder `path` lies in waited for, where the system lets a folder be: until then a power cut may take back a name
+/// that was given, or bring back one that was removed, though the file itself is on the disk. Windows has no such call for a
+/// program to make, and some shares refuse it: neither is a failure.
+///
+/// # Errors
+///
+/// The disk's own refusal.
+pub fn names_settled(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    if let Some(folder) = path.parent() {
+        return folder_settled(folder);
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+/// A folder waited for, by the same rule.
+///
+/// # Errors
+///
+/// The same.
+#[cfg(unix)]
+pub fn folder_settled(folder: &Path) -> io::Result<()> {
+    match fs::File::open(folder).and_then(|folder| folder.sync_all()) {
+        Err(error) if matches!(error.kind(), io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported) => Ok(()),
+        other => other,
     }
 }
 

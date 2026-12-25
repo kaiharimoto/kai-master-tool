@@ -801,6 +801,7 @@ pub(crate) fn tick(app: &mut App, page: PageId, time: i64) -> bool {
         return false;
     }
     let mut zen = std::mem::take(&mut app.zen);
+    let stood = zen.stands();
     let was = (zen.phase, zen.layer.groups.get(), zen.layer.deep.get() > 0.0);
     let (may, auto) = (eligible(app, page), by_itself(app));
     if may && !zen.waiting {
@@ -862,7 +863,9 @@ pub(crate) fn tick(app: &mut App, page: PageId, time: i64) -> bool {
         app.faces.lights().again();
     }
     // Come to rest, the deck stands somewhere else: laid out once more, it is found and read there.
+    // And once the last of it has faded, its corner is there no more to be read or pressed.
     let changed = home
+        || (stood && !zen.stands())
         || (on_its_way && !zen.deep.moving())
         || was != (zen.phase, zen.layer.groups.get(), zen.layer.deep.get() > 0.0);
     app.zen = zen;
@@ -1185,7 +1188,8 @@ pub(crate) fn over(kit: &Kit, app: &App) -> Vec<Node> {
     let mark = Node::space().with(Modifier::FillMaxSize).with(Modifier::Draw(layer.marquee(kit)));
     let faint = Fade(Rc::new(move || {
         let shown = layer.corner.get();
-        if shown <= 0.001 { Seen::Gone } else { Seen::Drawn(shown * 0.7 * layer.deep.get()) }
+        let seen = shown * layer.deep.get();
+        if seen <= 0.001 { Seen::Gone } else { Seen::Drawn(seen * 0.7) }
     }));
     let corner = Node::stack((Bias::END, Bias::END), vec![row(kit, app).outside(vec![Modifier::Fade(faint)])]);
     vec![corner.with(Modifier::FillMaxSize), mark]

@@ -4,6 +4,7 @@
 
 mod common;
 
+use common::ai::called;
 use common::mapper::{
     DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, desk, folder, mapper, never, on, over, over_with, page, phone, said,
     says, until,
@@ -348,8 +349,7 @@ fn what_the_engine_cannot_play_is_said_and_shown() {
     w.click(&format!("coverage:card:{SCOUT}"));
     assert_eq!(w.hands.app.desk.viewing.map(|id| id.0), Some(SCOUT));
     w.key("escape");
-    w.click("coverage:write");
-    says(&w, "Having an effect written is not in this version yet.");
+    assert_eq!(called(&w, "fx:write:pane:").len(), 1);
     w.click("coverage:which");
     never(&w, "The deck, the inert cards dimmed");
 }

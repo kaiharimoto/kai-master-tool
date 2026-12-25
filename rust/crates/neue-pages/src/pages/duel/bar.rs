@@ -12,7 +12,7 @@ use neue_kit::tokens::tokens;
 use super::chrome::{can_concede, key_of};
 use super::duels::{Drawer, Duels};
 use super::match_bar;
-use super::voice::{ALOUD, Phase, SPEAKING, Voice};
+use super::voice::{Phase, Voice};
 use crate::ai::hearing;
 use crate::shell::{App, Menu, Row};
 
@@ -71,6 +71,9 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
             let words = super::table::line_of(kit, &words, false, false, 1);
             // On a phone the words give way, never the way to take a move back or the log after them.
             row.push(if phone { words.weighted(1.0, false) } else { words });
+        }
+        if !phone {
+            row.extend(super::room::who_hears(kit, duels));
         }
         row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
         if duels.networked() {
@@ -150,7 +153,7 @@ fn command(kit: &Kit, short: bool) -> Node {
 
 /// `DuelMic`: the word to hold to speak a command, which says what it does while it is held; quiet where nothing hears.
 pub(super) fn speak(kit: &Kit, app: &App, voice: &Voice, least: f32) -> Node {
-    let fetched = hearing::fetched(app).filter(|_| voice.is_here());
+    let fetched = hearing::fetched(app);
     let (pad, off) = (kit.px(8.0), !voice.hears() || fetched.is_some());
     let on = voice.held || voice.phase == Phase::Listening;
     let deaf = match fetched {
@@ -163,7 +166,7 @@ pub(super) fn speak(kit: &Kit, app: &App, voice: &Voice, least: f32) -> Node {
         _ => "Speak",
     };
     let tip = match voice.phase {
-        _ if voice.is_here() && off => &deaf,
+        _ if off => &deaf,
         Phase::Listening => "Listening \u{b7} let go to send",
         Phase::Writing => "Writing out what you said",
         _ => "Hold to speak a command",
@@ -176,8 +179,7 @@ pub(super) fn speak(kit: &Kit, app: &App, voice: &Voice, least: f32) -> Node {
     let press = Press::new(SPEAK).caption("Hold to speak").tip(tip, hold.as_deref());
     Node::row(kit.px(6.0), Bias::CENTER, row).outside(vec![
         Modifier::HeightIn(kit.px(least), INFINITY),
-        // With no voice at all it is pressed to be told so.
-        Modifier::Press(press.unless(voice.is_here() && off, Some(&deaf))),
+        Modifier::Press(press.unless(off, Some(&deaf))),
         Modifier::Padding(pad, 0, pad, 0),
     ])
 }
@@ -205,11 +207,6 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
 pub(super) fn bar(kit: &Kit, app: &App, duels: Option<&Duels>, narrow: bool) -> Node {
     let gap = kit.px(tokens().grid.gutter as f32);
     Node::row(gap, Bias::CENTER, items(kit, app, duels, (narrow, false))).with(Modifier::FillMaxWidth)
-}
-
-/// What a row of the Table menu that is not here yet says.
-fn missing(key: &str, label: &str, what: &'static str) -> Row {
-    Row::new(key, label, move |app: &mut App| app.missing(what))
 }
 
 /// Whose cards a watcher of a room looks at.
@@ -296,14 +293,9 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(hinted(set("roll", label, |d| d.opening_roll = !d.opening_roll), DeskAction::DuelRoll));
     }
     let label = if prefs.speak { "Keep the moves silent" } else { "Say the moves aloud" };
-    rows.push(if duels.voice.is_here() {
-        set("speak", label, |d| d.speak = !d.speak)
-    } else {
-        missing("speak", label, ALOUD)
-    });
+    rows.push(set("speak", label, |d| d.speak = !d.speak));
     let label = if prefs.voice_confirm { "Make spoken moves at once" } else { "Confirm spoken moves first" };
-    let confirms = set("confirm", label, |d| d.voice_confirm = !d.voice_confirm);
-    rows.push(if duels.voice.is_here() { confirms } else { missing("confirm", label, SPEAKING) });
+    rows.push(set("confirm", label, |d| d.voice_confirm = !d.voice_confirm));
     let label = if prefs.log_shown { "Hide the log and the card" } else { "Show the log and the card" };
     rows.push(set("log", label, |d| d.log_shown = !d.log_shown).apart(true));
     let drawer = |key: &str, label: &str, to: Drawer| {
@@ -320,7 +312,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(open.hint("Keep this duel, or watch one again"));
     }
     ai_rows(app, duels, online, &mut rows);
-    let lounge = !app.builder.form.touch();
+    let lounge = crate::lounge::center::available(app);
     if lounge {
         rows.push(Row::new("lounge", "The Lounge\u{2026}", crate::lounge::desk::open).apart(true));
     }

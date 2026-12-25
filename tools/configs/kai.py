@@ -632,7 +632,7 @@ def cmd_observe(cfg, argv):
         if m:
             obs["os"] = m.group(1)
             said.append("os")
-        m = re.search(r"frames in the last minute, ([A-Z0-9_]+)", t)
+        m = re.search(r"frames in the last minute, (\w+)", t)
         if m:
             obs["renderer"] = m.group(1)
             said.append("renderer")

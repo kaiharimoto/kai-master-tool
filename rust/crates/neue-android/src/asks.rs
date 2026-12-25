@@ -328,6 +328,8 @@ impl Asks {
             what::GIVE if done => std::mem::take(&mut self.given),
             // Java says why in the words Kotlin has for it (`deliverFile`).
             what::GIVE => text,
+            // Refused, now or for good, when Android asks no more: Photo would do nothing at all (B791).
+            what::PHOTO if ended == outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
             what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
             what::DATA_FOLDER if ended == outcome::FAILED => {
                 "No Files app on this device would show the data folder.".to_string()

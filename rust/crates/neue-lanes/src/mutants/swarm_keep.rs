@@ -473,6 +473,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "two advisors who split taken at the first's word",
     },
     Mutant {
+        lane: "swarm-keep",
+        file: VERDICT,
+        from: "[one] if outside && one.outcome == Outcome::Keep =>",
+        to: "[one] if outside && one.outcome == Outcome::Undo =>",
+        what: "one maker's advisor keeping what was read outside",
+    },
+    Mutant {
         lane: "swarm-journal",
         file: JOURNAL,
         from: "Some(was) if e.n > was.n => *was = e,",
