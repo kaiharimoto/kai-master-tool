@@ -488,4 +488,7 @@ a test must use a campaign the app itself made. Tests pass, and three planted mi
 **Reviewer C's.** Yes to B16, B18 and B19 in both apps (`ef7611472`, `f4deb76f2`). Kotlin's search tests and fixtures pass, and the
 three lanes and the viewer's tests in Rust.
 
-Expected: r62-book's mend of B814; r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
+**B814 again.** Yes to all of it, with `b579a34bd` and `e54aeda7c`: a campaign's crews are cleared unit by unit, and one stays while a
+draft of its unit waits. Its tests pass and four planted mistakes were each caught.
+
+Expected: r64b's mend of B626; r710a's join with r64b (the three lines for `SHOOTOUT`); r76b's.
