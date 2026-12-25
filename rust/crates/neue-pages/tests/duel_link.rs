@@ -801,6 +801,7 @@ fn a_table_that_cannot_be_drawn_is_said_and_one_that_turns_away_is_left() {
         Box::new(|v| v.seats[0].deck = -1),
         Box::new(|v| v.seats[0].deck = 2_201),
         Box::new(|v| v.seats[0].deck = i32::MAX),
+        Box::new(|v| v.seats.iter_mut().for_each(|s| s.deck = i32::MAX)),
         Box::new(|v| v.seats.clear()),
         Box::new(|v| v.seats.truncate(1)),
         Box::new(|v| v.seats.push(v.seats[0].clone())),
