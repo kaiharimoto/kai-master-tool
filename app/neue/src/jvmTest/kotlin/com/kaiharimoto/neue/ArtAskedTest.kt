@@ -114,6 +114,13 @@ class ArtAskedTest {
         }
     }
 
+    /** Back in this app after the Rust one, whose version is above any of this one's, nothing is asked and the pictures go on. */
+    @Test
+    fun whoeverComesBackFromALaterVersionGoesOn() = opened(StartPrefs(seen = "2.0.0")) { h, asked ->
+        goes(asked)
+        assertFalse(artUnanswered(h.neue.prefs, version = "1.3.6"))
+    }
+
     @Test
     fun whoeverUpdatesGoesOnAndIsNotStoppedByLookingAtTheStepsAgain() = opened(seen, listOf(StartStep.LOOK, StartStep.ART)) { h, asked ->
         goes(asked)
