@@ -40,6 +40,16 @@ class RedTeamFixesTest {
         assertEquals("", BrowseGuard.host("https://evil.com\\metafy.gg/x"))
         assertNotNull(BrowseGuard.openRefusal("https://evil.com\\metafy.gg/x", course))
         // An ordinary address is as before: port aside, lowercase.
+        // A host is letters, digits, dots, hyphens and underscores as they stand, and a port is a number (B11).
+        listOf(
+            "https://evil.example%2f.metafy.gg/", "https://evil.example%23.metafy.gg/", "https://evil.example\uff0f.metafy.gg/", "https://metafy\u3002gg/", "https://m\u00e9tafy.gg/",
+            "https://evil.example;.metafy.gg/", "https://[::1].metafy.gg/", "https://metafy.gg:x/", "https://metafy.gg:443:1/", "https://metafy.gg:%34/",
+        ).forEach {
+            assertEquals("", BrowseGuard.host(it), it)
+            assertNotNull(BrowseGuard.openRefusal(it, course), it)
+            assertNotNull(BrowseGuard.landedRefusal(it, course), it)
+        }
+        assertEquals("a_b-1.metafy.gg", BrowseGuard.host("https://a_b-1.metafy.gg:/x"))
         assertEquals("metafy.gg", BrowseGuard.host("https://Metafy.gg:443/@joe?x=1#y"))
         assertNull(BrowseGuard.openRefusal("$start/chapter-1", course))
         // A replay page is known by its real host only.

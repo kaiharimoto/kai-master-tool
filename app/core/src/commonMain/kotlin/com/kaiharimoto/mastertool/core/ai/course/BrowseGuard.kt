@@ -37,8 +37,9 @@ object BrowseGuard {
 
     /**
      * [url]'s host, lowercase, port aside; empty — refused by every check — when the address could lead the browser
-     * somewhere else than it seems to: a user part ("evil.com\@metafy.gg" is evil.com to Chrome, which reads `\` as
-     * `/`), a space or a control character in the authority, or a scheme that is not letters alone.
+     * somewhere else than it seems to: a scheme that is not letters alone, or a host with anything in it but letters, digits,
+     * dots, hyphens and underscores, or a port that is no number. Those alone every reader of an address reads as they stand:
+     * a browser takes apart, decodes or maps what else is written there, and may end up at another site than the one judged.
      */
     fun host(url: String): String {
         val u = url.trim()
@@ -46,12 +47,11 @@ object BrowseGuard {
         if (at <= 0) return ""
         if (!u.substring(0, at).all { it in 'a'..'z' || it in 'A'..'Z' }) return ""
         val rest = u.substring(at + 3)
-        // Read both ways — "\" a separator, as Chrome reads it, or not — and refused where they could disagree.
-        fun upTo(stops: String) = rest.indexOfFirst { it in stops }.let { if (it < 0) rest else rest.substring(0, it) }
-        val authority = upTo("/\\?#")
-        val loose = upTo("/?#")
-        if ((authority + loose).any { it == '@' || it == '\\' || it.isWhitespace() || it.isISOControl() }) return ""
-        return authority.substringBefore(':').lowercase()
+        val authority = rest.indexOfFirst { it in "/?#" }.let { if (it < 0) rest else rest.substring(0, it) }
+        val host = authority.substringBefore(':')
+        if (!host.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in ".-_" }) return ""
+        if (!authority.substringAfter(':', "").all { it in '0'..'9' }) return ""
+        return host.lowercase()
     }
 
     /** Why [url] may not be opened for [course], or null when it may. */
