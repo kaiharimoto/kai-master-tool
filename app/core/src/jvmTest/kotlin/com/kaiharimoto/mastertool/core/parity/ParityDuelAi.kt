@@ -428,7 +428,7 @@ internal object ParityDuelAi {
 
     private fun secrets(): ParityLane = ParityLane(
         "duel-secrets",
-        "Secrets.names, redact, Redactor, shortNames, head, options, answer, COMMON",
+        "Secrets.names, redact, Redactor, Redactor.arriving, seen, over, shortNames, head, options, answer, COMMON",
         buildList {
             for (t in listOf(T.main, T.leak, T.leakTheirs, T.crowd, T.solo, T.chain, T.stranger, shorts)) {
                 val cards = if (t === shorts) SHORTS + (BORROWED to DuelCardInfo("Borrowed Reed", CardKind.MONSTER)) else rich
@@ -463,8 +463,25 @@ internal object ParityDuelAi {
             }
             add(ParityCase("the common words", buildJsonObject { put("op", "common") }, T.words(Secrets.COMMON)))
             val pools = names.filter { it.length >= 3 }
+            // A text as it comes, a letter at a time.
+            for (text in listOf("I hold [[Mirror Fens]] and two Dusk Mages, then Pot", "One, Two & Three of the Four; dusk mage's", "Remirror fens, MIRROR FENS. Mirror fensway")) add(ParityCase("words as they come: $text", buildJsonObject {
+                put("op", "arriving"); put("names", T.words(pools.sortedByDescending { it.length })); put("over", T.words(emptyList())); put("text", text)
+            }, T.words((0..text.length).map { Secrets.Redactor(pools.sortedByDescending { n -> n.length }).arriving(text.take(it)) })))
+            // Cards everyone reads whose names hold a hidden one, or are several of it.
+            val hidden = listOf("Old Marsh Fox Queen", "Marsh Fox", "Reed")
+            val open = listOf("Marsh Foxes", "Marsh Fox Queen", "Fox", "Queen of the MARSH FOX", "Reedy Pool", "The Reeds of Marsh Fox", "marsh fox queen's Guard", "Marsh Foxy")
+            add(ParityCase("cards everyone reads that hold a hidden name", buildJsonObject { put("op", "over"); put("names", T.words(hidden)); put("seen", T.words(open)) }, T.words(Secrets.over(hidden, open))))
+            val told = listOf(
+                "two Marsh Foxes", "Two MARSH FOXE and a Reede; reeds", "[[Marsh Fox Queen]] and [[Marsh Fox]]: old marsh fox queen.", "Marsh Fox Queens, marsh fox queenly, Marsh Fox Queen Marsh Fox",
+                "The Reeds of Marsh Fox, The Reeds of Marsh Foxes and the Reeds", "Marsh Fox Queen's Guard; Queen of the Marsh Fox Queen", "Reed", "a card Marsh Fox Queen a card",
+            )
+            for (text in told) for ((over, how) in listOf(Secrets.over(hidden, open) to "passed over", listOf("Marsh Fox Queen") to "one passed over", emptyList<String>() to "none passed over")) {
+                val r = Secrets.Redactor(hidden, over)
+                add(ParityCase("$text, $how", buildJsonObject { put("op", "once"); put("names", T.words(hidden)); put("over", T.words(over)); put("text", text) }, r.once(text).let { o -> buildJsonObject { put("text", o.text); put("hidden", T.words(o.hidden)) } }))
+                add(ParityCase("$text, $how, as it comes", buildJsonObject { put("op", "arriving"); put("names", T.words(hidden)); put("over", T.words(over)); put("text", text) }, T.words((0..text.length).map { r.arriving(text.take(it)) })))
+            }
             for (text in ParityStir.texts("duel-secrets", said, pools + listOf("[[", "]]", "a card"))) add(ParityCase("words with names in them: ${ParityJson.sha256(text.encodeToByteArray()).take(12)}", buildJsonObject {
-                put("op", "once"); put("names", T.words(pools)); put("text", text)
+                put("op", "once"); put("names", T.words(pools)); put("over", T.words(emptyList())); put("text", text)
             }, Secrets.Redactor(pools).once(text).let { r -> buildJsonObject { put("text", r.text); put("hidden", T.words(r.hidden)) } }))
         },
     )

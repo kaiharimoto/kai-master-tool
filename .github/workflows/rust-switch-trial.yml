@@ -97,7 +97,7 @@ jobs:
       - name: Install the pinned toolchain
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       - name: Skia's Linux link libraries, and what sound is built with
         if: matrix.name == 'linux'
@@ -205,7 +205,7 @@ jobs:
       - name: Install the pinned toolchain and cargo-ndk
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           cd rust && cargo install cargo-ndk --version 4.1.2 --locked
 
       - name: The APK under the Kotlin one's id and key

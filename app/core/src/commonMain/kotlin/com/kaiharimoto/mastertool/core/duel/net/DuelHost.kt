@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.duel.net
 
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.CardInst
+import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -9,6 +10,8 @@ import com.kaiharimoto.mastertool.core.duel.DuelReach
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.DuelVerb
+import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.DuelView
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
@@ -18,6 +21,7 @@ import com.kaiharimoto.mastertool.core.duel.ResponseWindow
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.SeatState
 import com.kaiharimoto.mastertool.core.duel.ViewCard
+import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
@@ -163,6 +167,46 @@ object DuelHost {
             }
         }
         return if (problem != null) null to problem else out to null
+    }
+
+    /** What a move is refused with that was made for a table which has moved on since. */
+    const val MOVED_ON = "The table moved on while that was on its way. Look again, and answer what stands now."
+
+    /**
+     * Why [actions], made by [seat] at the table as it stood at entry [seen], are not made now, or null. Over a slow line the
+     * table a guest acts on is one that was: a Pass would answer a window they never saw, and a link resolved by both players at
+     * once would take the one under it too. Every other move names its cards, and is held to those.
+     */
+    fun late(game: DuelGame, seat: Int, actions: List<DuelAction>, seen: Int?): String? {
+        if (seen == null || seen == game.cursor) return null
+        val w = game.state.window
+        if (w != null && w.responder == seat && w.entry >= seen && actions.any { it is DuelAction.Answer }) return MOVED_ON
+        if (actions.none { it is DuelAction.ChainResolve || it is DuelAction.ChainClear || it is DuelAction.Negate }) return null
+        val then = if (seen in 0..game.cursor) game.stateAt(seen).chain else return MOVED_ON
+        return if (then == game.state.chain) null else MOVED_ON
+    }
+
+    /**
+     * [actions] of [seat], its own top card unseen among them, as they are made with the card known. A guest does not know a card
+     * of its own Deck, so it Sets one as if it were a monster, and activates one where it lies. The host puts it where such a card
+     * goes, as its player would across a table; with no room there it is as they asked, which says nothing of it. What the table
+     * would refuse as they asked it stays as they asked it.
+     */
+    fun settle(s: DuelState, seat: Int, actions: List<DuelAction>, catalog: DuelCatalog): List<DuelAction> {
+        val a = actions.singleOrNull() ?: return actions
+        val sets = a is DuelAction.Move && a.how == "set" && (a.to as? Place.Zone)?.kind == ZoneKind.MONSTER
+        val uid = when {
+            sets -> (a as DuelAction.Move).uid
+            a is DuelAction.ChainAdd -> a.uid ?: return actions
+            else -> return actions
+        }
+        val card = s.cards[uid] ?: return actions
+        val at = s.placeOf(uid) as? Place.Pile
+        if (at?.kind != PileKind.DECK || at.seat != seat || DuelSight.sees(s, uid, seat)) return actions
+        if (DuelRules.apply(s, a, seat) is Outcome.Refused) return actions
+        if (DuelVerbs.kindOf(card, catalog) !in setOf(CardKind.SPELL, CardKind.TRAP, CardKind.FIELD_SPELL)) return actions
+        val set = DuelVerbs.actions(s, seat, uid, DuelVerb.SET, catalog).actions.singleOrNull() as? DuelAction.Move ?: return actions
+        return if (sets) listOf(set) else listOf(set.copy(pos = CardPosition.FACE_UP_ATK, how = "activate"), a)
     }
 
     /**

@@ -75,6 +75,11 @@ const PINS: &[(&str, &[&str])] = &[
             r#"run("launchctl", "bootstrap", "gui/$uid", plist.absolutePath)"#,
         ],
     ),
+    // Any code of an installer's is a failure here. In this app's own script 3010 is not (`unattended::windows_owing`): meant.
+    (
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/Unattended.kt",
+        &[r#"appendLine("if errorlevel 1 (")"#],
+    ),
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorUnattended.kt",
         &[
@@ -282,7 +287,7 @@ const PINS: &[(&str, &[&str])] = &[
             "Operated(h.swarm.reverse(campaign, n, to, DecidedBy.OPERATOR, why))",
             "brief, preset, RunBudget.CLOCK, (minutes ?: RunProfile.preset(preset).budget.minutes).toString(), \"\",",
             r#"if (preset == RunProfile.STUDY) " Open the deck in the builder first." else """#,
-            "ai.crews.working.takeIf { it.isNotEmpty() }?.let { w ->",
+            "inTheWay().takeIf { it.isNotEmpty() }?.let { w ->",
             "ai.startCrew(brief, profile, by = ASKER)",
             r#"const val ASKER = "operator:claude""#,
             r#"OperatorKeep.readFirst(setOf("crew:$conversation"), write.at, h.operator.calls())"#,

@@ -72,7 +72,7 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
         return refusal;
     }
     let name = deck_name.to_string();
-    taken(app, move |app| {
+    taken(app, true, move |app| {
         // A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page). The page is
         // turned with the deck and not before: a page turned to puts away the question of the one there.
         if !start::open(app) {
@@ -89,14 +89,16 @@ pub fn scanned(app: &mut App, text: &str) -> String {
         return code(&mut app.builder, text);
     }
     let text = text.to_string();
-    taken(app, move |app| code(&mut app.builder, &text))
+    taken(app, false, move |app| code(&mut app.builder, &text))
 }
 
-/// A deck read made the builder's by `take`, once the one there is kept. What was said, for the log.
-fn taken(app: &mut App, take: impl FnOnce(&mut App) -> String + 'static) -> String {
+/// A deck read, from a `file` or not, made the builder's by `take`, once the one there is kept. What was said, for the log.
+fn taken(app: &mut App, file: bool, take: impl FnOnce(&mut App) -> String + 'static) -> String {
     let said = Rc::new(RefCell::new(String::new()));
     let says = Rc::clone(&said);
-    match unsaved::replace(app, "Importing a deck", move |app| *says.borrow_mut() = take(app)) {
+    let (by, then) = ("Importing a deck", move |app: &mut App| *says.borrow_mut() = take(app));
+    let took = if file { unsaved::replace_from_file(app, by, then) } else { unsaved::replace(app, by, then) };
+    match took {
         Took::Place => said.take(),
         Took::Nothing => "not taken in: the deck on the builder was not saved".to_string(),
         Took::Question => {

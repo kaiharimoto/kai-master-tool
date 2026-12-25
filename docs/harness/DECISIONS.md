@@ -936,7 +936,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **A deck that is deleted stops the study of a course for it**, in both apps, before its files go (B342): the study had gone on, spent on the person's
   connection, and written the deleted deck's guide again. The course can then be pointed at another deck.
 - **The rule about a watcher's sight has one ground: having been shown both hands of the duel under way.** Somebody cut off for longer than three
-  minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left.
+  minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left,
+  which another session had picked when kai left it the choice; the lead departs from that pick, since such a friend has seen no hand but their own, and
+  puts it before kai to say which holds.
 - **A card whose kind is not known may go in the Field Zone.** Only a card known to be a monster is refused there, on kai's word.
 - **Both apps count and say the same in the Lounge** (what a request under way or without told usage costs, and the words for a key refused). The next
   Kotlin release waits for it and for the duel's hash that holds kai's four answers.
@@ -995,7 +997,40 @@ decisions are at the top of each section, each with its date (UTC).
   stands.
 - **The recordings of whole crews leave the day of the week out.** They had "Thursday" in them, and both apps' tests would have failed on any other day.
 - **A World's script has as deep a stack on an Intel Mac as on an Apple one** (B555): it went 7,800 calls deep there, not 10,000.
-- **The APK carries both 64-bit libraries**, packed (about 76 MB, worked out, not measured yet): what CI tries on its emulator is the file that is published.
+- **The APK carries both 64-bit libraries**, packed (84 MB, measured): what CI tries on its emulator is the file that is published.
 - **The first update to the Rust app is pressed by kai**, not by the operator. Before its first start the app copies the old data, and on a slow disk with
   very many files that could outlast the two minutes the old app's script waits. Nothing would be lost: the old app would be put back.
 - **While that copy is made a window says so**, with how many files of how many. On a slow disk it can take a minute, and nothing stood on the screen.
+- **Two devices that publish the same thing at the same moment lose one's change, in both apps** (B900). Every synced thing gets the history that a guide
+  has, so that a change made here is never taken for an old one. Rust first, then Kotlin in a release of its own, once a year of play with old builds
+  beside new ones passes. Prep's games are merged by id with it (B143), and an entry only one side changed keeps that side's words (B808).
+- **B807 stays in Kotlin**: two devices with the same settings in another order send them back and forth, and nothing is lost. The switch ends it.
+- **An agent is marked as reading outside from its start only where its provider's own web is in its hands**, or where its model searches by itself.
+- **The crews' recording lists the crews beside one by the name it gives them.** By their folders' names, which are ids, their order changed from run to run.
+- **What a phone's page of the Lounge could do better waits on a branch of its own** until the rewrite is done.
+- **Two worktrees never share a build folder**: Cargo may hand one the other's program, and a test then speaks of code that is not there.
+- **A friend on the Lounge's page is told that it hears nobody**, and is offered no microphone, as Kotlin's page offers none.
+- **An installer that asks for a restart counts as installed in Rust**, and the update's log says that one is owed. Kotlin's script stays as it is.
+- **A pinned compiler that cannot be fetched is asked for three times in CI**, since one name not found cost a Mac its whole turn.
+- **Every slice is joined, so the bugs open in both apps that lose somebody's work are mended now**, the same way in both, each with a test that failed
+  first. Rust's go with the next base; Kotlin's with the release after the coming one, which holds sync's mend. The Rust app is so still held to Kotlin's
+  answers on the day it takes over. What is a matter of taste, or of a page drawn anew, stays on its branch until then.
+- **The soak fills its folder with the night's own folder as the temporary one**: a build for tests opens no other, and a Windows runner has its on
+  another drive.
+- **Sync's mend is on every device before the first day of the switch** (B900, B143). Two devices of today's Kotlin were played against each other, and
+  7 of 14 and 9 of 13 logged practice games were gone without a word; with the mend on both none was, and with it on one side alone 4 were. So a tablet
+  that is not mended would lose games beside a switched PC.
+- **A conversation that is deleted stops its crew**, and all of the crew's goes but the writes that wait for a Keep. Two branches had each mended half of
+  it; the join does both in one step, and a conversation that comes back from a backup writes its crew's log again.
+- **Old crews are cleared 30 days after they end** (B814; kai, 25 December, in so many words): the full log and the agents' conversations go, and one
+  line stays of when, what for, how it ended and what it cost. A crew with a write waiting for a Keep is never cleared, and what a conversation read from
+  outside is kept. It cannot be brought back, so doubt keeps a crew. In the Rust app alone, from the switch on, and not in its first 14 days.
+- **The app asks before it downloads the 2 GB of card pictures** (kai, 24 December), starts only once the person agrees, and *Skip* means no download.
+  Both apps, with no new setting: the download waits while the setup's step about it is unanswered. A device whose person has answered, or updated past
+  that step, goes on as it does. In Kotlin with the release after the coming one.
+- **What a study's browser may press and what it may open are judged by one rule** (B10), and where the rule is not sure it refuses: a chapter that could
+  not be opened is said, and a purchase cannot be taken back.
+- **While the old data is copied, the window's picture is the plain mark**: whether Ai is off has not been read yet.
+- **A Heavy Swarm campaign waits when too many drafts wait for the person** (kai, 25 December), so that it stops writing and spending until some are
+  reviewed. The mark is 20 drafts held for them. At the mark nothing starts that asks a model; what is under way ends, and the campaign goes on by itself
+  once fewer wait. No draft is ever kept or thrown away for it. Both apps, no new setting; in Kotlin with the release after the coming one.

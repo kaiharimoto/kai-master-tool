@@ -169,7 +169,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-proposals", at_least: 86, answer: learn_proposals::ai_proposals },
     LaneRunner { name: "ai-providers", at_least: 68, answer: ai_tools::ai_providers },
     LaneRunner { name: "ai-rules", at_least: 101, answer: learn_rules::ai_rules },
-    LaneRunner { name: "ai-session", at_least: 555, answer: ai::ai_session },
+    LaneRunner { name: "ai-session", at_least: 560, answer: ai::ai_session },
     LaneRunner { name: "ai-settings", at_least: 1218, answer: ai_tools::ai_settings },
     LaneRunner { name: "ai-skills", at_least: 78, answer: learn_skills::ai_skills },
     LaneRunner { name: "ai-sleep", at_least: 203, answer: learn_sleep::ai_sleep },

@@ -12,7 +12,7 @@ use crew_room::{Room, answered, answers, call, connection, held, plain, round, u
 use neue_ai::crews::agent::{CrewRun, TRANSCRIPT_CAP};
 use neue_ai::crews::asked::Ask;
 use neue_ai::crews::tools::{Answer, Call};
-use neue_core::ai::agent_loop::TurnRequest;
+use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, Part, ToolResult};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
@@ -213,6 +213,64 @@ fn what_a_provider_is_asked_is_held_to_the_mode_and_the_profile() {
     assert_eq!((outside.of("free", "t1").len(), outside.of("free", "t2").len()), (1, 0));
     assert_eq!(outside.of("free", "t1"), [taint::PROVIDER_WEB]);
     assert!(room.crews.of("free").snapshot().spent.cost_usd.is_some_and(|cost| cost > 0.0));
+}
+
+/// A task is marked as reading outside from its start only where the provider's own web is in its hands: on a connection that has
+/// one, and offered a web tool; and its request is given just that.
+#[test]
+fn a_task_is_marked_only_where_the_providers_web_is_in_its_hands() {
+    let scout = agent_role::scout();
+    let blind = agent_role::AgentRole {
+        tools: scout.tools.iter().filter(|t| !t.starts_with("web_")).cloned().collect(),
+        ..scout.clone()
+    };
+    let scripted = "scripted";
+    for (provider, model, role, web, marked) in [
+        ("anthropic", scripted, &scout, true, true),
+        ("claude-code", scripted, &scout, true, true),
+        ("custom", scripted, &scout, false, false),
+        ("anthropic", scripted, &blind, false, false),
+        // One that searches by itself is given nothing, and marked all the same.
+        ("custom", "made-up/lamp:online", &blind, false, true),
+    ] {
+        let room = Room::new();
+        held(&room.desk.prefs).tiers = TierPrefs { outward: ALLOW.into(), ..plain("{}") };
+        held(&room.desk.prefs).connections[0].provider = provider.into();
+        held(&room.desk.prefs).connections[0].model = model.into();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let a = asked.clone();
+        room.mind(move |_, request, _| {
+            held(&a).push(request.server_web);
+            vec![answers("Done")]
+        });
+        assert_eq!(room.crews.spawn(&Ask::new("c1", Some(role), chat::MODE_CHAT)).refused, None);
+        ended(&room, "c1");
+        let marks = room.crews.reviews().outside().of("c1", "t1");
+        assert_eq!(
+            (marks.len(), held(&asked).clone()),
+            (usize::from(marked), vec![web]),
+            "{provider} {model}: {marks:?}"
+        );
+    }
+}
+
+/// A tool its provider ran on its own side marks the task that ran it, whatever it was given; one that keeps the model's own
+/// notes does not.
+#[test]
+fn a_tool_the_provider_ran_marks_the_task_that_ran_it() {
+    for (name, marks) in
+        [("WebSearch", vec!["the provider's own web search: WebSearch a made-up query"]), ("todo_write", vec![])]
+    {
+        let room = Room::new();
+        held(&room.desk.prefs).connections[0].provider = "custom".into();
+        room.mind(move |_, _, _| {
+            let seen = BackendEvent::ToolSeen { name: name.into(), summary: "a made-up\nquery".into() };
+            vec![seen, answers("Done")]
+        });
+        assert_eq!(room.crews.spawn(&Ask::new("c1", Some(&agent_role::scout()), chat::MODE_CHAT)).refused, None);
+        ended(&room, "c1");
+        assert_eq!(room.crews.reviews().outside().of("c1", "t1"), marks, "{name}");
+    }
 }
 
 /// A transcript past its cap is kept no more, and its task is said to be one that cannot be taken up again.

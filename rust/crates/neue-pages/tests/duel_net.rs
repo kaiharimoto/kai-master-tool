@@ -10,6 +10,10 @@ mod ends;
 #[path = "../../neue-net/src/table.rs"]
 #[allow(dead_code)]
 mod table;
+/// What the socket's file asks of the system for a quiet line, which its own crate tests: nothing here, where nobody goes quiet.
+mod alive {
+    pub fn asked_after<S>(_: &S) {}
+}
 
 use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicU64, Ordering};

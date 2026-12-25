@@ -36,6 +36,23 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "neue_net::tunnel (one that was left)",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt",
+        &[
+            "private val left by lazy { LeftTunnel(File(Platform.dataDir, \"operator/tunnel.txt\")) }",
+            "left.end()",
+            "left.write(p.toHandle())",
+        ],
+    ),
+    (
+        "neue_app::left_tunnel",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LeftTunnel.kt",
+        &[
+            "return said(p) == was && p.destroy()",
+            "return if (began == null || program == null) null else \"${p.pid()}\\n$began\\n$program\"",
+        ],
+    ),
+    (
         "neue_net::tunnel (who wants it)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/tunnel/TunnelHolder.kt",
         &[
@@ -190,7 +207,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (lounge.room(room.id)?.match?.let(LoungeMatch::ready) == true) start(room.id)",
             "if (t.game.cursor <= t.game.floor) return",
             "runCatching { keep(\"Lounge · ${lounge.room(roomId)?.name ?: \"room\"} · $names\", t.game) }",
-            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, \"Sit down to play\"))); return }",
+            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, \"Sit down to play\"))); return }",
             "is Wire.TakeBack -> if (w.ask) tables[room.id] = t.askTakeBack(seat) else {",
             "lounge.members.filter { it.room == room.id }.forEach { m -> sentTo[m.id]?.let { sentTo[m.id] = minOf(it, same) } }",
             "val kept = readDeck(me, id) ?: run { s.send(LoungeWire.Refused(\"That deck is gone\")); return }",

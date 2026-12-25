@@ -79,6 +79,15 @@ internal fun AiState.keptWork(s: AiSession): Long =
     runCatching { crews.reviews.of(s.id).count { it.state == CrewWrite.KEPT }.toLong() }.getOrDefault(0L)
 
 /**
+ * Whether [conversation] stands in the middle of an answer: its last turn is words or results nobody answered yet, or calls
+ * nobody ran. Null for one that is not kept.
+ */
+internal fun AiState.rootCutOff(conversation: String): Boolean? {
+    val last = (session?.takeIf { it.id == conversation } ?: files.loadSession(conversation))?.turns?.lastOrNull() ?: return null
+    return last.role != Role.ASSISTANT || last.toolUses.isNotEmpty()
+}
+
+/**
  * A crew taken up again after the app closed under it (G1, REDTEAM R2): its root's own answer was cut off too. When its
  * conversation is the panel's and the panel is idle, and its profile goes on by itself, the supervisor cues the root to carry
  * on; otherwise Claude is told, and the root waits for the conversation to be opened.
@@ -87,9 +96,7 @@ internal fun AiState.resumeRoot(conversation: String) {
     val profile = crews.profileOf(conversation)?.sanitised() ?: return
     if (!profile.resume) return
     val s = session?.takeIf { it.id == conversation }
-    val last = (s ?: files.loadSession(conversation))?.turns?.lastOrNull() ?: return
-    // Cut off mid-answer: the last turn is words or results nobody answered yet.
-    if (last.role == Role.ASSISTANT && last.toolUses.isEmpty()) return
+    if (rootCutOff(conversation) != true) return
     if (s == null || running) {
         h.operator.tell(OperatorInbox.NOTICE, "swarm $conversation's root was cut off when the app closed: open its conversation in the panel to carry it on", listOf("crew:$conversation"))
         return
