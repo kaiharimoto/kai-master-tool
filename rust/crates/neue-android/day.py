@@ -75,11 +75,23 @@ class Phone:
         self.press((l + r) // 2, (t + b) // 2)
         self.wait(then)
 
+    def still(self, name, seconds=8):
+        """The box `name` once it stays where it is: a list goes on gliding after the finger that drew it."""
+        end, was = time.time() + seconds, self.named(name)
+        while time.time() < end:
+            self.wait(0.7)
+            now = self.named(name)
+            if now == was:
+                return now
+            was = now
+        raise Gone(f"{name} does not come to rest")
+
     def drawn_to(self, name, scroller):
         """`name` drawn into view by a finger in the box `scroller`."""
         for _ in range(12):
             at = self.page()["boxes"].get(name)
             if at and at[3] - at[1] >= 60:
+                self.still(name)
                 return
             l, t, r, b = self.named(scroller)
             x = (l + r) // 2
@@ -101,7 +113,12 @@ class Phone:
             tall = self.page()["size"][1]
             self.swipe(x, tall * 3 // 4, x, tall // 4)
             self.wait(0.8)
+        self.still(name)
+        since = self.mark()
         self.tap(name)
+        met = self.met(since)
+        if met != name:
+            raise Gone(f"the finger meant {name} and met {met or 'nothing'}")
 
 
 class Emulator(Phone):
@@ -218,6 +235,17 @@ class Emulator(Phone):
     def home(self):
         self.shell("input keyevent KEYCODE_HOME")
 
+    def met(self, since):
+        """The name of what the app says was pressed last since then, as soon as it says so."""
+        end = time.time() + 5
+        while time.time() < end:
+            with self.lock:
+                told = [words for tag, words in self.said[since:] if tag == "NeueTouch" and words.startswith("pressed ")]
+            if told:
+                return told[-1].removeprefix("pressed ")
+            time.sleep(0.3)
+        return None
+
     def in_front(self):
         """Whether the app is what the person looks at: a finger drawn up from the screen's foot puts it away."""
         top = [line for line in self.shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line]
@@ -300,6 +328,9 @@ class Emulator(Phone):
         found += [line.strip() for line in jobs.splitlines() if re.match(r"\s*JOB #", line) and self.pkg in line]
         return found
 
+    def ends_early(self):
+        self.ends()
+
     def ends(self):
         with open(os.path.join(self.out, "batterystats.txt"), "w", encoding="utf-8") as to:
             to.write(self.shell(f"dumpsys batterystats {self.pkg}"))
@@ -310,6 +341,7 @@ class Emulator(Phone):
         with open(os.path.join(self.out, "logcat.txt"), "w", encoding="utf-8") as to:
             to.write(self.adb("logcat", "-d"))
         self.cat.terminate()
+        self.log.flush()
         return crashes.strip()
 
 
@@ -362,6 +394,13 @@ class StandIn(Phone):
 
     def mark(self):
         return 0
+
+    def met(self, _):
+        met = self.does("met")
+        return None if met == "nothing" else met
+
+    def ends_early(self):
+        """Nothing more to keep: what it said is in neue.txt already."""
 
     def wait(self, seconds):
         self.does(f"wait {int(seconds * 1000)}")
@@ -865,6 +904,8 @@ def main():
             day.lives()
         except Gone as why:
             day.held(False, f"the day ends here: {why}")
+            # What the app said is wanted most of a day that ended early.
+            phone.ends_early()
     finally:
         model.kill()
     day.note(f"\n{day.failed} failed." if day.failed else "\nAll of it held.")
