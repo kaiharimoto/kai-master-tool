@@ -55,7 +55,7 @@
   let beat = Date.now(), asleep = 0, woke = 0, fresh = true;
   const slept = () => {
     const at = Date.now();
-    if (at - beat > 70000) { asleep = beat; woke = at; fresh = false; }
+    if (at - beat > 90000) { asleep = beat; woke = at; fresh = false; }
     beat = at;
     return at - woke < 30000 ? at - asleep : 0;
   };

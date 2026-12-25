@@ -326,6 +326,10 @@ fn nothing_is_told_before_the_passcode() {
     let tag = cards.header("ETag").expect("a tag");
     let again = get(port, "/cards.json", &[mine[0], ("If-None-Match", tag)]);
     assert_eq!((again.status, again.body.len()), (304, 0));
+    // A tunnel may say the tag weakly, or among others; one that only looks like it is another.
+    for (asks, status) in [(format!("W/{tag}"), 304), (format!("\"x\", W/{tag}"), 304), (format!("X/{tag}"), 200)] {
+        assert_eq!(get(port, "/cards.json", &[mine[0], ("If-None-Match", &asks)]).status, status, "{asks}");
+    }
     assert_eq!(get(port, "/cards.json", &[("If-None-Match", tag)]).status, 401);
     // Packed once for what they are, and anew when they change.
     house.cards.store(7, Ordering::SeqCst);

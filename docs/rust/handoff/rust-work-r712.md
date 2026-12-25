@@ -317,6 +317,6 @@ of the touch, which is what Safari takes for a tap.
 - **A page and a door of two versions**: both apps speak protocol 2, so a page left open over the switch goes on. Another number is
   refused in words, and *Join again* then reloads. A page is always asked for anew, so its files are never two versions' but in the
   moment of an update, which ends in "could not start" and a reload. Kotlin's page at Rust's door was not tried.
-- **A phone that slept** may not know its connection is gone: a page whose clock leapt more than 70 seconds joins again by itself.
+- **A phone that slept** may not know its connection is gone: a page whose clock leapt more than 90 seconds joins again by itself.
 - **What reviewer C found in it**: a friend whose line went for two seconds was told of three minutes. It is said now by the wall's
   clock alone, of a duel's seat, in a room that is still there. The tries are counted by that clock too, not by their pauses.
