@@ -97,6 +97,11 @@ interface TableNet {
 
     /** Asks the other player to let this one take back its last move. */
     fun askTakeBack()
+
+    companion object {
+        /** What whoever only watches a room is told, as they press what is a player's. */
+        const val WATCHING = "You are watching: sit down to play"
+    }
 }
 
 /** No network: a table on this screen alone (and the browser's, until it sits at a Lounge room). */

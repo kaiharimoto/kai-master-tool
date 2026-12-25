@@ -147,8 +147,9 @@ class LoungeClient(
         net.peer = room?.name
         tableNet = net
         duels.network = net
-        // A pile left open was another table's.
+        // A pile left open was another table's, and the life points' pad another seat's.
         duels.strip = null
+        duels.lpPad = null
         // Your own seat at the bottom; a watcher starts with the room's first seat there, and can turn the table.
         duels.bottom = w.seat ?: 0
     }
