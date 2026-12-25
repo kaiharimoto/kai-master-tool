@@ -291,7 +291,7 @@ No emulator has run it yet.
 Android twice, every turn made, Android's picture never seen to turn from white (the day says so only where it does; its pictures are white), 169 MB at rest once warm and 170 MB after, no frame drawn at rest, 5 wakes in a minute
 out of sight and nothing holding the phone awake. The three things that were red in 51793233106 were the script's, and are gone.
 
-**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; numbers and the lines in `R8.md` to come).
+**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; B1089 the shortcut, B1090 "Always", B1091 the channel; the lines in `R8.md` to come).
 
 | | Read in the code | On the emulator |
 | --- | --- | --- |
@@ -302,5 +302,16 @@ out of sight and nothing holding the phone awake. The three things that were red
 | The recent apps, and an update under the open app | Nothing read that needs mending | the same |
 | Kotlin's 1.5.13 put back | Android refuses it | the same, with the words a person reads |
 
-*Not tried:* an update while Ai answers, or with a duel on the screen. Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
+**An update while a duel stands on the screen, or Ai answers** (read, not tried on an emulator). Android ends the process with no word. From the app's own Download the
+installer's prompt stands over the app, which is paused and never stopped, so nothing that is written on leaving was written.
+
+- *A duel:* each move is in `duel/current.json` 0.3 seconds after it (Kotlin), put there whole. The new app opens it. A Shortcut's question that stood open is gone, as after
+  any restart; the duel is as before the card was used.
+- *Ai:* what the person said is kept as it is sent, and each round as it ends. The answer that was coming is lost, in both apps. A call with no result is given one, "interrupted",
+  as the conversation is next sent. Nothing says that no answer will come: the question stands alone, and is sent again by the person.
+- *The library:* a journal SQLite left is taken over with it (`adopt.rs`).
+- *The deck:* **a fault, mended in both.** Auto save writes 1.5 seconds after an edit. With Auto save off nothing was written, and the last edits were gone, where Home would
+  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The 1.5.13 that is out has the fault.
+
+Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
 lines of which held words `asks.rs` no longer has.
