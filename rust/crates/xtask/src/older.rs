@@ -202,6 +202,8 @@ fn asked() -> Result<Vec<Asked>, String> {
 struct Told {
     /// How many of its documents it does not read at all.
     refused: usize,
+    /// What the refused hold and those that were read do not: where to look for why.
+    alone: Vec<String>,
     /// Keys that came back nowhere: the older build does not have them.
     dropped: Vec<String>,
     /// Keys it has, of which some values did not come back: an item or a choice it does not know.
@@ -218,10 +220,20 @@ fn told(there: &[String], back: &[Option<String>]) -> Told {
         let empty = |text: &String| leaves_of(std::slice::from_ref(text)).is_empty();
         (!empty(&back) || empty(there)).then(|| (there.clone(), back))
     };
-    let (all, (there, back)) = (there.len(), there.iter().zip(back).filter_map(read).unzip::<_, _, Vec<_>, Vec<_>>());
-    // What was refused is said once, and not again a key at a time.
-    let mut out = Told { refused: all - there.len(), ..Told::default() };
+    let refused: Vec<String> =
+        there.iter().zip(back).filter(|pair| read(*pair).is_none()).map(|(there, _)| there.clone()).collect();
+    let (there, back): (Vec<String>, Vec<String>) = there.iter().zip(back).filter_map(read).unzip();
+    let mut out = Told { refused: refused.len(), ..Told::default() };
+    // What was refused is not said again a key at a time.
     let (there, back) = (leaves_of(&there), leaves_of(&back));
+    for (key, values) in leaves_of(&refused) {
+        let elsewhere = |value: &String| there.get(&key).is_some_and(|there| there.contains(value));
+        // A sample's own word is in no other, and says nothing.
+        let own =
+            |value: &str| value.strip_prefix("\"w").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+        let told: BTreeSet<&String> = values.iter().filter(|value| !elsewhere(value) && !own(value)).collect();
+        out.alone.extend(told.into_iter().map(|value| format!("{key}: {value}")));
+    }
     for (key, values) in &there {
         let Some(mut left) = back.get(key).cloned() else {
             out.dropped.push(key.clone());
@@ -297,6 +309,9 @@ fn report(asked: &[Asked], answers: &[Value]) -> Result<(String, bool), String> 
         }
         if told.refused > 0 {
             out.push_str(&format!("{}: REFUSED, {} of {}\n", kind.name, told.refused, back.len()));
+            if told.refused < back.len() {
+                out.extend(told.alone.iter().map(|what| format!("    only in what was refused: {what}\n")));
+            }
         }
         for (what, keys) in [("CHANGED", &told.changed), ("LOST some of", &told.lost), ("drops", &told.dropped)] {
             out.extend(keys.iter().map(|key| format!("{}: {what} {key}\n", kind.name)));
@@ -398,7 +413,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if wrong.is_empty() {
         Ok(())
     } else {
-        Err(format!("the {} app of {release} does not take everything this build writes", wrong.join(" and the ")))
+        Err(format!("not everything this build writes is taken by {release}: its {} app", wrong.join(" app and its ")))
     }
 }
 
@@ -428,6 +443,7 @@ mod tests {
         let back = [Some(r#"{"a":3,"c":[{"k":"p"}]}"#.to_string()), None];
         let found = told(&there, &back);
         assert_eq!(found.refused, 1);
+        assert_eq!(found.alone, ["a: 2"]);
         assert_eq!(found.changed, ["a: 1 is 3"]);
         assert_eq!(found.lost, [r#"c.k: "q""#]);
         assert_eq!(found.dropped, ["b"]);
