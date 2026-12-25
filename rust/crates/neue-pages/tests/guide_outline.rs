@@ -1,7 +1,7 @@
 //! `reader_guide`'s outline as it carries what a guide says again (`said_again.rs`), through the tool Ai calls. Kotlin has no such
 //! part.
 
-mod common;
+use neue_pages_common as common;
 
 use common::mapper::{DECK, WRITTEN, asked, over};
 use neue_pages::builder::Form;

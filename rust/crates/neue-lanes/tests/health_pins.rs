@@ -2,7 +2,7 @@
 //!
 //! The log's minute, the hours each version ran, the file a person sends, the frame times, the memory guard, keeping the
 //! computer awake and the app at rest are `:neue`'s and `:table`'s, which no lane can call: `neue_host::{health, log, guard,
-//! awake}`, `neue_store::diagnostics`, `neue_pages::diagnostics` and `neue_pages::shell::{ambient, meter}` are their ports.
+//! awake, background}`, `neue_store::diagnostics`, `neue_pages::diagnostics` and `neue_pages::shell::{ambient, meter}` are their ports.
 //! What `:core` decides of them is held by lanes (`frame-stats`, `operator-updates`, `crash`). When one of these lines
 //! changes, this fails, and the port, its tests and the pin change together.
 
@@ -19,13 +19,20 @@ const PINS: &[(&str, &[&str])] = &[
             r#"DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")"#,
             r#"File(file.parentFile, "neue.1.log")"#,
             r#"write("started · ${Platform.systemLine()}${DiagnosticSystem.process()} · memory ${DiagnosticSystem.memory()}", at)"#,
-            r#"write("closed · memory ${DiagnosticSystem.memory()}")"#,
+            r#"write("${DiagnosticSystem.ending()} · memory ${DiagnosticSystem.memory()}")"#,
             r#"write("memory ${DiagnosticSystem.memory()}" + if (now.isNotBlank()) " · $now" else "")"#,
             r#"val now = doingNow().joinToString(" · ")"#,
             r#"fun doingNow(): List<String> = TreeMap(doing).map { (k, v) -> "$k: $v" }"#,
             "doing[what] = KeyScrub.line(line, 200)",
             "fun event(text: String) = write(KeyScrub.line(text, 600))",
+            r#"event("failed in the background · $where · ${fault(e)}")"#,
             r#"f.appendText("${at.format(stamp)}  $line\n")"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueEffects.kt",
+        &[
+            r#"neue.note = Note("Something in ${f.where} failed: ${f.what}. The app carries on, and it is written in the log.", lastsMs = 9000)"#,
         ],
     ),
     (
@@ -125,12 +132,15 @@ const PINS: &[(&str, &[&str])] = &[
             "Act.RESTART -> withContext(Dispatchers.Main) { restartForMemory(data, gb) }",
             "val copy = if (builder.unkept()) recoveryCopy(data) else null",
             r#""Neue restarted itself at $at because its memory had grown to $gb, and opened again on the deck you saved last. ""#,
-            r#"" Your unsaved deck was kept as ${it.name} in the recovered folder.""#,
-            r#"builder.deckName.replace(Regex("[^A-Za-z0-9 _.-]"), "").ifBlank { "deck" }"#,
+            r#"private const val KEPT_AS = "Your unsaved deck was kept as ""#,
+            r#"private const val KEPT_IN = " in the recovered folder.""#,
+            r#"FileNames.safe("$called.ydkx").removeSuffix(".ydkx")"#,
+            "} while (after != null)",
             // Said in the port's own words.
             r#"", unsaved deck kept in the recovered folder""#,
             r"it.kind == CrashEntry.GUARD && it.id == id && it.at >= since",
             "Note(text, lastsMs = 20_000)",
+            r#"Note(text, action = "Open", lastsMs = 60_000, "#,
             r#"private const val MARKER = "operator/guard-restart.txt""#,
         ],
     ),

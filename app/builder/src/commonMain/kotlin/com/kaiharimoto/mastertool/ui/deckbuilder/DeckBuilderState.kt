@@ -410,6 +410,17 @@ class DeckBuilderState(
         rulesInForce.validate(deck, index::byId, today)
     }
 
+    /**
+     * Why the deck cannot be judged yet, in words; null once it can (B1014). With no pool every card of a good deck fails as
+     * one nobody knows, which says nothing of the deck: the bar, the menu and Legality say this in place of [validation]'s
+     * issues. A card a pool that is there does not have is an issue as before.
+     */
+    val unjudged: String? get() = unjudged(deck)
+
+    /** Why [of] cannot be judged yet, as [unjudged] says it of the deck here. */
+    fun unjudged(of: Deck): String? =
+        if (index.size > 0 || of.totalCards == 0) null else if (isSyncing) "Fetching the card pool" else "No card pool yet"
+
     /** Today, `yyyy-MM-dd`, by the app's clock where the person is: the day a check with no day chosen is made on. */
     val today: String get() = deps.day()
 
@@ -1456,6 +1467,16 @@ class DeckBuilderState(
     }
 
     /**
+     * The copy of a deck nobody had saved, made as the app closed ([text], its file's words), as a deck of its own called
+     * [name]. One with a name and no card yet is taken too: it was somebody's.
+     */
+    fun importCopy(name: String, text: String) {
+        val read = YdkCodec.parse(text)
+        read.document.deck.tooMany()?.let { return showToast(it) }
+        adopt(read, name)
+    }
+
+    /**
      * The deck's cards replaced by [next] as one step of undo, with the toast's Undo
      * (Ai's edits, 1.0.43: a request of many changes is taken back in one press).
      */
@@ -1525,6 +1546,22 @@ class DeckBuilderState(
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val extension = if (payload != null) "ydkx" else "ydk"
             deps.fileAccess.shareDeck("${deckName.ifBlank { "deck" }}.$extension", text)
+        }
+    }
+
+    /**
+     * Whether the library has the deck just as it stands here now: its cards, its name and what it holds beside them. A deck
+     * changed and changed back is, though it is [dirty]. Taken at once, and asked of the library on any thread.
+     */
+    fun asKept(): suspend () -> Boolean {
+        val id = deckId ?: return { false }
+        val (name, cards, payload) = Triple(deckName.ifBlank { UNTITLED }, deck, extendedForWrite())
+        return {
+            // The payload as it is, or as this build would write it again.
+            deps.deckRepository.byId(id)?.let { stored ->
+                stored.entry.name == name && stored.entry.deck == cards &&
+                    (stored.extended == payload || DeckGroupsCodec.write(stored.extended, DeckGroupsCodec.read(stored.extended)) == payload)
+            } ?: false
         }
     }
 

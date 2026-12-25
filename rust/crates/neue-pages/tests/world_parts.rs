@@ -1,7 +1,7 @@
 //! What the World's page works out with nothing drawn: Files' tree, the icons' cells, the taskbar's names and clock, what the
 //! launcher finds, the desktop's own keys, a chart's axis. Kotlin's are in `:neue` (`neue-lanes/tests/world_pins.rs`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use common::worlds;

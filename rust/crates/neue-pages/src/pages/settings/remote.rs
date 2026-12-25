@@ -85,7 +85,7 @@ impl Sheet<'_> {
                      reaches this computer, end to end encrypted to it. Pairing stays on this network."
                 )
             } else {
-                "Also through your door: set the Lounge's address first (Settings › Lounge).".to_string()
+                "Also through your door: set the Lounge's address first (Settings › Sharing & integrations › Lounge hosting).".to_string()
             };
             let toggle = self.toggle(&THROUGH).with(Modifier::Describes("Also through your door".to_string()));
             let words = kit.words(&words, false, false).weighted(1.0, true);

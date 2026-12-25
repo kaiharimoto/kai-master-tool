@@ -20,7 +20,7 @@ sync should not get theirs days apart.
 | 7 | **The APK**, under the app's id, its code and certificate checked | Android refuses anything else over the installed app |
 | 8 | **Each package started on a machine that did not build it** (`tools/release/start.sh`): Ubuntu 22.04 and 24.04, Windows, both Macs, an Android emulator | It has to stay open. On a desk it must also keep a library, and write this version in its log |
 | 9 | **The five files by name, and their sums**, written on the run's page | |
-| 10 | **Both releases as drafts**, which no app sees, and GitHub's own sum of each file held against the ones from step 9 | The updater checks a download by GitHub's `digest`, so no file of sums is needed beside it |
+| 10 | **Both releases as drafts**, which no app sees, each with its own words (`tools/release/notes.sh`: `docs/releases/<version>.md` first, how to install it last), and GitHub's own sum of each file held against the ones from step 9 | The updater checks a download by GitHub's `digest`, so no file of sums is needed beside it |
 | 11 | **Published**: the desk's first, then the APK's | If the second fails, tablets are only not offered it yet |
 | 12 | **Read back** as the installed apps read them | The latest is the APK's, and the desk's is a pre-release with four files |
 

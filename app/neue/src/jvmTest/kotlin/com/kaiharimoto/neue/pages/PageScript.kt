@@ -97,7 +97,8 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
     /** The page once nothing is being worked out behind it any more: its odds are, off the frame thread. */
     protected fun settled() {
         var still = 0
-        while (still < 6) {
+        val until = System.currentTimeMillis() + 20_000
+        while (still < 6 && System.currentTimeMillis() < until) {
             test.waitForIdle()
             val busy = Thread.getAllStackTraces().keys.any { it.name.startsWith("DefaultDispatcher-worker") && it.state == Thread.State.RUNNABLE && it.stackTrace.firstOrNull()?.methodName != "park" }
             still = if (busy) 0 else still + 1

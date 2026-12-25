@@ -185,6 +185,19 @@ struct Shell {
     gone: bool,
 }
 
+/// Where the last run and the start `began` left off, said: a deck it copied as it crashed among it, and this one's left for a crash to
+/// copy.
+fn picks_up(host: &mut Host, root: Option<&DataRoot>, began: &Began) {
+    backups::began(&mut host.app, began);
+    let Some(root) = root else { return };
+    host.restarted(root);
+    // A deck's name is the person's word: said where a walk reads the log, and nowhere else.
+    if let Some(note) = host.app.notes.said().filter(|_| log::is_watched()) {
+        say(CRASH, &format!("the last run left: {}", note.words()));
+    }
+    crashes::copies(host.standing());
+}
+
 /// The app's thread, from `android_main` to the activity's end.
 pub fn run(app: &AndroidApp) {
     log::start();
@@ -237,11 +250,12 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
     host.app.waker.bind(platform::wake);
+    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
-    backups::began(&mut host.app, &began);
+    picks_up(&mut host, root.as_deref(), &began);
     given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
@@ -344,7 +358,7 @@ fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     }
     // A library that will not open stops the app before anything of the first start is written.
     let root = root.and_then(|root| match neue_store::start::opens(&root) {
-        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        Err(why) if neue_core::edition::SWITCHED => Err(neue_store::start::not_opened(&why)),
         _ => Ok(root),
     });
     let mut waited = Waited::default();
@@ -1347,6 +1361,16 @@ impl Shell {
         say(CRASH, &format!("the walk provoked {provoked:?}"));
         match provoked {
             Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
+            Provoked::PanicUnsaved => {
+                let builder = &mut self.host.app.builder;
+                builder.prefs.auto_save = false;
+                builder.name = "Lantern Parade".into();
+                builder.dirty = true;
+                // As any input leaves it, and then one that breaks with the deck half changed.
+                self.host.tick();
+                self.host.app.builder.deck.main.clear();
+                panic!("a made-up panic the walk asked for (neue.crash=unsaved)")
+            }
             Provoked::Abort => std::process::abort(),
             Provoked::Export => asks::export(&mut self.host),
             Provoked::ShareText => asks::share(&self.app, &self.host, false),

@@ -21,10 +21,12 @@
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
 pub mod awake;
+pub mod background;
 pub mod builder;
 pub mod companion;
 mod compose;
 pub mod crash;
+pub mod crash_copy;
 pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
@@ -229,6 +231,13 @@ pub struct Host {
     looked: Instant,
     /// The data folder held again, where the drive it was held on went away.
     hold: Option<neue_profile::lock::Hold>,
+    /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
+    copied: Option<guard::Copied>,
+    /// What the last run left to be said ([`Host::restarted`]).
+    left: Option<guard::Left>,
+    /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
+    standing: crash_copy::Standing,
+    stood: Option<(Option<String>, u64, String)>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -330,6 +339,10 @@ impl Host {
             seen: None,
             looked: Instant::now(),
             hold: None,
+            copied: None,
+            left: None,
+            standing: crash_copy::Standing::default(),
+            stood: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -1255,6 +1268,7 @@ impl Host {
                 self.invalidate();
             }
         }
+        self.leave_standing();
         let state = &self.app.builder;
         // One with changes when Auto save is turned on is owed a save, whatever is changed next (B358).
         if self.save_at.is_none() && state.prefs.auto_save && self.app.library.is_some() && owes_deck(&self.app) {
@@ -1312,12 +1326,13 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
-    /// desktop loses a deck changed within Auto save's second and a half of the close.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. One it does
+    /// not, or that could not be saved, is copied beside the library.
     pub fn closing(&mut self) {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
+        self.copy_unsaved();
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
@@ -1543,6 +1558,10 @@ impl Host {
         }
         // Under the companion nothing of the window's own is looked at.
         let open = self.companion.is_none();
+        if open {
+            self.say_what_was_left();
+        }
+        self.leave_standing();
         let now = self.now();
         // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
         let woken = open && self.app.waker.take();
@@ -1564,6 +1583,9 @@ impl Host {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && background::HERE.follow(&mut self.app) {
+            self.invalidate();
         }
         if open && sync::follow(&mut self.app) {
             self.follow();

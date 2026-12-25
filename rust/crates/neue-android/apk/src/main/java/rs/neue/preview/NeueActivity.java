@@ -160,6 +160,7 @@ public final class NeueActivity extends GameActivity {
     private static final int SHARE_TEXT_NOW = 4;
     private static final int SHARE_FILE_NOW = 5;
     private static final int NET_CHECK = 6;
+    private static final int PANIC_UNSAVED = 7;
 
     static final String ASK = "NeueAsk";
 
@@ -556,6 +557,8 @@ public final class NeueActivity extends GameActivity {
         String crash = intent.getStringExtra("neue.crash");
         if ("rust".equals(crash)) {
             Rust.provoke(PANIC);
+        } else if ("unsaved".equals(crash)) {
+            Rust.provoke(PANIC_UNSAVED);
         } else if ("native".equals(crash)) {
             Rust.provoke(ABORT);
         } else if ("java".equals(crash)) {

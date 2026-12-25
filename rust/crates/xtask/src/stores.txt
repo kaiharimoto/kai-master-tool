@@ -45,6 +45,7 @@ ai/guides/*.book.json | The reader's guide | opened | neue-pages/src/reader/page
   core/sync/Sync.kt : .book.json
   core/sync/SyncEngine.kt : .book.json book.json
   neue/ai/AiTuning.kt : .book.json
+  neue/ai/MemoryDialog.kt : .book.json
   neue/operator/OperatorHost.kt : .book.json
   neue/sync/GuideSyncFiles.kt : .book.json
   neue/sync/SyncCenter.kt : *book.json book.json
@@ -66,7 +67,7 @@ ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: se
   neue/ai/crew/CrewReviews.kt : sessions/*.json
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
-  core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md
+  core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md skills//SKILL.md
   neue/ai/AiFiles.kt : SKILL.md
   neue/ai/MemoryDialog.kt : SKILL.md
 ai/reports/*.json | Fine Tuning's reports | opened | neue-pages/src/tools/memory.rs :: session_report::path
@@ -171,6 +172,7 @@ duel/lines.txt | Lines typed lately at the table | opened | neue-pages/src/pages
 duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/duel/duels.rs :: house_rulings::PATH
   core/duel/HouseRulings.kt : rulings.json
 duel/replays/*.json | Replays | opened | neue-pages/src/pages/duel/replays.rs :: DuelCodec::decode
+  neue/ai/AiDuel.kt : replays/*.json
   neue/duel/DuelReplays.kt : */*.json
 duel/records/*.json | Duels finished, and who won | opened | neue-pages/src/pages/duel/records.rs :: duel_results::decode
   neue/prep/Ledgers.kt : @"duel/" + DuelResultCodec.FOLDER
@@ -264,7 +266,8 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
-  neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
+  neue/Main.kt : @"backups"
+  neue/backup/BackupCenter.kt : /campaign.json @"backups" last-restored.txt last-version.txt owed.txt
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
@@ -282,8 +285,8 @@ lounge/members.json, decks/ | Who has played at the Lounge, and the decks they l
   neue/lounge/LoungeHost.kt : *.json members.json
   neue/lounge/LoungeSpending.kt : ai-spend.json
   core/operator/OperatorFiles.kt : members.json
-recovered/*.ydkx | A deck saved in a hurry when memory ran out | none
-  neue/perf/MemoryGuardRunner.kt : @"recovered"
+recovered/*.ydkx | A deck nobody had saved, as the app closed or started again | opened | neue-host/src/guard.rs :: RECOVERED
+  neue/perf/MemoryGuardRunner.kt : *.ydkx @"recovered"
 
 banlists/*.json | Banlists by date, and where cards were printed | opened | neue-pages/src/banlists.rs :: "banlists"
   core/cards/RegionCheck.kt : regions.json

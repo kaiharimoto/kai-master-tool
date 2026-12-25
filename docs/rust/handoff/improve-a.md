@@ -53,8 +53,17 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.12, R7.7b and R7.7d: **yes**, at `72f6ce462`, in the lead's base `39a44602d`; the record is in `R7.md`.
 - R7.3f, Ai against Ai (`rust-work/r78a`): **yes**, at `365228975`. The whole workspace's tests last ran at `784629d20`; after it, the tests of what changed, and clippy.
 - `hunt/ai`'s site mends: **yes**, at `99949e40a`. `hunt/platform`'s list of what the memory guard waits for: **yes**, at `e94f53243`.
-- The panel's run with its tools (`rust-work/r78a`, `e1e57594d`): read, no musts; its tests and 22 planted mistakes are next. After it `rust-work/r710a-sync`'s mend of B703, drawing slow since the foil.
-- This session's own after those: the time `key_scrub` takes on a line of dashes and on one of backslashes (`flag` tries five names at up to 41 places).
+- The panel's run and Ai at the person's table (`rust-work/r78a`): **yes**, at `eba5ef056`. Joined. Its builder wrote `told.rs`'s missing tests (`told_tests.rs`), and the last two of the eight are here, in `tools_tests.rs`. Of the 37 planted mistakes the last 8 were not run, and one more got through that nobody has been told of: a cue of the table that fails and leaves the person waiting (`at_table.rs`).
+- The foil's drawing (`rust-work/r710a-sync`, B703's second half): **not yet**, at `b90293811`. A faded card vanishes from its second painting on, and it must take in `cce3cab5e`. For its next hash, plant mistakes in what
+  decides that a kept picture still holds. `kept_probe.rs`, the test that found it, paints a pool card with all its copies in the deck twice and compares.
+- R7.8j, the lab from its window, with B731 and B169 in both languages (`rust-work/r710a-sync`): **yes**, at `86011fbf7`, which serves `desk_lab` too, with every point said to its builder mended and `coverage` green. It holds this branch's two Kotlin commits for B731, and this
+  branch has taken in `a08841b0f`, not what came after.
+- Red on the lead's base `5c349adf5`, by its cause: two of `neue-operator`'s `tests/law.rs`, which name `desk_crews.rs` where it stood before it moved to `neue-runs`.
+- Whole crews played by both apps, and what `ai/run/` keeps over a launch (`review/c`): **yes**, at `bfb1a07ce`. For the release's words: a schedule whose desk id was already thrown away does not come back, and has to be made again.
+- `bc739cacc` on `rust-work/r710a-sync`, a test alone: **yes**.
+- B342 in Kotlin, a deck deleted ends its course's study (`hunt/pages`): **yes**, at `2496f8b4c`. Its merge `16f6e5582` was read for `PlaybookSeries.kt` alone.
+- `what_acts_waits_until_it_reads` (`neue-operator`) failed now and then by its own doing. Mended in `d109e6d59`, with reviewer C to read.
+- Done and passed by critic A: `key_scrub`'s dashes (`23206fefd`; its backslashes were not slow) and B715 in Kotlin (`4a54d21da`; `8eea6bb48` on it is the one line the critic asked for, not read again).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
 **Owed:**
@@ -99,4 +108,20 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
   (eight frames were over before the change was told). Mended in the tests, `bfd7494d4`, `0640e7365` and the commit before this note. The app has the second one too, in its first moment: `Webs.load` and `Prep.load`.
 - Two tests that failed on GitHub's Mac: `ai_lessons` pressed "Teach it more" while the teaching notes were still being read (the button moves down as they come; with the reading slowed by 40 ms it failed here the same way), and
   `keyboard` looked for "Ctrl K" where a Mac says ⌘. Both mended in the tests (`notes_read` in `common/ai.rs`), not yet seen on a Mac. `Webs.load` and `Prep.load` are row B995, left open.
-- **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
+- `hunt/duel`'s `3818ea079` and `5005d6f58`: **yes** to B106 (a deck's print in the Lounge's and a match's record is of its cards). B437 there is **not needed**: `hunt/ai`'s `4269913f4` and `1b2d3006b` mend it, the mistake
+  drills too, and ask the wider question of Ai's seat. Told: `hunt/ai`'s misses a review whose replay was deleted while the duel goes on; the review's own `duel` closes it.
+- `usability/practice`'s `6405ad4e8`, `6e640a2be` and `a42a44709` (B987, B988, B989): **yes** to each. Told, all older than these: a new kind of model in a family that is preferred would still be recommended (the list says what
+  is *not* for chat), and when no preferred name is there the first listed is taken, whatever it is.
+- `usability/practice`'s `f70259776`, `16ed5c939` and `ad4b9242a` (B1030): **yes**. Told: in Kotlin the library's names are read once, so a deck saved later can still be called deleted in a review.
+- Kotlin's drawing tests that could fail by luck: 35 suites run again and again in one program with six to eight busy loops beside it, on the lead's `f1592b332` and then `233f49192`. Found, by how often: two of `PageWidthTest`'s (23 and
+  4 of 61, the webs read twice; mended by the lead), `ArtAskedTest` (1 of 40), `TakeoverRestTest` (1 of 10), two of `KeptBeforeAnotherTest`'s (1 of 25 each). None failed since. The mends are `patches/*.patch` beside this note, for
+  `git am` on the lead's branch, whose base this one has not joined. The art library let run before it has its cards sleeps until a card on screen wakes it (`ArtLibrary.catalogue` wakes nobody): told, not mended.
+- The first two of those patches are on the lead's branch. A third, in `patches/`, is for the tests that edit a deck a moment too early (`DeckGoneTest`, `TriedAgainTest`, `OperatorDecisionsTest`, `ProposalOnceTest`, `KeptBeforeAnotherTest`): a deck's
+  id stands on the builder before the rest of its opening is over. In the app the builder has one thread, so nobody can edit between. `opened(id)` in `TestHolders.kt` waits for the whole.
+- `usability/practice`'s `574c10dce`, and B1031 in `f8c6aee47` and `1557e5959`: **yes**.
+- **B888** (Kotlin; Rust never had it) and **B1014** (both apps) are mended, for the release after 25 December's. B1014 takes the source half of `rust-work/r64b-studying`'s `09128079e` as it is (the empty pool's words), without its test and its row.
+- Ai is told the same of a deck whose cards have not come: what it is told of the open deck, `get_deck` and `validate_deck`, in both apps. Prep's *Ready to register* and `prep_state` too, since critic A's reading.
+- **At rest, 25 December, on the lead's word.** Nothing here is half done. Read and joined: all but B888, B1014, this last piece and `goal_count.rs`'s join, which critic A reads. Waiting for a later start: entry 48's second round with a critic, `look::HOW` and
+  `look::LOOKS_AT` under the question's dialog, the Rust half of `SeminarVoice` (which `sound_pins` waits for, entry 21), entry 5, and entries 17, 13, 3, 14 and 28. The tests that edit a deck by Ai's tools straight after `deckId` stands still wait the old way.
+- **Joined the lead's `362944cac`.** `goal_count.rs` holds both: names with commas and looks at the Deck, and a card the deck has none of counted as nought. The deck's own names are read first, so that a piece of a long name is never taken for a card
+  it lacks. The seminar's "Opened the deck" is the lead's form in both apps. `sound_pins` stays red here by the microphone's warning (entry 21).

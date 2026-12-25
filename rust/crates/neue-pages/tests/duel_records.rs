@@ -1,7 +1,7 @@
 //! The finished duels' results: one a duel, under its own id, written as it ends and taken back with the end; what the library
 //! counts of them; and the practice game Prep keeps.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{MOMENT, Table, header};
 use neue_core::duel::action::{self, DuelAction};

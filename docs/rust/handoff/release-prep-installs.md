@@ -193,8 +193,42 @@ ports of `store-rows`. What came after is being checked whole.
   took winit's unseen window for the app's.
 - **Walked by nobody**: "Windows protected your PC" (no runner shows it); `msiexec /a` without an administrator's rights; the row "Before this
   Neue" seen on Windows; a deck *changed* and one *deleted* over the Kotlin app's own data; Windows shut down with Neue open.
-- **Left before the Rust release**: a release trial green on all five, and a switch trial with the new steps, an installer over the open app among them.
-- **Who asks the app to close** is a table in [INSTALLERS.md](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows): by reading, nobody waits
-  for winit's second window. Open: which of the two Restart Manager sends `WM_CLOSE` to. The switch trial closes the open app by `taskkill` and by an
-  installer; if the app stays there, that is B996.
+- **Day 1's steps walked on Windows**, switch trial 51829048264 (f1cfa0e10), green: both checks from the program taken out of the installer, the
+  installer alone, Neue opened from its icon with every deck and closed by its window, by `taskkill`, and by an installer run over it. Nobody waits
+  for winit's second window ([the table](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows)), so that fear was none, and B996 is another.
+- **The switch trial is green on all five** (51838869589 on 16035003d), the arm64 Mac and Android among them. On Android three things were not tried
+  there, being the launcher's own: "Always" for a deck's file, the companion's shortcut, and the folder lent to sync.
+- **Done: a change nobody saved is kept at a close (B996)**, in both apps: 85d3780da, and Kotlin's 59581905d for the release after 1.3.7, its pin cf02b46e7.
+  A copy in `recovered`, named and offered by the next start; none of a deck the library has as it stands. hunt/platform is asked to read it.
+- **Done: a signal closes the Kotlin app as its window does (B1127)**, for the release after 1.3.7, with B996. `LastCloseTest` ends a program of its own by
+  the signal. Windows' own shutdown is not tried: by reading Java runs the same hooks there, but gives them less time.
+- **Done: `docs/help/install.md`**, how a stranger gets Neue, for the app as it is (1.3.6 and 1.5.12). For who changes it:
+  - **At the switch, these lines change**: the Linux row (the Rust package goes in on Ubuntu 22.04 and Debian 12 too), the sizes (61 to 82 MB, 84 on Android), Android
+    without 32-bit phones, and *New versions* on a computer, by what the Rust app's Update does then ([UPDATES.md](../../release/UPDATES.md)).
+  - **Read from the shipped files**: the names and sizes of the releases; the 1.3.6 `.deb` asks for `libasound2t64` and `libpng16-16t64`, so Ubuntu 24.04 or Debian 13.
+  - **Seen on GitHub's emulators**: the two pictures, Android 16, cut from run 51443034319's `said-update-36-mended`. The release in them is made up.
+  - **Seen by nobody of ours**: "Windows protected your PC"; what a browser says of the download; the Mac's message and Open Anyway; a double click on the `.msi`; Android's
+    leave for a browser to install apps, and Play Protect. Those words are the makers' own, or left general where I found none of theirs: [Microsoft on
+    SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) and [its buttons](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app),
+    [Microsoft on removing an app](https://support.microsoft.com/en-us/windows/uninstall-or-remove-apps-and-programs-in-windows-4b55f974-2cc6-2d2b-d092-5905080eaf98),
+    [Apple](https://support.apple.com/guide/mac-help/mh40616/mac) and [Apple again](https://support.apple.com/en-us/102445), [which Mac](https://support.apple.com/en-us/116943),
+    [Google](https://support.google.com/googleplay/answer/2812853), [Ubuntu](https://ubuntu.com/server/docs/tutorial/managing-software/). They were read through a search, not page by page.
+    From memory or from usability's, and in no maker's page I found: the place on macOS 12 and older, Windows 10's name for the list of apps, Edge's second question, the Mac's
+    **Done** and which of its last two questions comes first, Android's search for "unknown apps", Ubuntu's **Open in Terminal**. The three warnings to stop at are Apple's and Google's own words, and
+    Windows' by its users' accounts. The page sends people to the repository's public issues, as the app's *Report an issue* does: **kai's to say whether there is a better place.**
+  - **Not said on the page, for it is not known**: whether it runs on Windows on an ARM processor. `windows-arm.yml` asks a machine of GitHub's, for both apps. It
+    has not run. It is started by hand alone, once it is on `main`. It says that a window came and stood; what the window shows is a picture somebody has to look at.
+- **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
+  packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
+  GitHub's and arm64 to a cancel).
 - PowerShell can be had here to read a script before Windows does: `apt-get install dotnet-sdk-8.0`, then `dotnet tool install powershell --version 7.4.6`.
+
+## The words of the releases (25 December)
+
+- **`rust/packaging/notes/0.4.0.md`** gone through at `a39433d82`: its Linux commands run as they stand on a made-up folder, its Windows ones are the
+  switch trial's own. Taken out: Android (the preview has no APK) and "right-click" as the only way on a Mac.
+- **`docs/release/draft-2.0.0.md`** is the draft of the switch's notes. The comment at its top says what to look at before it goes to `docs/releases/2.0.0.md`;
+  `notes.sh` refuses it while that comment is there.
+- **What is new first, installing last**: `tools/release/notes.sh` writes both. `rust-release.yml` uses it. For `release-neue.yml` it is
+  `docs/release/release-neue-yml.patch` (`git apply`), for a Kotlin release after 1.3.7. One line a paragraph in every notes file: GitHub breaks a
+  release's lines where the file does.

@@ -306,6 +306,9 @@ jobs:
   start-desk:
     name: Start (${{ matrix.name }})
     needs: desk
+    # A trial that fails on one system still shows the others' packages starting. Nothing is published past a failure: the job after
+    # needs every one of these, and every package too.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -428,7 +431,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: docs/releases
+          sparse-checkout: |
+            docs/releases
+            tools/release
       - uses: actions/download-artifact@v4
         with:
           pattern: package-*
@@ -442,9 +447,10 @@ jobs:
       - name: Both as drafts
         run: |
           set -euo pipefail
-          notes="docs/releases/$VERSION.md"
-          gh release create "neue-v$VERSION" out/neue-master-tool-* --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Neue Master Tool $VERSION" --notes-file "$notes"
-          gh release create "v$VERSION" "out/kai-master-tool-$VERSION.apk" --draft --target "$GITHUB_SHA" --title "kai's master tool v$VERSION" --notes-file "$notes"
+          # What is new first and how to install it last, each release its own.
+          for track in desk android; do tools/release/notes.sh "$track" "$VERSION" "docs/releases/$VERSION.md" > "$RUNNER_TEMP/$track.md"; done
+          gh release create "neue-v$VERSION" out/neue-master-tool-* --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Neue Master Tool $VERSION" --notes-file "$RUNNER_TEMP/desk.md"
+          gh release create "v$VERSION" "out/kai-master-tool-$VERSION.apk" --draft --target "$GITHUB_SHA" --title "kai's master tool v$VERSION" --notes-file "$RUNNER_TEMP/android.md"
 
       # The app takes no installer whose sum it cannot check, and GitHub's own `digest` is the sum it checks it by.
       - name: GitHub holds what was built

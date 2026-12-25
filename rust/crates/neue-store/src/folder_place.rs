@@ -20,7 +20,7 @@ use neue_profile::system_words;
 /// The most a file in the folder may be: as much as an answer from a server may.
 pub const MOST: u64 = 200 * 1024 * 1024;
 
-const GONE: &str = "The sync folder is not there any more. Choose it again in Settings › Sync.";
+const GONE: &str = "The sync folder is not there any more. Choose it again in Settings › Data & offline › Device sync.";
 
 /// `FileFolderStore`.
 pub struct FolderPlace {
