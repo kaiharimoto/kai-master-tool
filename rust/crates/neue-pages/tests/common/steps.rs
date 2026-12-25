@@ -122,7 +122,7 @@ const LEAST: f32 = 40.0;
 pub const LOWER: &str = " dp high, ";
 
 /// What drawn scripts meet lower than that, and those kept do not: in Kotlin's app too (B1053).
-const LOW: [&str; 6] = ["colour:", "present:naming ", "prep:in:", "shootout:behind:", "shootout:draw:", "siding:card:"];
+const LOW: [&str; 5] = ["colour:", "present:prop:", "shootout:behind:", "shootout:card:", "siding:card:"];
 
 impl Steps {
     /// The app on the made-up decks and their web, `script`'s own deck on the builder, on a phone where it is one's; `sets` before
@@ -467,6 +467,11 @@ impl Steps {
             }
         }
         let page = &self.window.hands.page;
+        let folds = name.starts_with("shootout:tag:") || name == "shootout:note:on";
+        if folds && page.press_at(name).is_none() && page.press_at("shootout:reasons").is_some() {
+            // Behind one word on a phone as low as this (B1054, which `shootout.rs` presses).
+            return self.reached("shootout:reasons");
+        }
         let Some(at) = page.press_at(name) else { return Some("not on the page".into()) };
         let own = page.standing("scroll:", name).and_then(|all| all.first().map(|(.., own)| *own));
         let own = own.or_else(|| page.whole(name)).unwrap_or(at);
@@ -649,11 +654,7 @@ pub fn by_fingers<P: Plays>(asked: &Asked, known: &[(&str, &str)], of: impl Fn(&
         told.retain(|fault| !(fault.starts_with(row) && fault.contains(how)));
         assert!(told.len() < all, "{row} is within reach now: its row says otherwise");
     }
-    // A hand's cards and its draw, gone from a phone of 360 by 800 dp once a line more stands there (B1054).
-    let gone = |fault: &str| {
-        fault.contains("out of sight") && ["shootout:card:", "shootout:draw:"].iter().any(|of| fault.starts_with(of))
-    };
-    told.retain(|fault| !gone(fault) && !LOW.iter().any(|row| fault.starts_with(row) && fault.contains(LOWER)));
+    told.retain(|fault| !LOW.iter().any(|row| fault.starts_with(row) && fault.contains(LOWER)));
     told.sort();
     told.dedup_by(|b, a| a.split(':').take(2).eq(b.split(':').take(2)));
     assert!(told.is_empty(), "{} out of a finger's reach\n{}", told.len(), told.join("\n"));

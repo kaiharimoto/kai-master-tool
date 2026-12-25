@@ -819,6 +819,63 @@ fn a_phone_answers_with_a_swipe_and_a_finger_that_rested_reads() {
     assert_eq!(s(&window).view, View::Results);
 }
 
+/// B1054: every card of both hands is on an upright phone, whole, before the first answer and after it.
+#[test]
+fn a_phone_shows_all_of_both_hands_and_folds_the_reasons_where_it_has_to() {
+    for (size, small) in [((360, 800), true), ((412, 915), false)] {
+        let mut window = on(Window::over(Form::Phone { tall: true }, size, 1.0, PageId::Builder), Some(1));
+        run(&mut window, DeskAction::ShootoutStart);
+        for answered in 0..6 {
+            if !s(&window).dealt.as_ref().expect("a hand").rates() {
+                key(&mut window, "left");
+                continue;
+            }
+            let dealt = s(&window).dealt.as_ref().expect("a hand");
+            let held =
+                |hand: neue_core::shootout::bench::trial_draws::Shown| hand.opening.len() + hand.draw.iter().len();
+            let (mine, theirs) = (held(dealt.mine(0)), held(dealt.theirs(0).expect("theirs")));
+            for (which, all) in [("shootout:card:0:", mine), ("shootout:card:1:", theirs)] {
+                let cards = called(&window, which);
+                assert_eq!(cards.len(), all, "{size:?} after {answered}");
+                for card in cards {
+                    let whole = window.hands.page.whole(&card).expect("a card");
+                    let shown = window.hands.page.press_at(&card).expect("a card");
+                    assert_eq!(
+                        shown.map(f32::to_bits),
+                        whole.map(f32::to_bits),
+                        "{size:?} after {answered}: {card} is cut"
+                    );
+                    assert!(whole[2] - whole[0] >= 24.0 && whole[3] < size.1 as f32 - 56.0, "{card}: {whole:?}");
+                }
+            }
+            let folded = window.has("shootout:reasons");
+            assert_ne!(folded, window.has("shootout:tag:bricked"));
+            if small {
+                assert!(folded);
+            }
+            if folded {
+                window.tap("shootout:reasons");
+                let mut want =
+                    vec!["Tap the card that decided it", "Bricked", "Interrupted", "Out-resourced", "They bricked"];
+                if answered > 0 {
+                    want.push("Note on the last hand…");
+                }
+                assert_eq!(window.menu(), want);
+                window.tap("menu:shootoutreasons:bricked");
+                assert_eq!(s(&window).marks.tags, ["bricked"]);
+                says(&window, "Why · 1");
+            }
+            let tags = s(&window).marks.tags.clone();
+            key(&mut window, "3");
+            if s(&window).asking.is_some() {
+                window.hands.app.with(|s: &mut Shootouts, _| s.close_why(false));
+                window.settled();
+            }
+            assert_eq!(kept(&window, Some(1)).trials.last().expect("a hand").tags, tags);
+        }
+    }
+}
+
 #[test]
 fn a_mouse_on_a_tablet_reads_the_card_it_rests_on() {
     let window = Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder);

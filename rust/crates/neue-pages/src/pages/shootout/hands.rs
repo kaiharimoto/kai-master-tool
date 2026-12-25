@@ -115,6 +115,11 @@ fn lines(rated: Vec<Marked>, drawn: Vec<Marked>, phone: bool) -> Vec<Line> {
         0..=3 => total.max(1),
         n => n.div_ceil(2).min(4),
     };
+    lines_of(&rated, drawn, across)
+}
+
+/// The same in rows of `across`.
+fn lines_of(rated: &[Marked], drawn: Vec<Marked>, across: usize) -> Vec<Line> {
     let mut rows: Vec<Line> =
         rated.chunks(across).map(|row| Line { rated: row.to_vec(), drawn: Vec::new(), labelled: false }).collect();
     let mut left = drawn;
@@ -131,6 +136,17 @@ fn lines(rated: Vec<Marked>, drawn: Vec<Marked>, phone: bool) -> Vec<Line> {
 }
 
 /// `1st`, `2nd`, `3rd`, `4th`.
+/// How wide a card is, dp, in `rows` that fill `room`.
+fn large(rows: &[Line], roles: bool, room: Room, gap: f32) -> f32 {
+    let across = rows.iter().map(|r| r.rated.len() + r.drawn.len()).max().unwrap_or(0).max(1) as f32;
+    let apart = rows.iter().any(|r| !r.rated.is_empty() && !r.drawn.is_empty());
+    let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL } else { 0.0 };
+    let role = if roles { ROLE_LINE } else { 0.0 };
+    let by_width = (room.0 - if apart { gap * 3.0 } else { 0.0 } - gap * (across - 1.0)) / across;
+    let by_height = ((room.1 - labels - gap * (rows.len() as f32 - 1.0)) / rows.len() as f32 - role) * CARD_RATIO;
+    by_width.min(by_height)
+}
+
 fn ordinal(n: usize) -> String {
     match n {
         1 => "1st".into(),
@@ -247,8 +263,8 @@ impl Sheet<'_> {
         ])
     }
 
-    /// `Hand`: a hand as card art, each card as large as `room` allows.
-    pub fn hand(&self, hand: &Hand, how: How, room: Room, gap: f32) -> Node {
+    /// A hand's cards: those rated, and those drawn apart from them.
+    fn marked(hand: &Hand) -> (Vec<Marked>, Vec<Marked>) {
         let turn = hand.draw.map(|id| (id, Some("Draw".to_string())));
         let mut rated: Vec<Marked> = hand.opening.iter().map(|id| (*id, None)).collect();
         let mut drawn: Vec<Marked> =
@@ -258,14 +274,40 @@ impl Sheet<'_> {
         } else {
             rated.extend(turn);
         }
+        (rated, drawn)
+    }
+
+    /// Whether `room` is too low for the rows a phone's hand stands in, its cards as small as they are ever drawn (B1054).
+    fn loses_a_row(&self, hand: &Hand, roles: bool, (_, height): Room) -> bool {
+        let (rated, drawn) = Self::marked(hand);
         let rows = lines(rated, drawn, self.phone);
-        let across = rows.iter().map(|r| r.rated.len() + r.drawn.len()).max().unwrap_or(0).max(1) as f32;
-        let apart = rows.iter().any(|r| !r.rated.is_empty() && !r.drawn.is_empty());
-        let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL } else { 0.0 };
-        let role = if how.roles { ROLE_LINE } else { 0.0 };
-        let by_width = (room.0 - if apart { gap * 3.0 } else { 0.0 } - gap * (across - 1.0)) / across;
-        let by_height = ((room.1 - labels - gap * (rows.len() as f32 - 1.0)) / rows.len() as f32 - role) * CARD_RATIO;
-        let width = by_width.min(by_height).max(LEAST);
+        self.phone && large(&rows, roles, (f32::INFINITY, height), self.between()) < LEAST
+    }
+
+    /// Whether a rating's hands lose a row in `room` dp ([`Self::rated`]).
+    pub fn short(&self, mine: &Hand, theirs: Option<&Hand>, room: Room) -> bool {
+        let (gap, head) = (self.between(), self.head_height());
+        let Some(theirs) = theirs else { return self.loses_a_row(mine, true, (room.0, room.1 - head - gap)) };
+        let tall = room.1 - head * 2.0 - gap * 3.0;
+        self.loses_a_row(theirs, false, (room.0, tall * 0.38)) || self.loses_a_row(mine, true, (room.0, tall * 0.62))
+    }
+
+    /// `Hand`: a hand as card art, each card as large as `room` allows. Where a phone has no room for its rows it stands in as many
+    /// as leave the cards the largest, and never loses one (B1054).
+    pub fn hand(&self, hand: &Hand, how: How, room: Room, gap: f32) -> Node {
+        let (rated, drawn) = Self::marked(hand);
+        let mut rows = lines(rated.clone(), drawn.clone(), self.phone);
+        let mut width = large(&rows, how.roles, room, gap);
+        if self.phone && width < LEAST {
+            for across in 1..=rated.len() + drawn.len() {
+                let other = lines_of(&rated, drawn.clone(), across);
+                let wide = large(&other, how.roles, room, gap);
+                if wide > width {
+                    (rows, width) = (other, wide);
+                }
+            }
+        }
+        let width = width.max(LEAST);
         let between = self.px(gap);
         let mut place = 0;
         let mut cards = |row: &[Marked]| -> Vec<Node> {
