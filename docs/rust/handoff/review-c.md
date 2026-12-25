@@ -151,6 +151,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   at that hash. The thousand duels' logs compared: the first 400 leave out only a trap whose target is gone when it resolves (508), a Level
   given to a token (523) and four typed moves refused late (481, 485, 757, 846), so `duel-gate --to 400` is enough for `rust.yml`.
 - **The base's `coverage`** failed for `not_opened` (B1087): it has its line on the lead's next base (`bdc804506`).
-- **Next**: `hunt/duel`'s next push (the unfinished battle, B1069), then what the lead gives.
+- **`hunt/duel`'s `f181eb1f3`** (a battle half done, B1069 let by in its own shape alone): read; its tests in both apps and 200 duels run, yes.
+- **Next**: what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
