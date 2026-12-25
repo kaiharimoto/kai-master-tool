@@ -174,7 +174,7 @@ impl Walk {
             judge: API.into(),
             weak,
         });
-        if let Err(why) = bench.files.keep(&LabPaths::judged(&plan.id), &all) {
+        if let Err(why) = bench.files.insist(&LabPaths::judged(&plan.id), &all) {
             bench.log("error", &plan.id, "", &format!("the judge's reading was not written: {why}"));
         }
         let said = |v: &Option<String>| v.clone().unwrap_or_else(|| "no verdict".into());
@@ -358,8 +358,8 @@ impl Run<'_> {
 
     fn save(&self, book: &GuideBook, notes: &str) -> Result<(), String> {
         let files = &self.walk.bench.files;
-        files.write(&format!("{}/book.json", self.dir), &guide_book::write(book).map_err(|why| why.what)?)?;
-        files.write(&format!("{}/notes.md", self.dir), notes)
+        files.insist_text(&format!("{}/book.json", self.dir), &guide_book::write(book).map_err(|why| why.what)?)?;
+        files.insist_text(&format!("{}/notes.md", self.dir), notes)
     }
 
     /// The run itself, `own` and `went` as they are when it ends, whatever ends it.
@@ -508,7 +508,7 @@ impl Run<'_> {
         files.insist(&format!("{dir}/run.json"), record)?;
         files.insist(&format!("{dir}/transcript.json"), &own.turns)?;
         if !files.there(&format!("{dir}/book.json")) {
-            files.write(&format!("{dir}/book.json"), &guide_book::write(&own.book).map_err(|why| why.what)?)?;
+            files.insist_text(&format!("{dir}/book.json"), &guide_book::write(&own.book).map_err(|why| why.what)?)?;
         }
         let book = own_of(snap, &own.book);
         let entries = ai_memory::parse(&own.notes).entries;

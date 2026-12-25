@@ -51,7 +51,11 @@ impl Files {
 
     /// [`Files::keep`] for what cost hours or money, tried again for half a minute where another program holds the file (B1085).
     pub fn insist<T: Typed>(&self, path: &str, value: &T) -> Result<(), String> {
-        let text = kotlinx::encode(value, &LabPaths::JSON).map_err(|why| why.what)?;
+        self.insist_text(path, &kotlinx::encode(value, &LabPaths::JSON).map_err(|why| why.what)?)
+    }
+
+    /// [`Files::write`], as [`Files::insist`] does it.
+    pub fn insist_text(&self, path: &str, text: &str) -> Result<(), String> {
         let path = self.made(path)?;
         neue_profile::insist(|| self.root.write(&path, text.as_bytes())).map_err(|why| why.to_string())
     }
