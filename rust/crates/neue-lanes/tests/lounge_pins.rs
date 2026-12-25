@@ -165,7 +165,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (client.seated?.room != null && client.room?.playing == true) close()",
             "Action(\"Close the Lounge\", { lounge.closeLounge(); close() })",
             "Labelled(\"The address\") {",
-            "Words(lounge.prefs.address.ifBlank { \"http://localhost:${lounge.prefs.port}\" }, Modifier.padding(horizontal = NuGrid.unit), maxLines = 1)",
+            "Words(toShare ?: \"http://localhost:${lounge.prefs.port}\", Modifier.padding(horizontal = NuGrid.unit), maxLines = 1)",
             "Labelled(\"Bring a deck\") {",
             "Choice.menu(pick, library, { it.entry.name }, { chosen = it; brought = null }, name = \"Bring a deck\")",
             "brought = \"${pick.entry.name} is in your Lounge decks\"",
