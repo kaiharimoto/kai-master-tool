@@ -122,9 +122,13 @@ fn tabbed(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), (log_t
     let (start, top) = (kit.px(4.0), kit.px(8.0));
     let row = Node::row(0, Bias::CENTER, tabs.collect()).outside(vec![Modifier::Padding(start, top, 0, 0)]);
     let used = neue_kit::layout::measure(&row, neue_kit::layout::Constraints::up_to(INFINITY, INFINITY)).bounds.height;
+    // Under a soft keyboard the log's box alone may be all there is room for.
+    let boxed = log_tab && covered > 0 && height - used - covered < kit.px(log::HEADED);
+    let used = if boxed { 0 } else { used };
     let rest = (height - used).max(0);
     let shown = if log_tab { log::rail(v, viewer, (width, rest), covered) } else { card(v, width, rest) };
-    Node::column(0, Bias::START, vec![row, shown]).outside(vec![Modifier::Width(width), Modifier::Height(height)])
+    let parts = if boxed { vec![shown] } else { vec![row, shown] };
+    Node::column(0, Bias::START, parts).outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
 /// `NuDrawer` over the play area: the card or the log at its right, the rest receding behind it.
