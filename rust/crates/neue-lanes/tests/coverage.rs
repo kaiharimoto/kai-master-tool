@@ -3142,6 +3142,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "by_code",
         "code_off makes an entry Ai's code vouched for stale through it, which ai-evidence asks",
     ),
+    (
+        "ai/brain/brain_items.rs",
+        "said_by_person",
+        "`source_of` and `keep_gates::person_ref` read a source by it, which ai-brain and swarm-keep ask",
+    ),
+    ("ai/context_windows.rs", "place_in", "`recall` and `memory_query::search` cut by it, which ai-memory asks"),
+    ("ai/evidence/evidence.rs", "worked_out", "`sources` reads prep_state through it, which ai-evidence asks"),
     ("ai/evidence/evidence.rs", "values_of", "judge reads each source's numbers through it, which ai-evidence asks"),
     (
         "ai/memory/ai_memory.rs",

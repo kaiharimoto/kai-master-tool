@@ -1186,6 +1186,25 @@ class CrewsTest {
         withTimeout(5_000) { while (!crew.ended) delay(20) }
     }
 
+    /** B474: the root's last words are on the disk before its crew's log says that the run is over. */
+    @Test
+    fun aRunIsNotOverBeforeItsRootsWordsAreKept() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-kept-" + UUID.randomUUID()
+        val crew = night(h, id, ChatTurn.user("Go on"))
+        withTimeout(30_000) { while (crew.snapshot().task("t1")?.state != TaskState.DONE) delay(20) }
+        val kept = CompletableDeferred<Unit>()
+        h.ai.saved = { kept.await() }
+        h.ai.crews.rootDone(id, "answered")
+        withTimeout(5_000) { while (!crew.ended) delay(20) }
+        delay(300)
+        val dir = File(File(h.ai.files.root, CrewLog.FOLDER), id)
+        fun over() = dir.listFiles().orEmpty().filter { it.name.startsWith("log-") }.any { f -> CrewLog.read(f.readText()).any { it.state == CrewEntry.OVER } }
+        assertEquals(false, over(), "an app ended now is to ask for them again")
+        kept.complete(Unit)
+        withTimeout(5_000) { while (!over()) delay(20) }
+    }
+
     /** B459: a root that had said its last words is done, and the run ends with its agents, not when its clock runs out. */
     @Test
     fun aRootThatHadAnsweredIsDone() = runBlocking {

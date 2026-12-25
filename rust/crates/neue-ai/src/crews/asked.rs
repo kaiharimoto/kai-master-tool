@@ -171,6 +171,10 @@ impl Crews {
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
         if let Some(crew) = self.budgeted(conversation) {
+            // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
+            // the run for over and never ask for them again.
+            let app = self.0.app.clone();
+            self.0.keeper.put(move || app.saved());
             crew.root_done(why);
         }
     }

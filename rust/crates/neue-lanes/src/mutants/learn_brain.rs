@@ -165,8 +165,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-brain",
         file: ITEMS,
-        from: "kotlin::equals_ignore_case(&take(kotlin::trim(r), 10), \"the person\")",
-        to: "r == \"the person\"",
+        from: "        && !r.get(n).is_some_and(|c| kotlin::is_letter_or_digit(*c))\n",
+        to: "",
+        what: "a book whose title begins like the person taken for their word",
+    },
+    Mutant {
+        lane: "ai-brain",
+        file: ITEMS,
+        from: "p.sources.iter().any(|s| said_by_person(&s.ref_))",
+        to: "p.sources.iter().any(|s| s.ref_ == evidence::PERSON)",
         what: "the person's own words with a date after them called an author's",
     },
     Mutant {

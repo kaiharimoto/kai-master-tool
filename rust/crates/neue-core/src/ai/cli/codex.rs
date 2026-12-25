@@ -13,6 +13,9 @@ use crate::kotlin;
 /// `CodexCli.TOKEN_ENV`: where it reads the server's token.
 pub const TOKEN_ENV: &str = "NEUE_MCP_TOKEN";
 
+/// How it says that the plan's limit is met: its own error's words, never the model's.
+const LIMIT: &str = "hit your usage limit";
+
 /// What one run of Codex is started with, besides its words.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CodexRun<'a> {
@@ -84,6 +87,7 @@ pub struct CodexStream {
     text: String,
     result: Option<BackendEvent>,
     last_error: Option<String>,
+    steps: usize,
 }
 
 fn failed(message: &str, auth: bool) -> BackendEvent {
@@ -97,6 +101,13 @@ impl CodexStream {
         self.result.clone().or_else(|| self.last_error.as_deref().map(|e| failed(e, looks_like_auth(e))))
     }
 
+    /// `steps`: how often it has begun on something: words, a thought or a call. Not at
+    /// `turn.started`: nothing has come of what it was sent yet, and whether its thread holds it is not known.
+    #[must_use]
+    pub fn steps(&self) -> usize {
+        self.steps
+    }
+
     /// `line(raw)`: what a line of its stream says; nothing for one that is no event.
     pub fn line(&mut self, raw: &str) -> Vec<BackendEvent> {
         let mut out = Vec::new();
@@ -107,6 +118,7 @@ impl CodexStream {
             }
             Some(kind @ ("item.started" | "item.updated" | "item.completed")) => {
                 if let Some(item) = o.get("item").and_then(Element::as_object) {
+                    self.steps += usize::from(str(item, "type") != Some("error"));
                     self.item(item, kind == "item.completed", &mut out);
                 }
             }
@@ -137,7 +149,11 @@ impl CodexStream {
             Some("turn.failed") => {
                 let said = o.get("error").and_then(Element::as_object).and_then(|e| str(e, "message"));
                 let message = said.or(self.last_error.as_deref()).unwrap_or("Codex stopped with an error.");
-                self.result = Some(failed(message, looks_like_auth(message) || message.contains("401")));
+                self.result = Some(BackendEvent::Failed {
+                    message: message.to_string(),
+                    auth: looks_like_auth(message) || message.contains("401"),
+                    retryable: message.contains(LIMIT),
+                });
             }
             _ => {}
         }

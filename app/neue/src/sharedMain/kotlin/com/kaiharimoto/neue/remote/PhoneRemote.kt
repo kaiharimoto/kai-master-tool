@@ -14,6 +14,8 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -149,6 +151,15 @@ class PhoneRemote(
     suspend fun connect(): String? = withContext(Dispatchers.IO) {
         val d = desk ?: return@withContext "This phone is not paired with a desk."
         val mine = letGo(null)
+        // One at a time: the desk lets go of the oldest of more than two that have not shown who they are (B472).
+        opening.withLock { open(d, mine) }
+    }
+
+    /** Held while a line is opened. */
+    private val opening = Mutex()
+
+    private fun open(d: Desk, mine: Long): String? {
+        if (synchronized(turn) { lines != mine }) return null
         val home = runCatching { PhoneLink.open(d.address, d.port, keys.tls(d.fingerprint)) { f -> heard(f) } }
         // Not on the home network: through kai's door, when the desk allows it — the same pins, the same rules.
         val got = if (home.isSuccess || d.door.isBlank()) home else runCatching { PhoneLink.openThroughDoor(d.door, keys.tls(d.fingerprint)) { f -> heard(f) } }
@@ -159,7 +170,9 @@ class PhoneRemote(
             // Let go of while it opened: it is closed, not come back to.
             if (taken) l.whenOver { ended(l) } else l.close()
         }
-            .exceptionOrNull()?.let { unreachable(home.exceptionOrNull() ?: it).also { w -> note = w } }
+        val why = got.exceptionOrNull()?.let { unreachable(home.exceptionOrNull() ?: it) } ?: return null
+        // How one ended that another has taken the place of is nobody's news.
+        return why.takeIf { synchronized(turn) { (lines == mine).also { if (it) note = why } } }
     }
 
     /** [l] ended by itself: nothing is followed on it any more, and the service that said so lets go (B538). */
