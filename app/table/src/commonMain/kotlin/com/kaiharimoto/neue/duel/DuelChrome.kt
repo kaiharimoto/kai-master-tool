@@ -2,8 +2,11 @@ package com.kaiharimoto.neue.duel
 
 import kotlin.math.roundToInt
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutWindow
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -15,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.board.DuelPhase
@@ -469,13 +472,15 @@ fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>
     val inHand = s.placeOf(uid).let { it is Place.Pile && it.kind == PileKind.HAND }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val touch = LocalTouchFirst.current
+    // Another card's menu begins at its top, whatever this one was scrolled to (B239).
+    val scroll = remember(uid) { ScrollState(0) }
     androidx.compose.ui.layout.Layout(
         content = {
             Column(
                 // Scrolls where the table is short of its height (2026-10, the red team: a field card's dozen verbs ran off a
                 // phone lying down); the measure below caps it at the table's height. A menu (05-menu): on the ground held
                 // for it with no edge, the chosen verb in Medium, each with its key in Label quiet.
-                Modifier.width(VERB_STRIP_W.dp).holdOver().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                Modifier.width(VERB_STRIP_W.dp).holdOver().verticalScroll(scroll).padding(vertical = 4.dp),
             ) {
                 // Upright on a phone the inspector is a drawer, and a finger had no way to it from the card (2026-10, the
                 // red team): Read it opens it, as Table ▾ › The card does.
@@ -512,16 +517,20 @@ private const val VERB_STRIP_W = 168
 /**
  * Where the life-point pad stands: beside the score it changes, level with its top for the far seat, its bottom for the
  * near. Shared with the table's arbiter, which closes the pad on a press outside it (1.0.94, kai: "it doesn't close when I
- * click out of it like the other windows").
+ * click out of it like the other windows"). [letters] is how many times their size words are: a third larger, the changes
+ * have the room they ask for, and a line more where the table is too narrow for it (B238).
  */
-fun lpPadSlot(l: DuelLayout, seat: Int, touch: Boolean = false): com.kaiharimoto.mastertool.core.layout.Slot {
+fun lpPadSlot(l: DuelLayout, seat: Int, touch: Boolean = false, letters: Float = 1f): com.kaiharimoto.mastertool.core.layout.Slot {
     val anchor = l.score[seat] ?: l.turn
     // Your own seat's pad has a row more: Concede (kai, after 1.1.49). A finger's pad is taller, for its ✕ and chips.
     val base = if (touch) LP_PAD_H_TOUCH else LP_PAD_H
-    val height = if (seat == l.bottom) base + LP_PAD_CONCEDE else base
+    val asks = LP_PAD_W * letters.coerceAtLeast(1f)
+    val wide = asks.coerceAtMost(l.width.coerceAtLeast(LP_PAD_W))
+    val more = if (asks > wide) LP_PAD_LINE else 0f
+    val height = (if (seat == l.bottom) base + LP_PAD_CONCEDE else base) + more
     val top = if (seat != l.bottom) anchor.top else anchor.bottom - height
-    val left = (anchor.left - 8f - LP_PAD_W).coerceAtLeast(0f)
-    return com.kaiharimoto.mastertool.core.layout.Slot(left, top, LP_PAD_W, height)
+    val left = (anchor.left - 8f - wide).coerceAtLeast(0f)
+    return com.kaiharimoto.mastertool.core.layout.Slot(left, top, wide, height)
 }
 
 private const val LP_PAD_W = 340f
@@ -529,8 +538,10 @@ private const val LP_PAD_H = 92f
 /** A finger's pad (2026-10, the red team): a line's × and changes a line high. */
 private const val LP_PAD_H_TOUCH = 120f
 private const val LP_PAD_CONCEDE = 40f
+private const val LP_PAD_LINE = 36f
 
 /** The life-point pad: type a change (−1000, +500, =4000, /2) or tap one. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LpPad(duels: Duels, s: DuelState, l: DuelLayout, seat: Int) {
     val touch = LocalTouchFirst.current
@@ -541,7 +552,7 @@ fun LpPad(duels: Duels, s: DuelState, l: DuelLayout, seat: Int) {
         val who = if (seat == duels.bottom) "" else "opp "
         if (duels.run("lp $who$expr")) duels.lpPad = null
     }
-    val at = lpPadSlot(l, seat, touch)
+    val at = lpPadSlot(l, seat, touch, LocalDensity.current.fontScale)
     Column(
         // Held on the ground beside the life points it changes, with no edge (NEUE-UI §6.9).
         Modifier.zIndex(70f).offset(at.left.dp, at.top.dp).width(at.width.dp).height(at.height.dp)
@@ -554,7 +565,7 @@ fun LpPad(duels: Duels, s: DuelState, l: DuelLayout, seat: Int) {
             Glyph("×", { duels.lpPad = null }, label = "Close")
         }
         // The usual changes, a press each: words on a line, as a choice's options are.
-        Row(Modifier.flushStart(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.flushStart(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("-1000", "-500", "-100", "+500", "+1000", "/2").forEach { chip ->
                 Action(if (chip == "/2") "Half" else chip, { apply(chip) }, caption = if (chip == "/2") "Halve the life points" else "$chip LP")
             }

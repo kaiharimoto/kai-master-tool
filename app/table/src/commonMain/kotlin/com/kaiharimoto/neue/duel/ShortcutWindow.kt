@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -79,8 +80,11 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
 import kotlin.math.roundToInt
 
 // ---- The Shortcut window (Phase D §5¾): the table's `Chooser`, drawn from the Decision alone ------------------------------
@@ -411,19 +415,33 @@ private fun Foot(duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: Short
         RequestFocusOnce(focus, step)
     }
     // Back, then the answer said exactly as the primary action, last on its line (NEUE-UI §6.2), its key beside it.
-    Row(Modifier.fillMaxWidth().flushStart(), verticalAlignment = Alignment.CenterVertically) {
-        // A phone keeps Back short (§5¾.11); its words are the cursor's.
-        Action(if (phone) back.substringBefore(":") else back, { part.back() }, caption = back)
-        if (!phone) {
-            Spacer(Modifier.weight(1f))
-            Keys(ShortcutWindow.keys(body))
-        } else Spacer(Modifier.weight(1f))
-        if (body != ShortcutWindow.Body.DECLARE && body != ShortcutWindow.Body.YES_NO) {
-            val ready = waits == null
-            Action(enter, { part.confirm() }, primary = true, enabled = ready, reason = waits)
-            Keys("Enter")
+    // Where one line does not hold Back and the answer, the answer goes on the next (B238); the keys give way before that.
+    val answers = body != ShortcutWindow.Body.DECLARE && body != ShortcutWindow.Body.YES_NO
+    // A phone keeps Back short (§5¾.11); its words are the cursor's.
+    val short = if (phone) back.substringBefore(":") else back
+    val f = LocalNuFonts.current
+    val asks = NuType.widthOf(short, NuType.text(f)) + NuType.widthOf(if (answers) enter else "", NuType.textMedium(f)) + NuType.widthOf("Enter", NuType.label(f))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (asks + 40.dp <= maxWidth) {
+            Row(Modifier.fillMaxWidth().flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                Action(short, { part.back() }, caption = back)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { if (!phone) Keys(ShortcutWindow.keys(body)) }
+                if (answers) Answer(part, enter, waits)
+            }
+        } else {
+            Column(Modifier.flushStart()) {
+                Action(short, { part.back() }, caption = back)
+                if (answers) Row(verticalAlignment = Alignment.CenterVertically) { Answer(part, enter, waits) }
+            }
         }
     }
+}
+
+/** What Enter does, in words, and its key. */
+@Composable
+private fun Answer(part: DuelShortcuts, enter: String, waits: String?) {
+    Action(enter, { part.confirm() }, primary = true, enabled = waits == null, reason = waits)
+    Keys("Enter")
 }
 
 /** A card's face, small: its art where the pool has it, its name in a paper box where it does not, its back unseen. */
