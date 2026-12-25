@@ -320,7 +320,7 @@ impl fmt::Display for Refusal {
                 )
             }
             Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
-            Self::Io { path, error } => write!(f, "{WHOSE}'s data folder {path:?} cannot be used: {error}"),
+            Self::Io { path, error } => write!(f, "{path:?} cannot be used: {}", system_words(error)),
         }
     }
 }
@@ -692,6 +692,26 @@ fn android_taken(files: &str) -> Result<(Lexical, Lexical), Refusal> {
 /// Whether `relative` is the Kotlin app's library or lies beside it under its name: its journals, and one set aside as damaged.
 fn is_the_librarys(relative: &str) -> bool {
     relative.starts_with("kai_master_tool.db") && !relative.contains('/')
+}
+
+/// A system's words for a person: without the number Rust's own put after them, nor the full stop Windows ends with, so that they
+/// are the words Java gives the Kotlin app.
+#[must_use]
+pub fn system_words(error: &str) -> &str {
+    let words = error.rsplit_once(" (os error ").filter(|(_, n)| n.ends_with(')')).map_or(error, |(words, _)| words);
+    words.strip_suffix('.').unwrap_or(words)
+}
+
+impl Refusal {
+    /// Whether the disk or a quota had no room.
+    #[must_use]
+    pub fn is_full(&self) -> bool {
+        let Self::Io { error, .. } = self else { return false };
+        let number = error.rsplit_once(" (os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok());
+        number.is_some_and(|n| {
+            matches!(io::Error::from_raw_os_error(n).kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
+        })
+    }
 }
 
 fn io(path: &Path, error: &io::Error) -> Refusal {

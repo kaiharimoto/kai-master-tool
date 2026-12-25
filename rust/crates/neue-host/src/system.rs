@@ -256,7 +256,7 @@ impl Host {
                 };
                 self.app.note(match opened {
                     Ok(()) => "The installer is open. Close Neue, then go on in it.".to_string(),
-                    Err(why) => format!("The installer could not be opened: {why}"),
+                    Err(why) => format!("Could not start the installer: {why}"),
                 });
             }
             Ask::Browse(url) => {

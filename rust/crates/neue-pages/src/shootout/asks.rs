@@ -310,7 +310,7 @@ impl Shootouts {
             let (input, trials) = told;
             let (name_of, text_of) = (|id| named(&input.cards, id), |id| printed(&input.cards, id));
             let words = input.read(&trials, |given| {
-                let bench = Bench::of(given).map_err(|why| format!("{why:?}"))?;
+                let bench = Bench::of(given).map_err(|why| format!("{why}"))?;
                 priors_brief::text(&bench, &name, &name_of, &text_of).map_err(|thrown| thrown.message)
             })?;
             Ok(Question {
@@ -326,7 +326,7 @@ impl Shootouts {
         let reads = move |i: &Object, model: &str| {
             let name_of = |id| named(&input.cards, id);
             input.read(&trials, |given| {
-                let bench = Bench::of(given).map_err(|why| format!("{why:?}"))?;
+                let bench = Bench::of(given).map_err(|why| format!("{why}"))?;
                 priors_brief::read(i, &bench, &name_of, Some(model), clock()).map_err(|thrown| thrown.message)?
             })
         };
@@ -355,7 +355,7 @@ impl Shootouts {
         let failed = match (&app.folder, shootout_priors::encode(&read)) {
             (Some(root), Ok(text)) => worker::write(root, &path, &text),
             (None, _) => Some("there is no folder to keep it in".to_string()),
-            (_, Err(why)) => Some(format!("{why:?}")),
+            (_, Err(why)) => Some(format!("{why}")),
         };
         if let Some(why) = failed {
             app.note(format!("The reading could not be written: {why}"));

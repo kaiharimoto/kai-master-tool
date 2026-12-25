@@ -15,7 +15,6 @@
 //! How a picture is fetched is the app's to hand over ([`Ways`]); it is kept in the app's own folder, under [`FOLDER`].
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -223,11 +222,7 @@ fn is_picture(bytes: &[u8]) -> bool {
 /// language, and by those words alone, for the path beside them may have any in it.
 fn unkept(why: &Refusal) -> &'static str {
     let Refusal::Io { error, .. } = why else { return AWAY };
-    let number = error.rsplit_once("(os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok());
-    let full = number.is_some_and(|n| {
-        matches!(io::Error::from_raw_os_error(n).kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
-    });
-    if full || kotlin::contains_ignore_case(error, "space") { FULL } else { AWAY }
+    if why.is_full() || kotlin::contains_ignore_case(error, "space") { FULL } else { AWAY }
 }
 
 /// Keeps a picture in the data folder.

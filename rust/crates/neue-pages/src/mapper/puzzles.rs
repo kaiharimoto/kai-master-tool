@@ -212,9 +212,7 @@ impl Puzzles {
         let written = if self.store.read(&path, map_puzzle::decode).unread() {
             Err(format!("{path} could not be read by this version, so nothing is written over it"))
         } else {
-            map_puzzle::encode(&puzzle)
-                .map_err(|why| format!("{why:?}"))
-                .and_then(|text| self.store.write(&path, &text))
+            map_puzzle::encode(&puzzle).map_err(|why| format!("{why}")).and_then(|text| self.store.write(&path, &text))
         };
         if let Err(why) = written {
             self.problem = Some(format!("It could not be kept: {why}."));

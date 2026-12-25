@@ -158,7 +158,7 @@ impl<'b, 'c> Table<'b, 'c> {
         let all = there.map_or_else(|| ours.clone(), |there| ours.joined(Some(&self.written), &there, false));
         let text = match shootout_log::encode(&all) {
             Ok(text) => text,
-            Err(why) => return Some(format!("{why:?}")),
+            Err(why) => return Some(format!("{why}")),
         };
         if let Some(why) = write(&self.root, &self.path, &text) {
             return Some(why);
@@ -226,7 +226,7 @@ impl Line {
             let made = input.read(&log.trials.clone(), |given| {
                 let bench = match Bench::of(given) {
                     Ok(bench) => bench,
-                    Err(why) => return Some(format!("{why:?}")),
+                    Err(why) => return Some(format!("{why}")),
                 };
                 let written = log.clone();
                 let mut table = Table { bench: &bench, run: None, versus: None, log, pinned, root, path, written };

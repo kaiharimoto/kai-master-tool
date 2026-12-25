@@ -81,7 +81,7 @@ impl Unsent {
         for (id, words) in &all {
             object.push(id.clone(), Element::Primitive { content: words.clone(), is_string: true });
         }
-        let text = json::write(&Element::Object(object)).map_err(|why| format!("{why:?}"))?;
+        let text = json::write(&Element::Object(object)).map_err(|why| format!("{why}"))?;
         root.create_dir("ai/run")
             .and_then(|()| root.write_private(&path, text.as_bytes()))
             .map_err(|why| why.to_string())?;

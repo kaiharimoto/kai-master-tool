@@ -19,7 +19,7 @@ use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
-use neue_profile::names_settled;
+use neue_profile::{names_settled, system_words};
 use rusqlite::Connection;
 
 use crate::check::{DATABASE, Snapshot};
@@ -221,7 +221,7 @@ impl Home<'_> {
 /// The system's refusal of `path`, which is named from the data folder `within`: a whole path holds the person's name.
 fn refused(within: &Path, path: &Path, error: &io::Error) -> Stops {
     let name = path.strip_prefix(within).unwrap_or(path);
-    Stops::Io(format!("{}: {error}", name.display()))
+    Stops::Io(format!("{}: {}", name.display(), system_words(&error.to_string())))
 }
 
 /// Whether the disk, a quota or the file system's own limit had no room.
@@ -445,7 +445,7 @@ pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
 /// `folder` held, when it is not the Kotlin app's own and has a database.
 fn held(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
     // Asked first, so that a folder with nothing in it gains no lock's file.
-    if !folder.join(DATABASE).try_exists().map_err(|error| Stops::Io(error.to_string()))? {
+    if !folder.join(DATABASE).try_exists().map_err(|error| Stops::Io(system_words(&error.to_string()).to_string()))? {
         return Err(Stops::Nothing);
     }
     held_or_empty(folder, wait)
@@ -454,7 +454,7 @@ fn held(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
 /// [`keep`] for whoever holds the folder already: a second hold let go of would let go of the first on Linux and the Mac.
 pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Copied, Stops> {
     let folder = home.folder;
-    let said = |error: io::Error| Stops::Io(error.to_string());
+    let said = |error: io::Error| Stops::Io(system_words(&error.to_string()).to_string());
     if !plain(from) {
         return Err(Stops::Io("the version that wrote the data has no plain name".to_string()));
     }
@@ -609,7 +609,7 @@ fn held_or_empty(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
     if neue_profile::is_kotlins_folder(folder).map_err(|why| Stops::Io(why.to_string()))? {
         return Err(Stops::NotYet);
     }
-    let said = |error: io::Error| Stops::Io(error.to_string());
+    let said = |error: io::Error| Stops::Io(system_words(&error.to_string()).to_string());
     lock::take(&folder.join(lock::KOTLINS), wait).map_err(said)?.ok_or(Stops::Open)
 }
 
