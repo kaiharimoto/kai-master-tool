@@ -408,7 +408,8 @@ class DuelShortcuts constructor(private val d: Duels) {
             is Decision.YesNo -> answer(listOf(1))
             is Decision.Option -> answer(listOf(cursor.coerceIn(0, q.among.size - 1)))
             is Decision.Order -> answer(order)
-            is Decision.Declare -> false
+            // A name's own field answers for its rows.
+            is Decision.Declare -> if (q.kind == DeclareKind.NAME) false else ShortcutWindow.declared(q, typed, cursor)?.let { answer(listOf(it)) } ?: false
         }
     }
 

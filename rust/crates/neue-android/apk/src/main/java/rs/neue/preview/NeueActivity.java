@@ -289,6 +289,9 @@ public final class NeueActivity extends GameActivity {
             seedScene();
         }
         super.onCreate(savedInstanceState);
+        // The page is one view, and shows what has the keys itself. Android would lay its own mark of that over all of it, 7 %
+        // darker, wherever the last press was a key's and the page is given the keys anew (B999). Compose turns it off too.
+        mSurfaceView.setDefaultFocusHighlightEnabled(false);
         // Edge to edge as MainActivity asks for it, the bars clear over the page: paper by default, so their icons are dark.
         EdgeToEdge.enable(this, SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
                 SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT));

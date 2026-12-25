@@ -231,3 +231,49 @@ Two reds, neither the app's fault to a person:
   layout's lines while the page says it, with none of the name.
 - *More's Rotate asks for portrait*, on the phone: the walk read where More stood while the phone still lay down, and drew its finger there once
   it stood up, off the screen. It waits for the turn, reads the place as it draws, waits for the row to rest and asks which row it met.
+
+**What only a phone does, asked for the first time**: a call, *Don't keep activities*, and the largest letters.
+
+- *Letters.* Android's font at 2.0, its display at its largest (a phone 320 dp wide, and lying 308 high; a tablet too) and the app's own Text
+  size at 1.3 over both, 2.6 in all. Every page opens. Two faults, in Kotlin as here, mended in both: a passing note's words were cut beside
+  its action, on a small phone at ordinary letters too; and two of the help's headings were cut. The help's own test had been blind above
+  ordinary size: it measured with the window's kit, whose letters stay ordinary. It measures at the drawn size now and fails on the old heading.
+- *Left, at the very largest alone*: a page's title is cut or gone beside More (its number and the tabs still say it), the deck's name and
+  whether it is legal leave an upright phone's bar, "Fitted" is cut on its button, and the Mapper's bar on a tablet pushes off Ai's badge.
+  Android 14 makes large letters grow less than small ones, which both follow there; the looks above were without it, so with larger titles.
+- *A call*, read and not tried: neither app knows of calls. One that covers the app is going out of sight: a take ends and is kept here, and
+  Kotlin's goes on. One answered with the app still in front: Android silences the app's microphone, and a take goes on without sound, with
+  nobody told, in both apps. Android says when it does so (`AudioRecordingConfiguration.isClientSilenced`, Android 10 on). Mended: B993, below.
+- *Don't keep activities*, read and not tried: what a process keeps holds no activity, and what waits for a picker is saved as for an app
+  Android ended, which the walks do. Ai's answer ends with the activity here; Kotlin's outlives it. The setting is read by Android as it
+  starts, so a walk cannot turn it on by itself.
+
+**The first whole day** (51775152998, at ac47e118f): 20 rounds in 55 minutes, put away 26 times, ended by Android twice. Nothing crashed and
+nothing was lost: every card, line of the duel, question and word of the event was in its file each time. Seven reds, of two kinds:
+
+- *The grey page is back*, after both ends (rounds 3 and 5), and stayed to the end of the day (`ends.png`). What the three have in common, and
+  no white walk has, is a message half written: the keyboard was up as the app was put away. Android's warning that a second opening screen could not be
+  put up is no sign of it: white walks have it too. Walk 20m and the day keep Android's layers now where it is grey. Not known: whether Kotlin's app
+  does the same, or a real phone.
+- *The phone was not turned* (rounds 2, 6, 10, 14, 18): the setting was written, and Android began no turn; the app had asked to follow it. The
+  same passes in the walk, which says "do not turn by yourself" just before. The day does so now, and writes down Android's own words where it fails.
+- *Its limits are measured now*: 2 threads woken in a minute out of sight and no processor time, so 12 and 5 hundredths are the most, for 120 and 20; 165 MB
+  warm and 169 at the end, so 15 MB more, for 30.
+
+**B993, a take whose microphone another app has**, in both. Android's word comes through the recorder's own callback; the take writes `MIC_OFF`
+and `MIC_ON` among its events, which an older build passes over and keeps, so its file has no new field. `TakeNames.told` says it in the list, and a
+note stands while it lasts. A take ended by going out of sight has `LEFT`. Held by the lane `take-log` and `present_takes.rs`. Kotlin's own
+recording has no test of the note, and no real call has been tried: it is on R8's day 5.
+
+**Ai's answer through Home**, the setting off: a foreground service with a wake lock carries it, in Rust as in Kotlin, and both the walk and the day
+have an answer end out of sight. That was for seconds. Nothing has yet answered for five minutes there.
+
+**The grey page is found (B999)**, by walk 51793971679, where 20m met it on the phone and on the tablet. No layer lay over the app: Android's list has only
+the page's surface and the activity's own window over it, and `mInTouchMode=false`. Home, pressed as a key, takes Android out of touch mode; the view that had the
+keyboard is given the keys again as the app is made anew; and Android marks it with its default focus highlight, `#1F000000` at 0.6, which makes 236 of 255. A finger
+does not take it away, since the view keeps the keys. `setDefaultFocusHighlightEnabled(false)`. Not yet seen white on an emulator: 20m says so when it next runs.
+
+**Ten rounds of the day** (51793233106, at fa1befa09) ended early by two faults of the script's. Its finger on the lying phone began in the strip at the
+foot of the screen that is Android's own, which put the app away in the middle of a turn, and the phone stayed on its side with a keyboard over most of the page; it begins
+in the middle of a card now. And Chessy's takeover, which comes once after Ai's fifth answer, stood over what was to be pressed; it is skipped now. Saying "do not turn by
+yourself" just before the turn did help: the phone was laid down both times. `am kill` right after Home may find the app not yet out of sight, so it is asked three times.

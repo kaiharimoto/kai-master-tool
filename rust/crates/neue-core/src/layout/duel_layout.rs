@@ -126,6 +126,17 @@ pub struct DuelLayout {
     pub far_hand_card: f32,
 }
 
+/// `DuelLayout.LogPlace`: where the log is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogPlace {
+    /// Beside the table.
+    Rail,
+    /// A tab of the card's rail.
+    Tab,
+    /// In a drawer over the table.
+    Drawer,
+}
+
 impl DuelLayout {
     /// `get(spot)`.
     #[must_use]
@@ -166,6 +177,29 @@ impl DuelLayout {
             .find(|(_, slot)| slot.contains(x, y))
             .or_else(|| self.spots.iter().find(|(_, slot)| slot.inflated(half).contains(x, y)))
             .map(|(spot, _)| *spot)
+    }
+
+    /// `logPlace`: where the log is read.
+    #[must_use]
+    pub fn log_place(&self) -> LogPlace {
+        if self.drawers {
+            LogPlace::Drawer
+        } else if self.log_in_inspector {
+            LogPlace::Tab
+        } else {
+            LogPlace::Rail
+        }
+    }
+
+    /// `overTable(wide, edge)`: something `wide` stood over the middle of the table, by its left edge and its width: between the
+    /// rails, whose words would else be drawn through its own, and narrower where the room between them is.
+    #[must_use]
+    pub fn over_table(&self, wide: f32, edge: f32) -> (f32, f32) {
+        let from = self.inspector.as_ref().map_or(0.0, Slot::right) + edge;
+        let to = self.log.as_ref().map_or(self.width, |log| log.left) - edge;
+        let wide = wide.min(to - from);
+        let middle = self.get(DuelSpot::Chain).map_or(f32::midpoint(from, to), |chain| chain.center_x());
+        ((middle - wide / 2.0).max(from).min(to - wide), wide)
     }
 
     /// `near`: the seat at the bottom, full size.
@@ -525,5 +559,41 @@ pub fn solve(asked: &Asked) -> DuelLayout {
         fits: c >= MIN_CARD,
         hand_card: hc,
         far_hand_card: HAND_SCALE * c * far_scale,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solved(width: f32, height: f32, form: FormFactor) -> DuelLayout {
+        solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true })
+    }
+
+    /// B338: the opening roll's panel lay over the card's words on a phone lying down.
+    #[test]
+    fn what_stands_over_the_table_stands_between_the_rails() {
+        let phone = FormFactor::Phone;
+        for (w, h, form) in
+            [(914.0, 340.0, phone), (800.0, 312.0, phone), (412.0, 800.0, phone), (1366.0, 720.0, FormFactor::Desk)]
+        {
+            let l = solved(w, h, form);
+            let (left, wide) = l.over_table(300.0, 4.0);
+            assert!(left >= l.inspector.as_ref().map_or(0.0, Slot::right), "{w} by {h}: {left}");
+            assert!(left + wide <= l.log.as_ref().map_or(l.width, |log| log.left), "{w} by {h}: {left}, {wide}");
+            assert!((wide - 300.0).abs() < 0.01, "{w} by {h} has room for it");
+        }
+        // Where there is less room than it wants, it takes what there is.
+        assert!((solved(300.0, 700.0, phone).over_table(300.0, 4.0).1 - 292.0).abs() < 0.01);
+    }
+
+    /// B883: on a phone lying down the log is beside the table or a tab, and there is no drawer for a button to open.
+    #[test]
+    fn the_log_is_where_the_layout_puts_it() {
+        let phone = FormFactor::Phone;
+        assert_eq!(solved(800.0, 312.0, phone).log_place(), LogPlace::Tab);
+        assert_eq!(solved(914.0, 340.0, phone).log_place(), LogPlace::Rail);
+        assert_eq!(solved(412.0, 800.0, phone).log_place(), LogPlace::Drawer);
+        assert_eq!(solved(1920.0, 984.0, FormFactor::Desk).log_place(), LogPlace::Rail);
     }
 }

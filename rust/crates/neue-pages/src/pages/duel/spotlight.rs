@@ -159,7 +159,7 @@ impl Duels {
         }
         let was = self.spot.open.take().filter(|_| text.is_empty());
         self.spot.open = Some(if let Some(was) = was {
-            State { mode, answer: None, problem: None, ..was }
+            was.reopened(mode)
         } else {
             self.spot.line = Field::default();
             State { mode, ..State::new(text) }
@@ -596,6 +596,11 @@ fn body(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
     } else if let Some(answer) = st.answer.as_ref().filter(|_| st.mode == Mode::Answer).or(view.answer.as_ref()) {
         out.push(answered(kit, answer));
     } else if kotlin::is_blank(&st.text) {
+        // What went wrong with no line to say it of: no microphone, or words nothing was heard in.
+        if let Some(problem) = &st.problem {
+            let (words, y) = (line_of(kit, problem, true, false, 3), kit.px(6.0));
+            out.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]));
+        }
         if !view.recent.is_empty() {
             out.push(section(kit, "Recent"));
             out.extend(view.recent.iter().enumerate().map(|(i, line)| recent_row(kit, i, line)));
@@ -604,7 +609,7 @@ fn body(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
             out.push(section(kit, "Try"));
             out.extend(view.tries.iter().enumerate().map(|(i, tried)| row(i, tried)));
         }
-        if view.recent.is_empty() && view.tries.is_empty() {
+        if st.problem.is_none() && view.recent.is_empty() && view.tries.is_empty() {
             let words = kit.words("Type a move, a question, or hold M and say it.", false, true);
             out.push(words.outside(vec![Modifier::Padding(x, kit.px(8.0), x, kit.px(8.0))]));
         }

@@ -543,16 +543,19 @@ private fun WholeOrElse(modifier: Modifier, whole: @Composable () -> Unit, other
 
 /** A deck's tags as words with `·` between them (board `02-decks`); the one filtered by in Medium, each a press that filters. */
 @Composable
-private fun TagWords(tags: List<String>, filter: String?, onTag: ((String) -> Unit)?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun TagWords(tags: List<String>, filter: String?, onTag: ((String) -> Unit)?) {
+    // On to a second line where one has no room for them: the last was cut to nothing (B958).
+    FlowRow {
         tags.forEachIndexed { i, tag ->
-            if (i > 0) Words(" · ", quiet = true)
-            Words(
-                tag,
-                if (onTag == null) Modifier else Modifier.cursorPointer(caption = if (tag == filter) "Clear" else "Filter", showsWords = true).muClickable { onTag(tag) },
-                medium = tag == filter,
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Words(
+                    tag,
+                    if (onTag == null) Modifier else Modifier.cursorPointer(caption = if (tag == filter) "Clear" else "Filter", showsWords = true).muClickable { onTag(tag) },
+                    medium = tag == filter,
+                    maxLines = 1,
+                )
+                if (i < tags.lastIndex) Words(" · ", quiet = true)
+            }
         }
     }
 }

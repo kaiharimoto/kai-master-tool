@@ -171,6 +171,10 @@ impl Crews {
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
         if let Some(crew) = self.budgeted(conversation) {
+            // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
+            // the run for over and never ask for them again.
+            let app = self.0.app.clone();
+            self.0.keeper.put(move || app.saved());
             crew.root_done(why);
         }
     }
@@ -620,7 +624,13 @@ impl Crews {
                 TRAY_DEADLINE_MS / 60_000,
                 agent.label()
             );
-            self.0.app.event(&format!("crew {}: {words}", agent.crew));
+            // The log may be sent to somebody, and the question names what it is about: Claude at the desk hears it whole.
+            self.0.app.event(&format!(
+                "crew {}: no answer in {} minutes to a question of {}: taken as no",
+                agent.crew,
+                TRAY_DEADLINE_MS / 60_000,
+                agent.label()
+            ));
             self.0.app.tell(kind::NOTICE, &words, &about);
         }
         let yes = answer == Answer::Said(true);

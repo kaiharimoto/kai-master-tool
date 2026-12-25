@@ -119,8 +119,7 @@ pub(super) fn chosen(p: &Provider, models: &[String]) -> Option<String> {
 }
 
 /// Why a key's check did not open the service, in words to act on. What the service itself said stands under them.
-pub(super) fn refused(who: &str, why: &str) -> String {
-    let status = why.strip_prefix("HTTP ").and_then(|rest| rest.get(..3)).and_then(|code| code.parse::<u16>().ok());
+pub(super) fn refused(who: &str, status: Option<u16>) -> String {
     match status {
         Some(400 | 401 | 403) => {
             format!("{who} did not accept that key. Copy the whole of it again, or make a new one.")

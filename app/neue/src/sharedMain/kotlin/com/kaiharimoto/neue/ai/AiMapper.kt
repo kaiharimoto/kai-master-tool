@@ -82,8 +82,7 @@ internal class AiMapper(private val h: NeueHolders) {
         val p = z.byId(id) ?: return fail("No puzzle has the id $id: mapper_solve with no id lists them.")
         PuzzleSolve.refusal(p)?.let { return fail(it) }
         // A position from the duel still in play, where Ai holds a seat: its line could name the person's hidden cards.
-        val live = h.duel.game
-        if (live != null && h.duel.aiEngaged && live.header.id == p.record.header.id && live.state.conceded == null && live.state.seats.all { it.lp > 0 }) {
+        if (h.aiPlaysOn(p.record.header.id)) {
             return fail("This puzzle is from the duel in play, where Ai holds a seat: it is solved on the Puzzles tab, not by Ai, until the duel ends.")
         }
         if (z.solving != null && z.solving != id) return fail("Another puzzle is being solved on page 10: wait for it, or the person stops it.")

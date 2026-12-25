@@ -165,7 +165,20 @@ fn the_models_are_read_live() {
         asked.starts_with("GET /v1/models HTTP/1.1\r\n") && asked.to_ascii_lowercase().contains("bearer made-up-key")
     );
     let why = one.models().expect_err("refused");
-    assert_eq!(unreachable::of(&at, &why), "HTTP 401: bad [a key, withheld]");
+    let said = unreachable::key_tried(&at, &why);
+    assert_eq!(said, "That key did not work: HTTP 401: bad [a key, withheld]");
+    // Google refuses with a 400, its error in a list of one.
+    let refused = r#"[{"error":{"code":400,"message":"API key not valid."}}]"#;
+    let (at, _asked) = server(vec![answer("400 Bad Request", refused)]);
+    let why = backend(&at, &Stop::new()).models().expect_err("refused");
+    assert_eq!(unreachable::key_tried(&at, &why), "That key did not work: HTTP 400: API key not valid.");
+    // Down, and gone: the key was not tried (B1013).
+    let (at, _asked) = server(vec![answer("503 Service Unavailable", "{\"error\":\"Overloaded\"}")]);
+    let one = backend(&at, &Stop::new());
+    let down = |one: &OpenAiBackend| unreachable::key_tried(&at, &one.models().expect_err("down"));
+    assert_eq!(down(&one), "Could not reach 127.0.0.1: HTTP 503: Overloaded");
+    let gone = "Could not connect to 127.0.0.1: the network did not answer. Check the connection and try again.";
+    assert_eq!(down(&backend("http://127.0.0.1:9/v1", &Stop::new())), gone);
     assert!(!format!("{one:?}").contains(KEY));
 }
 

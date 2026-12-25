@@ -144,7 +144,9 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
     for line in [
         "ask(app, what::CREATE_DOCUMENT, &name, &text); self.exporting = name;",
-        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: at, text, }",
+        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: document, text, }",
+        // What the walk on the emulator reads.
+        "let how = if done { format!(\"done: {document} ({text})\") } else { format!(\"failed: {text}\") };",
         "host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));",
     ] {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
@@ -161,4 +163,73 @@ fn the_logs_first_line_says_the_version() {
     let java = include_str!("../apk/src/main/java/rs/neue/preview/PreviewApplication.java");
     let (asked, line) = ("numbered = \" \" + version(this);", "return called + numbered + \" \\u00b7 Android \"");
     assert!(java.contains(asked) && java.contains(line), "{java}");
+}
+
+/// B999: the whole page stood 7 % darker for as long as the app ran, by the mark Android lays over the view that has the keys.
+#[test]
+fn android_lays_no_mark_of_its_own_over_the_page() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let made = java
+        .split("super.onCreate(savedInstanceState);\n        // The page is one view")
+        .nth(1)
+        .expect("once it is made");
+    assert!(made.contains("mSurfaceView.setDefaultFocusHighlightEnabled(false);"));
+}
+
+/// Whether an activity is offered for a file at `path`, of the kind `kind`, that another app opens by a `content:` address: Android's
+/// own rules (`IntentFilter.match`) for the filters the manifests have. The paths are read only where a filter names a host.
+fn offered(manifest: &str, path: &str, kind: &str) -> bool {
+    let views = manifest.split("<intent-filter>").skip(1).filter_map(|rest| rest.split("</intent-filter>").next());
+    views.filter(|filter| filter.contains("action.VIEW\"") && filter.contains("scheme=\"content\"")).any(|filter| {
+        let every = |what: &str| -> Vec<&str> {
+            let before = format!("android:{what}=\"");
+            filter.split(&before).skip(1).filter_map(|rest| rest.split('"').next()).collect()
+        };
+        let kinds = every("mimeType");
+        let is = |k: &&str| **k == *"*/*" || **k == *kind || k.strip_suffix('*').is_some_and(|k| kind.starts_with(k));
+        let ends = every("pathPattern");
+        // `.*` goes on to the first of the letter after it, and no further back.
+        let named = |p: &&str| {
+            let mut left = path;
+            for part in p.split(".*").skip(1) {
+                let part = part.replace("\\\\", "");
+                let dot = left.find('.').filter(|_| part.starts_with('.'));
+                let Some(at) = dot else { return false };
+                left = &left[at..];
+                let Some(rest) = left.strip_prefix(part.as_str()) else { return false };
+                left = rest;
+            }
+            left.is_empty()
+        };
+        kinds.iter().any(is) && (every("host").is_empty() || ends.is_empty() || ends.iter().any(named))
+    })
+}
+
+/// A deck's file brings the app up however another app names it, and what is plainly something else does not (B547). Android itself
+/// is asked by `NeueSmokeTest.aDecksFileIsOfferedTheAppAndAPictureIsNot`.
+#[test]
+fn a_decks_file_is_offered_the_app_and_a_picture_is_not() {
+    let kotlin = include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml");
+    let ours = include_str!("../apk/src/main/AndroidManifest.xml");
+    for (whose, manifest) in [("Kotlin's", kotlin), ("ours", ours)] {
+        for (path, kind) in [
+            ("/document/12", "application/octet-stream"),
+            ("/document/12", "text/plain"),
+            ("/document/primary:Download/Made up.ydk", "chemical/x-made-up"),
+            ("/files/v1.2/deck.ydkx", "chemical/x-made-up"),
+            ("/files/web.ydkw", "chemical/x-made-up"),
+        ] {
+            assert!(offered(manifest, path, kind), "{whose}: {path} as {kind}");
+        }
+        for kind in ["image/png", "video/mp4", "application/pdf", "application/zip"] {
+            for path in ["/document/12", "/files/holiday.bin"] {
+                assert!(!offered(manifest, path, kind), "{whose}: {path} as {kind}");
+            }
+        }
+    }
+    let data = |manifest: &str| -> Vec<String> {
+        let lines = manifest.lines().map(neue_core::kotlin::trim).filter(|line| line.starts_with("<data android:"));
+        lines.filter(|line| !line.contains("signed-in")).map(str::to_string).collect()
+    };
+    assert_eq!(data(ours), data(kotlin));
 }

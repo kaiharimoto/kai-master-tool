@@ -71,9 +71,14 @@
   back by may not be used again there. So a line of ours is asked whether it has something to read (`neue-net/src/ends.rs`, `waits`) and
   read only then. `neue-pages/tests/duel_net.rs` takes that file and `table.rs` in by path: what they need, its crate needs too.
 - **Windows signing out** (B562): asked of Windows' own log at the next start. Not tried on Windows.
-- **The window's walk** (`window-walk.py`, `.ps1`): whole on Linux, here and in CI. On Windows its second run had the app in front, and Alt+F4 did
-  not close it, nor the terminal of the run before it. Not known whether the key never came or the app stays: winit hands it on by reading. The
-  walk now proves the keys by Escape first, and closes the window by its cross where Alt+F4 fails, saying which. **To be read next.**
+- **The window's walk** (`window-walk.py`, `.ps1`): whole on Linux, here and in CI. On Windows its keys and its closing went, whenever it was the
+  higher of the two, to a window that winit keeps for itself: visible to Windows, with no title and nothing in it, and what PowerShell's
+  `MainWindowHandle` then names. The walk takes the window with a title since `49828c014`, in a debug build and a release build, and
+  its first start is a stranger's: once with nothing reading the window and once read. The release build answered throughout. **To be read next:
+  the run on that commit.** PowerShell itself runs in this container (its own release for Linux), which is enough to parse a script and compile its C#.
+- **B54, B335, B336, B337, B547** are mended in both, Kotlin and Rust apart. B547 has two sides: a filter by name alone would turn deck files
+  away, since most places give a file an address with no name in it, so there is a second by kind. What a server calls a deck file when it is
+  downloaded is not known for every site: a kind that is on neither list, at an address with no name, is no longer offered the app.
 - **B110 and B513** are mended in both, B30 and B42 were (by B108 and B544). **B566, B567**: found by the walks, Rust's alone. `neue-android` is linted
   for Android and its `wiring` tests run in this container.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.

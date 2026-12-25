@@ -109,14 +109,18 @@ impl Rewriter<'_> {
         i > 0 && units(of).contains(&self.src[i - 1])
     }
 
-    /// Whether a word may begin at `i`: the unit before it is no letter or digit.
-    fn begins(&self, i: usize) -> bool {
-        i == 0 || !kotlin::is_letter_or_digit(self.src[i - 1])
+    /// Whether the `word` at `i` stands alone, and is no part of a name.
+    fn alone(&self, word: &str, i: usize) -> bool {
+        let named = |c: u16| kotlin::is_letter_or_digit(c) || units("_$").contains(&c);
+        at_word(self.src, i, word)
+            && self.code(i, word.len())
+            && !(i > 0 && named(self.src[i - 1]))
+            && self.src.get(i + word.len()).is_some_and(|c| !named(*c))
     }
 
-    /// Whether the word at `i` ends after `len`, with something after it that is no letter or digit.
-    fn ends(&self, i: usize, len: usize) -> bool {
-        self.src.get(i + len).is_some_and(|c| !kotlin::is_letter_or_digit(*c))
+    /// Whether a number may begin at `i`: the unit before it is no letter or digit.
+    fn begins(&self, i: usize) -> bool {
+        i == 0 || !kotlin::is_letter_or_digit(self.src[i - 1])
     }
 
     fn text(&self, from: usize, to: usize) -> String {
@@ -195,20 +199,21 @@ impl Rewriter<'_> {
         Some(j)
     }
 
-    /// A returned value replaced by `null`, up to its `;` or its line's end.
+    /// A returned value replaced by `null`, up to its `;` or its line's end; one that is `null` already is no other code.
     fn returned(&mut self, i: usize) {
         let end = index_of(self.src, ';', i).or_else(|| index_of(self.src, '\n', i));
         if let Some(end) = end
-            && !kotlin::is_blank(&self.text(i + 6, end))
+            && !matches!(kotlin::trim(&self.text(i + 6, end)), "" | "null")
         {
             self.add(RETURN, i, end - i, "return null", "return … → return null".to_string());
         }
     }
 
-    /// The body of the `if` at `i` emptied.
+    /// The body of the `if` at `i` emptied, where anything stands in it.
     fn branch(&mut self, i: usize) {
         if let Some(open) = index_of(self.src, '{', i)
             && let Some(close) = self.matching(open)
+            && (open + 1..close).any(|k| self.m[k] && !kotlin::is_blank(&self.text(k, k + 1)))
             && kotlin::trim(&self.text(i + 2, open)).starts_with('(')
         {
             self.add(BRANCH, open + 1, close - open - 1, "", "an if body emptied".to_string());
@@ -231,11 +236,11 @@ pub fn all(src: &str) -> Vec<Mutant> {
             i += 2;
         } else if let Some(end) = r.number(i) {
             i = end;
-        } else if at_word(&src, i, "return") && r.code(i, 6) && r.begins(i) && r.ends(i, 6) {
+        } else if r.alone("return", i) {
             r.returned(i);
             i += 6;
         } else {
-            if at_word(&src, i, "if") && r.code(i, 2) && r.begins(i) && r.ends(i, 2) {
+            if r.alone("if", i) {
                 r.branch(i);
             }
             i += 1;

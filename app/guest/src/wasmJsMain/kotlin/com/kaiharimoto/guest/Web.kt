@@ -135,3 +135,25 @@ fun pageHasKeys(): Unit = js(
     }
 }""",
 )
+
+/**
+ * How many times the usual size this friend has words at, by their browser or their phone (B864): the page is one picture, which
+ * neither reaches by itself. Safari on a phone tells it by its own body font, which is 17 px as it comes; the others by the
+ * page's root and by the scale Android asks for.
+ */
+val textScale: Float get() = askedTextScale().toFloat().coerceIn(0.8f, 1.3f)
+
+private fun askedTextScale(): Double = js(
+    """{
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:calc(1rem * env(preferred-text-scale, 1))';
+    document.body.appendChild(probe);
+    let scale = parseFloat(getComputedStyle(probe).width) / 16;
+    if (matchMedia('(pointer: coarse)').matches && CSS.supports('font', '-apple-system-body')) {
+        probe.style.font = '-apple-system-body';
+        scale = parseFloat(getComputedStyle(probe).fontSize) / 17;
+    }
+    probe.remove();
+    return scale > 0 ? scale : 1;
+}""",
+)

@@ -43,6 +43,10 @@ import com.kaiharimoto.mastertool.core.ai.schema
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiChatBackend
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
+import com.anthropic.errors.AnthropicIoException
+import com.anthropic.errors.AnthropicServiceException
+import com.kaiharimoto.mastertool.core.ai.wire.NoList
+import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
@@ -429,13 +433,14 @@ private fun KeyStep(ai: AiState, w: WizardState) {
             scope.launch {
                 w.checking = true
                 w.message = null
-                val listed = listModels(p, w.key, if (compatible) w.baseUrl else p.baseUrl)
+                val base = if (compatible) w.baseUrl else p.baseUrl
+                val listed = listModels(p, w.key, base)
                 listed.onSuccess { models ->
                     w.models = models
                     w.model = w.preferModel?.takeIf { it in models } ?: Providers.recommended(p, models) ?: models.firstOrNull().orEmpty()
                     w.good = "The key works: ${models.size} models."
                     w.next()
-                }.onFailure { w.message = "That key did not work: ${it.message ?: it::class.simpleName}" }
+                }.onFailure { w.message = Unreachable.keyTried(base.orEmpty(), noList(it)) }
                 w.checking = false
             }
         }, Modifier.flushStart(), primary = true, enabled = w.key.isNotBlank() && !w.checking && (!compatible || Providers.addressProblem(w.baseUrl) == null), reason = if (compatible && Providers.addressProblem(w.baseUrl) != null) "The address first" else "Paste the key first", goes = true)
@@ -542,8 +547,17 @@ private fun ServerStep(w: WizardState) {
 
 /** What a provider offers, by its own list. */
 internal suspend fun listModels(p: Provider, key: String, base: String?): Result<List<String>> = listed(p, key, base).recoverCatching { t ->
+    val none = noList(t)
     // The key may be one being typed, which the app does not hold yet.
-    error(Withheld.from(t.message ?: t::class.simpleName.orEmpty(), SecretStore.values() + key))
+    throw NoList(none.status, Withheld.from(none.message, SecretStore.values() + key), none.kind)
+}
+
+/** Why there is no list, by what [t] says: Anthropic's library says only "Request failed" of a network that is away, and why under it. */
+internal fun noList(t: Throwable): NoList = when (t) {
+    is NoList -> t
+    is AnthropicServiceException -> NoList(t.statusCode(), OpenAiWire.errorMessage(t.statusCode(), t.message.orEmpty().removePrefix("${t.statusCode()}: ")))
+    is AnthropicIoException -> t.cause?.let(::noList) ?: NoList(null, t.message ?: "no answer", t::class.simpleName)
+    else -> NoList(null, t.message ?: t::class.simpleName.orEmpty(), t::class.simpleName)
 }
 
 private suspend fun listed(p: Provider, key: String, base: String?): Result<List<String>> = when (p.wire) {
@@ -642,15 +656,19 @@ private fun DoneStep(ai: AiState, w: WizardState) {
         )
         // The same service, name and model set up again replaces its connection, never a twin (1.0.59).
         val connection = SavedConnections.replaced(ai.prefs.connections, made)?.let { old -> made.copy(id = old.id, window = old.window, ceiling = old.ceiling, advisor = old.advisor) } ?: made
-        ai.h.neue.update { it.copy(ai = it.ai.copy(effort = w.effort, alwaysAllow = w.alwaysAllow)) }
-        ai.connect(connection, w.key.takeIf { p.needsKey || it.isNotBlank() })
-        ai.wizard = WizardState(ai.ownName)
+        // Where the key cannot be kept nothing is set up, and the key stays in its box (B1012).
+        val unkept = ai.connect(connection, w.key.takeIf { p.needsKey || it.isNotBlank() })
+        w.message = unkept?.let { "The key could not be kept: $it" }
+        if (unkept == null) {
+            ai.h.neue.update { it.copy(ai = it.ai.copy(effort = w.effort, alwaysAllow = w.alwaysAllow)) }
+            ai.wizard = WizardState(ai.ownName)
+        }
+        unkept == null
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         // kai (1.0.46): one way in, and a look at what it can do for anyone who wants one first. The way in last, in Medium.
         Action("What can you do?", {
-            connect()
-            ai.demoOpen = true
+            if (connect()) ai.demoOpen = true
         }, Modifier.flushStart())
         Action("Start chatting", { connect() }, primary = true, goes = true)
     }

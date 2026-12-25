@@ -1318,6 +1318,42 @@ fn the_cover_s_line_and_the_home_are_written_from_the_cover() {
 }
 
 #[test]
+fn a_design_and_a_key_tagline_written_in_are_asked_about_before_they_are_let_go() {
+    for make in [Reading::desk, Reading::phone] {
+        let mut reading = writing(make());
+        let before = reading.file(&guide_book::path(&reading.deck));
+        for (opens, first, field, stands) in [
+            ("reader:tagline", "tagline:template:custom", "tagline:caption", "tagline:caption"),
+            ("reader:design", "home:custom", "home:css", "home:css"),
+        ] {
+            // Nothing written, nothing asked.
+            reading.click(opens);
+            reading.key("escape");
+            assert!(!reading.has("editor:save"), "{opens}");
+            reading.click(opens);
+            reading.click(first);
+            reading.click(field);
+            reading.typed("lanterns");
+            for way in ["escape", "editor:cancel"] {
+                if way == "escape" {
+                    reading.key(way);
+                } else {
+                    reading.click(way);
+                }
+                assert!(reading.says("Discard your unsaved changes?"), "{opens} by {way}: {:?}", reading.said());
+                assert!(!reading.has(stands), "nothing is written in while it asks");
+                reading.click("editor:keep");
+                assert!(reading.said().iter().any(|said| said.ends_with("lanterns")), "{opens} by {way}");
+            }
+            reading.key("escape");
+            reading.click("editor:discard");
+            assert!(!reading.has("editor:save") && reading.has(opens), "{opens}");
+        }
+        assert_eq!(reading.file(&guide_book::path(&reading.deck)), before);
+    }
+}
+
+#[test]
 fn the_guide_s_title_and_its_style_are_written_from_the_strip() {
     let mut reading = writing(Reading::desk());
     reading.click("reader:title");

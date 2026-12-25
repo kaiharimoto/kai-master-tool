@@ -12,6 +12,7 @@ use neue_core::input::present_input::{self, PresentTarget};
 use neue_core::input::shootout_input::{self, ShootoutTarget};
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::app::App;
@@ -121,7 +122,8 @@ struct Line {
 
 /// A heading in Label, `top` and `bottom` dp of paper round it.
 fn heading(kit: &Kit, words: &str, top: f32, bottom: f32) -> Node {
-    kit.section(words).with(Modifier::Padding(0, kit.px(top), 0, kit.px(bottom)))
+    let words = kit.nu_text(words, Role::Label, kit.colors.ink, None, TextAlign::Left).is(Is::a(What::Heading));
+    words.with(Modifier::Padding(0, kit.px(top), 0, kit.px(bottom)))
 }
 
 /// A heading as long as it is, over the rows of one thing.

@@ -820,7 +820,7 @@ impl Center {
             "Claude at your desk: no knock through the tunnel for {} min; tested it: {}: {}",
             QUIET_MS / 60_000,
             probe.verdict.name(),
-            take(&probe.words, 200)
+            take(&operator_probe::unnamed(&probe.words, &held(&self.prefs).hostname), 200)
         ));
         self.knocked.fetch_max((self.outside.now)(), Ordering::SeqCst);
     }

@@ -53,6 +53,7 @@ use std::time::SystemTime;
 
 pub mod lexical;
 pub mod lock;
+pub mod names;
 
 use lexical::{Lexical, fold};
 

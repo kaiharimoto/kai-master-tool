@@ -320,7 +320,7 @@ internal fun TabOverview(h: NeueHolders, onDone: () -> Unit) {
                 val groups = if (query.isBlank()) shown.fold(mutableListOf<MutableList<Int>>()) { acc, i ->
                     if (acc.isEmpty() || browser.tabs.startsGroup(i)) acc += mutableListOf(i) else acc.last() += i
                     acc
-                } else listOf(shown)
+                } else listOf(shown).filter { it.isNotEmpty() }
                 groups.forEach { g ->
                     val lead = tabs[g.first()]
                     if (query.isBlank() && lead.group != null) Label(groupLabel(faces[g.first()].source, g.size))

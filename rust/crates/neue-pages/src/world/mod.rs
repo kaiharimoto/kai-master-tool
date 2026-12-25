@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use neue_core::ai::text::chat_chart::Unread;
+use neue_core::backup::paths::named;
 use neue_core::kotlin;
 use neue_core::world::apps::app_codec;
 use neue_core::world::desk::app_ref::{BuiltInApp, is_slug};
@@ -540,6 +541,16 @@ impl Worlds {
 
     // ---- Writing ----
 
+    /// Refuses a name that Windows has no files of, here or not: the world may be opened there next.
+    fn nameable(path: &str) -> Result<(), String> {
+        if named(path, true) {
+            return Ok(());
+        }
+        Err(format!(
+            "Windows has no files named \u{201c}{path}\u{201d}, and this world may be opened there: choose another name."
+        ))
+    }
+
     /// Why `path` cannot be written by `by`, or the path as it is kept and the app's own folder it lies in.
     fn may_write(&self, path: &str, by: &str) -> Result<(String, Option<(usize, String)>), String> {
         let safe = safe(path).ok_or_else(|| {
@@ -568,6 +579,10 @@ impl Worlds {
         self.open.as_ref().ok_or(NO_WORLD)?;
         if kotlin::length(text) > MAX_FILE {
             return Err(format!("a file holds at most {}k characters", MAX_FILE / 1000));
+        }
+        // One that is here already goes on being written.
+        if let Some(safe) = safe(path).filter(|safe| self.size_of(safe).is_none()) {
+            Self::nameable(&safe)?;
         }
         if let Some(slug) = safe(path).as_deref().and_then(slug_of_code) {
             return self.write_app(app, slug, text, by);
@@ -847,6 +862,7 @@ impl Worlds {
         let dest = safe(to).ok_or_else(|| {
             format!("\u{201c}{to}\u{201d} is not a path inside the world: relative, plain letters, no ..")
         })?;
+        Self::nameable(&dest)?;
         if self.files.contains(&dest) || self.disk.size(&WorldFiles::file(&w.id, &dest)).is_some() {
             return Err(format!("There is a {dest} already."));
         }

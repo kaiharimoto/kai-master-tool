@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use common::ai::{Made, called};
 use common::window::Window;
 use neue_core::ai::providers::providers::{Os, Provider};
+use neue_core::ai::wire::unreachable::NoList;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_kit::reader::{Does, What};
 use neue_pages::ai::setup::{Ran, Ways, secret_name};
@@ -32,6 +33,8 @@ struct Machine {
     program: Option<String>,
     signed_in: bool,
     models: Option<Result<Vec<String>, String>>,
+    /// The status of an answer that lists none; none where no answer came.
+    status: Option<u16>,
     tools: bool,
     env: Option<(String, String)>,
     no_terminal: bool,
@@ -97,10 +100,11 @@ impl Ways for Fake {
             !m.no_terminal
         })
     }
-    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
+    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, NoList> {
         self.answers(|m| {
             m.asked.push(format!("models {} {key} {}", provider.id, base.unwrap_or("-")));
-            m.models.clone().unwrap_or_else(|| Err("nobody there".into()))
+            let listed = m.models.clone().unwrap_or_else(|| Err("nobody there".into()));
+            listed.map_err(|message| NoList { status: m.status, message, kind: None })
         })
     }
     fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, model: &str) -> bool {
@@ -264,18 +268,18 @@ fn someone_with_a_google_account_is_in_for_nothing_in_three_steps() {
     s.press("Open Google's page");
     assert!(matches!(&s.w.asked()[..], [Ask::Browse(page)] if page == "https://aistudio.google.com/apikey"));
     // What Google sends for a key it does not know, said in words to act on, and what it sent under them.
-    s.fake.has(|m| m.models = Some(Err("HTTP 400: API key not valid.".into())));
+    s.fake.has(|m| (m.models, m.status) = (Some(Err("HTTP 400: API key not valid.".into())), Some(400)));
     s.write(2, KEY);
     s.w.key("enter");
     s.until("Google did not accept that key.");
     assert!(s.w.mentions("What came back: HTTP 400: API key not valid."));
-    for (why, said) in [
-        ("HTTP 402: x", "there is no credit on the account yet"),
-        ("HTTP 429: x", "its limit is used up for now"),
-        ("HTTP 503: x", "could not say which models the key opens"),
-        ("HTTP", "Google could not be reached."),
+    for (status, said) in [
+        (Some(402), "there is no credit on the account yet"),
+        (Some(429), "its limit is used up for now"),
+        (Some(503), "could not say which models the key opens"),
+        (None, "Google could not be reached."),
     ] {
-        s.fake.has(|m| m.models = Some(Err(why.into())));
+        s.fake.has(|m| (m.models, m.status) = (Some(Err("x".into())), status));
         s.press("Check the key");
         s.until(said);
     }
@@ -384,11 +388,23 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     assert_eq!(keys(&s), [KEY]);
     s.press("Hide");
     // Refused, in words that say the key back: they are said without it.
-    s.fake.has(|m| m.models = Some(Err(format!("HTTP 401: Incorrect key provided: {KEY}."))));
+    s.fake.has(|m| (m.models, m.status) = (Some(Err(format!("Incorrect key provided: {KEY}."))), Some(401)));
     s.press("Check the key");
     s.until("OpenAI did not accept that key. Copy the whole of it again, or make a new one.");
-    assert!(s.w.mentions("What came back: HTTP 401: Incorrect key provided"), "{:?}", s.w.said());
+    assert!(s.w.mentions("What came back: Incorrect key provided"), "{:?}", s.w.said());
     s.nowhere(KEY);
+    // The service is down, or the network is away: the key was not tried, is not called wrong, and stays (B1013).
+    for (status, message, said) in [
+        (Some(503), "HTTP 503: Overloaded", "What came back: HTTP 503: Overloaded"),
+        (None, "api.openai.com: Name or service not known", "This device could not look up api.openai.com, so"),
+        (None, "api.openai.com timed out", "Could not connect to api.openai.com: the network did not answer."),
+    ] {
+        s.fake.has(|m| (m.models, m.status) = (Some(Err(message.into())), status));
+        s.press("Check the key");
+        s.until(said);
+        assert!(!s.w.mentions("did not accept"), "{:?}", s.w.said());
+        assert_eq!(keys(&s), [KEY]);
+    }
     let models = ["paper-lamp-2", "gpt-5", "text-embedding-3-small"].map(String::from).to_vec();
     s.fake.has(|m| m.models = Some(Ok(models)));
     s.opens();
@@ -773,6 +789,27 @@ fn what_it_can_do_is_shown_once_it_is_connected_and_not_when_its_key_cannot_be_k
     let mut s = ready();
     s.press("What can you do?");
     assert!(s.w.has("ai:demo:skip") && s.w.hands.app.settings().ai.connection().is_some(), "{:?}", s.w.said());
+    // One that works is not lost by a second whose key cannot be kept (B1012).
+    let mut s = ready();
+    s.press("Start chatting");
+    let first = s.w.hands.app.settings().ai.clone();
+    hands::set_up(&mut s.w.hands.app, true);
+    s.w.settled();
+    s.press(BY_KEY);
+    s.press("OpenAI");
+    s.write(2, "sk-made-up-another");
+    s.press("Check the key");
+    s.until("Ai is ready");
+    // A folder with something in it stands where the keys go.
+    let at = s.w.dir.path().join("data/secrets");
+    std::fs::rename(&at, s.w.dir.path().join("aside")).expect("moved");
+    std::fs::write(&at, b"in the way").expect("written");
+    s.press("Start chatting");
+    s.until("The key could not be kept: ");
+    assert_eq!(s.w.hands.app.settings().ai, first);
+    std::fs::remove_file(&at).expect("removed");
+    std::fs::rename(s.w.dir.path().join("aside"), &at).expect("moved back");
+    assert_eq!(s.secrets.get(&secret_name(&first.connection().expect("one").id)).as_deref(), Some(KEY));
     let mut s = ready();
     s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(Fake::default()), None));
     s.press("What can you do?");

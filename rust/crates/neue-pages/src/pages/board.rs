@@ -41,6 +41,8 @@ const HEADER: f32 = 28.0;
 const NARROW: f32 = 600.0;
 /// The width, in dp, under which the switches of a board with its Side Deck beside it have a line of their own.
 const SWITCHES: f32 = 720.0;
+/// What "Side Deck" and a count of two figures take, in dp at the letters' own size.
+const SIDE_HEADING: f32 = 84.0;
 const PIECE_GAP: f32 = 20.0;
 const FRAME: f32 = 3.0;
 const MOST: f32 = 150.0;
@@ -293,12 +295,24 @@ impl<'a> Drawing<'a> {
     }
 
     fn header(&self, title: &str, hint: &str, count: usize, after: Option<Node>) -> Node {
+        self.headed(title, hint, count, 10.0, after)
+    }
+
+    fn headed(&self, title: &str, hint: &str, count: usize, gap: f32, after: Option<Node>) -> Node {
         let kit = self.on.kit;
         let press = if self.on.app.builder.form.touch() { "tap" } else { "click" };
         let hint = kit.words_line(&format!("{press} {hint}"), true, skia_safe::textlayout::TextAlign::Left);
         let mut row = vec![kit.label(title, false), kit.label(&count.to_string(), true), hint.weighted(1.0, false)];
         row.extend(after);
-        Node::row(self.px(10.0), Bias::CENTER, row)
+        Node::row(self.px(gap), Bias::CENTER, row)
+    }
+
+    /// The heading of a Side Deck read down, `width` dp wide: a column of cards may be narrower than its heading, which then
+    /// lost its count (B958).
+    fn side_header(&self, width: f32) -> Node {
+        let short = width < SIDE_HEADING * self.on.kit.text_scale;
+        let (title, gap) = if short { ("Side", GAP) } else { ("Side Deck", 10.0) };
+        self.headed(title, "to bring in", self.side.cards.len(), gap, None)
     }
 
     fn when(&self) -> &'static str {
@@ -486,7 +500,7 @@ fn beside(on: &Siding<'_>, b: &Drawing<'_>, room: (i32, i32), switches: Option<N
         let under = b.rows(&b.extra, usize::try_from(layout.columns).unwrap_or(1), card);
         left.push(headed(extra, under, most));
     }
-    let side = b.header("Side Deck", "to bring in", b.side.cards.len(), None);
+    let side = b.side_header(side_wide);
     let under = if b.side.cards.is_empty() {
         kit.words("Empty", false, true)
     } else {
