@@ -341,3 +341,9 @@ and B117's mend, which stops that, would be some 300 lines in an engine that shi
 - `5ca159ea3`: both mends hold, a mistake planted in each is caught. A test of the Sleep guard in both apps is
   `handoff/tests/no_sleep_over_one_unlisted.diff`: Rust by files whose list is empty, Kotlin by a folder that may not be read
   (skipped as root and on Windows).
+
+## r62-book's tests for the four (`725262dc3`): yes
+
+- The four mistakes planted again (the third in both its places), and each is caught, the empty goldfish file by two tests.
+- The note's title: the app takes the first line of the first message, 60 letters at most, or makes one of names, so nothing there breaks the
+  sentence; blank, it says "A conversation". Only a title written elsewhere could be long enough to push the reason off (ten lines are shown).
