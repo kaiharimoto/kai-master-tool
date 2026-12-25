@@ -218,7 +218,7 @@ ports of `store-rows`. What came after is being checked whole.
     Windows' by its users' accounts. The page sends people to the repository's public issues, as the app's *Report an issue* does: **kai's to say whether there is a better place.**
   - **Not said on the page, for it is not known**: whether it runs on Windows on an ARM processor. `windows-arm.yml` asks a machine of GitHub's, for both apps. It
     has not run. It is started by hand alone, once it is on `main`. It says that a window came and stood; what the window shows is a picture somebody has to look at.
-- **A crash with an unsaved deck, on an emulator (B996)**: the Kotlin APK by `tools/android/crash-keeps.sh`, the last step of `android-smoke.yml`; the Rust one by step 21 of
+- **A crash with an unsaved deck, on an emulator (B996)**: the Kotlin APK by r67b's `rehearse-update.sh … mended-crash` in `android-key-rehearsal.yml`; the Rust one by step 21 of
   the preview's walk (`neue.crash=unsaved`, a debug build's word). Neither has run to its end yet.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
