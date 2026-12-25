@@ -912,7 +912,7 @@ fn run(app: &mut App, book: &ComboBook, seat: i32, i: &Object) -> Reply {
     };
     app.go(PageId::Duel, None);
     let settings = &app.settings().duel;
-    let pace = tool_spec::int(i, "pace_ms").unwrap_or(settings.ai_pace);
+    let pace = tool_spec::int(i, "pace_ms").unwrap_or(settings.ai_pace).clamp(0, 5_000);
     let knowledge = settings.ai_knowledge.clone();
     let line = duels(app, |d, app| {
         let viewer = brief::viewer(&knowledge, ai_seat(d, app));

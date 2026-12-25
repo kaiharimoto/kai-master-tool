@@ -374,7 +374,7 @@ internal class AiDuel(private val h: NeueHolders) {
                 h.neue.go(Page.DUEL)
                 duels.aiActing = true
                 val said = try {
-                    duels.playOut(c.steps, seat, (ToolArgs.int(i, "pace_ms") ?: prefs.aiPace).toLong(), DuelBrief.viewer(prefs.aiKnowledge, aiSeat()), guard = true)
+                    duels.playOut(c.steps, seat, (ToolArgs.int(i, "pace_ms") ?: prefs.aiPace).toLong().coerceIn(0, 5000), DuelBrief.viewer(prefs.aiKnowledge, aiSeat()), guard = true)
                 } finally { duels.aiActing = false }
                 ok("${c.name}: ${said.text}", "Ran ${c.name}")
             }
