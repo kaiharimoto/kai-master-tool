@@ -211,8 +211,7 @@ jobs:
       - name: The APK under the Kotlin one's id and key
         working-directory: rust/crates/neue-android
         run: |
-          gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee build.log
-          grep -q 'BUILD SUCCESSFUL' build.log
+          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk assembleTakesOver -PneueTakesOver="$VERSION"
           mkdir -p "$RUNNER_TEMP/out"
           cp apk/build/outputs/apk/takesOver/*.apk "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk"
           # The certificate release.yml holds every published APK to.
