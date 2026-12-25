@@ -89,6 +89,16 @@ object KeepApply {
     }
 
     /**
+     * Whether every entry [undo] changed reads as the Keep set it, a check run on it since aside (B481). Stricter than [landed]: a
+     * Keep that never came to the playbook leaves its id free, and somebody else's entry may have it.
+     */
+    fun stands(stored: Playbook, undo: List<CrewWrite.EntryChange>): Boolean = undo.isNotEmpty() && undo.all { c ->
+        val now = stored.entry(c.id)
+        val want = c.after?.let(DraftCodec::play)
+        now != null && want != null && same(now, want)
+    }
+
+    /**
      * Whether any entry [undo] added is still in [stored] by its id (the X.1–X.3 review): an undo that failed — most often
      * because the person edited the kept entry — leaves it there, and keeping the draft again would write it twice. Read by
      * id, never by its words, since the words are what changed.

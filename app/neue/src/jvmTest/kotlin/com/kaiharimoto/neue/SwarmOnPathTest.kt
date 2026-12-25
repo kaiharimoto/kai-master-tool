@@ -202,6 +202,31 @@ class SwarmOnPathTest {
         }
     }
 
+    /**
+     * The app ended before the playbook's save, and the id the Keep was to use was given to an entry of the person's since: it is
+     * theirs, and no advisor's Keep (B481, reviewer B).
+     */
+    @Test
+    fun anEntrySomebodyElseWroteIsNotTakenForAKeepThatNeverLanded() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-mine-" + UUID.randomUUID().toString().take(6)
+        val c = campaign(h, deck)
+        val d = principleDraft(c, deck)
+        val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+        val mine = applied.book.entries.single().copy(title = "Mine", body = "My own words on it.")
+        AiLearn(h = h, ai = h.ai).save(Playbook(deck, entries = listOf(mine)))
+        val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+        h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
+        line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING, "Made up."), by = by, undo = applied.undo, items = applied.items))
+        h.swarm.campaigns.append(c.id) { n -> CampaignEntry(n, 5, CampaignKinds.STOPPED) }
+        h.swarm.judgeHandWaiting()
+        delay(1_000)
+        assertEquals(DraftState.WAITING, h.swarm.draft(c.id, "d1")!!.state, "nobody kept it")
+        assertTrue(h.swarm.journal(c.id).none { it.outcome == JournalOutcome.KEPT })
+        assertEquals("Mine", h.ai.playbookStored(deck)!!.entries.single().title, "the person's stands")
+    }
+
     /** The app ended between the journal's line and the draft's own (B465): settled by that line, never kept a second time. */
     @Test
     fun aDraftTheJournalHasSettledIsNotJudgedAgain() = runBlocking {
