@@ -438,6 +438,9 @@ fn the_context_says_what_was_done_to_it_and_what_it_cost() {
     s.usage = Usage { cost_usd: Some(1.235), input: 1_000, output: 200, ..Usage::default() };
     show(&mut w, s.clone());
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     for words in [
         "The first 2 messages are summarised. Ai can still recall their words.",
         "This conversation carries on from an earlier one, with its summary.",
@@ -463,6 +466,9 @@ fn the_context_says_what_was_done_to_it_and_what_it_cost() {
     // Nothing done yet, nothing said of it, and too short for a summary.
     show(&mut w, long(2));
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(!w.says("Already done"));
     assert_eq!(w.why_not("ai:context:compact").as_deref(), Some("Too short to summarise yet"));
     assert_eq!(w.why_not("ai:context:clear").as_deref(), Some("No tool results to clear"));
@@ -472,6 +478,9 @@ fn the_context_says_what_was_done_to_it_and_what_it_cost() {
     five.turns.push(ChatTurn::user("One more", None, 0, Vec::new()));
     show(&mut w, five);
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert_eq!(w.why_not("ai:context:compact"), None, "five are enough");
     w.click("ai:context:done");
     // A command-line app keeps its own history and makes its own room.
@@ -479,6 +488,9 @@ fn the_context_says_what_was_done_to_it_and_what_it_cost() {
         set(&mut w, |s| s.connections[0].provider = provider.into());
         show(&mut w, long(4));
         w.click("ai:context");
+        if w.has("ai:context:whole") {
+            w.click("ai:context:whole");
+        }
         assert!(w.mentions("keeps its own history") && !w.has("ai:context:compact"), "{provider}: {:?}", w.said());
         w.click("ai:context:done");
     }
@@ -493,6 +505,9 @@ fn what_it_remembers_is_said_by_its_size() {
     root.write("ai/MEMORY.md", "x".repeat(4_000_000).as_bytes()).expect("kept");
     show(&mut w, long(1));
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(w.says("About you") && w.says("1.0k tokens"), "{:?}", w.said());
     assert!(w.said().iter().any(|said| said.ends_with(" of 1M tokens")), "{:?}", w.said());
     // Its files are read as it opens, not each time it is drawn.
@@ -502,6 +517,9 @@ fn what_it_remembers_is_said_by_its_size() {
     assert!(w.says("1.0k tokens") && !w.mentions("2.0k tokens"));
     w.click("ai:context:done");
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(w.mentions("2.0k tokens"), "{:?}", w.said());
 }
 
@@ -791,9 +809,12 @@ fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
     show(&mut w, long(4));
     send(&mut w, "Go");
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert_eq!(w.why_not("ai:context:compact").as_deref(), Some("Answering"));
     assert_eq!(w.why_not("ai:context:fresh").as_deref(), Some("Answering"));
-    assert!(!w.says("This deck's guide"), "the deck is in no library yet");
+    assert!(!w.says("Its notes on this deck"), "the deck is in no library yet");
     w.click("ai:context:memory:0");
     w.settled();
     assert!(w.has("ai:memory:close") && !w.has("ai:context:done"));
@@ -804,7 +825,10 @@ fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
     w.hands.app.builder.deck_id = Some("d".into());
     w.settled();
     w.click("ai:context");
-    assert!(w.says("This deck's guide") && w.has("ai:context:memory:2"));
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
+    assert!(w.says("Its notes on this deck") && w.has("ai:context:memory:2"));
 }
 
 #[test]
@@ -976,6 +1000,9 @@ fn the_context_lists_the_conversations_runs() {
     show(&mut w, long(4));
     let id = w.hands.app.held::<AiState>().and_then(|ai| ai.session()).expect("a conversation").id.clone();
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(!w.says("Its runs since the app opened"), "none yet");
     w.click("ai:context:done");
     let now = neue_pages::library::now();
@@ -991,6 +1018,9 @@ fn the_context_lists_the_conversations_runs() {
     root.create_dir("ai/traces").expect("made");
     root.write("ai/traces/2026-12-25.jsonl", kept.join("\n").as_bytes()).expect("written");
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(w.says("Its runs since the app opened") && w.says("2 before these."), "{:?}", w.said());
     let each = "0 rounds \u{b7} 1 tool \u{b7} 12 s \u{b7} 0 read, 0 written";
     assert_eq!(w.said().iter().filter(|said| *said == each).count(), 6, "{:?}", w.said());

@@ -235,7 +235,7 @@ pub fn write_guide(app: &mut App) {
 
 /// What fills the model's window, opened.
 pub fn open_context(app: &mut App) {
-    let context = Context::new(app);
+    let context = Context::new(app, true);
     app.open_dialog(context);
 }
 
@@ -831,7 +831,10 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
         panel::SEMINAR => seminar::bar::toggle(app),
-        panel::CONTEXT => open_context(app),
+        panel::CONTEXT => {
+            let cost = Context::new(app, false);
+            app.open_dialog(cost);
+        }
         panel::READ => read_guide(app),
         panel::PICTURE => app.asked.push(Ask::ChoosePicture),
         panel::PHOTO => app.asked.push(Ask::TakePhoto),

@@ -105,6 +105,9 @@ fn stop_during_a_summary_gives_the_queue_back_and_starts_nothing() {
     let (mut w, made) = open(DESK);
     show(&mut w, long(6));
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     w.click("ai:context:compact");
     assert_eq!(made.0.borrow().begun.last().map(|b| b.work.clone()), Some(Work::Summary(None)));
     assert!(ai(&w).running(), "summarising");
@@ -665,6 +668,9 @@ fn old_tool_results_are_cleared_and_the_conversation_kept() {
     s.context = 9_000;
     show(&mut w, s);
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     assert!(w.says("9.0k") && w.says("Compact now"));
     w.click("ai:context:clear");
     assert_eq!(w.why_not("ai:context:clear").as_deref(), Some("No tool results to clear"));
@@ -884,6 +890,9 @@ fn results_cleared_while_it_answers_are_the_run_s_to_clear() {
     show(&mut w, s);
     send(&mut w, "Go");
     w.click("ai:context");
+    if w.has("ai:context:whole") {
+        w.click("ai:context:whole");
+    }
     w.click("ai:context:clear");
     assert_eq!(made.0.borrow().cleared, [8]);
     let root = w.hands.app.folder.as_ref().expect("a folder");

@@ -22,6 +22,8 @@ use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
 
 const DONE: &str = "ai:context:done";
+/// How much it reads, under what it has cost.
+const WHOLE: &str = "ai:context:whole";
 const FOCUS: &str = "ai:context:focus";
 const COMPACT: &str = "ai:context:compact";
 const CLEAR: &str = "ai:context:clear";
@@ -47,6 +49,8 @@ pub(super) struct Context {
     runs: Vec<RunTrace>,
     focus: String,
     writing: Option<Writing>,
+    /// How much it reads is shown too: asked for, or nearly more than it can.
+    whole: bool,
 }
 
 /// Whether the connection in use is a command-line app's, which keeps its own history and compacts it itself.
@@ -67,8 +71,8 @@ pub(super) fn form(kit: &Kit, parts: Vec<Node>) -> Node {
 }
 
 impl Context {
-    /// It as it opens.
-    pub fn new(app: &App) -> Self {
+    /// It as it opens: `whole`, or what it has cost first.
+    pub fn new(app: &App, whole: bool) -> Self {
         let long = |path: &str| {
             let text = app.folder.as_ref().and_then(|root| root.read(path).ok());
             text.map_or(0, |text| String::from_utf8_lossy(&text).encode_utf16().count() as i64)
@@ -77,7 +81,12 @@ impl Context {
         let of = app.held::<AiState>().and_then(|ai| Some((&ai.session()?.id, ai.opened_at)));
         let runs =
             of.zip(app.folder.as_ref()).map(|((id, since), root)| usage::of(root, id, since)).unwrap_or_default();
-        Context { memories, runs, focus: String::new(), writing: None }
+        let whole = whole
+            || app.held::<AiState>().is_some_and(|ai| {
+                let window = i64::from(panel::window(app).max(1));
+                ai.session().is_some_and(|s| ai.used(app, s) * 10 >= window * 6)
+            });
+        Context { memories, runs, focus: String::new(), writing: None, whole }
     }
 
     fn takes(&mut self, input: &Input<'_>) -> bool {
@@ -210,7 +219,7 @@ fn memories(app: &App) -> Vec<(&'static str, MemoryKind, String)> {
         ("Its own notes", MemoryKind::Agent, path(MemoryKind::Agent, None)),
     ];
     if let Some(deck) = &app.builder.deck_id {
-        out.push(("This deck's guide", MemoryKind::Guide, path(MemoryKind::Guide, Some(deck))));
+        out.push(("Its notes on this deck", MemoryKind::Guide, path(MemoryKind::Guide, Some(deck))));
     }
     out
 }
@@ -237,6 +246,12 @@ impl Dialog for Context {
         let reads =
             labelled(kit, "How much it reads", vec![Self::used(kit, app, ai, s), kit.words(about, false, true)]);
         let mut parts = vec![labelled(kit, "This conversation", vec![kit.words(&Self::cost(app, s), false, false)])];
+        if !self.whole {
+            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+            let more = kit.action("How much it reads", opens).pressing(Press::new(WHOLE));
+            parts.push(more.outside(vec![kit.flush_start()]));
+            return Some(form(kit, parts));
+        }
         parts.extend([reads, Self::fills(kit, app, s)]);
         let mut done = Vec::new();
         if s.summarized > 0 {
@@ -285,6 +300,7 @@ impl Dialog for Context {
         self.writing = None;
         match name {
             DONE => return After::Closes,
+            WHOLE => self.whole = true,
             FOCUS => self.writing = Some(Writing::new(FOCUS, &self.focus, false)),
             COMPACT => {
                 let focus = Some(neue_core::kotlin::trim(&self.focus).to_string()).filter(|focus| !focus.is_empty());

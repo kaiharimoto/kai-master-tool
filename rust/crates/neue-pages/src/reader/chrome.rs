@@ -91,6 +91,8 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     let (authoring, suggesting) = (reader.authoring(), reader.suggesting);
     let plain = ActionStyle::default();
     let on = |on: bool| ActionStyle { toggled: Some(on), ..plain };
+    // What is not on is something to press, and in ink: quiet, it read as switched off for good.
+    let turns = |on: bool| ActionStyle { toggled: on.then_some(true), ..plain };
     let opens = ActionStyle { opens: true, ..plain };
     let act = |words: &str, style: ActionStyle, press: Press| kit.action(words, style).pressing(press);
     let mut row = vec![kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close"))];
@@ -119,11 +121,11 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
         }
         if !suggesting && (!short || authoring) {
             let (words, caption) = if authoring { ("Done", "Finish editing") } else { ("Edit", "Edit the guide") };
-            row.push(act(words, on(authoring), Press::new(EDIT).caption(caption)));
+            row.push(act(words, turns(authoring), Press::new(EDIT).caption(caption)));
         }
         if !authoring && !compact {
             let words = if suggesting { "Suggesting" } else { "Suggest" };
-            row.push(act(words, on(suggesting), Press::new(SUGGEST)));
+            row.push(act(words, turns(suggesting), Press::new(SUGGEST)));
         }
         if !compact {
             row.push(act("Share", opens, Press::new(SHARE)));

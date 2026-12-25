@@ -51,6 +51,10 @@ pub(super) const DECLINE: &str = "ai:decline:";
 pub(super) const WRITE: &str = "ai:write:";
 pub(super) const NOT_NOW: &str = "ai:notnow:";
 
+/// The most characters of a refusal that is shown as it was said, and of one that is read at rest.
+const PLAIN: usize = 160;
+const TOLD: usize = 400;
+const TRIED: &str = "ai:tried";
 /// Between two rows, and over the first, beside them all and under the last, in dp.
 const BETWEEN: f32 = 12.0;
 const EDGE: f32 = 16.0;
@@ -420,6 +424,13 @@ impl Talk<'_> {
 
     /// `ActivityLine`: what it did, quiet; what failed, in ink and said so.
     pub(super) fn did(&self, summary: &str, is_error: bool) -> Node {
+        // Told to the model so that it mends its call: long, and with the names of its tools. A person is told that it did not work,
+        // and has the rest at rest on it.
+        if is_error && (summary.contains('_') || summary.chars().count() > PLAIN) {
+            let tip: String = summary.chars().take(TOLD).collect();
+            let said = label(self.kit(), "One try did not work, and it was told why.", true);
+            return said.pressing(Press::new(TRIED).tip(&tip, None));
+        }
         let words = if is_error { format!("Could not: {summary}") } else { summary.to_string() };
         label(self.kit(), &words, !is_error)
     }

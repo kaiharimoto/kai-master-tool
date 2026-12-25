@@ -606,7 +606,7 @@ impl Page<'_, '_> {
         if let Some(noting) = noting {
             let name = format!("{NOTE_FIELD}{block}");
             let (said, caret) = parts::written(Some(&noting.writing), &name, "");
-            let field = self.kit.field_typed(said, None, "What to remember here", caret, None);
+            let field = self.kit.field_typed(said, None, "What to remember here. Only you see it.", caret, None);
             let mut own =
                 vec![field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(&name))]).named(&name)];
             let mut words = Vec::new();
