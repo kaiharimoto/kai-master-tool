@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -61,7 +61,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B189** Test hand does not say which deck it deals
 - **B608** On Android, Neue offers itself for every file another app opens, not only for decks and webs
 - **B617** *Say the moves aloud* is said to read the other seat's moves, and nothing reads them
-- **B641** In the guide's reader a card set face down shows its front
 - **B667** In Chessy's takeover, from 9.0 to 9.6 seconds, Skip and Sound are drawn over the bar's words in dark ink on near black, so they cannot be read
 - **B668** In the takeover, small parts of the picture flash four or five times a second, from 6.7 to 8.9 seconds and again from 32.1
 - **B696** A device with no banlist for a region asks for it again at every check
