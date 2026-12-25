@@ -40,6 +40,27 @@ class CrewCarryOnTest {
     }
 
     @Test
+    fun aPartIsDoneOnlyByItsOwnItem() {
+        // B417: a finished item that only holds the part's words ended the crew with the part never begun.
+        for (item in listOf("[x] Read the siding notes", "[x] Siding notes read", "[x] Siding: read the notes", "[x] Decide on siding", "[x] Sidings")) {
+            assertEquals(listOf("Siding"), CrewCarryOn.open(listOf("Siding"), listOf(item)), item)
+        }
+        for (item in listOf("[x] Siding", "[X]  siding.", "[x] Siding \u2014 three plans written", "[x] Siding - done", "[x] Siding (three plans)", "[x] 2. Siding", "[x] **Siding**")) {
+            assertEquals(emptyList(), CrewCarryOn.open(listOf("Siding"), listOf(item)), item)
+        }
+        // A part with a dash of its own is still its whole self.
+        assertEquals(listOf("Siding - going second"), CrewCarryOn.open(listOf("Siding - going second"), listOf("[x] Siding")))
+        // Where one part begins as another does, an item is the one's it says the most of, and no other's.
+        val two = listOf("Siding", "Siding - going second", "Siding (side in)")
+        assertEquals(listOf("Siding", "Siding (side in)"), CrewCarryOn.open(two, listOf("[x] Siding - going second")))
+        assertEquals(listOf("Siding", "Siding (side in)"), CrewCarryOn.open(two, listOf("[x] Siding - going second (three swapped)")))
+        assertEquals(listOf("Siding - going second", "Siding (side in)"), CrewCarryOn.open(two, listOf("[x] Siding - done")))
+        // A part numbered by whoever wrote it, and one that is no word at all.
+        assertEquals(emptyList(), CrewCarryOn.open(listOf("2. Siding", "???"), listOf("[x] Siding", "[x] ???")))
+        assertTrue("in its own words" in assertIs<CrewCarryOn.Next.Cue>(next()).words)
+    }
+
+    @Test
     fun theRootsOwnPlanKeepsItGoingWithoutParts() {
         assertIs<CrewCarryOn.Next.Cue>(next(parts = emptyList(), plan = listOf("[x] Read the deck", "[>] Write the guide")))
         assertEquals(CrewCarryOn.Next.End(), next(parts = emptyList(), plan = listOf("[x] Read the deck")))

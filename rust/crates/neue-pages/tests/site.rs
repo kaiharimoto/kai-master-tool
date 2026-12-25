@@ -128,7 +128,7 @@ fn guide(title: &str, at: i64, more: &str) -> String {
         r#"{{"title":"{title}","updatedAt":{at},"writingStyle":"a private style","chapters":[
         {{"id":"c1","title":"The first turn","sections":[{{"id":"c1/a","title":"Opening","blocks":[
             {{"type":"text","id":"c1/0","text":"Keep [[Made-up Lantern]] and pass. {more}"}}]}}]}},
-        {{"id":"swarm-1","title":"What the swarm found","sections":[{{"id":"swarm-1/a","title":"Found","blocks":[
+        {{"id":"swarm-progress","title":"What the swarm found","sections":[{{"id":"swarm-progress/a","title":"Found","blocks":[
             {{"type":"text","id":"s/0","text":"A line of the swarm's own."}}]}}]}}]}}"#
     )
 }

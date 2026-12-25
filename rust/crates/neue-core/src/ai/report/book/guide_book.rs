@@ -26,8 +26,10 @@ pub const JSON: Config =
 /// `GuideBook.pretty`: how the file is written.
 const PRETTY: Config = Config { pretty_print: true, ..JSON };
 
-/// `GuideBook.VIEW_PREFIX`: the id prefix of a chapter the app writes whole from a campaign's state, never exported.
-pub(crate) const VIEW_PREFIX: &str = "swarm-";
+/// `GuideBook.VIEWS`: the ids of the chapters the app writes whole from a campaign's state, never exported. The ids themselves
+/// and never the `swarm-` they begin with: the person's own "Swarm of Herons" begins so too (B419). A new
+/// view's id stands here in a build before any build writes it, or an older one would export it.
+pub(crate) const VIEWS: &[&str] = &["swarm-regional", "swarm-progress"];
 
 /// `guideNameKey(name)`: how guide names are compared, their spelling left alone.
 #[must_use]
@@ -279,7 +281,12 @@ impl GuideBook {
         let mut ids = Ids(Vec::new());
         let mut next = self.clone();
         for c in &mut next.chapters {
-            let cid = ids.unique(&or_else(&c.id, || slug(&c.title)));
+            // A title never gives a chapter one of the views' ids: it would be taken for that, and written over.
+            let from_title = || {
+                let id = slug(&c.title);
+                if VIEWS.contains(&id.as_str()) { format!("{id}-2") } else { id }
+            };
+            let cid = ids.unique(&or_else(&c.id, from_title));
             for (si, s) in c.sections.iter_mut().enumerate() {
                 let from_place = || format!("{cid}/{}", or_else(&slug(&s.title), || format!("s{}", si + 1)));
                 let sid = ids.unique(&or_else(&s.id, from_place));
@@ -335,10 +342,10 @@ pub fn write(book: &GuideBook) -> Result<String, Failure> {
     kotlinx::encode(book, &PRETTY)
 }
 
-/// `GuideBook.isView(chapter)`: whether the app writes it whole ([`VIEW_PREFIX`]).
+/// `GuideBook.isView(chapter)`: whether the app writes it whole ([`VIEWS`]).
 #[must_use]
 pub fn is_view(chapter: &Chapter) -> bool {
-    chapter.id.starts_with(VIEW_PREFIX)
+    VIEWS.contains(&chapter.id.as_str())
 }
 
 /// `GuideBook.kept(chapter)`: whether it goes into a shared export: written, and no view.

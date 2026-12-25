@@ -567,8 +567,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-flow",
         file: FLOW,
-        from: "Rc::new(BookRefs::new(book, named)?)",
-        to: "Rc::new(BookRefs::new(book, false)?)",
+        from: "&known.refs[usize::from(named)]",
+        to: "&known.refs[0]",
+        what: "one flow's references handed to another that names its chapters otherwise",
+    },
+    Mutant {
+        lane: "guide-flow",
+        file: FLOW,
+        from: "let named = reading.is_some();",
+        to: "let named = false;",
         what: "the reader's references to a chapter by its number",
     },
     Mutant {

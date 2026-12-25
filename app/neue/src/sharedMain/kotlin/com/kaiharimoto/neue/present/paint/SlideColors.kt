@@ -127,6 +127,14 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
     var hue by remember { mutableStateOf(hsb[0]) }
     var sat by remember { mutableStateOf(hsb[1]) }
     var bri by remember { mutableStateOf(hsb[2]) }
+    // A ready colour, or one typed, is where the shades stand from then on (B651).
+    fun chosen(v: String) {
+        pick(v)
+        val at = Hsb.of(SlideColor.argb(v, theme) ?: return, hue)
+        hue = at[0]
+        sat = at[1]
+        bri = at[2]
+    }
     fun fromPicker() {
         val rgb = Hsb.toRgb(hue, sat, bri)
         pick(SlideColor.toHex(0xFF000000 or (rgb.toLong() and 0xFFFFFF)))
@@ -140,7 +148,7 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
             if (none) Box(Modifier.cursorPointer(label = "No colour").muClickable { pick(null) }) { Swatch(null, 24, current == null) }
             Theme.TOKENS.forEach { t ->
                 val token = "@$t"
-                Box(Modifier.cursorPointer(label = Theme.tokenName(t)).muClickable { pick(token) }) {
+                Box(Modifier.cursorPointer(label = Theme.tokenName(t)).muClickable { chosen(token) }) {
                     Swatch(SlideColor.argb(token, theme)?.let { Color(it) }, 24, current == token)
                 }
             }
@@ -148,7 +156,7 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
         NuText("Colours", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SPREAD.forEach { hex ->
-                Box(Modifier.cursorPointer(label = hex).muClickable { pick(hex) }) {
+                Box(Modifier.cursorPointer(label = hex).muClickable { chosen(hex) }) {
                     Swatch(SlideColor.hex(hex)?.let { Color(it) }, 24, current.equals(hex, ignoreCase = true))
                 }
             }
@@ -202,7 +210,7 @@ private fun ColorPanel(value: String?, theme: Theme, none: Boolean, onChange: (S
         }
         var hex by remember(current) { mutableStateOf(current?.takeUnless { it.startsWith("@") } ?: SlideColor.toHex(argb)) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Field(hex, { v -> hex = v; SlideColor.hex(v)?.let { pick(SlideColor.toHex(it)) } }, Modifier.weight(1f), placeholder = "#RRGGBB", dense = true)
+            Field(hex, { v -> hex = v; SlideColor.hex(v)?.let { chosen(SlideColor.toHex(it)) } }, Modifier.weight(1f), placeholder = "#RRGGBB", dense = true)
             Action("Done", close)
         }
     }

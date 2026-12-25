@@ -1232,6 +1232,12 @@ internal object ParityLanes {
             listOf("", "A", "ABC", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:", "\u00e9\u1f600").forEachIndexed { i, payload ->
                 add(ParityCase("tag ${i + 1}", buildJsonObject { put("op", "tag"); put("payload", payload) }, buildJsonObject { put("tag", DeckQr.tag(payload)) }))
             }
+            listOf(listOf(3, 280, 350, 16, 24), listOf(3, 416, 350, 16, 24), listOf(3, 415, 350, 16, 24), listOf(9, 1800, 600, 16, 24), listOf(5, 100, 100, 0, 0)).forEachIndexed { i, (count, w, h, gap, label) ->
+                add(ParityCase("grid of the least ${i + 1}", buildJsonObject { put("op", "grid"); put("count", count); put("width", w); put("height", h); put("gap", gap); put("label", label); put("least", 200) }, buildJsonObject {
+                    val cols = DeckQrGrid.columns(count, w.toFloat(), h.toFloat(), gap.toFloat(), label.toFloat(), least = 200f)
+                    put("columns", cols); put("side", java.lang.Integer.toHexString(DeckQrGrid.side(count, cols, w.toFloat(), h.toFloat(), gap.toFloat(), label.toFloat()).toRawBits()))
+                }))
+            }
             listOf(listOf(1, 300, 200, 0, 0), listOf(4, 800, 600, 8, 20), listOf(7, 1000, 300, 4, 12), listOf(24, 1920, 1080, 16, 18), listOf(0, 100, 100, 0, 0), listOf(3, 10, 400, 50, 0)).forEachIndexed { i, (count, w, h, gap, label) ->
                 val cols = DeckQrGrid.columns(count, w.toFloat(), h.toFloat(), gap.toFloat(), label.toFloat())
                 add(ParityCase("grid ${i + 1}", buildJsonObject { put("op", "grid"); put("count", count); put("width", w); put("height", h); put("gap", gap); put("label", label) }, buildJsonObject {

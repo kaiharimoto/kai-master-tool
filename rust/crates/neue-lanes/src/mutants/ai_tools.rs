@@ -1934,9 +1934,30 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-words",
         file: CARD_WORDS,
-        from: "        if head.starts_with(\"main\") || head == \"#main\" {",
-        to: "        if head == \"main\" || head == \"#main\" {",
+        from: "if !deck && !only_counts(&said) {",
+        to: "if !said.is_empty() {",
         what: "only a bare main read as the Main Deck's heading",
+    },
+    Mutant {
+        lane: "ai-words",
+        file: CARD_WORDS,
+        from: "if !deck && !only_counts(&said) {",
+        to: "if false {",
+        what: "a card whose name begins with a section's word read as its heading",
+    },
+    Mutant {
+        lane: "ai-words",
+        file: CARD_WORDS,
+        from: "if index.by_name(&split(line).text).is_none() { heading(line) } else { None }",
+        to: "heading(line)",
+        what: "a card that is named as a heading is lost",
+    },
+    Mutant {
+        lane: "ai-words",
+        file: CARD_WORDS,
+        from: "{ \"\" } else { rest }))",
+        to: "{ \"\" } else { \"\" }))",
+        what: "a card on its heading's own line lost",
     },
     Mutant {
         lane: "ai-words",

@@ -310,7 +310,9 @@ pub(crate) fn solve_layout(
             }
         }
     };
-    let range = input.widths.clone().unwrap_or(MIN_WIDTH.min(n)..=MAX_WIDTH.min(n.max(1)));
+    // No deck is laid out no cards wide: that never ended (B44).
+    let given = input.widths.clone().map(|widths| (*widths.start()).max(1)..=*widths.end());
+    let range = given.unwrap_or(MIN_WIDTH.min(n)..=MAX_WIDTH.min(n.max(1)));
     let (pane, gap_x, gap_y, aspect) = (input.pane, input.gap_x, input.gap_y, input.card_aspect);
     let other_rows = float(input.other_rows);
     // The card each shape leaves room for: across, the cards and the gaps between stacks; down, the rows, the gaps

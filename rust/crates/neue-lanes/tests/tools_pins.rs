@@ -42,7 +42,7 @@ const PINS: &[(&str, &str, &str)] = &[
     ("pages::settings::lab", "lab/LabSettings.kt", "f63b88b4e8aed4e75b5415b6347730b498350af746823e8808f77d23dd437286"),
     ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
     ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
-    ("lab::host", "lab/LabHost.kt", "c8aa8d61c95e1f9b173395c0ff14c8c6faa2d0eeafc2ef65268d73460dc9a9e4"),
+    ("lab::host", "lab/LabHost.kt", "9686af8964b0057bdb820a7c8b498ec52356757d8f2c20af6a0d6905c47b6d97"),
     ("neue-ai scores", "AiEval.kt", "4dfde9033c872f5f0203a314719d245aac0b60bd62160fad8e9be10d6e8ba728"),
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
@@ -84,7 +84,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::numbers, tools::rulings, tools::outside",
         "AiHarness.kt",
-        "5588562fb5b5734e3740fcc0778fe858e6a27ae4dea842a8edb85f69c5a5ac8b",
+        "05b6c4366a9fd50cb54b0776acdf38f5e437048b7669350d144d5abdce37f5a4",
     ),
     (
         "tools::banlist, tools::decks (list_on)",

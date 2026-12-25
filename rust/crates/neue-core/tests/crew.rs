@@ -3,6 +3,7 @@
 
 use neue_core::ai::chat::Usage;
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_engine::{CrewEngine, Effect, End, Gate, Made, Outcome, Spawn};
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log::{ROOT, STARTED};
@@ -139,4 +140,19 @@ fn a_late_host_and_a_word_too_many_change_nothing() {
     let written = e.take_written();
     assert_eq!((written.len(), e.take_written().len()), (len, 0));
     assert_eq!(written.iter().filter(|w| w.kind == STARTED).count(), 1);
+}
+
+/// B417: a finished item that only held a part's words ended the crew with the part never begun.
+#[test]
+fn a_part_is_done_only_by_its_own_item() {
+    let open = |part: &str, item: &str| !crew_carry_on::open(&[part.into()], &[item.into()]).is_empty();
+    for item in ["[x] Read the siding notes", "[x] Siding notes read", "[x] Siding: read the notes", "[x] Sidings"] {
+        assert!(open("Siding", item), "{item}");
+    }
+    let own =
+        ["[x] Siding", "[X]  siding.", "[x] Siding \u{2014} three plans", "[x] Siding (three)", "[x] 2. **Siding**"];
+    for item in own {
+        assert!(!open("Siding", item), "{item}");
+    }
+    assert!(open("Siding - going second", "[x] Siding"));
 }

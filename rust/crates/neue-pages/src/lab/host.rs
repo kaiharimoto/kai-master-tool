@@ -25,6 +25,7 @@ use neue_core::kotlin;
 
 use super::bench::Bench;
 use crate::study::halt::Halt;
+use crate::tools::numbers::PLAN_MAX;
 use crate::tools::{Answer, Caller, Calls, Ends, Runner, Study};
 
 /// `DECK_READS`: reads that show the builder's deck when none is named: here they read the trial's.
@@ -100,7 +101,7 @@ impl ToolRunner for LabHost<'_> {
 
 /// `AiMemoryTools`' plan, the run's own: never the panel's.
 fn todo(items: &[String]) -> Answer {
-    let plan: Vec<&str> = items.iter().map(|s| kotlin::trim(s)).filter(|s| !s.is_empty()).take(20).collect();
+    let plan: Vec<&str> = items.iter().map(|s| kotlin::trim(s)).filter(|s| !s.is_empty()).take(PLAN_MAX).collect();
     let done = plan.iter().filter(|s| s.get(..3).is_some_and(|m| m.eq_ignore_ascii_case("[x]"))).count();
     let of = plan.len();
     Answer::ok(format!("Plan shown: {done} of {of} done."), format!("Plan: {done} of {of} done"))

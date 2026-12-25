@@ -528,7 +528,6 @@ fn an_opponent_is_made_from_a_name_and_three_cards() {
     window.typed("Made-up Lantern");
     says(&window, "Suggested for \u{201c}Made-up Lantern\u{201d}");
     says(&window, "Its cards, 0 of 3");
-    window.key("enter");
     window.click("opponent:find");
     window.typed("Kettle");
     let cards = &window.hands.app.builder.cards;
@@ -573,6 +572,23 @@ fn an_opponent_is_made_from_a_name_and_three_cards() {
     // Sided like any other.
     window.click("siding:card:main:0");
     assert_eq!(kept(&window).by_id(Some(&made.id)).map(|m| m.first.out.len()), Some(1));
+}
+
+/// B706: a new opponent's window opened with the keys in no field, and Enter after the name added nobody.
+#[test]
+fn an_opponents_name_is_typed_at_once_and_enter_adds_them() {
+    let mut window = siding(1);
+    let had = kept(&window).matchups.len();
+    window.click("siding:new");
+    window.key("enter");
+    assert!(window.hands.app.dialog_open(), "nobody has no name");
+    window.typed("Made-up Lantern");
+    window.key("enter");
+    window.settled();
+    assert!(!window.hands.app.dialog_open());
+    let made = kept(&window).matchups;
+    assert_eq!((made.len(), made.last().expect("one").name.as_str()), (had + 1, "Made-up Lantern"));
+    assert!(!made.last().expect("one").covers.is_empty(), "what its name suggests");
 }
 
 #[test]
