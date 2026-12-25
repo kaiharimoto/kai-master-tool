@@ -2,13 +2,8 @@ name: Try the installers on Windows on ARM
 
 # Whether Neue's installers, which are made for Intel and AMD, go in on Windows on an ARM processor and open there
 # (tools/rewrite/windows-arm.ps1): the newest Kotlin release, and the Rust app. It releases, commits and changes nothing: what it leaves
-# are the pictures and the installers' logs. Started by hand, or by a push to a `claude/**` branch that touches it.
+# are the pictures and the installers' logs. Started by hand alone.
 on:
-  push:
-    branches: ['claude/**']
-    paths:
-      - '.github/workflows/windows-arm.yml'
-      - 'tools/rewrite/windows-arm.ps1'
   workflow_dispatch:
     inputs:
       switch_run:
