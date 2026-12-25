@@ -1041,8 +1041,9 @@ fn review(d: &mut Duels, app: &App, i: &Object) -> Said {
         return fail(format!("No review of '{id}' is kept. duel_review with no replay lists the reviewed ones."));
     };
     // What the person did in a duel Ai still plays, their Set cards by name too, is theirs until it ends.
+    // Asked of the review itself first: it outlives a replay that was deleted; one from before it named its duel, of the replay.
     let of = d.library.replays.iter().find(|r| r.id == id).map(|r| r.duel.as_str());
-    if of.is_some_and(|of| plays_on(d.game.as_ref(), app, of)) {
+    if [Some(b.duel.as_str()), of].into_iter().flatten().any(|of| plays_on(d.game.as_ref(), app, of)) {
         return fail(
             "This replay is of the duel in play, where Ai holds a seat: its review is the person's to read, not Ai's, until \
              the duel ends.",

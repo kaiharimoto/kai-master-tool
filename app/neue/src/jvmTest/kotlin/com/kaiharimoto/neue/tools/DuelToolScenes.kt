@@ -187,6 +187,17 @@ object DuelToolScenes {
         midway("a review with one player's table in play", dealt(solo = true, first = 0)) { it.copy(aiPlays = true) },
     )
 
+    /** The replay deleted while the duel goes on: its review stays, and names the duel itself (B437). */
+    private val outlived = Scene(
+        "a review whose replay is gone, of the duel Ai plays", decks, "deck-lanterns", session = chat(), settings = table { it.copy(aiPlays = true) },
+        files = mapOf(
+            current(dealt()),
+            "duel/coach/r1.json" to ReviewCodec.encode(ReviewBook("r1", duel = "duel-1", at = BEGAN + DAY, decisions = listOf(judged(4, Mark.BLUNDER)))),
+            "duel/coach/r2.json" to ReviewCodec.encode(ReviewBook("r2", duel = "duel-2", at = BEGAN + DAY, decisions = listOf(judged(4, Mark.BLUNDER)))),
+        ),
+        calls = listOf(call("duel_review", "replay" to "r1"), call("duel_review", "replay" to "r2"), call("drill", "kind" to "mistake", "action" to "next")),
+    )
+
     private fun setting(name: String, vararg input: Pair<String, Any?>, change: (DuelPrefs) -> DuelPrefs = { it }) =
         Scene("a duel dealt: $name", decks, "deck-lanterns", session = chat(), settings = table(change), calls = listOf(call("duel_setup", *input)))
     private val setups = listOf(
@@ -196,5 +207,5 @@ object DuelToolScenes {
 
     private val odd = Scene("words that are none", decks, "deck-lanterns", session = chat(), files = mapOf(current(dealt())), calls = misshapen(*every.filter { it != "duel_setup" }.toTypedArray()))
 
-    val scenes = listOf(odd, none, unsaved, reading, moving, both, peeking, alone, combos, across, around, solving, seen, looking) + still + setups
+    val scenes = listOf(odd, none, unsaved, reading, moving, both, peeking, alone, combos, across, around, solving, seen, looking, outlived) + still + setups
 }

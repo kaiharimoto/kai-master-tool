@@ -567,7 +567,8 @@ internal class AiDuel(private val h: NeueHolders) {
         if (id == null) return ok(ReviewWords.list(books.values.toList(), reviews.months(books.values.toList()), ::name), "Read ${books.size} replay reviews")
         val b = books[id] ?: return fail("No review of '$id' is kept. duel_review with no replay lists the reviewed ones.")
         // What the person did in a duel Ai still plays, their Set cards by name too, is theirs until it ends (B437).
-        if (h.replayInPlay(id)) return fail("This replay is of the duel in play, where Ai holds a seat: its review is the person's to read, not Ai's, until the duel ends.")
+        // Asked of the review itself first: it outlives a replay that was deleted; one from before it named its duel, of the replay.
+        if (h.aiPlaysOn(b.duel) || h.replayInPlay(id)) return fail("This replay is of the duel in play, where Ai holds a seat: its review is the person's to read, not Ai's, until the duel ends.")
         return ok(ReviewWords.replay(b, name(id), ToolArgs.bool(i, "all") == true), "Read the review of ${name(id)}")
     }
 
