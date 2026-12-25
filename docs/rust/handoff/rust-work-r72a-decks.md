@@ -162,3 +162,11 @@ for the other's. The planted mistakes run in a tree of their own, with a folder 
 B1056 (Prep is read once, and what counts its games waits for that), B153 (a table left while it is looked for), B154 (whose eyes the
 Shortcut window names cards by, Rust's rule: `DuelShortcuts.names`, `told`) and B674 (a swarm that could not start keeps its brief). Each
 has a test that failed first. `:guest` was not built here, and it has the Shortcut window too, through `:table`.
+
+## B1065: what a plate too narrow for both numbers shows (not mended; the lead decides)
+
+Measured at 411 dp in Rust, whose sums are Kotlin's: the plate is 38.8 dp wide and both numbers in Label, the smallest size there is,
+ask 60.6 (*600 / 1400*) to 67.8. No smaller words are allowed (three sizes), so it is one of two things, drawn in
+[b1065-plates.png](b1065-plates.png): as it is, the number that battles alone, both on two lines. Two lines break no law and cover the
+lower half of the card's art. **Proposed: the number that battles alone**, always in Label there, wherever both do not fit whole; the
+other is on the card's own page, a tap away. At 360 dp the table shows no plates at all.
