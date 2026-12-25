@@ -5,6 +5,7 @@
 //! `cargo run --release -p neue-host --example slow`
 
 use std::cell::RefCell;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -15,11 +16,12 @@ use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::mapper::board_library::BoardLibrary;
 use neue_core::duel::mapper::mapper::{self, MapperSetup};
 use neue_core::duel::search::ladder::bench;
+use neue_core::duel::state::PileKind;
 use neue_core::model::card::CardId;
 use neue_host::{Host, Pictures, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Form;
-use neue_pages::desk::{Input, Wheel, WheelSystem};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
@@ -45,6 +47,67 @@ fn header(main: &[i32], extra: &[i32]) -> DuelHeader {
     };
     let seats = vec![seat("You"), seat("Rival")];
     DuelHeader { id: "slow".into(), seed: 7, seats, opening_roll: false, ..DuelHeader::default() }
+}
+
+/// A card carried from one place to another in forty moves and put down where it was, a drawing after each move: how long one
+/// takes, as a window has it, which draws nothing that has not changed.
+fn carried(slow: &mut Slow, card: &str, to: &str, name: &str) -> (f64, f64) {
+    let laid = slow.host.lay_out().expect("a page");
+    let place = |name: &str| {
+        let found = laid.placed.targets(name).into_iter().find(|(found, _)| found == name);
+        found.unwrap_or_else(|| panic!("no {name}")).1
+    };
+    // Near its left edge, where no other card of a hand lies on it.
+    let ([left, top, right, foot], to) = (place(card), place(to));
+    let from = (left + (right - left) * 0.2, f32::midpoint(top, foot));
+    let to = (f32::midpoint(to[0], to[2]), f32::midpoint(to[1], to[3]));
+    slow.host.dispatch(Input::Moved(from.0, from.1));
+    slow.host.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    slow.whole();
+    let mut before = pixels(slow);
+    let mut changed = 0;
+    let mut times = Vec::new();
+    for i in 1_u8..=40 {
+        let part = f32::from(i) / 40.0;
+        let began = Instant::now();
+        slow.host.dispatch(Input::Moved(from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part));
+        slow.host.dispatch(Input::Tick);
+        slow.whole();
+        times.push(began.elapsed());
+        let now = pixels(slow);
+        changed += usize::from(now != before);
+        before = now;
+    }
+    assert!(changed > 30, "{card} went with the pointer: {changed} of 40 moves changed the picture");
+    picture(&mut slow.surface, name);
+    slow.host.dispatch(Input::Moved(from.0, from.1));
+    slow.host.dispatch(Input::Released(from.0, from.1, Button::Primary));
+    slow.whole();
+    spread(times)
+}
+
+/// What is drawn, a number for it.
+fn pixels(slow: &mut Slow) -> u64 {
+    let mut hash = DefaultHasher::new();
+    slow.surface.peek_pixels().expect("its pixels").bytes().expect("its bytes").hash(&mut hash);
+    hash.finish()
+}
+
+/// The window made smaller and larger again by its edge, forty steps of 24, each with a picture of its own size to draw in.
+fn resized(slow: &mut Slow) -> (f64, f64) {
+    let times = (1..=40).map(|i: i32| {
+        let by = 24 * (20 - (20 - i).abs());
+        let size = (WINDOW.0 - by, WINDOW.1 - by / 2);
+        let began = Instant::now();
+        let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, None);
+        slow.surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
+        slow.host.set_window(size.0 as u32, size.1 as u32, 1.0);
+        slow.whole();
+        began.elapsed()
+    });
+    let times = times.collect();
+    assert_eq!(slow.host.window().map(|w| w.width), Some(WINDOW.0 as u32), "as it was");
+    spread(times)
 }
 
 /// The builder on a phone held upright, laid out and drawn as many times as it is touched: how long the first took, and then
@@ -92,6 +155,9 @@ fn main() {
     let whole = began.elapsed();
     picture(&mut slow.surface, "opened.png");
 
+    let drag = carried(&mut slow, "card:main:0", "card:main:13", "carried.png");
+    let resize = resized(&mut slow);
+
     // The pool, turned through as a wheel turns it.
     let r = slow.host.lay_out().expect("the builder").placed.targets("wheel:pool").first().expect("the pool").1;
     slow.host.dispatch(Input::Moved(f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
@@ -129,6 +195,14 @@ fn main() {
     });
     picture(&mut slow.surface, "duel.png");
 
+    let hand = slow.host.app.with(|duels: &mut Duels, _| {
+        let table = duels.state().expect("a duel");
+        table.seat(duels.bottom).expect("a seat").pile(PileKind::Hand).to_vec()
+    });
+    let card = format!("duel:card:{}", hand[0]);
+    let duel_drag = carried(&mut slow, &card, "duel:table", "duel-carried.png");
+    let duel_resize = resized(&mut slow);
+
     let phone = phone(&root, slow);
 
     // The Mapper at the budget the page gives it, on the bench's first deck.
@@ -143,7 +217,8 @@ fn main() {
     let ms = |time: Duration| (time.as_secs_f64() * 1000.0).round();
     println!(
         "{{\"openMs\":{},\"firstFrameMs\":{},\"firstPicturesMs\":{},\"scrollMs\":{:.1},\"scrollP95Ms\":{:.1},\
-         \"searchP95Ms\":{:.1},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
+         \"searchP95Ms\":{:.1},\"duelMs\":{:.1},\"duelP95Ms\":{:.1},\"dragP95Ms\":{:.1},\"duelDragP95Ms\":{:.1},\"resizeP95Ms\":{:.1},\"duelResizeP95Ms\":{:.1},\
+         \"phoneFirstMs\":{},\"phoneLayP95Ms\":{:.1},\"phoneDrawP95Ms\":{:.1},\"mapHandMs\":{mapped:.0},\"peakMb\":{}}}",
         ms(opened),
         ms(first),
         ms(whole),
@@ -152,6 +227,10 @@ fn main() {
         search.1,
         duel.0,
         duel.1,
+        drag.1,
+        duel_drag.1,
+        resize.1,
+        duel_resize.1,
         ms(phone.0),
         phone.1.1,
         phone.2.1,
