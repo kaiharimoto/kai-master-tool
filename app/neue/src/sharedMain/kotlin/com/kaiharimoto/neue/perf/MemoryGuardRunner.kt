@@ -94,7 +94,7 @@ private fun NeueHolders.restartForMemory(data: File, gb: String) {
  * called (B625), which is for the note alone.
  */
 internal fun NeueHolders.keepForRestart(data: File, gb: String) {
-    val copy = if (builder.dirty && (builder.deckId != null || builder.deck.totalCards > 0)) recoveryCopy(data) else null
+    val copy = if (builder.unkept()) recoveryCopy(data) else null
     neue.flush()
     webs.flush()
     prep.flush()
