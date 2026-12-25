@@ -756,10 +756,13 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         }
     }
 
+    /** Whether the page is on the deck and the opponent [r] is of. */
+    internal fun isOf(r: ShootoutRun): Boolean = log.let { it != null && it.deck == r.log.deck && it.opponent == r.log.opponent }
+
     /** [r]'s log, as it stands after an answer — the person's or Ai's — on screen and on disk. */
     internal suspend fun kept(r: ShootoutRun) {
         // An answer of Ai's may come when another deck, or another opponent, was chosen meanwhile: its file is its own.
-        if (run === r || run == null && log.let { it != null && it.deck == r.log.deck && it.opponent == r.log.opponent }) log = r.log
+        if (run === r || run == null && isOf(r)) log = r.log
         try {
             save(r.log, r)
         } catch (e: Exception) {
@@ -1122,7 +1125,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** What [file] holds and [ours] did not, in the hands of [r]'s session, or the page's own when there is none. */
     private suspend fun takesIn(file: ShootoutLog, ours: ShootoutLog, r: ShootoutRun?) {
         if (r != null) fitting.withLock { withContext(Dispatchers.Default) { r.rewrite { it.joined(ours, file) } } }
-        if (r != null && (run === r || run == null)) log = r.log
+        if (r != null && (run === r || run == null && isOf(r))) log = r.log
         if (r == null && run == null && log === ours) log = file
     }
 
@@ -1173,6 +1176,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
 
     /** A deck deleted: its trials go with it. */
     fun forgetDeck(id: String) {
+        teach.forgetDeck(id)
         scope.launch {
             withContext(Dispatchers.IO) { File(dataDir, ShootoutPaths.folder(id)).deleteRecursively() }
             if (deckId == id || readDeck == id || h.builder.deckId == id) {

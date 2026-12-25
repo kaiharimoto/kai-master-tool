@@ -163,8 +163,8 @@ class ShootoutDeckTest {
         assertEquals(Shootouts.View.SETUP, s.view)
     }
 
-    /** Deck a's exam on one hand, [before] done first; Ai answers once [then] lets it. */
-    private fun anExam(before: suspend (NeueHolders) -> Unit = {}, then: suspend (NeueHolders, Shootouts, CompletableDeferred<Unit>) -> Unit) = on("a") { h, s ->
+    /** Deck a's exam on as many [hands], each request of it in [asked], [before] done first; Ai answers once [then] lets it. */
+    private fun anExam(before: suspend (NeueHolders) -> Unit = {}, hands: Int = 1, stays: Boolean = true, asked: MutableList<TurnRequest> = mutableListOf(), then: suspend (NeueHolders, Shootouts, CompletableDeferred<Unit>) -> Unit) = on("a") { h, s ->
         val go = CompletableDeferred<Unit>()
         val conn = AiConnection("c-judge", "anthropic", model = "scripted")
         h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
@@ -172,15 +172,18 @@ class ShootoutDeckTest {
         h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
             override val runsOwnLoop = false
             override fun turn(request: TurnRequest) = flow {
+                asked += request
                 go.await()
                 emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("j1", "shootout_judge", verdict))), usage = Usage(1, 1)))
             }
         }
         s.read(null)
         s.teach.begin(ShootoutTeach.Mode.CALIBRATION)
-        until("a hand") { !s.thinking && s.proposal != null }
-        s.answer(Answer.LEAN_WIN)
-        until("it kept") { !s.thinking && s.sessionAnswers == 1 }
+        for (n in 1..hands) {
+            until("a hand") { !s.thinking && s.proposal != null }
+            s.answer(Answer.LEAN_WIN)
+            until("it kept") { !s.thinking && s.sessionAnswers == n }
+        }
         s.stop()
         until("the results") { !s.thinking && s.results != null }
         before(h)
@@ -188,8 +191,11 @@ class ShootoutDeckTest {
         assertTrue(s.teach.examRunning)
         then(h, s, go)
         until("the exam's end") { !s.teach.examRunning }
-        val kept = ShootoutCodec.decode(File(s.dataDir, ShootoutPaths.file("a", null)).readText())!!.trials
-        assertEquals(listOf(StoredTrial.PERSON, StoredTrial.AI), kept.map { it.judge }, "Ai's answer is with the hand it is of")
+        val file = File(s.dataDir, ShootoutPaths.file("a", null))
+        assertEquals(stays, file.isFile)
+        if (!stays) return@on
+        val kept = ShootoutCodec.decode(file.readText())!!.trials
+        assertEquals(List(hands) { StoredTrial.PERSON } + List(hands) { StoredTrial.AI }, kept.map { it.judge }, "Ai's answers are with the hands they are of")
     }
 
     /** The page stays deck a's until the exam is over, and is deck b's once it is on its setup. */
@@ -228,9 +234,22 @@ class ShootoutDeckTest {
         }
     }
 
-    /** Another deck chosen by hand meanwhile is read at once, and Ai's answers never put the first one's hands beside its cards. */
+    /** The deck deleted while it is sat, nothing of the exam writes its hands again. */
     @Test
-    fun aDeckChosenDuringAnExamKeepsItsOwnHands() = anExam { _, s, go ->
+    fun aDeckDeletedDuringItsExamStaysGone() = anExam(stays = false) { _, s, go ->
+        s.forgetDeck("a")
+        go.complete(Unit)
+        delay(500)
+    }
+
+    private val asked = mutableListOf<TurnRequest>()
+
+    /**
+     * Another deck chosen by hand meanwhile is read at once, and Ai's answers never put the first one's hands beside its cards. The
+     * exam goes on to its end, and Ai is told of the deck its hands are of (B1150).
+     */
+    @Test
+    fun aDeckChosenDuringAnExamKeepsItsOwnHands() = anExam(hands = 2, asked = asked) { _, s, go ->
         s.toSetup()
         s.chooseDeck("b")
         until("it") { !s.loading && s.readDeck == "b" }
@@ -239,6 +258,8 @@ class ShootoutDeckTest {
         withTimeout(30_000) { while (s.teach.examRunning) { assertEquals("b", s.readDeck); yield() } }
         assertEquals("b", s.readDeck)
         assertTrue(s.log!!.trials.isEmpty())
+        assertEquals(2, asked.size)
+        for (request in asked) assertTrue("Deck a" in request.toString() && "Deck b" !in request.toString(), "$request")
     }
 
     private fun File.hands() = ShootoutCodec.decode(readText())!!.trials.map { it.id }
