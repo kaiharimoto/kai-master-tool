@@ -535,7 +535,7 @@ fun ReviewDialog(ai: AiState) {
     val changes = ai.review
     if (report == null && changes == null) return
     // A deck that is not on the builder is called by its name in the library.
-    LaunchedEffect(Unit) { if (ai.deckNames.isEmpty()) ai.deckNames = ai.h.webs.libraryDecks().associate { it.entry.id to it.entry.name } }
+    LaunchedEffect(Unit) { ai.deckNames = ai.h.webs.libraryDecks().associate { it.entry.id to it.entry.name } }
     val n = changes?.let { MemoryReview.count(it) } ?: 0
     NuDialog(
         title = if (report != null) "Fine Tuning · ${report.deckName}" else "What ${ai.name} learned",
