@@ -138,3 +138,5 @@
 - **On the base `56fc9b34a`**, the lead's ask of 25 December: B601, B602 and B15, then B341 with B325, and B312, each Kotlin's commit
   and Rust's; B368 found beside them, Kotlin's alone. B311 was mended with B525, and has a test in each app now. `unnamed.py` lists nothing.
   `deck-reorder`'s reference was shot again (twice, the same): only what is picked out changed. Not run: the whole gate, all of `:neue`.
+- **Passed by improve-a**: B634, B88, B82, B313 and B83. B83's test now notices the board marking by today's list, and points in Genesys.
+  **Not looked at**: Windows' own save dialog where Explorer hides endings (B88), and that dialog has no test in Rust.

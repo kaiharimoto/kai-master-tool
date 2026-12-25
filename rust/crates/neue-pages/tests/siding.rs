@@ -5,13 +5,17 @@
 mod common;
 
 use common::window::Window;
+use neue_core::cards::banlist_store::BanlistDoc;
+use neue_core::cards::banlists::LimitationList;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::kotlinx;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{BanStatus, CardId, Format};
+use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::siding_guide::GuideContent;
 use neue_core::stored::generated::{PrepDoc, TestGame};
+use neue_pages::banlists::Banlists;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
@@ -1272,11 +1276,12 @@ fn the_siding_guide_is_made_once_and_offered_by_the_decks_name() {
     assert!(again == name && bytes == list, "{again}");
 }
 
-/// Whether the first copy on the board wears a list's `0`.
-fn wears_forbidden(window: &Window) -> bool {
+/// The number the first copy on the board wears in its corner: a list's, or its points.
+fn worn(window: &Window) -> Option<String> {
     let [left, top, right, foot] = window.hands.page.press_at("siding:card:main:0").expect("a card");
     let on = |r: &[f32; 4]| r[0] >= left && r[1] >= top && r[2] <= right && r[3] <= foot;
-    window.hands.page.readings().iter().any(|r| r.value == "0" && on(&r.exact))
+    let numbers = |r: &neue_kit::layout::Reading| r.value.parse::<i32>().is_ok() && on(&r.exact);
+    window.hands.page.readings().into_iter().find(numbers).map(|r| r.value)
 }
 
 /// The board marked its cards by the region's list whatever the builder checked against, so one allowed there failed on the
@@ -1287,11 +1292,27 @@ fn the_board_marks_a_card_by_the_rules_in_force() {
     let id = card(&window, "main", 0);
     let mut cards = window.hands.app.builder.cards.cards().to_vec();
     let mine = cards.iter_mut().find(|c| c.id == id).expect("a card");
-    mine.tcg_ban_status = neue_core::model::card::BanStatus::Forbidden;
-    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    (mine.tcg_ban_status, mine.genesys_points) = (BanStatus::Forbidden, Some(33));
+    let name = mine.name.clone();
+    window.hands.app.builder.renew_pool(CardIndex::build(cards));
+    let list = |title: &str, start: &str, on: Vec<(String, BanStatus)>| {
+        LimitationList::new(Format::Tcg, title, start, None, on)
+    };
+    let lists = vec![
+        list("January 2025 Lists (TCG)", "2025-01-01", Vec::new()),
+        list("June 2025 Lists (TCG)", "2025-06-01", vec![(name, BanStatus::Limited)]),
+    ];
+    let doc = BanlistDoc { lists, ..BanlistDoc::default() };
+    window.hands.app.with(|kept: &mut Banlists, _| kept.hold(Format::Tcg, doc));
+    window.hands.app.update_settings(|s| s.limit_marks = true);
     window.settled();
-    assert!(wears_forbidden(&window), "by today's list");
+    assert_eq!(worn(&window).as_deref(), Some("0"), "by today's list");
+    for (day, mark) in [("2025-02-01", None), ("2025-07-04", Some("1")), ("", Some("0"))] {
+        window.hands.app.update_settings(|s| s.legal_as_of = day.into());
+        window.settled();
+        assert_eq!(worn(&window).as_deref(), mark, "by the list of {day:?}");
+    }
     window.hands.app.update_settings(|s| s.genesys = true);
     window.settled();
-    assert!(!wears_forbidden(&window), "Genesys has no list");
+    assert_eq!(worn(&window), None, "Genesys has no list, and the board says no points");
 }
