@@ -153,3 +153,13 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   app or both, and is for kai to want.
 - The window's title is the app's name alone, and the duel has no picture of its own to take.
 - Not looked at: the panel's own view of the duel's conversation, which shows Ai's words whole to whoever opens it, as in 1.3.5.
+
+## Left for after the switch, because they change what the search plays
+
+- B13 and B97 (`Seen.cut` and its links), B57's "who chooses" (`FxSteps.choose`) and B58's unknown places (`Carry.carried`). Each is a few
+  lines, and each may make the app's own player choose another move. That is a new player on the ladder (`LadderPlayers`,
+  `SearchVersion`), judged by `LadderQuestion(gate = true)` against the one in use, never a mend put into it.
+- Seen beside B29 and not changed, for the same reason: a link put on by hand by a card with no script counts as Spell Speed 2, so an
+  effect of Spell Speed 2 may answer a Counter Trap that was put on that way.
+- A word this build cannot read is written back by `as_it_came` in Rust, in seven places: the six families of `card_script.rs` and the
+  goldfish's board conditions. A new family that keeps such words writes them through it too.
