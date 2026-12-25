@@ -22,7 +22,7 @@ use neue_core::duel::net::{duel_host, duel_mirror};
 use neue_core::duel::opening::Opening;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
-use neue_core::duel::view::{DuelView, ViewCard};
+use neue_core::duel::view::{DuelSight, DuelView, ViewCard};
 use neue_core::kotlin::random::Random;
 
 use hidden::{Named, counted, ever_seen, logs, swapped};
@@ -347,6 +347,48 @@ fn a_deck_answers_nothing_before_the_roll_or_after_the_end() {
             assert_eq!(one(s, told[0]), one(s, 1), "a card that is there is refused as one that is not");
         }
     }
+}
+
+/// A card's number is given by the decklist, which its player wrote, so a move by number beside a card named out of the Deck
+/// would tell which of them were drawn: the refusal is one for every card they are not shown, wherever it lies.
+#[test]
+fn a_number_beside_a_named_card_says_nothing_of_where_it_lies() {
+    let mut asked = 0;
+    for r in seeded() {
+        let mut s = (*DuelGame::of(&r).expect("a duel").state).clone();
+        let told = duel_host::deck(&s, 0, &Named);
+        if told.is_empty() || s.solo {
+            continue;
+        }
+        let mut over = s.clone();
+        over.conceded = Some(1);
+        let playing = s.clone();
+        s.opening = Some(Opening::default());
+        let pile = |kind| Place::Pile(Pile { seat: 0, kind, at: None });
+        let to = |uid, kind| DuelAction::Move(action::Move { uid, to: pile(kind), pos: None, how: None, over: false });
+        let named = to(duel_mirror::name_ref(0, 0), PileKind::Hand);
+        let secret = r.header.seed;
+        let own: Vec<i32> = playing.cards.values().filter(|c| c.owner == 0).map(|c| c.uid).collect();
+        let ask = |s: &DuelState, pair: [DuelAction; 2]| duel_host::resolve(s, 0, secret, &pair, Some(&told));
+        for uid in own {
+            for n in [uid, veiled(&playing, secret, uid)] {
+                let other = to(n, PileKind::Gy);
+                for pair in [[other.clone(), named.clone()], [named.clone(), other.clone()]] {
+                    for silent in [&s, &over] {
+                        let no = Err("That card is no longer in the deck".to_string());
+                        assert_eq!(ask(silent, pair.clone()), no, "{pair:?}");
+                    }
+                    if !DuelSight::sees(&playing, uid, Some(0)) && playing.seats[0].deck.contains(&uid) {
+                        let why =
+                            if n > 0 { "That card is not one you can see" } else { "That card has moved out of reach" };
+                        assert_eq!(ask(&playing, pair.clone()), Err(why.to_string()), "{pair:?}");
+                    }
+                    asked += 1;
+                }
+            }
+        }
+    }
+    assert!(asked > 500, "{asked} pairs");
 }
 
 /// The table with a Deck's cards, but for those somebody knows the place of, in another order.
