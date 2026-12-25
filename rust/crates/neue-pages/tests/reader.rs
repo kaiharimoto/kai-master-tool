@@ -465,6 +465,12 @@ fn marks_come_out_as_the_pointer_passes_and_a_note_is_kept() {
     assert!(!reading.has("reader:note:start/why"));
     let marks = reading.hands.page.whole("reader:marks:start/why").expect("the marks' room");
     reading.hands.dispatch(Input::Moved(marks[0] + 40.0, marks[3] - 4.0));
+    assert!(reading.has("reader:note:start/why"), "under the paragraph");
+    reading.hands.dispatch(Input::Moved(1.0, 1.0));
+    assert!(!reading.has("reader:note:start/why"), "passed by");
+    assert!(marks[3] - marks[1] > 2.0 * 24.0, "the paragraph is in the marks' room: {marks:?}");
+    reading.hands.dispatch(Input::Moved(marks[0] + 40.0, marks[1] + 6.0));
+    assert!(reading.has("reader:note:start/why"), "on the paragraph's own words");
     reading.click("reader:highlight:on/start/why");
     assert!(reading.marks().of("start/why").is_some_and(|m| m.highlight));
     reading.click("reader:note:start/why");
