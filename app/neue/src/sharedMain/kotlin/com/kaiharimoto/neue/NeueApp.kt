@@ -434,7 +434,10 @@ private fun ShellIn(h: NeueHolders) {
                 val phone = neue.phone
                 val phoneTall = phone && neue.posture.isTall
                 Column(Modifier.fillMaxSize()) {
-                    if (!immersive) titleBar()
+                    // An answer typed at the duel's table on a phone lying down has the bar's room too: the soft keyboard takes two
+                    // thirds of the screen there (B1060).
+                    val answering = phone && !phoneTall && imeOpen && neue.page == Page.DUEL && h.duel.shortcutPart.question != null
+                    if (!immersive && !answering) titleBar()
                     Row(Modifier.weight(1f).fillMaxWidth()) {
                         if (phone && !phoneTall && !immersive) {
                             TabBar(neue, vertical = true, onSearch = { neue.paletteOpen = true })
