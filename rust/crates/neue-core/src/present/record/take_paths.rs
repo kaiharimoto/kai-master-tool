@@ -9,6 +9,7 @@ use crate::backup::paths;
 use crate::kotlin::{self, regex::Regex};
 use crate::present::not_blank;
 use crate::present::record::chapters;
+use crate::present::record::take::{self, TakeEvent};
 use crate::stored::generated::RecordPrefs;
 
 /// `FOLDER`.
@@ -70,6 +71,29 @@ pub fn size(bytes: i64) -> String {
         return format!("{} MB", bytes / 1_000_000);
     }
     format!("{} KB", (bytes / 1000).max(1))
+}
+
+/// `TakeNames.TAKEN`: said while another app has the microphone.
+pub const TAKEN: &str = "Another app has the microphone: this part of the take has no sound.";
+
+/// `TakeNames.told(events, durationMs)`: what a take in the list says of itself: where it has no sound and why, and why it
+/// ended early.
+#[must_use]
+pub fn told(events: &[TakeEvent], duration_ms: i64) -> Vec<String> {
+    let part = |(from, to): (i64, i64)| {
+        let (a, b) = (length(from), length(to));
+        if a == b { format!("at {a}") } else { format!("from {a} to {b}") }
+    };
+    let silent: Vec<String> = take::silences(events, duration_ms).into_iter().map(part).collect();
+    let place = silent.split_last().map(|(last, others)| {
+        if others.is_empty() { last.clone() } else { format!("{} and {last}", others.join(", ")) }
+    });
+    let left = events.iter().any(|e| e.kind == TakeEvent::LEFT);
+    place
+        .map(|place| format!("Another app had the microphone, so there is no sound {place}."))
+        .into_iter()
+        .chain(left.then(|| "It ended as the app went out of sight.".to_string()))
+        .collect()
 }
 
 /// `RecordPrefs.renderFps`: what a render makes.

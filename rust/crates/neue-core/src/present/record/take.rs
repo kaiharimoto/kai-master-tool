@@ -54,6 +54,12 @@ impl TakeEvent {
     pub const INK_CLEAR: &str = "INK_CLEAR";
     /// `MARK`: a moment the creator marked.
     pub const MARK: &str = "MARK";
+    /// `MIC_OFF`: another app took the microphone, and the take has no sound from here on.
+    pub const MIC_OFF: &str = "MIC_OFF";
+    /// `MIC_ON`: it is this app's again.
+    pub const MIC_ON: &str = "MIC_ON";
+    /// `LEFT`: the take ended because the app went out of sight.
+    pub const LEFT: &str = "LEFT";
 }
 
 present_class! {
@@ -128,6 +134,21 @@ pub fn encode(t: &Take) -> Result<String, Failure> {
 pub fn decode(text: Option<&str>) -> Option<Take> {
     let take: Take = kotlinx::decode(text?, &JSON).ok()?;
     Some(Take { fps: rate(take.fps), ..take })
+}
+
+/// `silences(events, durationMs)`: the parts with no sound because another app had the microphone, from and to.
+#[must_use]
+pub fn silences(events: &[TakeEvent], duration_ms: i64) -> Vec<(i64, i64)> {
+    let (mut out, mut since) = (Vec::new(), None);
+    for e in events {
+        match e.kind.as_str() {
+            TakeEvent::MIC_OFF => since = since.or(Some(e.at)),
+            TakeEvent::MIC_ON => out.extend(since.take().filter(|from| e.at > *from).map(|from| (from, e.at))),
+            _ => {}
+        }
+    }
+    out.extend(since.filter(|from| duration_ms > *from).map(|from| (from, duration_ms)));
+    out
 }
 
 /// A place on the canvas.
