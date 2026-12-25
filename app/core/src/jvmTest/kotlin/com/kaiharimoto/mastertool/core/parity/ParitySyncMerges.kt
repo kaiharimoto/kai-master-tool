@@ -105,6 +105,7 @@ internal object ParitySyncMerges {
         ask("one changed on both sides since a clock ahead", book(ahead, two, three), book(ahead.copy(body = "Here.", updatedAt = 50), two, three), book(ahead.copy(body = "There.", updatedAt = 60), two, three))
         ask("a check swept away with no time moved", book(proved(one), two, three), book(one, two, three), book(proved(one), two, three, four))
         ask("a check taken away by a clock behind", book(proved(one), two, three), book(one.copy(updatedAt = 4), two, three), book(proved(one), two, three, four))
+        ask("a field an older build dropped, with no time moved", book(one.copy(againstId = "deck-9"), two), book(one, two.copy(updatedAt = 30)), book(one.copy(againstId = "deck-9"), two))
         ask("words and check gone with no time moved", book(proved(one), two, three), book(one.copy(body = "Zebra."), two, three), book(proved(one), two, three, four))
         ask("one removed on one side", base, book(one, three), book(one, two, three.copy(body = "Keep two.", updatedAt = 11)))
         ask("one removed on one side and changed on the other", base, book(one, three), book(one, two.copy(body = "Changed.", updatedAt = 99), three))
