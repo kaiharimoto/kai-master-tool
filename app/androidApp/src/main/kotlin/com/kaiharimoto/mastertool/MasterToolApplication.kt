@@ -2,7 +2,9 @@ package com.kaiharimoto.mastertool
 
 import com.kaiharimoto.mastertool.core.files.KeyScrub
 import com.kaiharimoto.neue.platform.CrashJournalWriter
+import com.kaiharimoto.neue.platform.EnglishFormats
 import android.app.Application
+import android.content.res.Configuration
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
@@ -48,8 +50,15 @@ class MasterToolApplication : Application() {
     lateinit var updateChecker: UpdateChecker
         private set
 
+    /** Android puts the system's language back over [EnglishFormats] each time anything of its settings changes. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        EnglishFormats.keep()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        EnglishFormats.keep()
 
         // A crash on a tablet with no adb is a crash nobody can read: any uncaught exception is kept, and the next launch
         // shows it (MainActivity) with a share button. Installed once, here, for the process — never per activity: each
