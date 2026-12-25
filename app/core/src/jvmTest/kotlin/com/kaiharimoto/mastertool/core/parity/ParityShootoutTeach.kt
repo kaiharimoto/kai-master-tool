@@ -48,6 +48,7 @@ import com.kaiharimoto.mastertool.core.shootout.teach.TeachSteps
 import com.kaiharimoto.mastertool.core.shootout.teach.Trust
 import com.kaiharimoto.mastertool.core.shootout.teach.TrustRefresh
 import com.kaiharimoto.mastertool.core.shootout.teach.TrustState
+import com.kaiharimoto.mastertool.core.sync.SyncMerges
 import com.kaiharimoto.mastertool.core.siding.SidePlan
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.json.JsonArray
@@ -72,7 +73,7 @@ import kotlinx.serialization.json.put
  */
 internal object ParityShootoutTeach {
     fun lanes(): List<ParityLane> = listOf(
-        ParityLane("shootout-store", "com.kaiharimoto.mastertool.core.shootout.store", reading() + editing() + files()),
+        ParityLane("shootout-store", "com.kaiharimoto.mastertool.core.shootout.store", reading() + editing() + joining() + files()),
         ParityLane("shootout-teach", "com.kaiharimoto.mastertool.core.shootout.teach", kinds() + situations() + agreement() + ablation() + rubrics() + gates()),
         ParityLane("shootout-trust", "com.kaiharimoto.mastertool.core.shootout.teach.Trust", trusts()),
     )
@@ -214,6 +215,42 @@ internal object ParityShootoutTeach {
             put("clean", strings(Reasons.clean(t))); put("toggled", buildJsonArray { (Reasons.TAGS + "tired").forEach { add(strings(Reasons.toggled(t, it))) } }); put("words", strings(t.map(Reasons::words)))
             put("for", buildJsonArray { add(strings(Reasons.tagsFor(true))); add(strings(Reasons.tagsFor(false))) })
         })) }
+    }
+
+    /** Two devices' logs made one (B681): the same hands left, answered again, marked, erased and noted on each side, and texts. */
+    private fun joining(): List<ParityCase> = buildList {
+        fun joined(name: String, base: ShootoutLog?, mine: ShootoutLog, theirs: ShootoutLog) = add(case("join/$name", "join", { put("base", base?.let(::logJson) ?: JsonNull); put("mine", logJson(mine)); put("theirs", logJson(theirs)) }, buildJsonObject {
+            put("synced", logJson(mine.joined(base, theirs))); put("back", logJson(theirs.joined(base, mine))); put("kept", logJson(mine.joined(base, theirs, erased = false)))
+        }))
+        val stock = (0..9).map { i -> if (i % 4 == 3) compared("t$i", 10L + i / 2) else rated("t$i", 10L + i / 2) } + listOf(rated("t0-ai", 11, "CLEAR_WIN").copy(judge = "ai", of = "t0"), rated("t4-ai", 12).copy(judge = "ai", of = "t4"), rated("x-ai", 13).copy(judge = "ai", of = "x"))
+        val answers = listOf("LEAN_WIN", "CLEAR_LOSS", "COIN_FLIP", "left", "right")
+        fun edited(r: SplitMix, from: ShootoutLog): ShootoutLog {
+            var log = from
+            repeat(1 + r.below(6)) {
+                val t = stock[r.below(stock.size)]
+                log = when (r.below(8)) {
+                    0, 1 -> if (log.trials.any { it.id == t.id }) log else log.plus(t)
+                    2, 3 -> log.adjusted(t.id, answers[r.below(answers.size)], 100L + r.below(3)) ?: log
+                    4 -> log.marked(t.id, listOf(Reasons.TAGS[r.below(Reasons.TAGS.size)]), null) ?: log
+                    5 -> log.erased(setOf(t.id)).log
+                    6 -> log.copy(notes = log.notes + TrialNote(t.id, listOf("one", "two", "\ud83d\ude00", "\uff5e")[r.below(4)], r.below(3).toLong()))
+                    else -> when (r.below(4)) {
+                        0 -> log.copy(opponentName = listOf("Made-up One", "Made-up \ud83d\ude00", "Made-up \uff5e", null)[r.below(4)])
+                        1 -> log.copy(trust = TrustSettings(bar = listOf(0.8, 0.85, 0.95)[r.below(3)], solo = r.below(2) == 0))
+                        2 -> log.copy(trust = null)
+                        else -> log.copy(version = 1 + r.below(3))
+                    }
+                }
+            }
+            return log
+        }
+        val r = SplitMix(681)
+        for (n in 1..60) {
+            val base = edited(r, ShootoutLog(deck = "d", opponent = "o", trials = stock.filter { r.below(2) == 0 }))
+            joined("$n", base.takeIf { n % 5 > 0 }, edited(r, base), edited(r, base))
+        }
+        val texts = listOf(TEXTS.first { it.first == "1.1.2" }.second, TEXTS.first { it.first == "teaching" }.second, "x", "", """{"deck":"d-1"}""")
+        for ((i, b) in (texts + null).withIndex()) for ((j, m) in texts.withIndex()) for ((k, t) in texts.withIndex()) add(case("merge/$i/$j/$k", "merge", { put("base", b); put("mine", m); put("theirs", t) }, words(SyncMerges.shootout(b?.encodeToByteArray(), m.encodeToByteArray(), t.encodeToByteArray())?.decodeToString())))
     }
 
     private fun files(): List<ParityCase> = buildList {

@@ -136,7 +136,7 @@ internal class AiBrainTools(
 
     /** Shootout's called opening patterns for [deck], when its run is the one open (2026-12, the Shootout miner). */
     private fun shootoutLifts(deck: String): List<Miners.Lift> {
-        if (!h.shootoutStarted || h.shootout.deckId != deck) return emptyList()
+        if (!h.shootoutStarted || h.shootout.readDeck != deck) return emptyList()
         val r = h.shootout.results ?: return emptyList()
         val alone = h.shootout.bench?.alone ?: true
         val called = ShootoutPatterns.called(r.patterns)

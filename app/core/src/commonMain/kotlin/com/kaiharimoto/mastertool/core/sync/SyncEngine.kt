@@ -179,7 +179,7 @@ class SyncEngine(
                             agreed[step.path] = send(step.path, result.bytes, clock())
                             merged++
                         }
-                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS -> {
+                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS, ConflictRule.SHOOTOUT -> {
                             val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { runCatching { fetch(it) }.getOrNull() }
                             val result = when (local.rule(step.path)) {
                                 ConflictRule.ENTRIES -> SyncMerges.entries(base, mine, theirs, step.localWins)
@@ -192,6 +192,7 @@ class SyncEngine(
                                 ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(base, mine, theirs)
                                 ConflictRule.FEEDBACK -> SyncMerges.feedback(mine, theirs)
                                 ConflictRule.SUGGESTIONS -> SyncMerges.suggestions(base, mine, theirs)
+                                ConflictRule.SHOOTOUT -> SyncMerges.shootout(base, mine, theirs)
                                 else -> merge(base, mine, theirs, step.localWins)
                             }
                             if (result == null) {
