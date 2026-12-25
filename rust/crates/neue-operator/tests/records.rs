@@ -4,6 +4,7 @@
 mod desk;
 
 use desk::{FakeDesk, SECRET, ask, now, tools};
+use neue_core::ai::crew::crew_clearing::{self, Around, Logged, Looks, Unit};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_log::{self, OperatorCall};
@@ -238,6 +239,53 @@ fn the_last_ends_are_read_from_the_logs_last_written() {
     let last: Vec<String> = (21..=30).rev().map(|n| format!("m{n}")).collect();
     assert_eq!(ends("{}"), last);
     assert_eq!(ends(r#"{"brief":true}"#), last[..5]);
+}
+
+/// B814: what a list of crews says is the same after the old ones were cleared as before, read from the line kept of each.
+#[test]
+fn a_crew_that_was_cleared_is_listed_as_it_was() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let old = now() - 40 * DAY;
+    let mut logs = Vec::new();
+    for n in 0..25_i64 {
+        let began = if n % 2 == 0 { old - n * DAY } else { now() - n * 60_000 };
+        let entry = |at: i64, from: &str, kind: &str, rest: &str| {
+            format!(r#"{{"seq":{at},"at":{},"from":"{from}","kind":"{kind}"{rest}}}"#, began + at) + "\n"
+        };
+        let text = entry(1, "a1", "spawned", r#","text":"Count the reeds","role":"scout","parent":"root""#)
+            + &entry(2, "a1", "spent", r#","input":1000,"output":50,"costUsd":0.25"#)
+            + &entry(
+                3,
+                "a1",
+                "ended",
+                if n % 4 == 0 { r#","state":"done""# } else { r#","state":"failed","text":"No reeds""# },
+            );
+        let (of, run) = (format!("k{n:02}"), format!("log-{began}"));
+        desk.write(&format!("ai/crews/{of}/{run}.jsonl"), &text);
+        logs.push((of, Logged { run, began, text: Some(text) }));
+    }
+    let said = |input: &str| ask(&tools, names::RUNS, input).content;
+    let before = said(r#"{"kind":"crew"}"#);
+    let mut lines = String::new();
+    for (of, log) in &logs {
+        let around = Around { unit: Unit::None, ..Around::default() };
+        if let Ok(crew) = &crew_clearing::judge(of, std::slice::from_ref(log), &around, now())[0].1 {
+            lines += &(crew_clearing::line_of(crew).expect("a line") + "\n");
+            std::fs::remove_file(desk.path(&format!("ai/crews/{of}/{}.jsonl", log.run))).expect("cleared");
+        }
+    }
+    assert_eq!(lines.lines().count(), 13);
+    let looks = Looks { since: 1, looked: 1, whose: "abc".into(), told: true };
+    desk.write(&format!("ai/{}", crew_clearing::LOOKS), looks.words());
+    desk.write(&format!("ai/{}", crew_clearing::file("def", now())), &lines);
+    assert_ne!(said(r#"{"kind":"crew"}"#), before, "another device's crews are not this desk's");
+    std::fs::remove_file(desk.path(&format!("ai/{}", crew_clearing::file("def", now())))).expect("gone");
+    desk.write(&format!("ai/{}", crew_clearing::file("abc", now())), &lines);
+    assert_eq!(said(r#"{"kind":"crew"}"#), before);
+    // By its name too, with what it was for.
+    let one = said(r#"{"id":"k02"}"#);
+    assert!(one.contains("one line kept") && one.contains("Count the reeds") && one.contains("1 failed"), "{one}");
 }
 
 #[test]

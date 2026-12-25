@@ -190,7 +190,7 @@ fn a_ruling_that_cannot_be_written_is_not_shown_as_kept() {
     let mut t = Table::desk();
     t.line("/ruling the dice pick who starts");
     // What it is written through first cannot be made: a folder stands at each name it could have.
-    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}", std::process::id()));
+    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}.tmp", std::process::id()));
     let in_the_way: Vec<_> = (0..4_000).map(beside).collect();
     for at in &in_the_way {
         std::fs::create_dir(at).expect("made");

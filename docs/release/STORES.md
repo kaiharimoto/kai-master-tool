@@ -14,7 +14,7 @@ another thing's own id.
 | The format is ported, and nothing in the app opens the file yet | 2 |
 | The Rust app opens these | 74 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 4 |
+| This device's own workings, nothing to move | 3 |
 
 ## The Rust app cannot read these yet
 
@@ -67,8 +67,8 @@ another thing's own id.
 | `ai/courses/pace.txt` | How fast the study reads pages | `neue-pages/src/study/engine.rs` |
 | `ai/replays/` | The person's own DuelingBook replays | `neue-pages/src/ai/course/replays.rs` |
 | `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/seminars/files.rs` |
-| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote | `neue-ai/src/crews/reviews.rs` |
-| `ai/crewhistory/*/*.json` | Crews that ended, for the other devices | `neue-ai/src/crews/running.rs` |
+| `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
+| `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
@@ -130,5 +130,4 @@ another thing's own id.
 | --- | --- |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
-| `operator/tunnel.txt` | Which tunnel program the app began, so that the next start can end one left running |
 | `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |

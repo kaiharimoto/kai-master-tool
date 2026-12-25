@@ -15,6 +15,7 @@ For `BUGS.md`:
 | B807 | Two Kotlin apps that hold the same settings in another order (the same art choices made in another order on each) send them back and forth at every sync, without end. Nothing is lost. With a Rust app on either side it ends after one pass, so the switch ends it | `SyncedPrefs.kt`: `bytes` puts only the top keys in order, and what arrives equal is not taken in place of what is there | Left as it is, by the lead's word |
 | B808 | What one device alone changed of an entry lost to the other's untouched copy where that had the later time, as one written by a clock that ran ahead has: a playbook's entry, a proof's standing, a suggestion's words, state and pass. A schedule's brief went to the longer writing of the two, and a prediction settled again to whoever merged. Seed 518 | `SyncMerges.kt`, `BookSuggestions.kt`; `sync_merges.rs`, `book_suggestions.rs` | Mended in both, `takesTheirs`: held by `SyncMergesTest` and three lanes. Kotlin's to go out before the last release |
 | B809 | A cloud folder's copy of a device's list ("… (conflicted copy).json", "… 2.json") that stays empty or cut short stopped every sync for good | `neue-pages/src/sync/copies.rs` and `SyncCopies.kt`, a layer over the place, the engine untouched. After three tries or an hour of the same bytes sync goes on without it and says so once; it is never deleted, and only while a list it is a copy of is there, reads and is the one of the device it is named after. Both keep the same lines in `sync/copies.txt`, this device's alone. The first Rust mend knew only names in hex, as Rust makes them, and so no copy of a Kotlin device's list; Kotlin's own test found it | Mended in both |
+| B850 | A file the Rust app had half written when it was ended ("x.json.writing-7-0") was taken by the Kotlin app's sync for one of the person's, after a way back, and sent to every device. Seed 912 with cuts | `neue-profile/src/lib.rs`, `write_as` | Mended: its name ends in `.tmp`, which Kotlin's sync passes over |
 
 # rust-work/r62-book: the data's move in a power cut (R8)
 
@@ -210,3 +211,21 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
 - **Left for later**: a choice of the person's inside a search's move (the Shortcut window), the deck Ai named as the other
   seat's (`duel_opponent`), its own deck's checked lines at the table (W.5d), Ai itself there (R7.8), series (R7.5), and a
   script whose source changed since it was compiled (R7.6).
+
+# rust-work/r62-book: old crews cleared (B814, D7)
+
+- **Where.** `neue-core/src/ai/crew/crew_clearing.rs` judges and holds no file; `neue-ai/src/crews/clearing.rs` is the only one that deletes;
+  `Runs::launch` begins it, in the switched app alone. Tests: `neue-core/tests/crew_clearing.rs` (each thing that keeps a crew),
+  `neue-ai/tests/crew_clearing.rs` (two hundred crews byte for byte, the app ended at every step), one in the sync's tests and one of *desk_runs*.
+- **Smaller choices.** When a write was decided is not in its record, so the record's own time on the disk is taken: every Keep and Undo writes it.
+  A task that stopped and could still be taken up again keeps its crew for good.
+- **Heavy Swarm, by the unit** (critic A and hunt/ai). A unit's crew never says that its run is over, and what it wrote is a draft in its campaign's
+  folder. So its campaign's log says when it ended (or that the campaign was stopped), and every draft of its must be kept, undone or refused, thirty
+  days ago or more by the draft's file and the journal. An open, waiting or held draft, one that is gone, and any record of the campaign that does not
+  read keep it. A campaign that runs for months has its ended units cleared all the same. A unit started by hand has no line in a log, and stays.
+- **One conversation is judged whole.**
+  The last crew of a conversation goes only with all before it, or an earlier one would be taken for it. One log that does not read keeps the
+  whole conversation.
+- **A clock that jumped clears nothing**: a look may clear only when the last was one to fourteen days before.
+- **A phone** keeps no logs: its histories go by sync. A history that comes back from a device that had not heard goes at the next look.
+- *desk_digest* reaches back seven days at most, so nothing it tells of can have been cleared.

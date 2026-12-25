@@ -1219,7 +1219,7 @@ fn what_a_write_cut_off_left_is_in_no_later_writes_way() {
     let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
     // A process that had this one's number ended in its first writes; other tests of this one may have made some already.
     for n in 0..2_000 {
-        fs::write(chosen.join(format!("duel.json.writing-{}-{n}", std::process::id())), b"half").expect("left");
+        fs::write(chosen.join(format!("duel.json.writing-{}-{n}.tmp", std::process::id())), b"half").expect("left");
     }
     root.write("duel.json", b"whole").expect("written all the same");
     assert_eq!(root.read("duel.json").expect("read"), b"whole");

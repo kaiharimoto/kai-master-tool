@@ -114,14 +114,14 @@ ai/replays/ | The person's own DuelingBook replays | opened | neue-pages/src/ai/
 ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/src/seminars/files.rs :: seminar::FOLDER
   core/ai/seminar/Seminar.kt : */*.json
   neue/seminar/Seminars.kt : *.json
-ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | opened | neue-ai/src/crews/reviews.rs :: core::path
+ai/crews/*/ | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
   core/ai/crew/CrewReview.kt : */*/wrote.json */*/deleted.json
   neue/ai/crew/CrewReviews.kt : */*/outside.json
   neue/ai/crew/Crews.kt : session.json
   neue/operator/OperatorDecisions.kt : ai/crews/*/wrote.json wrote.json
   neue/operator/OperatorHost.kt : session.json
-ai/crewhistory/*/*.json | Crews that ended, for the other devices | opened | neue-ai/src/crews/running.rs :: crew_history::path
+ai/crewhistory/*/*.json | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | opened | neue-ai/src/crews/running.rs :: crew_history::path
   core/ai/crew/CrewHistory.kt : */*.json
 ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
   core/ai/crew/Schedules.kt : schedules.json

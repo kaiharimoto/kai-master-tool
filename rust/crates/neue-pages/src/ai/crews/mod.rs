@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use neue_core::ai::brain::sleep::sleep::SleepRecord;
+use neue_core::ai::crew::crew_clearing::EndedCrew;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
@@ -127,6 +128,8 @@ pub trait Engine: Send + Sync {
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
     /// Its finished crews from the person's other devices.
     fn elsewhere(&self, conversation: &str) -> Vec<CrewHistory>;
+    /// Its crews that were cleared thirty days after they ended, by the line kept of each.
+    fn cleared(&self, conversation: &str) -> Vec<EndedCrew>;
     /// What each kind of agent runs on now; none with no connection set up. A provider's list of models may be asked for.
     fn routed(&self) -> Option<Routed>;
     /// `liveModels(c)`: the models `connection` offers as its provider lists them now; empty when it cannot say.
@@ -293,6 +296,7 @@ pub(super) struct Read {
     of: Option<(String, u64)>,
     pub writes: Vec<CrewWrite>,
     pub elsewhere: Vec<CrewHistory>,
+    pub cleared: Vec<EndedCrew>,
 }
 
 /// What came of something the person pressed: what is said of it, when anything is.
