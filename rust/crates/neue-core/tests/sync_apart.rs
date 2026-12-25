@@ -349,7 +349,13 @@ fn whatever_the_order_nothing_that_was_written_is_gone() {
                     let gone = held.lines().find(|_| dice.roll(3) == 0).unwrap_or("- first").to_string();
                     d.put(
                         MEMORY,
-                        Some(&held.lines().filter(|l| *l != gone).map(|l| format!("{l}\n")).collect::<String>()),
+                        Some(&held.replace(
+                            &format!(
+                                "{gone}
+"
+                            ),
+                            "",
+                        )),
                     );
                     out.insert(gone);
                 }

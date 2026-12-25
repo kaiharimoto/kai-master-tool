@@ -2,7 +2,7 @@
 """A year of use on several devices, over a synced folder as people's folders are (docs/rust/R8.md). What fortnight.py leaves out:
 
     two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
-                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late]
+                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before]
 
 The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
 Rust's after its first sync. The first holds a made-up year (year.py, and here 40 decks' playbooks, proofs, marks, suggestions,
@@ -16,8 +16,8 @@ brains and seminars, 12 webs and 400 games), and each of the others begins with 
 
 After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
 thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
-that two changed is gone; and that whatever nobody touched is as it was. What two devices sent before either saw the other's is counted
-apart: both apps lose one of the two but in a guide. How long the syncs took is said at the end.
+that two changed is gone; and that whatever nobody touched is as it was. With --before the Kotlin app
+is one of before B900 was mended, and what it loses is counted apart. How long the syncs took is said at the end.
 tools/rewrite/two-years.sh builds what this needs and runs it."""
 import argparse
 import hashlib
@@ -44,6 +44,8 @@ FIRST = "as it was"
 OF_A_DECK = ["ai/playbooks/{}.json", "ai/evidence/{}.json", "ai/guides/{}.book.json", "ai/guides/{}.notes.json", "ai/guides/{}.suggestions.json",
              "ai/guides/{}.md", "ai/decks/{}.md", "ai/brain/{}/archive.json", "ai/brain/{}/items.json", "ai/seminars/{}/0.json",
              "ai/seminars/{}/1.json", "ai/seminars/{}/2.json", "deckversions/{}/one.json"]
+# Whether one of the devices is on an app of before B900 and B143 were mended (docs/rust/BUGS.md).
+BEFORE = False
 # Written by the engine for itself.
 OWN = ("ai/guide-recovery/", "ai/mail/")
 
@@ -212,8 +214,9 @@ def parts(path, held):
             out[ident] = state("", one.get(way) or "")
         return out
     if path == "prefs/prep.json":
-        # The newer device's list stands whole where both changed it (JsonMerge): a game logged on the other meanwhile goes.
-        return {"games": hash(tuple(game["id"] for game in json.loads(held).get("games", [])))}
+        games = [game["id"] for game in json.loads(held).get("games", [])]
+        # Before B143 was mended the newer device's list stood whole where both changed it.
+        return {"games": hash(tuple(games))} if BEFORE else {game: FIRST for game in games}
     if path == "prefs/neue.json":
         return {"genesysCap": json.loads(held).get("genesysCap")}
     return {None: state(path, held)}
@@ -264,9 +267,10 @@ class Years:
 
     def lost(self, path, what):
         """Something that was written is not there. Where two devices wrote in one file and each had sent its own before it saw the
-        other's, both apps take the later file whole, a guide's book and marks apart: said, and counted by itself (R8.md)."""
+        other's, an app of before B900 was mended takes the later file whole, a guide's book and marks apart: said, and counted by
+        itself."""
         guide = path.endswith((".book.json", ".notes.json"))
-        if self.crossed and len(self.by.get(path, ())) > 1 and not guide:
+        if BEFORE and self.crossed and len(self.by.get(path, ())) > 1 and not guide:
             self.unseen.append(f"round {self.rounds}: {what}")
             return self.say("  UNSEEN " + what)
         return self.fault(what)
@@ -598,6 +602,7 @@ def main():
     p.add_argument("--minutes", type=float, default=60)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--late", action="store_true")
+    p.add_argument("--before", action="store_true", help="the Kotlin app of --classpath is one of before B900 was mended")
     args = p.parse_args()
     args.folder = os.path.realpath(args.folder)
     home = f"{args.folder}/a-year"
@@ -609,6 +614,8 @@ def main():
     every = args.devices.split(",")
     wrong = 0
     for letters in every:
+        global BEFORE
+        BEFORE = args.before and "k" in letters
         play = Years(args, home, letters, args.seed)
         try:
             play.play(time.monotonic() + args.minutes * 60 / len(every))
