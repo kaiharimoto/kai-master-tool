@@ -440,4 +440,15 @@ must: a lesson begun from a long chat reads that chat back too, and its review s
 reads a chat back only when a new one is begun or another is opened. Should: tests for the two guards on the connection, and for
 another deck opened being no cut.
 
-Expected: hunt/ai's line for *Go on* (B459), and hunt/pages' cure for B356.
+**Later the same night.** Yes to hunt/ai `53083027a` (B459) and `8730af7f7` (B465), both apps; r68a `bd7d3acc1` with `e98b49a71` (Kotlin)
+and `6bf0b406d` with `1f863e1e9` (Rust); hunt/pages `97c6c45c4` (B356), `761c53724` (B357), `4439a0ded` (B352) and `e30198dcf`.
+
+**r62-book's B808** (`86145a4cd`, `42a38f801`): the rule is right, and two musts are open in the playbook. An older app that writes the
+playbook drops the fields it does not know with no time moved, and that is now taken for an edit: no time moved should be no edit. And a
+check let go by a clock behind leaves the time as it was, so the proof comes back: the stamp must always move.
+
+**The fortnight** (`c9db3165f`): with syncs cut off midway, or one in between, its judge does not see a whole file lost (two files taken
+away after every cut, 0 wrong in 38 rounds). A check that every path ever held and never deleted is still there finds them; with it, seeds 1
+to 4 with cuts lost nothing in kk, rk and mid.
+
+Expected: r62-book's mends of B808 and of the fortnight's judge.
