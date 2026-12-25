@@ -259,3 +259,5 @@ The build grew by about 3 GB.
   is right to ask for all of it.
 
 The whole list went to r713, whose pages they are.
+
+No. 112 as it was built is `docs/rust/handoff/cover-between-turns.patch`; its first lines say what it applies to and what it leaves out.
