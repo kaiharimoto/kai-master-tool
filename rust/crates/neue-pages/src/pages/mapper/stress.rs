@@ -154,6 +154,16 @@ pub(super) fn show_line(app: &mut App) {
     }
 }
 
+/// Whether it is open so.
+pub(super) fn line_is_open(app: &App) -> bool {
+    app.dialog_is::<Line>()
+}
+
+/// It is beside the list again.
+pub(super) fn shut_line(app: &mut App) {
+    app.shut::<Line>();
+}
+
 /// A starter's line, over a phone's list.
 struct Line;
 

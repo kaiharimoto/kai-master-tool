@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. None free: ask the lead.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1105 to B1113.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -156,6 +156,5 @@
   watched match's lose all their presses upright, told to hunt/duel. A scan for cut words does not see one thing on another: B968 was by eye.
 - **`shootout`'s test of a finger's hands** failed since B957 made a group's name as tall as its letters: its test looked for a shorter one.
 - **By eye, upright**: every scene again on sheets, and then every press measured at 600, 800 and 1,280 dp by a throwaway test (what has no
-  width, what is off the edge): B956 and B969. Left, at 600 dp and 130 % only: the search in Settings has 3 dp where Ai's panel stands beside it, and
-  the builder's *Show card* has none.
+  width, what is off the edge): B956 and B969. B1104 is what was left of it at 600 dp.
   Training on the Mapper is a desk's, and is not counted.
