@@ -297,7 +297,7 @@ fn the_scope_is_kept_and_a_report_chosen_adds_its_questions() {
     assert!(desk.says("1 finding added for review") && desk.says("Count it again"), "{:?}", desk.said());
     desk.click("reviews:setup");
     desk.click("reviews:export");
-    let Some(Ask::KeepDocument { name, bytes }) = desk.hands.app.asked.pop() else { panic!("nothing to keep") };
+    let Some(Ask::KeepDocument { name, bytes, .. }) = desk.hands.app.asked.pop() else { panic!("nothing to keep") };
     assert_eq!(name, "Private guide review.csv");
     assert!(String::from_utf8(bytes).expect("words").contains("Count it again"));
 }

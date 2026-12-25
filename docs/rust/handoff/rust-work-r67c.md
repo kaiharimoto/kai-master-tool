@@ -218,3 +218,7 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   reference's sheet, a card, notes, ticks, a hand's answer, turning, Back. B895 to B898 are mended; B899 is kai's to choose.
   Then what a finger writes, with 300 dp of keyboard upright and 220 lying down: B842 to B844, mended.
   Not looked at: a real phone, a real keyboard, and Kotlin's window (its code was read, its parts are tested).
+- **The walk in Firefox and WebKit** (run 51769544029, before the mends): 6,865 things asked in each. Firefox gave one warning
+  129 times (B845, mended). WebKit gave 24 faults of one kind: it goes on listing the pulse of a cover's place-holder that is no
+  longer drawn. The walk now asks whether it is drawn. Both wait for the next run on a `claude/**` branch.
+- **B165 and B168**, mended in both apps. Android's note of the pictures missing is compiled and not run.

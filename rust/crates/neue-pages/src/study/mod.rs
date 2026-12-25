@@ -748,7 +748,7 @@ impl Studies {
             match came {
                 Came::Found((name, page)) => {
                     self.saving = Some(name.clone());
-                    app.asked.push(Ask::KeepDocument { name, bytes: page.into_bytes() });
+                    app.asked.push(Ask::KeepDocument { name, bytes: page.into_bytes(), missing: 0 });
                 }
                 Came::Died(why) => {
                     engine.show(|s| s.copy_said = Some(format!("The copy could not be written: {why}")));

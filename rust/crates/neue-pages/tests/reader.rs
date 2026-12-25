@@ -1100,7 +1100,7 @@ impl Reading {
     fn kept(&mut self, words: &str) -> (String, Vec<u8>) {
         self.click(&format!("tools:keep:{words}"));
         match self.made() {
-            Some(Ask::KeepDocument { name, bytes }) => (name, bytes),
+            Some(Ask::KeepDocument { name, bytes, .. }) => (name, bytes),
             other => panic!("{words}: {other:?}"),
         }
     }
@@ -1129,7 +1129,7 @@ fn a_guide_is_kept_as_a_print_a_page_and_a_file_made_away_from_the_window() {
         // Nothing is made on the window's own thread, and one file at a time.
         assert!(reading.hands.app.asked.is_empty(), "{words}");
         assert!(reading.off("tools:keep:PDF") && reading.off("tools:keep:JSON"), "{words}");
-        let Some(Ask::KeepDocument { name, bytes }) = reading.made() else { panic!("{words}") };
+        let Some(Ask::KeepDocument { name, bytes, .. }) = reading.made() else { panic!("{words}") };
         assert!(name.to_lowercase().ends_with(end) && bytes.len() > 1_000, "{name}, {}", bytes.len());
         assert!(!reading.off("tools:keep:PDF"), "{words}");
     }
@@ -1153,7 +1153,7 @@ fn a_file_half_made_as_the_reader_closes_is_never_offered() {
 fn a_campaign_s_own_chapter_stays_home() {
     let mut reading = Reading::desk();
     reading.click(page::TOOLS);
-    let words = ["PDF", "HTML", "JSON"];
+    let words = ["PDF", "Slide PDF", "HTML", "JSON"];
     let alone = words.map(|words| reading.kept(words).1);
     reading.rewrite(|book| {
         let mut own = book.chapters[0].clone();
@@ -1165,6 +1165,12 @@ fn a_campaign_s_own_chapter_stays_home() {
         assert!(bytes == alone, "{words} says something of it");
         assert!(!String::from_utf8_lossy(&bytes).contains("swarm-progress"), "{words}");
     }
+    // Nor is it in what a deck's profile is made from.
+    let profiled = neue_pages::present::service::book(&reading.hands.app, Some(&reading.deck)).expect("the guide");
+    assert!(
+        profiled.chapters.iter().any(|c| c.id == "start")
+            && !profiled.chapters.iter().any(|c| c.id == "swarm-progress")
+    );
 }
 
 /// The card a cover shows large is one of the guide's own, never of a campaign's chapter.
@@ -1245,7 +1251,8 @@ fn a_card_whose_picture_is_not_here_is_fetched_before_a_file_is_written() {
             }
         }
         reading.settle();
-        let Some(Ask::KeepDocument { bytes, .. }) = reading.made() else { panic!("no {words}") };
+        let Some(Ask::KeepDocument { bytes, missing, .. }) = reading.made() else { panic!("no {words}") };
+        assert_eq!(missing > 0, !comes, "{words}: {missing} without a picture");
         let mut without = Reading::desk();
         without.hands.app.faces = Faces::new();
         without.click(page::TOOLS);

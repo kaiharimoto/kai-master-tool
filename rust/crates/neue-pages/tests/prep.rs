@@ -1089,7 +1089,7 @@ fn the_decklist_is_copied_as_text_and_made_a_document() {
     window.click("prep:copy");
     window.click("prep:pdf");
     let asked = window.asked();
-    let [Ask::Copy { text, said }, Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::Copy { text, said }, Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert_eq!(
         (said.as_str(), name.as_str()),
         ("The decklist is on the clipboard", "Lantern Parade \u{b7} decklist.pdf")

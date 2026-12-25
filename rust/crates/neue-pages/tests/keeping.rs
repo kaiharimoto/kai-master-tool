@@ -217,7 +217,7 @@ fn one_is_handed_over_to_be_kept_elsewhere() {
     let mut window = desk();
     backups::export(&mut window.hands.app);
     let asked = window.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert_eq!(name, "2026-12-21 2255 Export.nmtbackup");
     let read = neue_store::backup::read(bytes).expect("a backup");
     assert_eq!((read.manifest.reason.as_str(), read.manifest.decks), ("Export", 1));

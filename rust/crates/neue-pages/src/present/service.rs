@@ -104,11 +104,13 @@ pub fn saved(app: &App, id: &str) -> Option<Source> {
     Some(Source::stored(&stored))
 }
 
-/// `book(id)`: a deck's guide, every part of it with an id.
+/// `book(id)`: a deck's guide, every part of it with an id. A profile is for other people, so what a campaign wrote for its
+/// owner alone is not in it.
 pub fn book(app: &App, id: Option<&str>) -> Option<GuideBook> {
     let id = id.filter(|id| !neue_core::kotlin::is_blank(id))?;
     let bytes = app.folder.as_ref()?.read(&format!("ai/{}", guide_book::path(id))).ok()?;
-    guide_book::read(Some(&String::from_utf8(bytes).ok()?)).map(|book| book.with_ids())
+    guide_book::read(Some(&String::from_utf8(bytes).ok()?))
+        .map(|book| neue_core::ai::swarm::swarm_book::shared(&book).with_ids())
 }
 
 /// Where each card's print may be found, the best first: files of the app's folder.
