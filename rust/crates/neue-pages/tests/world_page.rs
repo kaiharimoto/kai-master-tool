@@ -612,6 +612,39 @@ fn while_ai_types_the_editor_is_not_the_person_s_until_they_take_it() {
     assert!(refused.is_err(), "what they changed is not written over");
 }
 
+/// B948: what a window held of its own goes as it is put away, and all of them as the page is left.
+#[test]
+fn a_file_picked_and_half_a_line_go_with_their_windows_and_with_the_page() {
+    for closes in [true, false] {
+        let mut w = desk();
+        open(&mut w, &[BuiltInApp::Files, BuiltInApp::Terminal]);
+        let begins = |w: &mut Window| {
+            world(w, |x, _| x.desk.focus("files"));
+            w.click("world:file:engine.py");
+            assert_eq!(world(w, |x, _| x.picked.clone()).as_deref(), Some("engine.py"));
+            world(w, |x, _| x.desk.focus("terminal"));
+            w.click("world:field:prompt");
+            w.typed("half a line");
+            assert!(w.says("half a line"));
+        };
+        begins(&mut w);
+        if closes {
+            // One of the two leaves the other's as it is.
+            world(&mut w, |x, _| x.desk.close("files"));
+            assert_eq!(world(&mut w, |x, _| x.picked.clone()), None);
+            assert!(w.says("half a line"));
+            world(&mut w, |x, _| x.desk.close("terminal"));
+            open(&mut w, &[BuiltInApp::Files, BuiltInApp::Terminal]);
+        } else {
+            w.go(PageId::Builder);
+            w.go(PageId::World);
+        }
+        assert_eq!(world(&mut w, |x, _| x.picked.clone()), None, "closes {closes}");
+        assert!(!w.says("half a line"), "closes {closes}");
+        begins(&mut w);
+    }
+}
+
 #[test]
 fn a_line_typed_at_the_terminal_runs_and_is_brought_back() {
     let mut w = desk();
