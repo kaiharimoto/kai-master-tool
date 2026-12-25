@@ -8,8 +8,8 @@
 use std::rc::Rc;
 
 use crate::duel::action::{self, Place};
-use crate::duel::effects::card_script::{Area, Filter, FxTag, Pick, Proc, Rel};
-use crate::duel::effects::fx_engine::{self, Cards, Chooser, Decision, FxMove, FxPlay};
+use crate::duel::effects::card_script::{Area, Filter, FxTag, Pick, Proc, ProcKind, Rel};
+use crate::duel::effects::fx_engine::{self, Cards, Chooser, Decision, Done, FxMove, FxPlay};
 use crate::duel::effects::fx_state::FxTable;
 use crate::duel::effects::fx_walk;
 use crate::duel::effects::goldfish::deck::picks;
@@ -113,13 +113,21 @@ pub struct Line<'a> {
 #[derive(Debug, Clone, Copy)]
 struct Stop;
 
+/// A card a move brought to the field: how it was summoned, when it was, and the card whose effect brought it.
+#[derive(Clone, Copy)]
+struct Arrival {
+    card: i32,
+    kind: Option<ProcKind>,
+    by: Option<i32>,
+}
+
 /// A move made one way: the table after it, the effects activated inside it, and the cards that came to the field.
 struct Leaf {
     table: FxTable,
     key: Key,
     step: LineStep,
     inside: Vec<i32>,
-    arrived: Vec<i32>,
+    arrived: Vec<Arrival>,
     leaned: bool,
     spare: Vec<i32>,
 }
@@ -157,6 +165,24 @@ fn take_out(all: &mut Vec<i32>, x: i32) -> bool {
     let at = all.iter().position(|y| *y == x);
     if let Some(i) = at {
         all.remove(i);
+    }
+    at.is_some()
+}
+
+/// A card's arrival taken from these, for a step that says no kind of summon; for one that says Fusion or Ritual, the arrival
+/// summoned so, of the card or made by its effect: a card that only reached the field was not Summoned that way.
+fn spend(arrived: &mut Vec<Arrival>, card: i32, verb: Option<Verb>) -> bool {
+    let kind = match verb {
+        Some(Verb::Fusion) => Some(ProcKind::Fusion),
+        Some(Verb::Ritual) => Some(ProcKind::Ritual),
+        _ => None,
+    };
+    let at = arrived.iter().position(|a| match kind {
+        None => a.card == card,
+        Some(_) => a.kind == kind && (a.card == card || a.by == Some(card)),
+    });
+    if let Some(i) = at {
+        arrived.remove(i);
     }
     at.is_some()
 }
@@ -249,7 +275,11 @@ impl Follow<'_> {
                 continue;
             }
             let own = card_of(t, &m);
-            let fill = f < MOST_FILLERS && self.filler(t, &m, i);
+            // A card that Fusion or Ritual Summons is activated first, and its step is made as that resolves.
+            let begins = own == Some(steps[i].card)
+                && matches!(m, FxMove::Activate { .. })
+                && matches!(steps[i].verb, Some(Verb::Fusion | Verb::Ritual));
+            let fill = f < MOST_FILLERS && (begins || self.filler(t, &m, i));
             if !fill && own != Some(steps[i].card) {
                 continue;
             }
@@ -388,12 +418,12 @@ impl Follow<'_> {
             Some(Verb::Activate) => owns && matches!(m, FxMove::Activate { .. }),
         };
         let made = if own_move {
-            take_out(&mut arrived, step.card);
+            spend(&mut arrived, step.card, None);
             true
         } else {
             match step.verb {
-                None => take_out(&mut inside, step.card) || take_out(&mut arrived, step.card),
-                Some(Verb::Fusion | Verb::Ritual) => take_out(&mut arrived, step.card),
+                None => take_out(&mut inside, step.card) || spend(&mut arrived, step.card, None),
+                Some(Verb::Fusion | Verb::Ritual) => spend(&mut arrived, step.card, step.verb),
                 Some(Verb::Activate) => take_out(&mut inside, step.card),
                 Some(_) => false,
             }
@@ -401,9 +431,9 @@ impl Follow<'_> {
         if !made {
             return i;
         }
-        let more = |next: &StepRead, inside: &mut Vec<i32>, arrived: &mut Vec<i32>| match next.verb {
-            None => take_out(inside, next.card) || take_out(arrived, next.card),
-            Some(Verb::Fusion | Verb::Ritual) => take_out(arrived, next.card),
+        let more = |next: &StepRead, inside: &mut Vec<i32>, arrived: &mut Vec<Arrival>| match next.verb {
+            None => take_out(inside, next.card) || spend(arrived, next.card, None),
+            Some(Verb::Fusion | Verb::Ritual) => spend(arrived, next.card, next.verb),
             Some(Verb::Activate) => take_out(inside, next.card),
             Some(_) => false,
         };
@@ -419,7 +449,7 @@ impl Follow<'_> {
         let mut out: Vec<Leaf> = Vec::new();
         let mut keys: QuickSet<Key> = QuickSet::default();
         let mut stack: Vec<Vec<Vec<i32>>> = vec![Vec::new()];
-        let before = field(t);
+        let here = end_board::field(t, 0);
         while let Some(prefix) = stack.pop() {
             if self.spent >= of.budget || (of.cancelled)() {
                 return Err(Stop);
@@ -450,10 +480,7 @@ impl Follow<'_> {
             {
                 acts.remove(own);
             }
-            let mut arrived = field(&next);
-            for c in &before {
-                take_out(&mut arrived, *c);
-            }
+            let arrived = arrivals(t, &here, &next, &done);
             let mut spare: Vec<i32> = Vec::new();
             for a in &done.actions {
                 if let action::DuelAction::Move(mv) = a
@@ -495,8 +522,19 @@ fn procedure(t: &FxTable, m: &FxMove) -> Option<Verb> {
 }
 
 /// The cards on the first seat's field, canonical, a copy each.
-fn field(t: &FxTable) -> Vec<i32> {
-    end_board::field(t, 0).into_iter().filter_map(|u| t.code(u)).collect()
+/// The cards a move brought to the field: those there after it and not before.
+fn arrivals(t: &FxTable, here: &[i32], next: &FxTable, done: &Done) -> Vec<Arrival> {
+    // The one whose effect summoned a card, by the engine's tags, one an action.
+    let by = |uid: i32| {
+        let mut made = done.actions.iter().zip(&done.tags).rev();
+        let (_, tag) = made.find(|(a, _)| matches!(a, action::DuelAction::Move(m) if m.uid == uid))?;
+        if tag.part == FxTag::RESOLVE { next.code(tag.uid).or_else(|| t.code(tag.uid)) } else { None }
+    };
+    end_board::field(next, 0)
+        .into_iter()
+        .filter(|u| !here.contains(u))
+        .filter_map(|u| Some(Arrival { card: next.code(u)?, kind: next.fx.summoned.get(&u).copied(), by: by(u) }))
+        .collect()
 }
 
 /// The search's tape, noting an answer that spends a card dealt beside the needs where its kind was asked for.

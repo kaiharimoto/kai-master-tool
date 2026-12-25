@@ -131,6 +131,32 @@ class LineCheckTest {
         assertEquals(listOf(STONE), assertIs<LineCheck.Verdict.NotDecidable>(check(ends)).cards)
     }
 
+    /** "Fusion Summon" and "Ritual Summon" are steps only such a summon makes, of the card or by its effect. */
+    @Test
+    fun aFusionSummonIsMadeByOneAlone() {
+        val kit = GoldfishFixtures.kit(
+            GoldfishFixtures.trust(GoldfishFixtures.scripts + FxRef.book.cards.mapNotNull { FxRef.book.script(it) }.filter { it.card in setOf(FxRef.FUSION, FxRef.CHIMERA, FxRef.SCOUT, FxRef.LAMP) }),
+        )
+        val caller = listOf("Pond Caller")
+        for (kind in listOf("Fusion Summon", "Ritual Summon")) {
+            val activated = line(caller, listOf("Pond Caller" to kind), "Pond Sage on the field")
+            assertEquals(0, assertIs<LineCheck.Verdict.Stopped>(check(activated), kind).at)
+            val special = line(caller, listOf("Pond Caller" to "activate", "Pond Sage" to kind), "Pond Sage on the field")
+            assertEquals(1, assertIs<LineCheck.Verdict.Stopped>(check(special), kind).at)
+        }
+        val fuses = GoldfishDeck(
+            GoldfishFixtures.deck(FxRef.SCOUT to 3, FxRef.LAMP to 3, FxRef.FUSION to 3, STONE to 31), listOf(FxRef.CHIMERA), id = "fuses",
+        )
+        val needs = listOf("Example Fusion", "Example Scout", "Example Lamp")
+        val board = "Example Chimera on the field"
+        for (steps in listOf(
+            listOf("Example Fusion" to "Fusion Summon Example Chimera"),
+            listOf("Example Fusion" to "activate", "Example Chimera" to "Fusion Summon"), listOf("Example Fusion" to "activate", "Example Chimera" to "comes out"),
+        )) assertIs<LineCheck.Verdict.Verified>(check(line(needs, steps, board), fuses, kit), "$steps")
+        val ritual = line(needs, listOf("Example Fusion" to "activate", "Example Chimera" to "Ritual Summon"), board)
+        assertEquals(1, assertIs<LineCheck.Verdict.Stopped>(check(ritual, fuses, kit)).at)
+    }
+
     @Test
     fun anUnreadClauseOrAnUnmetBoardSetsNoCheckAndTakesAnOldOneAway() {
         val unread = check(netCaller.copy(endBoard = "Pond Sage on the field; 2 negates"))

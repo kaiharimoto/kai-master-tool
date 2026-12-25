@@ -101,7 +101,7 @@ data class DuelRecord(
  */
 object DuelSetup {
     fun initial(h: DuelHeader): DuelState {
-        h.start?.let { return it }
+        h.start?.takeIf(::sound)?.let { return it }
         val cards = mutableMapOf<Int, CardInst>()
         val seats = (0..1).map { s ->
             val setup = h.seats.getOrNull(s) ?: SeatSetup()
@@ -112,6 +112,27 @@ object DuelSetup {
         }
         return DuelState(cards = cards, seats = seats, active = h.first, solo = h.solo, opening = if (h.openingRoll && !h.solo) Opening() else null)
     }
+
+    /**
+     * Whether the rules could have made [s], a table read from a file: two seats with their zones, every card its own number's
+     * and a seat's, in one place at most, no material with materials of its own. A duel does not begin from any other: its
+     * moves would throw where the rules only refuse.
+     */
+    fun sound(s: DuelState): Boolean {
+        if (s.seats.size != 2 || s.emz.size != 2 || s.active !in 0..1 || s.nextUid > ROOM || s.lastLock > ROOM) return false
+        if (s.seats.any { it.monsters.size != DuelState.ZONES || it.spells.size != DuelState.ZONES } || s.locks.any { it.id > ROOM }) return false
+        if (s.cards.any { (uid, c) -> c.uid != uid || c.owner !in 0..1 || c.controller !in 0..1 }) return false
+        val placed = HashSet<Int>()
+        fun stands(uid: Int?): Boolean = uid == null || (uid in s.cards && placed.add(uid))
+        return s.emz.all(::stands) &&
+            s.seats.all { seat ->
+                seat.monsters.all(::stands) && seat.spells.all(::stands) && stands(seat.field) && PileKind.entries.all { seat.pile(it).all(::stands) }
+            } &&
+            s.cards.values.all { host -> host.under.all { stands(it) && s.cards.getValue(it).under.isEmpty() } }
+    }
+
+    /** Numbers a starting table may have come to: well past [DuelIds.LAST], and a duel's worth short of the largest there is. */
+    private const val ROOM = 2_000_000_000
 
     fun opening(h: DuelHeader): List<DuelAction> = (0..1).flatMap { s ->
         val setup = h.seats.getOrNull(s) ?: return@flatMap emptyList()

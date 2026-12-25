@@ -636,6 +636,12 @@ internal object ParityDuel {
         add(one("a token on a seat's zone the table has not", p, DuelAction.Token(0, Place.Zone(5, ZoneKind.MONSTER, 1))))
         add(one("a token on a seat's EMZ the table has not", p, DuelAction.Token(0, Place.Zone(5, ZoneKind.EMZ, 1))))
         add(one("a token at the last uid", Start.of(DuelState(nextUid = Int.MAX_VALUE)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 0)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1))))
+        for (seat in listOf(-1, 2)) for (kind in listOf(ZoneKind.MONSTER, ZoneKind.SPELL, ZoneKind.EMZ)) add(one("a token on seat $seat's $kind", p, DuelAction.Token(0, Place.Zone(seat, kind, 1))))
+        // Numbers a file may write, and past them.
+        for (uid in listOf(-5, 1_000_000_000, 1_000_000_001, Int.MAX_VALUE - 1, Int.MAX_VALUE)) add(one("a token numbered $uid", p, DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = uid), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 2)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 3))))
+        for (id in listOf(-5, 1_000_000_000, 1_000_000_001, Int.MAX_VALUE - 1, Int.MAX_VALUE)) add(one("a lock numbered $id", p, DuelAction.Lock(0, "x", id = id), DuelAction.Lock(0, "y"), DuelAction.Lock(0, "z")))
+        add(one("a lock past the last a file writes, the next one", Start.of(DuelState(lastLock = 1_000_000_004)), DuelAction.Lock(0, "x", id = 1_000_000_006), DuelAction.Lock(0, "x", id = 1_000_000_005)))
+        add(one("a token past the last a file writes, the next one", Start.of(DuelState(nextUid = 1_000_000_004)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 0), uid = 1_000_000_005), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 0), uid = 1_000_000_004)))
         add(one("a token leaves for the GY", t, DuelAction.Move(100_000, Place.Pile(0, PileKind.GY))))
         add(one("a token leaves for the void", t, DuelAction.Move(100_000, Place.Void)))
         add(one("a card to the void", t, DuelAction.Move(1, Place.Void)))

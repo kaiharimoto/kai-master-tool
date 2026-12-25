@@ -120,6 +120,11 @@ internal object ParityDuelMatch {
             // Each on the table the one before left; one the physics refuses ends the reading.
             listOf(DuelAction.Move(u(seat, 5), Place.Pile(seat, PileKind.HAND)), DuelAction.Draw(seat)), listOf(DuelAction.Move(99, gy), DuelAction.Draw(seat)), listOf(DuelAction.Phase(DuelPhase.BATTLE), DuelAction.Lp(o, -500)), listOf(DuelAction.ChainResolve, DuelAction.Draw(seat)),
             listOf(DuelAction.ChainAdd(seat, null, "mine"), DuelAction.EndTurn), emptyList(),
+        ) + (0..23).map { listOf(DuelAction.Attack(seat, u(seat, 5), u(o, 5)), DuelAction.Move(u(o, it), Place.Pile(o, PileKind.GY))) } + listOf(
+            // What a battle destroys: the monster an attack met, or one that attacked, and only to a graveyard.
+            listOf(DuelAction.Attack(seat, u(seat, 5), u(o, 5)), DuelAction.Move(u(o, 5), Place.Pile(o, PileKind.BANISHED))), listOf(DuelAction.Attack(seat, u(seat, 5), u(o, 5)), DuelAction.Move(u(o, 5), Place.Pile(o, PileKind.HAND))),
+            listOf(DuelAction.Attack(seat, u(seat, 5), null), DuelAction.Move(u(o, 5), Place.Pile(o, PileKind.GY))), listOf(DuelAction.Move(u(o, 5), Place.Pile(o, PileKind.GY)), DuelAction.Attack(seat, u(seat, 5), null)),
+            listOf(DuelAction.Attack(seat, u(seat, 5), u(o, 5)), DuelAction.Phase(DuelPhase.MAIN2), DuelAction.Move(u(o, 5), Place.Pile(o, PileKind.GY))), listOf(DuelAction.Attack(seat, u(seat, 5), u(o, 5)), DuelAction.Move(u(o, 5), Place.Pile(o, PileKind.HAND)), DuelAction.Move(u(o, 5), Place.Pile(o, PileKind.GY))),
         )
     }
 
@@ -127,6 +132,9 @@ internal object ParityDuelMatch {
         T.main, T.battle, T.crowd, T.chain, T.workedChain,
         T.crowd.plus("South's own link in the Battle Phase", DuelAction.ChainAdd(0, T.uid(0, 5)), DuelAction.ChainAdd(1, T.uid(1, 5))),
         T.crowd.plus("a monster taken", DuelAction.Move(T.uid(1, 5), T.zone(0, ZoneKind.MONSTER, 4))),
+        T.crowd.plus("an attack made", DuelAction.Attack(0, T.uid(0, 5), T.uid(1, 5))),
+        T.crowd.plus("the monster attacked put among the Spells", DuelAction.Attack(0, T.uid(0, 5), T.uid(1, 5)), DuelAction.Move(T.uid(1, 5), T.zone(1, ZoneKind.SPELL, 4))),
+        T.crowd.plus("an attacker taken", DuelAction.Attack(0, T.uid(0, 5), T.uid(1, 5)), DuelAction.Move(T.uid(0, 5), T.zone(1, ZoneKind.MONSTER, 3))),
         T.crowd.plus("South's turn, in the Battle Phase", DuelAction.EndTurn, DuelAction.Phase(DuelPhase.BATTLE)),
     )
 

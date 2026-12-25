@@ -1425,7 +1425,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "Some(Verb::Fusion | Verb::Ritual) => take_out(&mut arrived, step.card),",
+        from: "Some(Verb::Fusion | Verb::Ritual) => spend(&mut arrived, step.card, step.verb),",
         to: "Some(Verb::Fusion | Verb::Ritual) => false,",
         what: "a Fusion Summon no move makes",
     },
@@ -1460,14 +1460,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "            take_out(&mut arrived, step.card);\n            true",
+        from: "            spend(&mut arrived, step.card, None);\n            true",
         to: "            true",
         what: "a card's own arriving the next step",
     },
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "None => take_out(&mut inside, step.card) || take_out(&mut arrived, step.card),",
+        from: "None => take_out(&mut inside, step.card) || spend(&mut arrived, step.card, None),",
         to: "None => take_out(&mut inside, step.card),",
         what: "a card's arriving no step",
     },
@@ -1475,7 +1475,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "line-follow",
         file: FOLLOW,
         from: "Some(Verb::Activate) => take_out(&mut inside, step.card),",
-        to: "Some(Verb::Activate) => take_out(&mut arrived, step.card),",
+        to: "Some(Verb::Activate) => spend(&mut arrived, step.card, None),",
         what: "a card's arriving its effect",
     },
     Mutant {
@@ -1488,7 +1488,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "            for c in &before {\n                take_out(&mut arrived, *c);\n            }\n",
+        from: "        .filter(|u| !here.contains(u))\n",
         to: "",
         what: "every card on the field come now",
     },
@@ -1708,5 +1708,33 @@ pub const MUTANTS: &[Mutant] = &[
         from: "let s = seed.wrapping_add(i64::from(n));",
         to: "let s = seed;",
         what: "every hand the same",
+    },
+    Mutant {
+        lane: "line-follow",
+        file: FOLLOW,
+        from: "a.kind == kind && (a.card == card || a.by == Some(card))",
+        to: "a.card == card || a.by == Some(card)",
+        what: "a card that only came Fusion Summoned",
+    },
+    Mutant {
+        lane: "line-follow",
+        file: FOLLOW,
+        from: "(a.card == card || a.by == Some(card))",
+        to: "a.card == card",
+        what: "a Fusion Summon by a card not its own",
+    },
+    Mutant {
+        lane: "line-follow",
+        file: FOLLOW,
+        from: "(begins || self.filler(t, &m, i))",
+        to: "self.filler(t, &m, i)",
+        what: "a card that Fusion Summons never activated for it",
+    },
+    Mutant {
+        lane: "line-follow",
+        file: FOLLOW,
+        from: "Some(Verb::Ritual) => Some(ProcKind::Ritual)",
+        to: "Some(Verb::Ritual) => Some(ProcKind::Fusion)",
+        what: "a Ritual Summon a Fusion Summon",
     },
 ];
