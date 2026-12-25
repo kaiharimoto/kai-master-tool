@@ -2,15 +2,21 @@ package com.kaiharimoto.neue
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.UiPreferences
 import com.kaiharimoto.mastertool.core.prefs.WindowBounds
+import com.kaiharimoto.mastertool.core.prep.DrillStat
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.prep.PrepEvent
+import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
+import com.kaiharimoto.neue.prep.Prep
 import com.kaiharimoto.neue.web.Webs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +35,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
@@ -62,7 +69,10 @@ class BeforeTheyAreReadTest {
 
     private val kept = NeuePreferences.DEFAULT.copy(scale = 1.25f, deckZoom = 0.8f)
 
+    private val every = KeepTrying.readEveryMs
+
     @AfterTest fun ends() {
+        KeepTrying.readEveryMs = every
         scope.cancel()
         window.close()
     }
@@ -166,5 +176,69 @@ class BeforeTheyAreReadTest {
         until("written") { h.deps.preferencesRepository.loadWebs().webs.size == 2 }
         assertEquals(setOf("Made up", "Made early"), h.deps.preferencesRepository.loadWebs().webs.map { it.name }.toSet())
         assertEquals(2, webs.library.webs.size)
+    }
+
+    private fun game(id: String, at: Long) = TestGame(id, at, null, "Example", "Example", TestGame.FIRST, result = TestGame.WIN)
+
+    /** The holders, and the disk under them: [fails] lets every read of a stored document fail, as of a drive that is away a moment. */
+    private fun kept(): Pair<NeueHolders, JdbcSqliteDriver> {
+        KeepTrying.readEveryMs = 30
+        lateinit var driver: JdbcSqliteDriver
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), opened = { driver = it }, fill = { _, preferences ->
+            preferences.savePrep(
+                PrepDoc(
+                    events = listOf(PrepEvent("e1", "Made up regional", "2027-01-09")), active = "e1",
+                    games = listOf(game("g1", 1)), drills = mapOf("one" to DrillStat()),
+                ),
+            )
+            preferences.saveWebs(WebLibrary(listOf(DeckWeb("one", "Made up"))))
+        })
+        return h to driver
+    }
+
+    private fun JdbcSqliteDriver.fails(yes: Boolean) =
+        execute(null, if (yes) "ALTER TABLE preferenceEntity RENAME TO away" else "ALTER TABLE away RENAME TO preferenceEntity", 0)
+
+    /** B502. Prep stood empty after such a read, and the next game logged was written over every one there was. */
+    @Test
+    fun aFirstReadThatFailsIsMadeAgainAndNothingIsWrittenOverWhatItHolds() = runBlocking {
+        val (h, disk) = kept()
+        val prep = Prep(h.deps, scope)
+        val webs = Webs(h.deps, scope)
+        disk.fails(true)
+        withContext(window) {
+            prep.load()
+            webs.load()
+            prep.log(game("g2", 2))
+            prep.putEvent(PrepEvent("e2", "Made early", "2027-01-16"), typing = true)
+            webs.create("Made early")
+        }
+        delay(300)
+        assertFalse(prep.loaded || webs.loaded, "an empty one is not taken for what is there")
+        disk.fails(false)
+        until("read") { prep.loaded && webs.loaded }
+        val repository = h.deps.preferencesRepository
+        until("written") { repository.loadPrep().games.size == 2 && repository.loadWebs().webs.size == 2 }
+        val now = repository.loadPrep()
+        assertEquals(setOf("g1", "g2"), now.games.map { it.id }.toSet())
+        assertEquals(setOf("e1", "e2"), now.events.map { it.id }.toSet())
+        assertEquals("e2", now.active, "what was chosen last")
+        assertEquals(setOf("one"), now.drills.keys)
+        assertEquals(now, prep.doc)
+    }
+
+    @Test
+    fun aReadThatFailsAndNothingChangedLeavesPrepAsItWas() = runBlocking {
+        val (h, disk) = kept()
+        val was = h.deps.preferencesRepository.loadPrep()
+        val prep = Prep(h.deps, scope)
+        disk.fails(true)
+        withContext(window) { prep.load() }
+        delay(100)
+        disk.fails(false)
+        until("read") { prep.loaded }
+        assertEquals(was, prep.doc)
+        assertNull(withContext(window) { prep.flush() }, "nothing is owed")
+        assertEquals(was, h.deps.preferencesRepository.loadPrep())
     }
 }
