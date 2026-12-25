@@ -546,6 +546,26 @@ def resized(w):
     w.shown("Builder", "frame")
 
 
+def narrow(w):
+    """In a window too narrow for the pool beside the deck, its search brings it out over the deck, and Esc puts it away (B575)."""
+    before, window = w.cards(), w.window()
+    was = w.place_of()
+    run("xdotool", "windowsize", "--sync", window, "1024", "740")
+    w.gone("Search [0-9,]+ cards", "entry")
+    w.key("slash")
+    w.type("bobbin")
+    w.shown("Made-up Bobbin(,.*)?", "list item")
+    w.picture("narrow")
+    w.key("Down", "Return")
+    w.holds(before + 1)
+    w.key("Escape")
+    w.gone("Search [0-9,]+ cards", "entry")
+    w.key("ctrl+z")
+    w.holds(before)
+    run("xdotool", "windowsize", "--sync", window, *was[2:])
+    w.key("slash", "ctrl+a", "BackSpace", "Escape")
+
+
 def closed_and_opened(w):
     """Closed by the window manager and started again: the deck, and the window where it stood."""
     run("xdotool", "windowmove", "--sync", w.window(), 111, 88)
@@ -617,6 +637,7 @@ STEPS = [
     a_duel,
     settings,
     resized,
+    narrow,
     closed_and_opened,
     input_method,
 ]

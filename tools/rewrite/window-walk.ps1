@@ -122,6 +122,20 @@ function Get-Shown([string] $name, [string] $kind = '', [double] $seconds = 12) 
     Wait-For "$kind called '$name'" { Find-Thing $name $kind } $seconds
 }
 
+# A card of the pool, and not its namesake in the deck. In a narrow window the pool is folded away, and is brought out over
+# the deck as a person does; an Escape puts it away again.
+function Get-Pooled([string] $name) {
+    if (-not (Find-Thing 'Search [\d,]+ cards' 'Edit')) { Press-Thing (Get-Shown 'Show cards' 'Button') }
+    $up = [Windows.Automation.TreeWalker]::ControlViewWalker
+    Wait-For "a card of the pool called '$name'" {
+        Get-Things | Where-Object {
+            $said = $_.Current
+            $said.Name -match "^(?:$name)(,.*)?$" -and $said.ControlType.ProgrammaticName -eq 'ControlType.ListItem' -and
+                $said.BoundingRectangle.Width -gt 0 -and $up.GetParent($_).Current.Name -notmatch '^(Main|Extra|Side) deck'
+        } | Select-Object -First 1
+    }
+}
+
 function Get-Middle($thing) {
     $r = $thing.Current.BoundingRectangle
     , @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
@@ -338,21 +352,26 @@ $steps = [ordered]@{
         Press-Key 'ctrl+n'
         if ($asked = Find-Thing "(Don't save|New deck|Leave it|Discard.*)" 'Button') { Press-Thing $asked }
         Assert-Cards 0
-        foreach ($name in 'Abacus', 'Anchor', 'Anchor', 'Awning') { Press-Thing (Get-Shown "Made-up $name(,.*)?" 'ListItem') -Right }
+        foreach ($name in 'Abacus', 'Anchor', 'Anchor', 'Awning') { Press-Thing (Get-Pooled "Made-up $name") -Right }
         Assert-Cards 4
+        Press-Key 'escape'
     }
     'by-keys'      = {
         Press-Key 'slash'
         Type-Words 'bobbin'
+        [void](Get-Pooled 'Made-up Bobbin')
         [void](Wait-For 'the others gone' { -not (Find-Thing 'Made-up Chisel(,.*)?' 'ListItem') })
         Press-Key 'down', 'enter', 'enter'
         Assert-Cards 6
         Press-Key 'ctrl+a', 'back', 'escape'
     }
     'dragged'      = {
-        $card = Get-Middle (Get-Shown 'Made-up Chisel(,.*)?' 'ListItem')
-        Drag-Hand $card (Get-Middle (Get-Shown 'Main deck, \d+ cards?'))
+        $card = Get-Middle (Get-Pooled 'Made-up Chisel')
+        # The deck's right end: a pool out over the deck covers its middle.
+        $deck = (Get-Shown 'Main deck, \d+ cards?').Current.BoundingRectangle
+        Drag-Hand $card @([int]($deck.Right - 40), [int]($deck.Y + $deck.Height / 2))
         Assert-Cards 7
+        Press-Key 'escape'
     }
     'undone'       = {
         Press-Key 'ctrl+z'
@@ -406,9 +425,9 @@ $steps = [ordered]@{
         [void](Wait-For 'one backup more' { (& $kept).Count -gt $before } 60)
         [void](Get-Shown 'Back up now')
         Press-Key 'ctrl+1'
-        Press-Thing (Get-Shown 'Made-up Abacus(,.*)?' 'ListItem') -Right
+        Press-Thing (Get-Pooled 'Made-up Abacus') -Right
         Assert-Cards 8
-        Press-Key 'ctrl+s'
+        Press-Key 'escape', 'ctrl+s'
         [void](Wait-For 'it saved' { Find-Thing 'Saved' 'Button' })
         Press-Key 'ctrl+comma'
         Press-Thing (Get-Shown 'Backups')
