@@ -255,4 +255,5 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
 - **Not seen here**: the browser page's half of B860 (`GuestApp.kt`) is not compiled on this machine, whose packages have none for the browser. CI's
   `web` job compiles it. What decides is `SeatAway`, tested in `:core`.
 - **B117** is left: it changes the sync files of the release under way, and wants a fortnight run after.
-- Two wrong ports of `guide-ink` (what a clip holds when it moves) have been caught by nothing since `5565cba90`: the lane reads another way now.
+- Two wrong ports of `guide-ink` (what a clip holds when it moves) are let through by it, with this work or without: no
+  case here touches a clip. By reading, not run: `5565cba90` gave the painters a way past the code they spoil.
