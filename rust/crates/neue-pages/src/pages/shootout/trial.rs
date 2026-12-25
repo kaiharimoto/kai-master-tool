@@ -11,7 +11,7 @@ use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::RATE;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::ActionStyle;
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
 use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
@@ -67,7 +67,7 @@ impl Sheet<'_> {
             let judging = format!("{} is judging a hand of a kind it has earned", self.name);
             return self.working(if s.teach.routing { &judging } else { "Choosing a hand" });
         };
-        let mut above = self.situation(words::situation(stratum), &self.progress());
+        let mut above = self.situation(words::situation(stratum), &self.progress(), room);
         above.extend(self.teach_banner());
         if s.lasted >= SESSION_MS {
             above.push(self.long_enough(false));
@@ -150,9 +150,13 @@ impl Sheet<'_> {
     }
 
     /// The situation, and how far the session has come.
-    pub fn situation(&self, situation: &str, progress: &str) -> Vec<Node> {
+    pub fn situation(&self, situation: &str, progress: &str, room: Room) -> Vec<Node> {
         let title = self.title(situation, 2).weighted(1.0, true);
-        if self.phone {
+        let free = Constraints::up_to(INFINITY, INFINITY);
+        let long = [self.title(situation, 1), self.lines(progress, true, 1)];
+        let long: i32 = long.iter().map(|node| measure(node, free).bounds.width).sum();
+        // The question is read before how far the session has come: it is never what gives way.
+        if self.phone || long + self.px(16.0) > room.width - 2 * self.px(32.0) {
             let row = Node::row(self.px(16.0), Bias::END, vec![title]).with(Modifier::FillMaxWidth);
             return vec![row, self.lines(progress, true, 2)];
         }
