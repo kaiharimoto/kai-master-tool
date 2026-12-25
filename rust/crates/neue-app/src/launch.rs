@@ -446,7 +446,7 @@ impl Launch for Launches {
             let script = mac_install::script(&new, self.bundle()?, pid, &out, Some(&check), Some(&quit));
             return self.hand_over("neue-update.sh", script.as_bytes());
         }
-        let script = unattended::windows(&unattended::WindowsUpdate {
+        let script = unattended::windows_owing(&unattended::WindowsUpdate {
             new_msi: &new,
             kept_msi: Some(&kept),
             exe: self.installed()?,
