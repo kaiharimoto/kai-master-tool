@@ -98,7 +98,7 @@ pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
         return Ok(());
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    match Connection::open_with_flags(path, flags).and_then(|library| schema::version(&library)) {
+    match Connection::open_with_flags(&path, flags).and_then(|library| schema::version(&library)) {
         Ok(version) if version > schema::VERSION => Err(OpenError::Newer { version }),
         Ok(_) => Ok(()),
         // Read only, SQLite will not settle what was cut off (`SQLITE_READONLY_ROLLBACK` and its like).
@@ -106,6 +106,8 @@ pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
             Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::ReadOnly) => Ok(()),
             // Said by what comes next, which knows how much is needed: the copy of a first start, or the opening itself.
             _ if crate::no_room(&why) => Ok(()),
+            // The same where not even a new file can be made: it is the log's index that would not open, and the library does.
+            Some(ErrorCode::CannotOpen) if path.is_file() && std::fs::File::open(&path).is_ok() => Ok(()),
             _ => Err(why.into()),
         },
     }
