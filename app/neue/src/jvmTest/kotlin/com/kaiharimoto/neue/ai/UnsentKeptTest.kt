@@ -83,4 +83,14 @@ class UnsentKeptTest {
         open().apply { ai.draft = "Good luck" }.keepAll()
         assertEquals("[1, 2", file.readText())
     }
+
+    /** A plan's command-line app empties `ai/run/` of what the old ones left as it first starts in a launch. */
+    @Test
+    fun aPlansAppStartingLeavesItThere() {
+        open().apply { ai.open("unsent-lamps"); ai.draft = "Half a question" }.keepAll()
+        val second = open()
+        CliRun.prepare(files.root.absoluteFile.parentFile)
+        second.keepAll()
+        assertEquals("Half a question", open().ai.apply { open("unsent-lamps") }.draft)
+    }
 }
