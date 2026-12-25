@@ -56,7 +56,7 @@ pub(super) fn known_as<T>(app: &App, path: &str, parse: impl Fn(Option<&str>) ->
 /// `UnreadableFile(path, again = false)`, in words: for one that was read, and says nothing this version knows.
 pub(crate) fn unknown(path: &str) -> String {
     format!(
-        "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup, or take it out of its folder to begin again."
+        "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
     )
 }
 
