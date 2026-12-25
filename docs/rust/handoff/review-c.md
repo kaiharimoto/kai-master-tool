@@ -62,7 +62,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`release-prep/security`'s Rust half** at `65e82cf1b`, as one difference from `b44d8b3ed`: read, mended, yes. Its later `bbb185b0e`,
   `9b8d41082` (a whole lane takes 1.2 s at most here, where one question may take 20) and the join with `bb350779e`: yes, at `bc348e9e2`.
 - **`improve/a`'s `0f598be35` with `17da28981`, and `453721d72` with `23fb8d5a6`** (a conversation that is deleted): read, mended, yes.
-- **Next**: `hunt/duel`'s `e54e09f79` and `bec204774` (a hidden card's name): right where they reach, with three small mends asked for in
-  both apps, to be read when they come.
+- **`hunt/duel`'s `e54e09f79` and `bec204774`** (a hidden card's name), mended in `92eeb7886` and `95aabd239`: yes.
+- **`rust-work/r67c` at `1ddd82be8`**: its Rust side reads sound, and `tools/guide/walk.js` passes in Chromium here (7000 things asked, 18 of
+  18 spoilt pages noticed). It was joined before this was told. The walk does not notice, tried one by one: words cut or past the edge in
+  what is held in its place while the page scrolls; `[[…]]` in a label only a screen reader says; a name cut short whose title is another;
+  and a home whose way into the contents is hidden, since the contents are then not asked at all.
+- **Next**: `release-prep/security`'s mend of `217170099`, then `rust-work/r713` once its two musts are pushed, then the lead's next push as
+  one difference from `bb350779e`.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
