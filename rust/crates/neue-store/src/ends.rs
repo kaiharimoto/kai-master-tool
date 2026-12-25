@@ -481,13 +481,15 @@ fn a_list_of_sums_leads_nowhere_else() {
     fs::write(dir.path().join("x"), b"made up").expect("written");
     let sum = neue_core::sync::sha256::hex(b"made up");
     let absolute = dir.path().join("x").display().to_string();
-    let out = ["../x", "ai/../../x", &absolute];
+    // The last is a device in every folder of Windows, and nothing at all elsewhere.
+    let out = ["../x", "ai/../../x", &absolute, "c:x", "ai/nul"];
     let lines = out.map(|name| format!("{sum}  files/{name}\n")).concat();
     fs::write(&sums, format!("{was}{lines}")).expect("written");
     let before = data(folder);
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     assert!(data(folder) == before && !sums.with_file_name("x").exists());
-    assert!(out.iter().all(|name| !super::inside(name)) && super::inside("ai/decks/d1.md"));
+    assert!(root.read(super::UNSETTLED).is_err(), "they are passed by, and the rest is done with");
+    assert_eq!(fs::read(sums.with_file_name("files").join("ai/decks/d1.md")).expect("again"), b"- a made-up note\n");
 
     let other = tempfile::tempdir().expect("a folder");
     let folder = &other.path().join("data");

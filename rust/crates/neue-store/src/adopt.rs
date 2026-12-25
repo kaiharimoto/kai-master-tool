@@ -20,7 +20,7 @@ use neue_core::ai::swarm::campaign_log;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
-use neue_profile::names_settled;
+use neue_profile::{DataRoot, names_settled};
 use rusqlite::Connection;
 
 use crate::check::{DATABASE, Snapshot};
@@ -593,7 +593,7 @@ fn list_unsettled(folder: &Path, places: &[(String, usize)]) -> Result<(), Stops
 /// # Errors
 ///
 /// [`Stops::Asked`] alone.
-pub(crate) fn mend(folder: &Path, asked: bool, watch: &Watch) -> Result<(), Stops> {
+pub(crate) fn mend(root: &DataRoot, folder: &Path, asked: bool, watch: &Watch) -> Result<(), Stops> {
     let places = unsettled(folder);
     if places.is_empty() {
         return Ok(());
@@ -604,7 +604,7 @@ pub(crate) fn mend(folder: &Path, asked: bool, watch: &Watch) -> Result<(), Stop
     let until = (!asked).then(|| (begun + watch.looks(WAITS * 2 / 3), begun + watch.waits(WAITS)));
     let mut left = Vec::new();
     for (place, done) in places {
-        match mended(folder, &folder.join(&place), done, until, watch) {
+        match mended(root, folder, &place, done, until, watch) {
             Ok(None) => {}
             Ok(Some(done)) => left.push((place, done)),
             Err(Stops::Asked) => return Err(Stops::Asked),
@@ -621,20 +621,17 @@ pub(crate) fn mend(folder: &Path, asked: bool, watch: &Watch) -> Result<(), Stop
     Ok(())
 }
 
-/// Whether `name`, a line of [`SUMS`], leads to a file inside the folder it is asked of and nowhere else.
-fn inside(name: &str) -> bool {
-    Path::new(name).components().all(|part| matches!(part, std::path::Component::Normal(_)))
-}
-
-/// [`mend`] of the copy at `kept`, of which `done` files are done with: how many are now, and none once all are. `until` when it
+/// [`mend`] of the copy at `place`, of which `done` files are done with: how many are now, and none once all are. `until` when it
 /// looks at files, and until when it waits for them.
 fn mended(
+    root: &DataRoot,
     folder: &Path,
-    kept: &Path,
+    place: &str,
     done: usize,
     until: Option<(Instant, Instant)>,
     watch: &Watch,
 ) -> Result<Option<usize>, Stops> {
+    let kept = &folder.join(place);
     let sums = match fs::read_to_string(kept.join(SUMS)) {
         Ok(sums) => sums,
         // One that never came to its name, or that somebody deleted since.
@@ -646,7 +643,6 @@ fn mended(
         .lines()
         .filter_map(|line| line.split_once("  "))
         .filter_map(|(sum, name)| Some((sum, name.strip_prefix(FILES)?.strip_prefix('/')?)))
-        .filter(|(_, name)| inside(name))
         .collect();
     let rest = files.get(done..).unwrap_or_default();
     watch.counted(rest.len());
@@ -657,7 +653,11 @@ fn mended(
             break;
         }
         watch.goes_on()?;
-        let (from, to) = (folder.join(name), kept.join(FILES).join(name));
+        looked += 1;
+        watch.copied();
+        // By the data folder's own wall: no way out of it, no drive, no name Windows gives to a device, no link that leads elsewhere.
+        let paths = (root.file_path(name), root.file_path(&format!("{place}/{FILES}/{name}")));
+        let (Ok(from), Ok(to)) = paths else { continue };
         if !is(&to, sum) && is(&from, sum) {
             let new = folder.join(MENDING);
             let said = |error: io::Error| refused(folder, &to, &error);
@@ -671,8 +671,6 @@ fn mended(
         if to.is_file() {
             there.push(to);
         }
-        looked += 1;
-        watch.copied();
     }
     let all: Vec<&Path> = there.iter().map(PathBuf::as_path).collect();
     let whole = match until {
