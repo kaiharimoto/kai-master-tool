@@ -99,6 +99,13 @@ object CliCarry {
         return "<earlier_conversation>\nWhat was said before this message, carried over from an earlier session:\n\n" +
             kept.joinToString("\n\n") + "\n</earlier_conversation>\n\n" + message
     }
+
+    /**
+     * What the person said before the last message with no word of Ai's after it (B470): a run stopped, or ended, before the
+     * program had taken it. Its own conversation may not hold it, so it goes with the next message.
+     */
+    fun unheard(history: List<ChatTurn>): List<ChatTurn> =
+        history.takeLastWhile { it.role != Role.ASSISTANT }.filter { !it.isToolResults }.dropLast(1)
 }
 
 object ClaudeCli {
@@ -225,6 +232,12 @@ class ClaudeStream {
     /** The usage so far: a message taken after a `result` starts another turn with a `result` of its own (2026-12). */
     private var spent: Usage? = null
 
+    /** What it used, where it ended in an error: its result says so all the same (B468). */
+    val used: Usage? get() = spent?.takeIf { result is BackendEvent.Failed }
+
+    /** The plan said no more for now (`rate_limit_event`, `rejected`): its own word, never the model's. */
+    private var limited = false
+
     val finished: BackendEvent? get() = result
 
     /**
@@ -261,6 +274,7 @@ class ClaudeStream {
                     out += BackendEvent.Status("The app's tools did not connect to Claude Code ($status). The assistant can talk but not act.")
                 }
             }
+            "rate_limit_event" -> limited = (o["rate_limit_info"] as? JsonObject)?.str("status") == "rejected"
             "stream_event" -> {
                 begun = true
                 val event = o["event"] as? JsonObject
@@ -319,9 +333,13 @@ class ClaudeStream {
                 // Tokens are each turn's own, the cost the process's so far (2.1.336): summed, and the latest cost.
                 }?.let { u -> spent?.let { (it + u).copy(costUsd = u.costUsd ?: it.costUsd) } ?: u }
                 if (usage != null) spent = usage
-                result = if (isError) {
-                    val message = said.ifBlank { o.str("subtype") ?: "Claude Code stopped with an error." }
-                    BackendEvent.Failed(message, auth = looksLikeAuth(message))
+                // Out of the turns it was given (B467): what it said until then stands, and is said to be cut short.
+                result = if (o.str("subtype") == OUT_OF_TURNS) {
+                    BackendEvent.Finished(StopReason.MAX_TOKENS, turn = null, usage = usage, text = this.said.toString().ifBlank { text.toString().trim() }.ifBlank { said }, served = served)
+                } else if (isError) {
+                    val why = (o["errors"] as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+                    val message = said.ifBlank { why ?: o.str("subtype") ?: "Claude Code stopped with an error." }
+                    BackendEvent.Failed(message, auth = looksLikeAuth(message), retryable = limited)
                 } else {
                     BackendEvent.Finished(StopReason.END, turn = null, usage = usage, text = this.said.toString().ifBlank { text.toString().trim() }.ifBlank { said }, served = served)
                 }
@@ -333,6 +351,9 @@ class ClaudeStream {
     companion object {
         /** The model Claude Code names for what it says itself, where no model answered. */
         private const val OWN_WORDS = "<synthetic>"
+
+        /** How it says that it came to `--max-turns`; it gives no words of its own then. */
+        private const val OUT_OF_TURNS = "error_max_turns"
 
         fun looksLikeAuth(message: String): Boolean {
             val m = message.lowercase()
@@ -457,10 +478,15 @@ class CodexStream {
             }
             "turn.failed" -> {
                 val message = (o["error"] as? JsonObject)?.str("message") ?: lastError ?: "Codex stopped with an error."
-                result = BackendEvent.Failed(message, auth = ClaudeStream.looksLikeAuth(message) || "401" in message)
+                result = BackendEvent.Failed(message, auth = ClaudeStream.looksLikeAuth(message) || "401" in message, retryable = LIMIT in message)
             }
         }
         return out
+    }
+
+    private companion object {
+        /** How Codex says that the plan's limit is met: its own error's words, never the model's. */
+        const val LIMIT = "hit your usage limit"
     }
 }
 

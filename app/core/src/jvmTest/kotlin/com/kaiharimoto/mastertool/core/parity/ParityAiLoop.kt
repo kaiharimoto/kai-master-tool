@@ -98,6 +98,7 @@ internal object ParityAiLoop {
             opt(o, "served") ?: "",
         )
         "failed" -> BackendEvent.Failed(str(o, "message"), o.getValue("auth").jsonPrimitive.boolean, o.getValue("retryable").jsonPrimitive.boolean)
+        "spent" -> BackendEvent.Spent(sessionJson.decodeFromString(Usage.serializer(), str(o, "usage")))
         "delivered" -> BackendEvent.Delivered(sessionJson.decodeFromString(ChatTurn.serializer(), str(o, "turn")))
         else -> null
     }
@@ -211,6 +212,10 @@ internal object ParityAiLoop {
         buildJsonObject { put("k", "failed"); put("message", message); put("auth", auth); put("retryable", retryable) }
     private fun session(id: String) = buildJsonObject { put("k", "session"); put("id", id) }
     private val deliver = buildJsonObject { put("k", "deliver") }
+    private fun spent(usage: Usage) = buildJsonObject {
+        put("k", "spent")
+        put("usage", sessionJson.encodeToString(Usage.serializer(), usage))
+    }
     private fun end(text: String = "Made-up answer.", usage: Usage? = null, served: String = "") =
         finished("END", ChatTurn.assistant(text, 9), usage, served = served)
 
@@ -326,6 +331,10 @@ internal object ParityAiLoop {
         case("busy three times", script(listOf(round(failed("busy", retryable = true)), round(failed("busy", retryable = true)), round(failed("busy again", retryable = true)))))
         case("busy after words", script(listOf(round(words("text", "Half"), failed("busy", retryable = true)), round(end()))))
         case("busy, no waits allowed", script(listOf(round(failed("busy", retryable = true)), round(end())), retryDelays = emptyList()))
+        case("out of the turns it was given, its own loop", script(listOf(round(words("text", "a"), finished("MAX_TOKENS", usage = u1, text = "So far.", served = "model-b"))), runsOwnLoop = true, maxSteps = 7))
+        case("out of the turns it was given, no words", script(listOf(round(finished("MAX_TOKENS", usage = u1))), runsOwnLoop = true))
+        case("spent, then tried again", script(listOf(round(spent(u1), failed("busy", retryable = true)), round(end(usage = u1)))))
+        case("spent, then failed, its own loop", script(listOf(round(words("text", "a"), spent(u1), failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
         case("busy, its own loop", script(listOf(round(failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
         case("too long, shortened once", script(listOf(round(failed("Prompt is too long: 9 tokens")), round(failed("prompt is too long", retryable = true)), round(end())), history = longHistory))
         case("too long, nothing to shorten", script(listOf(round(failed("context length exceeded", retryable = true)), round(end()))))

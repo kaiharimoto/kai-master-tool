@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Queued
+import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.neue.ai.CliBackend
@@ -88,6 +89,25 @@ class CliQueueTest {
         }
     }
 
+    /** An end in an error says what it used all the same (B468), and the plan's own word for its limit is one to wait out (B469). */
+    @Test
+    fun aLimitMetSaysWhatWasUsedAndThatItPasses() = runBlocking {
+        val events = withTimeout(20_000) { backend(program("spent")).turn(request).toList() }
+        val failed = assertIs<BackendEvent.Failed>(events.last(), "$events")
+        assertTrue(failed.retryable && !failed.auth, "$failed")
+        val used = assertIs<BackendEvent.Spent>(events[events.size - 2]).usage
+        assertEquals(listOf(7L, 3L), listOf(used.input, used.output))
+    }
+
+    /** Out of the turns it was given, it has no words of its own to end on (B467): what it had said stands. */
+    @Test
+    fun outOfItsTurnsWhatItSaidStands() = runBlocking {
+        val events = withTimeout(20_000) { backend(program("turns")).turn(request.copy(maxTurns = 2)).toList() }
+        val done = assertIs<BackendEvent.Finished>(events.last(), "$events")
+        assertEquals(StopReason.MAX_TOKENS to "So far three.", done.stop to done.text)
+        assertEquals(7L, done.usage?.input)
+    }
+
     /** A conversation it no longer knows is begun again, with what was queued and shown as delivered before that was plain. */
     @Test
     fun aQueuedMessageGoesWithAConversationBegunAgain() = runBlocking {
@@ -99,6 +119,33 @@ class CliQueueTest {
         assertEquals(1, events.count { it is BackendEvent.Delivered })
         val heard = File(fake.parentFile, "run/again.txt").readText()
         assertTrue("Read the field" in heard && "Keep three Ash Blossom" in heard, heard)
+    }
+
+    /** One Codex does not know (another computer's, or stopped before it was written down) ends before it names a thread (B471). */
+    @Test
+    fun aConversationCodexDoesNotKnowIsBegunAgain() = runBlocking {
+        val fake = program("codex")
+        val home = fake.parentFile
+        val talk = listOf(ChatTurn.user("Read the field"), ChatTurn.assistant("Read."), ChatTurn.user("Side it"))
+        val codex = CliBackend(Wire.CODEX_CLI, fake.absolutePath, File(home, "run"), File(home, "ai"), mcp)
+        val events = withTimeout(20_000) { codex.turn(request.copy(history = talk, resume = "old")).toList() }
+        assertIs<BackendEvent.Finished>(events.last(), "$events")
+        assertTrue(BackendEvent.Session("t2") in events, "$events")
+        val told = File(home, "run/again.txt").readText()
+        assertTrue("<instructions>" in told && "Read the field" in told && told.endsWith("Side it"), told)
+    }
+
+    /** A run stopped before the program took its message left it unheard (B470): it goes with the next, whether or not the program has the conversation. */
+    @Test
+    fun whatTheProgramNeverTookGoesWithTheNextMessage() = runBlocking {
+        val talk = listOf(ChatTurn.user("Read the field"), ChatTurn.assistant("Read."), ChatTurn.user("Side it"), ChatTurn.user("Go on"))
+        for (resume in listOf("s1", null)) {
+            val fake = program("plain")
+            withTimeout(20_000) { backend(fake).turn(request.copy(history = talk, resume = resume)).toList() }
+            val told = File(fake.parentFile, "run/stdin.txt").readText()
+            assertTrue("Side it" in told && told.endsWith("Go on"), told)
+            assertEquals(resume == null, "Read the field" in told, "what its own conversation holds is not said again: $told")
+        }
     }
 
     /** Codex reads a picture's file by itself, so only one of Ai's own pictures is named to it. */
@@ -137,6 +184,30 @@ private object CliQueueFixture {
             File("stdin.txt").writeText(input.readText())
             File("args.txt").writeText(args.drop(1).joinToString("\n"))
             println("""{"type":"result","subtype":"success","result":"ok"}""")
+            return
+        }
+        if (args.first() == "codex") {
+            val told = input.readText()
+            if ("resume" in args) {
+                System.err.println("Error: no such thread")
+                kotlin.system.exitProcess(1)
+            }
+            File("again.txt").writeText(told)
+            println("""{"type":"thread.started","thread_id":"t2"}""")
+            println("""{"type":"item.completed","item":{"type":"agent_message","text":"Sided."}}""")
+            println("""{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}""")
+            return
+        }
+        if (args.first() == "spent" || args.first() == "turns") {
+            input.readText()
+            val used = """"usage":{"input_tokens":7,"output_tokens":3}"""
+            println("""{"type":"assistant","message":{"model":"m-two","content":[{"type":"text","text":"So far three."}]}}""")
+            if (args.first() == "spent") {
+                println("""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}""")
+                println("""{"type":"result","subtype":"success","is_error":true,"result":"You've hit your limit",$used}""")
+            } else {
+                println("""{"type":"result","subtype":"error_max_turns","is_error":true,"errors":["Reached maximum number of turns (2)"],$used}""")
+            }
             return
         }
         val first = checkNotNull(input.readLine())

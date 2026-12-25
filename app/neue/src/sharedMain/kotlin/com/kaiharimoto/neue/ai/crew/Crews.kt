@@ -843,7 +843,8 @@ class Crews(private val ai: AiState) {
         keep(w, transcript, turns, mine, durable = true)
         try {
             // Its last words were written, and the app ended before its log said so (B466): they are its report. Sent back to the
-            // model they would be a conversation that ends in its own words, which a provider refuses.
+            // model they would be a conversation that ends in its own words, which a provider refuses. A turn a provider had only
+            // paused (its own web search, cut off in that moment) is not told apart: its half answer is taken too.
             start.last().takeIf { resumed && it.role == Role.ASSISTANT && it.toolUses.isEmpty() }?.let { last ->
                 return CrewEngine.Outcome(Assumptions.appended(last.text, turns).trim(), if (last.text.isBlank()) "It ended without a report." else null)
             }

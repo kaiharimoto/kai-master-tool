@@ -86,6 +86,9 @@ sealed interface BackendEvent {
     /** Words the person queued, taken in by a backend that runs its own loop at its next step: [turn] is the person's. */
     data class Delivered(val turn: ChatTurn) : BackendEvent
 
+    /** What a run that then [Failed] had used, where it says: spent all the same (B468). */
+    data class Spent(val usage: Usage) : BackendEvent
+
     /** It could not answer. [auth]: the login or key is the problem, which the wizard can fix. */
     data class Failed(val message: String, val auth: Boolean = false, val retryable: Boolean = false) : BackendEvent
 }
@@ -239,6 +242,10 @@ class AgentLoop(
                         }
                         is BackendEvent.Finished -> finished = event
                         is BackendEvent.Failed -> failed = event
+                        is BackendEvent.Spent -> {
+                            usage += event.usage
+                            emit(AgentEvent.Round(event.usage, measured = !backend.runsOwnLoop, served = ""))
+                        }
                         is BackendEvent.Delivered -> {
                             history = history + event.turn
                             emit(AgentEvent.Appended(event.turn))
@@ -257,7 +264,8 @@ class AgentLoop(
                     }
                 }
                 // A busy or broken moment on the provider's side: try again, but never after words went out.
-                if (f.retryable && !said && attempt < retryDelays.size) {
+                // An app with a loop of its own has run its tools already: asked again, it would run them again.
+                if (f.retryable && !said && !backend.runsOwnLoop && attempt < retryDelays.size) {
                     emit(AgentEvent.Retrying)
                     emit(AgentEvent.Status("The provider stumbled; trying again…"))
                     delay(retryDelays[attempt])
@@ -290,6 +298,12 @@ class AgentLoop(
             // Cut off, at the model's length limit or by the connection (1.0.98, the red team): said, so a cut answer never passes for a whole one.
             if (done.stop == StopReason.MAX_TOKENS && !backend.runsOwnLoop) {
                 emit(AgentEvent.Notice(if (calls.isEmpty()) CUT_ANSWER else CUT_CALLS))
+            }
+            // An app with a loop of its own came to the turns it was given (B467): out of steps, as this loop's own end is.
+            if (backend.runsOwnLoop && done.stop == StopReason.MAX_TOKENS) {
+                emit(AgentEvent.Notice("Stopped after ${request.maxTurns ?: maxSteps} rounds of tools. Say “go on” to continue."))
+                emit(AgentEvent.Done(done.stop, usage, outOfSteps = true, served = served))
+                return@flow
             }
             if (backend.runsOwnLoop || done.stop != StopReason.TOOL_USE || calls.isEmpty()) {
                 emit(AgentEvent.Done(done.stop, usage, served = served))
