@@ -10,16 +10,11 @@ use common::mapper::{asked, asking, came, until};
 use common::table::{Table, header};
 use common::window::Window;
 use neue_core::ai::asked::Said;
-use neue_core::ai::brain::brain_checks;
-use neue_core::ai::brain::insight::hypotheses;
-use neue_core::ai::chat::AiSession;
-use neue_core::ai::proposals::proposals;
-use neue_core::ai::report::session_report;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
-use neue_pages::tools::{Host, apply_proposal};
+use neue_pages::tools::Host;
 
 const MINE: &str = "deck-of-ai";
 const THEIRS: &str = "deck-of-the-person";
@@ -212,66 +207,4 @@ fn groups_sorted_anew_keep_the_order_the_person_gave_the_fitted_deck() {
     assert!(!refused, "{said}");
     let groups = &w.hands.app.builder.groups.groups;
     assert_eq!((groups.groups.len(), groups.fitted.as_slice()), (1, &[first][..]));
-}
-
-/// B416: what Ai learned of a deck, cut off or in a newer version's shape, is not none: the next thing written there would take
-/// its place, so nothing is written over it.
-#[test]
-fn what_ai_learned_and_cannot_read_is_never_written_over() {
-    let mut w = Window::desk(PageId::Builder);
-    let deck = w.kept()[0].clone();
-    let id = deck.entry.id.clone();
-    let card = w.hands.app.builder.cards.by_id(deck.entry.deck.main[0]).expect("a card").name.clone();
-    w.hands.app.update_settings(|s| s.ai.brain_insights = true);
-    (w.hands.app.builder.deck_id, w.hands.app.builder.deck) = (Some(id.clone()), deck.entry.deck.clone());
-    put(
-        &w,
-        &format!("ai/playbooks/{id}.json"),
-        &format!(
-            r#"{{"deckId":"{id}","entries":[{{"id":"m1","kind":"MATCHUP","title":"Against them","against":"Tin Whistle"}}]}}"#
-        ),
-    );
-    let proposed = format!(
-        r#"{{"deck_id":"{id}","title":"One fewer","ops":[{{"op":"remove","card":"{card}","count":1}}],"why":"It is slow (judgment)."}}"#
-    );
-    let ids = format!(r#"{{"deck_id":"{id}","ids":["m1"]}}"#);
-    w.hands.app.with(|h: &mut Host, _| h.talk.session = Some(AiSession::new("s1")));
-    let report = r#"{"summary":"Held.","understanding":61,"playing":2,"mirror":3,"why":"So."}"#;
-    let guess = format!(r#"{{"deck_id":"{id}","candidate":"c","statement":"It costs games.","shows":"Fewer wins."}}"#);
-    for (tool, input, path) in [
-        ("deck_propose", proposed.as_str(), proposals::path(&id)),
-        ("brain_check", ids.as_str(), brain_checks::path(&id)),
-        ("session_report", report, session_report::path(&id)),
-        ("brain_hypothesis", guess.as_str(), hypotheses::path(&id)),
-    ] {
-        let path = format!("ai/{path}");
-        for torn in [r#"[{"id":"p1","tit"#, r#"{"version":9,"proposals":7}"#] {
-            put(&w, &path, torn);
-            let (refused, said) = asked(&mut w, tool, input);
-            assert_eq!(fs::read_to_string(data(&w, &path)).expect("there"), torn, "{tool}: {said}");
-            assert!(refused && said.contains("this version of Neue cannot read what it says"), "{tool}: {said}");
-        }
-        fs::remove_file(data(&w, &path)).expect("gone");
-        let (_, said) = asked(&mut w, tool, input);
-        assert!(!said.contains("cannot read what it says"), "{tool}: {said}");
-    }
-}
-
-/// B416: a change is not made on the person's Apply where the book it would be remembered in does not read.
-#[test]
-fn a_proposal_is_not_applied_over_a_book_that_does_not_read() {
-    let mut w = Window::desk(PageId::Builder);
-    let deck = w.kept()[0].clone();
-    let card = w.hands.app.builder.cards.by_id(deck.entry.deck.main[0]).expect("a card").name.clone();
-    let kept = proposals::read_book(&format!(
-        r#"{{"proposals":[{{"id":"p1","deckId":"{}","ops":[{{"op":"remove","card":"{card}","count":1}}]}}]}}"#,
-        deck.entry.id
-    ));
-    let p = kept.expect("a book").proposals.remove(0);
-    let path = format!("ai/{}", proposals::path(&deck.entry.id));
-    put(&w, &path, r#"{"deckId":"x","proposals":[{"id":"p0","#);
-    let before = w.hands.app.builder.deck.clone();
-    let said = apply_proposal(&mut w.hands.app, &p);
-    assert!(said.contains("cannot read what it says"), "{said}");
-    assert_eq!(w.hands.app.builder.deck, before);
 }

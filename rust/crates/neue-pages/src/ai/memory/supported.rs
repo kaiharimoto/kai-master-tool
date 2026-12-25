@@ -17,7 +17,6 @@ use crate::library::now;
 use crate::playbooks;
 use crate::prep::Prep;
 use crate::shell::App;
-use crate::tools::files::unknown;
 
 /// One's *Add to the playbook*, by its id.
 pub(super) const ADD: &str = "ai:insight:add:";
@@ -55,7 +54,7 @@ pub(super) fn add(app: &App, deck: &str, id: &str) -> Result<String, String> {
     let root = app.folder.as_ref().ok_or("There is no folder to keep it in.")?;
     // Read first: a record that does not read is never written over, and an entry is not left without its own.
     let checks = brain_checks::path(deck);
-    let mut records = brain_checks::read_or_none(on_disk(root, &checks)?.as_deref()).ok_or_else(|| unknown(&checks))?;
+    let mut records = brain_checks::read(on_disk(root, &checks)?.as_deref());
     let said = playbooks::keep(app, deck, &[promotion::draft(of, &card)], None);
     let book = playbook::read(on_disk(root, &playbook::path(deck))?.as_deref(), deck);
     let from = promotion::source_ref(of);

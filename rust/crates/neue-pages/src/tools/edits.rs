@@ -421,16 +421,10 @@ pub(crate) fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &D
 
 // ---- proposals -----------------------------------------------------------------------------------------------------
 
-/// The proposals of a deck to be written back: none where the file says nothing this version knows.
-fn book(text: Option<&str>) -> Option<proposals::ProposalBook> {
-    let Some(text) = text.filter(|t| !kotlin::is_blank(t)) else { return Some(proposals::decode(None)) };
-    proposals::read_book(text)
-}
-
 /// `keepProposal`: kept, or put in place of the one with its id.
 fn keep_proposal(app: &App, p: &Proposal) -> Result<(), String> {
     let path = proposals::path(&p.deck_id);
-    let mut book = files::known_as(app, &path, book)?;
+    let mut book = proposals::decode(files::known(app, &path)?.as_deref());
     book.deck_id.clone_from(&p.deck_id);
     let text = proposals::encode(&book.put(p.clone())).map_err(|why| why.what)?;
     files::write(app, &path, &text)
@@ -575,7 +569,7 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         return "Applied already: nothing more was changed.".into();
     }
     // Asked before the deck is touched: an Apply nothing remembers would be offered again.
-    if let Err(why) = files::known_as(app, &proposals::path(&p.deck_id), book) {
+    if let Err(why) = files::known(app, &proposals::path(&p.deck_id)) {
         return why;
     }
     if app.builder.deck_id.as_deref() != Some(&p.deck_id) {
