@@ -26,6 +26,7 @@ use neue_core::ai::ai_modes;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::claude_tools;
+use neue_core::ai::crew::schedules;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::persona;
@@ -305,6 +306,12 @@ impl Run for Desktop {
                 session.context = 0;
             })
         })
+    }
+
+    fn reported(&mut self, words: &str, now: i64) -> bool {
+        self.talk
+            .as_ref()
+            .is_some_and(|talk| talk.change(|session| *session = schedules::reported(session, words, now)))
     }
 
     fn reads_queue(&self) -> bool {

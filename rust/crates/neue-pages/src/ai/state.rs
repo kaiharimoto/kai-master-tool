@@ -16,6 +16,7 @@ use neue_core::ai::chat::{
 };
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
+use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
@@ -380,6 +381,21 @@ impl AiState {
         }
         self.notice =
             Some("Old tool results are sent cut short from now on; the conversation keeps them whole.".to_string());
+    }
+
+    /// A scheduled run's report kept in the conversation on screen, where `conversation` is that one: kept beside it, the next save
+    /// of this copy would write over it. Whether it was.
+    pub fn takes_report(&mut self, app: &mut App, conversation: &str, words: &str, now: i64) -> bool {
+        let Some(open) = self.session.as_ref().filter(|s| s.id == conversation) else { return false };
+        let next = schedules::reported(open, words, now);
+        if self.answering.is_some() && self.run.as_mut().is_some_and(|run| run.reported(words, now)) {
+            return true;
+        }
+        if let Err(why) = self.keeps(app, &next) {
+            app.note(format!("The conversation could not be kept: {why}"));
+        }
+        self.show(Some(next));
+        true
     }
 
     /// The model the provider last said answered.

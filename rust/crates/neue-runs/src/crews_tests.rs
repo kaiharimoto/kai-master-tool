@@ -397,6 +397,47 @@ fn a_schedule_said_no_to_is_not_kept() {
     assert!(room.runs.schedules().is_empty(), "{:?}", asked.lock());
 }
 
+/// A scheduled run's report lands in its conversation where the person has it open, beside what they said there, on the screen and
+/// on the disk; and what they do there after does not write over it.
+#[test]
+fn a_scheduled_report_lands_in_the_conversation_that_is_open() {
+    let held = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let waits = held.clone();
+    let (mut room, _) = Room::new(move |body| {
+        if body.contains("You are a helper") {
+            while waits.load(std::sync::atomic::Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(5));
+            }
+            return Says::Words("There were three.");
+        }
+        if body.contains("Count them every day") && !body.contains("\"role\":\"tool\"") {
+            return Says::Calls("schedule_run", r#"{"brief":"Count the lanterns","every":"daily"}"#);
+        }
+        Says::Words("Not yet.")
+    });
+    room.says("Count them every day");
+    room.press("ai:yes");
+    room.answered();
+    let crews = room.runs.crews().clone();
+    crews.tick_schedules(room.runs.schedules()[0].schedule.next_at());
+    let run = crews.schedules().read()[0].last_conversation.clone();
+    let talks = room.runs.window.talks.clone();
+    // On the panel's own connection, so that what is said there is answered there.
+    let on = Some(room.host.app.settings().ai.connections[0].id.clone());
+    room.host.app.with(|ai: &mut AiState, _| ai.show(talks.stored(&run).map(|s| AiSession { connection: on, ..s })));
+    room.says("Well?");
+    let said = room.answered();
+    assert_eq!((said.id.as_str(), said.turns.len()), (run.as_str(), 3), "{:?}", said.turns);
+    held.store(false, std::sync::atomic::Ordering::SeqCst);
+    let words = |s: &AiSession| s.turns.iter().map(neue_core::ai::chat::ChatTurn::text).collect::<Vec<_>>();
+    let whole = room.until("the report", |room| room.talk().filter(|s| s.turns.len() == 4));
+    assert_eq!(words(&whole)[1..], ["There were three.", "Well?", "Not yet."]);
+    room.says("Thanks");
+    room.until("answered again", |room| room.talk().filter(|s| s.turns.len() == 6));
+    talks.settle();
+    assert_eq!(words(&talks.stored(&run).expect("kept"))[1], "There were three.");
+}
+
 /// Stop ends the answer and the agent it waited for, though its model has not answered.
 #[test]
 fn stop_reaches_an_agent_at_work() {
