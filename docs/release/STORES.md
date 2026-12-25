@@ -72,7 +72,7 @@ another thing's own id.
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/lines.txt` | Lines typed lately at the table | `neue-pages/src/pages/duel/spotlight.rs` |

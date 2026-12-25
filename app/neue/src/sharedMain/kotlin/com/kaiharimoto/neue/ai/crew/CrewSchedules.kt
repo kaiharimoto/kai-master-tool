@@ -106,6 +106,13 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
         withContext(Dispatchers.Main) { confirmed = next }
     }
 
+    private suspend fun dropYes(id: String) {
+        val kept = withContext(Dispatchers.IO) { Schedules.readConfirmed(ai.files.readToChange(Schedules.CONFIRMED_PATH)) }
+        if (id !in kept) return
+        withContext(Dispatchers.IO) { ai.files.write(Schedules.CONFIRMED_PATH, Schedules.writeConfirmed(kept - id)) }
+        withContext(Dispatchers.Main) { confirmed = kept - id }
+    }
+
     /** A schedule the person said yes to, on its card: this desk's, and its yes kept here. */
     suspend fun add(s: Schedule) = lock.withLock {
         write(toChange().filter { it.id != s.id } + s)
@@ -141,8 +148,15 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
 
     suspend fun pause(id: String, paused: Boolean) = lock.withLock { write(toChange().map { if (it.id == id) it.copy(paused = paused) else it }) }
 
-    /** Deleting is the person's: Settings' Delete is the only caller. */
-    suspend fun delete(id: String) = lock.withLock { write(toChange().filter { it.id != id }) }
+    /**
+     * Deleting is the person's: Settings' Delete is the only caller. Its yes goes first (B753), so that the same schedule
+     * brought back by a sync asks again, and one that could not be deleted runs no more until it is confirmed.
+     */
+    suspend fun delete(id: String) = lock.withLock {
+        val next = toChange().filter { it.id != id }
+        dropYes(id)
+        write(next)
+    }
 
     /** What is due here at [now] runs; what is due while its last crew still works is skipped, and said. */
     internal suspend fun tick(now: Long) = lock.withLock {

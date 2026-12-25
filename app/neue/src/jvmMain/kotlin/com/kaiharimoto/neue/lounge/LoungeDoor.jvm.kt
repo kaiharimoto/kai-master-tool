@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.neue.platform.Platform
 import java.io.File
 import java.util.UUID
 
@@ -15,6 +16,9 @@ actual object LoungeDoor {
     actual val door: String? get() = server?.door
     private var server: LoungeServer? = null
     private var tunnel: Process? = null
+    private val left by lazy { LeftTunnel(File(Platform.dataDir, "operator/tunnel.txt")) }
+    /** However this app ends, its tunnel ends with it: a close by the system or a restart runs no [stopTunnel] of its own. */
+    private val ends by lazy { Runtime.getRuntime().addShutdownHook(Background.thread("the tunnel's end", start = false) { stopTunnel() }) }
 
     actual fun open(host: LoungeHost, prefs: LoungePrefs, passcodeHash: () -> Result<String?>, pool: () -> List<Card>, original: (Int) -> File?, artCache: File): String? {
         close()
@@ -38,6 +42,8 @@ actual object LoungeDoor {
 
     actual fun tunnel(token: String, line: (String) -> Unit, ended: (Int) -> Unit): String? {
         stopTunnel()
+        left.end()
+        ends
         val program = cloudflared() ?: return "cloudflared is not installed: see Settings › Lounge for how to add it"
         val p = runCatching {
             // The token travels in the environment, never on a command line another program on this computer could read.
@@ -47,6 +53,7 @@ actual object LoungeDoor {
                 .start()
         }.getOrElse { return "cloudflared could not start: ${it.message}" }
         tunnel = p
+        left.write(p.toHandle())
         Background.thread("the Lounge's tunnel") {
             runCatching { p.inputStream.bufferedReader().forEachLine(line) }
             ended(runCatching { p.waitFor() }.getOrDefault(-1))

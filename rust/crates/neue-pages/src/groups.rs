@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::{self, HandConstraint, HandQuery};
-use neue_core::layout::group_bands::{self, BandInput, BandLayout};
+use neue_core::layout::group_bands::{self, BandInput, BandLayout, BandMemory, BandSolves};
 use neue_core::layout::group_pieces::PieceLayout;
 use neue_core::layout::group_rows::{self, RowInput};
 use neue_core::model::card::CardId;
@@ -141,49 +141,104 @@ fn step(v: f32) -> f32 {
     ((n * 40) as f32).max(40.0)
 }
 
-/// `mainBands` and `BandCache.layout` on a fresh deck: the Main Deck's positions `ids` keyed `keying` in bands for a pane
-/// `pane` pixels (each side stepped to 40), `others` rows of other sections under it, `gaps` apart across and down, the
-/// Fitted order `set_order`, in rows of `columns` where a phone fixes them; `None` when nothing is grouped.
-pub fn main_bands(
-    ids: &[i32],
+/// What the Main Deck's bands are laid out from, but the deck they are of.
+#[derive(Debug, Clone, PartialEq)]
+struct BandsOf {
+    ids: Vec<i32>,
+    keys: Vec<Option<String>>,
+    order: Vec<String>,
+    set_order: Vec<i32>,
+    room: BandRoom,
+}
+
+/// The room they have, and how they are asked for: in another one they are laid out afresh.
+#[derive(Debug, Clone, PartialEq)]
+struct BandRoom {
+    pane: (f32, f32),
+    others: i32,
+    gaps: (f32, f32),
+    how: Bands,
+    columns: Option<i32>,
+}
+
+/// `BandCache`: the bands last laid out, and the shapes an edit holds on to, so that one card more does not reshuffle the deck.
+/// Kept for one deck at a time, a window's own.
+#[derive(Default)]
+pub(crate) struct BandCache {
+    deck: Option<String>,
+    of: Option<BandsOf>,
+    result: Option<BandLayout>,
+    memory: Option<BandMemory>,
+    room: Option<BandRoom>,
+    solves: BandSolves,
+}
+
+impl BandCache {
+    fn layout(&mut self, deck: Option<&str>, of: BandsOf) -> Option<BandLayout> {
+        if self.deck.as_deref() != deck {
+            (self.deck, self.memory, self.of) = (deck.map(str::to_string), None, None);
+        }
+        if self.of.as_ref() == Some(&of) {
+            return self.result.clone();
+        }
+        // The memory is for edits: a new pane is laid out afresh, or the first frame's size would hold for ever.
+        if self.room.as_ref() != Some(&of.room) {
+            self.memory = None;
+        }
+        self.room = Some(of.room.clone());
+        let BandRoom { pane, others, gaps, how, columns } = of.room;
+        let widths = columns.map(|of| of..=of);
+        let rows = || {
+            let input = RowInput {
+                widths: widths.clone(),
+                other_rows: others,
+                gap_y: gaps.1,
+                set_order: &of.set_order,
+                ..RowInput::new(&of.ids, &of.keys, &of.order, pane)
+            };
+            group_rows::layout(&input).ok().flatten()
+        };
+        self.result = match how {
+            Bands::Separate => rows(),
+            Bands::Fitted => {
+                let input = BandInput {
+                    widths: widths.clone(),
+                    other_rows: others,
+                    gap_x: gaps.0,
+                    gap_y: gaps.1,
+                    set_order: &of.set_order,
+                    memory: self.memory.as_ref(),
+                    ..BandInput::new(&of.ids, &of.keys, &of.order, pane)
+                };
+                group_bands::layout(&input, Some(&mut self.solves))
+                    .or_else(|| if columns.is_none() && of.set_order.is_empty() { None } else { rows() })
+            }
+        };
+        if let Some(result) = &self.result {
+            self.memory = Some(result.memory());
+        }
+        self.of = Some(of);
+        self.result.clone()
+    }
+}
+
+/// `mainBands`: the Main Deck's positions `ids` keyed `keying` in bands for a pane `pane` pixels (each side stepped to 40),
+/// `others` rows of other sections under it, `gaps` apart across and down, the Fitted order `set_order`, in rows of `columns`
+/// where a phone fixes them; `None` when nothing is grouped. `cache` is what was laid out before of the deck called `deck`.
+pub(crate) fn main_bands(
+    (cache, deck): (&mut BandCache, Option<&str>),
+    (ids, set_order): (Vec<i32>, Vec<i32>),
     keying: &Keying,
     pane: (f32, f32),
     others: i32,
     gaps: (f32, f32),
-    set_order: &[i32],
     (how, columns): (Bands, Option<i32>),
 ) -> Option<BandLayout> {
     if keying.is_empty() {
         return None;
     }
-    let order = keying.order();
-    let pane = (step(pane.0), step(pane.1));
-    let widths = columns.map(|of| of..=of);
-    let rows = || {
-        let input = RowInput {
-            widths: widths.clone(),
-            other_rows: others,
-            gap_y: gaps.1,
-            set_order,
-            ..RowInput::new(ids, &keying.of_cell, &order, pane)
-        };
-        group_rows::layout(&input).ok().flatten()
-    };
-    match how {
-        Bands::Separate => rows(),
-        Bands::Fitted => {
-            let input = BandInput {
-                widths: widths.clone(),
-                other_rows: others,
-                gap_x: gaps.0,
-                gap_y: gaps.1,
-                set_order,
-                ..BandInput::new(ids, &keying.of_cell, &order, pane)
-            };
-            group_bands::layout(&input, None)
-                .or_else(|| if columns.is_none() && set_order.is_empty() { None } else { rows() })
-        }
-    }
+    let room = BandRoom { pane: (step(pane.0), step(pane.1)), others, gaps, how, columns };
+    cache.layout(deck, BandsOf { ids, keys: keying.of_cell.clone(), order: keying.order(), set_order, room })
 }
 
 /// Where each card of a section stands at rest with the deck in pieces (`PiecePlacer`, zen away): flush inside a piece,

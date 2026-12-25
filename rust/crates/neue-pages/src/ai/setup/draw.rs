@@ -54,6 +54,9 @@ pub(in crate::ai) fn panel(kit: &Kit, app: &App, ai: &AiState) -> Node {
 
 /// Ai's first setup over the whole window (`AiSetupScreen`).
 pub(crate) fn whole(kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
+    if crate::GUESTS_ALONE {
+        return Node::space();
+    }
     let empty = AiState::default();
     let ai = app.held::<AiState>().unwrap_or(&empty);
     let (w, own) = (&ai.wizard, app.assistant());

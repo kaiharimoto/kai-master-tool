@@ -935,3 +935,67 @@ decisions are at the top of each section, each with its date (UTC).
 - **No chip for a card's other artworks is built in the Rust app**: Kotlin has shown none since 1.0.89, on kai's word. CLAUDE.md and NEUE.md said it did.
 - **A deck that is deleted stops the study of a course for it**, in both apps, before its files go (B342): the study had gone on, spent on the person's
   connection, and written the deleted deck's guide again. The course can then be pointed at another deck.
+- **The rule about a watcher's sight has one ground: having been shown both hands of the duel under way.** Somebody cut off for longer than three
+  minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left.
+- **A card whose kind is not known may go in the Field Zone.** Only a card known to be a monster is refused there, on kai's word.
+- **Both apps count and say the same in the Lounge** (what a request under way or without told usage costs, and the words for a key refused). The next
+  Kotlin release waits for it and for the duel's hash that holds kai's four answers.
+- **A deleted schedule takes the person's yes with it** (B753), the yes first. A schedule whose desk is gone is deleted and made again: *Confirm* on
+  it is not offered, since the name cannot tell a desk that is gone from one that is asleep.
+- **What a crew's root owes its agents' reports after a restart** (B752) is mended after the switch, in Rust alone; **a deck deleted and brought back in
+  one run** (B344) and **a deleted sound that comes back** (B345) are mended in both apps.
+- **The app stops calling its owner by name** ([IMPROVEMENTS 107](../IMPROVEMENTS.md)) after the switch and before the public release.
+- **On Android Skia draws no curve by tessellating it.** On the emulator Ai's face was lost that way, and at one sample a pixel its edges were steps on
+  any phone. `neue-android/tests/paths.rs` holds what GL draws to what the desk draws, and CI's Linux must have GL for it.
+- **The branch's code is not pushed while the switch's trial runs on it**, unless something is broken for the others: a push starts the trial again, and
+  it takes two and a half hours on the Intel Mac.
+- **The emulator's proof that a key saved by the Kotlin app is read by the Rust one waits for kai**: it needs a small program signed with the app's own
+  key. Without it the proof is kai's own tablet, in the week.
+- **A yes of one reader is enough for a small mend that another session wrote, in either app**, as long as they ran it or read it whole; the lead reads
+  Rust's halves of the pages' and seminars' mends where the reviewers have a queue.
+- **Two sessions found one fault within the hour** (a Heavy Swarm unit in the Rust app could write nothing, B461). The first to say so has it; the other
+  hands over its made-up night. It had passed every test because the swarm's own tests brought the tools themselves: from now on a tool that only a test
+  hands over is looked for by name.
+- **After the switch the answers and the pictures are written by Rust itself.** Both writers are built now, while Kotlin's can still show that they write
+  the same bytes. A lane kept as sums stays so: its words are written beside the build, never into the repository.
+- **What goes with Kotlin goes by one script, run by hand once**, tried first in a tree of its own.
+- **The first setup's Lounge step keeps a passcode that was typed when Next is pressed** (B756), in both apps. The other five findings of that walk are a
+  redesign and wait ([IMPROVEMENTS 109](../IMPROVEMENTS.md)).
+- **A fault the Rust app met with a file made to hurt it is mended in Rust now**; where Kotlin has the same and the person must open the file themselves,
+  it waits for a later release.
+- **The Apple silicon Mac's part of the switch's trial 51663019711 never got a machine** ("not acquired by Runner"). It is run again alone, as the rule for
+  such jobs allows.
+- **The Lounge's page is walked in Firefox and in Safari's engine too**, since a friend comes with the phone they have.
+- **A file with no deck in it opens nothing** (B870), and **a `.ydk` written in UTF-16 is read** (B873), in both apps. That an unreadable file says
+  nothing (B874) is mended in Rust alone, where it already is.
+- **Bringing a deck in becomes one thing** (paste, drop, choose, a picture, a folder), as a redesign for after the switch ([IMPROVEMENTS](../IMPROVEMENTS.md)).
+- **A card shown full screen with another artwork chosen is drawn in both apps** (B880): on a desk its page was empty.
+- **CI's Linux draws with the families the reference pictures were made with, and no others.** The runner's own fonts gave one sign another family, and
+  a picture test failed there and nowhere else. No test was loosened.
+- **`cargo xtask guest` stands in the Lounge's own job in CI**, before the page is built. It asks the linker what the Lounge's page holds, since names in a law cannot promise it.
+- **A test that makes a web of decks waits until the stored ones are read** (`PlaybookSeriesTest`): it lost them two times in three on this machine.
+- **The preview is published as 0.4.0 from the first base that is green on every system**, for kai's check of a copy of their data.
+- **The switch passes on every system** (51663019711 on b44d8b3ed: Linux, Windows, both Macs and Android's emulator).
+- **Windows' share of the tests gets 150 minutes, the Intel Mac's 300, Linux's and the Apple Mac's 120.** Building them alone took 44 minutes on
+  Windows, and the job was cut off with the pages' tests under way. The Intel Mac was at them for more than two hours. No test's own bound was touched.
+- **What the first whole run on Windows and an Apple Mac found was in the tests** (a path's own separator, a temporary folder's other name, the Mac's
+  signs for its keys, the size a Mac hands out for one large block, a thread quicker than the press), but for one line of the app: a test
+  program was not known as one cargo built, so on Windows it could have been offered *Keep Neue running*.
+- **B461 and B810 were one fault mended twice**, by two sessions within the hour. The operator's own is kept, since it is tried through the real tools
+  and gives a unit its own deck as well; the other is taken out, and its test goes over to the one that stays.
+- **A World script on Windows goes about 3,600 calls deep and no further** (B564): the library that runs it takes a larger bound for none at all, and a
+  script that called itself without end closed the app.
+- **What the Rust app does better than Kotlin's stays**: `reader_guide`'s outline says what a guide tells twice, and refuses nothing for it.
+- **Where one deck stands against another copy of the same mend, the first reported is kept** (B349).
+- **An improvement stands under *Open* until its release ships.** Entries 107 to 109 stood under *Done*.
+- **The questions somebody wrote for Shootout go only when their group stands in no set of the deck** (B761). Choosing another set of groups dropped those
+  of the first for good, in both apps.
+- **A reader reads a branch as one difference from the lead's base, not commit by commit** (`git diff <base>..<tip>`). A merge on one branch had taken a
+  Kotlin policy of the guide's window and its test out again, and neither its commits nor its two readers showed it. The lead saw it at the join, and it
+  stands.
+- **The recordings of whole crews leave the day of the week out.** They had "Thursday" in them, and both apps' tests would have failed on any other day.
+- **A World's script has as deep a stack on an Intel Mac as on an Apple one** (B555): it went 7,800 calls deep there, not 10,000.
+- **The APK carries both 64-bit libraries**, packed (about 76 MB, worked out, not measured yet): what CI tries on its emulator is the file that is published.
+- **The first update to the Rust app is pressed by kai**, not by the operator. Before its first start the app copies the old data, and on a slow disk with
+  very many files that could outlast the two minutes the old app's script waits. Nothing would be lost: the old app would be put back.
+- **While that copy is made a window says so**, with how many files of how many. On a slow disk it can take a minute, and nothing stood on the screen.

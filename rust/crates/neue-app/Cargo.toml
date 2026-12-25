@@ -43,6 +43,8 @@ winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "
 # Mac's accessibility and AT-SPI on Linux, over the bus rfd's portal is on already.
 accesskit_winit = { version = "0.34.3", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
+# softbuffer's pixels are words and Skia's are bytes: the same memory seen as either, by the crate softbuffer and winit use.
+bytemuck = "1"
 
 # The desk's own dialogs and clipboard, which `neue-host` asks for through its `System` and never names (Android has its
 # own). rfd opens the system's file dialogs: on Linux the desktop portal's, never GTK's; pollster waits for one on a thread.

@@ -514,9 +514,12 @@ impl<F: InboxFiles> OperatorInbox<F> {
         self.ai.iter().cloned().collect()
     }
 
-    /// `missed(cursor)`: whether messages after the cursor were let go before they were read.
+    /// `missed(cursor)`: whether messages after the cursor were let go before they were read: ids go up by one, the app's and
+    /// Ai's together.
     pub fn missed(&self, cursor: i64) -> bool {
-        self.kept.front().is_some_and(|m| cursor < m.id.wrapping_sub(1))
+        let mut kept: Vec<i64> = self.all().iter().map(|m| m.id).filter(|id| *id > cursor).collect();
+        kept.dedup();
+        i64::try_from(kept.len()).is_ok_and(|kept| kept < self.newest.wrapping_sub(cursor))
     }
 
     /// `wait(cursor, timeoutMs, limit)`, its part that is not the waiting: what a waiting reader is answered now, or none while

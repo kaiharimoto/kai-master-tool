@@ -5,8 +5,8 @@
 //! Nothing here is made while no reader listens.
 
 use accesskit::{
-    Action, ActionData, ActionRequest, Affine, CustomAction, HasPopup, Live, Node, NodeId, Rect, Role, Toggled, TreeId,
-    TreeInfo, TreeUpdate,
+    Action, ActionData, ActionRequest, Affine, CustomAction, HasPopup, Live, Node, NodeId, Rect, Role, TextPosition,
+    TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
 use neue_kit::reader::{Does, PAGE, Said, What};
 use neue_pages::desk::Ask;
@@ -23,10 +23,23 @@ pub enum Asked {
     Write(Does, String),
 }
 
-/// The whole of `page` as AccessKit has it, the keys on `focus` or on nothing, in a window called `title`.
-pub fn tree(page: &Said, focus: Option<u64>, title: &str) -> TreeUpdate {
+/// Where the caret of a field stands: the field's number, what is written in it, and what is chosen of that, as byte offsets, the
+/// caret last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    /// The field.
+    pub id: u64,
+    /// Its words.
+    pub text: String,
+    /// From where to where it is chosen; twice the caret where nothing is.
+    pub chosen: (usize, usize),
+}
+
+/// The whole of `page` as AccessKit has it, the keys on `focus` or on nothing, in a window called `title`; `written` is the field
+/// being written in.
+pub fn tree(page: &Said, focus: Option<u64>, title: &str, written: Option<&Written>) -> TreeUpdate {
     let mut nodes = Vec::new();
-    told(page, title, &mut nodes);
+    told(page, title, written, &mut nodes);
     let on = focus.filter(|id| page.find(*id).is_some()).unwrap_or(PAGE);
     let info = TreeInfo { toolkit_name: Some("Neue UI".to_string()), ..TreeInfo::new(NodeId(PAGE)) };
     TreeUpdate { nodes, tree: Some(info), tree_id: TreeId::ROOT, focus: NodeId(on) }
@@ -61,7 +74,46 @@ fn role(said: &Said) -> Role {
     }
 }
 
-fn told(said: &Said, title: &str, nodes: &mut Vec<(NodeId, Node)>) {
+/// The lines of a field, each a node of its own under it with its letters counted, which is what a reader reads them and follows the
+/// caret by: a value alone is heard on Windows and not on Linux, and nowhere letter by letter. The field's `node` is told where the
+/// caret is.
+fn lines(said: &Said, node: &mut Node, written: Option<&Written>) -> Vec<(NodeId, Node)> {
+    let value = said.value.as_deref().unwrap_or_default();
+    let number = |i: usize| NodeId(said.id ^ (i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    let mut of: Vec<&str> = value.split_inclusive('\n').collect();
+    // One line where nothing is written, and one more after the last break.
+    if value.is_empty() || value.ends_with('\n') {
+        of.push("");
+    }
+    let place = |at: usize| {
+        let mut left = at.min(value.len());
+        for (i, line) in of.iter().enumerate() {
+            if left < line.len() || i + 1 == of.len() {
+                let character_index = line.char_indices().take_while(|(from, _)| *from < left).count();
+                return TextPosition { node: number(i), character_index };
+            }
+            left -= line.len();
+        }
+        TextPosition { node: number(0), character_index: 0 }
+    };
+    // What stands in a field that hides it is not what is written there, and its caret is not told.
+    if let Some(written) = written.filter(|w| w.id == said.id && w.text == value) {
+        let (anchor, focus) = (place(written.chosen.0), place(written.chosen.1));
+        node.set_text_selection(TextSelection { anchor, focus });
+    }
+    let [x0, y0, x1, y1] = said.at.map(f64::from);
+    let run = |(i, line): (usize, &&str)| {
+        let mut run = Node::new(Role::TextRun);
+        run.set_bounds(Rect { x0, y0, x1, y1 });
+        run.set_value(*line);
+        // A letter is four bytes at most.
+        run.set_character_lengths(line.chars().map(|c| c.len_utf8() as u8).collect::<Vec<_>>());
+        (number(i), run)
+    };
+    of.iter().enumerate().map(run).collect()
+}
+
+fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(NodeId, Node)>) {
     let mut node = Node::new(role(said));
     let [x0, y0, x1, y1] = said.at.map(f64::from);
     node.set_bounds(Rect { x0, y0, x1, y1 });
@@ -124,10 +176,13 @@ fn told(said: &Said, title: &str, nodes: &mut Vec<(NodeId, Node)>) {
             node.set_custom_actions(vec![CustomAction { id: OTHER, description: also.clone() }]);
         }
     }
-    node.set_children(said.inside.iter().map(|inner| NodeId(inner.id)).collect::<Vec<_>>());
+    let runs = if said.what == What::Field { lines(said, &mut node, written) } else { Vec::new() };
+    let inside = said.inside.iter().map(|inner| NodeId(inner.id));
+    node.set_children(runs.iter().map(|(id, _)| *id).chain(inside).collect::<Vec<_>>());
     nodes.push((NodeId(said.id), node));
+    nodes.extend(runs);
     for inner in &said.inside {
-        told(inner, title, nodes);
+        told(inner, title, written, nodes);
     }
 }
 

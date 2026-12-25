@@ -212,6 +212,34 @@ fn a_crew_works_only_by_its_newest_log_and_only_while_the_app_says_so() {
     assert!(kinds("crew").contains("- c1 ") && !kinds("crew").contains("study1"));
 }
 
+/// A campaign leaves a log a unit, and a listing is asked for all night: what was last written before the ends told is not read.
+#[test]
+fn the_last_ends_are_read_from_the_logs_last_written() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let log = |crew: &str, written: u64, ended: i64| {
+        let spawned = r#"{"seq":1,"at":1,"from":"x","kind":"spawned","text":"Work","role":"worker","parent":"root"}"#;
+        let ends = format!(r#"{{"seq":2,"at":{ended},"from":"x","kind":"ended","state":"failed","text":"Late"}}"#);
+        let at = format!("ai/crews/{crew}/log-1.jsonl");
+        desk.write(&at, format!("{spawned}\n{ends}\n"));
+        let file = std::fs::File::options().write(true).open(desk.path(&at)).expect("the log");
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(written)).expect("its time");
+    };
+    for n in 1..=30u32 {
+        log(&format!("m{n:02}"), u64::from(n) * 1_000 + 500, i64::from(n) * 1_000);
+    }
+    // No log can hold an end later than itself: one that says so was not opened.
+    log("m00", 500, 90_000);
+    let ends = |input: &str| -> Vec<String> {
+        let said = ask(&tools, names::RUNS, input).content;
+        let ends = said.split_once("Ends lately:\n").expect("the ends").1.to_string();
+        ends.lines().filter_map(|l| Some(l.split_once("crew ")?.1.split(' ').next()?.to_string())).collect()
+    };
+    let last: Vec<String> = (21..=30).rev().map(|n| format!("m{n}")).collect();
+    assert_eq!(ends("{}"), last);
+    assert_eq!(ends(r#"{"brief":true}"#), last[..5]);
+}
+
 #[test]
 fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     let desk = FakeDesk::new();

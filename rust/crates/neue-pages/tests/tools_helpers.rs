@@ -202,7 +202,7 @@ impl Room {
 
 fn agent(role: agent_role::AgentRole, connection: Option<AiConnection>) -> Agent {
     let mode = "chat".into();
-    Agent { crew: "made-up".into(), task: "t2".into(), role, mode, connection, turns: Vec::new() }
+    Agent { crew: "made-up".into(), task: "t2".into(), role, mode, connection, turns: Vec::new(), unit: None }
 }
 
 fn connection(id: &str) -> AiConnection {

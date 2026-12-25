@@ -11,6 +11,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
+use neue_pages::shell::PageId;
 use serde_json::json;
 
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (1080, 2400), 2.625);
@@ -78,6 +79,12 @@ fn a_drag_chooses_words_and_ctrl_c_copies_them() {
     // A press anywhere else lets go of it, and the words are drawn as they were.
     w.click_at((past.0, 3.0), Button::Primary);
     assert_eq!((copied(&mut w), w.dark(on)), (None, plain));
+    // Another page beside the panel does not: they are in sight still.
+    drag(&mut w, first, past, false);
+    let page = w.hands.shell.page();
+    w.go(if page == PageId::Decks { PageId::Builder } else { PageId::Decks });
+    assert_eq!(copied(&mut w).as_deref(), Some("Paper lanterns glow."));
+    w.go(page);
     // So does another conversation, whose words were never chosen.
     drag(&mut w, first, past, false);
     put(&mut w, "b");

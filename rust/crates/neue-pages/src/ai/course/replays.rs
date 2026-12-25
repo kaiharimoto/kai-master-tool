@@ -24,6 +24,7 @@ use crate::ai::lazy::Lazy;
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
+use crate::shell::choosing::{self, Choice};
 use crate::shell::{After, App, Dialog, Field};
 use crate::study::shelf::ReplayShelf;
 use crate::work::{Came, Work};
@@ -264,7 +265,7 @@ fn row(kit: &Kit, e: &Entry, chosen: bool) -> Node {
 }
 
 /// One turn: whose it is, and each thing done and said in it.
-fn turn(kit: &Kit, t: &Turn) -> Node {
+fn turn(kit: &Kit, chosen: Option<&Choice>, (of, t): (&str, &Turn)) -> Node {
     let whose =
         if t.n == 0 { "Before the first turn".to_string() } else { format!("Turn {} \u{b7} {}", t.n, t.player) };
     let lines = t.lines.iter().map(|line| {
@@ -278,8 +279,13 @@ fn turn(kit: &Kit, t: &Turn) -> Node {
             kit.words(&format!("{who}{}", line.text), false, false)
         }
     });
-    Node::column(0, Bias::START, std::iter::once(kit.label(&whose, true)).chain(lines).collect())
-        .with(Modifier::FillMaxWidth)
+    // A turn's lines are chosen as one, and not the words over them.
+    let lines = Node::column(0, Bias::START, lines.collect()).outside(vec![choosing::chooses_of(
+        kit,
+        chosen,
+        format!("{TURNS}:words:{of}:{}", t.n),
+    )]);
+    Node::column(0, Bias::START, vec![kit.label(&whose, true), lines]).with(Modifier::FillMaxWidth)
 }
 
 impl Library {
@@ -300,7 +306,7 @@ impl Library {
         })
     }
 
-    fn reader(&self, kit: &Kit) -> Node {
+    fn reader(&self, kit: &Kit, app: &App) -> Node {
         let Some(e) = self.pick() else {
             let none = "Choose a replay to read it: each game, turn by turn, with what the players said.";
             return kit.words(none, false, true);
@@ -326,12 +332,15 @@ impl Library {
         over.push(self.ways(kit, e, reading, notes.is_some()));
         let between = kit.px(tokens().grid.line as f32);
         let turns = Rc::clone(&self.turns);
-        let kit = kit.clone();
+        let (kit, chosen, id) = (kit.clone(), app.builder.chosen.clone(), e.id.clone());
         let under = if let Some(notes) = notes.filter(|_| self.notes_shown) {
             let notes = notes.to_string();
             Node::build((Bias::START, Bias::START), move |within| {
                 let size = (within.max_width, within.max_height);
-                turns.fitted((&kit, TURNS), size, (1, 0), |_| kit.words(&notes, false, false))
+                turns.fitted((&kit, TURNS), size, (1, 0), |_| {
+                    let name = format!("{TURNS}:notes:{id}");
+                    kit.words(&notes, false, false).outside(vec![choosing::chooses_of(&kit, chosen.as_ref(), name)])
+                })
             })
         } else {
             let (opened, game) = (Rc::clone(self.opened.as_ref().expect("it was read")), self.game);
@@ -339,7 +348,9 @@ impl Library {
                 let games = opened.0.iter().flat_map(|reading| &reading.games);
                 let of = games.into_iter().find(|g| g.n == game).map_or(&[][..], |g| &g.turns);
                 let size = (within.max_width, within.max_height);
-                turns.fitted((&kit, TURNS), size, (of.len(), between), |i| turn(&kit, &of[i]))
+                turns.fitted((&kit, TURNS), size, (of.len(), between), |i| {
+                    turn(&kit, chosen.as_ref(), (&format!("{id}:{game}"), &of[i]))
+                })
             })
         };
         pane(over, under)
@@ -430,7 +441,7 @@ impl Dialog for Library {
             parts.push(kit.words(said, false, false).outside(vec![Modifier::Padding(0, unit * 2, 0, 0)]));
         }
         let pane = |of: Node| Node::column(0, Bias::START, vec![of]);
-        let (list, words) = (pane(self.shelf(kit)), pane(self.reader(kit).weighted(1.0, false)));
+        let (list, words) = (pane(self.shelf(kit)), pane(self.reader(kit, app).weighted(1.0, false)));
         let (both, most) = if room >= kit.px(720.0) {
             let sides = vec![list.weighted(0.9, true), words.weighted(1.6, true)];
             (Node::row(kit.px((grid.gutter * 2) as f32), Bias::START, sides), 600.0)
