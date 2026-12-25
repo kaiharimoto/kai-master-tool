@@ -49,6 +49,8 @@ struct Turn {
     attacked: BTreeSet<(i32, i32)>,
     set: BTreeSet<i32>,
     drew: i32,
+    /// The cards whose effects were negated.
+    quiet: BTreeSet<i32>,
 }
 
 struct Judge<'a> {
@@ -262,7 +264,8 @@ impl Judge<'_> {
             }
             return;
         }
-        if let Some((least, most)) = link.draws
+        let quiet = self.turn.quiet.contains(&link.uid);
+        if let Some((least, most)) = link.draws.map(|(least, most)| (if quiet { 0 } else { least }, most))
             && !(least..=most).contains(&link.drawn)
         {
             self.fault(k, s, &format!("{name} drew {}, and its text says {least} to {most}", link.drawn));
@@ -386,6 +389,7 @@ impl Judge<'_> {
         let entries = self.entries;
         let e = &entries[k];
         let tag = e.fx.as_ref();
+        self.turn.quiet.extend(tag.and_then(|t| t.memo.as_ref()?.negated.as_ref()).map(|n| n.uid));
         let by_battle = matches!(&e.action, DuelAction::Lp(_))
             || matches!(&e.action, DuelAction::Move(m) if m.how.as_ref().is_some_and(|h| *h == "send"));
         if tag.is_none() && by_battle && s.phase == DuelPhase::Battle {

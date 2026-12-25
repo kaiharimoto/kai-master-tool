@@ -1,7 +1,7 @@
 //! A guide's numbers held to the deck (`ai/recheck.rs`): the ones worked out on another list are asked again out of sight, and
 //! nothing else is touched.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{Made, window};
 use common::window::Window;

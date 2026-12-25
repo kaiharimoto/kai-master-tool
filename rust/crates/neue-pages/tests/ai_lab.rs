@@ -1,7 +1,7 @@
 //! The harness lab on screen: its settings and the person's pick. The budget is what the person typed and nothing else's to
 //! change; a pick is one tap's, the sides never named, and a chapter reaches the guide by the person's own tap alone.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::Path;
 

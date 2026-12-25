@@ -484,6 +484,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("update/release_track.rs", "DesktopOs"),
     ("update/release_track.rs", "CpuArch"),
     ("update/release_track.rs", "Track"),
+    ("update/notes_text.rs", "notes_text"),
     ("edition.rs", "edition"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
@@ -3429,6 +3430,21 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("sync/sync_merges.rs", "reads", "sync-engine asks it of every kind that merges, cut off and as no text"),
     ("ai/feedback/mod.rs", "passed_by", "the merge of two devices' taps keeps those lines, which sync-merges asks"),
     ("ai/report/session_report.rs", "read_or_none", "`read` is it, and sync-engine asks it of a file cut off"),
+    (
+        "ai/crew/schedules.rs",
+        "read_or_none",
+        "`read` is it, which its lane asks; crew_schedules.rs holds a file cut off",
+    ),
+    (
+        "ai/brain/brain_checks.rs",
+        "read_or_none",
+        "`read` is it, which its lane asks; sync.rs, ai_sleep.rs and sleep.rs hold a file cut off",
+    ),
+    (
+        "ai/brain/insight/hypotheses.rs",
+        "read_or_none",
+        "`read` is it, which its lane asks; tools_keep.rs holds a file cut off",
+    ),
     ("sync/json_merge.rs", "DEPTH", "the engine's settings are merged to it, which sync-engine asks"),
     ("sync/sha256.rs", "digest", "challenge is written from it, which sync-cloud holds to RFC 7636"),
     ("sync/sync.rs", "DEVICES", "every request of sync-engine names a folder by it"),

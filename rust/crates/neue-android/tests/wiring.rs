@@ -145,8 +145,6 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     for line in [
         "ask(app, what::CREATE_DOCUMENT, &name, &text); self.exporting = name;",
         "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: document, text, }",
-        // What the walk on the emulator reads.
-        "let how = if done { format!(\"done: {document} ({text})\") } else { format!(\"failed: {text}\") };",
         "host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));",
     ] {
         assert_eq!(asks.matches(line).count(), 1, "{line}");
@@ -154,7 +152,7 @@ fn how_an_export_ended_is_the_hosts_to_say() {
     // The walk hears of it from a debug build's log, in these words; a release names no file there (B1040).
     let walk = include_str!("../walk.sh");
     assert!(
-        asks.contains(r#"format!("done: {} ({})", given(&at, "a file"), given(&text, "written"))"#)
+        asks.contains(r#"format!("done: {} ({})", given(&document, "a file"), given(&text, "written"))"#)
             && walk.contains("'export: done: walk-export.ydkx'")
     );
 }
@@ -235,4 +233,48 @@ fn a_decks_file_is_offered_the_app_and_a_picture_is_not() {
         lines.filter(|line| !line.contains("signed-in")).map(str::to_string).collect()
     };
     assert_eq!(data(ours), data(kotlin));
+}
+
+/// Android keeps by the name of the Kotlin app's door what a person set up with it: the icon on their home screen, the companion's
+/// shortcut, "always" for a deck's file. Put over it, the app has a door of that name that opens all the old one did, and no second
+/// door beside it, or each would be let go of.
+#[test]
+fn the_app_in_the_old_one_s_place_opens_by_its_door_all_that_did() {
+    let plain = |text: &str| {
+        let shown = text.split("<!--").map(|part| part.split_once("-->").map_or(part, |(_, rest)| rest));
+        shown.collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));
+    let ours = plain(include_str!("../apk/src/takesOver/AndroidManifest.xml"));
+    let opens = |manifest: &str, door: &str, ends: &str| {
+        let at = manifest.find(&format!("android:name=\"{door}\"")).expect("the door");
+        let own = manifest[at..].split(ends).next().expect("its end");
+        neue_core::kotlin::trim_end(&own[own.find("<intent-filter>").expect("it opens something")..]).to_string()
+    };
+    let old = opens(&kotlin, ".MainActivity", "</activity>");
+    assert!(old.matches("<intent-filter>").count() >= 4, "{old}");
+    assert_eq!(opens(&ours, "com.kaiharimoto.mastertool.MainActivity", "</activity-alias>"), old);
+    let front = "<activity android:name=\".StartActivity\"> <intent-filter tools:node=\"removeAll\" /> </activity>";
+    assert!(ours.contains(front), "one door");
+}
+
+/// The Duel Companion's shortcut that the Kotlin app put on a home screen opens the companion here, and one put there by this app
+/// opens it in Kotlin's. Notifications somebody turned off stay off, by the channels' own names.
+#[test]
+fn what_the_old_app_put_on_a_phone_is_known_by_its_own_words() {
+    let word =
+        include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.kt");
+    let word = word.split("const val OPEN_COMPANION = ").nth(1).and_then(|rest| rest.lines().next()).expect("its word");
+    let ours = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    assert!(ours.contains(&format!("String COMPANION = {word};")), "{word}");
+    assert!(ours.contains("new Intent(COMPANION).setComponent(door.getComponent())"), "and by the launcher's door");
+    let kotlin = include_str!("../../../../app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/AiWorkService.kt");
+    let ours = include_str!("../apk/src/main/java/rs/neue/preview/DeskFollow.java");
+    let channels = |text: &str, before: &str| -> Vec<String> {
+        let named = text.split(before).skip(1).filter_map(|rest| rest.split_once(" = \"")?.1.split('"').next());
+        let mut named: Vec<String> = named.map(str::to_string).collect();
+        named.sort();
+        named
+    };
+    assert_eq!(channels(ours, "String CHANNEL_"), channels(kotlin, "const val CHANNEL_"));
 }

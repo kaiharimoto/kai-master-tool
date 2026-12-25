@@ -1,7 +1,7 @@
 //! Gameplay Mapper's holder: its runs off the frame's thread, what they keep when they are stopped, and the files that are left
 //! alone.
 
-mod common;
+use neue_pages_common as common;
 
 use std::rc::Rc;
 use std::sync::Arc;

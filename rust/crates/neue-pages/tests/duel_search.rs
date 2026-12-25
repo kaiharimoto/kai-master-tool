@@ -1,7 +1,7 @@
 //! The app's own search in Ai's seat at the person's table: it plays the seat's turns by itself or when asked, each move made
 //! as the table makes any other and stamped as the search's, and it stops when it is told to.
 
-mod common;
+use neue_pages_common as common;
 
 use std::rc::Rc;
 

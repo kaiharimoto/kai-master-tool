@@ -1,7 +1,7 @@
 //! A card opened large, on a window lying down and on one standing up, and what can be done to it there; and the deck's
 //! questions, written and counted.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};

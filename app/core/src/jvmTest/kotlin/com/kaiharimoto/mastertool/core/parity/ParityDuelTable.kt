@@ -62,14 +62,14 @@ internal object ParityDuelTable {
     }
 
     /** A window: its size, both sides or one, what it runs on, the seat at the bottom, the rails wanted. */
-    private data class Window(val w: Float, val h: Float, val two: Boolean = true, val form: FormFactor = FormFactor.DESK, val bottom: Int = 0, val rails: Boolean = true) {
-        val words get() = "$w $h $two $form $bottom $rails"
-        fun solve(): DuelLayout = DuelLayouter.solve(w, h, two, form, bottom, rails)
+    private data class Window(val w: Float, val h: Float, val two: Boolean = true, val form: FormFactor = FormFactor.DESK, val bottom: Int = 0, val rails: Boolean = true, val column: Boolean = false) {
+        val words get() = "$w $h $two $form $bottom $rails" + if (column) " true" else ""
+        fun solve(): DuelLayout = DuelLayouter.solve(w, h, two, form, bottom, rails, column)
     }
 
     private fun words(v: JsonElement): List<String> = v.jsonPrimitive.content.split(" ")
 
-    private fun windowOf(p: List<String>) = Window(p[0].toFloat(), p[1].toFloat(), p[2].toBoolean(), FormFactor.valueOf(p[3]), p[4].toInt(), p[5].toBoolean())
+    private fun windowOf(p: List<String>) = Window(p[0].toFloat(), p[1].toFloat(), p[2].toBoolean(), FormFactor.valueOf(p[3]), p[4].toInt(), p[5].toBoolean(), p.getOrNull(6).toBoolean())
 
     // ---- duel-layout --------------------------------------------------------------------------------------------------
 
@@ -107,6 +107,8 @@ internal object ParityDuelTable {
         val narrow = listOf(1400f, 1320f, 1250f, 1180f, 1100f, 1010f, 919f, 912f, 905f, 900f, 700f, 540f, 400f, 320f, 120f).flatMap { listOf(Window(it, 800f), Window(it, 700f, two = false)) }
         val tablets = listOf(Window(1280f, 800f, form = FormFactor.TABLET), Window(800f, 1280f, form = FormFactor.TABLET), Window(1280f, 740f, two = false, form = FormFactor.TABLET, bottom = 1), Window(1920f, 1200f, form = FormFactor.TABLET))
         val phones = listOf(Window(411f, 830f, form = FormFactor.PHONE), Window(411f, 830f, two = false, form = FormFactor.PHONE), Window(360f, 640f, form = FormFactor.PHONE), Window(850f, 380f, form = FormFactor.PHONE), Window(850f, 380f, two = false, form = FormFactor.PHONE), Window(914f, 411f, form = FormFactor.PHONE, bottom = 1), Window(915f, 1200f, form = FormFactor.PHONE), Window(850f, 320f, form = FormFactor.PHONE), Window(640f, 290f, form = FormFactor.PHONE, bottom = 1))
+        val columns = listOf(584f to 360f, 568f to 320f, 684f to 360f, 740f to 360f, 858f to 384f, 360f to 640f, 411f to 830f, 360f to 360f)
+            .flatMap { (w, h) -> listOf(true, false).flatMap { two -> listOf(Window(w, h, two, FormFactor.PHONE, column = true), Window(w, h, two, FormFactor.PHONE, bottom = 1, rails = false, column = true)) } }
         val edges = near(1688f).map { Window(it, 1080f) } + near(1416f).map { Window(it, 1080f) } + near(1230.4f).map { Window(1700f, it, two = false) } + near(560f).map { Window(1700f, it) }
         val sizes = listOf(0f, 20f, 34f, 40f, 60f, 95.5f, 100f, 132f, 139.9f, 140.1f, 150f, 260f)
         return ParityLane(
@@ -123,7 +125,7 @@ internal object ParityDuelTable {
                     },
                 ),
                 windows("a desktop's windows", desk), windows("windows growing short", short), windows("windows growing narrow", narrow),
-                windows("tablets", tablets), windows("phones", phones), windows("either side of a rail and of the cap", edges),
+                windows("tablets", tablets), windows("phones", phones), windows("a column asked for", columns), windows("either side of a rail and of the cap", edges),
             ) + ParityStir.made("duel-layout", 4) { i, r -> listOf(windows("random windows $i", List(6) { window(r) })) },
         )
     }

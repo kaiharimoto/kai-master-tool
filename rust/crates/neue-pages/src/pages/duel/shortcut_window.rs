@@ -291,7 +291,13 @@ fn window(v: &View<'_>, out: &mut Layers<'_>, c: &Choosing, lit: &Lit, placed: &
     let (kit, l, phone) = (v.kit, v.layout(), is_phone(v));
     let body = shortcut_window::body(&c.question, c.which);
     let aside = aside(v);
+    // There an answer is typed on the line of the way back. While the soft keyboard is up, which leaves little more than that
+    // line, the question gives up its room to what was typed, and the whole width is the window's: the table is under the keys.
+    let named = body == Body::Declare && c.declares_name();
+    let typed_here = aside.is_some() && (named || c.typed.is_some() && body != Body::Declare);
+    let raised = typed_here && v.app.ime > 0;
     let width = match body {
+        _ if raised => l.width,
         _ if aside.is_some() => aside.map_or(0.0, |room| room.width),
         _ if phone => l.width,
         Body::Which => WHICH_W.min(l.width - 8.0),
@@ -308,29 +314,46 @@ fn window(v: &View<'_>, out: &mut Layers<'_>, c: &Choosing, lit: &Lit, placed: &
         Body::Place => rows.extend(place_body(v, c, placed, phone, small)),
         Body::Position => rows.extend(position_body(v, c)),
         Body::Order => rows.extend(order_body(v, c)),
+        Body::Declare if typed_here => {}
         Body::Declare => rows.extend(declare_body(v, c)),
     }
     let (x, y) = (kit.px(12.0), kit.px(if small { 4.0 } else { 10.0 }));
-    let high = (aside.map_or(l.height, |room| room.height) * kit.density).round() as i32;
+    // Over the soft keyboard, which stands on the window's edge as the table does (B1060).
+    let clear = l.height - v.app.ime as f32 / kit.density;
+    let high = aside.map_or(l.height, |room| room.height).min(clear - aside.map_or(0.0, |room| room.top)).max(0.0);
+    let high = ((if raised { clear } else { high }) * kit.density).round() as i32;
     let gap = kit.px(if small { 4.0 } else { 8.0 });
-    let foot = foot(v, c, body, (phone, across));
-    let head = head(v, c, small);
-    if small {
-        // The head and the buttons stay in sight, and what is between them scrolls: a place of its own for every question.
-        let tall = |node: &Node| measure(node, Constraints::up_to(across, INFINITY)).bounds.height + gap;
-        let left = (high - 2 * y - tall(&head) - foot.iter().map(tall).sum::<i32>()).max(0);
-        let name = format!("scroll:duel:shortcut:{}:{body:?}", c.asked.len());
-        rows = vec![Node::column(gap, Bias::START, rows).outside(vec![
+    let foot = foot(v, c, body, (phone, across), typed_here);
+    rows.insert(0, head(v, c, small));
+    let tall = |node: &Node| measure(node, Constraints::up_to(across, INFINITY)).bounds.height + gap;
+    let scrolls = |name: String, (gap, rows): (i32, Vec<Node>), most: i32| {
+        Node::column(gap, Bias::START, rows).outside(vec![
             Modifier::Named(name.clone()),
             Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, left),
+            Modifier::HeightIn(0, most.max(0)),
             Modifier::VerticalScrolled(0, v.app.scrolled(&name)),
-        ])];
+        ])
+    };
+    // A place of its own for every question.
+    let place = format!("scroll:duel:shortcut:{}:{body:?}", c.asked.len());
+    if typed_here {
+        let half = (aside.map_or(0.0, |room| room.height) - 64.0) / if named { 2.0 } else { 1.0 };
+        rows = if raised { Vec::new() } else { vec![scrolls(place.clone(), (gap, rows), kit.px(half))] };
+        rows.extend(foot);
+        if named {
+            let left = high - 2 * y - rows.iter().map(tall).sum::<i32>();
+            rows.push(scrolls(format!("{place}:names"), (0, declare_rows(v, c, !raised)), left));
+        }
+    } else {
+        if phone {
+            // The buttons are always in sight, whatever the letters are, and the question scrolls with what it asks.
+            let left = high - 2 * y - foot.iter().map(tall).sum::<i32>();
+            rows = vec![scrolls(place, (gap, rows), left)];
+        }
+        rows.extend(foot);
     }
-    rows.insert(0, head);
-    rows.extend(foot);
     let node = Node::column(gap, Bias::START, rows).outside(vec![
-        Modifier::HeightIn(0, high),
+        Modifier::HeightIn(if raised { high } else { 0 }, high),
         Modifier::Width(across + 2 * x),
         over(kit),
         Modifier::Named("duel:shortcut".into()),
@@ -341,6 +364,7 @@ fn window(v: &View<'_>, out: &mut Layers<'_>, c: &Choosing, lit: &Lit, placed: &
     let tall = measure(&node, Constraints::up_to(INFINITY, INFINITY)).bounds.height as f32 / px;
     let table = table_of(l);
     let slot = match (aside, lit.source.filter(|_| body == Body::Which && !phone)) {
+        _ if raised => Slot { left: 0.0, top: 0.0, width, height: tall },
         (Some(room), _) => room,
         (None, Some(anchor)) => {
             let place = source_of(c).and_then(|uid| v.state().place_of(uid));
@@ -348,7 +372,9 @@ fn window(v: &View<'_>, out: &mut Layers<'_>, c: &Choosing, lit: &Lit, placed: &
             shortcut_window::beside(&table, &anchor, width, tall, in_hand, BESIDE)
         }
         (None, None) => {
-            shortcut_window::place(&table, &lit.all(), tall, shortcut_window::on_table(&c.question), phone).slot
+            let on = shortcut_window::on_table(&c.question);
+            let slot = shortcut_window::place(&table, &lit.all(), tall, on, phone).slot;
+            Slot { top: slot.top.min(clear - tall).max(0.0), ..slot }
         }
     };
     out.put_px(WINDOW_Z, (kotlin_round(slot.left * px), kotlin_round(slot.top * px)), node);
@@ -392,6 +418,23 @@ fn head(v: &View<'_>, c: &Choosing, small: bool) -> Node {
     });
     let name = inst.filter(|_| named).map(|inst| v.name_of(inst));
     let who = shortcut_window::who(name.as_deref(), label.filter(|_| named && !c.which));
+    let step = shortcut_window::step(&c.question).map(|step| kit.label(&step, true));
+    let crumbs = shortcut_window::crumbs(&c.question, &c.asked, c.which);
+    let crumbs = crumbs.iter().map(|crumb| kit.label(crumb.word, crumb.state != CrumbState::Now));
+    let picked = i32::try_from(c.picks.len()).unwrap_or(i32::MAX);
+    let count = c.cards().map(|_| shortcut_window::count(&c.question, picked));
+    if small {
+        // In the card's column the question comes first, has the whole width and is never cut, whatever the letters are, and the
+        // small words wrap under it. The card is ringed on the table, and that is enough.
+        let mut line = vec![kit.label(&who, false)];
+        line.extend((!verified).then(|| kit.label("Unverified", true)));
+        line.extend(step);
+        line.extend(crumbs);
+        line.extend(count.map(|count| kit.label(&count, false)));
+        let line = Node::flow_plain(kit.px(8.0), 0, line);
+        let asks = kit.words(&sentence(v, c), true, false);
+        return Node::column(kit.px(2.0), Bias::START, vec![asks, line]);
+    }
     let mut line = vec![kit.nu_text(&who, Role::Label, kit.colors.ink, Some(1), TextAlign::Left).weighted(1.0, false)];
     if !verified {
         line.push(kit.label("Unverified", true));
@@ -399,17 +442,11 @@ fn head(v: &View<'_>, c: &Choosing, small: bool) -> Node {
     let gap = kit.px(8.0);
     let said = vec![Node::row(gap, Bias::CENTER, line), line_of(kit, &sentence(v, c), true, false, 3)];
     let mut aside = Vec::new();
-    aside.extend(shortcut_window::step(&c.question).map(|step| kit.label(&step, true)));
-    let crumbs = shortcut_window::crumbs(&c.question, &c.asked, c.which);
-    let crumbs = crumbs.iter().map(|crumb| kit.label(crumb.word, crumb.state != CrumbState::Now)).collect();
-    aside.push(Node::row(gap, Bias::START, crumbs));
-    if c.cards().is_some() {
-        let picked = i32::try_from(c.picks.len()).unwrap_or(i32::MAX);
-        aside.push(kit.title(&shortcut_window::count(&c.question, picked), false));
-    }
+    aside.extend(step);
+    aside.push(Node::row(gap, Bias::START, crumbs.collect()));
+    aside.extend(count.map(|count| kit.title(&count, false)));
     let mut row = Vec::new();
-    // Where there is little height the card is ringed on the table, and that is enough.
-    row.extend(source.filter(|_| !small).map(|uid| thumb(v, uid, seat, 30.0, 0)));
+    row.extend(source.map(|uid| thumb(v, uid, seat, 30.0, 0)));
     row.push(Node::column(kit.px(2.0), Bias::START, said).weighted(1.0, true));
     row.push(Node::column(0, Bias::END, aside));
     Node::row(kit.px(10.0), Bias::START, row)
@@ -417,14 +454,17 @@ fn head(v: &View<'_>, c: &Choosing, small: bool) -> Node {
 
 /// `Foot`: why Enter waits or what did not match, the field an answer is typed in, and the row of Back, the keys and Enter's
 /// words, which say the answer exactly.
-fn foot(v: &View<'_>, c: &Choosing, body: Body, (phone, across): (bool, i32)) -> Vec<Node> {
+fn foot(v: &View<'_>, c: &Choosing, body: Body, (phone, across): (bool, i32), typed_here: bool) -> Vec<Node> {
     let (kit, seat) = (v.kit, c.asking.seat);
     let mut rows: Vec<Node> = c.hint.iter().map(|hint| kit.words(hint, false, false)).collect();
-    if let Some(typed) = c.typed.as_ref().filter(|_| body != Body::Declare) {
+    let mut field = c.typed.as_ref().filter(|_| body != Body::Declare).map(|typed| {
         let (text, caret) = parts::written(v.writing, TYPE, typed);
-        let field = kit
-            .dense_typed(text, "gy1, om2, m3, yes, 2", caret)
-            .outside(vec![Modifier::Press(Press::field(TYPE)), Modifier::Named(TYPE.into())]);
+        kit.dense_typed(text, "gy1, om2, m3, yes, 2", caret)
+            .outside(vec![Modifier::Press(Press::field(TYPE)), Modifier::Named(TYPE.into())])
+    });
+    // On a phone lying down the way back and the field are one line: the soft keyboard leaves no more.
+    let here = if typed_here { field.take().or_else(|| Some(declare_field(v, c))) } else { None };
+    if let Some(field) = field {
         rows.push(Node::row(kit.px(8.0), Bias::CENTER, vec![kit.label("Type", false), field.weighted(1.0, true)]));
     }
     let asked: Vec<Decision> = c.asked.iter().map(|d| v.duels.told(v.app, d, seat)).collect();
@@ -456,8 +496,15 @@ fn foot(v: &View<'_>, c: &Choosing, body: Body, (phone, across): (bool, i32)) ->
         answer.extend(keys(kit, "Enter"));
     }
     // Where one line does not hold Back and the answer, the answer goes on the next (B238); the keys give way before that.
+    // In the card's column of a phone lying down the height is the question's, so there it keeps to one.
+    if let Some(field) = here {
+        let mut row = vec![back, field.weighted(1.0, true)];
+        row.extend(answer.into_iter().map(|said| said.weighted(1.0, false)));
+        rows.push(Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![Modifier::FillMaxWidth, kit.flush_start()]));
+        return rows;
+    }
     let asks = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
-    if asks(&back) + answer.iter().map(asks).sum::<i32>() <= across + kit.px(8.0) {
+    if aside(v).is_some() || asks(&back) + answer.iter().map(asks).sum::<i32>() <= across + kit.px(8.0) {
         let known = keys(kit, &shortcut_window::keys(body, cfg!(target_os = "macos"))).filter(|_| !phone);
         let between = Node::stack((Bias::END, Bias::CENTER), known.into_iter().collect());
         let mut row = vec![back, between.weighted(1.0, true)];
@@ -716,6 +763,8 @@ fn pick_body(v: &View<'_>, c: &Choosing, q: &Cards, phone: bool) -> Vec<Node> {
 /// `PositionChips`: the positions, a glyph and its word each: the chosen in medium, one the rules forbid quiet with why.
 fn position_chips(v: &View<'_>, c: &Choosing, card: Option<i32>, allowed: &[CardPosition], big: bool) -> Node {
     let kit = v.kit;
+    // In the card's column a third of the width is too little for a word: each is as wide as it is, and wraps.
+    let shares = big && aside(v).is_none();
     let link = card
         .and_then(|uid| v.state().card(uid))
         .is_some_and(|inst| v.pool().info(inst.code).is_some_and(|info| info.link));
@@ -735,16 +784,17 @@ fn position_chips(v: &View<'_>, c: &Choosing, card: Option<i32>, allowed: &[Card
         ];
         let press = Press { shows_words: true, ..Press::new(name(POSITION, chip.word)).caption(chip.word) };
         let least = if big { kit.px(44.0) } else { kit.px(LINE) };
-        let along = if big { Along::At(Bias::CENTER) } else { Along::Start };
+        let along = if shares { Along::At(Bias::CENTER) } else { Along::Start };
         let node = Node::row_along(gap, along, Bias::CENTER, row).outside(vec![
             Modifier::HeightIn(least, INFINITY),
             Modifier::Press(press.unless(!chip.allowed, chip.why)),
             Modifier::Padding(gap, 0, gap, 0),
         ]);
-        if big { node.weighted(1.0, true) } else { node }
+        if shares { node.weighted(1.0, true) } else { node }
     };
     let chips = shortcut_window::chips(allowed, link).iter().map(one).collect();
-    Node::row(gap, Bias::START, chips).outside(vec![Modifier::FillMaxWidth])
+    let chips = if aside(v).is_some() { Node::flow_plain(gap, 0, chips) } else { Node::row(gap, Bias::START, chips) };
+    chips.outside(vec![Modifier::FillMaxWidth])
 }
 
 /// `PlaceBody`: the cards to place in their order, the positions, and how a zone is chosen: the zones are lit on the table.
@@ -830,9 +880,8 @@ fn order_body(v: &View<'_>, c: &Choosing) -> Vec<Node> {
 
 /// `DeclareBody`: a card named, from a search of all there are; or a Type, an Attribute or a Level from a short list.
 fn declare_body(v: &View<'_>, c: &Choosing) -> Vec<Node> {
-    let Decision::Declare { among, open, .. } = &c.question else { return Vec::new() };
+    let Decision::Declare { among, .. } = &c.question else { return Vec::new() };
     let kit = v.kit;
-    let query = c.typed.as_deref().unwrap_or_default();
     if !c.declares_name() {
         let on = shortcut_window::declared(among, c.typed.as_deref(), c.cursor);
         let word = |i: usize| {
@@ -843,11 +892,23 @@ fn declare_body(v: &View<'_>, c: &Choosing) -> Vec<Node> {
         let words = shortcut_window::offered(among, c.typed.as_deref()).into_iter().map(word).collect();
         return vec![Node::flow_across(0, Bias::START, 0, words).outside(vec![kit.flush_start()])];
     }
+    let mut body = vec![declare_field(v, c)];
+    body.extend(declare_rows(v, c, true));
+    body
+}
+
+/// `DeclareField`: the field a name is typed in.
+fn declare_field(v: &View<'_>, c: &Choosing) -> Node {
+    let (text, caret) = parts::written(v.writing, NAME, c.typed.as_deref().unwrap_or_default());
+    let field = v.kit.field_typed(text, None, "Any card's name", caret, None);
+    field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(NAME)), Modifier::Named(NAME.into())])
+}
+
+/// `DeclareRows`: the names that answer what is typed, and with `told` how many there are.
+fn declare_rows(v: &View<'_>, c: &Choosing, told: bool) -> Vec<Node> {
+    let Decision::Declare { among, open, .. } = &c.question else { return Vec::new() };
+    let kit = v.kit;
     let rows = v.duels.declared(v.app);
-    let (text, caret) = parts::written(v.writing, NAME, query);
-    let field = kit.field_typed(text, None, "Any card's name", caret, None);
-    let field =
-        field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(NAME)), Modifier::Named(NAME.into())]);
     let n = among.len();
     let how = if *open {
         format!("Any card that exists may be named \u{b7} {n} on the table")
@@ -869,7 +930,10 @@ fn declare_body(v: &View<'_>, c: &Choosing) -> Vec<Node> {
         ])
     };
     let rows = rows.iter().enumerate().map(row).collect();
-    vec![field, kit.label(&how, true), Node::column(0, Bias::START, rows).outside(vec![Modifier::FillMaxWidth])]
+    let mut out = Vec::new();
+    out.extend(told.then(|| kit.label(&how, true)));
+    out.push(Node::column(0, Bias::START, rows).outside(vec![Modifier::FillMaxWidth]));
+    out
 }
 
 /// `ResolveStrip`: Shift Q while a written link stands: by hand, or each written link as it is written.

@@ -53,9 +53,10 @@ fn played(numbers: &[i32], jobs: usize, one: &(dyn Fn(i32) -> Played + Sync)) ->
 }
 
 /// What breaks a rule and is known: the app's Search names a card it Sets by where it was in the hand (B232), and may Set a second
-/// monster in a turn. Its move is typed; one the engine makes is never let by. This goes when B232 is mended.
+/// monster in a turn, one that asks for Tributes with none, or one that cannot be Set. Its move is typed; one the engine makes is never let by. This goes when B232 is mended.
 fn known(broken: &str) -> bool {
-    broken.contains(BY_HAND) && broken.contains("is Normal Summon")
+    let of_a_set = ["is Normal Summon", "Tributes and not", "cannot be Normal Summoned"];
+    broken.contains(BY_HAND) && of_a_set.iter().any(|said| broken.contains(said))
 }
 
 /// `n print`, a line each.

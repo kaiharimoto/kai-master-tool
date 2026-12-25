@@ -133,6 +133,7 @@ impl Table {
     }
 
     /// The duel begun there.
+    #[must_use]
     pub fn begun(mut self) -> Self {
         let header = header(&self.window);
         self.duels(|d, app| d.start(app, &header));

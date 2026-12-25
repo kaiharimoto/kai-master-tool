@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.neue.ai.avatar.AiBadge
@@ -10,6 +11,7 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.softKeyboardVisible
 import com.kaiharimoto.neue.run
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +40,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.neue.kit.MenuEntry
@@ -115,7 +116,11 @@ internal fun DuelPage(h: NeueHolders) {
         // On a desk or a tablet the duel's row is the window's bar (1.0.78), so it folds away in
         // immersive mode; a phone's bar is its own, so the row stays here.
         if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = reviewView(h, replay))
-        else if (phone || barCrowded(duels)) OwnDuelRows(h, duels, phone)
+        else if (phone || barCrowded(duels)) {
+            // An answer typed on a phone lying down has the room these rows take: the soft keyboard leaves it nothing else (B1060).
+            val lying = phone && LocalWindowInfo.current.containerSize.let { it.width > it.height }
+            if (duels.shortcutPart.question == null || !lying || !softKeyboardVisible()) OwnDuelRows(h, duels, phone)
+        }
         if (duels.role != null && phone) NetBar(h.table, duels)
         if (game == null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {

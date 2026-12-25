@@ -1,7 +1,7 @@
 //! The duel page round its table: setting a duel up, the roll for who goes first, what is kept in the folder, life points, the
 //! log, the chain, house rulings, the menus, conceding, and that nothing asks for a frame while nothing moves.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
