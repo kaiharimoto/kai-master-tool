@@ -370,7 +370,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "KDE-US Tournament Policy v2.5. The event's own documents outrank it."),
     ]);
-    says(&window, "Practise next: 5 sided games going second against Marsh Choir (\u{2212}1 points of width).");
+    says(&window, "Practise next: 5 Game 1s going first against Lantern Parade (\u{2212}3 points of width).");
     says(&window, "At 50 minutes the match is over");
     // The day the days are counted from is the app's clock's.
     let form = window.at("prep:in:name").0;
@@ -598,7 +598,7 @@ fn the_practice_is_read_against_the_field() {
     );
     says(
         &window,
-        "Practise next: 5 sided games going second against Marsh Choir (\u{2212}1 points of width): the games that",
+        "Practise next: 5 Game 1s going first against Lantern Parade (\u{2212}3 points of width): the games that",
     );
     says(&window, "At risk of time: Paper Comet. Three games of these run past 50 minutes");
     says(&window, "The deck won 55% of 11.");
