@@ -407,7 +407,7 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
         s.showExam()
         // Another deck may be chosen while it is sat (B1150): what Ai is handed stays this one's.
         val told = told()
-        sitting = run.log.deck to scope.launch {
+        sitting = Sitting(run, scope.launch {
             val start = trials.minOfOrNull { it.at } ?: 0L
             val before = withContext(Dispatchers.Default) { ShootoutRun(run.bench, run.log.copy(trials = run.log.trials.filter { it.at < start }), seed = 3) }
             var failed = 0
@@ -416,7 +416,8 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
                 val p = run.bench.proposal(t) ?: return@forEachIndexed
                 val brief = briefFor(run, p, asOf = t.at, exclude = setOf(t.id), prediction = before.predict(p), told = told)
                 when (val got = h.ai.judgeHand(brief)) {
-                    is Judged.Verdict -> keepAi(run, p, got.verdict, of = t.id, mode = TeachModes.EXAM, id = "${t.id}~exam")
+                    // The hand may have been erased while Ai thought of it.
+                    is Judged.Verdict -> if (run.log.trials.any { it.id == t.id }) keepAi(run, p, got.verdict, of = t.id, mode = TeachModes.EXAM, id = "${t.id}~exam")
                     is Judged.Failed -> {
                         failed++
                         trouble = got.why
@@ -430,17 +431,20 @@ class ShootoutTeach internal constructor(private val s: Shootouts, private val h
             if (s.isOf(run)) state = readState(run)
             // On its setup while it went on, the page waited for it (`follow`).
             if (s.onSetup) s.follow()
-        }
+        })
     }
 
-    /** The exam under way, and the deck it is of. */
-    private var sitting: Pair<String, Job>? = null
+    private class Sitting(val run: ShootoutRun, val job: Job)
+
+    private var sitting: Sitting? = null
+
+    /** The run Ai's exam is sat on, which holds its hands until it is over: what is changed of them is changed there too (B1180). */
+    internal val sat: ShootoutRun? get() = sitting?.run?.takeIf { examRunning }
 
     /** The deck [id] is gone, and its hands: an exam on them would write the file again. */
     internal fun forgetDeck(id: String) {
-        val (deck, job) = sitting ?: return
-        if (deck != id || !examRunning) return
-        job.cancel()
+        if (sat?.log?.deck != id) return
+        sitting?.job?.cancel()
         exam = null
     }
 
