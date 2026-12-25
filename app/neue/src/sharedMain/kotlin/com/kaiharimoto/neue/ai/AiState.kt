@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -295,6 +296,25 @@ class AiState(internal val h: NeueHolders) {
         set(value) {
             if (value != composerField.text) composerField = TextFieldValue(value, TextRange(value.length))
         }
+
+    /** What was half written when the app was last left, until its conversation is opened (B790). */
+    internal val unsent = files.unsent()
+
+    /** The words that waited for the conversation [id] back in the box. Where that holds others now, they go on waiting. */
+    internal fun givesBack(id: String?) {
+        if (draft.isBlank()) unsent.take(id)?.let { draft = it }
+    }
+
+    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). */
+    fun keepUnsent() {
+        // The phone's preview on the desk shares these files, and the file is the desk's own.
+        if (h.desktop != null) return
+        // One with nothing said in it is kept nowhere, and is not there to be opened again.
+        val id = session?.takeIf { it.turns.isNotEmpty() }?.id
+        val all = unsent.toKeep(id, draft) ?: return
+        runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
+            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }
+    }
 
     /** Messages sent while Ai worked (2026-12), in order, until the run reads them or the answer lands (`AiQueue.kt`). */
     var queued by mutableStateOf<List<QueuedMessage>>(emptyList())
@@ -656,6 +676,8 @@ class AiState(internal val h: NeueHolders) {
         if (by.isEmpty()) {
             draft = ""
             attached = emptyList()
+            // Sent, it is not to come back as half written should the app be ended before it is next out of sight.
+            keepUnsent()
             if (MoodTracker.isThanks(words)) mood.thanked(clock())
         }
         // A seat's conversation of an Ai vs Ai match is read, never carried on: a message starts a new one.
@@ -869,6 +891,7 @@ class AiState(internal val h: NeueHolders) {
         problem = null
         val connection = prefs.connection
         session = if (connection != null) begin(connection, mode) else null
+        givesBack(null)
         historyOpen = false
     }
 
@@ -998,6 +1021,7 @@ class AiState(internal val h: NeueHolders) {
         session?.takeIf { it.id != id }?.let(::reflect)
         stored(id)?.let {
             session = it
+            givesBack(it.id)
             problem = null
             // Its crew as the app left it (O.2b): agents the app closed under, stopped, each with Go on.
             crews.restore(it.id)
@@ -1013,6 +1037,8 @@ class AiState(internal val h: NeueHolders) {
         // Nobody works on for a conversation that is gone, and nobody would see what it spends (B458).
         if (crews.here) crews.stop(id)
         if (session?.id == id) session = null
+        unsent.forget(id)
+        keepUnsent()
         sessionsRevision++
     }
 
@@ -1169,6 +1195,8 @@ class AiState(internal val h: NeueHolders) {
     internal var renamedTo: String? = null
 
     init {
+        // What was written to no conversation yet.
+        givesBack(null)
         // While it works, on a phone or a tablet, a foreground service keeps the app's process and
         // its connection alive out of sight (1.0.61): Android freezes a background app within
         // seconds, and some phones cut its network, which ended the answer mid-sentence.

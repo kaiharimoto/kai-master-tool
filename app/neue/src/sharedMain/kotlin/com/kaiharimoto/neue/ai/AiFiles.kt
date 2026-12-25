@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.Unsent
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -252,6 +253,23 @@ class AiFiles(val root: File) {
 
     fun loadSession(id: String): AiSession? =
         read("sessions/${AiMemory.safeId(id)}.json")?.let { runCatching { json.decodeFromString(AiSession.serializer(), it) }.getOrNull() }
+
+    /** What was half written to Ai when the app was last left (B790). */
+    fun unsent(): Unsent {
+        val text = read(Unsent.PATH)
+        if (text == null && file(Unsent.PATH).isFile) return Unsent.unreadable()
+        return Unsent.read(text) { file("sessions/${AiMemory.safeId(it)}.json").isFile }
+    }
+
+    /** [all] of it written, its owner's alone to read; no file where there is none. */
+    @Synchronized
+    fun keepUnsent(all: Map<String, String>) {
+        val target = file(Unsent.PATH)
+        if (all.isEmpty()) return delete(Unsent.PATH)
+        val temp = File(target.parentFile, "." + target.name + ".tmp")
+        OwnerOnly.writeText(temp, Unsent.write(all))
+        java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
 
     fun deleteSession(id: String) {
         delete("sessions/${AiMemory.safeId(id)}.json")

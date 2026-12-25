@@ -360,6 +360,12 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+        keepUnsent()
+    }
+
+    /** What is half written to Ai, kept until the app is back (B790). */
+    private fun keepUnsent() {
+        if (aiHolder.isInitialized()) ai.keepUnsent()
     }
 
     /**
@@ -392,6 +398,7 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+        keepUnsent()
         builder.owed()?.let { owed ->
             if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
@@ -499,7 +506,8 @@ class NeueHolders(
     val sync: SyncCenter by lazy { desktop?.sync ?: SyncCenter(this) }
 
     /** The assistant (Ai, 1.0.43): the conversation, its model and its tools, for the app's lifetime. */
-    val ai: AiState by lazy { AiState(this) }
+    private val aiHolder = lazy { AiState(this) }
+    val ai: AiState by aiHolder
 
     /** The family pointer, Crop caption: one per window. */
     val cursor = NeueCursor()
