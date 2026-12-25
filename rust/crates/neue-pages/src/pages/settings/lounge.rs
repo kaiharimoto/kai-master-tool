@@ -194,8 +194,10 @@ fn save(app: &mut App, fields: &mut Fields) {
 }
 
 fn keep_token(app: &mut App, fields: &mut Fields) {
-    let pasted = std::mem::take(&mut fields.token);
-    fields.token_said = app.with(|center: &mut Center, _| center.set_token(&pasted)).err();
+    fields.token_said = app.with(|center: &mut Center, _| center.set_token(&fields.token)).err();
+    if fields.token_said.is_none() {
+        fields.token = String::new();
+    }
 }
 
 /// What pressing `name` does; whether it was one of these.

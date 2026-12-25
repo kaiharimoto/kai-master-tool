@@ -321,6 +321,19 @@ fn a_token_is_kept_and_taken_away(t: &mut Table, secrets: &Secrets) {
     t.window.hands.dispatch(Input::Key("backspace", false, false, false));
     t.window.settled();
     assert!(t.window.has("settings:lounge:token:remove") && center(t).has_token);
+    // One that cannot be kept stays in its box, and the one before it works still (B1012).
+    let at = t.window.dir.path().join("data/secrets");
+    let aside = t.window.dir.path().join("aside");
+    std::fs::rename(&at, &aside).unwrap();
+    std::fs::write(&at, b"in the way").unwrap();
+    let other = "eyJhIjoiYyJ9eyJhIjoiYyJ9eyJhIjoiYyJ9";
+    typed(t, "settings:lounge:token", other);
+    t.window.click("settings:lounge:token:save");
+    assert!(t.window.mentions("The keys file could not be") && center(t).has_token, "{:?}", t.window.said());
+    std::fs::remove_file(&at).unwrap();
+    std::fs::rename(&aside, &at).unwrap();
+    t.window.click("settings:lounge:token:save");
+    assert_eq!(secrets.get(TUNNEL).as_deref(), Some(other));
 }
 
 #[test]
