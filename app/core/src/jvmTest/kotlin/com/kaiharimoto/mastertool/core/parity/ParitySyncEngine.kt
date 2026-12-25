@@ -278,6 +278,13 @@ internal object ParitySyncEngine {
         val line = listOf(keys(0, 0, 1), keys(0, 1, 0), keys(0, 0, 0))
         val list = { by: String, at: Long, what: String -> plant("devices/$by.json", text(Manifest(by, by, at, mapOf("prefs/neue.json" to Version(sha(what), at, by, guide = GuideHistory(bases = line.map { sha(it).take(12) })))))) }
         ask("settings of two that came from the same two edits", (line + keys(9, 1, 1) + keys(0, 5, 1)).map { plant("blobs/${sha(it)}", it) }, listOf(list("tab", 900, keys(9, 1, 1)), sync("desk"), put("desk", "prefs/neue.json", keys(10, 1, 1)), sync("desk"), list("pad", 800, keys(0, 5, 1)), sync("desk")), rounds("desk", "phone"))
+        // The theme there and back, seen by both; then one turns it again as the other changes something else: it is turned.
+        val theme = { of: String, m: Int, n: Int -> "{\"theme\":\"$of\",\"m\":$m,\"n\":$n}" }
+        for (turns in listOf("desk", "phone")) for (first in listOf("desk", "phone")) {
+            val other = if (turns == "desk") "phone" else "desk"
+            ask("a setting put back, then turned again on the $turns, the $first first", shared("prefs/neue.json" to theme("light", 0, 0)), listOf(put("desk", "prefs/neue.json", theme("dark", 0, 0))), rounds("desk", "phone"), listOf(put("desk", "prefs/neue.json", theme("light", 0, 0))), rounds("desk", "phone"),
+                listOf(Step("copy", "s", listOf("t", "")), put(first, "prefs/neue.json", if (first == turns) theme("dark", 1, 0) else theme("light", 0, 1)), put(if (first == turns) other else turns, "prefs/neue.json", if (first == turns) theme("light", 0, 1) else theme("dark", 1, 0)), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds(first, if (first == "desk") "phone" else "desk"))
+        }
         // A device is put back to an older copy of itself, and writes one more thing before it syncs again: what the newer list of its
         // own holds was never taken out. A sync that ended as its list was in the store is the other case, and is asked below.
         fun entry(id: String) = "{\"entry\":\"$id\"}"

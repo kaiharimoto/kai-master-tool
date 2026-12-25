@@ -197,6 +197,7 @@ internal object ParitySync {
         of("an edit over two whose lines are one in the other", "webs/1.json", early, late)
         of("an edit over two, the newer given last", "webs/1.json", late, early)
         of("an edit over a parent the other was made of", "webs/1.json", Version("m", 5, "c", guide = g(emptyMap(), listOf("k", "i"))), late)
+        of("an edit over one that went back to an earlier content", "webs/1.json", Version("k", 30, "c", guide = g(emptyMap(), listOf("m", "k")))); of("an edit over that and another", "webs/1.json", Version("k", 30, "c", guide = g(emptyMap(), listOf("m", "k"))), late)
         of("an edit over two of one moment", "webs/1.json", early, late.copy(at = 10))
         val returned = Version("x", 30, "a", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))
         val beyond = Version("w", 31, "b", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))

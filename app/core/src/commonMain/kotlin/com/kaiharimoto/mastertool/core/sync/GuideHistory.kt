@@ -50,7 +50,9 @@ data class GuideHistory(
             val out = ArrayList<String>()
             for (v in parents.sortedWith(compareByDescending<Version> { it.at }.thenByDescending { it.device })) {
                 var before = out.size
-                for (hash in (listOfNotNull(name(path, v)) + v.guide?.bases.orEmpty().map { it.take(SHORT) }).asReversed()) {
+                // One that went back to an earlier content names it twice: the later of the two is where it stands.
+                val line = (listOfNotNull(name(path, v)) + v.guide?.bases.orEmpty().map { it.take(SHORT) }).distinct()
+                for (hash in line.asReversed()) {
                     val there = out.indexOf(hash)
                     if (there >= 0) before = there else out.add(before, hash)
                 }
