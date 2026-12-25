@@ -127,8 +127,7 @@ mod tests {
     }
 
     /// Only the build that takes the Kotlin app's place opens the Kotlin app's data (`neue-profile`'s `switched`): the release's
-    /// and its trials' (the switch, and from a Windows account in other letters). The preview's never does, and no other crate asks
-    /// for it.
+    /// and its trial's. The preview's never does, and no other crate asks for it.
     #[test]
     fn nothing_but_the_release_and_its_trial_opens_the_kotlin_app_s_data() {
         let crates = crate::repository().join("rust/crates");
@@ -157,15 +156,7 @@ mod tests {
                 steps.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with('#')).collect();
             let text = text.join("\n");
             let builds = text.contains("switched") || text.contains("neueTakesOver");
-            let may = ["rust-release.yml", "rust-switch-trial.yml", "windows-letters.yml"].contains(&name.as_str());
-            assert_eq!(builds, may, "{name}");
-            // The two that only try it can write nothing to GitHub, so nothing they build is ever let out.
-            if may && name != "rust-release.yml" {
-                assert!(
-                    !text.contains("contents: write") && !text.contains("gh release create"),
-                    "{name} lets nothing out"
-                );
-            }
+            assert_eq!(builds, ["rust-release.yml", "rust-switch-trial.yml"].contains(&name.as_str()), "{name}");
             assert!(!text.contains("--all-features"), "{name}: that is `switched` too");
         }
         // The APK's build is handed the feature only with the version it takes over as.

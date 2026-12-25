@@ -479,11 +479,7 @@ fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>
             ) {
                 // Upright on a phone the inspector is a drawer, and a finger had no way to it from the card (2026-10, the
                 // red team): Read it opens it, as Table ▾ › The card does.
-                if (touch && l.drawers) VerbChip("Read it", modifier = Modifier.fillMaxWidth()) {
-                    duels.drawer = "card"
-                    // Put away behind it: the drawer shut, the next tap would press one of its verbs (B1034).
-                    duels.verbStrip = false
-                }
+                if (touch && l.drawers) VerbChip("Read it", modifier = Modifier.fillMaxWidth()) { duels.drawer = "card" }
                 menu.verbs.forEachIndexed { i, v ->
                     val key = VERB_KEYS[v]?.let { DeskShortcuts.chordFor(it) }?.let(DeskShortcuts::kbd)
                     VerbChip(verbWords(v, s), key, strong = if (cursor == null) i == 0 else i == cursor, modifier = Modifier.fillMaxWidth()) { runVerbItem(duels, menu, i) }

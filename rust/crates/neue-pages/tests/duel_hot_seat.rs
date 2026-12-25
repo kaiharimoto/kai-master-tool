@@ -3,7 +3,7 @@
 //! long as the near seat has seen none of them, the two windows are one: to the pixel, in every word said, shown, read aloud or
 //! by the pointer. What the seat across did while the table was turned to them is held to the same.
 
-use neue_pages_common as common;
+mod common;
 
 use common::table::{NAMES, Table, clock_at};
 use neue_core::ai::chat::ToolUse;

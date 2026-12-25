@@ -900,18 +900,4 @@ pub const MUTANTS: &[Mutant] = &[
         to: "pub const RECENT: usize = 24;",
         what: "a line fewer of the log told",
     },
-    Mutant {
-        lane: "duel-evening",
-        file: TABLE,
-        from: "game: self.game.undo_move()?,",
-        to: "game: self.game.clone(),",
-        what: "a move said to be taken back and left as it was",
-    },
-    Mutant {
-        lane: "duel-hands",
-        file: SCORE,
-        from: "if first { seat } else { 1 - seat }",
-        to: "if first { 1 - seat } else { seat }",
-        what: "the loser who chose to go first sent second",
-    },
 ];

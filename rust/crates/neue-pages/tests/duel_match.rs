@@ -2,7 +2,7 @@
 //! match through the page, its thread, the referee and the agents' own loop. Everything each is sent is kept and read: neither
 //! is told a card of the other's it could not see, nor the other's guide. The person watches, and can only stop it or go back.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeSet;
 use std::fs;

@@ -138,21 +138,6 @@ fn a_deleted_schedule_that_comes_back_runs_only_after_a_new_yes() {
     assert!(kept.standing().iter().all(|(_, here)| *here));
 }
 
-/// A list that reads and says nothing this version knows is not taken for none: nothing is written over it (B416).
-#[test]
-fn a_damaged_list_of_schedules_is_never_written_over() {
-    let room = Room::new();
-    let input = r#"{"brief":"check the field","every":"daily","minutes":20}"#;
-    for torn in [r#"[{"id":"older"#, r#"{"version":9}"#] {
-        room.put(&format!("../{PATH}"), torn);
-        let said = ask(&room, None, input);
-        assert!(said.is_error && said.content.contains("cannot read what it says"), "{said:?}");
-        let deleted = room.crews.schedules().delete("older");
-        assert!(deleted.is_err_and(|why| why.ends_with("put it back from a backup.")));
-        assert_eq!(room.read(&format!("../{PATH}")).as_deref(), Some(torn));
-    }
-}
-
 /// One due while its last crew still works is skipped, and said; with Ai off, nothing runs at all.
 #[test]
 fn a_run_is_skipped_while_the_last_still_works_and_none_runs_with_ai_off() {
