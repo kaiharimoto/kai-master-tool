@@ -47,6 +47,7 @@ use neue_store::decks::StoredDeck;
 
 use crate::ai::review;
 use crate::library::{self, now};
+use crate::pages::duel::store::is_file_of_nothing;
 use crate::shell::{App, Held, Note};
 use crate::tools::code::{Classes, Sorts};
 use crate::webs::{self, Webs};
@@ -533,11 +534,11 @@ fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
     if root.file_path(path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
         return Ok(None);
     }
-    let log = root
-        .read(path)
-        .ok()
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .and_then(|text| shootout_log::decode(Some(&text)));
+    let text = root.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+    if text.as_deref().is_some_and(is_file_of_nothing) {
+        return Ok(None);
+    }
+    let log = text.and_then(|text| shootout_log::decode(Some(&text)));
     log.map(Some).ok_or_else(|| {
         "The hands kept for this deck are in a file this version cannot read. It is left as it is.".to_string()
     })

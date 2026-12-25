@@ -52,8 +52,8 @@ class UnreadStoresTest {
         root.deleteRecursively()
     }
 
-    /** What a file may hold that this version makes nothing of: cut off, emptied, another thing, a newer version's. */
-    private fun unread(whole: String) = listOf(whole.dropLast(whole.length / 2), "", "[]", "\u0000\u0000\u0000", """{"newer":{"than":"this"}}""")
+    /** What a file may hold that this version makes nothing of: cut off, another thing, a newer version's. */
+    private fun unread(whole: String) = listOf(whole.dropLast(whole.length / 2), "[]", """{"newer":{"than":"this"}}""")
 
     /** A file any user may see and nobody can read, root too; none on a system without it. */
     private val nobodys = File("/proc/self/mem").takeIf { it.isFile && runCatching { it.readText() }.isFailure }
@@ -294,6 +294,32 @@ class UnreadStoresTest {
         onPage { d.act(listOf(DuelAction.Lp(0, delta = -100)), 0) }
         delay(800)
         assertEquals("one", DuelCodec.decode(file.readText())?.header?.id)
+    }
+
+    /** What a power cut can leave: a file of nothing. There is nothing in it to lose, and it keeps nothing from being kept. */
+    @Test
+    fun aFileOfNothingIsNone() = runBlocking {
+        for (text in listOf("", " \n", "\u0000\u0000\u0000")) {
+            val duel = File(root, "duel/${Duels.CURRENT}").apply { parentFile.mkdirs(); writeText(text) }
+            val d = table()
+            assertNull(onPage { d.problem })
+            d.played("one")
+            assertEquals("one", DuelCodec.decode(duel.readText())?.header?.id)
+
+            val slides = File(root, "present/p-made-up.json").apply { parentFile.mkdirs(); writeText(text) }
+            val p = Presentations(slides.parentFile)
+            onPage { p.create(Presentation(id = "p-made-up", name = "Made up")) }
+            p.renamed("Written")
+            assertNull(p.saveProblem)
+            assertEquals("Written", PresentCodec.decode(slides.readText())?.name)
+
+            val (_, s) = shootout()
+            val hands = File(root, ShootoutPaths.file(DECK, null)).apply { parentFile.mkdirs(); writeText(text) }
+            s.read()
+            assertNull(s.problem)
+            s.judge()
+            until("kept") { ShootoutCodec.decode(hands.readText())?.trials?.size == 1 }
+        }
     }
 
     // ---- and sync -------------------------------------------------------------------------------------------------------------
