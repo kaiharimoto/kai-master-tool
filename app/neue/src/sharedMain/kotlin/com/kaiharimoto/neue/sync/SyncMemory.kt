@@ -110,14 +110,8 @@ internal class SyncMemory(
         // One agreed before there were marks is held too, by the mark [read] gave the library: its place stays where it is.
         val held = holds(where) && library.mark() == was
         val finished = finished()
-        if (held) {
-            files.write(markFile.name, "$was\n$next")
-            carryOver(next)
-        } else {
-            // First of all: none of an agreement that is over is laid over this one.
-            takenFile.delete()
-            files.write(placeFile.name, "")
-        }
+        if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
+        if (held) carryOver(next)
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
         files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))

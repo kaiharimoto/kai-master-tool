@@ -40,6 +40,11 @@ Nothing here is released, and no workflow was started.
   Session r713's reading found that a sync ended while it wrote the marks (or one on a full disk) took an untouched folder for lost, and an edit made since
   gave way to the place's older version. Both marks are written down now until the new one is in, for the folders and for B183's library, which had
   the same gap. Four tests in each app failed first, or fail with the mend taken out.
+- **On r710a's join** (`9e48e2717` merged in): a web, Prep or a setting that came is on the disk before it counts as taken, and all of them before what
+  was agreed is written (`NeueHolders.kept`): refused by the disk they were only in memory, and after a restart the older ones went out over them.
+  `SyncMemory.kt` and `memory.rs` are r710a's whole; what a cut-off sync received is written down there for the library's next mark too.
+- **B118**: a duel left in play that does not read goes whole to `backups/unread/duel-….txt`. Not `.json`: sync takes each of those for a lost document and
+  meets its place afresh. `TriedAgainTest`'s save by hand failed once in a long run ("never said") and passed in every run since; not understood.
 - **B643 is closed**: `c94041bb6` and `d99f557dd` are in neue-v1.3.4 and v1.5.11, and Rust has had its own since R7.10b.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
