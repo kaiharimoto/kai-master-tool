@@ -285,6 +285,9 @@ fn someone_with_a_google_account_is_in_for_nothing_in_three_steps() {
         s.press("Check the key");
         s.until(said);
     }
+    // The same again is said to be another try, or it looks like a press that did nothing.
+    s.press("Check the key");
+    s.until("Tried again just now: Google still could not be reached");
     // A model that is on the free plan, that talks in words and is no trial of one, and nothing asked about it.
     let models = [
         "gemini-2.5-flash",

@@ -503,7 +503,9 @@ impl Sheet<'_> {
         }
         let place = if on_device(self.app) { "device" } else { "computer" };
         lines.push(self.quiet(&format!(
-            "The key stays on this {place}, in a store of its own: never in a deck file, an export or a conversation."
+            "Once {} is ready the key is kept on this {place}, in a store of its own: never in a deck file, an export or a \
+             conversation.",
+            self.app.assistant()
         )));
         let problem = providers::key_problem(p, w.key()).filter(|_| !none);
         lines.extend(problem.map(|words| self.medium(&words)));
@@ -675,16 +677,17 @@ impl Sheet<'_> {
         let said = |label: &str, words: &str| self.column(2.0, vec![self.kit.label(label, false), self.words(words)]);
         let address = Some(w.address.text()).filter(|base| !kotlin::is_blank(base));
         vec![
-            self.words(&thinks),
+            self.words(&if w.key().is_empty() {
+                thinks
+            } else {
+                format!("{thinks} Your key is kept, and is not asked for again.")
+            }),
             said("What it costs", &way::costs(p, &through, address, model)),
             said(
                 "What it may do",
                 "Change a deck when you ask: every change has an Undo. It asks you before it deletes anything.",
             ),
-            self.quiet(&format!(
-                "{}{press}",
-                if w.key().is_empty() { "" } else { "Your key is kept, and is not asked for again. " }
-            )),
+            self.quiet(&press),
             self.quiet("Its model, its name and what it may do are in Settings \u{203a} Assistant."),
             self.flush(self.action("Start chatting", START, ON)),
             self.actions(vec![

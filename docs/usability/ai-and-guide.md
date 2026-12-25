@@ -80,8 +80,17 @@ A fourth stranger, on the desk, in the redesign (25 December): a Google account,
 **Cut off in the middle of a conversation** (by my own hand): the panel says why and "try again", and the only way was to type the question again. *Ask again* stands under it now,
 and asks what is there already. It is not offered when the key is what is wrong.
 
-**Left as it is:** the words under the message name a "Private DNS" and an address, which the stranger could not read. They said that the bold line was enough. A second try that
-fails looks just like the first. The changes are held by tests, and no stranger has tried them.
+**A fifth stranger tried all of that** (25 December, the same evening), the network off, then on, then gone once in the middle of the chat:
+
+- They never doubted the key ("the request never left it"), and knew why the box was empty when they came back. Typing it twice was still what annoyed them most.
+- With the network back: *Check the key*, *Start chatting*, and an answer. When it dropped, *Ask again* twice, and the answer stood under the one question.
+- 95% sure that the key was saved, by "Your key is kept, and is not asked for again". It was in grey and nearly missed. It is in ink now.
+- Mended after them, and seen by nobody since: "The key stays on this computer" contradicted "while this is open", and now says when it is kept; a second try that fails says
+  "Tried again just now".
+
+**Left as it is:** an untried key is let go when the setup is closed, on purpose, where Kotlin keeps it until the app is closed: the lead's to choose. The grey words name a "Private
+DNS" and an address; the bold line was enough for both. In the chat the technical sentence stands alone, and while it tries again it says "the provider stumbled", which they could
+not place. The pointer's own word, *Edit*, lies over *Talk* while the pointer rests on the box.
 
 ## What is still so, in the redesign too
 

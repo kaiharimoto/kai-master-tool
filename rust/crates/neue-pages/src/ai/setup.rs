@@ -181,6 +181,8 @@ pub(super) struct Wizard {
     key_page: Option<String>,
     /// The page was opened from here: its address is said, for whoever has it open somewhere else or not at all.
     opened: bool,
+    /// The last check of the key reached nobody.
+    unreached: bool,
     models: Vec<String>,
     effort: String,
     message: Option<String>,
@@ -307,6 +309,7 @@ impl Wizard {
         self.aside = None;
         self.good = None;
         self.copied = None;
+        self.unreached = false;
         self.shown = false;
         // What was being looked for was for the step left.
         self.work = None;
@@ -590,7 +593,8 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
         }
         Found::Models(Err(none)) => {
             let who = w.who(p);
-            w.message = Some(way::refused(&who, none.status));
+            let again = std::mem::replace(&mut w.unreached, none.status.is_none());
+            w.message = Some(way::refused(&who, none.status, again));
             w.aside = Some(if none.status.is_some() {
                 format!("What came back: {}", none.message)
             } else {

@@ -119,7 +119,7 @@ pub(super) fn chosen(p: &Provider, models: &[String]) -> Option<String> {
 }
 
 /// Why a key's check did not open the service, in words to act on. What the service itself said stands under them.
-pub(super) fn refused(who: &str, status: Option<u16>) -> String {
+pub(super) fn refused(who: &str, status: Option<u16>, again: bool) -> String {
     match status {
         Some(400 | 401 | 403) => {
             format!("{who} did not accept that key. Copy the whole of it again, or make a new one.")
@@ -131,6 +131,13 @@ pub(super) fn refused(who: &str, status: Option<u16>) -> String {
         }
         Some(429) => "The key works, and its limit is used up for now. Try again in a minute, or tomorrow.".to_string(),
         Some(_) => format!("{who} answered, and could not say which models the key opens. Try again in a minute."),
+        // The same words a second time look like a press that did nothing.
+        None if again => {
+            format!(
+                "Tried again just now: {who} still could not be reached, so the key is not checked yet. The key stays here \
+                 while this is open."
+            )
+        }
         None => {
             format!(
                 "{who} could not be reached, so the key is not checked yet. Check the internet connection, then check again. The \
