@@ -52,3 +52,6 @@ long a press waited for the window before it is not in them. Both programs are s
 cd rust && cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
 PROFILE=release /usr/bin/python3 tools/rewrite/ten-minutes.py --out /tmp/ten [--screen 3840x2160] [--rounds 3]
 ```
+
+`long-use.py` does the same thing two hundred times in that window (a page, a dialog, a pane, another deck, zen, a whole book), with a
+new start for each, and says what every ten rounds left behind: memory, threads and open files.

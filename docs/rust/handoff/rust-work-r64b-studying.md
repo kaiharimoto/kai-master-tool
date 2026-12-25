@@ -293,7 +293,7 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   | The worst | 76 | 61 | 188 | 180 |
 
   Mended: B784, B785, B786. **Still slow**, by where the time goes:
-  - *Whatever makes the deck's cards another size* (K, Shift K, a pane hidden, F11, a card added, and the first look at the Builder after
+  - *Whatever makes the deck's cards another size* (K, Shift K, F11, a card added) or another ground (Ctrl Shift I, paper and ink), and the first look at the Builder after
     a long while elsewhere): 40 to 55 ms, 115 to 165 at 4K, nearly all of it the foil of every card shaded anew, on one core.
     Shared over the cores now (below); what is left is mostly Skia's, drawing each card on one core.
   - *Opening Decks*, 40 ms, before anything is drawn: the tags of three hundred decks the first time, and a guide's file looked for

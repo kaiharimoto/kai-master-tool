@@ -98,6 +98,9 @@ class Thing:
 
 
 class Walk:
+    # Whether a screen reader is on, by which the page is waited for.
+    listened = True
+
     def __init__(self, out):
         self.out, self.app, self.log = out, None, open(out / "program.txt", "ab")
         self.data = out / "data"
@@ -110,7 +113,8 @@ class Walk:
         alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-root-user", "--net"]
         self.app = subprocess.Popen([*alone, PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
         wait("the window", self.window, 60)
-        wait("the page", lambda: len(self.things()) > 3, 30)
+        if self.listened:
+            wait("the page", lambda: len(self.things()) > 3, 30)
         self.front()
 
     def window(self):
@@ -608,8 +612,8 @@ STEPS = [
 ]
 
 
-def reader_on():
-    """A screen reader said to be on, so that what it reads is there."""
+def reader_on(reads=True):
+    """A screen reader said to be on, so that what it reads is there; or to be off again."""
     import gi
 
     gi.require_version("Atspi", "2.0")
@@ -617,7 +621,7 @@ def reader_on():
 
     bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     for name in ["IsEnabled", "ScreenReaderEnabled"]:
-        on = GLib.Variant("(ssv)", ("org.a11y.Status", name, GLib.Variant("b", True)))
+        on = GLib.Variant("(ssv)", ("org.a11y.Status", name, GLib.Variant("b", reads)))
         bus.call_sync("org.a11y.Bus", "/org/a11y/bus", "org.freedesktop.DBus.Properties", "Set", on, None, 0, -1, None)
 
 
