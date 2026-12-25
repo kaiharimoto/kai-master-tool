@@ -2245,6 +2245,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/matches/match_prompt.rs", "SINCE_HEAD", "the words of `cue`"),
     ("duel/matches/match_prompt.rs", "SINCE_TAIL", "the words of `cue`"),
     ("duel/matches/match_referee.rs", "RESOLVE_FOR", "what `after` says of a link settled for its player"),
+    ("duel/matches/match_table.rs", "OVER", "MatchTable::tool answers duel_moves with it once the duel is over"),
     ("duel/matches/match_table.rs", "WAIT", "the words a wait is answered with"),
     ("duel/matches/match_table.rs", "by", "who made a move, stamped by `tool` and `engine`"),
     ("duel/matches/match_table.rs", "for_position", "the guide's part a brief carries"),
