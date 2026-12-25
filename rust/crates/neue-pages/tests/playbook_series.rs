@@ -1,7 +1,7 @@
 //! The table's seat reads its deck's playbook on the person's switch alone, and the switch goes with the version it was judged on:
 //! the deck changed, it is off and the person told. The run itself is `ai_series.rs`'s.
 
-mod common;
+use neue_pages_common as common;
 
 use common::bench::{self, until};
 use common::said::stored;

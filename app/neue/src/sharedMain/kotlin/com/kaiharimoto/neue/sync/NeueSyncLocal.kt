@@ -30,6 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * This device's side of a sync (1.0.68): everything that is the person's, as items —
@@ -303,7 +306,8 @@ class NeueSyncLocal internal constructor(
             }
             else -> {
                 val target = file(path) ?: return false
-                if (!withContext(Dispatchers.IO) { replaced(path) { write(target, bytes) } }) return false
+                var written = false
+                if (!withContext(Dispatchers.IO) { replaced(path) { written = write(target, bytes) } } || !written) return false
                 seen.forget(path)
                 changed += when (val folder = path.substringBefore('/')) {
                     DeckVersions.FOLDER -> "versions"
@@ -385,19 +389,33 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
-    private suspend fun write(target: File, bytes: ByteArray?) = withContext(Dispatchers.IO) {
+    /**
+     * [target] written with [bytes], or deleted. False where it could not be: another program holds it, a folder with files in it has
+     * its name, or a file that of its folder (B1081). It is as it was then, and offered again; taken for written, what is here would
+     * go out over it, or its absence as a deletion.
+     */
+    private suspend fun write(target: File, bytes: ByteArray?): Boolean = withContext(Dispatchers.IO) {
         // Belt and braces: whatever the path said, the file stays inside the data folder.
         require(target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) { "A path that leaves the data folder: $target" }
-        if (bytes == null) {
-            target.delete()
-            return@withContext
+        if (bytes == null) return@withContext target.delete() || !target.isFile
+        val folder = target.parentFile
+        folder.mkdirs()
+        if (!folder.isDirectory) return@withContext false
+        // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted. One that holds a
+        // file, or a link that may lead out of the data folder, is not touched at all.
+        if (target.isDirectory) {
+            if (target.walkTopDown().any { !it.isDirectory || Files.isSymbolicLink(it.toPath()) }) return@withContext false
+            target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
+            if (target.exists()) return@withContext false
         }
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, ".${target.name}.tmp")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            temp.renameTo(target)
+        val temp = File(folder, ".${target.name}.tmp")
+        try {
+            temp.writeBytes(bytes)
+            runCatching { Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING) }
+                .recoverCatching { Files.move(temp.toPath(), target.toPath(), REPLACE_EXISTING) }
+                .isSuccess
+        } finally {
+            temp.delete()
         }
     }
 

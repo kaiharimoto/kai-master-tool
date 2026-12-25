@@ -95,6 +95,10 @@ class Linux:
         of = {name: int(re.search(rf"^{name}:\s+(\d+)", status, re.M)[1]) for name in ("RssAnon", "Threads")}
         return of["RssAnon"] / 1024, of["Threads"], len(os.listdir(f"/proc/{pid}/fd"))
 
+    def inside(self, pid):
+        """What of that memory is in use and what is let go of but not handed back, in the system's own words, where it has any."""
+        return []
+
     def clears(self, app):
         pass
 
@@ -254,6 +258,9 @@ class Windows(Desk):
         own, threads, handles = map(int, run("powershell", "-NoProfile", "-Command", asked).stdout.split())
         return own / 1048576, threads, handles
 
+    def inside(self, pid):
+        return []
+
     def clears(self, app):
         run("schtasks", "/Delete", "/TN", TASK, "/F", fails=True)
         self.at_sign_in().unlink(missing_ok=True)
@@ -320,6 +327,19 @@ class Mac(Desk):
         resident = int(run("ps", "-o", "rss=", "-p", str(pid)).stdout)
         threads = len(run("ps", "-M", "-p", str(pid)).stdout.splitlines()) - 1
         return resident / 1024, threads, len(run("lsof", "-p", str(pid), fails=True).stdout.splitlines()) - 1
+
+    def inside(self, pid):
+        # What is let go of may stay counted by `ps` until another program needs it.
+        try:
+            came = subprocess.run(["sudo", "-n", "vmmap", "-summary", str(pid)], capture_output=True, text=True, errors="replace", timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as why:
+            return [f"NOT KNOWN: {why}"]
+        lines = came.stdout.splitlines()
+        told = [line for line in lines if line.startswith("Physical footprint")]
+        zones = next((n for n, line in enumerate(lines) if "MALLOC ZONE" in line), None)
+        if zones is not None:
+            told += [line for line in lines[max(0, zones - 2):] if line.strip()]
+        return told or [f"NOT KNOWN: vmmap ended {came.returncode}: {(came.stderr or came.stdout).strip()[-300:]}"]
 
     def clears(self, app):
         run("launchctl", "bootout", self.agent(), fails=True)

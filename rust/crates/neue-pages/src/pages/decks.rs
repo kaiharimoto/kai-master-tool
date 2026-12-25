@@ -554,9 +554,9 @@ impl Sheet<'_> {
     fn columns(&self, width: i32) -> (i32, Option<i32>) {
         if !self.phone {
             let half = self.tags_wide(width).max(0);
-            return (half, Some(half));
+            return (half, Some(if self.touch { (half - self.more_wide()).max(0) } else { half }));
         }
-        let more = measure(&self.more(""), Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+        let more = self.more_wide();
         ((width - 2 * self.margin() - self.covers_wide() - more - 2 * self.px(12)).max(0), None)
     }
 
@@ -579,6 +579,10 @@ impl Sheet<'_> {
         });
         let finger = if self.touch { self.kit.line() } else { 0 };
         words.max(self.kit.px(COVER.1)).max(finger) + 2 * self.px(tokens().grid.unit * 2)
+    }
+
+    fn more_wide(&self) -> i32 {
+        measure(&self.more(""), Constraints::up_to(INFINITY, INFINITY)).bounds.width
     }
 
     /// What holds a row's actions where they have no room.
@@ -666,16 +670,20 @@ impl Sheet<'_> {
             columns.push(kit.words_line(&counts(stored), false, TextAlign::Left).outside(vec![self.wide(COUNTS)]));
             // A finger keeps to a tag from the line over the list; here they are words to it.
             let tags = self.tags(at, (!self.touch).then_some(id));
-            let mut cell = vec![Node::stack((Bias::START, Bias::START), vec![tags]).with(Modifier::FillMaxWidth)];
-            if self.touch {
-                cell.push(self.more(id));
-            } else if self.library.hovered.as_deref() == Some(id) {
-                // In a window with no room for all of them, More holds them, or the last had no width (B312).
-                let actions = self.actions(id);
-                let taken = measure(&actions, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
-                cell.push(if taken <= self.tags_wide(width) { actions } else { self.more(id) });
-            }
-            columns.push(Node::stack((Bias::END, Bias::START), cell).weighted(1.0, true));
+            let tags = Node::stack((Bias::START, Bias::START), vec![tags]).with(Modifier::FillMaxWidth);
+            columns.push(if self.touch {
+                // Beside the tags: over them, as Kotlin has it, neither can be read on an upright tablet (B968).
+                Node::row(0, Bias::START, vec![tags.weighted(1.0, true), self.more(id)]).weighted(1.0, true)
+            } else {
+                let mut cell = vec![tags];
+                if self.library.hovered.as_deref() == Some(id) {
+                    // In a window with no room for all of them, More holds them, or the last had no width (B312).
+                    let actions = self.actions(id);
+                    let taken = measure(&actions, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+                    cell.push(if taken <= self.tags_wide(width) { actions } else { self.more(id) });
+                }
+                Node::stack((Bias::END, Bias::START), cell).weighted(1.0, true)
+            });
             let age = kit.words_line(&self.age(stored), false, TextAlign::Right);
             columns.push(age.outside(vec![self.wide(CHANGED)]));
         }

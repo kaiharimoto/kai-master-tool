@@ -35,8 +35,8 @@ const MEMORY: &str = "ai:context:memory:";
 const RUNS_SHOWN: usize = 6;
 /// The slowest tools named under them (`TraceWords.slowest`).
 const SLOWEST: usize = 3;
-const KEPT: &str = "Kept on this device for two weeks, never a word of the conversation: Settings \u{203a} Diagnostics saves them to \
-                    send.";
+const KEPT: &str = "Kept on this device for two weeks, never a word of the conversation: \
+                    Settings \u{203a} App & support \u{203a} Diagnostics & performance saves them to send.";
 
 /// The least turns a summary is made of.
 const LEAST: usize = 4;

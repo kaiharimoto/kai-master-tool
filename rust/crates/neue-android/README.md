@@ -28,7 +28,7 @@ what Rust cannot reach alone. Nothing here is released.
   read goes to Rust as text (`src/imports.rs`), and the deck opens as Kotlin's import opens it. Export and sharing are
   seams (`src/asks.rs`) R7's menus will call.
 - **The Duel Companion** (R5.3): `neue_pages::companion` over the builder, opened from a phone's More or by the pinned
-  shortcut (`rs.neue.preview.OPEN_COMPANION`, through the front door into the activity already open), its match kept by
+  shortcut (Kotlin's own action, `DUEL_COMPANION`, and the preview's older one, through the front door into the activity already open), its match kept by
   `neue_host::companion`. The round's clock runs by `CLOCK_BOOTTIME`, which counts sleep, and asks for one frame a second
   while it is looked at; Standby asks for none, and nothing here keeps the screen on.
 - **Tilt**: `Tilt.java` listens to the rotation vector, else gravity, else the accelerometer, only while a card that leans

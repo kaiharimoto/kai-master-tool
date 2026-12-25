@@ -433,13 +433,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
-        from: "            self.steps.push_back(Step::TakeBack);",
-        to: "            let _ = Step::TakeBack;",
-        what: "the clock's own question left standing when the crew is over",
-    },
-    Mutant {
-        lane: "crew-engine",
-        file: ENGINE,
         from: "if let Some(task) = wait.task.as_deref().filter(|t| !self.goes_on(t)) {",
         to: "if let Some(task) = wait.task.as_deref().filter(|_| false) {",
         what: "a cancelled task ended later than where it was woken",

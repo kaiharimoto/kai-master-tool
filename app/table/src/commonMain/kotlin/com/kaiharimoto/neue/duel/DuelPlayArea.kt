@@ -62,8 +62,8 @@ fun DuelPlayArea(
     val prefs = h.duelPrefs
     val replay = duels.replay
     BoxWithConstraints(modifier.clipToBounds()) {
-        // A question on a phone lying down stands in the card's column, where there is one or not: the cards are as large beside
-        // it, and the table is seen whole (B998). What else is read there is not drawn under it.
+        // A question on a phone lying down stands in the card's column, and the table is seen whole (B998). Where there is no
+        // such column one is made. What else is read there is not drawn under it.
         val asked = phone && duels.shortcutPart.question != null
         val layout = remember(maxWidth, maxHeight, prefs.twoSided, game.state.solo, form, duels.bottom, prefs.logShown, asked) {
             DuelLayouter.solve(
@@ -74,6 +74,7 @@ fun DuelPlayArea(
                 // The log and the card beside the table, or both put away together (kai, 1.0.93): the table takes
                 // their room, and they open from the Table menu as drawers.
                 wantRails = prefs.logShown || asked,
+                column = asked,
             )
         }
         SideEffect { duels.logPlace = layout.logPlace }

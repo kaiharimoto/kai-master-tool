@@ -571,6 +571,9 @@ fn checked(app: &App, e: &PrepEvent, deck: &Deck) -> (DeckValidation, Option<Dec
 /// What stops the event's deck from being legal on its day (`NotLegal`), for the page its list is handed in from.
 pub(super) fn not_legal(app: &App, e: &PrepEvent, mine: &StoredDeck) -> Option<Item> {
     let deck = webs::deck_of(app, mine);
+    if app.builder.unjudged_of(deck).is_some() {
+        return None;
+    }
     let (validation, _) = checked(app, e, deck);
     let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, None);
     items.into_iter().next().filter(|legal| !legal.ok)
@@ -589,7 +592,8 @@ fn ready(sheet: &Sheet<'_>) -> Node {
     let deck = webs::deck_of(app, mine);
     let (validation, rules) = checked(app, e, deck);
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let mut items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
+    let mut items = prep::waiting(items, app.builder.unjudged_of(deck));
     let name = |id: neue_core::model::card::CardId| find(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());
     items.extend(prep_plan::coverage(&sheet.webs.coverage(app, mine), name));
     for item in items {

@@ -24,6 +24,8 @@ pub const CAP_TABLET: f32 = 112.0;
 pub const CAP_PHONE: f32 = 96.0;
 /// `INSPECTOR_MIN`.
 pub const INSPECTOR_MIN: f32 = 260.0;
+/// The least of a column that is made for a question beside a phone's table.
+const COLUMN_MIN: f32 = 200.0;
 /// `INSPECTOR_MAX`.
 pub const INSPECTOR_MAX: f32 = 380.0;
 /// `LOG_MIN`.
@@ -312,6 +314,8 @@ pub struct Asked {
     pub form: FormFactor,
     pub bottom: i32,
     pub want_rails: bool,
+    /// Whether a window lying down has the inspector's column at the cost of smaller cards.
+    pub column: bool,
 }
 
 impl Asked {
@@ -365,8 +369,8 @@ struct Rails {
     drawers: bool,
 }
 
-/// Both rails, the inspector alone with the log a tab of it, or drawers.
-fn rails(c: f32, room: f32, margin: f32, wanted: bool) -> Rails {
+/// Both rails, the inspector alone with the log a tab of it, or drawers. A `column` is made where neither fits.
+fn rails(c: f32, room: f32, margin: f32, wanted: bool, column: bool) -> Rails {
     let mut out = Rails { inspector: 0.0, log: 0.0, log_in_inspector: false, drawers: !wanted };
     if !wanted {
         return out;
@@ -378,6 +382,10 @@ fn rails(c: f32, room: f32, margin: f32, wanted: bool) -> Rails {
         out.log = LOG_MIN + min(spare, LOG_MAX - LOG_MIN);
     } else if grid(c) + INSPECTOR_MIN + margin <= room {
         out.inspector = INSPECTOR_MIN + min(room - grid(c) - INSPECTOR_MIN - margin, INSPECTOR_MAX - INSPECTOR_MIN);
+        out.log_in_inspector = true;
+    } else if column {
+        // What the smallest cards leave of it, on the smallest phones.
+        out.inspector = (room - margin - grid(MIN_CARD)).clamp(COLUMN_MIN, INSPECTOR_MIN);
         out.log_in_inspector = true;
     } else {
         out.drawers = true;
@@ -439,7 +447,7 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     let (mut c, far_scale, far_hand) = asked.by_height();
 
     let room = width - margin * 2.0;
-    let rails = rails(c, room, margin, asked.want_rails);
+    let rails = rails(c, room, margin, asked.want_rails, asked.column && width > height);
     // Too narrow for the grid even with no rails: the width decides the card.
     let table_room = room
         - rails.inspector
@@ -567,7 +575,7 @@ mod tests {
     use super::*;
 
     fn solved(width: f32, height: f32, form: FormFactor) -> DuelLayout {
-        solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true })
+        solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true, column: false })
     }
 
     /// B338: the opening roll's panel lay over the card's words on a phone lying down.
@@ -585,6 +593,23 @@ mod tests {
         }
         // Where there is less room than it wants, it takes what there is.
         assert!((solved(300.0, 700.0, phone).over_table(300.0, 4.0).1 - 292.0).abs() < 0.01);
+    }
+
+    /// B998: a phone lying down with one player's larger cards had no column for a question, and its sheet lay over the table.
+    #[test]
+    fn a_column_asked_for_is_made_on_the_smallest_phone_lying_down() {
+        let form = FormFactor::Phone;
+        for (width, height, two_sided) in [(584.0, 360.0, false), (584.0, 360.0, true), (740.0, 360.0, false)] {
+            let asked = Asked { width, height, two_sided, form, bottom: 0, want_rails: true, column: true };
+            let l = solve(&asked);
+            let room = l.inspector.as_ref().expect("a column");
+            assert!(room.width >= COLUMN_MIN && room.right() <= l.field.left, "{width}: {room:?}");
+            assert!(l.card >= MIN_CARD && l.field.right() <= width, "{width}: {}", l.card);
+        }
+        // Upright it would leave no table.
+        let upright =
+            Asked { width: 360.0, height: 640.0, two_sided: false, form, bottom: 0, want_rails: true, column: true };
+        assert!(solve(&upright).inspector.is_none());
     }
 
     /// B883: on a phone lying down the log is beside the table or a tab, and there is no drawer for a button to open.

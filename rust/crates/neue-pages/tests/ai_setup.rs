@@ -2,7 +2,7 @@
 //! step says when it goes wrong, and that a key is typed once and never seen again.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -174,6 +174,18 @@ impl Setup {
         panic!("never {words:?}: {:?}", self.w.said());
     }
 
+    /// Waits until the step called `title` is there: a step before it may mention it, as a guide's words do.
+    fn until_on(&mut self, title: &str) {
+        for _ in 0..8_000 {
+            self.w.settled();
+            if self.w.says(title) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("never at {title:?}: {:?}", self.w.said());
+    }
+
     /// The made-up machine has been asked, and is not answering.
     fn is_asked(&self) {
         for _ in 0..20_000 {
@@ -230,7 +242,7 @@ impl Setup {
     /// The key given is tried, and opens the service: a model is chosen, and it is ready.
     fn opens(&mut self) {
         self.press("Check the key");
-        self.until("Ai is ready");
+        self.until_on("Ai is ready");
     }
 
     fn finishes(&mut self) {
@@ -493,7 +505,7 @@ fn another_provider_s_address_is_judged_before_its_key_is_sent_anywhere() {
     assert!(s.w.why_not("ai:setup:check").is_none());
     s.fake.has(|m| m.models = Some(Ok(vec!["deepseek-chat".into()])));
     s.press("Check the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert_eq!(s.asked(), [format!("models {} {KEY} https://api.deepseek.com/v1", "compatible")]);
     // It is asked whether it can call tools, and says when it cannot.
     s.press("Try tool use");
@@ -517,7 +529,7 @@ fn another_provider_s_address_is_judged_before_its_key_is_sent_anywhere() {
     assert!(s.w.says("Yours, saved before"));
     s.w.click("ai:setup:mine:0");
     s.press("Check the key");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Next");
     s.finishes();
     let all = &s.w.hands.app.settings().ai.connections;
@@ -537,7 +549,7 @@ fn a_server_of_one_s_own_is_found_and_plain_http_stays_near() {
     s.until("Found the server, with no models loaded.");
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
     s.press("Find it");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     s.press("Back");
     s.w.click("ai:setup:field:4");
     for _ in 0..80 {
@@ -1063,7 +1075,7 @@ fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_addr
     assert!(s.w.says(own) && !s.w.has("ai:setup:field:2"), "{:?}", s.w.said());
     s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp".into()])));
     s.press("Find it");
-    s.until("Choose a model");
+    s.until_on("Choose a model");
     assert!(s.w.mentions("Mano needs a model that can call tools") && !s.w.mentions("How hard it thinks before"));
     s.press("Back");
     s.press("Back");
@@ -1240,7 +1252,7 @@ fn what_a_check_finds_is_of_what_stood_in_the_fields_as_it_was_asked() {
     }
     let mut s = trying();
     s.after_all();
-    s.until("Choose a model");
+    s.until_on("Choose a model");
 }
 
 #[test]
@@ -1253,7 +1265,7 @@ fn a_key_given_for_one_host_is_let_go_and_said_when_the_address_is_another_s() {
         s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
         if tried {
             s.press("Check the key");
-            s.until("Choose a model");
+            s.until_on("Choose a model");
             s.press("Back");
         }
         s
