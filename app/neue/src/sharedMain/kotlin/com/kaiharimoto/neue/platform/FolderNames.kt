@@ -12,8 +12,12 @@ import java.io.File
 class FolderNames(private val folds: Boolean = false) {
     private val held = HashMap<File, MutableSet<String>>()
 
-    /** The folders asked for by a spelling they do not have, each with the one it has: they hold files, and so stand in the way. */
-    private val stand = HashMap<File, File>()
+    /**
+     * The folders asked for by a spelling they do not have, each with the one it has: they hold files, and so stand in the way. By
+     * the path's own letters and never by [File], since two of those that differ in capitals alone are one to Windows, and the
+     * folder's own name would be taken for the other's.
+     */
+    private val stand = HashMap<String, File>()
 
     /** How many folders were listed, for a test. */
     internal var listings = 0
@@ -35,7 +39,7 @@ class FolderNames(private val folds: Boolean = false) {
         var folder = root
         for ((i, part) in parts.withIndex()) {
             val at = File(folder, part)
-            if (at in stand) return true
+            if (at.path in stand) return true
             if (part !in names(folder)) {
                 if (!there(folder, at)) return false
                 // One made since the folder was listed is listed now.
@@ -44,7 +48,7 @@ class FolderNames(private val folds: Boolean = false) {
                     val own = File(folder, names(folder).firstOrNull { it.equals(part, ignoreCase = true) } ?: part)
                     if (i == parts.lastIndex || !own.isDirectory) return true
                     if (files(own)) {
-                        stand[at] = own
+                        stand[at.path] = own
                         return true
                     }
                     if (!clear) return false
