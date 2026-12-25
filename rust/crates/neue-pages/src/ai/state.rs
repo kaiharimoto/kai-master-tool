@@ -927,10 +927,22 @@ impl AiState {
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
+        if self.running() {
+            let left = self.run.as_mut().and_then(|run| run.stop());
+            self.left(left);
+        }
+    }
+
+    /// The app closes, whether it answers or not: its last words may still be on their way to the disk.
+    pub(super) fn closes(&mut self) {
+        let left = self.run.as_mut().and_then(|run| run.closes());
+        self.left(left);
+    }
+
+    fn left(&mut self, left: Option<AiSession>) {
         let Some(id) = self.answering.take() else { return };
         self.ended(true);
         self.passed.push(Passed::Stopped);
-        let left = self.run.as_mut().and_then(|run| run.stop());
         if let Some(left) = left.filter(|s| s.id == id) {
             self.told(left);
         }
