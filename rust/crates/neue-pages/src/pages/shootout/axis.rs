@@ -87,6 +87,8 @@ fn written(axis: Axis, wide: &[i32], room: i32, gap: i32) -> Vec<(usize, i32)> {
             shown.push((i, x));
         }
     }
+    // Read from left to right, whichever was written first.
+    shown.sort_unstable();
     shown
 }
 
