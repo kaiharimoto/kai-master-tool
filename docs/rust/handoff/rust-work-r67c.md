@@ -313,3 +313,12 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **For r713**: `start/areas/storage.md` could name the command beside `kept`, and the release could run it on the tag before.
 - **What r72a found, mended**: a tree asked before is lent today's runner again, and one cut short in the making is made again.
 - **The refusal of a lane changed by hand** names the command that writes it.
+
+## Small faults a person meets (25 December)
+
+- **B706, B46, B44, B603, B604, B651, B73** were mended already (`a40a30f9a`, `ddd41f5a1`), **B43** by `f88789538`, **B170** as B710. Only
+  their rows were old.
+- **B41**: `neue_host::background`, as Kotlin's `Background`. A named thread that breaks down is a line in the log and a note for nine
+  seconds, on the desk and on Android, and the app carries on. Android keeps `last-crash.txt` and the journal for its own thread alone. A
+  thread of `work.rs` and a tool of Ai's are in the log alone: their own page says it. So is a thread with no name.
+- **Not tried** on an emulator or a phone: the walk has no way to break a thread that is not the app's.
