@@ -2661,6 +2661,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
+    ("store/lib.rs", "ROOM_ON", "start::not_opened says it of a full disk, and neue-pages' way back too"),
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
         "store/lib.rs",
