@@ -15,6 +15,7 @@
 //! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
 //! browser alone, on this computer.
 
+mod alive;
 pub mod browser;
 pub mod door;
 pub mod door_relay;

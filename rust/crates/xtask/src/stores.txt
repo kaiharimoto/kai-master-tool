@@ -60,6 +60,7 @@ ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | op
 ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: sessions
   neue/ai/AiFiles.kt : *.json sessions/*.json
   neue/ai/AiClaudeTurns.kt : ai/sessions/*.json
+  neue/ai/crew/CrewReviews.kt : sessions/*.json
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
   core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md
@@ -115,7 +116,7 @@ ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/s
   neue/seminar/Seminars.kt : *.json
 ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
-  core/ai/crew/CrewReview.kt : */*/wrote.json
+  core/ai/crew/CrewReview.kt : */*/wrote.json */*/deleted.json
   neue/ai/crew/CrewReviews.kt : */*/outside.json
   neue/ai/crew/Crews.kt : session.json
   neue/operator/OperatorDecisions.kt : ai/crews/*/wrote.json wrote.json
@@ -332,7 +333,7 @@ operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this des
   neue/operator/OperatorHost.kt : log.1.jsonl log.jsonl refused.jsonl
   neue/platform/RunHoursKeeper.kt : @OperatorLog.FOLDER
   neue/perf/MemoryGuardRunner.kt : operator/guard-restart.txt @MARKER
-operator/tunnel.txt | Which tunnel program the app began, so that the next start can end one left running | device
+operator/tunnel.txt | Which tunnel program the app began, so that the next start can end one left running | opened | neue-app/src/left_tunnel.rs :: operator/tunnel.txt
   neue/lounge/LoungeDoor.jvm.kt : @"operator/tunnel.txt" operator/tunnel.txt
 operator/alive.json, update.log, quit | What the old app's update script waits for ([R8](../rust/R8.md)) | none
   neue/operator/OperatorCenter.kt : alive.json

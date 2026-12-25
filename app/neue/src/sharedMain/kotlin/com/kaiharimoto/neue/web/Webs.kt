@@ -290,14 +290,16 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     /**
      * A `.ydkw` opened: a new web, each of its decks saved as a new deck (new ids, so
      * opening the same file twice makes two webs, never one web fighting over decks).
-     * The web it made, or null when [text] is not a web.
+     * The web it made, or null when [text] is not a web; one that holds far more than a web could is not opened, and
+     * [refused] hears why.
      */
-    fun open(text: String, then: (DeckWeb?) -> Unit = {}) {
+    fun open(text: String, refused: (String) -> Unit = {}, then: (DeckWeb?) -> Unit = {}) {
         val file = WebCodec.read(text)
         if (file == null) {
             then(null)
             return
         }
+        file.tooMany()?.let { return refused(it) }
         scope.launch {
             // New ids first, so a siding plan against another deck of the file follows it to its new id.
             val ids = file.decks.associate { it.id to deps.newDeckId() }

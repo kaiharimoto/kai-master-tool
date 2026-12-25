@@ -857,8 +857,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-records",
         file: SCORES,
-        from: "let first = |r: &&&DuelResult| r.winner == Some(r.first);",
-        to: "let first = |r: &&&DuelResult| r.winner != Some(r.first);",
+        from: "let first = |r: &&&DuelResult| r.winner == Some(r.first) &&",
+        to: "let first = |r: &&&DuelResult| r.winner != Some(r.first) &&",
         what: "going second's wins",
     },
     Mutant {

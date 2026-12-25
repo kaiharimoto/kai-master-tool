@@ -7,7 +7,7 @@ use neue_core::ai::playbook::playbook;
 use neue_core::ai::proposals::proposal_score;
 use neue_core::ai::proposals::proposals::{self, Expect, KINDS, Proposal, ProposalOp, SERIES};
 use neue_core::ai::tool_spec;
-use neue_core::deck::deck_dependents::{self, Combo, Play};
+use neue_core::deck::deck_dependents::{self, Combo, Play, StarterRow};
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::duel::ai::combos::{self, ComboBook};
@@ -27,6 +27,7 @@ use crate::ai::AiState;
 use crate::builder::BuilderState;
 use crate::deck_files::{self, Format, Which};
 use crate::library::{self, base36, now};
+use crate::mapper::Mappers;
 use crate::prep::Prep;
 use crate::shell::{App, PageId};
 
@@ -390,8 +391,8 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
 }
 
 /// `cutBreaks`: what a change breaks of a deck's lines: the combos and the playbook's lines that used a card whose last copy
-/// goes. The mapped boards join them with the Mapper's page (R7.5), which alone knows the deck they are of.
-fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Vec<deck_dependents::Of> {
+/// goes, and the boards its starters reach where the Mapper holds the deck.
+pub(crate) fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Vec<deck_dependents::Of> {
     let cards = &app.builder.cards;
     if cards.size() == 0 {
         return Vec::new();
@@ -411,7 +412,11 @@ fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &Deck) -> Vec
             step_cards: p.steps.into_iter().map(|s| s.card).collect(),
         })
         .collect();
-    deck_dependents::of(&gone, &lines, &plays, &[])
+    let mapped = app.held::<Mappers>().filter(|mapper| mapper.deck_id() == Some(deck));
+    let rows = mapped.map(Mappers::starter_rows).unwrap_or_default();
+    let starters: Vec<StarterRow> =
+        rows.iter().map(|r| StarterRow { cards: r.cards.clone(), ends: r.ends.clone() }).collect();
+    deck_dependents::of(&gone, &lines, &plays, &starters)
 }
 
 // ---- proposals -----------------------------------------------------------------------------------------------------
@@ -806,6 +811,9 @@ fn import_deck(app: &mut App, text: &str, name: Option<&str>) -> Said {
         let first: Vec<&str> = notes.iter().take(5).map(String::as_str).collect();
         let first = if first.is_empty() { String::new() } else { format!(" {}", first.join(" ")) };
         return Ok(Answer::fail(format!("No deck in that text.{first}")));
+    }
+    if let Some(why) = deck.too_many() {
+        return Ok(Answer::fail(why));
     }
     keep_open(app)?;
     let name = title.unwrap_or_else(|| "Imported deck".into());

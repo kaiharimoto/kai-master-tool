@@ -14,6 +14,7 @@ mod crashes;
 mod icon;
 mod keys;
 mod launch;
+mod left_tunnel;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -149,6 +150,8 @@ struct App {
     /// The pointer over the window, and the look and the scale the triangle was last drawn in, and whether it was Chessy's paw,
     /// pressed or not.
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    /// Whether the window wears Ai's mark; none until it is open.
+    marked: Option<bool>,
     /// How long each press takes to be answered, where that is measured.
     times: Option<times::Times>,
     /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
@@ -361,6 +364,15 @@ impl App {
         }
     }
 
+    /// The window's picture, and with it the taskbar's: Ai's mark, or the plain one while Ai is off.
+    fn wear_mark(&mut self) {
+        let Some(shown) = &self.shown else { return };
+        let ai = self.host.app.settings().ai.enabled;
+        if self.marked.replace(ai) != Some(ai) {
+            shown.window.set_window_icon(icon::icon(ai));
+        }
+    }
+
     /// The slides' window opened, changed or closed as the page on show asks, and drawn when something on it changed.
     fn follow_slides(&mut self, event_loop: &ActiveEventLoop) {
         let Some(shown) = &self.shown else { return };
@@ -487,7 +499,7 @@ impl App {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
+        let window = Window::default_attributes().with_title(TITLE);
         let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
         // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
         self.shown = Shown::open(event_loop, window.with_visible(false));
@@ -497,6 +509,8 @@ impl App {
         };
         let proxy = self.proxy.clone();
         self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+        self.wear_mark();
+        let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
@@ -712,6 +726,7 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        self.wear_mark();
         if !waits {
             self.follow_writing();
         }
@@ -860,7 +875,8 @@ fn hosted(
         crashes::event("the saved keys cannot be read: nothing is written over them");
     }
     // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
-    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    let kept = host.app.folder.clone().filter(|_| own).zip(secrets.clone());
+    let tunnel = kept.map(|(root, secrets)| lounge::tunnel(root, secrets));
     neue_runs::logs_to(crashes::event);
     let reached = if own {
         keep_match(&mut host, proxy);
@@ -880,9 +896,7 @@ fn hosted(
             let center = operator.center();
             runs.tells_by(move |kind, words, about| center.tell(kind, words, about));
         }
-        if host.app.settings().ai.enabled {
-            runs.launch(host.app.settings().ai.heavy_swarm);
-        }
+        neue_pages::ai::crews::goes_with_ai(&mut host.app);
     }
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
@@ -896,6 +910,7 @@ fn hosted(
         reader: None,
         proxy: proxy.clone(),
         worn: None,
+        marked: None,
         times: times::Times::asked(),
         writes: None,
         source,
@@ -1033,7 +1048,7 @@ fn recording(app: &mut neue_pages::shell::App) {
 
 /// The `FFmpeg` the installers put beside the app (`rust/packaging/README.md`): in its own folder, and nowhere else.
 fn ffmpeg() -> Option<Program> {
-    let own = std::env::current_exe().ok()?;
+    let own = launch::program()?;
     let folder = own.parent()?;
     Program::at(&if cfg!(target_os = "macos") {
         folder.parent()?.join("Resources/ffmpeg")
@@ -1180,6 +1195,13 @@ fn stopped(why: &str) -> std::process::ExitCode {
     std::process::ExitCode::FAILURE
 }
 
+/// What is asked of the system before anything else: more files at once, and which program this is, while it is still the file it was
+/// started from.
+fn as_it_starts() {
+    neue_net::handles::ask_for_more();
+    launch::program();
+}
+
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
@@ -1195,7 +1217,7 @@ fn main() -> std::process::ExitCode {
     {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
-    neue_net::handles::ask_for_more();
+    as_it_starts();
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
@@ -1307,8 +1329,8 @@ fn event_loop() -> Option<EventLoop<AppEvent>> {
 
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
 fn starts_again() {
-    let started =
-        std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
+    let me = launch::program().ok_or_else(|| std::io::Error::other("its own program is not known"));
+    let started = me.and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
         crashes::event(&format!("the restart failed: {why}"));
     }

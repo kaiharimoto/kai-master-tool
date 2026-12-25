@@ -92,6 +92,7 @@ struct Turns {
 }
 
 /// A compiled pattern.
+#[allow(clippy::struct_excessive_bools)] // Java's own flags, and what the pattern lets a search keep.
 #[derive(Debug, Clone)]
 pub(crate) struct Regex {
     ops: Vec<Op>,
@@ -100,6 +101,8 @@ pub(crate) struct Regex {
     icase: bool,
     ascii: bool,
     multiline: bool,
+    /// Whether a step at a place has one future ([`tells`]).
+    tells: bool,
 }
 
 /// One match: where it stands, in code points, and each group's text.
@@ -425,7 +428,7 @@ fn single(n: &Node) -> Option<&Node> {
 }
 
 /// Java's word boundary's word: an ASCII word character, or a non-spacing mark on one, as `Bound.check` reads it.
-fn word_at(text: &[char], i: usize) -> bool {
+fn word_at(text: &[char], i: usize, marks: &mut Marks) -> bool {
     let c = text[i];
     if is_word(c) {
         return true;
@@ -433,18 +436,36 @@ fn word_at(text: &[char], i: usize) -> bool {
     if !super::is_non_spacing_mark(u32::from(c)) {
         return false;
     }
-    // `hasBaseCharacter`: back over the marks to a letter or digit.
-    for x in (0..=i).rev() {
-        let cp = u32::from(text[x]);
-        if super::is_letter_code_point(cp) || u16::try_from(cp).is_ok_and(super::is_digit) {
-            return true;
-        }
-        if !super::is_non_spacing_mark(cp) {
-            return false;
-        }
+    if let Some((from, to, yes)) = *marks
+        && (from..=to).contains(&i)
+    {
+        return yes;
     }
-    false
+    // `hasBaseCharacter`: back over the marks to a letter or digit, or to those asked of before, whose base is this one's.
+    let mut from = i;
+    let yes = loop {
+        if let Some((first, to, yes)) = *marks
+            && to == from
+        {
+            from = first;
+            break yes;
+        }
+        let cp = u32::from(text[from]);
+        if super::is_letter_code_point(cp) || u16::try_from(cp).is_ok_and(super::is_digit) {
+            break true;
+        }
+        if from == 0 || !super::is_non_spacing_mark(cp) {
+            break false;
+        }
+        from -= 1;
+    };
+    // What they stand on is no mark itself.
+    *marks = Some(((from + 1).min(i), i, yes));
+    yes
 }
+
+/// A run of marks a word's boundary was asked at, its first and its last, and whether it stands on a letter or a digit.
+type Marks = Option<(usize, usize, bool)>;
 
 /// A slot nothing is noted in.
 const NOWHERE: usize = usize::MAX;
@@ -536,6 +557,79 @@ struct Attempt {
     before: Vec<(usize, usize)>,
     /// A list of places to try again, empty and kept for the next match, so that a search asks for no memory at each place.
     spare: Vec<(Way, usize)>,
+    marks: Marks,
+    seen: Seen,
+}
+
+/// What of a search has come to nothing, so that it is never tried twice: from one step at one place there is one future
+/// where the pattern [`tells`], whatever came before. Without it a long run of one character was gone through again from
+/// each of its places, and a loop in a loop doubled with every character more.
+#[derive(Default)]
+struct Seen {
+    /// By a [`Op::Span`]'s step: where one began and the end of what it could take, every place between tried.
+    spans: Vec<(usize, usize)>,
+    /// How many steps were gone.
+    gone: usize,
+    /// By place and step, those gone through; kept only once the search has taken far more steps than its text is long.
+    been: Vec<u64>,
+}
+
+impl Seen {
+    /// Whether a span at `step` from `pos` can only come to what one before it came to.
+    fn spent(&self, step: usize, pos: usize) -> bool {
+        self.spans.get(step).is_some_and(|(from, end)| *from <= pos && pos < *end)
+    }
+
+    fn spend(&mut self, step: usize, from: usize, end: usize) {
+        if self.spans.len() <= step {
+            self.spans.resize(step + 1, (0, 0));
+        }
+        self.spans[step] = (from, end);
+    }
+
+    /// Whether `step` was gone through at `pos` before, of a text of `long` and `steps` in all; now it was.
+    fn again(&mut self, step: usize, pos: usize, long: usize, steps: usize) -> bool {
+        self.gone += 1;
+        // The tests keep them from the first, where the texts are short.
+        if !cfg!(test) && self.gone < 1_000 + 32 * long {
+            return false;
+        }
+        let at = pos * steps + step;
+        if self.been.is_empty() {
+            self.been = vec![0; ((long + 1) * steps).div_ceil(64)];
+        }
+        let (word, bit) = (at / 64, 1 << (at % 64));
+        let was = self.been[word] & bit != 0;
+        self.been[word] |= bit;
+        was
+    }
+}
+
+/// Whether what comes of a step at a place is the same however it was come to: no loop counts its turns past the first, and
+/// none goes round on nothing.
+fn tells(n: &Node) -> bool {
+    match n {
+        Node::Concat(list) | Node::Alt(list) => list.iter().all(tells),
+        Node::Group(inner, _) => tells(inner),
+        // A look has steps of its own, for which nothing is kept.
+        Node::Repeat(inner, min, max, _) => {
+            single(inner).is_some()
+                || (tells(inner) && (*max == Some(1) || (*min <= 1 && max.is_none() && least(inner) > 0)))
+        }
+        _ => true,
+    }
+}
+
+/// The fewest code points `n` takes.
+fn least(n: &Node) -> usize {
+    match n {
+        Node::Ch(_) | Node::Any | Node::Class(..) => 1,
+        Node::Start | Node::End | Node::Boundary(_) | Node::Look(..) => 0,
+        Node::Group(inner, _) => least(inner),
+        Node::Concat(list) => list.iter().map(least).sum(),
+        Node::Alt(alts) => alts.iter().map(least).min().unwrap_or(0),
+        Node::Repeat(inner, min, ..) => least(inner).saturating_mul(*min),
+    }
 }
 
 impl Attempt {
@@ -637,14 +731,14 @@ impl Run<'_> {
         let Op::Look { ops, one, width, ahead, negate } = op else { return false };
         let held = now.before.len();
         let found = if *ahead {
-            self.go(ops, pos, None, now).is_some()
+            self.go(ops, pos, None, now, false).is_some()
         } else if let Some(one) = one {
             // One character back in UTF-16 units, as Java steps: into the low half of a pair before it.
             pos > 0 && self.one(one, unit_before(self.text[pos - 1]))
         } else {
             let (least, most) = width.unwrap_or((0, pos));
             (pos.saturating_sub(most)..=pos.saturating_sub(least)).rev().any(|from| {
-                let met = self.go(ops, from, Some(pos), now).is_some();
+                let met = self.go(ops, from, Some(pos), now, false).is_some();
                 now.put_back(held);
                 met
             })
@@ -656,16 +750,17 @@ impl Run<'_> {
     }
 
     /// Where a match of `ops` from `pos` ends, at `until` when it must end there; what it noted stays in `now`.
-    fn go(&self, ops: &[Op], pos: usize, until: Option<usize>, now: &mut Attempt) -> Option<usize> {
+    /// `keep`: whether what comes to nothing is kept, which is so of the pattern's own steps and no look's.
+    fn go(&self, ops: &[Op], pos: usize, until: Option<usize>, now: &mut Attempt, keep: bool) -> Option<usize> {
         let mut ways = std::mem::take(&mut now.spare);
-        let end = self.steps(ops, pos, until, now, &mut ways);
+        let end = self.steps(ops, (pos, until), now, &mut ways, keep);
         ways.clear();
         now.spare = ways;
         end
     }
 
     /// The step and the place of the last way that goes on, and what was noted since put back; none when all are tried.
-    fn back(&self, ops: &[Op], now: &mut Attempt, ways: &mut Vec<(Way, usize)>) -> Option<(usize, usize)> {
+    fn back(&self, ops: &[Op], now: &mut Attempt, ways: &mut Vec<(Way, usize)>, keep: bool) -> Option<(usize, usize)> {
         loop {
             let (way, held) = ways.pop()?;
             now.put_back(held);
@@ -685,6 +780,10 @@ impl Run<'_> {
                         }
                         return Some((at + 1, from + taken + 1));
                     }
+                    // Every place of it was tried, and what followed each came to nothing.
+                    if keep && *max == usize::MAX {
+                        now.seen.spend(at, from, from + taken);
+                    }
                 }
             }
         }
@@ -694,14 +793,21 @@ impl Run<'_> {
     fn steps(
         &self,
         ops: &[Op],
-        pos: usize,
-        until: Option<usize>,
+        (pos, until): (usize, Option<usize>),
         now: &mut Attempt,
         ways: &mut Vec<(Way, usize)>,
+        keep: bool,
     ) -> Option<usize> {
         let (mut at, mut pos) = (0, pos);
         loop {
             let on = match ops.get(at) {
+                // A loop's head alone is told by its count too.
+                Some(op)
+                    if keep && !matches!(op, Op::Loop(_)) && now.seen.again(at, pos, self.text.len(), ops.len()) =>
+                {
+                    false
+                }
+                Some(Op::Span(_, _, usize::MAX, _)) if keep && now.seen.spent(at, pos) => false,
                 None if until.is_none_or(|end| end == pos) => return Some(pos),
                 None => false,
                 Some(Op::One(n)) => {
@@ -718,6 +824,9 @@ impl Run<'_> {
                     } else {
                         if *greedy && taken > *min {
                             ways.push((Way::Less { at, from: pos, taken: taken - 1 }, now.before.len()));
+                            if keep && *max == usize::MAX {
+                                now.seen.spend(at, pos, pos + taken);
+                            }
                         } else if !*greedy && taken < *max {
                             ways.push((Way::More { at, from: pos, taken }, now.before.len()));
                         }
@@ -728,8 +837,8 @@ impl Run<'_> {
                 Some(Op::Start) => self.start_at(pos),
                 Some(Op::End) => self.end_at(pos),
                 Some(Op::Boundary(yes)) => {
-                    let before = pos > 0 && word_at(self.text, pos - 1);
-                    let after = pos < self.text.len() && word_at(self.text, pos);
+                    let before = pos > 0 && word_at(self.text, pos - 1, &mut now.marks);
+                    let after = pos < self.text.len() && word_at(self.text, pos, &mut now.marks);
                     (before != after) == *yes
                 }
                 Some(Op::Split(other)) => {
@@ -784,7 +893,7 @@ impl Run<'_> {
                 at += 1;
                 continue;
             }
-            (at, pos) = self.back(ops, now, ways)?;
+            (at, pos) = self.back(ops, now, ways, keep)?;
         }
     }
 }
@@ -798,22 +907,29 @@ impl Regex {
         let node = parser.alt();
         assert!(parser.at == parser.chars.len(), "the pattern {pattern:?} was not read to its end");
         let groups = parser.groups;
+        let tells = tells(&node);
         // Each group's two ends come first, then what the steps note.
         let mut compiler = Compiler { slots: 2 * (groups + 1) };
         let mut ops = Vec::new();
         compiler.write(node, &mut ops);
-        Self { ops, slots: compiler.slots, groups, icase: ignore_case, ascii, multiline }
+        Self { ops, slots: compiler.slots, groups, icase: ignore_case, ascii, multiline, tells }
     }
 
     fn attempt(&self) -> Attempt {
-        Attempt { slots: vec![NOWHERE; self.slots], before: Vec::new(), spare: Vec::new() }
+        Attempt {
+            slots: vec![NOWHERE; self.slots],
+            before: Vec::new(),
+            spare: Vec::new(),
+            marks: None,
+            seen: Seen::default(),
+        }
     }
 
     /// The match that starts at code point `start`, ending the text when it must be `whole`. `now` is as it was made, and
     /// is so again when there is no match.
     fn at(&self, text: &[char], start: usize, whole: bool, now: &mut Attempt) -> Option<Found> {
         let run = Run { text, icase: self.icase, ascii: self.ascii, multiline: self.multiline };
-        let Some(end) = run.go(&self.ops, start, whole.then_some(text.len()), now) else {
+        let Some(end) = run.go(&self.ops, start, whole.then_some(text.len()), now, self.tells) else {
             now.put_back(0);
             return None;
         };
@@ -932,6 +1048,66 @@ impl Regex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What came to nothing is never tried twice, and nothing found differs for it: every pattern on every short text of a
+    /// few characters, with it and without.
+    #[test]
+    fn what_is_not_tried_again_was_never_found() {
+        let patterns = [
+            r"a+b",
+            r"(a+)(b*)a",
+            r"\[\[([^\[\]]+)\]\]",
+            r"\[\[(.+?)\]\]",
+            r"(?:a+b?)+\[",
+            r"(?:(a)|(ab)|b)+\]",
+            r"(?:a*b)*\[",
+            r"(a+?)(\[)?b",
+            r"(?:ab?){1,3}\[",
+            r"\ba+\b",
+            r"(?<!a)a*?b(?=a)",
+            r"^\s*(a.*?)\s*$",
+            r"(?m)^a*$",
+            r"(?:a|)+b",
+            r"((?:a+|b)+)\]a?",
+            r"\b\[|\ba\b| \b",
+            r"(a?b?)?(\[a)*$",
+            r"a{2,}b|a*\]",
+            r"(?:a+\[?)+?b",
+        ];
+        for pattern in patterns {
+            let with = Regex::new(pattern, false);
+            let without = Regex { tells: false, ..with.clone() };
+            let letters =
+                if pattern.contains(r"\b") { ['a', '\u{301}', '[', ']', ' '] } else { ['a', 'b', '[', ']', ' '] };
+            for n in 0..5_usize.pow(6) {
+                let (mut left, mut text) = (n, String::new());
+                while left > 0 {
+                    text.push(letters[left % 5]);
+                    left /= 5;
+                }
+                assert_eq!(with.find_all(&text), without.find_all(&text), "{pattern} on {text:?}");
+                assert_eq!(with.match_entire(&text), without.match_entire(&text), "{pattern} on the whole of {text:?}");
+            }
+        }
+    }
+
+    /// Text made to hurt: a run gone through from each of its places, marks counted back over, and a loop within a loop.
+    #[test]
+    fn a_long_run_that_closes_nowhere_is_gone_through_once() {
+        let long = |part: &str| part.repeat(100_000);
+        for (pattern, text) in [
+            (r"\[\[([^\]]+)\]\]", long("[[a")),
+            (r"\[\[(.+?)\]\]", long("[[a")),
+            (r"\s+$", format!("{}a", long(" "))),
+            (r"\ba\b|\bb\b", long("\u{301}")),
+            (r"^(?:\w+\s?)+:$", long("a")),
+            (r"(\d+)(?::\d+)?-", long("1")),
+        ] {
+            let began = std::time::Instant::now();
+            assert!(Regex::new(pattern, false).find(&text).is_none(), "{pattern}");
+            assert!(began.elapsed().as_secs() < 5, "{pattern} took {:?}", began.elapsed());
+        }
+    }
 
     /// A model that is stuck writes `---|` until it is stopped, and each column was a call inside the last one's: at a few
     /// hundred the stack ran out, which no caller can catch.

@@ -19,7 +19,17 @@ data class WebFile(
     val name: String,
     val notes: String = "",
     val decks: List<WebFileDeck> = emptyList(),
-)
+) {
+    /** Why this is not opened as a web, when it holds more decks than [MOST], or one of them too many cards; null for one that is. */
+    fun tooMany(): String? =
+        if (decks.size > MOST) "That holds ${decks.size} decks, far more than a web can. It was not opened."
+        else decks.firstNotNullOfOrNull { it.document.deck.tooMany() }
+
+    companion object {
+        /** The most decks of anything opened as a web, many times those of any field. */
+        const val MOST = 500
+    }
+}
 
 /**
  * `.ydkw` (kai, 1.0.33: one text file, "sharable among people so they can use it

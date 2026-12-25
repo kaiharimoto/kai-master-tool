@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::brain::brain_items::{self, BrainItem, BrainState, Known};
+use neue_core::ai::brain::insight::hypotheses::Hypothesis;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::playbook::playbook;
@@ -21,6 +22,7 @@ use skia_safe::textlayout::TextAlign;
 use super::super::lazy::Lazy;
 use super::on_disk;
 use super::sleep::Sleeping;
+use super::supported;
 use crate::effects;
 use crate::parts::Writing;
 use crate::shell::App;
@@ -38,6 +40,9 @@ pub(super) struct Brain {
     deck: String,
     /// Sleep on it; none where this app has none.
     pub sleep: Option<Sleeping>,
+    /// What the person's later games bore out, and what came of adding one.
+    supported: Vec<Hypothesis>,
+    added: Option<String>,
     items: Option<Result<Vec<BrainItem>, String>>,
     work: Option<Work<Result<Vec<BrainItem>, String>>>,
     list: Lazy,
@@ -80,7 +85,9 @@ impl Brain {
     /// What is known of `deck`, being read.
     pub fn of(app: &App, deck: &str) -> Self {
         let (own, sleep) = (deck.to_string(), Sleeping::of(app, deck));
-        let mut brain = Brain { deck: own, sleep, items: None, work: None, list: Lazy::default() };
+        let supported = supported::of(app, deck);
+        let mut brain =
+            Brain { deck: own, sleep, supported, added: None, items: None, work: None, list: Lazy::default() };
         brain.look(app);
         brain
     }
@@ -100,6 +107,13 @@ impl Brain {
             Ok(work) => self.work = Some(work),
             Err(why) => self.items = Some(Err(why)),
         }
+    }
+
+    /// The person adds the hypothesis `id` to the playbook.
+    pub fn adds(&mut self, app: &App, id: &str) {
+        self.added = Some(supported::add(app, &self.deck, id).unwrap_or_else(|why| why));
+        self.supported = supported::of(app, &self.deck);
+        self.look(app);
     }
 
     /// What was read taken. Whether anything was.
@@ -158,6 +172,8 @@ impl Brain {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
             // Every window with a deck to know of has Sleep: one with no folder reads nothing here.
             parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing, narrow)));
+            parts.extend(self.added.iter().map(|words| kit.words(words, false, false)));
+            parts.extend(self.supported.iter().map(|of| supported::row(kit, of)));
             parts
         };
         let reviewed = self.sleep.as_ref().and_then(Sleeping::reviewed);

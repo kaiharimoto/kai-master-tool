@@ -21,15 +21,13 @@ use neue_core::present::stage::webcam_layout::WebcamZone;
 use neue_profile::DataRoot;
 use neue_store::decks::StoredDeck;
 
-use skia_safe::{Data, Image};
-
 use super::archive::{self, Input, Talk};
 use super::files::{Files, media_name};
 use super::holder::Presentations;
 use super::out::safe_name;
 use crate::library::now;
 use crate::shell::App;
-use crate::{markers, own_art};
+use crate::{faces, markers, own_art};
 
 /// The largest a print may be, in bytes.
 const LARGEST: usize = 16_777_216;
@@ -203,7 +201,7 @@ pub fn use_print(app: &App, present: &mut Presentations, id: i32) {
         let next = attach(next?, &files, &prints)?;
         let name = next.card_media.0.iter().find(|(of, _)| *of == id).map(|(_, name)| name);
         let bytes = name.filter(|name| files.intact(name)).and_then(|name| files.media(name));
-        let drawn = bytes.and_then(|bytes| Image::from_encoded(Data::new_copy(&bytes))?.make_raster_image(None, None));
+        let drawn = bytes.and_then(|bytes| faces::pixels(&bytes));
         if drawn.is_none() {
             return Err("The default card picture is unavailable. Your custom picture is still in place.".into());
         }

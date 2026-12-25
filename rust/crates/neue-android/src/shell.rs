@@ -16,6 +16,7 @@ use android_activity::input::{
     Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction,
     TextInputState, TextSpan, ToolType,
 };
+use android_activity::ndk::configuration::{Keyboard, KeysHidden};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
 use neue_core::motion::lean_pose::LeanPose;
@@ -275,14 +276,19 @@ pub fn run(app: &AndroidApp) {
     app.enable_motion_axis(Axis::Vscroll);
     shell.caught_up(&waited);
     while !shell.gone {
-        // What waits is heard before the time that went by is acted on: after a slow frame the second tap of a double-tap is here
-        // already, and a tick first would open the card for the first alone.
-        app.poll_events(Some(Duration::ZERO), |event| shell.event(event));
-        shell.after_events();
+        // What waits is heard before the time that went by is acted on, with no frame drawn between: after a slow one the second tap
+        // of a double-tap is here already, and a tick first would open the card for the first alone.
+        let mut heard = false;
+        app.poll_events(Some(Duration::ZERO), |event| {
+            heard |= !matches!(event, PollEvent::Timeout);
+            shell.event(event);
+        });
         if shell.gone {
             break;
         }
-        let timeout = shell.next_look();
+        // What was heard is answered at once, and not after a sleep.
+        let next = shell.next_look();
+        let timeout = if heard { Duration::ZERO } else { next };
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
@@ -420,14 +426,16 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     }
 }
 
+/// How far the copy was, the window's size and its insets, as its page was drawn.
+type Drew = (Far, (i32, i32), (i32, i32, i32, i32));
+
 /// The page over a copy that takes longer than a moment ([`neue_host::waiting`]), in the activity's own window.
 struct Copying<'a> {
     fonts: &'a Fonts,
     watch: Watch,
     since: Instant,
     target: Option<Target>,
-    /// How far the copy was, the window's size and its insets, as it was last drawn.
-    drawn: Option<(Far, (i32, i32), (i32, i32, i32, i32))>,
+    drawn: Option<Drew>,
 }
 
 impl Copying<'_> {
@@ -448,13 +456,12 @@ impl Copying<'_> {
     fn draws(&mut self, app: &AndroidApp, waited: &mut Waited) -> Result<(), String> {
         if self.target.is_none() {
             let window = app.native_window().ok_or("there is no window")?;
-            let target = match waited.gl.as_mut() {
-                Some(gl) => gl.target(window)?,
-                None => {
-                    let (gl, target) = Gl::new(window)?;
-                    waited.gl = Some(gl);
-                    target
-                }
+            let target = if let Some(gl) = waited.gl.as_mut() {
+                gl.target(window)?
+            } else {
+                let (gl, target) = Gl::new(window)?;
+                waited.gl = Some(gl);
+                target
             };
             say(START, "the copy takes a while: its page is shown");
             self.target = Some(target);
@@ -843,6 +850,12 @@ impl Shell {
     fn measure(&mut self) -> Option<(i32, i32)> {
         let size = self.target.as_ref()?.size;
         self.density = self.app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0);
+        // `hasHardwareKeyboard`: one with letters, and not folded away.
+        let (kind, folded) = (self.app.config().keyboard(), self.app.config().keys_hidden());
+        let keyboard = kind == Keyboard::Qwerty && folded == KeysHidden::No;
+        if std::mem::replace(&mut self.host.app.keyboard, keyboard) != keyboard {
+            self.host.invalidate();
+        }
         let (left, top, right, bottom) = insets();
         let (width, height) = ((size.0 - left - right).max(1), (size.1 - top - bottom).max(1));
         // `FormFactor` from the window as Kotlin reads it, in dp: a touch screen.

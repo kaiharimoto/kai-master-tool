@@ -1253,6 +1253,10 @@ impl Host {
             }
         }
         let state = &self.app.builder;
+        // One with changes when Auto save is turned on is owed a save, whatever is changed next (B358).
+        if self.save_at.is_none() && state.prefs.auto_save && self.app.library.is_some() && owes_deck(&self.app) {
+            self.save_at = Some(Instant::now() + AUTO_SAVE);
+        }
         let classic = (state.format, state.prefs.search_effects);
         let changed = (self.app.take_unsaved(), std::mem::replace(&mut self.classic, classic) != classic);
         // What Prep and a web were typed waits with them, a moment from the last key.
