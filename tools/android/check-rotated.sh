@@ -17,8 +17,12 @@ done
 code=$((100000 + 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
 tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
 seen() { "$tools/apksigner" verify --min-sdk-version "$1" --max-sdk-version "$1" --print-certs "$apk" | grep 'certificate SHA-256' | grep -oE '[0-9a-f]{64}' | sort -u; }
-for api in 26 27; do [ "$(seen $api)" = "$OLD_SHA256" ] || { echo "::error::API $api would not see the old key"; exit 1; }; done
-for api in 28 29 30 31 32 33 34 35 36; do [ "$(seen $api)" = "$NEW_SHA256" ] || { echo "::error::API $api would not see the new key"; exit 1; }; done
+for api in 26 27 28 29 30 31 32 33 34 35 36 37; do
+  if [ "$api" -lt 28 ]; then print=$OLD_SHA256 key=old; else print=$NEW_SHA256 key=new; fi
+  # On a line of its own, or a failure of apksigner's after it said the right thing would be lost.
+  now=$(seen "$api") || { echo "::error::apksigner does not vouch for it at API $api"; exit 1; }
+  [ "$now" = "$print" ] || { echo "::error::API $api would not see the $key key"; exit 1; }
+done
 said=$("$tools/aapt2" dump badging "$apk" | sed -n 1p)
 [[ "$said" == "package: name='$app' versionCode='$code' versionName='$version'"* ]] || { echo "::error::Not the app that was asked for: $said"; exit 1; }
 echo "Both keys, $app $version ($code)."
