@@ -107,6 +107,12 @@ import com.kaiharimoto.neue.stores.Samples.Companion.CARD
 import com.kaiharimoto.neue.stores.Samples.Companion.DECK
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.descriptors.PolymorphicKind
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.elementDescriptors
+import kotlinx.serialization.json.JsonClassDiscriminator
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -129,6 +135,7 @@ import java.util.Properties
  * can be had without a window, else by `:core`'s serializer, with a key in each document that no build knows. Made-up cards,
  * decks and words only.
  */
+@OptIn(ExperimentalSerializationApi::class)
 internal object EveryStore {
     /** The key no build knows. */
     const val UNKNOWN = "aLaterBuildsKey"
@@ -145,12 +152,13 @@ internal object EveryStore {
      */
     val READS: MutableMap<String, (String) -> JsonElement?> = sortedMapOf()
 
-    /** What was written, by path: who wrote it. */
-    class Written(val by: Map<String, String>)
+    /** What was written, by path: who wrote it; and where in it a word stands that is one of a set the app knows (an enum's, a kind's), by the way down to it. */
+    class Written(val by: Map<String, String>, val words: Map<String, List<String>>)
 
     /** [later]: a key no build knows in each document, as a newer version would leave one. */
     private class Writer(val root: File, val later: Boolean) {
         val by = sortedMapOf<String, String>()
+        val words = sortedMapOf<String, List<String>>()
 
         /** The documents that could not be made, all said at once. */
         val wrong = mutableListOf<String>()
@@ -174,6 +182,7 @@ internal object EveryStore {
             val table = of.descriptor.kind == StructureKind.MAP
             val kept = if (!later) stored else if (table) JsonObject((stored as JsonObject).mapValues { marked(it.value) }) else marked(stored)
             put(path, kept.toString() + if (line) "\n" else "", "the core's serializer")
+            words[path] = spots(of.descriptor, stored, if (line) "/0" else "", kind)
             val whole = Json(json) { encodeDefaults = true }
             fun again(one: String) = runCatching { whole.encodeToJsonElement(of, whole.decodeFromString(of, one)) }.getOrNull()
             READS[path] = { text ->
@@ -181,6 +190,23 @@ internal object EveryStore {
                 else text.lines().filter { it.isNotBlank() }.map(::again).let { all -> if (null in all) null else JsonArray(all.filterNotNull()) }
             }
         }
+    }
+
+    /** Where in [e], a document of [d] at [at], a word of a set stands: a newer version may write one there that this one does not know. */
+    private fun spots(d: SerialDescriptor, e: JsonElement, at: String, kind: String): List<String> = when {
+        d.isInline -> spots(d.getElementDescriptor(0), e, at, kind)
+        d.kind == SerialKind.ENUM -> if (e is JsonPrimitive && e.isString) listOf(at) else emptyList()
+        d.kind == StructureKind.LIST -> (e as? JsonArray).orEmpty().flatMapIndexed { i, one -> spots(d.getElementDescriptor(0), one, "$at/$i", kind) }
+        d.kind == StructureKind.MAP -> (e as? JsonObject).orEmpty().flatMap { (k, one) -> spots(d.getElementDescriptor(1), one, "$at/$k", kind) }
+        d.kind == StructureKind.CLASS -> (e as? JsonObject).orEmpty().flatMap { (k, one) ->
+            d.getElementIndex(k).takeIf { it >= 0 }?.let { spots(d.getElementDescriptor(it), one, "$at/$k", kind) }.orEmpty()
+        }
+        d.kind == PolymorphicKind.SEALED && e is JsonObject -> {
+            val word = (d.annotations.firstOrNull { it is JsonClassDiscriminator } as? JsonClassDiscriminator)?.discriminator ?: kind
+            val own = d.getElementDescriptor(1).elementDescriptors.firstOrNull { it.serialName == (e[word] as? JsonPrimitive)?.content }
+            if (own == null) emptyList() else listOf("$at/$word") + spots(own, e, at, kind)
+        }
+        else -> emptyList()
     }
 
     /** [e] with the key nobody knows, in a list's each. */
@@ -231,7 +257,7 @@ internal object EveryStore {
             device()
         }
         check(w.wrong.isEmpty()) { w.wrong.joinToString("\n", "not made:\n") }
-        return Written(w.by)
+        return Written(w.by, w.words)
     }
 
     private fun database(root: File, later: Boolean) {
@@ -388,6 +414,7 @@ internal object EveryStore {
         fun record(path: String, g: DuelGame, name: String, saved: Long) {
             val stored = moves.encodeToJsonElement(DuelRecord.serializer(), g.record(name, saved = saved))
             put(path, (if (later) marked(stored) else stored).toString(), "DuelGame")
+            words[path] = spots(DuelRecord.serializer().descriptor, stored, "", "t")
         }
         record("duel/current.json", game("duel-now", 7), "", 0L)
         record("duel/replays/duel-one.json", game("duel-one", 8), "A made-up replay", AT)
