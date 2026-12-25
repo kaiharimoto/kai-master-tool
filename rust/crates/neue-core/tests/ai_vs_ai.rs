@@ -206,7 +206,7 @@ fn life(seat: i32, delta: i32, exactly: Option<i32>) -> DuelAction {
 }
 
 fn refusal(s: &DuelState, seat: i32, kind: CueKind, a: DuelAction) -> Option<String> {
-    match_law::refusal(&Rc::new(s.clone()), seat, Some(kind), &[a]).expect("a table that holds")
+    match_law::refusal(&Rc::new(s.clone()), seat, Some(kind), &[a], None).expect("a table that holds")
 }
 
 // ---- MatchFairnessTest ----------------------------------------------------------------------------------------------
