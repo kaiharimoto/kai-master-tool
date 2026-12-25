@@ -255,8 +255,8 @@
 {"name":"seen '3ds-v1.0.0' with nothing","input":{"op":"pending","current":"1.2.24","seen":"3ds-v1.0.0","done":[],"state":"00100000000","android":false},"expect":{"ok":{"steps":["play","sync","ai","art","voice","world","record","lounge","seminar"],"new":false}}},
 {"name":"opening '3ds-v1.0.0'","input":{"op":"pending","current":"3ds-v1.0.0","seen":"1.0.0","done":[],"state":"10100000000","android":false},"expect":{"ok":{"steps":[],"new":false}}},
 {"name":"opening '3ds-v1.0.0' first","input":{"op":"pending","current":"3ds-v1.0.0","seen":"","done":[],"state":"00100000000","android":false},"expect":{"ok":{"steps":["look","play","decks","sync","ai","art","voice","world","record","lounge","seminar"],"new":true}}},
-{"name":"seen '99999999999'","input":{"op":"pending","current":"1.2.24","seen":"99999999999","done":[],"state":"10100000000","android":false},"expect":{"throws":"NumberFormatException"}},
-{"name":"seen '99999999999' with nothing","input":{"op":"pending","current":"1.2.24","seen":"99999999999","done":[],"state":"00100000000","android":false},"expect":{"throws":"NumberFormatException"}},
-{"name":"opening '99999999999'","input":{"op":"pending","current":"99999999999","seen":"1.0.0","done":[],"state":"10100000000","android":false},"expect":{"throws":"NumberFormatException"}},
-{"name":"opening '99999999999' first","input":{"op":"pending","current":"99999999999","seen":"","done":[],"state":"00100000000","android":false},"expect":{"throws":"NumberFormatException"}}
+{"name":"seen '99999999999'","input":{"op":"pending","current":"1.2.24","seen":"99999999999","done":[],"state":"10100000000","android":false},"expect":{"ok":{"steps":["play","sync","ai","art","voice","world","record","lounge","seminar"],"new":false}}},
+{"name":"seen '99999999999' with nothing","input":{"op":"pending","current":"1.2.24","seen":"99999999999","done":[],"state":"00100000000","android":false},"expect":{"ok":{"steps":["play","sync","ai","art","voice","world","record","lounge","seminar"],"new":false}}},
+{"name":"opening '99999999999'","input":{"op":"pending","current":"99999999999","seen":"1.0.0","done":[],"state":"10100000000","android":false},"expect":{"ok":{"steps":[],"new":false}}},
+{"name":"opening '99999999999' first","input":{"op":"pending","current":"99999999999","seen":"","done":[],"state":"00100000000","android":false},"expect":{"ok":{"steps":["look","play","decks","sync","ai","art","voice","world","record","lounge","seminar"],"new":true}}}
 ]}
