@@ -1110,7 +1110,7 @@ impl DataRoot {
     /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
     /// Kotlin app's folders of this process's own environment. For other crates' tests (the `testing` feature): it
     /// refuses a folder anywhere else, so a test cannot reach a real data folder through it (W12).
-    #[cfg(feature = "testing")]
+    #[cfg(any(test, feature = "testing"))]
     pub fn open_at(dir: &Path) -> Result<Self, Refusal> {
         let text = dir.to_str().ok_or_else(|| Refusal::Unknown { what: "the folder is not text".to_string() })?;
         let env = Env { chosen: Var::Text(text.to_string()), ..Env::of_process()? };
