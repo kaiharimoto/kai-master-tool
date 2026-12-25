@@ -72,6 +72,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -324,6 +325,9 @@ class Crews(private val ai: AiState) {
         val engine = conversation?.let { budgeted(it) } ?: return
         engine.rootSpent(priced(u, connection))
     }
+
+    /** What was handed over to be written so far, for the app that closes to wait for: a Stop of a moment ago is not to be undone by its next launch. */
+    internal fun written(): Job = writer.launch { }
 
     /** The root begins an answer: its time is the crew's working time (O.2b). */
     suspend fun rootBusy(conversation: String?) {

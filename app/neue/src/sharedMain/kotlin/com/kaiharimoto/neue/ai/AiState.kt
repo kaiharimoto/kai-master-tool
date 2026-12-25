@@ -73,6 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import java.io.File
@@ -1101,11 +1102,20 @@ class AiState(internal val h: NeueHolders) {
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
 
+    /** Done once [flushSaves] has written them all: the app that closes holds the thread the saves are otherwise waited for on. */
+    private val flushed = CompletableDeferred<Unit>()
+
     /** Waits until every conversation saved so far is on the disk; a test may hold it. */
-    internal var saved: suspend () -> Unit = { withContext(Dispatchers.Main) { saves.settle() } }
+    internal var saved: suspend () -> Unit = {
+        val settled = scope.launch(Dispatchers.Main) { saves.settle() }
+        select<Unit> {
+            settled.onJoin {}
+            flushed.onJoin {}
+        }
+    }
 
     /** Every conversation saved so far written on [off], for the app that closes on the thread these saves are made on (B478). */
-    internal fun flushSaves(off: CoroutineScope): Job = saves.flush(off)
+    internal fun flushSaves(off: CoroutineScope): Job = saves.flush(off).also { it.invokeOnCompletion { flushed.complete(Unit) } }
 
     /** A saved conversation, the newest copy: one still on its way to the disk before the file. */
     internal fun stored(id: String): AiSession? = if (saves.has(id)) saves.pending(id) else files.loadSession(id)
