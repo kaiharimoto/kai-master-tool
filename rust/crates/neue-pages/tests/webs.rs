@@ -406,6 +406,14 @@ fn deleting_a_web_asks_first_and_takes_its_decks_with_it() {
     says(&window, "The web and its 5 decks will be removed from this computer.");
     window.click("confirm:cancel");
     assert_eq!(window.names().len(), 5);
+    // With sync on, the other devices delete them too, and it is said (B1036).
+    let more = "Sync is on: it is deleted on your other devices too.";
+    assert!(!window.mentions(more));
+    window.hands.app.update_settings(|s| s.sync.service = "folder".into());
+    window.click("format:delete");
+    says(&window, more);
+    window.click("confirm:cancel");
+    window.hands.app.update_settings(|s| s.sync.service = "off".into());
     window.click("format:delete");
     window.click("confirm:do");
     window.settled();

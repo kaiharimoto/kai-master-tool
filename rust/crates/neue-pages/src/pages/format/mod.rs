@@ -380,7 +380,7 @@ fn ask_delete(app: &mut App, web: &DeckWeb) {
             "The web and its {} decks will be removed from this {here}. Export it as a .ydkw first to keep a copy. This \
              cannot be undone.",
             web.entries.len()
-        ),
+        ) + crate::sync::deletes_too(app),
         does: "Delete the web".into(),
         width: 420.0,
         deed: std::rc::Rc::new(move |app: &mut App| {
@@ -405,7 +405,7 @@ fn ask_remove(app: &mut App, deck: &str) {
             "The deck leaves {} and is deleted: a web's decks are nowhere else. Copy it to your library first to \
              keep it. This cannot be undone.",
             web.name
-        ),
+        ) + crate::sync::deletes_too(app),
         does: "Remove the deck".into(),
         width: 420.0,
         deed: std::rc::Rc::new(move |app: &mut App| {
