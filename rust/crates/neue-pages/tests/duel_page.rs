@@ -12,8 +12,6 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Drawer;
 
-const NOT_YET: &str = "not in this version yet";
-
 fn file(t: &Table, name: &str) -> std::path::PathBuf {
     t.window.dir.path().join("data").join("duel").join(name)
 }
@@ -562,7 +560,7 @@ fn a_links_menu_is_walked_and_done_by_the_keys() {
 // ---- the menus and the bar
 
 #[test]
-fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
+fn every_row_of_the_table_menu_does_what_it_says() {
     let mut t = Table::desk();
     t.click("duel:bar:table");
     let rows = t.window.hands.app.menu.as_ref().expect("the menu").rows.len();
@@ -575,20 +573,9 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
         t.choose(&entry.label);
         let after = (t.window.hands.app.settings().duel.clone(), t.bottom(), t.state().conceded, t.duel().drawer);
         let opened = t.window.hands.app.top_dialog().is_some();
-        assert!(
-            before != after || opened || t.note().contains(NOT_YET),
-            "{:?} did nothing and said nothing",
-            entry.label
-        );
+        assert!(before != after || opened, "{:?} did nothing and said nothing", entry.label);
         assert!(t.window.hands.app.menu.is_none(), "{:?} leaves the menu open", entry.label);
     }
-}
-
-#[test]
-fn what_is_still_to_come_says_so() {
-    let mut t = Table::desk();
-    t.click("hold:duel:speak");
-    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
 }
 
 #[test]

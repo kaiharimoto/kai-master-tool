@@ -183,6 +183,9 @@ fn seed(app: &App, at: At) -> i32 {
 
 /// `AiBadge`, `height` dp high at `at`, answering `press`.
 pub(crate) fn badge(kit: &Kit, app: &App, at: At, height: f32, press: &str) -> Node {
+    if crate::GUESTS_ALONE {
+        return Node::space();
+    }
     let ways = (super::hands::open(app), app.settings().ai.connection().is_some(), app.builder.form.phone());
     let press = Press::new(press);
     live(app, at, assistant::in_badge(height), |face| assistant::badge(kit, face, app.assistant(), height, ways, press))
@@ -258,6 +261,9 @@ pub fn mark(kit: &Kit, app: &App, size: f32, name: &str) -> Node {
 /// Before the window's own hands answer `input`: what a hand does to the face at the box, which it answers whatever else the
 /// same hand does (`avatarHand`, which only looks on). Held on Chessy, she comes out to play.
 pub(crate) fn hand(app: &mut App, drawn: &Drawn<'_>, input: &Input<'_>, time: i64) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let shown = |at: At| app.held::<Faces>().is_some_and(|faces| faces.shown[at as usize]);
     let (strip, world) = (shown(At::Strip), shown(At::World));
     if world {
@@ -491,6 +497,9 @@ fn beside(app: &mut App, drawn: &Drawn<'_>, worked: Vec<Worked>, time: i64) -> b
 /// After an input at `time` is answered: what happened since is taken in, the mood read, and the faces on show stepped, their
 /// eyes on the pointer at `pointer`.
 pub(crate) fn follow(app: &mut App, drawn: &Drawn<'_>, pointer: Option<(f32, f32)>, time: i64) -> Outcome {
+    if crate::GUESTS_ALONE {
+        return Outcome::default();
+    }
     let now = seconds(time);
     let passed = app.held::<AiState>().is_some_and(|ai| !ai.passed.is_empty());
     let passed = if passed { app.with(|ai: &mut AiState, _| std::mem::take(&mut ai.passed)) } else { Vec::new() };
@@ -620,6 +629,9 @@ impl Faces {
 
 /// When the next of the faces' ticks is due: none while none of them is laid out, or at rest once each has settled.
 pub(crate) fn wakes(app: &App, time: i64) -> Option<i64> {
+    if crate::GUESTS_ALONE {
+        return None;
+    }
     let faces = app.held::<Faces>().filter(|faces| !faces.held && faces.shown.contains(&true))?;
     if !super::hands::enabled(app) {
         return None;
@@ -642,14 +654,19 @@ pub(crate) fn wakes(app: &App, time: i64) -> Option<i64> {
 
 /// After the window is laid out: which of the faces are there, and where. Whether it is to be laid out again.
 pub(crate) fn settle(app: &mut App, drawn: &Drawn<'_>) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if !super::hands::enabled(app) {
         return false;
     }
     let first = app.held::<Faces>().is_none();
+    // Under what covers the whole window none of them is seen, so none of them moves.
+    let covered = super::hands::setting_up(app) || app.wholly_covered();
     app.with(|faces: &mut Faces, _| {
         let spots = drawn.placed.wholes(SPOTS);
         for (at, face) in At::ALL.into_iter().zip(&mut faces.at) {
-            let stands = spots.iter().find(|(name, _)| name == at.name()).map(|(_, r)| *r);
+            let stands = spots.iter().find(|(name, _)| name == at.name()).map(|(_, r)| *r).filter(|_| !covered);
             faces.shown[at as usize] = stands.is_some();
             if let (Some(face), Some([x, y, right, foot])) = (face.get_mut(), stands) {
                 let (width, height) = ((right - x) as i32, (foot - y) as i32);

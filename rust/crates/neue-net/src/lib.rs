@@ -18,6 +18,7 @@
 pub mod browser;
 pub mod door;
 pub mod door_relay;
+mod ends;
 pub mod handles;
 pub mod identity;
 pub mod knock;
@@ -81,6 +82,14 @@ pub enum NetError {
     Moved(String),
     /// What was done with the answer could not go on: why.
     Stopped(String),
+}
+
+impl NetError {
+    /// Whether nobody answered: another time, on another network, the same may be had.
+    #[must_use]
+    pub fn on_the_way(&self) -> bool {
+        matches!(self, NetError::Failed(_) | NetError::Status(500..))
+    }
 }
 
 impl std::fmt::Display for NetError {

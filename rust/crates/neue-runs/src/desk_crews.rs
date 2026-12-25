@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::trace::run_trace::RunTrace;
@@ -19,6 +20,15 @@ impl CrewRuns for AtDesk {
     fn working(&self) -> Vec<String> {
         let shown = self.0.crews().all_shown().into_iter();
         shown.filter(|(_, crew)| crew.active().next().is_some()).map(|(id, _)| id).collect()
+    }
+
+    fn running(&self) -> Vec<(String, CrewSnapshot)> {
+        let shown = self.0.crews().all_shown().into_iter();
+        shown.filter(|(_, crew)| crew.active().next().is_some() || crew.asking.is_some()).collect()
+    }
+
+    fn swarms(&self) -> bool {
+        self.0.swarms()
     }
 
     fn has(&self, conversation: &str) -> bool {

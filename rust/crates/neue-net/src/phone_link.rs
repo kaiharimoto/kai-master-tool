@@ -19,7 +19,8 @@ use neue_core::json::{self, Element, Object};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, Connection};
 
-use crate::line::{Carries, Heard, Line, Next};
+use crate::ends::Carries;
+use crate::line::{Heard, Line, Next};
 use crate::{door_relay, identity};
 
 /// `TIMEOUT_MS`: how long a desk is looked for, and each of its answers waited for.

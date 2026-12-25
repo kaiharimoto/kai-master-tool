@@ -27,7 +27,7 @@ const SEEN: &str = "9999.0.0";
 const MODEL: &str = "ai";
 
 /// Ai on, and asked at `address`: a server of the walk's own, which wants no key.
-fn answered_at(ai: &mut AiPrefs, address: &str) {
+pub fn answered_at(ai: &mut AiPrefs, address: &str) {
     let mut model: AiConnection = kotlinx::constant(r#"{"id":"made-up","provider":"custom","label":"Made-up model"}"#);
     (model.model, model.base_url) = ("made-up".to_string(), Some(address.to_string()));
     (ai.enabled, ai.active, ai.connections) = (true, Some(model.id.clone()), vec![model]);

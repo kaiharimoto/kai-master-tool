@@ -28,6 +28,7 @@ use jni::errors::LogErrorAndDefault;
 use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JShortArray, JString, JValue};
 use jni::refs::Global;
 use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
+use neue_core::ydk::deck_file;
 use neue_takes::phone::{Piece, Told};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
@@ -233,11 +234,12 @@ pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
     made.ok().flatten()
 }
 
-/// `Keys.lost()`: whether the Keystore answered and holds no key of the app's. One that would not answer has lost nothing.
-pub fn keystore_lost() -> bool {
+/// `Keys.lost(kept)`: whether the Keystore answered and can never open `kept`. One that would not answer has lost nothing.
+pub fn keystore_lost(kept: &[u8]) -> bool {
     let (Ok(vm), Some(keys)) = (JavaVM::singleton(), KEYS.get()) else { return false };
     let lost = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
-        env.call_static_method(keys, jni_str!("lost"), jni_sig!("()Z"), &[])?.z()
+        let kept = env.byte_array_from_slice(kept)?;
+        env.call_static_method(keys, jni_str!("lost"), jni_sig!("([B)Z"), &[JValue::Object(&kept)])?.z()
     });
     lost.unwrap_or(false)
 }
@@ -437,6 +439,20 @@ pub extern "system" fn Java_rs_neue_preview_Rust_codesRead<'local>(
     })
     .resolve::<LogErrorAndDefault>();
     wake();
+}
+
+/// `Rust.words(bytes)`: a deck file's words, whichever encoding it was saved in (`DeckFile.text`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_words<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    bytes: JByteArray<'local>,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let words = deck_file::text(&env.convert_byte_array(&bytes)?);
+        JString::from_str(env, words)
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 /// `Rust.picked(ask, name, bytes)`: a file the person chose, or the picture on the clipboard.
@@ -642,6 +658,16 @@ pub extern "system" fn Java_rs_neue_preview_Rust_still<'local>(
     crate::handed::still(still != 0);
 }
 
+/// `Rust.trim(level)`: Android wants memory back.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_trim<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    level: i32,
+) {
+    crate::handed::trim(level);
+}
+
 /// `Rust.reading(on)`: whether anything that reads the screen is on.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_reading<'local>(
@@ -662,18 +688,34 @@ pub extern "system" fn Java_rs_neue_preview_Rust_pinnable<'local>(
     crate::handed::PINNABLE.store(supported != 0, Ordering::SeqCst);
 }
 
-/// `Rust.firstWay(smallest)`: how the screen may turn before the settings are read, on a device whose smallest width is
-/// `smallest` dp (`applyOrientation(null)`).
+/// `Rust.network()`: the device is on a network, another than before or the first.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_network<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
+    crate::handed::network();
+}
+
+/// `Rust.size(wide, tall, panelWide, panelTall, dpi)`: how large the display is, in pixels, and its dots an inch.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_size<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    wide: i32,
+    tall: i32,
+    panel_wide: i32,
+    panel_tall: i32,
+    dpi: i32,
+) {
+    crate::handed::sized(crate::turns::Size { most: (wide, tall), panel: (panel_wide, panel_tall), dpi });
+}
+
+/// `Rust.firstWay()`: how the screen may turn before the settings are read (`applyOrientation(null)`).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_firstWay<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
-    smallest: f32,
 ) -> JString<'local> {
-    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
-        JString::from_str(env, crate::handed::first_way(smallest))
-    })
-    .resolve::<LogErrorAndDefault>()
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> { JString::from_str(env, crate::handed::first_way()) })
+        .resolve::<LogErrorAndDefault>()
 }
 
 /// `Rust.tiltBegins()`: the sensors listen anew.

@@ -384,14 +384,15 @@ internal object ParityDuelTable {
             listOf(PileKind.GY, PileKind.BANISHED, PileKind.EXTRA, PileKind.HAND, PileKind.DECK).map { DropSpot.Pile(0, it) } + DropSpot.Pile(1, PileKind.GY) + DeckPart.entries.map { DropSpot.Pile(1, PileKind.DECK, it) } +
             (0..1).flatMap { seat -> listOf(0, 1, 2, s.seats[seat].hand.size).distinct().map { DropSpot.Hand(seat, it) } }
         val held = listOf(DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 3)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 0)), DropSpot.Zone(T.zone(0, ZoneKind.SPELL, 3)), DropSpot.Pile(0, PileKind.DECK), DropSpot.Pile(0, PileKind.BANISHED), DropSpot.Pile(0, PileKind.GY))
-        return plain.map { "${dropWord(it)} false false -" } + held.map { "${dropWord(it)} true false -" } + "pile/0/DECK/- false true -" + "pile/0/DECK/- true true -" + "chain false false 0" + "chain false false 1"
+        return plain.map { "${dropWord(it)} false false -" } + held.map { "${dropWord(it)} true false -" } + "pile/0/DECK/- false true -" + "pile/0/DECK/- true true -" + "chain false false 0" + "chain false false 1" +
+            listOf(DropSpot.Chain, DropSpot.Zone(T.zone(0, ZoneKind.SPELL, 0)), DropSpot.Zone(T.zone(1, ZoneKind.SPELL, 2)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 0)), DropSpot.Zone(T.zone(0, ZoneKind.MONSTER, 3)), DropSpot.Pile(0, PileKind.EXTRA)).map { "${dropWord(it)} false false - unseen" }
     }
 
     private fun dropped(cards: List<Int>, lines: List<String>) = Ask("drop", 0, cards.map { JsonPrimitive(it) }, buildJsonObject { put("over", T.words(lines)) }) { s, line ->
         ParityDuelText.packed(lines.map { asked ->
             val p = asked.split(" ")
             T.or {
-                val i = DuelDrop.intent(s, line.jsonPrimitive.content.toInt(), dropOf(p[0]), T.catalog, p[1].toBoolean(), p[2].toBoolean(), intOr(p[3]))
+                val i = DuelDrop.intent(s, line.jsonPrimitive.content.toInt(), dropOf(p[0]), T.catalog, p[1].toBoolean(), p[2].toBoolean(), intOr(p[3]), unseen = p.size > 4)
                 if (i.none) JsonPrimitive(i.label) else buildJsonObject { put("says", i.label); put("do", T.actions(i.actions)) }
             }
         })

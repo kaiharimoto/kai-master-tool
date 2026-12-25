@@ -462,7 +462,7 @@ fn drop_of(word: &str) -> Option<DropSpot> {
 
 fn dropped(s: &Rc<DuelState>, eyes: Asker<'_>, uid: i32, asked: &str) -> Result<Value, Thrown> {
     let p: Vec<&str> = asked.split(' ').collect();
-    let held = Held { alt: p[1] == "true", shift: p[2] == "true", actor: int_or(p[3]) };
+    let held = Held { alt: p[1] == "true", shift: p[2] == "true", actor: int_or(p[3]), unseen: p.len() > 4 };
     let i = drop::intent(s, uid, drop_of(p[0]), eyes.catalog, held)?;
     Ok(if i.none() { json!(i.label) } else { json!({ "says": i.label, "do": actions(&i.actions) }) })
 }

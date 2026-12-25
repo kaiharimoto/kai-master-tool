@@ -864,9 +864,9 @@ fn scrolled_to(app: &mut App, list: &str, at: f32, to: f32) -> bool {
     moves
 }
 
-/// Says that Ai is not here to be asked yet.
+/// Says that the window was given nobody to ask.
 fn asks(app: &mut App) {
-    app.missing(crate::pages::duel::ai_name(app).to_string().as_str());
+    app.note(format!("{} cannot be asked from this window.", crate::pages::duel::ai_name(app)));
 }
 
 /// The keys only the desktop itself hears, with nothing in front: the arrows walk its icons, Enter opens the one picked. Whether

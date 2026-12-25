@@ -92,7 +92,7 @@ fn serve_for_a_browser() {
         let Some(locals) = sits else { continue };
         if !sat {
             sat = true;
-            asks(&mut host, LoungeWire::Sit(Sit { seat: 0 }));
+            asks(&mut host, LoungeWire::Sit(Sit { seat: 0, room: None }));
             let name = "The host's deck".to_string();
             asks(&mut host, LoungeWire::DeckSave(DeckSave { id: None, name, text: text.clone(), library: None }));
             continue;

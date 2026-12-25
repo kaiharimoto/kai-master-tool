@@ -176,6 +176,13 @@ impl Mic {
         Ok((Hold(asked.clone()), Turn { asked, before }))
     }
 
+    /// Whoever was let go of and has not shut the microphone yet, to be waited for as the next to listen waits: what is read aloud
+    /// after that is not heard by them.
+    pub fn leaving(&self) -> Turn {
+        let before = self.held().open.iter().filter(|asked| asked.gone()).cloned().collect();
+        Turn { asked: Asked::default(), before }
+    }
+
     /// Whoever listens stops, and what they heard is written out (`Voice.stopListening`). Never a seminar, which stops by its own
     /// [`Hold`] alone: talk mode's end and a take's beginning ask this of whatever may be listening.
     pub fn stop(&self) {

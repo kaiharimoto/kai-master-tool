@@ -715,6 +715,15 @@ fn ai_starts_follows_and_pauses_a_round() {
     let (refused, said) = asked(&mut w, "train_tune", r#"{"epochs":2,"why":"It was flat"}"#);
     assert!(!refused && said.contains(r#""epochs":2"#), "{said}");
     assert_eq!(training(&w).state.config.epochs, 2, "the tab's too");
+    // What the disk refuses is said, and breaks nothing down.
+    let (there, aside) = (train(&w).join("loop.json"), train(&w).join("aside"));
+    fs::rename(&there, &aside).expect("moved");
+    fs::create_dir(&there).expect("made");
+    let (refused, said) = asked(&mut w, "train_tune", r#"{"epochs":3}"#);
+    assert!(refused && said.contains("loop.json could not be read: "), "{said}");
+    assert_eq!(training(&w).state.config.epochs, 2);
+    fs::remove_dir(&there).expect("removed");
+    fs::rename(&aside, &there).expect("moved back");
     made.0.slow.store(false, Ordering::SeqCst);
     let (_, said) = asked(&mut w, "train_start", "{}");
     assert!(said.ends_with("(round 1 was last)."), "{said}");

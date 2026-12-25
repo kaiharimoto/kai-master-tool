@@ -25,6 +25,7 @@ mod swarm;
 mod sync;
 
 use forms::{Forms, Line, PLAIN};
+pub(crate) use lounge::LoungeStep;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;

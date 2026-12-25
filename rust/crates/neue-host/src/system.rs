@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use neue_core::ydk::deck_file;
 use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
@@ -421,11 +422,11 @@ impl Host {
             ),
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
             Answer::Opened(Opens::Deck, name, Ok(bytes)) => {
-                imports::document(&mut self.app, &name, &String::from_utf8_lossy(&bytes));
+                imports::document(&mut self.app, &name, &deck_file::text(&bytes));
                 self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
             }
             Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
-                webs::file(&mut self.app, into.as_deref(), &name, &String::from_utf8_lossy(&bytes));
+                webs::file(&mut self.app, into.as_deref(), &name, &deck_file::text(&bytes));
             }
             Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),

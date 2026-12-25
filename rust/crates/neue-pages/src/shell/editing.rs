@@ -53,6 +53,15 @@ impl Shell {
         caret
     }
 
+    /// The same with its words, for a screen reader. None of one that hides them.
+    pub fn written(&mut self, app: &mut App) -> Option<(String, Caret)> {
+        let mut written = None;
+        self.edits(app, &mut |field| {
+            written = (!field.hides()).then(|| (field.text().to_string(), field.caret()));
+        });
+        written
+    }
+
     /// Whether the field that has the keys holds a key or a password, whoever's it is: a soft keyboard learns nothing of it, and
     /// no log says what is typed.
     pub fn hides(&mut self, app: &mut App) -> bool {
@@ -70,6 +79,9 @@ impl Shell {
             field.put(to.at, true);
             moved = field.caret() != was;
         });
+        if moved {
+            super::choosing::written(app);
+        }
         moved
     }
 
