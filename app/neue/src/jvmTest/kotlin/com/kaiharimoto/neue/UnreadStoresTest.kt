@@ -304,6 +304,50 @@ class UnreadStoresTest {
         assertEquals(setOf("Saved since", "From elsewhere"), onPage { present.library.map { it.name }.toSet() })
     }
 
+    /** An edit of one whose clock was ahead is the newer of the two, and a reading that ends after a later one is let go of. */
+    @Test
+    fun anEditStandsOverAClockAheadAndTheLastReadingBegunIsTaken() = runBlocking {
+        val dir = File(root, "present").apply { mkdirs() }
+        val ahead = System.currentTimeMillis() + 3_600_000
+        val file = File(dir, "p-far.json")
+        file.writeText(PresentCodec.encode(Presentation(id = "p-far", name = "From elsewhere", updatedAt = ahead)))
+        val held = CopyOnWriteArrayList<Runnable>()
+        val present = Presentations(dir, reading = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { held += block }
+        })
+        onPage { present.reload() }
+        until("asked for") { held.size == 1 }
+        held.single().run()
+        until("read") { present.library.size == 1 }
+        held.clear()
+        onPage {
+            present.openIt(present.library.single())
+            present.reload()
+        }
+        until("asked for") { held.size == 1 }
+        onPage {
+            held.single().run()
+            present.rename("Edited here")
+            present.flushNow()
+        }
+        onPage { }
+        assertEquals("Edited here" to "Edited here", onPage { present.open?.name.orEmpty() to present.library.single().name })
+        // Two readings, the later ending first: what the earlier comes with after it is let go of.
+        held.clear()
+        onPage { present.close(); present.reload() }
+        until("asked for") { held.size == 1 }
+        onPage { present.reload() }
+        until("asked for") { held.size == 2 }
+        val text = file.readText()
+        file.delete()
+        held[1].run()
+        until("read") { present.library.isEmpty() }
+        file.writeText(text)
+        held[0].run()
+        repeat(3) { onPage { } }
+        assertEquals(emptyList(), onPage { present.library })
+    }
+
     /** Deleted, the presentation that could not be saved leaves no word behind it, which stops every sync (B994); another's stays. */
     @Test
     fun aDeletedPresentationLeavesNoWordOfItsSave() = runBlocking {
