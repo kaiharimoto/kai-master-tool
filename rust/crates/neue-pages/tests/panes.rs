@@ -142,16 +142,41 @@ fn esc_a_key_and_the_width_put_a_pane_away() {
 }
 
 #[test]
-fn a_search_asked_for_while_the_pool_is_away_has_the_keys_as_it_comes() {
-    let mut hands = narrow();
-    key(&mut hands, "slash");
-    assert!(!hands.app.builder.search_focused, "there is no field to type in");
-    choose(&mut hands, builder::SHOW_POOL);
-    assert!(hands.app.builder.search_focused);
-    hands.dispatch(Input::Typed("a"));
-    assert_eq!(hands.app.builder.query, "a");
-    key(&mut hands, "escape");
-    assert!(!hands.app.builder.layered() && !hands.app.builder.search_focused);
+fn a_search_asked_for_while_the_pool_is_away_brings_it_out_with_the_keys() {
+    // Made a layer by the width, hidden by the person before that, and asked for from another page.
+    for from in ["away", "hidden", "elsewhere"] {
+        let mut hands = narrow();
+        match from {
+            "hidden" => hands.app.builder.prefs.pool_visible = false,
+            "elsewhere" => hands.app.go(neue_pages::shell::PageId::Decks, None),
+            _ => {}
+        }
+        hands.lay_out();
+        hands.dispatch(Input::Key("f", true, false, false));
+        let b = &hands.app.builder;
+        assert!(b.pool_out && b.search_focused, "{from}: {:?}", (b.pool_out, b.search_focused));
+        assert!(!hands.page.targets("card:pool:").is_empty(), "{from}: the pool is there to see");
+        hands.dispatch(Input::Typed("a"));
+        assert_eq!(hands.app.builder.query, "a", "{from}");
+        // Asked for again it stays, and one Escape puts it away.
+        hands.dispatch(Input::Key("f", true, false, false));
+        assert!(hands.app.builder.pool_out && hands.app.builder.search_focused, "{from}");
+        key(&mut hands, "escape");
+        assert!(!hands.app.builder.layered() && !hands.app.builder.search_focused, "{from}");
+    }
+    // Beside the deck there is nothing to bring out.
+    let mut wide = Hands::new(Form::Desk, 1920, 1080, 1.0);
+    key(&mut wide, "slash");
+    assert!(wide.app.builder.search_focused && !wide.app.builder.layered());
+}
+
+#[test]
+fn the_filters_and_a_list_asked_for_by_their_keys_bring_the_pool_out() {
+    for (name, shift) in [("f", false), ("l", true)] {
+        let mut hands = narrow();
+        hands.dispatch(Input::Key(name, false, shift, false));
+        assert!(hands.app.builder.pool_out && !hands.page.targets("layer:").is_empty(), "{name}");
+    }
 }
 
 #[test]
