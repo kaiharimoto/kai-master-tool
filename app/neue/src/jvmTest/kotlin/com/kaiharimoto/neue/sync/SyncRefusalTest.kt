@@ -379,6 +379,54 @@ class SyncRefusalTest {
         Unit
     }
 
+    /** B1081: a file takes the name of a folder whose files are gone, or a folder that of a file. It is on both devices, whoever is first. */
+    @Test
+    fun aFileMayTakeAFoldersNameAndAFolderAFiles() = runBlocking {
+        val ways = listOf("notes/a.md" to "notes", "notes/deep/a.md" to "notes", "notes/deep/a.md" to "notes/deep", "notes" to "notes/a.md", "notes" to "notes/deep/a.md")
+        for ((was, now) in ways) for (hereFirst in listOf(true, false)) {
+            val id = world()
+            val what = "$was to $now, here first $hereFirst"
+            val store = Store()
+            val here = Here(holders(), store)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            newer.put("world/$id/files/$was", "made up")
+            repeat(3) { both() }
+            assertEquals(mapOf(was to "made up"), files(id), what)
+            newer.items.remove("world/$id/files/$was")
+            newer.put("world/$id/files/$now", "of another kind")
+            // One more than any other change: a file waits where the folder's own files go in the same sync.
+            repeat(3) { both() }
+            repeat(2) {
+                assertEquals(mapOf(now to "of another kind"), files(id), what)
+                assertEquals<Map<String, String?>>(mapOf(now to "of another kind"), newer.files(id), what)
+                both()
+            }
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1081: where the folder holds a file made here since, neither is lost: the other waits, and the rest goes on. */
+    @Test
+    fun aFileWhoseNameIsAFoldersWithFilesWaits() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val mine = File(Platform.dataDir, "world/$id/files/notes/mine.md")
+        mine.parentFile.mkdirs()
+        mine.writeText("made here")
+        newer.put("world/$id/files/notes", "a file")
+        newer.put("world/$id/files/z.md", "after it")
+        stay(here, newer, "world/$id/files/notes", "world/$id/files/z.md")
+        assertEquals(mapOf("notes/mine.md" to "made here", "z.md" to "after it"), files(id))
+        mine.delete()
+        repeat(3) { newer.sync(); here.sync() }
+        assertEquals(mapOf("notes" to "a file", "z.md" to "after it"), files(id))
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
+    }
+
     @Test
     fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
         val store = Store()
