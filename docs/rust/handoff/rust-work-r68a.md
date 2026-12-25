@@ -393,8 +393,10 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   night now prints `vmmap`'s summary on a Mac before the first close and at the end (`inside`), and nothing is held to it.
 - **Not met in this night**: cards' pictures (it has none; `soak.rs` with `NEUE_SOAK_WHOLE=1` is for those), and what grows by real time over hours.
 
-## Two that could close the Kotlin app from a guide (B34, the rest of B401)
+## Two that ran the Kotlin app out of its stack from a guide (B34, the rest of B401)
 
+- **They do not close the app**, as was said at first: Ai's tools, the editor's save and the writing pass all catch it, and what was asked for is not done.
+  That was read, not run. The reply's table, B401's first half, is another: it is drawn.
 - **B34**: `BookMath` refuses a formula nested past 300, in the words Rust had. Before, `BookWriter`'s check of what Ai wrote ran out of its stack.
   Where a formula is drawn, that was caught already and it was set as plain words.
 - **B401**: `BookProse.NUMBER` and `ChapterPass`' percentages end in `*+` in place of `*`: the same matches, without a call deeper for each part.
