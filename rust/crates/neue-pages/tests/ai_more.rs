@@ -395,9 +395,9 @@ fn every_word_to_press_says_what_it_is_for() {
     set(&mut w, |s| s.connections[0].window = Some(100_000));
     assert_eq!(
         of(&mut w, 59_999),
-        "60k of 100k tokens \u{2014} 59% of what the model can read at once. Click to see what fills it."
+        "60k of 100k tokens \u{2014} 59% of what the model can read at once. Click to see what it has cost, and what fills it."
     );
-    let full = "60k of 100k tokens \u{2014} 60% of what the model can read at once. Nearly full: the start will be summarised soon. Click to see what fills it.";
+    let full = "60k of 100k tokens \u{2014} 60% of what the model can read at once. Nearly full: the start will be summarised soon. Click to see what it has cost, and what fills it.";
     assert_eq!(of(&mut w, 60_000), full);
     assert!(of(&mut w, 0).starts_with("About "));
     assert!(of(&mut w, 900_000).contains(" 100% of what"));

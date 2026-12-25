@@ -27,6 +27,8 @@ pub mod suggestions;
 pub mod tools;
 pub mod trail;
 
+pub mod adding;
+
 use std::rc::Rc;
 
 use neue_core::ai::report::book::pen::{BookType, Faces};

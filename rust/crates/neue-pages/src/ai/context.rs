@@ -14,6 +14,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::panel;
+use super::setup;
 use super::state::AiState;
 use super::usage;
 use crate::desk::Input;
@@ -88,6 +89,16 @@ impl Context {
             Wrote::Changed => self.focus = writing.field.text().to_string(),
         }
         true
+    }
+
+    /// What the conversation has cost, in money.
+    fn cost(app: &App, s: &AiSession) -> String {
+        if s.turns.is_empty() {
+            return "Nothing yet: you have not asked it anything.".to_string();
+        }
+        let of = app.settings().ai.connection().and_then(|c| Some((c, providers::by_id(Some(&c.provider))?)));
+        let Some((c, p)) = of else { return "No connection is set up.".to_string() };
+        setup::so_far(p, &setup::who(p, &c.label), &c.model, c.base_url.as_deref(), &s.usage)
     }
 
     fn used(kit: &Kit, app: &App, ai: &AiState, s: &AiSession) -> Node {
@@ -206,16 +217,11 @@ fn memories(app: &App) -> Vec<(&'static str, MemoryKind, String)> {
 
 impl Dialog for Context {
     fn title(&self, app: &App) -> String {
-        format!("{}'s context", app.assistant())
+        format!("What {} has cost", app.assistant())
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        Some(format!(
-            "What {} reads each time it answers: its instructions, the rules, what it remembers, its tools and this \
-             conversation. The model reads only so much at once; past most of it, the start of the conversation is \
-             summarised.",
-            app.assistant()
-        ))
+        Some(format!("Neue takes nothing for {}, and cannot see your bill.", app.assistant()))
     }
 
     fn width(&self) -> f32 {
@@ -225,7 +231,13 @@ impl Dialog for Context {
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
         let ai = app.held::<AiState>()?;
         let Some(s) = ai.session() else { return Some(kit.words("No conversation yet.", false, false)) };
-        let mut parts = vec![Self::used(kit, app, ai, s), Self::fills(kit, app, s)];
+        let about = "Each time it answers it reads its instructions, the rules, what it remembers, its tools and this \
+                     conversation. The model reads only so much at once; past most of it, the start of the conversation is \
+                     summarised.";
+        let reads =
+            labelled(kit, "How much it reads", vec![Self::used(kit, app, ai, s), kit.words(about, false, true)]);
+        let mut parts = vec![labelled(kit, "This conversation", vec![kit.words(&Self::cost(app, s), false, false)])];
+        parts.extend([reads, Self::fills(kit, app, s)]);
         let mut done = Vec::new();
         if s.summarized > 0 {
             let name = app.assistant();
@@ -255,7 +267,11 @@ impl Dialog for Context {
         if let Some(cost) = s.usage.cost_usd {
             spent.push_str(&format!(" \u{b7} about ${}", decimal(cost, 2)));
         }
-        parts.push(labelled(kit, "Spent in this conversation", vec![kit.words(&spent, false, false)]));
+        parts.push(labelled(
+            kit,
+            "Read and written in this conversation, in tokens",
+            vec![kit.words(&spent, false, false)],
+        ));
         parts.extend(self.ran(kit));
         Some(form(kit, parts))
     }

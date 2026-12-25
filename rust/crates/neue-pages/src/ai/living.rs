@@ -346,7 +346,7 @@ impl Living {
                 let name = app.assistant();
                 let words = match self.of {
                     Of::Deck { .. } => format!(
-                        "The guide is empty. Teach {name} the deck, let it study it, or have it learn it from first principles."
+                        "{name} has noted nothing about this deck yet. Teach it the deck, let it study it, or have it learn it from first principles."
                     ),
                     Of::Person => format!(
                         "Nothing yet. Learn About You is an interview \u{2014} your goals, your preferences, how you work \

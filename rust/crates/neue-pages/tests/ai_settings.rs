@@ -424,7 +424,7 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     all.retain(|(file, _)| !of_tests.contains(file));
     let written = [
         ("ai.enabled = ", &["ai/hands.rs"][..]),
-        ("always_allow = ", &["ai/quick.rs", "ai/setup.rs", "rows/assistant.rs"]),
+        ("always_allow = ", &["ai/quick.rs", "rows/assistant.rs"]),
         ("tiers.write = ", &["rows/assistant.rs"]),
         ("tiers.outward = ", &["rows/assistant.rs"]),
         ("tiers.destructive = ", &["rows/assistant.rs"]),
@@ -502,7 +502,7 @@ fn switched_off_ai_leaves_no_key_in_its_setup() {
     let (mut w, _) = on(SettingsTopic::Connections);
     hands::set_up(&mut w.hands.app, true);
     w.settled();
-    for step in ["ai:setup:kind:1", "ai:setup:provider:0", "ai:setup:field:2"] {
+    for step in ["ai:setup:kind:2", "ai:setup:provider:0", "ai:setup:field:2"] {
         press(&mut w, step);
     }
     w.typed("sk-made-up");

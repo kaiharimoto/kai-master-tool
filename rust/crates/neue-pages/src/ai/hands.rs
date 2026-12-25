@@ -2,10 +2,11 @@
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
 use crate::effects::asks;
-use neue_core::ai::chat::Role;
+use neue_core::ai::chat::{MODE_WRITE, Role};
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
+use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::duel::effects::fx_asks;
 use neue_core::model::card::CardId;
 
@@ -219,6 +220,17 @@ pub fn show_groups(app: &mut App) -> bool {
     app.with(|ai: &mut AiState, _| ai.groups_shown = true);
     app.builder.column_out |= app.builder.frame().is_some_and(|frame| frame.budget.column_layer);
     true
+}
+
+/// The guide of the deck on the builder, written by Ai: at once where there is somebody to write it, else as its setup ends.
+pub fn write_guide(app: &mut App) {
+    let connected = app.settings().ai.connection().is_some();
+    set_open(app, true);
+    if connected {
+        lessons::start(app, MODE_WRITE, TuneIntensity::Standard, None);
+    } else {
+        setup::then_writes(app);
+    }
 }
 
 /// What fills the model's window, opened.
