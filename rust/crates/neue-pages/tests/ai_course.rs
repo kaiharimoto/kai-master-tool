@@ -292,6 +292,9 @@ fn a_study_is_watched_from_its_latest_and_left_where_the_hand_leaves_it() {
     assert_eq!(w.said(), left, "while nothing is written it stays");
     monitor(&mut w, &|m| m.note("guide", "guide", "Newest", "Words.", 0));
     assert!(w.says("Newest"), "and goes on with what is");
+    assert_eq!(w.drags("Words.").as_deref(), Some("Words."), "what is written is picked out by dragging");
+    monitor(&mut w, &|m| m.reads("A short page", "Four words are here.", "ch. 4", 0));
+    assert_eq!(w.drags("Four words are here.").as_deref(), Some("Four words are here."), "and what is read");
     monitor(&mut w, &|m| m.reads("A long page", &"Words of a page. ".repeat(3_000), "ch. 4", 0));
     let at = |w: &Window| w.hands.page.scroll("scroll:dialog:ai:reading").expect("a page");
     assert_eq!(at(&w).0, 0);
@@ -327,11 +330,16 @@ fn a_replay_is_found_and_read_a_turn_at_a_time() {
     );
     assert!(w.says("Robin played most: Made-up Kettle \u{d7}2, Made-up Lantern"));
     assert!(w.says("Turn 1 \u{b7} Robin") && w.says("Noor: \u{201c}Nothing on that.\u{201d}"));
+    let said = "Noor: \u{201c}Nothing on that.\u{201d}";
+    assert_eq!(w.drags(said).as_deref(), Some(said));
     w.is_set(&[("tm", "Robin vs Noor"), ("tm", "Game 1")]);
     w.click("ai:replays:game:2");
     assert!(w.says("Turn 1 \u{b7} Noor") && w.says("Play game 2 on the table"));
     w.click("ai:replays:notes");
     assert!(w.says("- Robin holds the kettle until the heron is out.") && !w.says("Turn 1 \u{b7} Noor"));
+    assert!(
+        w.drags("- Robin holds the kettle until the heron is out.").is_some_and(|words| words.starts_with("- Robin"))
+    );
     assert_eq!(w.why_not("ai:replays:play").as_deref(), Some("Choose a game where cards were played"));
     w.click("ai:replays:browse");
     assert_eq!(w.asked(), [Ask::Browse("https://www.duelingbook.com/replay?id=100-0001".into())]);

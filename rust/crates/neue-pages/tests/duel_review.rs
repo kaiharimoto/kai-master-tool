@@ -431,18 +431,22 @@ fn a_review_says_how_far_it_is() {
     watched(&mut t);
     let of = decisions::of(t.duel().replay.as_ref().expect("a replay").game()).len();
     assert!(of >= 3);
-    t.click("duel:replay:review");
     let mut seen: Vec<String> = Vec::new();
-    until(&mut t, "the review", |t| {
-        !t.duel().reviewing() || { t.window.said().iter().any(|w| w.ends_with(&format!(" of {of}"))) }
-    });
-    while t.duel().reviewing() {
-        t.window.settled();
-        let said = t.window.said().into_iter().find(|w| w.ends_with(&format!(" of {of}")));
-        if let Some(said) = said.filter(|s| seen.last() != Some(s)) {
-            seen.push(said);
+    // On a busy computer a review may be over, or all but over, before the window is looked at: it is asked for again.
+    for _ in 0..5 {
+        t.click("duel:replay:review");
+        while t.duel().reviewing() {
+            t.window.settled();
+            let said = t.window.said().into_iter().find(|w| w.ends_with(&format!(" of {of}")));
+            if let Some(said) = said.filter(|s| seen.last() != Some(s)) {
+                seen.push(said);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        if seen.first().is_some_and(|s| *s != format!("{of} of {of}")) {
+            break;
+        }
+        seen.clear();
     }
     let figures: Vec<usize> = seen.iter().filter_map(|s| s.split(' ').next()?.parse().ok()).collect();
     assert!(figures.first().is_some_and(|n| *n < of) && figures.is_sorted(), "{seen:?}");

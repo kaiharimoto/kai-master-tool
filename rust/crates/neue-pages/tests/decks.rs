@@ -825,6 +825,53 @@ fn everything_on_a_narrow_phone_s_page_stands_inside_it() {
     assert!(narrow.says("3 decks") && narrow.has("decks:new") && narrow.has("decks:import"));
 }
 
+/// A guide written over months is read whole to count its chapters. Many of them are counted away from the window, which wakes
+/// the page once they are, and one is not read again until it changes.
+#[test]
+fn many_guides_are_counted_away_from_the_window_and_once() {
+    let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {
+        let main = ids(hands, &[0]);
+        let deck = |i: i64| {
+            stored(
+                &format!("d{i}"),
+                &format!("Marsh Choir {i}"),
+                Deck { main: main.clone(), ..Deck::default() },
+                NOW - i,
+            )
+        };
+        (0..9).map(deck).collect()
+    });
+    let book = |chapters: usize| {
+        let of: Vec<String> = (0..chapters).map(|n| format!(r#"{{"id":"c{n}","title":"One"}}"#)).collect();
+        format!(r#"{{"title":"A guide","chapters":[{}]}}"#, of.join(","))
+    };
+    let root = shelf.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/guides").expect("made");
+    for i in 0..9 {
+        root.write(&format!("ai/guides/d{i}.book.json"), book(i + 1).as_bytes()).expect("written");
+    }
+    let opened = |shelf: &mut Shelf| {
+        shelf.hands.app.go(PageId::Builder, None);
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.app.go(PageId::Decks, None);
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+    };
+    opened(&mut shelf);
+    let begun = std::time::Instant::now();
+    while !shelf.says("Guide \u{b7} 9 chapters") {
+        assert!(begun.elapsed() < std::time::Duration::from_mins(1), "{:?}", shelf.said());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+    }
+    assert!(shelf.says("Guide \u{b7} 1 chapter") && shelf.says("Guide \u{b7} 5 chapters"));
+    // The next time they stand there at once, and one written since is counted again.
+    root.write("ai/guides/d4.book.json", book(12).as_bytes()).expect("written");
+    opened(&mut shelf);
+    assert!(shelf.says("Guide \u{b7} 9 chapters") && shelf.says("Guide \u{b7} 12 chapters"), "{:?}", shelf.said());
+}
+
 #[test]
 fn a_long_library_scrolls_and_only_what_is_in_sight_is_made() {
     let mut shelf = Shelf::with(Form::Desk, (1280, 600), 1.0, |hands| {
@@ -1439,6 +1486,24 @@ fn a_deck_file_dropped_is_the_builders_next_deck_and_anything_else_says_why_not(
     shelf.hands.app.given("Clay Pot.ydk", b"#created by Jos\xe9\n#main\n900000003\n");
     assert_eq!((shelf.hands.app.builder.name.as_str(), shelf.hands.app.builder.deck.main.len()), ("Clay Pot", 1));
     shelf.hands.app.builder.undo();
+    // One with no deck in it takes nobody's place and says why (B870).
+    for (file, why) in [
+        (&b""[..], "\u{201c}page.ydk\u{201d} holds no cards. Your deck is as it was."),
+        (b"<!DOCTYPE html>\n<html>\n", "\u{201c}page.ydk\u{201d} holds no cards: 2 lines in it could not be read."),
+    ] {
+        shelf.hands.app.given("page.ydk", file);
+        shelf.hands.lay_out();
+        assert!(shelf.noted(why), "{:?}", shelf.said());
+        assert_eq!(shelf.hands.app.builder.name, "Reed Boat");
+    }
+    // One Notepad saved as "Unicode" is read (B873), with its mark and without.
+    let words = "#main\r\n900000003\r\n900000004\r\n";
+    let unicode: Vec<u8> = words.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    for file in [[&[0xff, 0xfe][..], &unicode].concat(), unicode] {
+        shelf.hands.app.given("Notepad.ydk", &file);
+        assert_eq!((shelf.hands.app.builder.name.as_str(), shelf.hands.app.builder.deck.main.len()), ("Notepad", 2));
+        shelf.hands.app.builder.undo();
+    }
     shelf.hands.app.given("notes.txt", b"#main\n900000003\n");
     shelf.hands.lay_out();
     assert!(shelf.noted("That is not a deck file or a picture Neue can read."));

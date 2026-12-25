@@ -177,6 +177,22 @@ tools/rust/builder_gestures.py --compare <scratch>/a <scratch>/b
 tools/rust/builder_gestures.py      # into this folder
 ```
 
+### `builder/`
+
+What the builder does with the deck in Kotlin, for the Rust builder (`rust/crates/neue-pages/src/builder_asked.rs`): scripts on
+made-up cards and decks, each step played through the app's own `DeckBuilderState`, `NeueDrag` and `CardActions`, with what it
+answered, what was said, and what it changed. `edits.json` is every change to the deck, its groups, sets and questions, with undo,
+redo and History's words; `drops.json` a card carried and let go; `hands.json` presses on cards, their menus and the keys that act
+on the card chosen; `kept.json` what becomes of a deck that is not saved when another takes its place, Auto save on and off;
+`words.json` the questions, History's menu and the bands the groups stand in. `BuilderFixtureTest` (`:neue`) holds them to Kotlin, writes them with `NEUE_BUILDER_WRITE=1`, and draws as
+many more as are asked for with `NEUE_BUILDER_STIR=<first>-<last>` and `NEUE_BUILDER_OUT=<folder>`, which the port is asked with
+that folder in `NEUE_BUILDER_ASKED`:
+
+```
+NEUE_BUILDER_STIR=1000-1599 NEUE_BUILDER_OUT=<scratch> tools/rewrite/neue-tests.sh '*BuilderFixtureTest'
+(cd rust && NEUE_BUILDER_ASKED=<scratch> cargo test -p neue-pages --lib builder_asked)
+```
+
 ### `ui/frame/`
 
 The window's frame round the builder on the made-up scene, in the states a person puts it in: what the Rust shell

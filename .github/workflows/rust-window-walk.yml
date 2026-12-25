@@ -1,9 +1,15 @@
-# Not on yet: it stands here to be read, and is on once it is moved to .github/workflows/rust-window-walk.yml.
 name: Rust window walk
 
 # The Rust app's real program walked through its real window (tools/rewrite/window-walk.py and .ps1). It only checks: no release,
 # no tag, no commit, no secret. Its folder holds made-up cards alone.
+# A push to a `claude/**` branch that touches the walk starts it; any other time it is started by hand.
 on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/rust-window-walk.yml'
+      - 'tools/rewrite/window-walk.*'
+      - 'rust/crates/neue-app/**'
   workflow_dispatch:
 
 permissions:
@@ -19,12 +25,20 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
       - name: What the walk needs
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb openbox xdotool xclip x11-xkb-utils imagemagick dbus-x11 \
             at-spi2-core gir1.2-atspi-2.0 gir1.2-gtk-3.0 python3-gi libglib2.0-bin libxkbcommon-x11-0 \
-            xdg-desktop-portal xdg-desktop-portal-gtk ibus ibus-hangul
+            xdg-desktop-portal xdg-desktop-portal-gtk ibus ibus-hangul libxcursor1 libxi6 \
+            libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
       - name: Build
         working-directory: rust
         run: cargo build --locked -p neue-app -p neue-host --bin neue-preview --example seeded
@@ -45,6 +59,13 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
       - name: Where Windows keeps libclang
         shell: bash
         run: |

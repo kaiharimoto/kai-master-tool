@@ -224,7 +224,7 @@ pub fn swarm_keep(input: &Value) -> Value {
         "signs" => json!(injection_signs::find(text(input, "text"), &words(input, "declared"))),
         "verdict" => verdict(input),
         "combine" => {
-            let (outcome, why) = keeper_verdict::combine(&each::<Verdict>(input, "verdicts"));
+            let (outcome, why) = keeper_verdict::combine(&each::<Verdict>(input, "verdicts"), input["outside"] == true);
             json!([outcome.word(), why])
         }
         "pick" => pick(input),

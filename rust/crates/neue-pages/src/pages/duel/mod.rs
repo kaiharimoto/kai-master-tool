@@ -64,6 +64,7 @@ pub mod replays;
 pub mod reviews;
 pub(crate) use reviews::version_of;
 pub(crate) mod room;
+mod saves;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
@@ -247,6 +248,7 @@ impl Duel {
             duels.poke_the_search(app, false);
         }
         duels.mind_the_voice();
+        duels.hear_the_saves();
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
         if !duels.effects.reading() {
@@ -893,7 +895,7 @@ impl Page for Duel {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
         }
-        let mut changed = log::follow(app, drawn, &mut self.read);
+        let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));

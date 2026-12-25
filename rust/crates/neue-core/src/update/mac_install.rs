@@ -2,6 +2,11 @@
 //! the new bundle where the old one stood and opens it, and with a [`Check`] puts the old one back when the new build never
 //! says it is alive. Text alone: nothing here is run.
 //!
+//! **Not as Kotlin writes it** (`docs/rust/BUGS.md`, B806): the new bundle is on the disk (`sync`) before it has the app's name, and
+//! that name is before the old one is thrown away, so a power cut never leaves an app of empty files as the only one. Between the two
+//! `mv`s there is still a moment with none under the name; both lie beside it then. The lane takes our word out
+//! ([`as_kotlin_writes`]).
+//!
 //! Parity lane: `operator-scripts`.
 
 use crate::kotlin;
@@ -103,9 +108,11 @@ pub fn script(dmg: &str, bundle: &str, pid: i64, log: &str, check: Option<&Check
 |  NEW="$(find "$MNT" -maxdepth 1 -name '*.app' | head -n 1)"
 |  rm -rf "$APP.new"
 |  if [ -n "$NEW" ] && ditto "$NEW" "$APP.new"; then
+|    sync
 |    rm -rf "$APP.old"
 |    if mv "$APP" "$APP.old"; then
 |      if mv "$APP.new" "$APP"; then SWAPPED=1; else mv "$APP.old" "$APP"; fi
+|      sync
 |    fi
 |    xattr -dr com.apple.quarantine "$APP" 2>/dev/null
 |  fi
@@ -133,6 +140,7 @@ pub fn script(dmg: &str, bundle: &str, pid: i64, log: &str, check: Option<&Check
 |sleep 2
 |rm -rf "$APP.failed"
 |if mv "$APP" "$APP.failed" && mv "$APP.old" "$APP"; then
+|  sync
 |  rm -rf "$APP.failed"
 |  say {back}
 |else
@@ -141,6 +149,13 @@ pub fn script(dmg: &str, bundle: &str, pid: i64, log: &str, check: Option<&Check
 |open "$APP"
 |"#
     ))
+}
+
+/// A script of [`script`]'s without the waiting that is ours alone, for the lane.
+#[must_use]
+pub fn as_kotlin_writes(script: &str) -> String {
+    let kept: Vec<&str> = script.split('\n').filter(|line| kotlin::trim(line) != "sync").collect();
+    kept.join("\n").replace("then sync; ", "then ")
 }
 
 /// The script with no way back.
@@ -160,9 +175,10 @@ fn plain(dmg: &str, bundle: &str, pid: i64, log: &str, quit: Option<&str>) -> St
 |  NEW="$(find "$MNT" -maxdepth 1 -name '*.app' | head -n 1)"
 |  rm -rf "$APP.new"
 |  if [ -n "$NEW" ] && ditto "$NEW" "$APP.new"; then
+|    sync
 |    rm -rf "$APP.old"
 |    if mv "$APP" "$APP.old"; then
-|      if mv "$APP.new" "$APP"; then rm -rf "$APP.old"; else mv "$APP.old" "$APP"; fi
+|      if mv "$APP.new" "$APP"; then sync; rm -rf "$APP.old"; else mv "$APP.old" "$APP"; fi
 |    fi
 |    xattr -dr com.apple.quarantine "$APP" 2>/dev/null
 |  fi

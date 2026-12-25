@@ -78,6 +78,9 @@ impl Fonts {
     /// Every file's typeface, made anew. Skia keeps the glyphs it has rasterised by typeface, and `SkParagraph` the text
     /// it has shaped by collection, so a caller that wants nothing carried over makes its own.
     pub fn new() -> Result<Self, String> {
+        // Skia chooses the fastest drawing this processor can do, and does it the slow way until it is asked to. Asked here, since
+        // nothing is drawn before there are fonts.
+        skia_safe::graphics::init();
         // Linux: Skia's FreeType manager with no system font in it, as the specimen's pictures were drawn. Windows and
         // the Mac, whose prebuilt Skia has none: the system's own (DirectWrite, Core Text), which is also what Compose
         // draws with there. Either way it only turns these files' bytes into faces; no system font reaches the page.

@@ -60,6 +60,7 @@ use crate::motion::ease;
 use crate::parts::{Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 use crate::sync;
+use crate::work::Work;
 
 /// The reader's list, which the window scrolls.
 pub const LIST: &str = "scroll:dialog:reader";
@@ -286,6 +287,8 @@ pub struct Reader {
     pub unreadable: bool,
     /// Other decks' guides, said where this one has none.
     pub others: Vec<(String, String)>,
+    /// Which decks have one, being looked for.
+    counting: Option<Work<()>>,
 }
 
 /// The groups `deck` was saved with, of the cards still in it.
@@ -326,6 +329,9 @@ pub fn open(app: &mut App, deck: Option<&str>) {
 
 /// `GUIDE_EDITOR`: the mode that suggests, on or off, where a guide is open and nothing over it.
 pub fn turn_suggesting(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     app.with_top(|reader: &mut Reader, _| reader.turn_suggesting());
 }
 
@@ -410,6 +416,7 @@ impl Reader {
             flag_numbers: false,
             unreadable: false,
             others: Vec::new(),
+            counting: None,
         };
         reader.read(app);
         *reader.landing.borrow_mut() = books.and_then(|b| b.landing.get(&reader.deck)).cloned();
@@ -509,11 +516,13 @@ impl Reader {
     }
 
     /// `OtherDeckGuides`: the other decks with a guide, one of this name first. Titles are no identities.
-    fn other_guides(&self, app: &App) -> Vec<(String, String)> {
+    fn other_guides(&mut self, app: &App) -> Vec<(String, String)> {
         let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
         let names: Vec<(String, String)> = all.into_iter().map(|d| (d.entry.id, d.entry.name)).collect();
         let own = names.iter().find(|(id, _)| *id == self.deck).map(|(_, name)| kotlin::trim(name).to_string());
-        let with = shelf::chapters(app, names.iter().map(|(id, _)| id.as_str()).filter(|id| *id != self.deck));
+        let ids = names.iter().map(|(id, _)| id.as_str()).filter(|id| *id != self.deck);
+        let (with, counting) = shelf::chapters_so_far(app, ids);
+        self.counting = counting;
         let mut out: Vec<(String, String)> = names.into_iter().filter(|(id, _)| with.contains_key(id)).collect();
         let same = |name: &str| own.as_ref().is_some_and(|own| kotlin::equals_ignore_case(kotlin::trim(name), own));
         out.sort_by_key(|(_, name)| !same(name));
@@ -1655,7 +1664,10 @@ impl Dialog for Reader {
     }
 
     fn tick(&mut self, app: &mut App, time: i64) -> bool {
-        let mut changed = false;
+        let mut changed = shelf::counted_all(&mut self.counting);
+        if changed {
+            self.others = self.other_guides(app);
+        }
         if let Some(glide) = &mut self.glide {
             glide.began.get_or_insert(time);
             glide.now = time;

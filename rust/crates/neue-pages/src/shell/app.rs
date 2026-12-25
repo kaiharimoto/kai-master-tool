@@ -12,12 +12,14 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
+use neue_core::ydk::deck_file;
 use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
 use neue_store::Database;
 
 use super::ambient::Ambient;
-use super::dialog::{self, After, Dialog};
+use super::choosing;
+use super::dialog::{self, After, Dialog, Stands};
 use super::menu::{self, Menu};
 use super::meter::FrameMeter;
 use super::notes::{Note, Notes};
@@ -369,7 +371,7 @@ impl App {
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
     /// changed any.
-    pub(super) fn follow_builder(&mut self) -> bool {
+    pub(crate) fn follow_builder(&mut self) -> bool {
         if self.builder.prefs == Preferences::of(&self.settings, self.builder.prefs.search_effects) {
             return false;
         }
@@ -553,7 +555,8 @@ impl App {
 
     /// Says that `what` is one of the Kotlin app's that has not been brought over yet.
     pub fn missing(&mut self, what: &str) {
-        self.note(not_here(what));
+        // A friend in a browser has no other app to go to.
+        self.note(if self.guest { format!("{what} is not on the Lounge's page.") } else { not_here(what) });
     }
 
     /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
@@ -584,8 +587,8 @@ impl App {
             return;
         }
         if imports::is_deck(name) {
-            // What is not UTF-8, a comment in an old program's file, is passed over, as Import passes over it.
-            imports::document(self, name, &String::from_utf8_lossy(bytes));
+            // What is no letter, in a comment of an old program's file, is passed over, as Import passes over it.
+            imports::document(self, name, &deck_file::text(bytes));
         } else {
             self.note("That is not a deck file or a picture Neue can read.");
         }
@@ -623,7 +626,13 @@ impl App {
     pub fn close_dialog(&mut self) -> bool {
         let closed = self.dialogs.pop();
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+        choosing::shut(self, self.dialogs.len());
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
+    }
+
+    /// Whether a dialog has the whole window, so that nothing of the page under it is seen.
+    pub(crate) fn wholly_covered(&self) -> bool {
+        self.dialogs.iter().any(|dialog| dialog.stands() == Stands::Whole)
     }
 
     /// Whether a dialog of type `T` is open.
@@ -642,6 +651,9 @@ impl App {
 
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
     pub(crate) fn shut<T: Dialog>(&mut self) {
+        if let Some(at) = self.dialogs.iter().position(|dialog| (dialog.as_ref() as &dyn Any).is::<T>()) {
+            choosing::shut(self, at);
+        }
         self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
         // One that closes itself is off the list while it is asked.
         self.shut = Some(TypeId::of::<T>());
@@ -655,7 +667,7 @@ impl App {
     }
 
     /// The newest dialog, changed with the app beside it; it closes when `change` says so. None when no dialog is open.
-    pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
+    pub(crate) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
         (self.shut, self.finished) = (None, false);
@@ -666,6 +678,7 @@ impl App {
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
         } else {
             self.scrolls.remove(&dialog::scroll(at));
+            choosing::shut(self, at);
         }
         Some(said)
     }
@@ -679,6 +692,7 @@ impl App {
             changed |= dialog.settle(self, drawn);
             if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
                 self.scrolls.remove(&dialog::scroll(open.len()));
+                choosing::shut(self, open.len());
                 changed = true;
             } else {
                 open.push(dialog);

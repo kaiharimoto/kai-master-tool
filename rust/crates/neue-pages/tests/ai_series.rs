@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use common::ai::window;
+use common::place::{meets, synced};
 use common::window::Window;
 use neue_core::ai::evidence::ledger;
 use neue_core::duel::matches::series::playbook_series_record::{self as record, PlaybookSeriesRecord};
@@ -19,7 +20,9 @@ use neue_pages::ai::hands;
 use neue_pages::ai::playbook_series::{self as series, PlaybookSeries};
 use neue_pages::builder::Form;
 use neue_pages::shell::Held;
+use neue_pages::sync;
 use neue_pages::webs::Webs;
+use neue_store::decks;
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 6000), 1.0);
 const MINE: &str = "deck-mine";
@@ -151,6 +154,32 @@ fn its_plan_and_its_time_are_said_before_anything_is_played_and_stop_makes_no_ve
     w.hands.app.builder.deck_id = Some("deck-theirs".into());
     open(&mut w);
     assert!(w.has("ai:series:prepare") && !w.mentions("Stopped before every deal"), "{:?}", w.said());
+}
+
+/// Another device deletes the deck, and a sync brings that here: the series goes no further, as it does for the person's own
+/// press (B342, B350).
+#[test]
+fn a_deck_another_device_deletes_ends_its_series_too() {
+    let place = tempfile::tempdir().expect("a folder");
+    let mut w = desk(true, true);
+    meets(&mut w.hands.app, "Desk", place.path());
+    let mut other = Window::bare(Form::Desk, (1280, 800), 1.0);
+    let theirs = &mut other.hands.app;
+    meets(theirs, "Phone", place.path());
+    open(&mut w);
+    press(&mut w, "ai:series:prepare");
+    until(&mut w, "planned", |w| w.has("ai:series:start"));
+    press(&mut w, "ai:series:start");
+    assert!(running(&w));
+    decks::delete(theirs.library.as_ref().expect("a library"), MINE).expect("deleted");
+    sync::sync_now(theirs);
+    synced(theirs);
+    let app = &mut w.hands.app;
+    sync::sync_now(app);
+    synced(app);
+    assert_eq!(decks::by_id(app.library.as_ref().expect("a library"), MINE).expect("read"), None);
+    until(&mut w, "over", |w| !running(w));
+    assert!(read(&w, &format!("ai/{}", record::path(MINE))).is_none(), "nothing is kept of a deck nobody can open");
 }
 
 /// A plan's words and its bar are of what it was made from: another attempt since, or another playbook, and it is not played.

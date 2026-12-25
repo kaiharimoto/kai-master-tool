@@ -128,6 +128,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, app| match input {
             Input::Moved(x, y) => hover(library, under(drawn, (x, y))),
             Input::Left => hover(library, None),
+            Input::Tick if library.hear(app) => Outcome::done(),
             // A press on the page's own paper lets go of the field, as a press on anything does.
             Input::Pressed(..) if library.finding => {
                 library.finding = false;
@@ -246,7 +247,7 @@ fn failed(app: &mut App, what: &str, why: &str) {
 
 /// Opening a deck replaces the one on the builder (`openDeck`), which is kept first; the one there already is as it stands,
 /// never read again over changes not saved yet.
-fn open_deck(app: &mut App, id: &str) {
+pub(crate) fn open_deck(app: &mut App, id: &str) {
     if app.builder.deck_id.as_deref() == Some(id) {
         app.go(PageId::Builder, None);
     } else {

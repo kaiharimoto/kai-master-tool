@@ -578,6 +578,12 @@ fn whoever_watches_presses_nothing_of_the_players() {
         assert!(t.duel().spot.open.is_none(), "{key} opened the line");
     }
     assert_eq!(t.note(), ON_THE_TABLE);
+    // Nor does Ai, in the panel, play into it, nor on the person's own duel under it (`Duels.act`).
+    let own = |t: &Table| t.duel().game.as_ref().expect("the person's own").cursor;
+    let mine = own(&t);
+    let (refused, said) = common::mapper::asked(&mut t.window, "duel_act", r#"{"ops":["d"]}"#);
+    assert!(refused && said.contains(ON_THE_TABLE), "{said}");
+    assert_eq!(own(&t), mine);
     t.click("duel:bar:table");
     let menu = t.window.menu();
     assert!(!menu.iter().any(|row| row.starts_with("Ai vs Ai") || row.starts_with("Concede")), "{menu:?}");
@@ -761,7 +767,7 @@ fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
         d.redo();
         d.swap(app);
         d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
-        assert!(!d.replace(ZoneKind::Monster, 1));
+        assert!(!d.replace(app, ZoneKind::Monster, 1));
         d.placed = None;
         assert!(!d.may_roll(app, 0, true) && !d.may_roll(app, 1, true), "a match's dice are its players'");
         // Nor is a match under way put away.

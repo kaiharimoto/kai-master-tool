@@ -79,4 +79,35 @@ class SidingOfAnotherDeviceTest {
             scope.cancel()
         }
     }
+
+    /** B770: the page stayed on the matchup another device had taken away, and a note written there made one with no name. */
+    @Test
+    fun theMatchupInViewTakenAwayElsewhereLeavesThePageOnAnother() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val h = TestHolders.make(scope)
+            val deck = Deck(main = List(3) { CardId(900000001) }, side = List(3) { CardId(900000002) })
+            fun kept(vararg names: String) = runBlocking { h.deps.deckRepository.save("fox", "Fox", deck, SidingCodec.write(null, DeckSiding(names.map { Matchup(id = it, name = it) }))) }
+            fun plans() = runBlocking { SidingCodec.read(h.deps.deckRepository.byId("fox")?.extended) }.matchups
+            kept("Lantern", "Marsh")
+            runComposeUiTest {
+                waitUntil(timeoutMillis = 10_000) { h.webs.loaded }
+                h.webs.side("fox")
+                setContent {
+                    NuTheme(NuLook.LIGHT) { Box(Modifier.size(1600.dp, 1000.dp)) { SidingPage(h.webs, h.builder, h.neue, 0, onSave = {}) } }
+                }
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Marsh").fetchSemanticsNodes().isNotEmpty() }
+                onAllNodesWithText("Marsh")[0].performClick()
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("vs Marsh").fetchSemanticsNodes().isNotEmpty() }
+                val came = kept("Lantern")
+                runOnIdle { h.webs.came(came) }
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Marsh").fetchSemanticsNodes().isEmpty() }
+                onAllNodes(hasSetTextAction())[0].performTextReplacement("Side the reeds")
+                waitUntil(timeoutMillis = 10_000) { plans().any { it.note == "Side the reeds" } }
+            }
+            assertEquals(listOf("Lantern" to "Side the reeds"), plans().map { it.name to it.note })
+        } finally {
+            scope.cancel()
+        }
+    }
 }

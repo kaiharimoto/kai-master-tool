@@ -48,7 +48,7 @@ use crate::life::{Around, Handle, Life, Wait};
 use crate::operate::Kept;
 use crate::server;
 use crate::sight::Shot;
-use crate::window::Window;
+use crate::window::{Runs, Window};
 use crate::words::take;
 
 /// `TOKEN`: what it is kept as, with the app's keys.
@@ -947,7 +947,13 @@ impl Desk for Center {
     }
 
     fn live(&self) -> Result<String, String> {
-        self.outside.window.live()
+        let runs = self.runs();
+        let crews = runs.as_ref().map(|runs| runs.running()).unwrap_or_default();
+        self.outside.window.live(Runs { crews, swarms: runs.is_some_and(|runs| runs.swarms()) })
+    }
+
+    fn live_crews(&self) -> Vec<String> {
+        self.runs().map(|runs| runs.working()).unwrap_or_default()
     }
 
     fn prefs_json(&self) -> Result<String, String> {

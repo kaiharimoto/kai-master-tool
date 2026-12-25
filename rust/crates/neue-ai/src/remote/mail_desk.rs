@@ -142,13 +142,13 @@ pub fn take(
     }
     // Where this is not written, what stands there says less, and is as true.
     let kept = if owed != before || !judged.is_empty() { write_owed(files, &owed) } else { Ok(()) };
-    if let Some(why) = failed {
-        return Err(why);
-    }
-    kept?;
+    // What every phone is shown waits for no one phone's answers.
+    let mut shown = Ok(());
     for (path, words) in desk.shown() {
-        files.write(&path, Some(&identity::seal(&*who, &path, &words)?))?;
+        let one = identity::seal(&*who, &path, &words).and_then(|sealed| files.write(&path, Some(&sealed)));
+        shown = shown.and(one);
     }
+    failed.map_or(Ok(()), Err).and(kept).and(shown)?;
     Ok(answered)
 }
 

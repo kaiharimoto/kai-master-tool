@@ -321,8 +321,8 @@ class OperatorInbox(
         ai.toList()
     }
 
-    /** Whether messages after [cursor] were let go before they were read (the cursor is older than what is kept). */
-    suspend fun missed(cursor: Long): Boolean = held(false) { kept.isNotEmpty() && cursor < kept.first().id - 1 }
+    /** Whether messages after [cursor] were let go before they were read: ids go up by one, the app's and Ai's together. */
+    suspend fun missed(cursor: Long): Boolean = held(false) { all().map { it.id }.filter { it > cursor }.distinct().size < newest.value - cursor }
 
     /** The messages after [cursor], waiting up to [timeoutMs] for one when there are none; empty when none came. */
     suspend fun wait(cursor: Long, timeoutMs: Long, limit: Int = 50): List<InboxMessage> {

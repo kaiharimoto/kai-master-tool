@@ -3,7 +3,7 @@
 
 mod board;
 pub(crate) mod builder;
-mod decks;
+pub(crate) mod decks;
 pub mod duel;
 mod effects;
 mod format;
@@ -14,7 +14,7 @@ pub(crate) mod rows;
 mod settings;
 pub(crate) use present::devices;
 mod sheet;
-pub(crate) use settings::SyncStep;
+pub(crate) use settings::{LoungeStep, SyncStep};
 mod shootout;
 mod siding;
 pub mod world;

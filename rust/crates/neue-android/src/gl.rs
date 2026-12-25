@@ -145,6 +145,9 @@ impl Gl {
         let Target { window, surface, skia, .. } = target;
         drop(skia);
         self.skia.flush_and_submit();
+        // Out of sight the pictures on the GPU are let go of, as Android's own renderer does: they are drawn there again from memory,
+        // and of the apps nobody looks at Android ends the largest first.
+        self.skia.free_gpu_resources();
         let made = self.context.make_not_current_in_place().map_err(|e| format!("make not current: {e}"));
         drop(surface);
         drop(window);

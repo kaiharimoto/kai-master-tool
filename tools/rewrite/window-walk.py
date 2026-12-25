@@ -22,6 +22,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from urllib.parse import quote
@@ -103,14 +104,16 @@ class Walk:
 
     def __init__(self, out):
         self.out, self.app, self.log = out, None, open(out / "program.txt", "ab")
-        self.data = out / "data"
+        # Where a build made for tests keeps to: it opens no folder outside the system's own for what passes.
+        self.data = pathlib.Path(tempfile.mkdtemp(prefix="neue-walk-")) / "data"
 
     # ---- the program ------------------------------------------------------------------------------------------------------
 
     def start(self, folder=None, words=(), more=None):
         env = dict(os.environ, NEUE_RS_DATA_DIR=str(folder or self.data)) | (more or {})
         # No network at all: a room of its own with none in it, so nobody is asked for a made-up card's picture.
-        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-root-user", "--net"]
+        # As itself: one that took itself for root would look for the person's folder in root's home, and may not.
+        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-current-user", "--net"]
         self.app = subprocess.Popen([*alone, PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
         wait("the window", self.window, 60)
         if self.listened:
@@ -269,7 +272,7 @@ class Walk:
 
 def first_start(w):
     """A folder with nothing in it: the window opens, says what there is to set up, and closes."""
-    w.start(w.out / "nothing")
+    w.start(w.data.parent / "nothing")
     wait("its first words", lambda: any("Neue" in t.name or "Set" in t.name for t in w.things()))
     w.picture("first-start")
     w.close()

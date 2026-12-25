@@ -28,6 +28,7 @@ use crate::builder::BuilderState;
 use crate::reader::shelf::{self, Books};
 use crate::shell::{App, Field, Held};
 use crate::webs::Webs;
+use crate::work::Work;
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
 pub const UNTITLED: &str = "Untitled Deck";
@@ -61,6 +62,8 @@ pub struct Library {
     /// How high the rows were measured to be, by everything that is measured in one: a page of three hundred decks shows ten, and
     /// asks how high each of them is at every layout.
     tall: RefCell<HashMap<String, i32>>,
+    /// Those not counted yet, under way.
+    counting: Option<Work<()>>,
     /// When they were read, which each row's age is counted from.
     read_at: i64,
     /// What they were read from.
@@ -98,6 +101,7 @@ impl Held for Library {
             found: Vec::new(),
             guides: HashMap::new(),
             tall: RefCell::default(),
+            counting: None,
             read_at: 0,
             from: None,
             filter: Field::default(),
@@ -164,7 +168,7 @@ impl Library {
         self.tags = tags.collect();
         self.tagged = Some(cards.clone());
         self.all_tags = counted(&self.tags);
-        self.guides = shelf::chapters(app, all.iter().map(|d| d.entry.id.as_str()));
+        (self.guides, self.counting) = shelf::chapters_so_far(app, all.iter().map(|d| d.entry.id.as_str()));
         self.decks = Some(all);
         self.find(app);
     }
@@ -187,6 +191,15 @@ impl Library {
     /// How many heights are kept: the same after a layout that measured nothing anew.
     pub fn heights(&self) -> usize {
         self.tall.borrow().len()
+    }
+
+    /// The guides as they were counted away from the window, once they all are. Whether they are now.
+    pub fn hear(&mut self, app: &App) -> bool {
+        let over = shelf::counted_all(&mut self.counting);
+        if over {
+            self.guides = shelf::chapters(app, self.decks.iter().flatten().map(|d| d.entry.id.as_str()));
+        }
+        over
     }
 
     /// The same when what they were read from has changed since. Whether it had.
@@ -319,6 +332,11 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
     save(library, &mut app.builder)?;
     keep_version(app);
     Ok(())
+}
+
+/// What is said once the person's own save is done.
+pub fn saved_words(app: &App) -> String {
+    format!("Saved \"{}\".", named(&app.builder.name))
 }
 
 /// A deck's name, or what one with none is called.

@@ -79,6 +79,9 @@ impl Shell {
             field.put(to.at, true);
             moved = field.caret() != was;
         });
+        if moved {
+            super::choosing::written(app);
+        }
         moved
     }
 

@@ -90,7 +90,7 @@ const NUMBER_WORDS: &[&str] = &[
 ];
 
 static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new("[\"\u{201c}][^\"\u{201d}]{8,}[\"\u{201d}]", false));
-static SENTENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?<=[.!?])\s+", false));
+pub(super) static SENTENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?<=[.!?])\s+", false));
 static REFERENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[\[([#^])([^\]]+)]]", false));
 
 fn blank(text: &str) -> bool {
@@ -560,7 +560,7 @@ fn pairs(sentences: &[(String, String)]) -> Vec<(String, String, String)> {
 }
 
 /// The prose a block holds, for the repetition check.
-fn prose(b: &Block) -> Vec<&str> {
+pub(super) fn prose(b: &Block) -> Vec<&str> {
     match b {
         Block::Text(b) => vec![&b.text],
         Block::Claim(b) => vec![&b.mechanism, &b.evidence, &b.consequence],

@@ -44,6 +44,11 @@ var xhr = new XMLHttpRequest(); xhr.open("POST", "/view-replay?id=1-11", true);
 xhr.onreadystatechange = function () { if (xhr.readyState == 4) document.body.insertAdjacentHTML('beforeend', '<p>Loaded.</p>') };
 xhr.send(new FormData()); }, 1500)</script></body></html>"#;
 
+/// A page that has loaded, and then shows a picture which takes its time.
+const LATE: &str = r"<html><head><title>Late</title></head><body><p>A picture is on its way.</p><script>
+addEventListener('load', () => setTimeout(() => { const i = new Image(200, 200); i.src = '/late.svg'; document.body.append(i) }, 100))
+</script></body></html>";
+
 const LOGIN: &str = r#"<html><head><title>Members</title></head><body><a href="/x">Log in</a></body></html>"#;
 const MEMBER: &str =
     r#"<html><head><title>Yours</title></head><body><a href="/x">Log in</a> <a href="/y">Log out</a></body></html>"#;
@@ -84,6 +89,8 @@ impl Pages {
             ("/video", ("text/html", VIDEO)),
             ("/film", ("text/html", FILM)),
             ("/big.svg", ("image/svg+xml", PICTURE)),
+            ("/late", ("text/html", LATE)),
+            ("/late.svg", ("image/svg+xml", PICTURE)),
         ]);
         thread::spawn(move || {
             for guest in door.incoming() {
@@ -125,6 +132,9 @@ fn serve(mut guest: TcpStream, pages: &HashMap<&str, (&str, &str)>) {
     }
     let mut body = vec![0; size];
     let _ = lines.read_exact(&mut body);
+    if path == "/late.svg" {
+        thread::sleep(Duration::from_secs(4));
+    }
     let (kind, page) = pages.get(path.as_str()).copied().unwrap_or(("text/html", "<html><body>Nothing</body></html>"));
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -214,6 +224,17 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     b.close();
     assert!(!b.alive());
     assert_eq!(b.here().expect_err("closed"), "The browser was closed.");
+}
+
+/// On a busy computer the guide's own picture was once being received again as it was asked for, and was lost without a word.
+#[test]
+fn a_picture_still_on_its_way_is_waited_for() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), never());
+    b.open(&format!("{}/late", pages.base), None).expect("the page");
+    let late = b.resource(&format!("{}/late.svg", pages.base)).expect("asked");
+    assert_eq!(late.as_deref(), Some(PICTURE.as_bytes()));
 }
 
 /// The button comes up where it went down or presses nothing: a page that moved under it is read again, and never clicked.

@@ -2106,6 +2106,7 @@ dependencies = [
  "neue-specimen",
  "neue-store",
  "neue-takes",
+ "rustix 1.1.6",
  "serde_json",
  "sha2",
  "skia-safe",

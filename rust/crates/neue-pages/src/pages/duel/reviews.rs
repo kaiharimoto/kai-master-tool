@@ -83,6 +83,22 @@ pub struct Reviews {
     lessons: RefCell<Option<(Of, Vec<Lesson>)>>,
 }
 
+/// The reviews kept, and the ids of those that cannot be read.
+pub(super) type Read = (Vec<ReviewBook>, Vec<String>);
+
+/// Every one read.
+pub(super) fn read(store: &Store) -> Read {
+    let (mut books, mut unread) = (Vec::new(), Vec::new());
+    for found in store.list(FOLDER, ".json") {
+        match store.read(&format!("{FOLDER}/{}", found.name), review::decode) {
+            Kept::Read(book) => books.push(book),
+            Kept::Unread => unread.push(found.name.strip_suffix(".json").unwrap_or(&found.name).to_string()),
+            Kept::None => {}
+        }
+    }
+    (books, unread)
+}
+
 /// What a review is made from, handed to its thread.
 struct Input {
     id: String,
@@ -223,25 +239,21 @@ pub(super) struct ReviewView {
 impl Duels {
     /// `load()`: the reviews kept, read once.
     pub fn load_reviews(&mut self) {
-        if std::mem::replace(&mut self.reviews.read, true) {
-            return;
+        if !self.reviews.read {
+            self.take_reviews(read(&self.store));
         }
-        for found in self.store.list(FOLDER, ".json") {
-            match self.store.read(&format!("{FOLDER}/{}", found.name), review::decode) {
-                Kept::Read(book) => self.reviews.books.push(book),
-                Kept::Unread => {
-                    let id = found.name.strip_suffix(".json").unwrap_or(&found.name);
-                    self.reviews.unread.push(id.to_string());
-                }
-                Kept::None => {}
-            }
+    }
+
+    /// The reviews as they were read, unless they are known already: those were kept up to date since.
+    pub(super) fn take_reviews(&mut self, (books, unread): Read) {
+        if !std::mem::replace(&mut self.reviews.read, true) {
+            (self.reviews.books, self.reviews.unread) = (books, unread);
         }
     }
 
     /// `reload()`: read again, where they were read. One under way is written beside them as it ends.
     pub(super) fn read_reviews_again(&mut self) {
         if std::mem::take(&mut self.reviews.read) {
-            (self.reviews.books, self.reviews.unread) = (Vec::new(), Vec::new());
             self.load_reviews();
         }
     }

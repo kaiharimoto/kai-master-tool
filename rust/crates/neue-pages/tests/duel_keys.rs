@@ -276,6 +276,10 @@ fn does_it(action: DeskAction) -> bool {
             if action == DeskAction::DuelZone3 {
                 return placed && t.stands(0, held) && !t.note().is_empty();
             }
+            // The Field Zone takes no monster: it says so, and the card stays where it was.
+            if action == DeskAction::DuelZoneField {
+                return placed && t.stands(0, held) && t.note() == "A monster can't go in the Field Zone";
+            }
             placed && t.zone(0, kind, index) == Some(held) && t.entries() == had + 1
         }
         DeskAction::DuelFocusUp

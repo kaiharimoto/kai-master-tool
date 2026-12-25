@@ -477,3 +477,143 @@ fn an_answer_being_read_stops_as_m_goes_down() {
     w.hands.dispatch(M);
     assert!(!hearing::aloud(&w.hands.app) && !hearing::talking(&w.hands.app));
 }
+
+/// A message typed in talk mode, while it listens, and sent; its microphone is open yet.
+fn typed_in_talk(w: &mut Window, made: &Made, mouth: &Mouth) {
+    w.click(TALK);
+    until(w, "listened to", |_| listens(mouth, 1));
+    w.click("ai:box");
+    w.typed("By hand");
+    w.key("enter");
+    until(w, "sent", |_| made.0.borrow().begun.len() == 1);
+    assert!(listens(mouth, 1));
+}
+
+/// What was sent, and that nothing more is for a while.
+fn sent(w: &mut Window, made: &Made) -> Vec<String> {
+    for _ in 0..40 {
+        w.hands.dispatch(Input::Tick);
+        w.settled();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let made = made.0.borrow();
+    made.begun.iter().map(|b| b.session.turns.last().expect("a turn").text()).collect()
+}
+
+/// B346: Ai never hears itself. What was typed in talk mode is answered aloud with the microphone shut, and nothing heard since
+/// is sent as the person's.
+#[test]
+fn an_answer_to_what_was_typed_in_talk_mode_is_never_heard() {
+    let (mut w, made, mouth) = desk();
+    typed_in_talk(&mut w, &made, &mouth);
+    mouth.kept().reads = 1;
+    // Heard as the answer lands, and by a microphone that takes its time.
+    mouth.kept().slow = 30;
+    lands(&made, "The answer.");
+    until(&mut w, "read aloud", |_| mouth.kept().read.len() == 1);
+    assert_eq!(mouth.kept().heard_itself, 0, "shut before the first word");
+    mouth.hears(Heard::Final("The answer.".into()));
+    assert_eq!(sent(&mut w, &made), ["By hand"]);
+    assert!(hearing::aloud(&w.hands.app) && !hearing::microphone(&w.hands.app));
+    mouth.kept().tells.clear();
+    mouth.kept().reads = 0;
+    until(&mut w, "listened to again after the last", |_| listens(&mouth, 2));
+    assert!(hearing::talking(&w.hands.app));
+    // Another conversation put on screen as an answer is read: it is read to its end, and only then listened to.
+    w.typed("Again by hand");
+    w.key("enter");
+    until(&mut w, "sent", |_| made.0.borrow().begun.len() == 2);
+    mouth.kept().reads = 1;
+    lands(&made, "Another.");
+    until(&mut w, "read aloud", |_| mouth.kept().read.len() == 2);
+    show(&mut w, long(1));
+    assert_eq!(sent(&mut w, &made).len(), 2);
+    let kept = mouth.kept();
+    assert_eq!((kept.open, kept.heard_itself), (0, 0));
+}
+
+/// A Stop, or an answer that went wrong, ends it with what was half heard, which is not sent.
+#[test]
+fn what_is_half_heard_as_talk_mode_is_stopped_is_not_sent() {
+    for stopped in [true, false] {
+        let (mut w, made, mouth) = desk();
+        typed_in_talk(&mut w, &made, &mouth);
+        mouth.kept().said = "half a sen".into();
+        if stopped {
+            w.click("ai:stop");
+        } else {
+            let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
+            made.0.borrow_mut().tells.push_back(Told::Over { problem, out_of_steps: false });
+        }
+        until(&mut w, "ended", |w| !hearing::talking(&w.hands.app));
+        assert_eq!(sent(&mut w, &made), ["By hand"]);
+        assert!(!hearing::microphone(&w.hands.app) && mouth.kept().open == 0);
+        assert_eq!(draft(&w), "");
+    }
+}
+
+/// B347: what is typed while it listens stays, and the keys go on where they were.
+#[test]
+fn what_is_typed_while_it_listens_is_kept() {
+    let (mut w, made, mouth) = desk();
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    w.click("ai:box");
+    w.typed("by ha");
+    mouth.hears(Heard::Final("said aloud".into()));
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    assert_eq!(draft(&w), "by ha said aloud");
+    w.typed("nd");
+    assert_eq!(draft(&w), "by hand said aloud");
+    assert!(made.0.borrow().begun.is_empty());
+}
+
+/// B348: talk mode begun without the model waits for a yes. Not now, or Escape, leaves nothing on.
+#[test]
+fn talk_mode_is_not_left_on_where_the_model_is_not_wanted() {
+    for by_key in [true, false] {
+        let (mut w, _, mouth) = desk();
+        mouth.kept().lacks = true;
+        w.click(TALK);
+        if by_key {
+            w.key("escape");
+        } else {
+            w.click("ai:voice:later");
+        }
+        w.settled();
+        assert!(!w.has(DOWNLOAD) && !hearing::talking(&w.hands.app) && w.says("Talk"), "{by_key}");
+        // A yes goes on with it.
+        w.click(TALK);
+        w.click(DOWNLOAD);
+        assert!(hearing::talking(&w.hands.app));
+        mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+        until(&mut w, "listened to", |_| listens(&mouth, 1));
+        assert!(w.says("Talk mode \u{b7} listening"));
+    }
+}
+
+/// B348's last corner: talk mode begun while the model comes for the table listens once it is here.
+#[test]
+fn talk_mode_begun_as_the_model_comes_for_the_table_listens_once_it_is_here() {
+    for talks in [true, false] {
+        let (mut t, mouth) = table();
+        let w = &mut t.window;
+        connected(&mut w.hands.app);
+        mouth.kept().lacks = true;
+        w.hands.dispatch(M);
+        w.hands.dispatch(Input::LetGo(Some("m")));
+        w.settled();
+        w.click(DOWNLOAD);
+        assert!(hearing::fetching(&w.hands.app));
+        if talks {
+            does(w, DeskAction::AiTalk);
+            assert!(hearing::talking(&w.hands.app));
+        }
+        mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+        until(w, "here", |w| !hearing::fetching(&w.hands.app));
+        if talks {
+            until(w, "listened to", |_| listens(&mouth, 1));
+        }
+        assert_eq!(mouth.kept().asks.len(), usize::from(talks));
+    }
+}

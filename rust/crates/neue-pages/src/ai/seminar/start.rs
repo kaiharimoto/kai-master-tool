@@ -17,6 +17,9 @@ struct Start;
 
 /// The dialog opened, where seminars are recorded at all: on a desk. Open already, it stays the one it is.
 pub fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if !app.android && !app.dialogs().any(|dialog| dialog.title(app) == TITLE) {
         app.open_dialog(Start);
     }

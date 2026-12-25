@@ -73,6 +73,11 @@ const PINS: &[(&str, &[&str])] = &[
             r#"run("launchctl", "bootstrap", "gui/$uid", plist.absolutePath)"#,
         ],
     ),
+    // Any code of an installer's is a failure here. In this app's own script 3010 is not (`unattended::windows_owing`): meant.
+    (
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/Unattended.kt",
+        &[r#"appendLine("if errorlevel 1 (")"#],
+    ),
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorUnattended.kt",
         &[
@@ -108,7 +113,7 @@ const PINS: &[(&str, &[&str])] = &[
         &[
             r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
             "SightTree.lines(clean(root, desk.secrets()), ",
-            "CrewLog.read(scrub(f.readText()))",
+            "CrewLog.read(scrub(it.readText()))",
             "Json.parseToJsonElement(scrub(f.readText())).jsonObject",
             "private const val TAIL_START = 16 * 1024",
             "[refused: keys or logins]",
@@ -133,7 +138,7 @@ const PINS: &[(&str, &[&str])] = &[
             r#"setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")"#,
             r#"id.length in 1..128 && id != "." && id != ".." && id.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }"#,
             r#"listOf("log.jsonl" to 40, "journal.jsonl" to 40, "gates.jsonl" to 20)"#,
-            "live = dir.name in live && stampOf(f) == newest",
+            "val now = dir.name in live && stampOf(f) == newest",
             "groups.size} fingerprints, $crashed crashes kept",
             "alive.json: none this launch",
         ],
@@ -328,6 +333,7 @@ const TESTS: &[(&str, &[&str])] = &[
             "fiveWrongTokensLockAnAddressAndOnlyThatOne",
             "getIs405AndDeleteIs200",
             "initializeListsTheToolsWithTheirHints",
+            "theLastEndsAreReadFromTheLogsLastWritten",
             "everyToolAnswers",
             "aLongAnswerPagesAndContinues",
             "theScreenshotIsAnImage",

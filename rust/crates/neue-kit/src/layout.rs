@@ -977,6 +977,25 @@ impl Placed {
         self.whole_within(name, Drawn::AS_LAID)
     }
 
+    /// The same of every box whose name begins with `prefix`, all in one walk: the first of each name.
+    pub fn wholes(&self, prefix: &str) -> Vec<(String, [f32; 4])> {
+        let mut out = Vec::new();
+        self.wholes_within(prefix, Drawn::AS_LAID, &mut out);
+        out
+    }
+
+    fn wholes_within(&self, prefix: &str, drawn: Drawn, out: &mut Vec<(String, [f32; 4])>) {
+        let drawn = self.layered(drawn);
+        if let Some(name) = self.name.as_ref().filter(|name| name.starts_with(prefix))
+            && !out.iter().any(|(first, _)| first == name)
+        {
+            out.push((name.clone(), drawn.rect(self.bounds)));
+        }
+        for child in &self.children {
+            child.wholes_within(prefix, drawn, out);
+        }
+    }
+
     fn whole_within(&self, name: &str, drawn: Drawn) -> Option<[f32; 4]> {
         let drawn = self.layered(drawn);
         if self.name.as_deref() == Some(name) || self.press.as_ref().is_some_and(|press| press.name == name) {
@@ -2150,6 +2169,10 @@ mod tests {
         let across = card(Turned::by(90.0));
         near(&across, "card", [20.0, 30.0, 80.0, 70.0]);
         near(&across, "corner", [74.0, 30.0, 80.0, 40.0]);
+        // Every one that begins so is found in one walk where each is by its own name.
+        let named = |prefix: &str| across.wholes(prefix);
+        assert_eq!(named("c").iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["card", "corner"]);
+        assert!(named("c").iter().all(|(name, r)| across.whole(name) == Some(*r)) && named("corners").is_empty());
         assert_eq!(across.pressed(77.0, 65.0).map(|(press, _)| press.name.as_str()), Some("top"));
         assert!(across.pressed(35.0, 22.0).is_none(), "nothing is where it was laid");
         near(&card(Turned::by(180.0)), "corner", [60.0, 74.0, 70.0, 80.0]);
