@@ -260,7 +260,7 @@ private fun methodName(m: String) = when (m) {
 private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, mine: StoredDeck?, library: List<StoredDeck>, state: DeckBuilderState, rulesOn: RulesOn?) {
     fun put(e: PrepEvent) = prep.putEvent(e, activate = false, typing = true)
     val ledger by rememberLedger(prep, web, mine)
-    val odds by rememberEventOdds(ledger, event, web, mine)
+    val odds by rememberEventOdds(ledger, event, web, mine, library)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 900.dp
         val form: @Composable (Modifier) -> Unit = { m -> EventForm(prep, event, webs, library, ::put, m) }
@@ -506,7 +506,7 @@ private fun PracticeTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?,
     // answer redrew the page, without end (B777).
     val shown = remember(ledger, version) { ledger?.ofVersion(version) }
     val counted = shown?.games?.filter { it.round == null } ?: games
-    val odds by rememberEventOdds(shown, event, web, mine)
+    val odds by rememberEventOdds(shown, event, web, mine, library)
     // On a phone the answer comes first and the form waits behind "Log a game" (Phase G, G.5).
     var logging by remember(event.id) { mutableStateOf(false) }
     val logForm: @Composable () -> Unit = {

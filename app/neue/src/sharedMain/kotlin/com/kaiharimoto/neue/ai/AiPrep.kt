@@ -230,7 +230,8 @@ internal class AiPrep(private val h: NeueHolders) {
         val mine = deck(e.deckId)
         // One reading for the plan, the practice tab, Format and here (Phase G, G.5): the point, its range and the games.
         val read = h.ledger(e.deckId, web)
-        val reading = withContext(Dispatchers.Default) { EventOdds.read(read.games, web.entries, e, e.deckId, mine?.entry?.name) }
+        val names = webs.decks(web).associate { it.entry.id to it.entry.name }
+        val reading = withContext(Dispatchers.Default) { EventOdds.read(read.games, web.entries, e, e.deckId, mine?.entry?.name, names = names) }
         val rows = reading.rows
         val total = reading.interval?.point ?: TestStats.expected(rows, shares)
         val text = buildString {
