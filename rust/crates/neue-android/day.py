@@ -511,6 +511,7 @@ class Day:
     def __init__(self, phone, out, rounds, here):
         self.phone, self.out, self.rounds, self.here = phone, out, rounds, here
         self.failed, self.reds, self.away, self.began = 0, 0, 0, time.time()
+        self.paper = self.seen = None
         # What the person has done, which every look at the app's files is held to.
         self.cards, self.asked, self.said, self.event = 70, [], [], []
         self.summary = open(os.path.join(out, "summary.md"), "w", encoding="utf-8")
@@ -527,6 +528,17 @@ class Day:
             self.failed += 1
         self.note(f"- ok: {words}" if right else f"- **failed: {words}**")
 
+    def white(self, when):
+        """The paper as Android shows it: said where it is another than when it was last looked at, with whose layers are up."""
+        if self.paper is None:
+            return
+        paper, was = self.phone.paper(), self.seen
+        if paper == was:
+            return
+        self.seen = paper
+        self.held(paper == self.paper, f"{when}: Android shows its paper as {paper}, and {was} until now")
+        self.phone.layers(f"paper-{when.replace(' ', '-').replace(',', '')}")
+
     def step(self, name, does):
         """One thing done; one that cannot be is said, and the day goes on from the builder."""
         try:
@@ -541,6 +553,8 @@ class Day:
                 self.phone.wait(5)
             self.phone.picture("failed-%d" % self.failed)
             self.comes_home()
+        # A question of Android's for a permission, the scanner and a turn are in steps of their own.
+        self.white(f"after {name}, at {(time.time() - self.began) / 60:.0f} minutes")
 
     def comes_home(self):
         """The builder with nothing over it, its pool no higher than half the page."""
@@ -858,13 +872,12 @@ class Day:
             self.held(phone.ended(), f"round {n}: the system ended the process out of sight")
         phone.front()
         phone.wait(5)
+        if not ends:
+            self.white(f"round {n}, brought back")
         if ends:
             self.held(phone.stands("card:main:0", 30) and phone.page()["total"] == self.cards,
                       f"round {n}: opened again in a new process with {phone.page()['total']} cards")
-            paper = phone.paper()
-            self.held(paper == self.paper, f"round {n}: Android shows its paper as {paper}, {self.paper} as the day began")
-            if paper != self.paper:
-                phone.layers(f"grey-{n}")
+            self.white(f"round {n}, opened again after its end")
             if not phone.stands("ai:box", 2):
                 phone.tap("ai:badge", 2)
             if ends == "kept":
@@ -890,7 +903,7 @@ class Day:
         phone.wait(3)
         self.held(phone.stands("card:main:0", 60), "opened on the made-up scene")
         phone.picture("begins")
-        self.paper = phone.paper()
+        self.paper = self.seen = phone.paper()
         # Kept upright until More's Rotate says otherwise twice: Landscape, then Auto, which follows the phone.
         self.step("Rotate", self.rotates)
         if self.failed:
