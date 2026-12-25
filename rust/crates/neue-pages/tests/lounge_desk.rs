@@ -398,6 +398,22 @@ fn a_days_tokens_are_chosen_in_the_settings() {
     assert_eq!(t.window.hands.app.settings().lounge.ai_daily_tokens, 2_000_000);
 }
 
+/// B1039: Ctrl A chooses all a field of its settings says, and what is typed takes its place.
+#[test]
+fn the_fields_of_its_settings_are_chosen_in() {
+    let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
+    t.window.go(PageId::Settings);
+    t.window.click("settings:find");
+    t.window.hands.dispatch(Input::Typed("passcode"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    for name in ["settings:lounge:nick", "settings:lounge:address"] {
+        t.window.works_with(name, "reed pond");
+    }
+}
+
 #[test]
 fn it_is_set_up_in_the_settings() {
     let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
@@ -434,11 +450,6 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     typed(&mut t, "settings:lounge:nick", "Host");
     t.window.click("settings:lounge:lan:0");
-    // Ctrl A chooses all there is, and what is typed takes its place (B1039).
-    typed(&mut t, "settings:lounge:nick", "Sam");
-    t.window.hands.dispatch(Input::Key("a", true, false, false));
-    t.window.hands.dispatch(Input::Typed("Robin"));
-    assert_eq!(t.window.hands.shell.field(&t.window.hands.app), Some("Robin"));
     // What is typed goes where the caret was put.
     typed(&mut t, "settings:lounge:nick", "Hst");
     for key in ["left", "left"] {
