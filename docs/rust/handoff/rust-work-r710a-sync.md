@@ -237,9 +237,12 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **Now** (`Items::known`, `filled`, `window::made_alone`): a field this app writes for what came, and that is not in what came, is one
   its sender does not know, so this device's own stands and goes out again with its next edit. What a person takes out of a list or a
   map is in neither, and goes. Nothing goes to and fro.
-- **What a new field needs**: a value always, in a web (an empty one is not written there). Decks are not covered.
-- **The hole left**, held by a test: changed on one device and stripped before another looked, that other's next edit says its older
-  word for it. The stripped version names what it was made of (`bases`): reading the field from there would mend it, in the engine.
+- **And what was stripped on its way** (`SyncLocal::has_fields`, `completed`, `apply_whole`, in the engine; Rust's own, and off for whoever
+  does not ask for it, so Kotlin's lanes agree as before): the version that lacks a field names what it was made of, and the newest of
+  those that has it gives it, on a take, in a conflict, and where the same content comes as a newer version. A device that was away
+  hears of a change though it was stripped meanwhile, and nobody's next edit turns it back. 16 edits by the older app forget it.
+- **What a new field needs**: a value always, in settings and in a web (an empty one is not written there). r62-book has decks,
+  `prefs/format.json`, lists told apart by neither `id` nor `deckId`, and lists of which one entry does not read here.
 
 ## Five hours of the Rust app on Windows (25 December, run 51769619448 on `64793eba6`)
 
@@ -248,3 +251,12 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **Its log**: no error in its 546 lines, and it ends in "closed". The two tasks said "Cancelled." are the night's own stop at
   four hours; 71 of the 80 starts asked for are the night asking while a crew was at work.
 - **Not seen by it**: a graphics card (the runner draws in software), the network, sync, Android.
+
+## A year over 362944cac, a device on a disk with one name for `Notes` and `notes` (25 December)
+
+- `two_years.py --one-name 2`: that device's data lies on `one_name.py` (FUSE; what it wants is said in it), and files of a World are
+  renamed in capitals alone, or written beside one so named. A control, on the Kotlin from before B1064: 4 lost in 4 rounds.
+- **kko** (30 rounds, updated after 13) and **rro** (11 rounds, after 5), each with a device a release behind for the first half: nothing
+  wrong, nothing lost, before the update or after it. 37 renames and 13 second files among them.
+- **Not told by it**: decks' folders and the store itself on such a disk, a real Windows or Mac disk, a restore. A Rust sync took 4.6 s in
+  the middle (a debug build, on FUSE, beside a compiler): not looked into.
