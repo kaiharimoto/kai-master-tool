@@ -14,6 +14,13 @@
   - R7.15, `ea4dcafcd`. `rust-work/r62-book`, Ai's code tools and the sync over the switch, `8888591d1`: the round trip itself
     (`tools/rewrite/stores.sh`) is its builder's run.
   - R7.8f, `b1d17dacf`. Its record is in its builder's note, `usability-practice.md` beside this one, and wants copying to [R7.md](../R7.md).
+  - `rust-work/r67c`: `4043369a7` (Present with Ai, a card's effect asked for), `af3a90761` (what a window says that reaches no
+    model), `27cf87342` (words picked out by dragging, with `Ctrl C` mended) and `f67060d7a` (its odds and ends, B840 among them).
+  - `usability/practice`: `fd637a0df` (the Lounge's passcode in the first setup) and `ca8221a8e` (B756 in Rust).
+  - The lead's joins from `f17ad46c3` to `b44d8b3ed`, read by `git show --remerge-diff` and counted line by line: nothing of either
+    side is lost.
+  - `rust-work/r62-book`, Ai in the Lounge's rooms, `768d173f9`; the Kotlin merged into it is critic A's.
+- **`hunt/platform`** is reviewer C's from the hash after `032659dae`.
 - **Read, no fault, tests run by others**: R6.8b's operating half at `b3ef1781f`, never run on Windows or a Mac; R7.12 at
   `df686e3e8`, reviewer C's since `7d370c9e5`.
 - **To do at the switch** (R8): `sync::take_over` must be called at the first start before anything syncs, or a deck deleted since
@@ -22,7 +29,21 @@
   ("videos that cannot be watched": a picture Kotlin keeps is missing), `settings_remote` (line 501), `ai_panel_pins`,
   `tools_pins`, and `neue-ai`'s `kotlin_pins` (line 309).
 - **B720** is mended in both apps and joined (`27012f071`).
-- **Next**: `rust-work/r67c`, when the lead sends its hash.
+- **Passed on 25 December**: `usability/practice` `c6ae72008` (several decks dropped are one question, B871); `rust-work/r67b-apps`
+  `32df0f76e` and `292ccb0a5` (a Keystore that is away, on Android 8 to 11), by reading Android's own source and not on a device;
+  the lead's joins from `b44d8b3ed` to `bb350779e`, with faults planted where two met. One of those is told by no test: what is half
+  written to Ai, kept as the app closes on a desk (`Host::closing`).
+- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me), and `rust-work/r713` `97a05095c`. Its script
+  is good: with `app/` gone the workspace builds and passes on Linux. Two things in what writes the kept answers are to be mended:
+  `NEUE_ANSWERS_INTO` given the repository's own folder writes over them with Kotlin still there, and a picture the Rust app wrote is
+  held to the wide bounds made for Kotlin's. On `bb350779e` its script has also to learn of `neue-android/tests/wiring.rs`.
+- **On this branch, over `bb350779e`, for the lead to take**: `84c9983eb` (a closing window keeps what a phone out of sight keeps),
+  `733b7daff` (B757), `73464284d` (B758), and B759 after it.
+- **The merged app as a stranger to it** (`c6ae72008`): about 180,000 made-up presses, keys, drags, drops and waits over all the pages, on
+  a desk, a tablet and a phone either way up, and some 85,000 more on Prep's neighbours one at a time (Settings, Decks, the World, Ai's
+  panel with no model behind it). Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
+  the builder alone was cut off by its time and had found nothing. It looks for what breaks and not for what is unlike Kotlin.
+- **Next**: r713's mends.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.

@@ -331,6 +331,17 @@ fn a_provider_that_reads_the_web_itself_taints_the_root() {
     assert!(read[0].starts_with("the provider's own web search: WebSearch") && !read[0].contains('\n'), "{read:?}");
 }
 
+/// A model that searches by itself says nothing of it, so the root on it is marked from its start; another is not.
+#[test]
+fn a_root_on_a_model_that_searches_by_itself_is_marked() {
+    for (model, marks) in [("made-up/compound", 1), ("made-up/lamp", 0)] {
+        let room = Room::new();
+        held(&room.desk.prefs).connections[0].model = model.into();
+        let _ = to_the_end(&room, run(&room, &asking("s", "Go"), &Asked::default(), |_| words("Done.")));
+        assert_eq!(room.crews.reviews().outside().of("s", ROOT).len(), marks, "{model}");
+    }
+}
+
 /// A self-study as a crew holds its deck while it runs and lets go of it after; while another writes the deck, it waits, said.
 #[test]
 fn a_self_study_as_a_crew_holds_its_deck() {

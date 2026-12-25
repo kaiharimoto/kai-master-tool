@@ -27,6 +27,10 @@ object GuideReadingHtml {
         fit: GuideDeckFit? = null,
     ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back, links), extra, marks, side, kind ?: guessKind(book), imageBytes, fit).render()
 
+    /** A home's own words as the reading sets a line: names and references read, emphasis kept. With no pictures, whose library is the reading's. */
+    fun line(book: GuideBook, text: String, marks: BookMarks, links: GuideCardLinks?): String =
+        Reader(book.withIds(), null, BookNotes(), GuideCardArt({ null }, marks, null, links), null, marks, null, guessKind(book), { null }, null).inline(text)
+
     private const val DOT = "<span class=\"dot\"> · </span>"
     private val LIST = Regex("""^\s*(-|\d+\.)\s+(.+)""")
     private val CUE = Regex("""^\*\*([^*\r\n]+:)\*\*(?=.)""")
@@ -136,7 +140,7 @@ object GuideReadingHtml {
             append(words(text.substring(start)))
         }
 
-        private fun inline(text: String, body: Boolean = false): String = buildString {
+        fun inline(text: String, body: Boolean = false): String = buildString {
             // The first Set action takes a card back. Skip headings, labels, references and printed names.
             var markSet = body && marks.marksTerms
             fun words(run: String): String {

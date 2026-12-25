@@ -161,6 +161,8 @@ class FxCodecTest {
         // An unknown effect kind in this vocabulary is a broken script, not a guess.
         assertIs<FxRead.Bad>(FxCodec.read("""{"card":5,"name":"x","effects":[{"id":"e1","kind":"WARP"}]}"""))
         assertIs<FxRead.Bad>(FxCodec.read("{\"card\":1,\"name\":\"" + "x".repeat(FxCodec.MAX_BYTES) + "\"}"))
+        // A number that cannot be written again, in a word kept as it came.
+        assertIs<FxRead.Bad>(FxCodec.read("""{"card":5,"name":"x","effects":[{"id":"e1","kind":"IGNITION","does":[{"op":{"t":"later","n":1e400}}]}]}"""))
         // A newer script is kept out of every book.
         val book = ScriptBook.all(listOf(CardScript(5, vocab = FxVocab.VERSION + 1, name = "Future")))
         assertEquals(null, book.script(5))

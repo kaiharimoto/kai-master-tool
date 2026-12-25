@@ -491,6 +491,8 @@ fn a_line_is_taught_only_when_it_still_plays_and_carries_its_proof() {
     let other = rest.iter().find(|e| moves(e)).expect("another").clone();
     let gone = other.lines[0].starter()[0];
     app(&mut w).builder.deck.main.retain(|c| c.0 != gone);
+    // What the cut breaks is said as it is made.
+    w.settled();
     on(&mut w, |m, app, deck| m.teach(app, &other, &other.lines[0], deck));
     until(&mut w, "the refusal", |w| mapper(w).opening().is_none());
     says(&w, "Not taught: the line no longer plays on the deck as it is (");

@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -56,6 +58,25 @@ data class CliWeb(val search: Boolean = false, val fetch: Boolean = false) {
          * The app's own `web_search`/`web_fetch` stay on its MCP server, where `AiHost` asks or refuses.
          */
         fun forTurn(request: TurnRequest): CliWeb = if (request.serverWeb) offered(request.tools.map { it.name }) else NONE
+
+        /**
+         * Whether the provider's own web is in the hands of a turn on [provider] offered [tools], where the person's word and the
+         * run's profile leave it open ([open]): Anthropic's server tools and the CLIs' own stand in for the app's `web_search`
+         * and `web_fetch`, and an OpenAI-compatible endpoint has none. What an agent's request is given and what marks it as
+         * reading outside from its start are both this answer. A provider this build does not know is taken to have one.
+         */
+        fun inHands(provider: String, tools: Collection<String>, open: Boolean): Boolean =
+            open && Providers.byId(provider)?.wire != Wire.OPENAI_COMPAT && offered(tools) != NONE
+
+        /**
+         * Whether [model] reads the web by itself, asked or not and with no tool of the app's: OpenRouter's `:online`,
+         * Perplexity's, OpenAI's search and research models, Groq's compound ones. Read off its name, the only thing that says
+         * so; what it writes is marked as read outside. OpenRouter also lets a person turn web search on for a whole account:
+         * nothing that comes back says so, and the app cannot see it.
+         */
+        fun byItself(model: String): Boolean = model.lowercase().let { m -> SEARCHERS.any { it in m } }
+
+        private val SEARCHERS = listOf(":online", "perplexity/", "sonar", "-search", "deep-research", "compound")
     }
 }
 

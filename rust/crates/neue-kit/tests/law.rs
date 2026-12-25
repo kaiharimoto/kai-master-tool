@@ -189,6 +189,8 @@ const NAMED: &[(&str, &[&str])] = &[
     // The crash report (`CrashReport.kt`), shown when what broke may be the theme: black on white in the system's own
     // faces. `the_crash_report_is_theme_free` holds it to nothing of the kit, the pages and the tokens.
     (CRASH_REPORT, &["no fills but the grounds", "no colour but the tokens", "one family", "three sizes"]),
+    // The page over the first start's copy, before there is a shell to lay a ground: its own paper, and the kit's words on it.
+    ("../neue-host/src/waiting.rs", &["no fills but the grounds"]),
 ];
 
 /// What draws the crash report.

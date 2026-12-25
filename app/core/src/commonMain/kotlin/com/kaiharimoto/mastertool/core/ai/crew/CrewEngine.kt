@@ -83,6 +83,9 @@ class CrewEngine(
     @Volatile private var over = false
     @Volatile private var rootIdle = false
     @Volatile private var rootSeen = false
+    // Read from its log, and its root has done nothing since; and cut off in its answer, so that it is owed a turn (B457).
+    @Volatile private var left = false
+    @Volatile private var rootOwed = false
     private var ticker: Job? = null
 
     init {
@@ -96,6 +99,7 @@ class CrewEngine(
             over = was.over
             rootSeen = log.value.any { it.kind == CrewEntry.ROOT_BUSY }
             rootIdle = true
+            left = true
             val seq0 = log.value.last().seq
             val marks = was.tasks.filter { it.state == TaskState.RUNNING }
                 .mapIndexed { k, t -> CrewEntry(seq0 + k + 1, now(), t.id, to = t.parent, kind = CrewEntry.ENDED, state = CrewEntry.STOPPED, text = "The app closed while it worked.") }
@@ -148,6 +152,8 @@ class CrewEngine(
     /** The root is answering: its time is working time (O.2b), said once a turn. */
     suspend fun rootBusy() {
         if (over) return
+        left = false
+        rootOwed = false
         val was = rootIdle
         rootIdle = false
         if (was || !rootSeen) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_BUSY))
@@ -181,7 +187,22 @@ class CrewEngine(
     suspend fun rootDone(why: String? = null) {
         if (!rootIdle) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE, why = why))
         rootIdle = true
+        left = false
+        rootOwed = false
         if (why != null) endedWhy = why
+        endIfIdle()
+    }
+
+    /**
+     * What the app closed under is taken up again, and nothing of its root was heard since. One [cutOff] in its answer is owed a
+     * turn, and the run does not end with its agents' before it (B457); one that had answered is done, and the run ends with
+     * them, instead of standing open until its clock runs out (B459).
+     */
+    suspend fun takenUp(cutOff: Boolean) {
+        if (!left) return
+        rootOwed = cutOff
+        // Done, it waits for nobody's Go on.
+        left = cutOff
         endIfIdle()
     }
 
@@ -189,7 +210,11 @@ class CrewEngine(
     private var endedWhy: String? = null
 
     private suspend fun endIfIdle() {
-        if (over || budget == null || !rootIdle || snapshot().active.isNotEmpty()) return
+        if (over || budget == null || !rootIdle || rootOwed) return
+        val crew = snapshot()
+        if (crew.active.isNotEmpty()) return
+        // Left by the app and silent since: an agent that still waits for the person's Go on keeps the run open.
+        if (left && crew.tasks.any { it.state == TaskState.STOPPED && it.resumable }) return
         over = true
         ticker?.cancel()
         append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The swarm's run is over.", state = CrewEntry.OVER, why = endedWhy))

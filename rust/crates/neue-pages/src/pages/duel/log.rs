@@ -336,7 +336,7 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     }
     if ai.running() {
         let thinking = v.app.settings().duel.ai_thinking;
-        out.extend(ais::arriving(ai, thinking, &|words| talk.redactor.once(words)).into_iter().map(Line::Ai));
+        out.extend(ais::arriving(ai, thinking, &|words| talk.redactor.arriving(words)).into_iter().map(Line::Ai));
     }
     out
 }
@@ -349,7 +349,7 @@ fn talked<'a>(v: &View<'_>, ai: &AiState, kept: &'a mut Option<Talked>) -> Optio
     let seat = if game.state.solo { 0 } else { prefs.ai_seat };
     let of = (ai.version(), v.duels.turn(), seat, prefs.ai_thinking);
     if kept.as_ref().is_none_or(|kept| kept.of != of) {
-        let redactor = Redactor::new(secrets::names(&game.state, 1 - seat, seat, &v.duels.pool(v.app)));
+        let redactor = secrets::redactor(&game.state, 1 - seat, seat, &v.duels.pool(v.app));
         let said = ais::lines(ai, prefs.ai_thinking, &|words| redactor.redact(words));
         *kept = Some(Talked { of, redactor, said });
     }

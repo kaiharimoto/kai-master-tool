@@ -7,13 +7,15 @@ use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord};
-use neue_core::duel::net::duel_wire::{self, Hello, Intent, Wire};
+use neue_core::duel::net::asked::Asked;
+use neue_core::duel::net::duel_wire::{self, Hello, Intent, Refused, Update, Wire};
 use neue_core::duel::net::hello_gate::{self, HelloGate};
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::net::{duel_host, duel_mirror, net_replay};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::past;
 use neue_core::duel::replay::replays::{self, ReplayUnit};
+use neue_core::duel::state::DuelState;
 use neue_core::duel::view::DuelView;
 use neue_core::kotlin;
 use neue_core::sync::sha256::hex_text;
@@ -272,6 +274,9 @@ pub fn duel_host(input: &Value) -> Value {
             };
             packed(unpacked(field(input, "asks")).iter().map(one).collect())
         }
+        "late" => or(late(input)),
+        "settle" => settled(input),
+        "asked" => asked(input),
         "update" => or(updates(input)),
         "refs" => {
             let places: Vec<i32> = list(input, "places").iter().map(small).collect();
@@ -300,6 +305,62 @@ pub fn duel_host(input: &Value) -> Value {
             .collect(),
         op => panic!("no such question: {op}"),
     }
+}
+
+fn late(input: &Value) -> Result<Value, Thrown> {
+    let (g, seat) = (game(field(input, "game")), int(input, "seat"));
+    let mut out = Vec::new();
+    for ask in unpacked(field(input, "asks")) {
+        let moves = actions_in(&plain(&ask));
+        for seen in list(input, "seen") {
+            out.push(duel_host::late(&g, seat, &moves, seat_of(seen))?);
+        }
+    }
+    Ok(json!(out))
+}
+
+fn settled(input: &Value) -> Value {
+    let (g, seat, cards) = (game(field(input, "game")), int(input, "seat"), Cards::of(input));
+    let one = |ask: &Value| {
+        let made = duel_host::settle(&g.state, seat, actions_in(&plain(ask)), &cards);
+        or(made.map(|made| json!(made.iter().map(text_of).collect::<Vec<_>>().join("\n"))))
+    };
+    packed(unpacked(field(input, "asks")).iter().map(one).collect())
+}
+
+fn asked(input: &Value) -> Value {
+    let moves: Vec<Vec<DuelAction>> =
+        unpacked(field(input, "moves")).iter().map(|ask| actions_in(&plain(ask))).collect();
+    let mut a = Asked::default();
+    let mut said = |step: &String| {
+        let p: Vec<&str> = step.split(' ').collect();
+        let number = |i: usize| p.get(i).map(|n| n.parse::<i32>().expect("a number"));
+        match p[0] {
+            "ask" => {
+                let at = usize::try_from(number(1).expect("which")).expect("a place");
+                let intent = a.intent(&moves[at], p.len() > 2);
+                return intent.map(|w| duel_wire::encode(&Wire::Intent(w)).expect("writes"));
+            }
+            "update" => {
+                let view = DuelView::of(&DuelState::default(), None, 0).expect("a view");
+                let cursor = number(1).expect("where");
+                a.hears(&Wire::Update(Update {
+                    cursor,
+                    view,
+                    lines: Vec::new(),
+                    waiting_for: None,
+                    take_back_from: None,
+                    heard: number(2),
+                }));
+            }
+            "refused" => a.hears(&Wire::Refused(Refused { seq: number(1).expect("which"), reason: "No".into() })),
+            "again" => a.again(),
+            "waiting" => return Some(a.waiting().to_string()),
+            _ => a.hears(&Wire::Bye),
+        }
+        None
+    };
+    json!(words(input, "steps").iter().map(&mut said).collect::<Vec<_>>())
 }
 
 fn updates(input: &Value) -> Result<Value, Thrown> {

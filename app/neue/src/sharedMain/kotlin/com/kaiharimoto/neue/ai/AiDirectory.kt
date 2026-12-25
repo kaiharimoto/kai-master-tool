@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -237,12 +238,16 @@ private fun DirectoryList(ai: AiState) {
             add(DirectoryRow("session/${s.id}", "Conversations", s.title.ifBlank { "Untitled" }, detail) { directory.previewId = s.id })
         }
     }
+    // What agents of a conversation since deleted wrote, and waits for the person still.
+    val left by produceState(emptyList<String>(), includeHistory, query, ai.sessionsRevision, ai.crews.reviews.revision) {
+        value = if (includeHistory && query.empty) withContext(Dispatchers.IO) { ai.crews.reviews.leftBehind() } else emptyList()
+    }
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val keyboard = LocalHardwareKeyboard.current
     LaunchedEffect(Unit) { if (keyboard) focus.requestFocus() }
     LaunchedEffect(directory.selected, rows.size) {
-        if (directory.selected in rows.indices) list.scrollToItem(directory.selected)
+        if (directory.selected in rows.indices) list.scrollToItem(directory.selected + left.size)
     }
     LaunchedEffect(query, scope) { if (directory.selected < 0 && list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
     fun choose() {
@@ -275,6 +280,10 @@ private fun DirectoryList(ai: AiState) {
         if (!query.empty) Action("Clear search", { directory.query = ""; directory.selected = -1 })
     }
     LazyColumn(Modifier.fillMaxSize(), state = list) {
+        items(left, key = { "left/$it" }) { conversation ->
+            Label("From a deleted conversation", Modifier.padding(top = 8.dp), quiet = true)
+            CrewReviewRows(ai, conversation)
+        }
         itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
             if (i == 0 || rows[i - 1].section != row.section) Label(row.section, Modifier.padding(top = 8.dp), quiet = true)
             Column(
