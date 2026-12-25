@@ -59,7 +59,7 @@ impl Writer {
     /// when a late picture's moment comes before the last.
     ///
     /// One whose slot was taken by the picture before it is put into the next, and never further: pictures come two at a time
-    /// where a system runs its timers together, and one of each two was thrown away. Kotlin's still is.
+    /// where a system runs its timers together, and one of each two was thrown away (B1071).
     pub fn write(&mut self, jpeg: &[u8], at: i64) -> io::Result<bool> {
         let mut own = slot(at);
         let mut at = at;
