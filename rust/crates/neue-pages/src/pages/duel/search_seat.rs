@@ -473,6 +473,11 @@ impl SeatDoor for Door<'_> {
         let ops: Vec<String> = ops.iter().map(ToString::to_string).collect();
         let why = self.until_it_stands(|door| door.play_out(&ops));
         let refused = why.is_some();
+        // Seen before the next: an attack stands on the table before what it comes to. Its turn over, the person's begins at
+        // once.
+        if !refused && self.game.state.active == self.seat {
+            self.wait();
+        }
         (why.unwrap_or_else(|| "played".into()), refused)
     }
 
@@ -542,6 +547,19 @@ impl Duels {
             && self.replay.is_none()
             && !self.spectating()
             && self.game.as_ref().is_some_and(|g| !g.state.solo)
+    }
+
+    /// The seat the app plays by itself at the person's table, by its name, and whether it is that seat's turn.
+    pub(super) fn the_apps_seat(&self, app: &App) -> Option<(String, bool)> {
+        let seat = app.settings().duel.ai_seat;
+        let s = self.state().filter(|_| self.search_on(app, false))?;
+        Some((seat_name(s, seat), s.active == seat))
+    }
+
+    /// Why the person does not end the turn now: the app is at it. An End turn pressed twice ended their own next one.
+    pub(super) fn not_theirs_to_end(&self, app: &App) -> Option<String> {
+        let (who, its) = self.the_apps_seat(app)?;
+        (its && self.search.busy()).then(|| format!("{who} is still playing its turn."))
     }
 
     /// `poke(force)`: the table changed. Where something may wait on the seat and the search is not at it already, it is cued.

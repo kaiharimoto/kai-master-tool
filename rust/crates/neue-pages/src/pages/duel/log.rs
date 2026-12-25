@@ -604,6 +604,12 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
             let tip = format!("Pass priority to {ai}");
             vec![button(CUE, "Over to you", true, &tip, answer), says("or keep acting: you hold priority", true)]
         }
+        // The app takes its turns by itself: whose it is, and nothing to hand over.
+        AiCue::YourMove if duels.the_apps_seat(app).is_some() => {
+            let (who, its) = duels.the_apps_seat(app).unwrap_or_default();
+            let whose = if its { format!("{who}'s turn") } else { "Your turn".to_string() };
+            vec![says(&whose, false)]
+        }
         AiCue::YourMove => {
             let tip = format!("{ai} responds, or plays its turn");
             let catch = key_of(DeskAction::DuelAiCatchUp);
