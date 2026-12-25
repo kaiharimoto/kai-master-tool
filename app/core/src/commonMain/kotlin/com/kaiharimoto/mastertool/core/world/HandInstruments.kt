@@ -255,7 +255,8 @@ internal object HandInstruments {
         s.say("  method: exact at every step; " + if (keep && args.str("grow") == null) "the deck kept at ${read.main.size} cards by ${cutName?.let { "cutting or adding $it" } ?: "a card no condition names"}" else "the deck's size changing")
         s.warn(read)
         fun odds(g: Goal, deck: List<String>, h: Int): Double {
-            val token = steps.firstOrNull()?.second?.firstOrNull { it.startsWith("⟨") }
+            // Looked for in every step: a sweep that begins at none of the group has no token in its first (B137).
+            val token = steps.firstNotNullOfOrNull { (_, d) -> d.firstOrNull { it.startsWith("⟨") } }
             val r = readWithToken(read, token, deck)
             val res = r.resolve(listOf(g), deck, warn = false)
             return HandCounter.of(deck, res.sets).probability(res.goals[0], h)
