@@ -41,6 +41,7 @@ use neue_core::ai::swarm::campaign_log::CampaignEntry;
 use neue_core::ai::swarm::keep::draft::Draft;
 use neue_core::ai::swarm::keep::keep_journal::JournalEntry;
 use neue_core::ai::swarm::measure::gate_ledger::GateEntry;
+use neue_core::ai::swarm::rate::competency::Rating;
 use neue_core::ai::trace::run_trace::RunTrace;
 use neue_core::backup::{self, BackupManifest};
 use neue_core::cards::{banlist_store, region_check};
@@ -69,7 +70,7 @@ use neue_core::duel::search::ladder::ladder::{self, LadderBook};
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config, Map, Typed};
-use neue_core::operator::operator_inbox::{self, InboxMessage};
+use neue_core::operator::operator_inbox::{self, InboxMessage, OperatorReader};
 use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
 use neue_core::present::present_model::Presentation;
 use neue_core::present::record::take::Take;
@@ -79,7 +80,9 @@ use neue_core::shootout::teach::judge_ablation::AblationLog;
 use neue_core::siding::deck_siding;
 use neue_core::site::site_publish::SiteState;
 use neue_core::stored::documents;
-use neue_core::stored::generated::{BanlistDoc, NeuePreferences, PoolRecord, PrepDoc, RegionDoc, WebLibrary};
+use neue_core::stored::generated::{
+    BanlistDoc, NeuePreferences, PoolRecord, PrepDoc, RegionDoc, UiPreferences, WebLibrary,
+};
 use neue_core::sync::sync::{self, Manifest};
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::browser_tabs::BrowserTabs;
@@ -339,6 +342,17 @@ pub const OTHERS: &[(&str, Make, Again)] = &[
     ("ComboCodec.decode", of::<ComboBook>, |t| Some(ComboBook::read(t)?.encode())),
     ("GuideHome.parse", of::<GuideHome>, |t| guide_home::write(&guide_home::parse(t)?).ok()),
     ("HarnessVariant", of::<HarnessVariant>, |t| harness_variant::write(&harness_variant::read(t).ok()?).ok()),
+    ("Rating.list", of::<Vec<Rating>>, |t| {
+        kotlinx::encode(&kotlinx::decode::<Vec<Rating>>(t, &backup::CONFIG).ok()?, &backup::CONFIG).ok()
+    }),
+    ("OperatorReader.read", of::<Map<String, OperatorReader>>, |t| {
+        let readers = operator_inbox::read_readers(Some(t));
+        (!readers.0.is_empty()).then(|| operator_inbox::write_readers(&readers))
+    }),
+    ("UiPreferences", of::<UiPreferences>, |t| {
+        let read = Some(documents::classic_ui(Some(t))).filter(|read| read.readable)?;
+        kotlinx::encode(&read.value, &backup::CONFIG).ok()
+    }),
     ("EvalLog.read", of::<Vec<EvalRun>>, |t| eval::write(&read_all(eval::read(Some(t)))?).ok()),
     ("StressSuite.decode", of::<StressSuite>, |t| stress_suite::decode(t)?.encode().ok()),
     ("TrainLadder.decode", of::<train_ladder::TrainLadder>, |t| train_ladder::decode(t)?.encode().ok()),

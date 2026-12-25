@@ -300,8 +300,8 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
   dropped. A dropped key alone passes: that is a field the older app does not have. The other three fail.
 - **Who answers.** The older commit's Rust app, when it has this command, and its Kotlin app, given `OlderReadsTest` when it has none; both when
   both are there. No tag has a Rust app that can be asked yet: the first release with this commit in it is the first.
-- **What it says today of v1.5.12**: 95 kinds, 759 documents; nothing refused, lost or changed. It drops two keys: a review's `print`
-  (`duel/coach`) and a campaign's `review` in what the desk sends a phone. Three kinds could not be asked (`ended-*.jsonl`, `clearing.json`,
+- **What it says today of v1.5.12**: 98 kinds, 768 documents; nothing refused, lost or changed. It drops three keys: a turn's `taken`
+  (`ai/sessions`), a review's `print` (`duel/coach`) and a campaign's `review` in what the desk sends a phone. Three kinds could not be asked (`ended-*.jsonl`, `clearing.json`,
   `companion/match.json`): Kotlin's core has no reader of theirs.
 - **It notices.** Three newer things planted here and this commit asked: a new speaker in a conversation was refused by both apps, a new
   way for a window to stand was lost by both, a new field was dropped by both.
@@ -311,4 +311,5 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
   nor `older_kinds.rs` names is not asked. The fourteen cases r62-book and reviewer C wrote of were in no note I could find: this is
   every kind instead. It needs about a gigabyte for a Kotlin tree, more for a Rust one, under `target/older`; nothing takes them away.
 - **For r713**: `start/areas/storage.md` could name the command beside `kept`, and the release could run it on the tag before.
+- **What r72a found, mended**: a tree asked before is lent today's runner again, and one cut short in the making is made again.
 - **The refusal of a lane changed by hand** names the command that writes it.
