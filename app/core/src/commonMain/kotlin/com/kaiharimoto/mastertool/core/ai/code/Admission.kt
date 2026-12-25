@@ -113,7 +113,7 @@ object Admit {
         gates += Admission.Gate(EXAMPLE, broke == null, broke ?: "main answered its example arguments")
         if (broke != null) return done { copy(killed = killed, mutants = mutants.size, survivors = survivors, flags = flags) }
         // 5. A number it answers is checked a second way: some test holds main's answer against an app reference.
-        val numeric = (answer.data as? JsonObject)?.get("answer")?.let { it is JsonPrimitive && it.jsonPrimitive.doubleOrNull != null } == true
+        val numeric = (answer.data as? JsonObject)?.get("answer")?.let { it is JsonPrimitive && !it.isString && it.doubleOrNull != null } == true
         val secondWay = !numeric || assertions(p.tests).any { a -> "main(" in a && REFERENCES.any { it in a } }
         gates += Admission.Gate(
             SECOND_WAY, secondWay,
@@ -157,7 +157,7 @@ object Admit {
     /** A test's report read as (name, passed). */
     fun cases(r: Ran): List<Pair<String, Boolean>> = (r.data as? JsonArray).orEmpty().mapNotNull { e ->
         val o = e as? JsonObject ?: return@mapNotNull null
-        (o["name"]?.jsonPrimitive?.contentOrNull ?: "") to (o["ok"]?.jsonPrimitive?.booleanOrNull == true)
+        ((o["name"] as? JsonPrimitive)?.contentOrNull ?: "") to ((o["ok"] as? JsonPrimitive)?.booleanOrNull == true)
     }
 
     /** Each `eq(…)`/`near(…)` assertion's own arguments: where main's answer must meet the app's own, in one assertion. */

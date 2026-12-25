@@ -115,12 +115,12 @@ object PlaybookEdits {
             confidence = draft.confidence?.let { stronger(old.confidence, it) } ?: old.confidence,
             updatedAt = now,
         )
-        refusal(merged, sourced)?.let { return Outcome(book, listOf("$id not updated: $it"), emptyList()) }
+        refusal(merged, sourced)?.let { return Outcome(book, listOf("${old.id} not updated: $it"), emptyList()) }
         // A run proves what it ran (step 0): an edit to the needs, steps, end board or going leaves the entry unproven.
         val rerun = merged.check != null && LinePrint.of(merged) != LinePrint.of(old)
         val kept = if (rerun) merged.copy(check = null) else merged
         val unproven = if (rerun) " Its steps changed, so the run that proved it no longer does: check it again." else ""
-        return Outcome(book.with(kept), listOf("Updated $id: ${kept.title.take(80)} (${kept.sources.size} source${if (kept.sources.size == 1) "" else "s"})" + overflow(draft) + unproven), listOf(id))
+        return Outcome(book.with(kept), listOf("Updated ${old.id}: ${kept.title.take(80)} (${kept.sources.size} source${if (kept.sources.size == 1) "" else "s"})" + overflow(draft) + unproven), listOf(old.id))
     }
 
     /**

@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.ai.brain.StarterRole
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
 import com.kaiharimoto.mastertool.core.ai.brain.MatchupCheck
+import kotlin.math.roundToInt
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.neue.ai.crew.CrewRun
@@ -345,7 +346,7 @@ internal class AiBrainTools(
                     val claimed = LineReach.claim(p)
                     // A claimed rate is judged against the run's range; else the line's own verdict.
                     val verdict = claimed?.let { LineReach.judgeClaim(r, it) } ?: LineReach.verdict(r, conditional)
-                    val words = (claimed?.let { "claims ${(it * 100).toInt()} %; " } ?: "") + LineReach.words(r, conditional) +
+                    val words = (claimed?.let { "claims ${(it * 100).roundToInt()} %; " } ?: "") + LineReach.words(r, conditional) +
                         (found?.let { "; " + mapperWords(it) } ?: "")
                     val state = when (verdict) {
                         LineReach.Verdict.CONTRADICTED -> BrainState.CONTRADICTED

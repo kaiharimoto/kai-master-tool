@@ -223,7 +223,7 @@ object PresentWriter {
     }
 
     private fun themeOf(t: String): String = Themes.named(t)?.id
-        ?: fail("no theme $t; they are master, master-dark, ${Themes.all.drop(2).joinToString { it.id }}")
+        ?: fail("no theme $t; they are neue, neue-ink, master, master-dark, ${Themes.all.drop(4).joinToString { it.id }}")
 
     private fun fontOf(f: String): String = SlideFonts.all.firstOrNull { it == f.lowercase() || SlideFonts.name(it).equals(f, ignoreCase = true) }
         ?: fail("no face $f; they are ${SlideFonts.all.joinToString { SlideFonts.name(it) }}")

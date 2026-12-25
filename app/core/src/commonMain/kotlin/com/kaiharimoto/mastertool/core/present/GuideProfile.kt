@@ -25,12 +25,19 @@ object GuideProfile {
     }.replace("**", "").trim()
 
     /** Show a complete thought or leave the copy in notes. Never cut a sentence to fit. */
-    private fun line(quote: String, limit: Int): String {
+    internal fun line(quote: String, limit: Int): String {
         if (quote.length <= limit) return quote
         val stop = Regex("""[。！？]|[.!?](?=\s|$)""").findAll(quote)
-            .firstOrNull { it.range.first in 18 until limit && !quote.substring(0, it.range.first).endsWith("e.g") }
+            .firstOrNull { it.range.first in 18 until limit && !shortened(quote.substring(0, it.range.first)) }
         return if (stop != null) quote.substring(0, stop.range.last + 1) else ""
     }
+
+    /** Whether [upto] ends in a word whose stop ends no sentence ("e.g."), and not in one that only ends like it (B161). */
+    private fun shortened(upto: String): Boolean = SHORTENED.any {
+        upto.endsWith(it, ignoreCase = true) && upto.getOrNull(upto.length - it.length - 1)?.isLetterOrDigit() != true
+    }
+
+    private val SHORTENED = listOf("e.g", "i.e", "vs")
 
     private data class Citation(val chapter: String, val topic: String, val quote: String, val zone: String?, val copies: Int = 0)
 

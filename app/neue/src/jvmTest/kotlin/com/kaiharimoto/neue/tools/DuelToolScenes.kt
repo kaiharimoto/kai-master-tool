@@ -84,6 +84,8 @@ object DuelToolScenes {
         calls = listOf(
             call("duel_state"), call("duel_state", "perspective" to "self"), call("duel_state", "seat" to 1, "perspective" to "auto"), call("duel_state", "perspective" to "sideways"), call("duel_log", "seat" to 1, "perspective" to "self"),
             act("s h1"), act("s h1 m2", more = listOf("seat" to 1)), act("fly", more = listOf("seat" to 1)), act("end"), call("duel_state"),
+            // Another seat's line, which the tool may be told of (B698).
+            call("duel_combo", "action" to "record", "name" to "Mine"), call("duel_combo", "action" to "record", "name" to "Theirs", "seat" to 1), call("duel_combo", "action" to "list"), call("duel_combo", "action" to "list", "seat" to 1),
         ),
     )
 
@@ -169,6 +171,20 @@ object DuelToolScenes {
         ),
     )
 
+    /** The same duel's replay, kept and reviewed while it goes on: with Ai at its other seat, and without (B437). */
+    private fun midway(name: String, game: DuelGame, change: (DuelPrefs) -> DuelPrefs = { it }) = Scene(
+        name, decks, "deck-lanterns", session = chat(), settings = table(change),
+        files = mapOf(
+            current(game), "duel/replays/r1.json" to DuelCodec.encode(dealt().record().copy(name = "Kept in the middle", saved = BEGAN)),
+            "duel/coach/r1.json" to ReviewCodec.encode(ReviewBook("r1", version = "v0", strength = "fast", at = BEGAN + DAY, played = BEGAN, decisions = listOf(judged(4, Mark.BLUNDER)))),
+        ),
+        calls = listOf(call("duel_review", "replay" to "r1"), call("drill", "kind" to "mistake", "action" to "next")),
+    )
+    private val still = listOf(
+        midway("a review of the duel Ai plays", dealt()) { it.copy(aiPlays = true) }, midway("a review of a duel Ai has no seat in", dealt()),
+        midway("a review with one player's table in play", dealt(solo = true, first = 0)) { it.copy(aiPlays = true) },
+    )
+
     private fun setting(name: String, vararg input: Pair<String, Any?>, change: (DuelPrefs) -> DuelPrefs = { it }) =
         Scene("a duel dealt: $name", decks, "deck-lanterns", session = chat(), settings = table(change), calls = listOf(call("duel_setup", *input)))
     private val setups = listOf(
@@ -178,5 +194,5 @@ object DuelToolScenes {
 
     private val odd = Scene("words that are none", decks, "deck-lanterns", session = chat(), files = mapOf(current(dealt())), calls = misshapen(*every.filter { it != "duel_setup" }.toTypedArray()))
 
-    val scenes = listOf(odd, none, unsaved, reading, moving, both, peeking, alone, combos, across, around, solving, seen, looking) + setups
+    val scenes = listOf(odd, none, unsaved, reading, moving, both, peeking, alone, combos, across, around, solving, seen, looking) + still + setups
 }

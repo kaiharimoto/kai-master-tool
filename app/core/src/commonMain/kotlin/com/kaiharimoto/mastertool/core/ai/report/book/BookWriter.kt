@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -93,14 +94,14 @@ object BookWriter {
     fun setOutline(book: GuideBook, chapters: List<JsonObject>): Result {
         if (chapters.isEmpty()) return Result(book, "set_outline needs chapters: each a title, and a summary of what it will hold.", false)
         val placed = chapters.mapNotNull { o ->
-            val title = o["title"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val id = o["id"]?.jsonPrimitive?.content.orEmpty()
+            val title = o["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val id = o["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val had = book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || it.title.equals(title, ignoreCase = true) }
             val chapter = had ?: GuideBook.Chapter(id = id, title = title)
             chapter.copy(
                 title = title,
-                summary = o["summary"]?.jsonPrimitive?.content.orEmpty().ifBlank { chapter.summary },
-                part = o["part"]?.jsonPrimitive?.content?.trim() ?: chapter.part,
+                summary = o["summary"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { chapter.summary },
+                part = o["part"]?.jsonPrimitive?.contentOrNull?.trim() ?: chapter.part,
             )
         }
         val kept = book.chapters.filter { c -> c.written && placed.none { it.id == c.id && c.id.isNotBlank() } && placed.none { it.title.equals(c.title, ignoreCase = true) } }
@@ -111,7 +112,7 @@ object BookWriter {
 
     /** The front of the book: its title, the line under it, the big idea, the deck by role. */
     fun setFront(book: GuideBook, input: JsonObject, ctx: Context): Result {
-        fun str(key: String) = input[key]?.jsonPrimitive?.content
+        fun str(key: String) = input[key]?.jsonPrimitive?.contentOrNull
         val home = when {
             ToolArgs.bool(input, "reset_home") == true -> {
                 if ("home" in input) return Result(book, "Use home or reset_home in one edit.", false)
@@ -297,8 +298,8 @@ object BookWriter {
      */
     fun baseRefusal(book: GuideBook, chapter: JsonElement?, base: String?): String? {
         val o = chapter as? JsonObject ?: return null
-        val id = o["id"]?.jsonPrimitive?.content.orEmpty()
-        val title = o["title"]?.jsonPrimitive?.content.orEmpty()
+        val id = o["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val title = o["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val had = book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || (title.isNotBlank() && it.title.equals(title, ignoreCase = true)) }
             ?.takeIf { it.written } ?: return null
         val now = GuidePages.stamp(had)
@@ -672,7 +673,7 @@ object BookWriter {
         val n = v.numbers
         if (n.size < 3) return true
         return when {
-            n[0] > 1 -> true
+            n[0] != 1 -> n[0] > 1
             n[1] > 4 -> true
             n[1] == 4 -> n[2] >= 92
             n[1] == 2 -> n[2] >= 15

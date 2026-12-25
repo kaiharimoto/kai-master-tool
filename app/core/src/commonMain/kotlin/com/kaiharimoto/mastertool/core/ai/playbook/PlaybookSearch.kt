@@ -73,7 +73,8 @@ object PlaybookSearch {
         val theirs = at.theirs.map(keyOf).toSet()
         // A matchup's `against` is a deck's name, read against the names the other seat has shown — always by name, whatever
         // key the cards take (the review of 1cab99a6: with the table's ids the +6 never fired).
-        val theirNames = at.theirs.map(::norm).toSet()
+        // A name of marks alone reads as nothing, which every deck's name holds (B31): it names no deck.
+        val theirNames = at.theirs.map(::norm).filter { it.isNotEmpty() }.toSet()
         val vs = at.against?.takeIf { it.isNotBlank() }
         /** This matchup's entry, another deck's, or about no deck in particular. */
         fun facing(p: Play): Int = when {

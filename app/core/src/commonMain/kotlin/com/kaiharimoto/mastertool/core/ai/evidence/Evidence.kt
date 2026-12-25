@@ -249,6 +249,7 @@ object Evidence {
                     else if (name == "reader_guide" && (call?.input?.let { ToolArgs.string(it, "for") } == "writing_style" ||
                             r.content.trimStart().startsWith("{\"private_writing_style\":true"))) emptyList()
                     else if (name == "reader_guide") listOf(Source(name, input, BookStyle.withoutPreference(r.content)))
+                    else if (name == "prep_state") listOf(Source(name, input, workedOut(r.content)))
                     else listOf(Source(name, input, r.content))
                 } + t.personWords.map { Source(PERSON, "", it) }
                 t.role == Role.USER && t.personText.isNotBlank() -> listOf(Source(PERSON, "", t.personText))
@@ -256,6 +257,13 @@ object Evidence {
             }
         }.asReversed()
     }
+
+    /**
+     * What `prep_state` worked out (B436): what stands above its countdown (the event's name and notes, the field's name) and
+     * the opponents' names of the rounds were written by somebody, Ai too (`set_event`, `log_game`), and prove nothing.
+     */
+    fun workedOut(content: String): String =
+        content.substringAfterLast("\nCountdown:\n", "").lineSequence().filterNot { it.startsWith("At the event: ") }.joinToString("\n")
 
     /**
      * The lines of a seminar's answer the person said, and nothing they did: a line that is a line of speech from its first
