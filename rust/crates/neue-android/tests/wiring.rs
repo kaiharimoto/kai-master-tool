@@ -308,7 +308,7 @@ fn back_is_asked_for_where_no_key_says_it() {
         "getOnBackPressedDispatcher().addCallback(this, takesBack);",
         "new OnBackPressedCallback(false) { @Override public void handleOnBackPressed() { backPressed(); } };",
         "case BACK: takesBack.setEnabled(\"on\".equals(first)); break;",
-        "event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36) { return true; }",
+        "event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36 && getApplicationInfo().targetSdkVersion >= 36) { return true; }",
         "if (wantsBack()) { backPressed(); } else { takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed(); }",
     ] {
         assert_eq!(java.matches(line).count(), 1, "{line}");

@@ -1287,8 +1287,9 @@ public final class NeueActivity extends GameActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         // Android 16 asks for Back by `takesBack` and sends no key for it, but for the end of a press that put the keyboard away: that
-        // press is spent, and would close the page under it as well.
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36) {
+        // press is spent, and would close the page under it as well. An app built for an older Android is sent its keys there still.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36
+                && getApplicationInfo().targetSdkVersion >= 36) {
             return true;
         }
         // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else it is the
@@ -1309,14 +1310,15 @@ public final class NeueActivity extends GameActivity {
 
     /**
      * The window is shown once Rust has drawn on its surface, and not before: until then the surface is black, for a moment at every
-     * return to the app. Android is kept waiting a second at most, whatever becomes of the drawing.
+     * return to the app. Android is kept waiting a second at most from the first asking, whatever becomes of the drawing.
      */
     @Override
     public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable finished) {
         waiting.add(finished);
         surfaceRedrawNeeded(holder);
-        main.removeCallbacks(late);
-        main.postDelayed(late, 1000);
+        if (waiting.size() == 1) {
+            main.postDelayed(late, 1000);
+        }
     }
 
     private void drawn() {

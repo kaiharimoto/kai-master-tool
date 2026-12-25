@@ -393,3 +393,7 @@ app says it stands; nothing counts as crashed, hung or left only of a phone that
 that does not say of both is "not tried"; the keyboard is held to where Android has it; a new process is a new number; and the last line names the steps that
 ended before their last check. The first run was read with the looser checks, its pictures looked at by eye. *Not tried still:* a file lent by
 another app (the walk's is lent by the app itself).
+
+*After that* (B1182, B1183 and B1184 are their numbers): the spent key asks of the app's own target too, in both apps; Kotlin's three presses are
+`BackWalkTest`, in every smoke run and alone on Android 16 with `android-smoke.yml`'s `android16` ticked, never run yet; and the versions walk keeps the
+phone's whole log as it is said (`logcat-live.txt`). Run 51864016711 is on ed7a39665, before the closer checks.

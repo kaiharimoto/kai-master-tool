@@ -36,6 +36,9 @@ class Device(day.Emulator):
     def __init__(self, out, apk):
         self.keyboard, self.at = 0, (0, 0)
         super().__init__(out, apk)
+        # Everything the phone logs, as it is said: an emulator that ends has no log left to ask for.
+        with open(os.path.join(out, "logcat-live.txt"), "wb") as to:
+            self.all = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash", "-v", "threadtime"], stdout=to, stderr=subprocess.STDOUT)
         self.api = int(self.shell("getprop ro.build.version.sdk"))
         self.shell(f"pm clear-permission-flags {self.pkg} android.permission.CAMERA user-set user-fixed")
         self.shell(f"pm grant {self.pkg} android.permission.CAMERA")
@@ -111,6 +114,10 @@ class Device(day.Emulator):
             # Before Android 11: what is left for a page over the keyboard.
             at = re.search(r"mContent=[(\[]\d+,\d+[)\]]-?[(\[]\d+,(\d+)[)\]]", said)
         return int(at[1]) if at else None
+
+    def ends(self):
+        self.all.terminate()
+        return super().ends()
 
     def ends_early(self):
         # What is left of the phone may not answer, and the last line is still owed.
